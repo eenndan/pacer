@@ -23,6 +23,8 @@ and sees it refuse, then with all and sees it answer (in CI too).
 | no sample drivers | no row with `sample = 1` among drivers, tracks, clubs and challenges | invented people somebody made by hand |
 | no local shortcut | `STAGE` "local" at any address but localhost or 127.0.0.1 is a refusal too. `account/local` and `outbox` ask for both by themselves | |
 
+**There is no way yet to let only invited people in**: whoever has the address can make an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2).
+
 **What it can do without, for friends alone**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
 
 A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
@@ -216,7 +218,7 @@ it is in SAFETY.md. Now Cloudflare's part, which is **built and off** until it i
       "managed"; `TURNSTILE_SITE_KEY` among the vars, `wrangler secret put TURNSTILE_SECRET`. From then on whoever asks for a code and is not signed in, or reports something without an account, shows first that a person asks, in a small window.
       The page lets no other host in, as before. Why a host of its own: the page is cut off from others by `Cross-Origin-Embedder-Policy`, and Turnstile was reported not to load so; and a script of somebody else's at the page's own address
       could write into what it keeps in the browser, and be the page at the next visit (a second reader did just that to the first form of this). If Cloudflare does not answer, or the secret is not right, nobody gets a code who is not signed
-      in, and staff see `check` among the errors; passkeys go on. **Nothing here notices when the second domain is missing**: the small window then shows the browser's own error, so look at it first. It needs its own
+      in, and staff see `check` among the errors; passkeys go on. If the window itself fails in the browser (a wrong site key, a script that is held up), nobody is told. **Nothing here notices when the second domain is missing**: the small window then shows the browser's own error, so look at it first. It needs its own
       route and certificate, and does not go with a `workers.dev` address. *To try there*: an iPhone, and above all the app put on its Home Screen, where the small window may open beside the app and its answer never come; a browser that keeps
       new windows shut.
 - [ ] **The rate limiting binding**, in front of the database: in `wrangler.jsonc` `"ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 3000, "period": 60 } }, { "name": "RATE_MEDIA", "namespace_id": "1002", "simple":

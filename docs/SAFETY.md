@@ -53,7 +53,7 @@ Each with a test that failed before. None was used by anybody: the app has never
 
 ## What was looked at and holds
 
-- **Signing in.** A code has six digits, lives ten minutes, is good once, dies after five tries, and works only in the browser that asked for it. Whether an address has an account is told to nobody before the
+- **Signing in.** A code has six digits, or twelve after the first 20 of a day, lives ten minutes, is good once, dies after five tries, and works only in the browser that asked for it. Whether an address has an account is told to nobody before the
   code is right. Passkeys are checked by a library of known standing (`@simplewebauthn/server`), against a question that is good once.
 - **Sessions.** A random secret that scripts on the page cannot read; the database has its hash alone. 90 days from its last use. A new sign-in is a new session, the old one ends. "Sign out everywhere else" and shutting an
   account end them at once, open pages too. Changing the address, passkeys, taking everything out and closing the account ask for proof that is under ten minutes old. After signing out nothing of the last answers is left in the browser (looked at in
@@ -85,7 +85,7 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
 | 2 | Codes to somebody who did not ask | **closed** against one stranger, **half** against somebody with eight networks or more | the owner: Turnstile |
 | 3 | Nobody from outside has looked | **open** | somebody from outside, and a second copy on Cloudflare |
 | 4 | Reports need people | **half**: all that code can do is there | the owner: two people, hours, an address; somebody qualified for the law |
-| 5 | What a film shows is not looked at | **open**, and said where a film is shared | the owner, with the terms |
+| 5 | What a film shows is not looked at | **open**; the page does not say so yet where a film is shared | the owner, with the terms |
 | 6 | A voice is kept as the browser made it | **open**, small: of whoever sends a file of their own past the page | nobody; to be done |
 | 7 | Times and places | **as it is meant**, and it is there | the privacy text |
 
@@ -98,9 +98,11 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
    | the database busy, while eight new accounts flood it for a minute | 32.8 of 60 s | 11.8 s |
    | somebody else's shortest question meanwhile | 155 ms | 44 ms |
    | bytes laid into the database (it holds 10 GB) | no end: full within days | 60 MB for new accounts, 300 MB for all |
-   | films kept | 5 GB an account, at once | 1 GB an account on its first day, all 5 after a week; 10 GB a line, and 250 MB for each person beside |
+   | films sent in a day | 5 GB an account, at once | 1 GB an account on its first day, all 5 after a week; 10 GB a line by new accounts, 30 GB by all, and 250 MB for each person beside |
    | accounts made | 1,440 | 200 |
    | codes sent | 1,440 | 300 |
+
+   This is for IPv4. A /48 of IPv6 has three times as much of each. And each account keeps 5 million rows a day (20 million after a week) beyond what the line has, so many patient accounts cost more: 200 new ones another $1.
 
    A person has 60 million rows on their first day and 150 million after a week; every page there is, once each, reads 2.6 million. Where others used up what a line has, whoever is signed in keeps a part. In the first days there are fewer
    messages (300 a day, then 3,000), comments (80, 600), conversations (15, 100), follows (100, 1,000), reports (10, 100), laps (100, 1,000) and clubs (3, 20); it grows by itself. Five laps with films on the first day are far below all of it
@@ -111,8 +113,8 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
    another domain would end it.)
 3. **Nobody from outside has looked**, and nothing was tried on Cloudflare's network: that the address of a visitor cannot be made up there is concluded from its pages, not seen. Turnstile and the rate limit were tried against stand-ins alone.
 4. **Reports.** They can be made about messages, stories and comparisons too, and at `#/notice` by somebody without an account, with a link, a reason, a name and an address, and that it is said in good faith. A number comes at once, and an answer once
-   staff decided. Staff get a mail within a quarter of an hour (once an hour at most), write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
-5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should go on saying so where a film is shared.
+   staff decided. Staff get a mail within a quarter of an hour (once an hour at most, and it does not say what it is about), may write why, and all they do is in a log. Whose account is shut gets the reason by mail and can object once signed in. What was told in words is settled as "something was done", and what is gone meanwhile is said to be gone. *Left*: people.
+5. **What a film shows is not looked at**: faces, number plates, voices, and a place in the picture itself. Nor is text inside the coded picture, which some encoders write there. The page should say so where a film is shared: to be done.
 6. **A voice is kept as the browser made it.** Browsers write no place into one. Somebody who sends a file of their own past the page could leave one in, of themselves.
 7. **Times and places.** A lap says when it was shared, and its line is in metres without a place on earth. The track's name says where it is, though, and a day says who was there on which date. It is for those who may see it, but it is there.
 
@@ -128,7 +130,7 @@ What holds until then is what is there now.
 | What may one person send in a day? | 3,000 messages, 600 comments, 100 new conversations, 1,000 follows (default applied 2026-12-26) | in the first days it is less already |
 | How long is a session good? | 90 days from its last use; a mail goes out when a new device signs in (default applied 2026-12-26) | 30 days |
 | Does "take everything out" ask for proof first, as closing does? | yes (default applied 2026-12-26) | one step more for its owner |
-| How long are settled reports kept, with what was reported? | without end, but for closed accounts; the name and address of whoever reported for 180 days after (default applied 2026-12-26); what staff did without end | a period has to be named in the privacy text |
+| How long are settled reports kept, with what was reported? | without end, but for closed accounts; the name and address typed into the form for 180 days after (default applied 2026-12-26), which account reported without end; what staff did without end | a period has to be named in the privacy text |
 | May other hosts under the domain be reached by http? | not decided: https is asked of this one host, for a year | all of the domain, and the browsers' own list, once nothing else on it needs http |
 | Who is told, and how fast, if something does go wrong? | nothing is written down | the law sets short times for this in many countries |
 

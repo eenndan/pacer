@@ -3,7 +3,7 @@ import { SocialError } from '../../../../web/src/social/contracts'
 import { need, no, wordIn, type Ctx } from '../../ctx'
 import { checks, passed } from '../../check'
 import type { CheckFirst } from '../../checked'
-import { addressOf, limit, mayJoin, networkOf } from '../../limit'
+import { addressOf, limit, mayJoin, mayMail, networkOf } from '../../limit'
 import { mailer } from '../../mail'
 import { browserOf, keyed } from '../../session'
 import { sql, type Sql } from '../../sql'
@@ -54,7 +54,7 @@ export async function sendCode(c: Ctx, email: string, what: What, token?: unknow
   if (!now && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
   // Before it is counted: what sends no mail takes nothing of the share.
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
-  if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await limit(c, 'code-ip-day', 300, DAY, addressOf(c)) }
+  if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await mayMail(c) }
   await limit(c, 'code-from', 6, 9e5, asker)
   await limit(c, 'code-from-day', 8, DAY, asker, { line: enough })
   let long = false
