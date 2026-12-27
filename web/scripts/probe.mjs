@@ -1,22 +1,34 @@
 // Temporary (SRV-94): where a browser stops drawing on GitHub's machines, what it waits for. node scripts/probe.mjs chrome|webkit <seconds>
 import { execSync, spawn } from 'node:child_process'
 import { chromium, webkit } from 'playwright'
-const [, , engine = 'chrome', SEC = '400', channel = 'chrome'] = process.argv, PORT = 8861, B = `http://127.0.0.1:${PORT}`, end = Date.now() + SEC * 1000, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const [, , engine = 'chrome', SEC = '400', channel = 'chrome', without = ''] = process.argv, PORT = 8861, B = `http://127.0.0.1:${PORT}`, end = Date.now() + SEC * 1000, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const server = spawn('node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore' })
 for (let i = 0; i < 60 && !(await fetch(B).then((r) => r.ok, () => false)); i++) await wait(250)
 const F = () => { let last = performance.now(); window.N = 0; const f = () => { window.N++; last = performance.now(); window.L = last; requestAnimationFrame(f) }; requestAnimationFrame(f) }
 const since = (p) => Promise.race([p.evaluate(() => performance.now() - window.L), wait(4000).then(() => 'no answer')])
 const ps = () => execSync("ps -eo pcpu,pmem,rss,stat,wchan:20,args --sort=-pcpu | grep -iE 'chrome|webkit|wpe|minibrowser' | grep -v grep | head -9 | cut -c1-210; uptime; free -m | sed -n 2p; df -m /dev/shm /tmp | tail -2", { encoding: 'utf8' })
 const seen = (p) => Promise.race([p.evaluate(() => ({ vis: document.visibilityState, vt: !!document.activeViewTransition, anim: document.getAnimations().length, videos: [...document.querySelectorAll('video')].map((v) => [v.closest('[data-id]')?.dataset.id, v.className, v.paused ? 'paused' : 'plays', v.readyState, +v.currentTime.toFixed(2), v.networkState]), canvases: [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility()).map((c) => `${c.width}x${c.height}`).join(' '), css: [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop()) })), wait(4000).then(() => 'no answer')])
+const OFF = { films: () => { delete window.VideoEncoder }, bitmaps: () => { delete window.OffscreenCanvas } }
 let turns = 0, stalls = 0
 async function trace(b) {
   const cdp = await b.newBrowserCDPSession(), ev = []
   cdp.on('Tracing.dataCollected', (d) => ev.push(...d.value))
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok))
-  await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['cc', 'viz', 'gpu', 'media', 'blink', 'benchmark', 'disabled-by-default-cc.debug.scheduler', 'disabled-by-default-viz.surface_lifecycle', 'disabled-by-default-cc.debug.scheduler.frames', '__metadata'] }, transferMode: 'ReportEvents' })
+  await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['cc', 'viz', 'toplevel', 'sequence_manager', 'renderer.scheduler', 'disabled-by-default-renderer.scheduler', 'disabled-by-default-renderer.scheduler.debug', 'devtools.timeline', 'scheduler', 'gpu', 'media', 'blink', 'benchmark', 'disabled-by-default-cc.debug.scheduler', 'disabled-by-default-viz.surface_lifecycle', 'disabled-by-default-cc.debug.scheduler.frames', '__metadata'] }, transferMode: 'ReportEvents' })
   await wait(2500); await cdp.send('Tracing.end'); await Promise.race([done, wait(15_000)])
   const name = new Map(ev.filter((e) => e.name === 'thread_name').map((e) => [`${e.pid}.${e.tid}`, e.args.name])), pname = new Map(ev.filter((e) => e.name === 'process_name').map((e) => [e.pid, e.args.name])), count = new Map(), sample = new Map()
   for (const e of ev) { if (e.ph === 'M') continue; const k = `${pname.get(e.pid)} ${e.pid} ${name.get(`${e.pid}.${e.tid}`)}: ${e.name}`; count.set(k, (count.get(k) ?? 0) + 1); if (/Scheduler|state|Activat|Surface/i.test(e.name)) sample.set(k, JSON.stringify(e.args).slice(0, 1500)) }
+  // What the standing page itself did: its process is the one whose compositor says it produced no frame and never drew.
+  const made = new Map(), pids = new Set(ev.filter((e) => /DidNotProduceFrame/.test(e.name)).map((e) => e.pid))
+  for (const e of ev) if (e.name === 'ProxyMain::BeginMainFrame') made.set(e.pid, (made.get(e.pid) ?? 0) + 1)
+  for (const pid of pids) if ((made.get(pid) ?? 0) < 6 && /Renderer/.test(pname.get(pid))) {
+    const n = new Map(); let st
+    for (const e of ev) if (e.pid === pid && e.ph !== 'M') { const t = name.get(`${pid}.${e.tid}`); const k = `${t}: ${e.name}`; if (!/VideoEncoder|DedicatedWorker/.test(k)) n.set(k, (n.get(k) ?? 0) + 1); if (/SchedulerStateMachine|ScheduledTasksState/.test(e.name) && JSON.stringify(e.args).length > 300) st = e }
+    console.log(`  STANDS: ${pid}, main frames ${made.get(pid) ?? 0}\n   ` + [...n].sort((a, b) => b[1] - a[1]).slice(0, 90).map(([k, v]) => `${v} ${k}`).join('\n   '))
+    console.log('  STATE', JSON.stringify(st?.args).slice(0, 7000))
+    const main = ev.filter((e) => e.pid === pid && name.get(`${pid}.${e.tid}`) === 'CrRendererMain' && e.dur > 0).sort((a, b) => b.dur - a.dur).slice(0, 12)
+    console.log('  LONGEST ON MAIN', main.map((e) => `${e.name} ${(e.dur / 1000).toFixed(1)} ms ${JSON.stringify(e.args).slice(0, 160)}`).join('\n   '))
+  }
   console.log('  trace', ev.length, '\n   ' + [...count].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, n]) => `${n} ${k}`).join('\n   '))
   console.log('  samples\n   ' + [...sample].slice(0, 16).map(([k, v]) => `${k} ${v}`).join('\n   '))
 }
@@ -41,7 +53,7 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 if (engine === 'chrome') {
   const b = await chromium.launch({ channel, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--disable-software-rasterizer'] })
   console.log('browser', b.version())
-  const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
+  const page = async (o) => { const c = await b.newContext(o), p = await c.newPage(); await p.addInitScript(F); if (without) await p.addInitScript(OFF[without]); open.add(p); return [p, async () => { open.delete(p); await c.close() }] }
   const watch = async () => { while (Date.now() < end) { const [p, close] = await page(phone); try { await p.goto(`${B}/#/watch`); await p.waitForSelector('.w-item'); for (let i = 0; i < 6 && Date.now() < end; i++) { if (i) await p.keyboard.press('ArrowDown'); turns++; let ok = false; for (let k = 0; k < 40 && !ok; k++) { await wait(300); if (await look(b, p, `watch, lap ${i + 1}`, others)) { i = 9; break } ok = await p.evaluate(() => { const v = document.querySelector('.w-item:not([inert]) video.seen'); return !!v && !v.paused && v.currentTime > 0.5 }) } await wait(700) } } catch (e) { console.log('watch:', e.message.split('\n')[0]) } await close() } }
   const R = ['#/compare/s156/s1?p=c2', '#/', '#/lap/s1', '#/compare/s1/s2?v=wipe', '#/session/s1', '#/analysis/new?a=s1&b=s156']
   const other = async () => { for (let i = 0; Date.now() < end; i++) { const [p, close] = await page(i % 2 ? { viewport: { width: 1440, height: 900 } } : phone); try { await p.goto(`${B}/${R[i % R.length]}`); for (let j = 0; j < 6; j++) { await wait(900); await p.mouse.wheel(0, 500); if (await look(b, p, R[i % R.length], others)) break } } catch (e) { console.log('other:', e.message.split('\n')[0]) } await close() } }

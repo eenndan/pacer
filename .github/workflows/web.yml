@@ -383,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [chrome 1, chrome 2, webkit]
+        part: [plain 1, plain 2, plain 3, films 1, films 2, films 3]
     defaults:
       run:
         working-directory: web
@@ -395,7 +395,5 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
-        if: ${{ matrix.part == 'webkit' }}
       - run: npm run build
-      - run: node scripts/probe.mjs ${{ matrix.part == 'webkit' && 'webkit' || 'chrome' }} 540
+      - run: node scripts/probe.mjs chrome 540 chrome ${{ startsWith(matrix.part, 'films') && 'films' || '' }}

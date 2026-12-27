@@ -95,6 +95,9 @@ const shown = () => {
   return `${location.hash || '#'} (${document.readyState}${busy.length ? `, still busy: ${busy.slice(0, 4).join(', ')}` : ''}${late.length ? `, style sheets not here: ${late.slice(0, 4).join(', ')}` : ''}): "${words}"`
 }
 
+/** How often it draws in a second: with none the browser stands still, whatever the page does, and no press comes through (SRV-94). */
+const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) })
+
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
   let at = '', page
@@ -156,8 +159,8 @@ async function run(name) {
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
     // The pictures are not always to be had, and the log is: what each page showed then.
     for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
-      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
-      console.log(`        it showed ${is ?? 'nothing it could tell of'}`)
+      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null), drew = await Promise.race([p.evaluate(frames), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
+      console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
