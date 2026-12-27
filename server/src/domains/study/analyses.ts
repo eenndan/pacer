@@ -10,7 +10,7 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
-import { ANALYSES, reach, seesAnalysis, seesLap, shownOf, unblocked, unmuted } from '../../see'
+import { ANALYSES, reach, seesAnalysis, seesLap, shownOf, stays, unblocked, unmuted } from '../../see'
 import { tableIn } from '../talk/given'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
@@ -149,4 +149,4 @@ export const analyses = {
 } satisfies Table
 
 /** For people/reports.ts: one comment as the reader has it before them. */
-export const saidUnder = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.author_id AS "by", w.text FROM ${ANALYSES} JOIN analysis_comments w ON w.analysis_id = x.id WHERE w.id = ${id} AND ${seesAnalysis(c)} AND ${shownOf(c, 'w', 'author_id')} AND ${unblocked(c, new Sql('w.author_id', []))}`)
+export const saidUnder = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.author_id AS "by", w.text FROM ${ANALYSES} JOIN analysis_comments w ON w.analysis_id = x.id WHERE w.id = ${id} AND ${seesAnalysis(c)} AND ${shownOf(c, 'w', 'author_id')} AND ${unblocked(c, new Sql('w.author_id', []))} AND ${stays(new Sql('w.author_id', []))}`)

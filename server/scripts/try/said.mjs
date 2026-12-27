@@ -56,6 +56,11 @@ const bare = await bad.ask(`${C}reviews/sendReview`, q2.id, { notes: [{ atM: 20,
 await cat.ask('social/report', 'review', bare.id, 'Spam'); await bob.ask('social/report', 'message', voiced.id, 'Spam')
 const same = (await reports()).filter((r) => r.aboutId === bare.id || r.aboutId === voiced.id)
 ok(`an empty line or a voice does not look like a change (${same.map((r) => JSON.stringify(r.now.text)).join()})`, same.length === 2 && same.every((r) => r.text === r.now.text))
+// What was said by voice stands beside it in words, and counts as said.
+const sound = await bad.put(webm()), told = await cat.ask('social/share', { track: { id: his.track.id }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Two', visibility: 'public' }).then((l) => cat.ask(`${C}reviews/askReview`, { postId: l.id, vs: his.id, ask: 'By voice?', to: { anyone: true } }).then((k) => bad.ask(`${C}reviews/sendReview`, k.id, { notes: [], first: 1, summary: '', spoken: { a: l.id, b: his.id, talk: { ...talk, words: 'I will find you' } }, sound })).catch((e) => e))
+await cat.ask('social/report', 'review', told.id, 'Rude or hateful')
+const spoke = (await reports()).find((r) => r.aboutId === told.id), heard = (await reports()).find((r) => r.aboutId === voiced.id)
+ok(`staff read what was said by voice, in a review and in a message, and it does not look changed (${JSON.stringify(spoke?.text)})`, spoke?.text === '(with a voice)\nI will find you' && spoke.now.text === spoke.text && heard.text === 'Listen\n(with a voice)\nHere.\n(with a compare)')
 // Two decisions about one thing: the list says the last, and takes back the last.
 const said2 = (await places['day-word'].all(bob))[0].id, mine = async (who) => (await db(`SELECT id FROM reports WHERE about_id = '${said2}' AND by_id = (SELECT id FROM users WHERE handle = '${h(who)}')`))[0][0]
 await boss.ask(`${S}decide`, await mine('bob'), 'nothing'); await cat.fails('not-found', 'social/report', 'day-word', said2, 'Spam')
@@ -66,13 +71,19 @@ const anew = () => db(`DELETE FROM reports WHERE done_at IS NOT NULL AND by_id =
 await anew()
 const word = (await places['duel-word'].all(bob))[0]; await bob.ask('social/report', 'duel-word', word.id, 'Spam')
 await boss.ask(`${S}hide`, 'duel-word', word.id, true, 'Rude')
+const ids = Object.fromEntries(await Promise.all(Object.entries(places).filter(([k]) => k !== 'duel-word').map(async ([k, x]) => [k, (await x.all(bob))[0].id])))
+await bad.ask(`${C}duels/sayInDuel`, duel.id, 'Another in a duel'); ids['duel-word'] = (await places['duel-word'].all(bob))[0].id
 await boss.ask(`${S}ban`, h('bad'), true, 'Rude')
+ok('shut out: nor does a report give it to who has the id', (await Promise.all(Object.entries(ids).map(([kind, id]) => bob.fails('not-found', 'social/report', kind, id, 'Spam')))).every(Boolean))
 ok('shut out: nothing of theirs is read', (await Promise.all(Object.values(places).filter((x) => x !== places['duel-word']).map((x) => x.all(bob).catch(() => [])))).every((l) => !l.length))
 await boss.ask(`${S}ban`, h('bad'), false)
-ok('let in again: all of it but what was hidden by itself', (await places['analysis-comment'].all(bob)).length === 1 && (await places['day-word'].all(bob)).length === 1 && (await reviewed(bob)).length === 1 && !(await places['duel-word'].all(bob)).length)
+ok('let in again: all of it but what was hidden by itself', (await places['analysis-comment'].all(bob)).length === 1 && (await places['day-word'].all(bob)).length === 1 && (await reviewed(bob)).length === 1 && (await places['duel-word'].all(bob)).map((w) => w.text).join() === 'Another in a duel')
 // Whose account is closed: a report keeps nothing of what they wrote.
 await anew()
 for (const [kind, x] of Object.entries(places)) if (kind !== 'duel-word') await bob.ask('social/report', kind, (await x.all(bob))[0].id, 'Spam')
-await (await as(h('bad'))).ask('more/account/close', h('bad'))
-ok('closed: the reports keep nothing of what they wrote', !/Rude (under|in a|review|note)/.test(JSON.stringify(await db(`SELECT was, words FROM reports WHERE by_id = (SELECT id FROM users WHERE handle = '${h('bob')}')`))))
+const once = await as(h('bad')), back = await once.ask(`${C}days/sayInDay`, day.id, 'Rude and taken back').then(async () => (await places['day-word'].all(bob)).find((w) => w.text === 'Rude and taken back'))
+await bob.ask('social/report', 'day-word', back.id, 'Spam'); await once.ask(`${C}days/unsayInDay`, back.id)
+ok('one that was taken back stands in the report until then, for staff and not for who reported it', (await reports()).some((r) => r.text === 'Rude and taken back') && !(await bob.ask('social/reports')).some((r) => r.text === 'Rude and taken back'))
+await once.ask('more/account/close', h('bad'))
+ok('closed: the reports keep nothing of what they wrote', !/Rude (under|in a|review|note|and)|sd_bad/.test(JSON.stringify(await db(`SELECT was, words FROM reports WHERE by_id = (SELECT id FROM users WHERE handle = '${h('bob')}')`))))
 done()
