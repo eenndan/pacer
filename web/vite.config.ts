@@ -9,6 +9,8 @@ import { chunkPlugin } from './scripts/chunk-plugin.mjs'
 import { textPlugin } from './scripts/text-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { hoverPlugin } from './scripts/hover-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { iconPlugin } from './scripts/icon-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -28,7 +30,8 @@ export default defineConfig({
   // Every import() tried once more when it fails (WEB-133).
   // Text sizes in rem, from the px of the sources (WEB-278).
   // A :hover only where there is a mouse (SRV-76).
-  plugins: [textPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
+  // The icons the first screen does not name come with what names them (SRV-96).
+  plugins: [iconPlugin(), textPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',

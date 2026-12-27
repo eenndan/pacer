@@ -65,6 +65,12 @@ export async function lapsWith(c: Ctx, text: string, may: Sql, back: number, mos
 const letters = (a: string, b: string): number => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return (a.codePointAt(i) ?? -1) - (b.codePointAt(i) ?? -1) }
 /** The names folded as far as one question goes; false: some wait. */
 async function ready(c: Ctx): Promise<boolean> { if (!anew) { await refold(c, 1); anew = true } return fold(c, 1) }
+interface Waits { id: string; name: string; m: number }
+/** Those with `text` among the names that wait to be folded, where a search finds more than it may fold itself: whoever was named just now is found all the same (SRV-99). As in `lapsWith` the plain ones are looked through there. */
+async function waits(c: Ctx, kind: Found, text: string, may: Sql): Promise<Waits[]> {
+  const words = sql`x.name || char(10) || x.other`, rows = await c.all<{ id: string; name: string; other: string }>(sql`SELECT x.id, x.name, x.other FROM unfolded x WHERE x.kind = ${kind} AND ((${words}) GLOB ${ODD} OR ${spellings(text).map((w) => sql`instr(LOWER(${words}), ${w}) > 0`).reduce((a, b) => sql`${a} OR ${b}`)}) AND ${may}`)
+  return rows.flatMap((r) => { const m = Math.max(matches(r.name, text), matches(r.other, text)); return m ? [{ id: r.id, name: sought(r.name), m }] : [] })
+}
 /** Ids whose name (or handle, or country) has `text`: where a word begins so first, then inside a word; each by name. `may`: about `x.id`. An empty text has everybody. */
 export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: number): Promise<string[]> {
   const folded = await ready(c), ways = spellings(text)
@@ -76,21 +82,23 @@ export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: nu
   const each = async (f: (w: string) => Promise<Named[]>): Promise<Named[]> => { const got = await Promise.all(ways.map(f)); return ways.length === 1 ? got[0]! : [...new Map(got.flat().map((r) => [r.id, r])).values()] }
   const ordered = (all: Named[]): string[] => all.sort((a, b) => letters(a.name, b.name)).slice(0, most).map((r) => r.id)
   // Everything that begins so, no more than a thousand looked at: the order is by name, not by the word that was found.
-  const first = ordered(await each((w) => those(sql`x.text >= ${w} AND x.text < ${`${w}\u{10ffff}`}`)))
+  const more = folded ? [] : await waits(c, kind, text, may), both = (some: Named[], m: number): Named[] => { const now = more.filter((r) => r.m === m); return now.length ? [...new Map([...some, ...now].map((r) => [r.id, r])).values()] : some }
+  const first = ordered(both(await each((w) => those(sql`x.text >= ${w} AND x.text < ${`${w}\u{10ffff}`}`)), 2))
   if (first.length >= most) return first
   // What few are called is found by its letters; what more than a thousand are, by going through the names, which is over soon.
-  const inside = ordered(await each(async (w) => {
+  const inside = ordered(both(await each(async (w) => {
     const key = [...w].slice(0, PART).join(''), some = folded && first.length < 1000 ? await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM parts WHERE kind = ${kind} AND text >= ${key} AND text < ${`${key}\u{10ffff}`} LIMIT 1001`) : null
     return some && some.length + first.length <= 1000 ? c.all<Named>(sql`SELECT x.id, ${name} AS name FROM (SELECT value AS id FROM json_each(${JSON.stringify(some.map((r) => r.id))})) x WHERE EXISTS (SELECT 1 FROM finds g INDEXED BY finds_of WHERE g.kind = ${kind} AND g.id = x.id AND instr(g.text, ${w}) > 0) AND ${may}`) : those(sql`instr(x.text, ${w}) > 0`)
-  }))
+  }), 1))
   const had = new Set(first)
   return [...first, ...inside.filter((id) => !had.has(id))].slice(0, most)
 }
 /** Some people whose name or handle has `text`, those first in whose name a word begins so: what is offered while a mention is typed. By the same words as `find`, but not all of them looked through and put in order: that is a
  *  thousand names for each letter. `may`: about `x.id`. */
 export async function offered(c: Ctx, text: string, may: Sql, most: number): Promise<string[]> {
-  await ready(c)
-  const ways = spellings(text), out = new Set<string>()
+  const folded = await ready(c), ways = spellings(text), out = new Set<string>()
+  // Before the others: what is folded meanwhile is there by then.
+  const more = folded || !ways[0] ? [] : await waits(c, 'user', text, may)
   if (!ways[0]) return (await c.all<{ id: string }>(sql`SELECT x.id FROM finds x WHERE x.kind = 'user' AND x.whole = 1 AND ${may} ORDER BY x.text LIMIT ${most}`)).map((r) => r.id)
   for (const table of ['finds', 'parts']) for (const w of ways) if (out.size < most) {
     const key = table === 'parts' ? [...w].slice(0, PART).join('') : w
@@ -98,5 +106,6 @@ export async function offered(c: Ctx, text: string, may: Sql, most: number): Pro
     const whole = key === w ? sql`1` : sql`EXISTS (SELECT 1 FROM finds g INDEXED BY finds_of WHERE g.kind = 'user' AND g.id = x.id AND instr(g.text, ${w}) > 0)`
     for (const r of await c.all<{ id: string }>(sql`SELECT DISTINCT x.id FROM ${new Sql(table, [])} x WHERE x.kind = 'user' AND x.text >= ${key} AND x.text < ${`${key}\u{10ffff}`} AND ${whole} AND ${may} ORDER BY x.text LIMIT ${most}`)) out.add(r.id)
   }
+  for (const r of more.sort((a, b) => b.m - a.m).slice(0, most)) out.add(r.id)
   return [...out]
 }

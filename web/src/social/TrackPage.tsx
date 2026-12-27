@@ -34,7 +34,9 @@ import { shareALap } from './shareALap'
 import { Grid, LapArt, Tile, filmOf } from './Tile'
 import { usePoster } from '../world/WorldPoster'
 import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
+import { Canvas } from './plot'
+import { LapList } from './grid'
+import { Failed, Heading, Later, day, failed, plural, useAsync } from './ui'
 
 export { TracksTab }
 const analyses = () => import('../analyses/List'), aDay = () => import('../days/Line')

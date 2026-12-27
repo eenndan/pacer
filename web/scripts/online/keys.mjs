@@ -72,7 +72,7 @@ try {
   if ((await page.getByRole('radio', { name: 'Helmet 3', exact: true }).getAttribute('aria-checked')) !== 'true') throw new Error('the arrows do not choose the third helmet')
   await to('textbox', 'Name')
   await keys.type('Kay Board')
-  await to('textbox', /^Handle/)
+  await to('textbox', /^Username/)
   await keys.press('ControlOrMeta+a')
   await keys.type(handle)
   await press('button', 'Continue')

@@ -17,7 +17,7 @@ import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
-import { limit } from '../limit'
+import { giveBack, limit } from '../limit'
 import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
@@ -131,7 +131,7 @@ async function told(c: Ctx, rows: readonly Row[], now = c.now): Promise<Challeng
     const first = at.find((p) => p.cid === r.id && p.n === 1), mine = c.me && at.find((p) => p.cid === r.id && p.author_id === c.who)
     return { id: r.id, title: r.title, track: { id: r.track_id, name: r.t_name, country: r.country, lengthM: r.length_m }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}),
       ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(level.get(r.id) ? { level: level.get(r.id)! } : {}),
-      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
+      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id, ...((mine.n === 1 ? level.get(r.id) : mine.even || isLevel(gap(mine), by(timed(first!), timed(mine)))) ? { level: true as const } : {}) } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
   })
 }
 /** What runs or is to come, and the last that ended: of everyone's or of a club's, those the reader did not hide. */
@@ -187,8 +187,10 @@ export const social = {
     const name = nameOf(d.name), about = aboutOf(d.about ?? ''), home = d.homeTrackId == null ? null : await trackThere(c, d.homeTrackId)
     await limit(c, 'club', 20, DAY)
     // The name is the store's to give: of two at once one has it.
-    await c.batch([sql`INSERT INTO clubs (id, name, name_key, about, home_track_id, made_by, made_at) VALUES (${id}, ${name}, ${keyOf(name)}, ${about}, ${home}, ${me.id}, ${c.now}) ON CONFLICT DO NOTHING`,
+    const [came] = await c.batch([sql`INSERT INTO clubs (id, name, name_key, about, home_track_id, made_by, made_at) VALUES (${id}, ${name}, ${keyOf(name)}, ${about}, ${home}, ${me.id}, ${c.now}) ON CONFLICT DO NOTHING`,
       sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, made_by, made_at FROM clubs WHERE id = ${id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`])
+    // Pressed twice at once, or a name that is taken: of the three clubs of a first day it was one.
+    if (!came) await giveBack(c, 'club', DAY)
     const made = await orNull(c, id)
     if (!made?.mine) throw taken(name)
     return made

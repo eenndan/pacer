@@ -42,6 +42,10 @@ for (const [what, [first, full, path, ...a]] of Object.entries(acts)) for (const
 }
 if (off.length) console.log(`     ${off.join('; ')}`)
 ok('messages, comments, follows and reports: fewer on the first day, all of them after a week', !off.length)
+// Three clubs on the first day: one pressed for twice at once is one, and a name that is taken is none.
+await years(id, 0); await db(`DELETE FROM limits WHERE key LIKE 'club%|${id}|%'`)
+const club = (n, key) => code(amy, 'social/makeClub', { name: `Cost ${run} ${n}`, ...(key ? { key } : {}) }), clubs = [...await Promise.all([1, 2, 3].map(() => club('a', `club-${run}`))), await club('a'), await club('a'), await club('b'), await club('c'), await club('d')]
+ok(`three clubs on the first day, whatever came to nothing beside them (${clubs.join()})`, clubs.join() === 'ok,ok,ok,taken,taken,ok,ok,unavailable')
 // One statement for the hour and the day (SRV-99): what the day refuses the hour does not count, and of many at once as many get in as there is room for.
 await years(id, 0); await fill(`comment-day|${id}`, 77); await db(`DELETE FROM limits WHERE key LIKE 'comment|${id}|%'`)
 const atOnce = await Promise.all(Array.from({ length: 12 }, () => code(amy, 'social/comment', theirs.id, 'x', 10))), hour = (await db(`SELECT SUM(n) FROM limits WHERE key LIKE 'comment|${id}|%'`))[0][0]

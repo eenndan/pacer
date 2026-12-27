@@ -57,8 +57,6 @@ try {
   ok('back again it is there', (await started()) === 1)
   // A lap from before there was a server: whoever brings it first has it.
   const offered = () => page.getByText('A lap is in this browser from before').waitFor({ timeout: 8000 }).then(() => true, () => false)
-  // A page looks for such laps three seconds after it was opened, and offers them once: the one that is open now does so before there are any, or nobody would see the offer (SRV-99; red on GitHub, twice).
-  await page.waitForTimeout(3500)
   await page.evaluate(() => new Promise((yes, no) => { const q = indexedDB.open('pacer', 4); q.onerror = no; q.onupgradeneeded = () => { for (const [n, keyPath] of [['sessions', 'id'], ['cache', 'id'], ['pbs', 'track'], ['social', 'id']]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n, { keyPath }) }; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'post:old1', post: { id: 'old1', createdAt: 1, caption: 'Old' } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }))
   await into('b')
   ok('a lap from before is offered', await offered())
@@ -68,7 +66,6 @@ try {
   await into('b')
   // While one brings laps somebody else signs in, in another tab: nothing goes up in the other's name.
   const some = (await ask('social/feed')).value.items[0], shared = [], hold = {}, notMine = async () => (await ask('social/userLaps', (await ask('social/me')).value.handle)).value.items.length
-  await page.waitForTimeout(3500)
   await page.evaluate((p) => new Promise((yes, no) => { localStorage.removeItem(`pacer.online.brought:${localStorage.getItem('pacer.online.who')}`); localStorage.removeItem('pacer.online.offered'); const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'), s = t.objectStore('social'), { trace, lapTimeS, vehicleClass, conditions } = p; for (const id of ['old1', 'old2']) s.put({ id: `post:${id}`, post: { id, createdAt: 1, caption: id, trackId: p.track.id, trace, lapTimeS, vehicleClass, conditions } }); t.oncomplete = () => { q.result.close(); yes() }; t.onerror = no } }), some)
   page.on('request', (r) => { if (r.url().endsWith('/api/social/share')) shared.push(r.url()) })
   await into('b')
