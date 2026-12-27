@@ -124,6 +124,22 @@ try {
   await dee.news.getByText('New colours').waitFor()
   ok('then all of it', (await dee.news.locator('.to-one').count()) === 2)
 
+  now('Ben hears nothing, and answers two at once')
+  await ben.page.routeWebSocket('**/api/live', (ws) => ws.close())
+  await ann.page.reload(); await ann.news.getByText("1 coming · 1 can't").waitFor(); await ben.page.reload(); await ben.news.getByText('New colours').waitFor()
+  let nth = 0
+  await ben.page.route('**/api/more/clubs/answer', async (r) => { const wait = ++nth === 1 ? 300 : 900; await new Promise((f) => setTimeout(f, wait)); await r.continue() })
+  const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
+  await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
+  await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
+  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
+  ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
+  await ben.page.unroute('**/api/more/clubs/answer')
+  ok('Ann, whose page is open, is told nothing of it', await ann.news.getByText("1 coming · 1 can't").count() === 1)
+  await ann.page.evaluate(() => { let away = true; const now = Date.now; Object.defineProperty(document, 'hidden', { configurable: true, get: () => away }); const turn = () => document.dispatchEvent(new Event('visibilitychange')); turn(); away = false; Date.now = () => now() + 6e4; turn(); Date.now = now; delete document.hidden })
+  await ann.news.getByText('2 coming').waitFor()
+  ok('and sees it on coming back to it', true)
+
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
   await ann.page.reload(); await ann.news.getByText('New colours').waitFor()
