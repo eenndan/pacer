@@ -65,7 +65,11 @@ try {
   await keys.type(code)
   await page.getByRole('textbox', { name: 'Name', exact: true }).waitFor()
   await sheet('the name')
-  await press('radio', 'Helmet 3', 'Space')
+  // One stop for all of them, on the one that is chosen; the arrows choose.
+  await to('radio', 'Helmet 1')
+  await keys.press('ArrowRight')
+  await press('radio', 'Helmet 2', 'ArrowRight')
+  if ((await page.getByRole('radio', { name: 'Helmet 3', exact: true }).getAttribute('aria-checked')) !== 'true') throw new Error('the arrows do not choose the third helmet')
   await to('textbox', 'Name')
   await keys.type('Kay Board')
   await to('textbox', /^Handle/)

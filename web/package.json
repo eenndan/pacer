@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "online": "node scripts/online.mjs",
     "edge": "node scripts/edge-cases.mjs",
     "contract": "node scripts/social-contract.mjs",
     "reference": "node scripts/reference/run.mjs",

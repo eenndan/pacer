@@ -87,8 +87,12 @@ try {
   if (await says()) console.log('     (matched before the finger was down: not tried)')
   else { await ben.wait(15_000); ok('nothing changes under it', !(await says())) }
   await ben.page.mouse.up()
-  for (let i = 0; i < 60 && !(await says()); i++) await ben.wait(1500)
-  ok('let go of, the laps are placed by their films', await says())
+  const from = Date.now()
+  // As long as the page says that it is at it: how long that takes is the machine's (65 s alone on four processors, more than 90 on GitHub's). One that has stopped gets 15 s.
+  const at_it = async () => /films are being matched/i.test(await ben.text())
+  for (let idle = 0; idle < 10 && Date.now() - from < 400_000 && !(await says()); idle = (await at_it()) ? 0 : idle + 1) await ben.wait(1500)
+  ok('let go of, the laps are placed by their films', await says(), `not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
+  console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of)`)
 
   now('he posts a comparison, she answers with that very lap, by voice')
   await ben.go(`#/analysis/new?a=${b.id}&b=${a.id}`, 5000)

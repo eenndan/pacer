@@ -10,8 +10,9 @@ Films and reference figures: `pip install 'numpy==2.*' imageio-ffmpeg==0.6.0`, t
 Smoke walks: `npm run smoke -- --plain --shard 1/2`, then `2/2`; `--jobs 2` on a small machine. With too many browsers at once pages draw no frame for
 half a minute and clicks fail (WEB-323): run a failed walk again alone before you believe it, and say that you did.
 A new walk goes into a file of its area in `web/scripts/walks/`, or a new one there: it is found by itself (`npm run smoke -- --list`).
-A server: `cd web && node online/build.mjs`, then `cd ../server && node scripts/dev.mjs --no-build --port 8800 --state .state-try` in the background
-(`--no-seed`: empty). Walks against it: `npx tsx scripts/online/<name>.mjs <folder for pictures>` in `web/` with `PACER_SERVER` and `PACER_STATE`.
+Walks of the app with a server: `cd web && node online/build.mjs && npm run build`, then `npm run online -- <names>` (`--quick`, `--list`; without names all). It starts and stops
+a fresh server for each. GitHub runs the quick ones on a pull request and all on a push to `web/main`: look there after a merge. A new one gets a line in `web/scripts/online.mjs`.
+A server to look at: `cd server && node scripts/dev.mjs --no-build --port 8800 --state .state-try` in the background (`--no-seed`: empty).
 
 ## Branches and merges
 - A branch `srv/<number>-<word>` from `origin/web/main`. Pull requests go into `web/main`, never into `main`: batches are cut, tried and taken there by the main session.
