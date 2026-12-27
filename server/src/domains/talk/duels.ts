@@ -71,7 +71,7 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Duel[]> {
   const read = (s: string | null): Best | null => (s ? JSON.parse(s) as Best : null), stand = new Map(laps.map((l) => [l.id, { before: [read(l.a0), read(l.b0)] as const, laps: [read(l.a), read(l.b)] as const }]))
   const won = await cornersOf(c, rows.flatMap((d) => { const s = stand.get(d.id), [a, b] = s?.laps ?? []; return d.format === 'corners' && a && b ? [{ a: a.id, b: b.id, track: d.track_id }] : [] })), settled: Sql[] = [], heard: string[] = []
   // A result is kept for good, so all of the lines are asked.
-  const as = (b: Best | null) => b && { id: b.id, lapTimeS: b.s, ...keptIn(b) }, by = await lined((ask) => { for (const d of rows) { const s = stand.get(d.id); if (s && d.format !== 'corners') levelIn(d.format, [as(s.laps[0]), as(s.laps[1])], [as(s.before[0]), as(s.before[1])], ask) } return ask }, between(c, Infinity))
+  const as = (b: Best | null) => b && { id: b.id, lapTimeS: b.s, ...keptIn(b) }, by = await lined((ask) => { for (const d of rows) { const s = stand.get(d.id); if (s && d.format !== 'corners') levelIn(d.format, [as(s.laps[0]), as(s.laps[1])], [as(s.before[0]), as(s.before[1])], ask) } return ask }, between(c, Infinity), Infinity)
   const out = rows.flatMap((d): Duel[] => {
     const f = people.get(d.from_id), t = people.get(d.to_id), track = tracks.find((x) => x.id === d.track_id)
     if (!f || !t || !track) return []
@@ -203,6 +203,8 @@ export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id
       AND (e.lap_time_s < l.lap_time_s OR (e.lap_time_s = l.lap_time_s AND e.created_at < l.created_at)) AND (d.format <> 'improved' OR e.created_at >= d.answered_at))
     AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = l.author_id AND to_id IN (d.from_id, d.to_id)) OR (kind IN ('block', 'mute') AND to_id = l.author_id AND by_id IN (d.from_id, d.to_id)))
   ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data WHERE json_extract(data, '$.by') IS NOT json_extract(excluded.data, '$.by')`
+/** With whom the reader has a duel that runs (at this track): a lap of the reader's that comes, goes or turns may turn who leads, and their page is told to ask again. */
+export const rivalsOf = async (c: Ctx, track?: string): Promise<string[]> => (await c.all<{ who: string }>(sql`SELECT DISTINCT CASE WHEN d.from_id = ${c.who} THEN d.to_id ELSE d.from_id END AS who FROM duels d WHERE ${and(sql`(d.from_id = ${c.who} OR d.to_id = ${c.who}) AND d.yes = 1 AND d.result IS NULL`, track !== undefined && sql`d.track_id = ${track}`)} LIMIT 200`)).map((r) => r.who)
 /** For moved.ts: news of a lap that counts no more goes, and that of one that does comes. */
 export const turns = (c: Ctx, lap: { id: string; author: string }): Sql[] => [
   sql`DELETE FROM news WHERE kind = 'duel-turn' AND user_id IN (SELECT to_id FROM duels WHERE from_id = ${lap.author} UNION SELECT from_id FROM duels WHERE to_id = ${lap.author}) AND json_extract(data, '$.by') = ${lap.id} AND NOT EXISTS (SELECT 1 FROM laps l WHERE l.id = ${lap.id} AND ${ranks('l')})`,

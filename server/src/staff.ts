@@ -1,11 +1,19 @@
 // What staff are shown of a report (domains/people/reports.ts), for the server and the page both (web/online/staff.tsx): types alone.
 import type { Report, User } from '../../web/src/social/contracts'
 
-export type Outcome = 'nothing' | 'hide' | 'ban'
+/** `done`: something else was done about it, as with one told in words alone. */
+export type Outcome = 'nothing' | 'hide' | 'ban' | 'done'
+/** What whoever reported it hears: it may have gone by itself. */
+export type Became = Outcome | 'gone'
+/** What staff did: settled a report so, or by themselves hid, put back, shut or opened; took a decision back; left an account shut after an objection. */
+export type Did = Outcome | 'show' | 'unban' | 'undo' | 'stays'
+export interface LogPage { items: { id: number; at: number; did: Did; kind: string; aboutId: string; /** Of staff. */ by?: string; /** Whose it was. */ who?: string; why?: string }[]; next: string | null }
+/** Somebody shut out who says that it is wrong. */
+export interface Objection { id: string; who: User; at: number; text: string; shutAt: number; why?: string; shutBy?: string }
 /** The thing as it is by now; `gone`: deleted, `closed`: its driver alone sees it by their own choice, so staff read no more of it than was reported. */
 export interface AsNow { gone?: true; closed?: true; /** Out of sight, by staff. */ hidden?: true; /** Its author's account is shut. */ shut?: true; text?: string; name?: string; who?: User }
 /** Everything said about one thing, as one: `key` names it in `decide` and `undo`; the rest is the latest report's. */
-export interface StaffReport extends Report { key: string; aboutId: string; times: number; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; doneAt?: number; outcome?: Outcome; doneBy?: string }
+export interface StaffReport extends Report { key: string; aboutId: string; times: number; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; /** In their own words (web/online/notice.tsx), with whom to answer. */ said: { words: string; ref: string; name?: string; mail?: string }[]; doneAt?: number; outcome?: Outcome; doneBy?: string; /** What staff wrote. */ why?: string }
 export interface StaffPage { items: StaffReport[]; next: string | null }
 
 /** How the server itself is (health.ts). No name and no id is in it. */

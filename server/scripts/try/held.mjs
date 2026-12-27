@@ -29,8 +29,12 @@ async function right(all) {
     const is = await kept(t), has = await book(t)
     for (const v of CLS) { const k = is[v]; if (k ? !same({ steps: k.steps, second: k.second, level: k.level }, has[v]) || k.top !== k.steps.at(-1) : (all || k === undefined) && has[v]) { console.log('    ', t, v, JSON.stringify(k), JSON.stringify(has[v])); return false } }
   }
+  // Who holds how many (SRV-99, migrations/0088_order.sql): Explore has it from there.
+  const wrong = await odd()
+  if (wrong.length) { console.log('     records held', JSON.stringify(wrong)); return false }
   return true
 }
+const odd = () => db('SELECT author_id, SUM(n) FROM (SELECT author_id, COUNT(*) AS n FROM held WHERE steps IS NOT NULL GROUP BY author_id UNION ALL SELECT author_id, -n FROM holders) GROUP BY author_id HAVING SUM(n) <> 0 UNION ALL SELECT author_id, n FROM holders WHERE n < 1')
 let n = 0, good = true
 const ids = [], now = Date.now()
 for (let round = 0; round < 12 && good; round++) {
@@ -80,6 +84,17 @@ const three = await now_()
 await people[2].ask('social/remove', theirs.id)
 ok('shared, shared again and removed: the book follows at once', same([one, two, three, await now_()], [[[1, mine.id, null]], [[1, mine.id, people[2].me.id]], [[1, theirs.id, null]], []]))
 await db(`DELETE FROM laps WHERE track_id IN ('${track}', '${other}'); DELETE FROM tracks WHERE id IN ('${track}', '${other}')`)
+// A board that comes already worked out, and goes: the server writes none so, but whoever mends the book by hand does.
+await db(`INSERT INTO held (track_id, vehicle_class, lap_id, author_id, best_s, at, steps) VALUES ('held-${run}-x', 'Senior', 'x', '${a.me.id}', 1, 0, '[]'), ('held-${run}-x', 'Junior', 'x', '${a.me.id}', 1, 0, '[]')`)
+const two_ = (await db(`SELECT n FROM holders WHERE author_id = '${a.me.id}'`))[0]?.[0]
+await db(`DELETE FROM held WHERE track_id = 'held-${run}-x' AND vehicle_class = 'Junior'`)
+const one_ = (await db(`SELECT n FROM holders WHERE author_id = '${a.me.id}'`))[0]?.[0]
+await db(`DELETE FROM held WHERE track_id = 'held-${run}-x'`)
+ok('how many each holds: counted with two boards that come, with one that goes, and with the tracks that went', two_ === 2 && one_ === 1 && !(await odd()).length)
+// Put wrong by hand: the clean-up counts them once a day.
+await db(`INSERT INTO holders VALUES ('${a.me.id}', 7), ('nobody-${run}', 1) ON CONFLICT DO UPDATE SET n = 9; DELETE FROM upkeep WHERE k = 'holders'`)
+await cron()
+ok('and what is wrong is put right by the clean-up', !(await odd()).length)
 ok('and nothing is kept of a track that is gone', !(await db(`SELECT 1 FROM held WHERE track_id IN ('${track}', '${other}')`)).length)
 await Promise.all(people.map((p, i) => p.ask('more/account/close', `held_${'abcde'[i]}${run}`)))
 done()

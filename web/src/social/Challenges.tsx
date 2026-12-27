@@ -29,9 +29,14 @@ const AT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric'
 /** By the reader's clock. */
 const ZONED = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 
+/** Who stands at the front as far as GPS can tell: the first, and those level with them. */
+const front = (c: ChallengePage) => c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0] ?? 0)))
 function standing(c: ChallengePage, state: string, me: User | null): string {
   const mine = c.me && c.standings.find((r) => r.post.author.id === me?.id)
   if (!mine) return state === 'finished' ? '' : c.club && !c.club.member ? `Only laps of ${c.club.name}'s members count: join the club to take part.` : state === 'upcoming' ? 'Laps shared before it starts do not count.' : 'No lap of yours counts yet.'
+  // It is over and nobody won it alone: said of theirs too, not "2nd" over "Shared by".
+  const top = state === 'finished' ? front(c) : []
+  if (top.length > 1 && top.includes(mine)) return `You share first place, ${plural(c.drivers, 'driver')}: too close for GPS to call.`
   const ahead = c.standings.filter((r) => r.rank < mine.rank).at(-1), of = `You ${state === 'finished' ? 'finished' : 'are'} ${nth(mine.rank)} of ${c.drivers}`
   return ahead ? `${of}, ${gap((Math.round(mine.post.lapTimeS * 1000) - Math.round(ahead.post.lapTimeS * 1000)) / 1000)} s to ${ahead.post.author.name}.` : `${of}.`
 }
@@ -48,7 +53,7 @@ function OneChallenge(props: { id: string }) {
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!c || !state) return <div aria-busy="true" aria-label="Loading the challenge"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0] ?? 0))) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
+  const { me, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? front(c) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
   // What can still be undone for everyone is deleted; what others drove in ends, and its result stays (WEB-173).
   const end = async () => {
     if (!sure) return setSure(true)

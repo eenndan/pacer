@@ -183,7 +183,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
         <SheetRow icon={<Icon name="user-circle" />} title={s.mine ? 'Your profile' : 'Profile'} href={to.user(s.author.handle)} onClick={leave} />
         {s.mine ? <SheetRow icon={<Icon name="star" />} title="Keep as a highlight" onClick={then(() => void during(import('./Highlights').then((m) => m.openKeep(s.id))))} /> : null}
         {s.mine ? <SheetRow icon={<Icon name="trash" />} title="Delete" onClick={then(() => void drop())} />
-          : <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={then(() => void import('../social/Moderate').then((m) => m.openModeration(from, { user: s.author }, close)))} />}
+          : <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={then(() => void import('../social/Moderate').then((m) => m.openModeration(from, { user: s.author, thing: { kind: 'story', id: s.id } }, close)))} />}
       </>
     )
   }))

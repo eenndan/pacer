@@ -2,11 +2,13 @@
 import { SocialError } from '../../web/src/social/contracts'
 import { Ctx, need, no, lost } from './ctx'
 import { looked } from './domains/laps/films'
-import { limit } from './limit'
+import { grown, limit, maySend, over } from './limit'
 import { seesLap } from './see'
 import { list, sql, type Sql } from './sql'
 
 export const CLIP_MAX = 100e6, ALL_MAX = 5e9
+/** Of an account's first day (SRV-98): some thirty laps with films. It grows by itself to all of it, in a week. */
+const FIRST_MAX = 1e9
 /** What each kind of file begins with: its name and type say nothing. */
 const kindOf = (b: Uint8Array): 'video/mp4' | 'image/jpeg' | 'audio/mp4' | 'audio/webm' | 'audio/ogg' | null => {
   const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0))
@@ -24,13 +26,15 @@ export async function takeBlob(c: Ctx): Promise<{ key: string; size: number; typ
   if (size > CLIP_MAX) throw no('The file is too large: 100 MB at most.')
   // A library brought along is a film and a picture a lap; what it may take up in all is below.
   await limit(c, 'blob', 400, 36e5)
-  const key = `${c.who}/${crypto.randomUUID()}`
+  const key = `${c.who}/${crypto.randomUUID()}`, most = grown(c, FIRST_MAX, ALL_MAX)
   // Its room is taken before it comes, in one statement: of many at once no more get in than there is room for, and one that breaks off is cleaned away.
-  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${ALL_MAX}`))) throw new SocialError('forbidden', 'Your 5 GB are full. Delete a video to make room.')
+  if (!(await c.run(sql`INSERT INTO blobs (key, user_id, size, type, at) SELECT ${key}, ${c.who}, ${size}, '', ${c.now} WHERE (SELECT COALESCE(SUM(size), 0) FROM blobs WHERE user_id = ${c.who}) + ${size} <= ${most}`))) throw new SocialError('forbidden', most < ALL_MAX ? `Your ${Math.floor(most / 1e8) / 10} GB are full. A new account has more room every day, up to ${ALL_MAX / 1e9} GB in a week.` : `Your ${ALL_MAX / 1e9} GB are full. Delete a video to make room.`)
+  // Then the line's: what one has no room for takes nothing of what others there may send, nor what does not come.
+  const giveBack = await maySend(c, size).catch(async (e) => { await c.run(sql`DELETE FROM blobs WHERE key = ${key}`); throw e })
   let type: ReturnType<typeof kindOf> = null
   try {
     if ((await c.env.MEDIA.put(key, c.req.body))?.size === size) type = kindOf(new Uint8Array(await (await c.env.MEDIA.get(key, { range: { offset: 0, length: 16 } }))!.arrayBuffer()))
-  } finally { if (!type) { await c.env.MEDIA.delete(key); await c.run(sql`DELETE FROM blobs WHERE key = ${key}`) } }
+  } finally { if (!type) { await c.env.MEDIA.delete(key); await c.run(sql`DELETE FROM blobs WHERE key = ${key}`); await giveBack() } }
   if (!type) throw no("That file can't be used.")
   // Its time counts from when it is here: on a slow line a film is an hour on its way, and was too old to be used as it came. Without its row (cron.ts, a closed account) it is nobody's.
   if (!(await c.run(sql`UPDATE blobs SET type = ${type}, at = ${Date.now()} WHERE key = ${key}`))) { await c.env.MEDIA.delete(key); throw new SocialError('unavailable', 'That took too long. Try again.') }
@@ -49,8 +53,9 @@ export const unused = (key: string) => sql`UPDATE blobs SET used_by = NULL, at =
 
 /** Whether the reader may have this file: their own, or that of a thing they may see. `used_by` is `lap:<id>`, `talk:<kind>:<id>`. */
 async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: string; used_by: string | null; seen_at: number | null } | null> {
-  const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null; seen_at: number | null }>(sql`SELECT size, type, user_id, used_by, CASE WHEN type = 'video/mp4' THEN (SELECT seen_at FROM films WHERE lap_id = substr(used_by, 5)) END AS seen_at FROM blobs WHERE key = ${key}`)
+  const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null; seen_at: number | null; spent: number }>(sql`SELECT size, type, user_id, used_by, ${over(c)} AS spent, CASE WHEN type = 'video/mp4' THEN (SELECT seen_at FROM films WHERE lap_id = substr(used_by, 5)) END AS seen_at FROM blobs WHERE key = ${key}`)
   if (!b) return null
+  if (b.spent) throw new SocialError('unavailable', 'That was more than one day has. It goes on tomorrow.')
   if (b.user_id === c.who) return b
   const [kind, what, id] = (b.used_by ?? '').split(':')
   if (kind === 'lap') return (await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${what} AND ${seesLap(c)}`)) ? b : null
