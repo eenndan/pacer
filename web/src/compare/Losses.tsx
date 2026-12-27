@@ -6,7 +6,7 @@ import { clockLevel, isLevel, lapLevel, slotLevel } from './level'
 import { Icon } from '../kit/Icon'
 import { Later } from '../social/ui'
 import { isSample } from '../world/poster'
-import { nameIn, nameOf } from './names'
+import { mineBy, nameIn, nameOf } from './names'
 import { GoesBy } from './GoesBy'
 import { headSays } from './walk'
 import { type Studio, useStudio } from './store'
@@ -26,8 +26,8 @@ export function Headline(props: { st: Studio; children?: ComponentChildren }) {
   const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
     <header class="cs-head">
-      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={nameOf(x.post)} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : nameIn(slots, x).split(' ')[0]}</button> : null))}</div> : null}
-      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? <>Level<small>GPS can’t tell under {limit.toFixed(2)}&nbsp;s</small></> : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span><button type="button" class="k-icon-btn cs-turn" aria-label={`Make ${name} the reference`} onClick={() => st.refer(focus)}><Icon name="swap" size={20} /></button></div>
+      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={[nameOf(x.post), mineBy(slots, x)].filter(Boolean).join(', ')} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : [nameIn(slots, x).split(' ')[0], mineBy(slots, x)].filter(Boolean).join(', ')}</button> : null))}</div> : null}
+      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? <>Too close to tell<small>GPS can be off by {limit.toFixed(2)}&nbsp;s</small></> : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span><button type="button" class="k-icon-btn cs-turn" aria-label={`Make ${name} the reference`} onClick={() => st.refer(focus)}><Icon name="swap" size={20} /></button></div>
       {props.children}
       {mostly || line === '' ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />

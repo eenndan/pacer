@@ -1,6 +1,7 @@
 // Whether a pass is what its driver mostly does (WEB-306), under the headline: two best laps may be level in a corner where one of them was a one-off.
 // Each of the two is laid beside its driver's further laps here (passes.ts); what that says stands here, in the list of losses and at the corner. A chunk
 // of its own; the rule and what it is worth: habit.ts `unusual`, part_check.ts.
+import { hundredths } from '../app/format'
 import { useEffect, useState } from 'preact/hooks'
 import type { Next } from '../app/debriefNext'
 import { Icon } from '../kit/Icon'
@@ -20,7 +21,7 @@ import { gently, reducedMotion } from '../kit/theme'
 const sheet = soon(() => import('../kit/Sheet'))
 
 export { Always }
-const s2 = (ms: number) => `${(ms / 1000).toFixed(2)}\u00a0s`
+const s2 = (ms: number) => `${hundredths(ms)}\u00a0s`
 export interface Odd { part: number; n: number; slot: number; u: Unusual; /** Of how many laps, this one too. */ there: number }
 export async function oddIn(t: Table, slots: readonly number[]): Promise<{ odd: Odd[]; most: number }> {
   const odd: Odd[] = []

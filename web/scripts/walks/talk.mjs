@@ -109,7 +109,7 @@ export default {
       await page.locator('.cs-loss li').first().waitFor()
       await page.waitForTimeout(500)
       const at = await page.evaluate(async () => {
-        document.querySelector('.cs-gap > span').innerHTML = 'Level<small>GPS can’t tell under 0.92\u00a0s</small>'
+        document.querySelector('.cs-gap > span').innerHTML = 'Too close to tell<small>GPS can be off by 0.92\u00a0s</small>'
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return window.__stood
       })
