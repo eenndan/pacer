@@ -1,6 +1,6 @@
 ### Changed
-- Where you are slow in a corner because you are longer on the brakes, the advice says that first and
-  what to do about it; the speed follows.
+- Where you are slow in a corner because you are longer on the brakes, the advice says that first,
+  and what to do about it; the speed follows.
 
 ### Fixed
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
