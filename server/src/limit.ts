@@ -55,6 +55,9 @@ export async function limit(c: Ctx, what: string, n: number, windowMs: number, w
   throw new SocialError(over ? 'forbidden' : 'unavailable', line)
 }
 
+/** What was asked for came to nothing: it takes no part of what one may have. */
+export const giveBack = (c: Ctx, what: string, windowMs: number): Promise<number> => c.run(sql`UPDATE limits SET n = n - 1 WHERE n > 0 AND key IN (${`${what}|${c.who}|${Math.floor(c.now / windowMs)}`}, ${`${what}-day|${c.who}|${Math.floor(c.now / DAY)}`})`)
+
 // ---- what questions cost (SRV-98). D1 bills by rows read and written, and answers one question at a time: a thousand cheap questions are less than one dear one. Counted in rows read, a row written as a
 // thousand of them and a request as 300, by what each costs (docs/DEPLOY.md, section 5): a million million of them are $1,000.
 /** More written rows than this are not of the question itself: whoever asks first after a change has a table worked out for everybody (finds.ts, held.ts). */
