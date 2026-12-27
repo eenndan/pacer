@@ -26,8 +26,8 @@ let spot: Spot | null = null, asked = false
 /** Where a mouse or a finger was last. Nothing is watched for it; but a sheet it opened may be gone on with by the keys, and what opened it be gone at the end: then this is
  *  where they go back to. The focus was on nothing (SRV-105). */
 let pressed: Spot | null = null
-/** A key that moves or presses has been used since the last press: nobody else's focus is moved. A phone's own "Go" in a field is none. */
-let keys = false
+/** A mouse or a finger was used last, and no key that moves or presses since: their focus is never moved. A phone's own "Go" in a field is no such key. */
+let hand = false
 /** The focus is moving by a key that moves it, or by settle(): only then is what gets it scrolled to. Who puts it somewhere without
  *  moving the page (`preventScroll`: a list come back to, a heading, the full screen given back) means that (WEB-171). */
 let going = false
@@ -38,9 +38,9 @@ addEventListener('keydown', (e) => {
 }, true)
 addEventListener('keydown', (e) => {
   going = /^(Tab|Arrow|Home|End|Page)/.test(e.key)
-  const field = (e.target as Element).matches?.('input, textarea, select')
+  const field = (e.target as Element).matches?.('input:not([type=checkbox], [type=radio], [type=range]), textarea')
   if (!/^(Tab|Escape)$/.test(e.key) && !(field ? e.key === 'Enter' && !matchMedia('(pointer: coarse)').matches : going || e.key === 'Enter' || e.key === ' ')) return
-  keys = true
+  hand = false
   // The focus may be there already, and no key moves it before this one presses.
   const el = document.activeElement as HTMLElement | null
   if (!spot && pressed && el && el !== document.body) take(place(el))
@@ -66,11 +66,11 @@ function settle(): void {
   asked = false
   if (!spot || document.activeElement !== document.body) return
   let closed = false
-  while (spot && !spot.root.isConnected) { spot = spot.under; closed = true }   // its sheet is closed
-  if (!spot || (spot.quiet && !keys)) return void (spot = null)
+  while (spot && (!spot.root.isConnected || (spot.root !== document.body && !(spot.root as HTMLDialogElement).open))) { spot = spot.under; closed = true }   // its sheet is closed
+  if (!spot || (spot.quiet && hand)) return void (spot = null)
   if (spot.page !== page()) return void (spot = null)   // another page sees to its own
   const now = performance.now(), { el, root } = spot, back = able(el)
-  if (back && !spot.since && !closed) return   // let go of on purpose; not so where a browser gives nothing back after a sheet (Safari: a press puts no focus on a button)
+  if (back && !spot.since && !(closed && spot.quiet)) return   // let go of on purpose; not so where a browser gives nothing back after a sheet (Safari: a press puts no focus on a button)
   spot.since ||= now
   if (back) return goTo(el)
   const waited = now - spot.since
@@ -109,7 +109,7 @@ addEventListener('focusin', (e) => {
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
   if (going) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   going = false
-  take(at)
+  take(hand ? { ...at, quiet: true } : at)   // a field shows its focus to a finger too
 }, true)
 function take(at: Spot): void {
   if (!spot) watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] })
@@ -137,6 +137,6 @@ addEventListener('pointerdown', (e) => {
   // On nothing to stop at in a sheet, one is still where one was; on the page, nowhere.
   const at = el ? place(el) : on.closest?.('dialog') ? was : null
   drop()
-  keys = false
+  hand = true
   pressed = at && { ...at, quiet: true }
 }, true)

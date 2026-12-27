@@ -115,5 +115,18 @@ export default {
     await gone()
     await page.waitForTimeout(1000)
     expect(await page.evaluate(() => document.activeElement === document.body), 'a mouse alone, and the focus was put somewhere')
+    step('a finger in a field that goes: nobody is moved')
+    await page.evaluate(() => { const f = document.createElement('input'), next = document.createElement('button'); f.ariaLabel = 'Goes'; next.textContent = 'Next to it'; document.querySelector('main').prepend(f, next) })
+    await on('textbox', 'Goes').click()
+    await page.keyboard.type('a')
+    await on('textbox', 'Goes').evaluate((f) => f.remove())
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => document.activeElement === document.body), 'a field pressed by hand went, and the focus was put elsewhere')
+    step('and by the keys the next has it')
+    await page.evaluate(() => { const f = document.createElement('input'); f.ariaLabel = 'Goes'; document.querySelector('main').prepend(f) })
+    await page.keyboard.press('Tab')
+    await on('textbox', 'Goes').focus()
+    await on('textbox', 'Goes').evaluate((f) => f.remove())
+    await has(page, 'Next to it', 'a field gone from under the keys left the focus on nothing')
   },
 }
