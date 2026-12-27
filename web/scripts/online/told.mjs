@@ -66,7 +66,7 @@ try {
   await ann.button("I'm coming").waitFor()
   ok('and is where it is asked', await ann.button("I'm coming").evaluate(async (x) => { for (let i = 0; i < 20; i++) { const b = x.getBoundingClientRect(); if (b.top > 0 && b.bottom < innerHeight) return true; await new Promise((r) => setTimeout(r, 100)) } return false }))
   // The list that is asked for again comes late: what was pressed stays pressed meanwhile.
-  await ann.page.route('**/api/more/clubs/posts', async (r) => { await new Promise((f) => setTimeout(f, 1200)); await r.continue() })
+  await ann.page.route('**/api/more/clubs/posts', async (r) => { await new Promise((f) => setTimeout(f, 1200)); await r.continue().catch(() => {}) })   // one that is asked late is let go by `unroute`
   await ann.button("I'm coming").click()
   const seen = await ann.button("I'm coming").evaluate(async (x) => { const all = []; for (let i = 0; i < 40; i++) { all.push(x.getAttribute('aria-pressed')); await new Promise((f) => setTimeout(f, 50)) } return all.join() })
   ok('pressed, and it stays so', /^(false,)*true(,true)*$/.test(seen))
