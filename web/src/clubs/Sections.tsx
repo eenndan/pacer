@@ -19,8 +19,8 @@ import { span } from '../social/ChallengeList'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { Failed, failed, plural } from '../social/ui'
-import { benchOf, CLUBS, daysOf, dropNote, groundsOf, hereOf, weeksOf, type Bench, type Day, type Here, type Note, type Row, type Week } from './data'
-import { CornerForm, DayForm, NoteForm } from './Forms'
+import { benchOf, CLUBS, daysOf, dropNote, dropWord, wordsOf, type Word, groundsOf, hereOf, weeksOf, type Bench, type Day, type Here, type Note, type Row, type Week } from './data'
+import { CornerForm, DayForm, NoteForm, WordForm } from './Forms'
 import { Turn } from './Turn'
 import { called, daysText, EVER, listed, secs } from './words'
 import { keyOf } from './rules'
@@ -28,16 +28,34 @@ import './clubs.css'
 
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
+// ---- what its maker tells everybody ----------------------------------------------------------------------
+
+function Words({ h, words }: { h: Here; words: Word[] }) {
+  const [all, more] = useState(false), n = h.club.members - 1
+  if (!words.length && !(h.club.mine && h.club.member)) return null
+  const write = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'Tell everybody' }, (close) => <WordForm h={h} close={close} />)) }
+  return (
+    <section aria-labelledby="cl-words">
+      <div class="bd-top"><h2 id="cl-words">Told to everybody</h2>{h.club.mine ? <button type="button" class="k-btn small" onClick={write}><Icon name="chat-circle" size={18} />Tell everybody</button> : null}</div>
+      {words.length ? <ul class="cb-words">{words.slice(0, all ? undefined : 2).map((w) => (
+        <li key={w.id}><Avatar user={w.author} size={36} /><div><p>{w.text}</p><span class="k-meta">{called(w.author, h.r.id)} · {ago(w.at)}{w.mine && w.told ? ` · told ${plural(w.told, 'driver')}` : ''}</span></div>
+          {w.mine ? <button type="button" class="k-icon-btn" aria-label="Take it back" title="Take it back" onClick={() => void dropWord(w.id).then(() => toast('Taken back'), oops)}><Icon name="trash" size={18} /></button> : null}</li>
+      ))}</ul> : <p class="k-meta">{n > 0 ? `Goes to the Activity of ${n === 1 ? 'the other driver' : `all ${n} drivers`}, and stays here. Only drivers in the club read it.` : 'Nobody else is in the club yet.'}</p>}
+      {words.length > 2 && !all ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, () => more(true))}>Show all {words.length}</button> : null}
+    </section>
+  )
+}
+
 // ---- the days ---------------------------------------------------------------------------------------------
 
 function DayCard(props: { club: string; day: Day }) {
-  const { day: d } = props, art = useArt([d.track])?.get(d.track), name = d.title ?? d.trackName, when = daysText(d.from, d.to)
+  const { day: d } = props, art = useArt([d.track])?.get(d.track), name = d.title ?? d.trackName, when = `${daysText(d.from, d.to)}${d.time ? `, ${d.time}` : ''}`, come = d.next?.coming
   return (
     <li class="cb-day">
       <span class="bd-art shade" data-theme="dark">
         {art ? <TrackArt line={art} foot={0.36} /> : null}
-        <span class="bd-on top"><span>{d.laps.slice(0, 5).map((l) => <Avatar key={l.who} user={l.post.author} size={34} />)}</span>{d.from === d.to ? null : <span class="bd-pill">{plural(Math.round((Date.parse(d.to) - Date.parse(d.from)) / 864e5) + 1, 'day')}</span>}</span>
-        <span class="bd-on end"><b>{name}</b><span>{[when, d.title ? d.trackName : null, d.vehicleClass, d.conditions === 'Dry' ? null : d.conditions, d.laps.length ? plural(d.laps.length, 'driver') : 'No lap yet'].filter(Boolean).join(' · ')}</span></span>
+        <span class="bd-on top"><span>{(d.laps.length ? d.laps.map((l) => l.post.author) : come?.yes ?? []).slice(0, 5).map((u) => <Avatar key={u.id} user={u} size={34} />)}</span>{come && come.me === undefined ? <span class="bd-pill mine">Are you coming?</span> : d.from === d.to ? null : <span class="bd-pill">{plural(Math.round((Date.parse(d.to) - Date.parse(d.from)) / 864e5) + 1, 'day')}</span>}</span>
+        <span class="bd-on end"><b>{name}</b><span>{[when, d.title ? d.trackName : null, d.vehicleClass, d.conditions === 'Dry' ? null : d.conditions, d.laps.length ? plural(d.laps.length, 'driver') : come ? (come.yes.length ? `${come.yes.length} coming` : 'Nobody said yes yet') : 'No lap yet'].filter(Boolean).join(' · ')}</span></span>
       </span>
       <a class="bd-go" href={to.clubDay(props.club, d.key)} aria-label={`Telemetry day: ${name}, ${when}`} />
     </li>
@@ -155,12 +173,13 @@ function Notes({ h }: { h: Here }) {
 
 /** `turn`: changes when somebody joined or left. */
 export function Sections(props: { id: string; turn: string }) {
-  const d = useLive(async () => { const h = await hereOf(props.id); return { h, days: await daysOf(h) } }, [props.id, props.turn], CLUBS), h = d.data?.h
+  const d = useLive(async () => { const h = await hereOf(props.id), [days, words] = await Promise.all([daysOf(h), wordsOf(h)]); return { h, days, words } }, [props.id, props.turn], CLUBS), h = d.data?.h
   const weeks = useLive(async () => (h ? weeksOf(h) : null), [h])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   if (!d.data || !h) return <div aria-busy="true" aria-label="Loading"><Skeleton h={190} radius={18} /></div>
   return (
     <>
+      <Words h={h} words={d.data.words} />
       <Days h={h} days={d.data.days} />
       {weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : weeks.data ? <Corner h={h} weeks={weeks.data} /> : <Skeleton h={300} radius={18} />}
       <Notes h={h} />

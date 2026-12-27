@@ -689,6 +689,13 @@ export interface ActivityItem {
     | 'notice'
     // SRV-46: `who` asks whether the reader was there too; `text` 'answered', 'in' (they are in the reader's day) or 'over' (`who` the reader); `trackName`, `href`.
     | 'day'
+    // SRV-97, a club the reader is in: `club`; `text` what its head said to all; else a day that is planned (`trackName` its name, `on` its key, `time`, `answered`), or called off (`off`).
+    | 'club'
+  club?: { id: string; name: string }
+  on?: string
+  time?: string
+  answered?: true
+  off?: true
   wasS?: number
   trackName?: string
   waits?: true

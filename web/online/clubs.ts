@@ -8,8 +8,15 @@ type Own = typeof own
 const say = async (list: string, name: string, ...args: unknown[]): Promise<void> => { await ask(`more/clubs/${name}`, args); touch(list) }
 
 export const daysIn: Own['daysIn'] = (club) => ask('more/clubs/days', [club])
-export const putDay: Own['putDay'] = ({ club, day, title }, key) => say('club-days', 'planDay', club, { day, title }, key)
+export const putDay: Own['putDay'] = ({ club, day, title, time }, key) => say('club-days', 'planDay', club, { day, title, time }, key)
 export const dropDay: Own['dropDay'] = (id) => say('club-days', 'drop', id)
+
+export const comingIn: Own['comingIn'] = (club) => ask('more/clubs/coming', [club])
+export const come: Own['come'] = (day, _by, yes) => say('club-days', 'come', day, yes)
+
+export const wordsIn: Own['wordsIn'] = (club) => ask('more/clubs/words', [club])
+export const putWord: Own['putWord'] = ({ club, text }, key) => say('club-words', 'tellAll', club, text, key)
+export const dropWord: Own['dropWord'] = (id) => say('club-words', 'drop', id)
 
 export const notesIn: Own['notesIn'] = (club) => ask('more/clubs/notes', [club])
 export const putNote: Own['putNote'] = ({ club, track, vehicleClass, corner, text }, key) => say('club-notes', 'pinNote', club, { track, vehicleClass, corner, text }, key)

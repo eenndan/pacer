@@ -30,6 +30,8 @@ export interface NewsData {
   ended: { challenge: string }                             // ended:<challenge>, who: the reader
   passed: { challenge: string; lap: string; by: string }   // passed:<challenge>:<by>
   day: { day: string; text?: 'in' | 'over' }                // day:<day>, to the one asked; day-in:<day>:<who>, to who asked them; day-over:<day>, who: the reader
+  /** `thing`: what was said to the club, or the day that is planned; it shows to who is in the club now. `off`: a day somebody had said yes to is called off; its name as it was. */
+  club: { thing: string } | { club: string; off: string }  // club:<thing>, to each of the club; club-off:<thing>
   notice: NoticeData | FilmNotice                          // notice:<kind>:<id>, or film:<lap>, who: the reader. Staff hid something of theirs, or put it back; `noticeOf` (people/reports.ts) has the words
 }
 export interface Say { to: string; kind: ActivityItem['kind']; key: string; at?: number; who?: string; /** Ids alone: lap, by, comment, club, challenge, analysis ... */ data?: Record<string, unknown>; /** Only where this holds, in the same batch. */ on?: Sql }

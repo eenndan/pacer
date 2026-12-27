@@ -4,12 +4,12 @@
 import { EXCHANGE_ID, MORE_MAX, TURN_ID } from '../friends/exchange'
 import { drawingOf } from '../compare/drawing'
 import { markOf, personOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
-import { keyOf, meetOf } from '../clubs/rules'
+import { isHour, keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { CLUB_NOTE_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, CLUB_WORD_MAX, DAY_WORDS_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -70,7 +70,8 @@ export const SHAPES: Record<string, Of> = {
     'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
   days: of({ ...said, trackId: id, from: at }), 'day-asks': of({ ...said, day: id, user: id }), 'day-laps': of({ ...said, day: id, lap: id, within: one(true, false) }), 'day-words': of({ ...said, day: id, text: text(DAY_WORDS_MAX, 1) }),
-  'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
+  'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1), 'time?': (v) => (isHour(v) ? v : no()), 'told?': int(0, 1e6) }), 'club-words': of({ ...said, club: id, text: text(CLUB_WORD_MAX, 1), 'told?': int(0, 1e6) }), 'club-coming': of({ ...said, day: id, yes: one(true, false) }),
+  'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
   'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
 }

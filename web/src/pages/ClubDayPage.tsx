@@ -11,7 +11,7 @@ import { MAX_LAPS } from '../compare/types'
 import '../compare/Compare.css'
 import '../boards/board.css'
 import '../boards/kings.css'
-import { CLUBS, dayPage, dropDay, type DayPage } from '../clubs/data'
+import { CLUBS, come, dayPage, dropDay, type DayPage } from '../clubs/data'
 import { keyOf } from '../clubs/rules'
 import { EVER, called, daysText, isEver, listed, secs } from '../clubs/words'
 import '../clubs/clubs.css'
@@ -40,15 +40,35 @@ function Day({ d }: { d: DayPage }) {
     <div class="bd">
       <header class="k-top cd-head">
         <a class="k-icon-btn" href={back} aria-label={`Back to ${h.club.name}`}><Icon name="arrow-left" /></a>
-        <div><Heading title={day.title ?? day.trackName} /><p class="k-meta"><a class="bd-by" href={back}>{h.club.name}</a> · {[day.title ? day.trackName : null, ever ? 'Best laps of all time' : daysText(day.from, day.to), day.vehicleClass, day.conditions].filter(Boolean).join(' · ')}</p></div>
+        <div><Heading title={day.title ?? day.trackName} /><p class="k-meta"><a class="bd-by" href={back}>{h.club.name}</a> · {[day.title ? day.trackName : null, ever ? 'Best laps of all time' : `${daysText(day.from, day.to)}${day.time ? `, ${day.time}` : ''}`, day.vehicleClass, day.conditions].filter(Boolean).join(' · ')}</p></div>
         {h.club.sample ? <span class="k-chip tag">Sample</span> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
+      {day.next ? <Who d={d} next={day.next} /> : null}
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
         : laps.length ? <div class="cb-last"><Avatar user={laps[0]!.author} size={44} /><span><b>{called(laps[0]!.author, me)}</b><span class="k-meta">The only lap so far</span></span><LapTime s={laps[0]!.lapTimeS} size="m" /><a class="k-btn small" href={to.compare(laps[0]!.id)}>Compare</a></div>
-          : <Empty icon="flag-checkered" title="No lap of this day yet" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
+          : day.next ? null : <Empty icon="flag-checkered" title="No lap of this day yet" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
     </div>
+  )
+}
+
+/** Before a day: who comes. Its drivers read it, nobody else. */
+function Who({ d, next }: { d: DayPage; next: NonNullable<DayPage['day']['next']> }) {
+  const { h, day } = d, c = next.coming, [busy, wait] = useState(false), rest = h.club.members - c.yes.length - c.nos
+  const say = async (yes: boolean) => { wait(true); try { await come(h, next.id, c.me === yes ? null : yes) } catch (e) { toast(failed(e), { bad: true }) } wait(false) }
+  const list = (of: typeof c.yes) => <ul class="gr-people">{of.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{called(u, h.r.id)}</b></span></a></li>)}</ul>
+  return (
+    <section class="cd-who" aria-labelledby="cd-who">
+      <h2 id="cd-who">{c.yes.length ? `${c.yes.length} coming` : 'Who comes?'}</h2>
+      <div class="bd-acts" role="group" aria-label="Are you coming?">
+        <button type="button" class={`k-btn ${c.me === undefined ? 'primary' : ''}`} aria-pressed={c.me === true} disabled={busy} onClick={() => void say(true)}>{c.me ? <Icon name="check" size={18} /> : null}I’m coming</button>
+        <button type="button" class="k-btn" aria-pressed={c.me === false} disabled={busy} onClick={() => void say(false)}>{c.me === false ? <Icon name="check" size={18} /> : null}I can’t</button>
+        <span class="k-meta">{[c.nos ? `${c.nos} can’t` : null, rest > 0 ? `${rest} did not say yet` : null, day.id && day.told ? `told ${plural(day.told, 'driver')}` : null].filter(Boolean).join(' · ')}</span>
+      </div>
+      {c.yes.length ? list(c.yes) : null}
+      {c.no?.length ? <><h3>Can’t come</h3>{list(c.no)}</> : null}
+    </section>
   )
 }
 

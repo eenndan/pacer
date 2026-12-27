@@ -3,7 +3,7 @@ import { trackNames } from '../boards/names'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { useLive } from '../community/use'
-import { CLUB_NOTE_MAX } from '../community/types'
+import { CLUB_NOTE_MAX, CLUB_WORD_MAX } from '../community/types'
 import { Pick } from '../boards/Pick'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty } from '../kit/controls'
@@ -13,8 +13,8 @@ import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Conditions, type User, typ
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { failed, useAsync } from '../social/ui'
-import { addFriend, chooseCorner, CLUBS, cornersAt, friendsOf, groundsOf, hereOf, pinNote, planDay, setCover, type Bench, type Here, type Week } from './data'
-import { isDay, isoOf } from './rules'
+import { addFriend, chooseCorner, CLUBS, cornersAt, friendsOf, groundsOf, hereOf, pinNote, planDay, setCover, tellAll, type Bench, type Here, type Week } from './data'
+import { ahead, isDay, isoOf } from './rules'
 import { called, secs } from './words'
 
 /** What a form does when it is sent: once at a time, and what went wrong under it. */
@@ -26,10 +26,10 @@ const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err
 
 export function DayForm({ h, close }: { h: Here; close: () => void }) {
   const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
-  const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), asked = useRef(requestKey()).current
+  const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), [time, setTime] = useState(''), asked = useRef(requestKey()).current
   const on = track || tracks.data?.[0]?.id || ''
   const f = useSend(async () => {
-    const m = { track: on, vehicleClass: cls, conditions: cond, from, to: until < from ? from : until }, key = await planDay(h.club.id, m, title, asked.of([m, title]))
+    const m = { track: on, vehicleClass: cls, conditions: cond, from, to: until < from ? from : until }, key = await planDay(h.club.id, m, title, asked.of([m, title, time]), time)
     asked.forget()
     close()
     location.hash = to.clubDay(h.club.id, key)
@@ -38,11 +38,25 @@ export function DayForm({ h, close }: { h: Here; close: () => void }) {
     <form class="cb-form bd" onSubmit={f.send}>
       <label>Name<input value={title} maxLength={TITLE_MAX} placeholder="Winter test" autocomplete="off" onInput={(e) => name(e.currentTarget.value)} /></label>
       <div class="cb-dates"><label>From<input type="date" required value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); if (until < v) setUntil(v) }} /></label><label>To<input type="date" required min={from} value={until} onInput={(e) => setUntil(e.currentTarget.value)} /></label></div>
+      <label>Starts at<input type="time" value={time} onInput={(e) => setTime(e.currentTarget.value.slice(0, 5))} /></label>
       <Pick label="Track" value={on} onChange={setTrack} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} />
       <Pick label="Class" value={cls} onChange={setCls} options={VEHICLE_CLASSES.map((c) => [c, c] as const)} />
       <Pick label="Track surface" value={cond} onChange={setCond} options={CONDITIONS.map((c) => [c, c] as const)} />
+      {h.club.mine && h.club.members > 1 && isDay(until) && ahead(until, Date.now()) ? <p class="k-meta">Everybody in the club is told, and can say whether they come.</p> : null}
       <Wrong line={f.error} />
       <button type="submit" class="k-btn primary big wide" disabled={f.busy || !on || !isDay(from) || !isDay(until)}>Make the day</button>
+    </form>
+  )
+}
+
+export function WordForm({ h, close }: { h: Here; close: () => void }) {
+  const [text, write] = useState(''), asked = useRef(requestKey()).current
+  const f = useSend(async () => { await tellAll(h, text, asked.of([text])); asked.forget(); close(); toast(import.meta.env.VITE_ONLINE ? 'Everybody in the club is told' : "It is on the club's page") })
+  return (
+    <form class="cb-form bd" onSubmit={f.send}>
+      <textarea autofocus aria-label="What everybody in the club should know" placeholder="Gates open at 8 on Saturday." maxLength={CLUB_WORD_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
+      <Wrong line={f.error} />
+      <button type="submit" class="k-btn primary big wide" disabled={f.busy || !text.trim()}>Tell everybody</button>
     </form>
   )
 }

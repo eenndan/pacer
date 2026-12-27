@@ -25,7 +25,7 @@ export const MORE = {
   boards: { front: 'reads', pinned: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads' },
-  clubs: { page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
+  clubs: { page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', coming: 'reads', come: 'writes', words: 'reads', tellAll: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes' },
   films: { keep: 'writes' },
   kept: { since: 'reads', put: 'writes' },
   laid: { of: 'reads', put: 'writes' },

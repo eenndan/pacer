@@ -18,6 +18,10 @@ const apart = (a: string, b: string): number => Math.round((Date.parse(b) - Date
 const DATE = /^\d{4}-\d\d-\d\d$/
 export const isDay = (s: string | undefined): s is string => !!s && DATE.test(s) && Number.isFinite(Date.parse(s))
 
+/** "09:30". */
+export const isHour = (s: unknown): s is string => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+/** Whether a day may still come, or is on, somewhere on earth: its last date has not ended there. */
+export const ahead = (to: string, now: number): boolean => Date.parse(to) + 1.5 * DAY > now
 export const groundOf = (g: Ground): string => `${g.track}~${g.vehicleClass}~${g.conditions}`
 export const keyOf = (m: Meet): string => `${groundOf(m)}~${m.from}~${m.to}`
 export function meetOf(key: string): Meet | null {

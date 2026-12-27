@@ -39,6 +39,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['memberships', sql`SELECT club_id, joined_at, left_at FROM club_members WHERE user_id = ${me}`],
     ['earlierMemberships', sql`SELECT club_id, joined_at, left_at FROM club_was WHERE user_id = ${me}`],
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
+    ['clubDaysAnswered', sql`SELECT thing_id, yes, at FROM club_coming WHERE user_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
     ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],

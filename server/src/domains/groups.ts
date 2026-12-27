@@ -9,8 +9,8 @@ import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
 } from '../../../web/src/social/contracts'
-import { meetOf, weekOf } from '../../../web/src/clubs/rules'
-import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
+import { ahead, isHour, meetOf, weekOf } from '../../../web/src/clubs/rules'
+import { CLUB_NOTE_MAX, CLUB_WORD_MAX, type ClubComing } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
@@ -19,6 +19,7 @@ import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../
 import { laps, peopleOf, refs } from '../dress'
 import { limit } from '../limit'
 import { tell } from '../live'
+import { unsay } from '../news'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
@@ -308,12 +309,13 @@ export const social = {
 // The records of web/src/clubs/data.ts, whose page works everything out of them and of the club's laps: planned days, notes at corners, the week's corner, the
 // cover. Whoever may see the club may read them; its members write days and notes, its maker chooses corner and cover.
 
-type Kind = 'day' | 'note' | 'corner' | 'cover'
-const LISTS: Record<Kind, string> = { day: 'club-days', note: 'club-notes', corner: 'club-corners', cover: 'club-covers' }
+type Kind = 'day' | 'note' | 'corner' | 'cover' | 'word'
+const LISTS: Record<Kind, string> = { day: 'club-days', note: 'club-notes', corner: 'club-corners', cover: 'club-covers', word: 'club-words' }
 interface Thing { id: string; club_id: string; by_id: string; at: number; v: string }
 const thingsOf = async (c: Ctx, id: unknown, kind: Kind, where: Sql, max: number): Promise<Record<string, unknown>[]> => {
   const k = await clubRow(c, id)
-  return (await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`)).map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at }))
+  const rows = await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`), who = kind === 'corner' || kind === 'cover' ? null : await peopleOf(c, rows.map((r) => r.by_id))
+  return rows.map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at, ...(who?.has(r.by_id) ? { who: who.get(r.by_id) } : {}) }))
 }
 /** Said by somebody the reader knows of and did not mute. By its whole name: `by_id` alone was the tie's own within the question about ties, so that one who was blocked by anybody read nothing in any club,
  *  and read whom they blocked themselves (SRV-97). */
@@ -327,15 +329,32 @@ async function mayWrite(c: Ctx, id: unknown, runs = false): Promise<ClubRow> {
 }
 /** So many of a kind a club holds. */
 const HOLDS = 1000
-/** `asked`: the request's own key; the same asked again keeps nothing twice. */
-async function keep(c: Ctx, k: ClubRow, kind: Kind, key: string | null, v: object, asked?: unknown): Promise<void> {
+/** Who is told of what a club's head says: all that are in it and may see the head, but for whoever muted them or hid the club. The last to come first, so many at most. */
+const TOLD = 1000, WORDS = 100
+const hears = (c: Ctx, club: string): Sql => sql`FROM club_members m WHERE m.club_id = ${club} AND m.left_at IS NULL AND m.user_id <> ${c.who} AND m.user_id NOT IN ${away(c)}
+  AND m.user_id NOT IN (SELECT by_id FROM ties WHERE kind = 'mute' AND to_id = ${c.who}) AND m.user_id NOT IN (SELECT user_id FROM hidden_groups WHERE kind = 'club' AND id = ${club})`
+/** So often a club hears from its head in a day, by words and by days that are planned together, whatever club-tell leaves the head over all their clubs (limit.ts). */
+const TELLS = 3
+const mayTell = async (c: Ctx, club: string): Promise<void> => {
+  await limit(c, 'club-told', TELLS, DAY, club, { line: `This club was told something ${TELLS} times today. More can come tomorrow.` })
+  await limit(c, 'club-tell', 10, 36e5)
+}
+/** `asked`: the request's own key; the same asked again keeps nothing twice. `all`: everybody in the club is told of it, and with it is kept how many others were in it by what its head knows: who muted them is not among
+ *  those that hear, and is not given away. */
+async function keep(c: Ctx, k: ClubRow, kind: Kind, key: string | null, v: object, asked?: unknown, all: boolean | 'if it may' = false): Promise<void> {
   const its = keyed(asked ?? undefined), id = newId('ct', c, its), there = async () => !!its && !!(await c.one(sql`SELECT 1 FROM club_things WHERE id = ${id}`))
   if (await there()) return
-  const n = await c.run(sql`INSERT INTO club_things (id, club_id, kind, key, by_id, at, v) SELECT ${id}, ${k.id}, ${kind}, ${key}, ${c.who}, ${c.now}, ${JSON.stringify(v)}
+  const on = all === true ? await mayTell(c, k.id).then(() => true) : !!all && await mayTell(c, k.id).then(() => true, (e) => { if (e instanceof SocialError) return false; throw e })
+  const to = on ? (await c.all<{ user_id: string }>(sql`SELECT m.user_id ${hears(c, k.id)} ORDER BY m.joined_at DESC LIMIT ${TOLD}`)).map((r) => r.user_id) : []
+  if (on) v = { ...v, told: Math.max(0, k.members - k.member) }
+  const [n] = await c.batch([sql`INSERT INTO club_things (id, club_id, kind, key, by_id, at, v) SELECT ${id}, ${k.id}, ${kind}, ${key}, ${c.who}, ${c.now}, ${JSON.stringify(v)}
     WHERE EXISTS (SELECT 1 FROM clubs WHERE id = ${k.id} AND (${kind === 'day' || kind === 'note'} OR made_by = ${c.who})) AND (${key !== null} OR ${isIn(sql`${k.id}`, sql`${c.who}`)}) AND (SELECT COUNT(*) FROM club_things WHERE club_id = ${k.id} AND kind = ${kind}) < ${HOLDS}
-    ON CONFLICT (id) DO NOTHING ON CONFLICT (club_id, kind, key) DO UPDATE SET by_id = excluded.by_id, at = excluded.at, v = excluded.v`)
+    ON CONFLICT (id) DO NOTHING ON CONFLICT (club_id, kind, key) DO UPDATE SET by_id = excluded.by_id, at = excluded.at, v = excluded.v`,
+    ...(to.length ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT value, 'club', ${c.who}, ${c.now}, ${`club:${id}`}, ${JSON.stringify({ thing: id })} FROM json_each(${JSON.stringify(to)}) WHERE EXISTS (SELECT 1 FROM club_things WHERE id = ${id}) ON CONFLICT (user_id, key) DO NOTHING`] : []),
+    ...(kind === 'word' ? [sql`DELETE FROM club_things WHERE club_id = ${k.id} AND kind = 'word' AND id NOT IN (SELECT id FROM club_things WHERE club_id = ${k.id} AND kind = 'word' ORDER BY at DESC, id LIMIT ${WORDS})`] : [])])
   if (!n) { if (await there()) return; await clubRow(c, k.id); throw no('This club has no room for more of these.') }
   tell(c, await membersOf(c, k.id), { names: [LISTS[kind]] })
+  if (to.length) tell(c, to, { names: ['activity'] })
 }
 async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: string; vehicleClass: string; corner: number }> {
   const { trackId, vehicleClass } = await whatOf(c, { trackId: x.track, vehicleClass: x.vehicleClass, conditions: null }), corner = x.corner
@@ -388,21 +407,61 @@ export const more = {
     },
     days: (c, id: unknown) => thingsOf(c, id, 'day', byKnown(c), 200),
     planDay: async (c, id: unknown, x: unknown, key?: unknown) => {
-      const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
+      const k = await mayWrite(c, id), d = fields<{ day: 1; title: 1; time: 1 }>(x), m = typeof d.day === 'string' && d.day.length < 300 ? meetOf(d.day) : null, title = plainText(typeof d.title === 'string' ? d.title.slice(0, 400) : '').slice(0, 80).trim()
       if (!m) throw no('The last day comes before the first.')
+      if (d.time !== undefined && !isHour(d.time)) throw no('That is no time of a day.')
       await whatOf(c, { trackId: m.track, vehicleClass: m.vehicleClass, conditions: m.conditions })
-      await keep(c, k, 'day', null, { day: d.day, ...(title ? { title } : {}) }, key)
+      await keep(c, k, 'day', null, { day: d.day, ...(title ? { title } : {}), ...(d.time ? { time: d.time } : {}) }, key, k.made_by === c.who && ahead(m.to, c.now) && 'if it may')
+    },
+    /** Of the days that are to come, by the day's id: who comes, and how many said no. Its members alone read it: it says where somebody will be. Who said no is told to who made the day and to the club's head. */
+    coming: async (c, id: unknown): Promise<Record<string, ClubComing>> => {
+      const k = await clubRow(c, id)
+      if (!k.member) return {}
+      const days = (await thingsOf(c, id, 'day', byKnown(c), 200)).filter((d) => ahead(meetOf(String(d.day))?.to ?? '', c.now))
+      if (!days.length) return {}
+      const rows = await c.all<{ thing_id: string; user_id: string; yes: number }>(sql`SELECT g.thing_id, g.user_id, g.yes FROM club_coming g JOIN club_members m ON m.club_id = ${k.id} AND m.user_id = g.user_id AND m.left_at IS NULL WHERE g.thing_id IN ${list(days.map((d) => String(d.id)))} AND g.user_id NOT IN ${away(c)} ORDER BY g.at LIMIT 5000`)
+      const people = await peopleOf(c, rows.map((r) => r.user_id))
+      return Object.fromEntries(days.map((d) => {
+        const its = rows.filter((r) => r.thing_id === d.id), who = (yes: number) => its.filter((r) => r.yes === yes).flatMap((r) => people.get(r.user_id) ?? []), no = who(0), own = its.find((r) => r.user_id === c.who)
+        return [d.id as string, { yes: who(1), nos: no.length, ...(d.by === c.who || k.made_by === c.who ? { no } : {}), ...(own ? { me: !!own.yes } : {}) }]
+      }))
+    },
+    /** One's own answer to a day that is to come; null takes it back. */
+    come: async (c, thing: unknown, yes: unknown) => {
+      need(c)
+      if (yes !== null && typeof yes !== 'boolean') throw no('That could not be read.')
+      const d = typeof thing === 'string' ? await c.one<{ club_id: string; by_id: string; v: string }>(sql`SELECT club_id, by_id, v FROM club_things WHERE id = ${thing} AND kind = 'day' AND ${byKnown(c)}`) : null
+      if (!d) throw lost('That day')
+      const k = await mayWrite(c, d.club_id)
+      if (!ahead(meetOf((JSON.parse(d.v) as { day: string }).day)?.to ?? '', c.now)) throw no('That day is over.')
+      await c.run(yes === null ? sql`DELETE FROM club_coming WHERE thing_id = ${thing as string} AND user_id = ${c.who}`
+        : sql`INSERT INTO club_coming (thing_id, user_id, yes, at) SELECT id, ${c.who}, ${+yes}, ${c.now} FROM club_things WHERE id = ${thing as string} AND ${isIn(sql`${k.id}`, sql`${c.who}`)} ON CONFLICT (thing_id, user_id) DO UPDATE SET yes = excluded.yes, at = excluded.at`)
+      tell(c, [c.who, d.by_id, ...(k.made_by ? [k.made_by] : []), ...await membersOf(c, k.id)], { names: [LISTS.day] })
+    },
+    /** What its head said to everybody in it, the newest first; for its members alone. */
+    words: async (c, id: unknown) => ((await clubRow(c, id)).member ? thingsOf(c, id, 'word', byKnown(c), 20) : []),
+    /** Its head says something to everybody in it: on the club's page, and in the Activity of each. */
+    tellAll: async (c, id: unknown, text: unknown, key?: unknown) => {
+      const k = await mayWrite(c, id, true)
+      if (!k.member) throw mayNot('Join the club first.')
+      await keep(c, k, 'word', null, { text: words(text, CLUB_WORD_MAX, `Say it in ${CLUB_WORD_MAX} letters at most.`) }, key, true)
     },
     notes: (c, id: unknown) => thingsOf(c, id, 'note', byKnown(c), 500),
     pinNote: async (c, id: unknown, x: unknown, key?: unknown) => {
       const k = await mayWrite(c, id), d = fields<{ track: 1; vehicleClass: 1; corner: 1; text: 1 }>(x), text = words(d.text, CLUB_NOTE_MAX, `A note has up to ${CLUB_NOTE_MAX} letters.`)
       await keep(c, k, 'note', null, { ...(await whereAt(c, d)), text }, key)
     },
-    /** A day or a note of one's own. One that is not there is no error. */
+    /** A day, a note or a word of one's own. One that is not there is no error. Whoever said they come to a day that is yet to be hears that it is off. */
     drop: async (c, thing: unknown) => {
       need(c)
-      const r = typeof thing === 'string' ? await c.one<{ club_id: string; kind: Kind }>(sql`DELETE FROM club_things WHERE id = ${thing} AND by_id = ${c.who} AND kind IN ('day', 'note') RETURNING club_id, kind`) : null
-      if (r) tell(c, [c.who, ...await membersOf(c, r.club_id)], { names: [LISTS[r.kind]] })
+      const r = typeof thing === 'string' ? await c.one<{ id: string; club_id: string; kind: Kind; v: string }>(sql`SELECT id, club_id, kind, v FROM club_things WHERE id = ${thing} AND by_id = ${c.who} AND kind IN ('day', 'note', 'word')`) : null
+      if (!r) return
+      const m = r.kind === 'day' ? meetOf((JSON.parse(r.v) as { day: string }).day) : null, v = JSON.parse(r.v) as { title?: string }
+      const off = m && ahead(m.to, c.now) ? (await c.all<{ user_id: string }>(sql`SELECT m.user_id ${hears(c, r.club_id)} AND m.user_id IN (SELECT user_id FROM club_coming WHERE thing_id = ${r.id} AND yes = 1)`)).map((x) => x.user_id) : []
+      const name = off.length ? v.title ?? (await c.one<{ name: string }>(sql`SELECT name FROM tracks WHERE id = ${m!.track}`))?.name ?? 'A day' : ''
+      await c.batch([sql`DELETE FROM club_things WHERE id = ${r.id} AND by_id = ${c.who}`, unsay(`club:${r.id}`),
+        ...(off.length ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT value, 'club', ${c.who}, ${c.now}, ${`club-off:${r.id}`}, ${JSON.stringify({ club: r.club_id, off: name })} FROM json_each(${JSON.stringify(off)}) WHERE true ON CONFLICT (user_id, key) DO NOTHING`] : [])])
+      tell(c, [c.who, ...off, ...await membersOf(c, r.club_id)], { names: [LISTS[r.kind], ...(r.kind === 'note' ? [] : ['activity'])] })
     },
     /** What its maker chose for that week, if they did. */
     corner: async (c, id: unknown, week: unknown) => { if (typeof week !== 'number' || !Number.isInteger(week)) throw no('That could not be read.'); return (await thingsOf(c, id, 'corner', sql`key = ${String(week)}`, 1))[0] ?? null },
@@ -425,6 +484,16 @@ export async function groupAt(c: Ctx, kind: 'club' | 'challenge', id: unknown): 
   if (kind === 'club') { const k = await clubRow(c, id); return { id: k.id, name: k.name, by: k.made_by, ...(k.about ? { text: k.about } : {}) } }
   const x = await rowOf(c, id)
   return { id: x.id, name: x.title, by: x.made_by }
+}
+/** For Activity: of what a club was told ('club': data.thing) that which is there, of clubs the reader is in and sees; and what those clubs are called. Whoever left hears nothing more of it. */
+export async function toldIn(c: Ctx, things: readonly string[], clubs: readonly string[]): Promise<{ things: Map<string, { club: { id: string; name: string }; kind: 'day' | 'word'; text?: string; day?: string; title?: string; time?: string; track?: string; me?: boolean }>; clubs: Map<string, { id: string; name: string }> }> {
+  const inside = sql`${isIn(of('k.id'), sql`${c.who}`)} AND ${seesClub(c)}`
+  const [all, named] = await Promise.all([
+    things.length ? c.all<{ id: string; kind: 'day' | 'word'; v: string; club: string; name: string; yes: number | null }>(sql`SELECT x.id, x.kind, x.v, k.id AS club, k.name, g.yes FROM club_things x JOIN clubs k ON k.id = x.club_id LEFT JOIN club_coming g ON g.thing_id = x.id AND g.user_id = ${c.who} WHERE x.id IN ${list(things)} AND ${inside}`) : [],
+    clubs.length ? c.all<{ id: string; name: string }>(sql`SELECT k.id, k.name FROM clubs k WHERE k.id IN ${list(clubs)} AND ${inside}`) : [],
+  ])
+  const at = [...new Set(all.flatMap((r) => meetOf((JSON.parse(r.v) as { day?: string }).day ?? '')?.track ?? []))], tracks = new Map(at.length ? (await c.all<{ id: string; name: string }>(sql`SELECT id, name FROM tracks WHERE id IN ${list(at)}`)).map((t) => [t.id, t.name]) : [])
+  return { clubs: new Map(named.map((k) => [k.id, k])), things: new Map(all.map((r) => { const v = JSON.parse(r.v) as { text?: string; day?: string; title?: string; time?: string }, track = tracks.get(meetOf(v.day ?? '')?.track ?? ''); return [r.id, { ...v, club: { id: r.club, name: r.name }, kind: r.kind, ...(track ? { track } : {}), ...(r.yes === null ? {} : { me: !!r.yes }) }] })) }
 }
 /** For Activity: of the challenges in the reader's news ('ending', 'ended', 'passed': data.challenge) those that are theirs to hear of, with where they stand now.
  *  One that is not in the answer says nothing: it is gone or hidden, or the reader has no lap in it any more. */

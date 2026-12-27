@@ -8,6 +8,10 @@
 .cb-day { position: relative; } .cb-day .bd-art { aspect-ratio: 16 / 9; } .cb-day .bd-on.end { flex-direction: column; align-items: flex-start; gap: 0; } .cb-day .bd-on.end b { font-size: 20px; line-height: 24px; font-weight: 750; letter-spacing: -.02em; } .cb-day .bd-on.end span { font-size: 13px; color: #d6d6dc; }
 .cb-day .bd-on.top .k-av { box-shadow: 0 0 0 2px #0b0b0d; } .cb-day .bd-on.top .k-av + .k-av { margin-left: -14px; } .cb-day .bd-on.top > span { display: flex; } .cb-day .bd-go { position: absolute; inset: 0; z-index: 2; border-radius: var(--r-l); }
 
+/* What its maker told everybody; and who comes. */
+.cb-words { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; } .cb-words li { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r-l); background: var(--sf1); } .cb-words div { flex: 1; min-width: 0; } .cb-words p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .cb-words .k-icon-btn { margin: calc(-1 * var(--s1)) calc(-1 * var(--s2)) 0 0; color: var(--fg-2); }
+.cd-who { display: grid; gap: var(--s3); } .cd-who h2, .cd-who h3 { margin: 0; } .cd-who .bd-acts { justify-content: flex-start; }
+
 /* The week's corner. */
 .cb-week { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s5); align-items: start; }
 .cb-turn { position: relative; aspect-ratio: 16 / 11; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #fff; } .cb-turn canvas { position: absolute; inset: 0 0 0 auto; width: 76%; height: 100%; }

@@ -3,6 +3,8 @@
 import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
+import { meetOf } from '../clubs/rules'
+import { daysText } from '../clubs/words'
 import { compareHref } from '../compare/href'
 import { hrefOf } from '../community/attach'
 import type { Reaction } from '../community/types'
@@ -69,6 +71,8 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   friend: { icon: 'file-arrow-up', tone: 'race', shelf: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
   day: { icon: 'flag-checkered', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'over' ? <>have a day to look back on: {i!.trackName}</> : i!.text === 'in' ? <>was there too: your day at {i!.trackName}</> : <>made a day at {i!.trackName}. Were you there too?</>), act: (i) => ({ label: i.text === 'over' ? 'Recap' : i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  club: { icon: 'users', tone: 'say', shelf: 'talk', act: (i) => (i.off ? null : i.on && !i.answered ? { label: 'Answer', href: opened(i), strong: true } : { label: 'Open', href: opened(i) }),
+    text: ({ items: [i] }) => { const m = i!.on ? meetOf(i!.on) : null, name = i!.club?.name; return i!.off ? <>called off {i!.trackName} of {name}</> : m ? <>plans {i!.trackName}, <b>{daysText(m.from, m.to)}{i!.time ? `, ${i!.time}` : ''}</b>, with {name}</> : <>told {name}: {said(i!)}</> } },
   badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
   ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', shelf: 'who', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look } : {}),
 }

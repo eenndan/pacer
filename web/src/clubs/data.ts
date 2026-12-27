@@ -5,18 +5,18 @@ import { cornerLine, factsOf } from '../community/facts'
 import { lapsOf, reader, type Reader, signedIn, visible, whoReads } from '../community/reader'
 import { dice, HOUR } from '../community/scenes'
 import { collection } from '../community/store'
-import { CLUB_NOTE_MAX } from '../community/types'
+import { CLUB_NOTE_MAX, CLUB_WORD_MAX, type ClubComing } from '../community/types'
 import { isFriend, letters, LETTERS } from '../friends/letters'
 import { SocialError, type Club, type LapPost, type Track, type User, type VehicleClass } from '../social/contracts'
 import { clubIds } from '../social/lists'
 import { ranked } from '../social/maths'
 import { plainText } from '../social/outside'
 import * as kept from './records'
-import { bestIn, groundsOf, holders, isoOf, keyOf, meetOf, meetsOf, placesIn, standing, weekOf, weekStart, type DayLap, type Meet, type Place, type Where as WhereOf } from './rules'
+import { ahead, bestIn, groundsOf, holders, isoOf, keyOf, meetOf, meetsOf, placesIn, standing, weekOf, weekStart, type DayLap, type Meet, type Place, type Where as WhereOf } from './rules'
 
 interface KeptGuest { id: string; by: string; at: number; club: string; user: string }
 const guests = collection<KeptGuest>('club-guests')
-export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 'club-covers', LETTERS] as const
+export const CLUBS = ['club-days', 'club-corners', 'club-notes', 'club-guests', 'club-covers', 'club-words', 'club-coming', LETTERS] as const
 
 // ---- who, and which laps ---------------------------------------------------------------------------------
 
@@ -33,6 +33,8 @@ export async function hereOf(id: string, r?: Reader): Promise<Here> {
     .map((post): Lap => ({ id: post.id, who: post.author.id, s: post.lapTimeS, on: driven.get(post.id) ?? isoOf(post.createdAt), track: post.track.id, vehicleClass: post.vehicleClass, conditions: post.conditions, post }))
   return { r: from, club, friends, laps }
 }
+/** Whether the reader may read it: a server has seen to that already. */
+const there = (h: Here, x: { by: string; who?: User }): boolean => !!x.who || visible(h.r, { by: x.by })
 const mayWrite = (h: Here): User => {
   const me = signedIn(h.r)
   if (!h.club.member) throw new SocialError('forbidden', 'Join the club first.')
@@ -62,21 +64,39 @@ export async function setCover(club: string, track: string): Promise<void> {
 
 // ---- telemetry days ---------------------------------------------------------------------------------------
 
-export interface Day extends Meet { key: string; trackName: string; laps: Lap[]; title?: string; /** Kept by the reader: it can be taken away. */ id?: string }
+export interface Day extends Meet { key: string; trackName: string; laps: Lap[]; title?: string; /** Kept by the reader: it can be taken away. */ id?: string; time?: string; told?: number; /** One that is planned and yet to be: its id, and who comes, for those in the club. */ next?: { id: string; coming: ClubComing } }
 const dressed = (h: Here, m: Meet): Day => ({ ...m, key: keyOf(m), trackName: h.r.track(m.track)?.name ?? '', laps: bestIn(h.laps, m) })
 /** Those that were planned, and those that simply happened, the newest first. */
 export async function daysOf(h: Here): Promise<Day[]> {
-  const planned = (await kept.daysIn(h.club.id)).filter((d) => visible(h.r, { by: d.by })).flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), ...(d.title ? { title: d.title } : {}), ...(d.by === h.r.id ? { id: d.id } : {}) }] : [] })
+  const all = (await kept.daysIn(h.club.id)).filter((d) => there(h, d)), yet = (day: string) => ahead(meetOf(day)?.to ?? '', Date.now()), coming = h.club.member && all.some((d) => yet(d.day)) ? await kept.comingIn(h.club.id) : {}
+  const next = (d: kept.KeptDay): Day['next'] => { const c = coming[d.id], me = h.r.me; return !h.club.member || !yet(d.day) ? undefined : { id: d.id, coming: c ? { ...c, yes: c.me && me && !c.yes.some((u) => u.id === me.id) ? [me, ...c.yes] : c.yes } : { yes: [], nos: 0 } } }
+  const planned = all.flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), ...(d.title ? { title: d.title } : {}), ...(d.time ? { time: d.time } : {}), ...(d.told ? { told: d.told } : {}), ...(d.by === h.r.id ? { id: d.id } : {}), ...((n) => (n ? { next: n } : {}))(next(d)) }] : [] })
   const had = new Set(planned.map((d) => d.key)), found = meetsOf(h.laps).filter((m) => !had.has(keyOf(m)) && h.r.track(m.track)).map((m) => dressed(h, m))
   return [...planned, ...found].sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : b.laps.length - a.laps.length))
 }
-export async function planDay(club: string, m: Meet, title: string, asked?: string): Promise<string> {
+export async function planDay(club: string, m: Meet, title: string, asked?: string, time = ''): Promise<string> {
   const h = await hereOf(club), me = mayWrite(h), key = keyOf(m), t = plainText(title).trim().slice(0, 80)
   if (!meetOf(key)) throw new SocialError('invalid', 'The last day comes before the first.')
-  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}) }, asked)
+  await kept.putDay({ by: me.id, club, day: key, ...(t ? { title: t } : {}), ...(time ? { time } : {}) }, asked)
   return key
 }
 export const dropDay = (id: string): Promise<void> => kept.dropDay(id)
+/** The reader's own answer; null takes it back. */
+export const come = async (h: Here, day: string, yes: boolean | null): Promise<void> => kept.come(day, mayWrite(h).id, yes)
+
+// ---- what its maker says to everybody ---------------------------------------------------------------------
+
+export interface Word { id: string; author: User; at: number; text: string; mine: boolean; told?: number }
+export async function wordsOf(h: Here): Promise<Word[]> {
+  if (!h.club.member) return []
+  return (await kept.wordsIn(h.club.id)).filter((w) => there(h, w)).flatMap((w): Word[] => { const author = w.who ?? h.r.person(w.by); return author ? [{ id: w.id, author, at: w.at, text: w.text, mine: w.by === h.r.id, ...(w.told ? { told: w.told } : {}) }] : [] })
+}
+export async function tellAll(h: Here, text: string, asked?: string): Promise<void> {
+  const me = mayRun(h), t = plainText(text).trim()
+  if (!t || t.length > CLUB_WORD_MAX) throw new SocialError('invalid', `Say it in ${CLUB_WORD_MAX} letters at most.`)
+  await kept.putWord({ by: me.id, club: h.club.id, text: t }, asked)
+}
+export const dropWord = (id: string): Promise<void> => kept.dropWord(id)
 
 const trackOf = (h: Here, id: string): Omit<Track, 'outline'> => { const t = h.r.track(id); if (!t) throw new SocialError('not-found', "That track isn't here any more."); return t }
 const whole = async (h: Here, laps: readonly LapPost[]): Promise<LapPost[]> => { const all = await lapsOf(laps.map((p) => p.id), h.r); return laps.flatMap((p) => all.get(p.id) ?? []) }
@@ -139,8 +159,8 @@ export async function benchOf(h: Here, w: Where): Promise<Bench | null> {
     const rows = standing(t.laps.map((p, i) => ({ id: p.id, who: p.author.id, at: 0, ms: t.ms[i]![2 * k + 1]!, level: t.level[i]![2 * k + 1]! })), 1), post = (p: Place) => t.laps.find((x) => x.id === p.id)!, tops = holders(rows), mine = rows.find((p) => p.who === h.r.id)
     return [c.n, { by: post(rows[0]!), others: rows[1] ? post(rows[1]) : null, ms: rows[1]?.gapMs ?? 0, level: tops.length > 1, mine: mine ? { post: post(mine), ms: mine.gapMs, level: tops.includes(mine) } : null }]
   }))
-  const own = (await kept.notesIn(h.club.id)).filter((n) => n.track === w.track && n.vehicleClass === w.vehicleClass && t.corners.some((c) => c.n === n.corner) && visible(h.r, { by: n.by }))
-    .flatMap((n): Note[] => { const author = h.r.person(n.by); return author ? [{ id: n.id, author, at: n.at, corner: n.corner, text: n.text, mine: n.by === h.r.id, sample: h.r.sample(n.by) }] : [] })
+  const own = (await kept.notesIn(h.club.id)).filter((n) => n.track === w.track && n.vehicleClass === w.vehicleClass && t.corners.some((c) => c.n === n.corner) && there(h, n))
+    .flatMap((n): Note[] => { const author = n.who ?? h.r.person(n.by); return author ? [{ id: n.id, author, at: n.at, corner: n.corner, text: n.text, mine: n.by === h.r.id, sample: h.r.sample(n.by) }] : [] })
   const [line] = await whole(h, [t.laps[0]!])
   return line ? { where: w, corners: t.corners, line, notes: [...own, ...(h.club.sample ? await sampleNotes(h, t) : [])].sort((a, b) => a.corner - b.corner || a.at - b.at), quick } : null
 }

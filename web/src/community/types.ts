@@ -156,6 +156,10 @@ export const COLLECTION_MAX = 100
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
 
 export const CLUB_NOTE_MAX = 280
+/** What a club's head says to everybody in it. */
+export const CLUB_WORD_MAX = 500
+/** Who comes to a day a club plans. `no`: for who made the day, and the club's head; the others know how many. `me`: the reader's own answer. */
+export interface ClubComing { yes: User[]; nos: number; no?: User[]; me?: boolean }
 
 // ---- 13 a day at a track (SRV-46; docs/BACKEND-PLAN.md) ----------------------------------------------------
 

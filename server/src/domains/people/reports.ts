@@ -48,8 +48,10 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
   if (kind !== 'club' && kind !== 'challenge') throw no('That cannot be reported.')
   const t = GROUPS[kind], g = await c.one<{ name: string; about: string | null; made_by: string | null }>(sql`SELECT ${new Sql(`${t.name} AS name, ${t.about} AS about, made_by FROM ${t.table}`, [])} WHERE id = ${id} AND hidden_at IS NULL AND (made_by IS NULL OR ${unblocked(c, new Sql('made_by', []))})`)
   if (!g) throw lost(`That ${kind}`)
+  // What it says to its drivers is what it may be reported for.
+  const said = kind === 'club' ? (await c.all<{ t: string }>(sql`SELECT json_extract(v, '$.text') AS t FROM club_things WHERE club_id = ${id} AND kind = 'word' ORDER BY at DESC LIMIT 3`)).map((r) => r.t) : [], words = [g.about, ...said].filter(Boolean).join('\n')
   const u = g.made_by && await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id = ${g.made_by} AND banned_at IS NULL`)
-  return { id, by: g.made_by, was: { ...(u ? { who: userOf(u) } : {}), about: { id, name: g.name }, ...(g.about ? { text: g.about } : {}) } }
+  return { id, by: g.made_by, was: { ...(u ? { who: userOf(u) } : {}), about: { id, name: g.name }, ...(words ? { text: words } : {}) } }
 }
 
 export const social = {
@@ -148,7 +150,7 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
   await Promise.all([
     ask('lap', sql`SELECT l.id, l.caption AS what, NULL AS label, l.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM laps l JOIN users u ON u.id = l.author_id WHERE l.id IN ${of('lap')} AND l.gone_at IS NULL`),
     ask('comment', sql`SELECT k.id, k.text AS what, NULL AS label, k.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = k.author_id WHERE k.id IN ${of('comment')} AND k.gone_at IS NULL AND l.gone_at IS NULL`),
-    ask('club', sql`SELECT g.id, g.about AS what, g.name AS label, g.hidden_at, 0 AS closed, u.banned_at FROM clubs g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('club')}`),
+    ask('club', sql`SELECT g.id, g.about || COALESCE(char(10) || (SELECT group_concat(json_extract(w.v, '$.text'), char(10)) FROM (SELECT v FROM club_things WHERE club_id = g.id AND kind = 'word' ORDER BY at DESC LIMIT 3) w), '') AS what, g.name AS label, g.hidden_at, 0 AS closed, u.banned_at FROM clubs g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('club')}`),
     ask('challenge', sql`SELECT g.id, NULL AS what, g.title AS label, g.hidden_at, 0 AS closed, u.banned_at FROM challenges g LEFT JOIN users u ON u.id = g.made_by WHERE g.id IN ${of('challenge')}`),
     ask('message', sql`SELECT m.id, m.text AS what, NULL AS label, m.hidden_at, 0 AS closed, u.banned_at FROM messages m JOIN users u ON u.id = m.by_id WHERE m.id IN ${of('message')} AND m.gone_at IS NULL`),
     ask('story', sql`SELECT s.id, COALESCE(json_extract(s.body, '$.words'), json_extract(s.body, '$.poll.ask')) AS what, NULL AS label, s.hidden_at, 0 AS closed, u.banned_at FROM stories s JOIN users u ON u.id = s.by_id WHERE s.id IN ${of('story')}`),
