@@ -3,6 +3,7 @@
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
 import { U, kmh } from '../app/format'
 import { slower as by, differsAt, lossAt, nearer, signed, speedsAt } from './say'
+import { tradesOf } from './spread'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
@@ -12,12 +13,16 @@ const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boole
 export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
   if (blind(a, c, me, them)) return null
-  return ms >= partLevel(p, me, them) ? ms : null
+  return ms >= partLevel(p, me, them) && !tradeAt(a, c, me, them) ? ms : null
 }
+/** What is lost there is won back on the way out (spread.ts `tradesOf`): ms of that way, under 0. A slower corner for a quicker way out is a line of its own, and no fault to mend. */
+const tradeAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): number => (tradesOf(a, me, them).some((t) => t.from === c.part) ? lossAt(a, c.part + 1, me, them) : 0)
 /** Why there is nothing to try at a corner that is not lost (`lostAt` null). */
 export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
   if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
+  const back = ms > 0 ? tradeAt(a, c, me, them) : 0
+  if (back) return `A trade: ${signed(ms).slice(1)} s lost in the corner, ${signed(-back).slice(1)} s won back on the way out.`
   return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
 }
 /** The same of all of them, where none is lost. */

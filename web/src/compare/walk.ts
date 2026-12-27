@@ -1,21 +1,21 @@
 // The rows of "Where … loses time" (WEB-333), for the list, for Next and for the keys: one order, by one lap or by what is usual. A corner and the way out
-// of it are one row where both are told and go the same way (spread.ts outsOf); parts told together (runsOf) are rows beside them. Pure but for `goTo`.
+// of it are one row where both are told (spread.ts outsOf); parts told together (runsOf) are one row that has those told by themselves in it. So no time is in two rows (SRV-104). Pure but for `goTo`.
 import { hundredths } from '../app/format'
 import { type Loss, type Losses, type Who, gapOf, lossesOf, summary } from './say'
-import { type Run, addsUp, outsOf, runName, runsOf, widestThird } from './spread'
+import { RUN_MS, type Run, addsUp, inRun, outsOf, runName, runsOf, tradesOf, widestThird } from './spread'
 import type { Slot, Studio } from './store'
 import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
 import type { Row, Usually } from './mostly'
 
-/** `ms`: + where the focus lap loses. `level`: what GPS leaves open there. `of`: the two parts of a corner with its way out. */
-export interface Item { name: string; from: number; to: number; ms: number; level: number; run?: Run; usual?: Row; of?: [Item, Item]; rank: number; tied: boolean }
-export interface Rows { lose: Item[]; gain: Item[]; lists: Losses; runs: Run[]; /** Of the usual ones: not told. */ rest: Item[] }
+/** `ms`: + where the focus lap loses. `level`: what GPS leaves open there. `of`: the two parts of a corner with its way out, or what is told by itself among parts together. */
+export interface Item { name: string; from: number; to: number; ms: number; level: number; run?: Run; usual?: Row; of?: Item[]; rank: number; tied: boolean }
+export interface Rows { lose: Item[]; gain: Item[]; lists: Losses; runs: Run[]; /** Lost in a corner and won back on the way out, or the other way round. */ trades: Item[]; /** Of the usual ones: not told. */ rest: Item[] }
 
-/** The largest first, and those that GPS cannot tell from the first of a place share it; parts together have no place, as those told by themselves are here too. */
+/** The largest first, and those that GPS cannot tell from the first of a place share it. */
 function ranked(all: Item[], sign: 1 | -1): Item[] {
   const v = all.filter((x) => sign * x.ms > 0).sort((p, q) => sign * (q.ms - p.ms) || p.from - q.from)
   let lead: Item | null = null, n = 0
-  for (const x of v) if (!x.run) {
+  for (const x of v) {
     n++
     if (lead && Math.abs(lead.ms - x.ms) < Math.max(lead.level, x.level)) { x.rank = lead.rank; x.tied = lead.tied = true } else { x.rank = n; lead = x }
   }
@@ -26,15 +26,16 @@ export function rowsOf(a: CompareAnswer, focus: number, usual: Usually | null = 
   const lists = lossesOf(a, focus), runs = runsOf(a, focus)
   if (usual) {
     // Of a row that is told both parts are over what one lap asks for: they keep their figures.
-    const item = (r: Usually['rows'][number]): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: r.level, usual: r, ...(r.parts ? { of: r.parts.map((y) => item({ ...y, told: true })) as [Item, Item] } : {}), ...none }), told = usual.rows.filter((r) => r.told).map(item)
-    return { lose: ranked(told, 1), gain: ranked(told, -1), lists, runs: [], rest: usual.rows.filter((r) => !r.told).map(item) }
+    const item = (r: Usually['rows'][number]): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: r.level, usual: r, ...(r.parts ? { of: r.parts.map((y) => item({ ...y, told: true })) } : {}), ...none }), told = usual.rows.filter((r) => r.told).map(item)
+    return { lose: ranked(told, 1), gain: ranked(told, -1), lists, runs: [], trades: [], rest: usual.rows.filter((r) => !r.told).map(item) }
   }
-  const one = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(a.parts[r.part]!, 0, focus), ...none }), outs = outsOf(a, focus)
-  const told = [...lists.lose, ...lists.gain].map(one).filter((x) => !outs.some((o) => x.from >= o.from && x.to <= o.to)), all = [...told, ...outs.map((o): Item => {
-    const of = [o.from, o.to].map((k) => one([...lists.lose, ...lists.gain].find((r) => r.part === k)!)) as [Item, Item]
-    return { name: o.name, from: o.from, to: o.to, ms: o.ms, level: of[0].level, of, ...none }
-  }), ...runs.map((r): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: 0, run: r, ...none }))]
-  return { lose: ranked(all, 1), gain: ranked(all, -1), lists, runs, rest: [] }
+  const one = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(a.parts[r.part]!, 0, focus), ...none }), whole = (o: Run) => !runs.some((r) => inRun(r, o.from) !== inRun(r, o.to)), outs = outsOf(a, focus).filter(whole), trades = tradesOf(a, focus).filter(whole)   // half of one is in no two rows
+  const told = [...lists.lose, ...lists.gain].map(one).filter((x) => ![...outs, ...trades].some((o) => x.from >= o.from && x.to <= o.to)), pair = (o: Run): Item => {
+    const of = [o.from, o.to].map((k) => one([...lists.lose, ...lists.gain].find((r) => r.part === k)!))
+    return { name: o.name, from: o.from, to: o.to, ms: o.ms, level: of[0]!.level, of, ...none }
+  }, alone = [...told, ...outs.map(pair)], limit = RUN_MS[Math.max(a.unsteady[focus] ?? 0, a.unsteady[0] ?? 0)] ?? 0
+  const all = [...alone.filter((x) => !runs.some((r) => inRun(r, x.from))), ...runs.map((r): Item => { const of = alone.filter((x) => inRun(r, x.from)).sort((p, q) => p.from - q.from); return { name: r.name, from: r.from, to: r.to, ms: r.ms, level: limit, run: r, ...(of.length ? { of } : {}), ...none } })]
+  return { lose: ranked(all, 1), gain: ranked(all, -1), lists, runs, trades: trades.map(pair), rest: [] }
 }
 
 /** What the ranking puts first, for the list, the headline and the films on arrival: the largest loss; where there is none the largest gain, or the third the gap
@@ -51,7 +52,7 @@ export function headSays(a: CompareAnswer, who: Who): string {
   if (!x || x.ms <= 0 || !said[0] || /^The /.test(x.name)) return all
   const way = / to /.test(x.name) && !x.run, name = way ? x.name.replace(/\bline\b/i, 'the line') : x.run || x.of ? runName(x) : x.name, at = said[0].indexOf(name)
   if (at >= 0 && said[0].search(/\bC\d/) >= at - 1 && !way) return all
-  const me = who.names[who.focus]!, s = me === 'You' ? '' : 's', of = hundredths, place = `${way ? 'on the way from' : 'in'} ${name}${x.of ? ` (${addsUp(x.ms, x.of[0].ms)})` : ''}`
+  const me = who.names[who.focus]!, s = me === 'You' ? '' : 's', of = hundredths, place = `${way ? 'on the way from' : 'in'} ${name}${x.of && !x.run ? ` (${addsUp(x.ms, x.of[0]!.ms)})` : ''}`
   // Of a lap that is ahead: what put it there comes first (SRV-29: 2.6 s ahead, and the one sentence was of 0.15 s lost).
   const [best, more] = rowsOf(a, who.focus).gain.filter((g) => !g.run && !/ to /.test(g.name)), by = -gapOf(a, who.focus, who.ref)
   if (best && by >= 70 && -best.ms > x.ms) {

@@ -64,7 +64,7 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
           <b>C{c.n}</b><span>{c.left ? 'Left' : 'Right'} {Math.round(Math.abs(c.turnDeg))}°</span>{picked.has(c.n) ? <i class="cs-picked" title="Kept for next session"><Icon name="steering-wheel" size={18} label="Kept for next session" /></i> : null}{focus ? <DeltaPill keep s={d} level={partLevel(answer.parts[c.part]!, 0, focus) / 1000} size="s" /> : null}
         </button>
         <Cells st={st} c={c} />
-        {focus && after && Math.abs(next) >= partLevel(after, 0, focus) / 1000 ? <button type="button" class="cs-then" onClick={() => st.select(c.part + 1)}>Then {after.name.split(' to ')[1] === 'line' ? 'to the line' : `to ${after.name.split(' to ')[1]}`} <DeltaPill keep s={Math.round(next * 100) / 100} level={partLevel(after, 0, focus) / 1000} bare size="s" /></button> : null}
+        {focus && after && Math.abs(next) >= partLevel(after, 0, focus) / 1000 ? <button type="button" class="cs-then" onClick={() => st.select(c.part + 1)}>Then {after.name.split(' to ')[1] === 'line' ? 'to the line' : `to ${after.name.split(' to ')[1]}`} <DeltaPill keep s={next} level={partLevel(after, 0, focus) / 1000} bare size="s" /></button> : null}
       </article>
     )
   }

@@ -565,6 +565,8 @@ All clocks together 0.4 % (0.6) of equal drivers. A gain is told as well: a loss
 | 2 | 191 (210) | 256 (300) | 11 of 11,713 | 2 of 696 | 12 % | 2 % |
 | 3 | 361 (400) | 495 (500) | 16 of 9,126 | 3 of 87 | 75 % | 0.3 % |
 
+**Lost, and won back (SRV-104).** A corner told by itself and its way out told the other way are one row as well, by what is left of the two. Under the limit of that sum it is a trade: neither loss nor gain, with no place in the ranking and nothing to try, under a heading of its own. And parts told together have those told by themselves inside their row: no time stands in two rows.
+
 What is not found stands as before, the corner by itself. Neither by itself but together over §9.3's limits is still told there, a corner with its way out by the same name. Nothing is said of why.
 
 **One answer on arrival.** The film that plays by itself, its line, the row under a phone's film, the headline and the first of the list are of one part, `first` in `walk.ts`, by the list that is open. The films wait up to 2.5 s for what is usual; begun without it, the list stays This lap. The row leaves out the time while the film's line says it; of a straight it has the speeds at its start, at the most and at its end.

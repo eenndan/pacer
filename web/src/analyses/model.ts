@@ -1,8 +1,9 @@
 // A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
 // every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
 import { U, kmh, lapTime } from '../app/format'
-import { differsAt, lapMs, lossAt, lossesOf, stretchLevel } from '../compare/say'
-import { runName, runsOf } from '../compare/spread'
+import { differsAt, lapMs, lossAt, stretchLevel } from '../compare/say'
+import { runName } from '../compare/spread'
+import { type Item, rowsOf } from '../compare/walk'
 import { type CompareAnswer, type CornerCard, type Span, partLevel } from '../compare/types'
 import type { AnalysisNote, Place } from '../community/types'
 import { atFraction, fractionAt } from '../social/maths'
@@ -63,11 +64,12 @@ export function factsAt(cmp: CompareAnswer, n: Placed): Fact[] {
 const s2 = (ms: number) => `${seconds(Math.abs(ms))} s`
 /** What a comparison is called until its author says otherwise. */
 export function titleOf(cmp: CompareAnswer, track: string): string {
-  const top = lossesOf(cmp, LAP, REF).lose.filter((r) => r.corner).slice(0, 2), gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0)
-  if (top.length) return `${s2(top.reduce((s, r) => s + r.lossMs, 0))} in ${top.map((r) => r.name).join(' and ')}`
-  const run = runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).sort((p, q) => q.ms - p.ms)[0]
-  if (run) return `${s2(run.ms)} in ${runName(run)}`
-  return Math.abs(gap) < lapMs(cmp, LAP, REF) ? `Level at ${track}` : `${s2(gap)} at ${track}`
+  // Never more than the gap (SRV-104): "0.50 s in C2 and C8" stood over a gap of 0.379, as some of it was won back elsewhere.
+  const gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0), top = rowsOf(cmp, LAP).lose.filter((x) => x.run || cmp.parts[x.from]!.corner).slice(0, 2), name = (x: Item) => (x.run || x.of ? runName(x).replace(' with the way out', '') : x.name), [one, two] = top
+  if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `Level, with ${s2(one.ms)} lost in ${name(one)}` : `Level at ${track}`
+  if (gap < 0) return `${s2(gap)} ahead${one ? `, ${s2(one.ms)} lost in ${name(one)}` : ` at ${track}`}`
+  if (!one) return `${s2(gap)} at ${track}`
+  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} in ${name(one)} and ${name(two)}` : one.ms <= gap ? `${s2(one.ms)} in ${name(one)}` : `${s2(gap)} behind, most lost in ${name(one)}`
 }
 
 /** Where the story goes for one note: it comes in at `lead`, slows at `slow`, and holds at `at`. */

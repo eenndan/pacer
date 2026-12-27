@@ -5,7 +5,7 @@
 
 import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf } from './spread'
+import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
@@ -132,7 +132,9 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
-  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part))), outs = paired ? outsOf(a, focus, ref) : []
+  const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), trades = tradesOf(a, focus, ref), pairs = outsOf(a, focus, ref), outs = paired ? pairs : []
+  // Nor one whose time is back on the way out of it (SRV-104).
+  const alone = corners.filter((r) => !runs.some((x) => inRun(x, r.part)) && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms < 0))
   const all: { name: string; lossMs: number; of?: Loss }[] = [...alone.map((of) => { const o = outs.find((x) => x.from === of.part); return { name: o ? runName(o) : of.name, lossMs: o?.ms ?? of.lossMs, of } }), ...runs.map((r) => ({ name: runName(r), lossMs: r.ms }))].sort((p, q) => q.lossMs - p.lossMs)
   const told = all.reduce((s, r) => s + r.lossMs, 0), inCorners = told - outs.reduce((s, o) => s + (all.some((r) => r.of?.part === o.from) ? lossAt(a, o.to, focus, ref) : 0), 0), top: typeof all = []
   let ms = 0
@@ -153,7 +155,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
       : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
-  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
+  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)

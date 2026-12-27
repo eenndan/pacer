@@ -30,6 +30,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
+import { titleOf } from '../analyses/model'
 import { didAt, noneAt, noneIn, startAt, tryAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
@@ -189,7 +190,7 @@ const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
   const ahead = typed([none, [150, 0, 0, -670, 0, -660, 0]])
   ahead.parts[0]!.name = 'Line to C1'
   eq('ahead by far, and a little lost on a straight', headSays(ahead, { names: ['Owl', 'Newt'], focus: 1 }), 'Newt is quicker in C2 (0.67 s) and C3 (0.66 s), and still loses 0.15 s on the way from the line to C1.')
-  eq('a corner first, as ever', headSays(corner, you), 'You lose 0.42 s in C1, and win 0.08 s back elsewhere.')
+  eq('a corner first, as ever', headSays(corner, you), '0.34 s of it is in C1 with the way out (0.42 − 0.08 s).')
 }
 // A clip calls two laps level as Compare does, those of one recording too: it said "Lap 37 ahead" at 0.06 s (SRV-63).
 if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/DuoClip.tsx', import.meta.url), 'utf8'))) fail('a clip has a limit of its own for what is level')
@@ -211,7 +212,7 @@ eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
 eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
-eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.11 s in C1.', 'You are quicker in C3 (0.10 s).'])
+eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
@@ -229,13 +230,21 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
 }
 { // A corner and the way out of it (WEB-333): one row where both are told and go one way, and the headline, the list and the parts told together agree.
   const outs = (ms: number[], more: Partial<CompareAnswer> = {}) => outsOf({ ...typed([none, ms]), ...more }, 1).map((x) => [x.name, x.ms, x.from, x.to]), slow = [0, 358, 84, 0, 0, 0, 0], list = (ms: number[]) => rowsOf(typed([none, ms]), 1).lose.map((x) => [x.name, x.ms, `${x.rank}${x.tied ? '=' : ''}`, x.of?.map((y) => [y.name, y.ms])])
-  eq('a corner and out of it', [outs(slow), outs(slow.map((v) => -v)), outs([0, 358, 60, 0, 0, 0, 0]), outs([0, 90, 84, 0, 0, 0, 0]), outs([0, 358, -84, 0, 0, 0, 0]), outs([84, 358, 0, 0, 0, 0, 0])], [[['C1 and out of it', 442, 1, 2]], [['C1 and out of it', -442, 1, 2]], [], [], [], []])
+  eq('a corner and out of it', [outs(slow), outs(slow.map((v) => -v)), outs([0, 358, 60, 0, 0, 0, 0]), outs([0, 90, 84, 0, 0, 0, 0]), outs([0, 358, -84, 0, 0, 0, 0]), outs([84, 358, 0, 0, 0, 0, 0])], [[['C1 and out of it', 442, 1, 2]], [['C1 and out of it', -442, 1, 2]], [], [], [['C1 and out of it', 274, 1, 2]], []])
   eq('...by the clock, and with no GPS', [outs(slow, { unsteady: [0, 3] }), outs([0, 340, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length + outs([0, 300, 84, 0, 0, 0, 0], { unsteady: [3, 0] }).length, outs(slow, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[['C1 and out of it', 442, 1, 2]], 1, []])
   eq('...in the list', list([0, 358, 84, 120, 0, 0, 0]), [['C1 and out of it', 442, '1', [['C1', 358], ['way 1', 84]]], ['C2', 120, '2', undefined]])
   eq('...in words, beside such a list alone', [true, false].map((outs) => summary(typed([none, slow]), { ...you, outs })[1]), ['0.44 s of it is in C1 with the way out (0.36 + 0.08 s).', '0.36 s of it is in C1.'])
   eq('...neither told by itself: parts together, by the same name', [list([0, 95, 66, 0, 0, 0, 0]), runsOf(typed([none, [0, 99, 69, 0, 0, 0, 0]]), 1).length, runsOf(typed([none, [0, 99, 69, 40, 0, 0, 0]]), 1).map((x) => x.name)], [[], 0, ['C1 to C2']])
-  // Parts told together with a corner and its way out among them: both rows, the whole lap once.
-  eq('...among parts together', list([0, 105, 72, 95, 65, 95, 0]).map((x) => x.slice(0, 2)), [['C1 to C3', 432], ['C1 and out of it', 177]])
+  // Parts told together with a corner and its way out among them: one row that has the other in it, and no time in two (SRV-104).
+  eq('...among parts together', list([0, 105, 72, 95, 65, 95, 0]), [['C1 to C3', 432, '1', [['C1 and out of it', 177]]]])
+  // Lost in a corner and back on the way out: no loss and no gain, in list, words, advice and title.
+  const traded = typed([none, [0, 345, 81, 0, 0, 152, -115]]), rows = rowsOf(traded, 1), c3 = traded.corners[2]!
+  eq('a trade', [rows.lose.map((x) => x.name), rows.gain.length, rows.trades.map((x) => [x.name, x.ms, x.of!.map((y) => y.ms)]), summary(traded, you)[1], startAt(traded, 1, 0)!.c.n, noneAt(traded, c3, 1, 0)], [['C1 and out of it'], 0, [['C3 and out of it', 37, [152, -115]]], '0.35 s of it is in C1.', 1, 'A trade: 0.15 s lost in the corner, 0.12 s won back on the way out.'])
+  eq('...and won, then lost', rowsOf(typed([none, [0, -150, 120, 0, 0, 0, 0]]), 1).trades.map((x) => x.ms), [-30])
+  const every = (ms: number[]) => { const r = rowsOf(typed([none, ms]), 1), seen = new Map<number, number>(); for (const x of [...r.lose, ...r.gain, ...r.trades]) for (let k = x.from; k <= x.to; k++) seen.set(k, (seen.get(k) ?? 0) + 1); return Math.max(0, ...seen.values()) }
+  eq('no part in two rows', [every([0, 105, 72, 95, 65, 95, 0]), every([0, 105, 72, 95, 65, 160, -120]), every([-90, -80, -85, 0, 0, 152, -115]), every([95, 95, 65, 95, -120, 0, 0])], [1, 1, 1, 1])
+  const title = (ms: number[]) => titleOf(typed([none, ms]), 'Quillmere')
+  eq('a title never says more than the gap', [title([0, 345, 81, 0, -47, 0, 0]), title([0, 200, 0, 120, 0, 0, 0]), title([0, 200, 0, 120, -80, 0, 0]), title([0, 200, 0, 0, -180, 0, 0]), title([0, 150, 0, 0, 0, -400, 0]), title([0, 0, 0, 0, 0, -400, 0]), title(none)], ['0.38 s behind, most lost in C1', '0.32 s in C1 and C2', '0.20 s in C1', 'Level, with 0.20 s lost in C1', '0.25 s ahead, 0.15 s lost in C1', '0.40 s ahead at Quillmere', 'Level at Quillmere'])
 }
 { // What is usual (WEB-333): the middle of the clean laps, this one too, on three laps of four, from four on, none by the poorest clock.
   const lapIn = (ms: (number | null)[], unsteady = 0): LapIn => ({ timeS: 40 + sum(ms.map((v) => v ?? 0)) / 1000, unsteady, parts: ms.map((v, k) => (v === null ? null : { ms: 5000 + v, level: levelOf(k % 2 ? 20 : undefined, unsteady) })) }), a = typed([none, [0, 0, 0, 600, 0, 0, 0]])

@@ -7,8 +7,7 @@ import { and, friendsIn, mayGo, sendWord } from '../friends/names'
 import { NOTES_MAX, type Analysis, type AnalysisNote, type Stood } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
-import { lossesOf } from '../compare/say'
-import { runsOf } from '../compare/spread'
+import { rowsOf } from '../compare/walk'
 import type { CompareEngine } from '../compare/types'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -18,7 +17,7 @@ import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { Failed, WHO, lineOf, useAsync } from '../social/ui'
 import { carried, speakAnswer } from './compose'
-import { LAP, REF, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
+import { LAP, inOrder, noteAt, placeName, spanOf, standOf, titleOf } from './model'
 import { Clock, Drivers, Facts } from './parts'
 import { Story } from './Story'
 import { Seat, useNumbers } from './seat'
@@ -110,8 +109,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
   useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
-  // Several parts together are one place to write about, too (WEB-290).
-  const losses = useMemo(() => [...lossesOf(cmp, LAP, REF).lose.map((l) => ({ name: l.name, lossMs: l.lossMs, from: cmp.parts[l.part]!.from, to: cmp.parts[l.part]!.to })), ...runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).map((r) => ({ name: r.name, lossMs: r.ms, from: r.span[0], to: r.span[1] }))].sort((p, q) => q.lossMs - p.lossMs).slice(0, 4), [cmp])
+  // The places of the list in Compare, each time lost in one of them alone.
+  const losses = useMemo(() => rowsOf(cmp, LAP).lose.map((x) => ({ name: x.name, lossMs: x.ms, from: cmp.parts[x.from]!.from, to: cmp.parts[x.to]!.to })).slice(0, 4), [cmp])
   const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
