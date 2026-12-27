@@ -34,6 +34,15 @@ run(join(here, '../web/node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 
 d1(join(state, 'seed.sql'))
 // The same every time: `h(k)` is a number from 0 to 9999 made of the row's own; `low(k, n)` one from 0 to n - 1, the lower the likelier: some are known to many.
 const wide = (k, n = 'n') => `((${n} * ${7919 + k * 104} + ${k * 31337}) * 48271 % 2147483647)`, h = (k, n = 'n') => `(${wide(k, n)} % 10000)`, low = (k, n) => (city ? `(${h(k)} * ${h(k + 1)} * ${h(k + 60)} / 10000 * ${n} / 100000000)` : `(${h(k)} * ${h(k + 1)} * ${n} / 100000000)`), rows = (n) => `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < ${n})`
+/** What the largest clubs were told, ten times each over ten weeks, every other time about a day; three of ten in it answered. */
+const no = `CAST(substr(m.user_id, 6) AS INTEGER)`, told = `
+INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time) SELECT 'many-told-' || k.id || '-' || n.value, k.id, k.made_by, ${now} - 9e7 - n.value * ${7 * 864e5}, 'News ' || n.value || ': what to bring, and when to be there.', CASE WHEN n.value % 2 = 0 THEN date((${now} - n.value * ${7 * 864e5}) / 1000 + 345600, 'unixepoch') END,
+  CASE WHEN n.value % 4 = 0 THEN '09:30' END FROM (SELECT id, made_by FROM clubs WHERE made_by IS NOT NULL ORDER BY members DESC, name_key LIMIT 400) k, json_each('[0,1,2,3,4,5,6,7,8,9]') n;
+INSERT INTO club_answers (id, post_id, user_id, yes, text, at) SELECT 'many-said-' || p.rowid || '-' || ${no}, p.id, m.user_id, CASE WHEN p.on_date IS NOT NULL THEN (${no} + p.rowid) % 4 <> 0 END, CASE WHEN p.on_date IS NULL OR (${no} + p.rowid) % 5 = 0 THEN 'I have a van and two seats.' ELSE '' END, p.at + (${no} * 7919 + p.rowid) % 1400 * 60000
+  FROM club_posts p CROSS JOIN club_members m ON m.club_id = p.club_id AND m.left_at IS NULL AND m.user_id <> p.by_id WHERE (${no} * 31 + p.rowid * 17) % 10 < 3;
+INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, 'club-post:' || p.id, json_object('post', p.id) FROM club_posts p CROSS JOIN club_members m ON m.club_id = p.club_id AND m.left_at IS NULL AND m.user_id <> p.by_id;
+INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT p.by_id, 'club-answer', p.by_id, (SELECT MAX(at) FROM club_answers WHERE post_id = p.id), 'club-answer:' || p.id, json_object('post', p.id) FROM club_posts p WHERE EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id);
+`
 /** What else people do: many follow the first, the seventh (whom cost.mjs asks as) follows many and is told much. Ids of a lap's other: the next to be shared on its track. */
 const user = (k) => `'many-' || (${wide(k)} % ${people} + 1)`, lap = (k) => `'many-' || (${low(k, laps)} + 1)`
 const more = () => `
@@ -69,7 +78,8 @@ ${rows(6000 * S)} INSERT OR IGNORE INTO collection_items (collection_id, lap_id,
 ${rows(city ? 120000 : 20000)} INSERT OR IGNORE INTO reactions (of_id, by_id, what, at_m, at) SELECT 'place:' || ${lap(48)} || ':' || (n % 9), ${user(50)}, 'fire', n % 900, ${now} - n FROM r;
 ${rows(20)} INSERT INTO goals (id, user_id, track_id, vehicle_class, target_s, set_at) SELECT 'many-' || n, 'many-7', 'many-' || n, 'Rental', 45, ${now} - 1e9 FROM r;
 ${rows(300)} INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT 'many-7', 'drafts', 'k' || n, json_object('id', 'k' || n, 'text', 'Something'), ${now} - n, ${now} - n FROM r;
-DROP TABLE duo;
+INSERT OR IGNORE INTO club_members (club_id, user_id, joined_at) SELECT id, made_by, made_at FROM clubs WHERE made_by IS NOT NULL;
+${told}DROP TABLE duo;
 `
 /** One lap everybody has seen, and its thread. */
 const popular = () => `${rows(9000)} INSERT OR IGNORE INTO marks (what, of_id, by_id, at) SELECT 'lap-like', 'many-1', 'many-' || (n * 2), ${now} - n * 1000 FROM r;
