@@ -10,8 +10,8 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
+import { ANALYSES, reach, seesAnalysis, seesLap, shownOf, unblocked, unmuted } from '../../see'
 import { tableIn } from '../talk/given'
-import { ANALYSES, reach, seesAnalysis, seesLap, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { recountAnalyses } from './counted'
@@ -130,7 +130,7 @@ export const analyses = {
   analysisComments: async (c, of: unknown): Promise<AnalysisComment[]> => {
     const id = idIn(of)
     if (!(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
-    const all = (await c.all<{ id: string; author_id: string; text: string; at_m: number | null; at: number }>(sql`SELECT id, author_id, text, at_m, at FROM analysis_comments WHERE analysis_id = ${id} AND ${unblocked(c, new Sql('author_id', []))} ORDER BY at DESC, id DESC LIMIT 500`)).reverse(), people = await peopleOf(c, all.map((x) => x.author_id))
+    const all = (await c.all<{ id: string; author_id: string; text: string; at_m: number | null; at: number }>(sql`SELECT id, author_id, text, at_m, at FROM analysis_comments WHERE analysis_id = ${id} AND ${shownOf(c, 'analysis_comments', 'author_id')} AND ${unblocked(c, new Sql('author_id', []))} ORDER BY at DESC, id DESC LIMIT 500`)).reverse(), people = await peopleOf(c, all.map((x) => x.author_id))
     return all.flatMap((x) => { const author = people.get(x.author_id); return author ? [{ id: x.id, analysisId: id, author, text: x.text, at: x.at, ...(x.at_m === null ? {} : { atM: x.at_m }), ...(x.author_id === c.who ? { mine: true } : {}) }] : [] })
   },
   commentAnalysis: async (c, of: unknown, said: unknown, atM?: unknown, key?: unknown): Promise<AnalysisComment> => {
@@ -144,3 +144,6 @@ export const analyses = {
     return { id: cid, analysisId: id, author: me.user, text: x.text, at: x.at, ...(x.at_m === null ? {} : { atM: x.at_m }), mine: true }
   },
 } satisfies Table
+
+/** For people/reports.ts: one comment as the reader has it before them. */
+export const saidUnder = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.author_id AS "by", w.text FROM ${ANALYSES} JOIN analysis_comments w ON w.analysis_id = x.id WHERE w.id = ${id} AND ${seesAnalysis(c)} AND ${shownOf(c, 'w', 'author_id')} AND ${unblocked(c, new Sql('w.author_id', []))}`)

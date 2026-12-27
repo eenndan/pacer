@@ -23,6 +23,7 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import type { LapPost, User } from '../social/contracts'
+import { Dots } from '../social/Dots'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -162,7 +163,7 @@ function Talk({ d }: { d: Day }) {
   return (
     <section class="dy-talk" aria-labelledby="dy-talk">
       <h2 id="dy-talk">What was said</h2>
-      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p>{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDay(w.id).catch(oops)}><Icon name="trash" size={18} /></button> : null}</li>)}</ul> : said.error ? <Failed line={said.error} retry={said.retry} /> : said.data ? <p class="k-meta">Nothing yet.</p> : <Skeleton h={48} />}
+      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p>{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDay(w.id).catch(oops)}><Icon name="trash" size={18} /></button> : <Dots user={w.author} thing={{ kind: 'day-word', id: w.id }} />}</li>)}</ul> : said.error ? <Failed line={said.error} retry={said.retry} /> : said.data ? <p class="k-meta">Nothing yet.</p> : <Skeleton h={48} />}
       {d.me === 'in' ? <form onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={DAY_WORDS_MAX} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )
