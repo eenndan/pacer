@@ -124,10 +124,36 @@ try {
   await dee.news.getByText('New colours').waitFor()
   ok('then all of it', (await dee.news.locator('.to-one').count()) === 2)
 
+  now('Ben hears nothing, and answers two at once')
+  await ben.page.routeWebSocket('**/api/live', (ws) => ws.close())
+  await ann.page.reload(); await ann.news.getByText("1 coming · 1 can't").waitFor(); await ben.page.reload(); await ben.news.getByText('New colours').waitFor()
+  let nth = 0
+  await ben.page.route('**/api/more/clubs/answer', async (r) => { const wait = ++nth === 1 ? 300 : 900; await new Promise((f) => setTimeout(f, wait)); await r.continue() })
+  const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
+  await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
+  await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
+  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
+  ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
+  await ben.page.unroute('**/api/more/clubs/answer')
+  ok('Ann, whose page is open, is told nothing of it', await ann.news.getByText("1 coming · 1 can't").count() === 1)
+  await ann.page.evaluate(() => { let away = true; const now = Date.now; Object.defineProperty(document, 'hidden', { configurable: true, get: () => away }); const turn = () => document.dispatchEvent(new Event('visibilitychange')); turn(); away = false; Date.now = () => now() + 6e4; turn(); Date.now = now; delete document.hidden })
+  await ann.news.getByText('2 coming').waitFor()
+  ok('and sees it on coming back to it', true)
+  // The answer to what was pressed first comes last: it knows nothing of the second.
+  let held = 0
+  await ann.page.route('**/api/more/clubs/answer', async (r) => { const first = !held++, a = await r.fetch(); if (first) await new Promise((f) => setTimeout(f, 1500)); await r.fulfill({ response: a }) })
+  const day = ann.news.locator('.to-one', { hasText: 'Practice day' })
+  await day.getByRole('textbox', { name: 'Answer' }).fill('My kart is sold')
+  await ann.button("I can't").click(); await ann.page.waitForTimeout(300); await day.getByRole('button', { name: 'Send' }).click()
+  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
+  ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
+  await ann.page.unroute('**/api/more/clubs/answer')
+
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
   await ann.page.reload(); await ann.news.getByText('New colours').waitFor()
-  for (let i = 0; i < 2; i++) { await ann.button('Show earlier news').click(); await ann.page.waitForTimeout(600) }
+  // What was asked for is there before more is asked for: on a slow machine the second press came while the first was still on its way, and did nothing.
+  for (let i = 0; i < 2; i++) { const had = await ann.news.locator('.to-one').count(); await ann.button('Show earlier news').click(); await ann.news.locator('.to-one').nth(had).waitFor() }
   ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
   const first = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
   await first.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await first.getByRole('button', { name: 'Send' }).click()
