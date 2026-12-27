@@ -93,3 +93,4 @@
 }
 /* SRV-37 */
 .debrief .db-why .db-steady { position: relative; display: inline; min-height: 0; height: auto; padding: 0; border: 0; background: none; color: var(--flame-t, var(--acc)); font: inherit; font-weight: 650; cursor: pointer; } .db-steady::after { content: ""; position: absolute; inset: -12px -6px; }
+.db-day { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; color: #ff9a57; font-weight: 600; }

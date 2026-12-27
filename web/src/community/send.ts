@@ -2,5 +2,5 @@
 // list brings duels, reviews and analyses with it (WEB-348).
 import type { Attach } from './types'
 
-/** Opens the send sheet: on every lap, comparison and corner. */
-export const openSend = (what: Attach, from: HTMLElement): Promise<void> => import('./SendSheet').then((m) => m.openSendSheet(what, from))
+/** Opens the send sheet: on every lap, comparison and corner. `words`: what stands in the message to begin with, to be changed before it goes. */
+export const openSend = (what: Attach, from: HTMLElement, words?: string): Promise<void> => import('./SendSheet').then((m) => m.openSendSheet(what, from, words))

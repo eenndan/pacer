@@ -230,8 +230,8 @@ def test_the_tier_runs_somewhere_and_not_on_a_pull_request():
         "the long job on every event": ("    if: github.event_name != 'pull_request'\n", ""),
         "the long job dropped from the required check": ("needs: [shard, long]",
                                                          "needs: [shard]"),
-        "a shard setting PACER_SLOW": ("    timeout-minutes: 15\n",
-                                       "    timeout-minutes: 15\n    env:\n      PACER_SLOW: '1'\n"),
+        "a shard setting PACER_SLOW": ("    timeout-minutes: 20\n",
+                                       "    timeout-minutes: 20\n    env:\n      PACER_SLOW: '1'\n"),
         "no job running the tiers": ("        run: pixi run test-long", "        run: true"),
     }
     for what, (old, new) in plants.items():

@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks'
 import { Chip, Segmented } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
 import './collect.css'
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost } from './contracts'
@@ -31,6 +32,7 @@ function Form(props: { post: LapPost; onChange: () => void; close: () => void })
       else patchFeed(p.id, { caption: p.caption, mentions: p.mentions, editedAt: p.editedAt, setup: p.setup })
       props.onChange()
       close()
+      toast('Saved')
     } catch (err) {
       say(failed(err))
       setBusy(false)

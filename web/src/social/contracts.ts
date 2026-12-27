@@ -679,7 +679,7 @@ export const ENDING_MS = 864e5
 export interface ActivityItem {
   id: string
   /** Since WEB-119 also 'goal', the user's own `lap` that reached a goal of theirs (`who` is the user), and 'rival', the lap (`by`)
-   *  with which a pinned rival got ahead of the user's best (`lap`), unless it is a 'beaten' already.
+   *  with which a pinned rival got ahead of the user's best (`lap`), unless it is a 'beaten' already; `followed`: whom the user follows and did not pin (SRV-101).
    *  Since WEB-126, of a challenge with a lap of the user's in it: 'ending', ENDING_MS before its end, if they were in it by then; 'ended'; both
    *  with `who` the user and `rank` of `of` as it stands now; and 'passed', the lap (`by`) with which `who` got ahead of the user's best there (`lap`). */
   kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention' | 'ending' | 'ended' | 'passed'
@@ -694,6 +694,7 @@ export interface ActivityItem {
     // SRV-99, from a server: the maker of a `club` the reader is in says `text` to everybody (`asks`: whether they come that day, and they have not said); and of the reader's own word, that `who` answered, the last of `of`; `yes` come.
     | 'club' | 'club-answer'
   wasS?: number
+  followed?: true
   trackName?: string
   waits?: true
   open?: Attach
@@ -704,6 +705,8 @@ export interface ActivityItem {
   club?: { id: string; name: string }
   /** The day it asks about, and that the reader has not answered. */
   on?: string
+  /** Its time, 09:00, where one is said. */
+  onAt?: string
   asks?: true
   /** It was called off. */
   off?: true

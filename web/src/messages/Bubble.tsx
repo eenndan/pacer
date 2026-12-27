@@ -4,6 +4,7 @@ import { Icon } from '../kit/Icon'
 import { CompareCard } from '../community/CompareCard'
 import { REACTIONS, REACTION_WORD, type Message, type Reaction } from '../community/types'
 import { useEffect, useState } from 'preact/hooks'
+import { linked } from '../social/linked'
 import { to } from '../social/routes'
 import { Voice } from '../talk/Voice'
 import { first } from './faces'
@@ -17,8 +18,6 @@ export interface BubbleProps {
   head: boolean; tail: boolean; group: boolean; open: boolean
   onOpen: (on: boolean) => void; onReact: (what: Reaction | null) => void; onAnswer: () => void; onHere: () => void; onTalk: () => void; onUnsend: () => void; onGo: (id: string) => void
 }
-/** An address of a page here is a way there (SRV-101); any other stays words: where it leads is not ours to say. */
-const linked = (text: string) => text.split(/(https?:\/\/[^\s<>"]+)/).map((x, i) => { if (!(i % 2)) return x; const [, url, end] = /^(.*?)([.,;:!?)]*)$/.exec(x)!; try { return new URL(url!).origin === location.origin ? <><a href={url}>{url}</a>{end}</> : x } catch { return x } })
 /** "At C4": once the corners of the laps are known. */
 function At(props: { m: Message }) {
   const [n, set] = useState<string | null>(null), { attach } = props.m, at = placeOf(attach)

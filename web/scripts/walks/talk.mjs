@@ -64,6 +64,9 @@ const toReview = async ({ page, go, on }) => {
 /** How many sounds the community's store has; `n`: whether it is so many. */
 const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
 
+/** Who asks for a duel first on the page. The sample's askers change twice a week, Thursday 09:00 and Sunday 21:00 UTC (community/api/duels.ts withMe): a name written here is red from then on. */
+const asker = async (page) => (await page.getByRole('listitem').getByText(/\S challenges you/).first().innerText()).match(/(\S.*?) challenges you/)[1]
+
 export default {
   'message-a-comparison': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
@@ -132,24 +135,26 @@ export default {
     await go('#/duels')
     await on('radio', /^Asked/).click()
     await page.getByRole('listitem').filter({ hasText: 'Gantry Harbour' }).first().waitFor()
-    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('button', { name: 'Accept' }).click()
+    const who = await asker(page)
+    await page.getByRole('listitem').filter({ hasText: `${who} challenges you` }).getByRole('button', { name: 'Accept' }).click()
     await on('button', 'Add my lap').waitFor()   // it is on, and its page is open
     await go('#/duels')
     await on('radio', /^Running/).click()
-    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko' }).first().waitFor()
+    await page.getByRole('listitem').filter({ hasText: who }).first().waitFor()
   },
   'duel-other-terms': async ({ page, go, on }) => {
     await go('#/duels')
     await on('radio', /^Asked/).click()
-    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('link').first().click()
+    const who = await asker(page)
+    await page.getByRole('listitem').filter({ hasText: `${who} challenges you` }).getByRole('link').first().click()
     await on('button', 'Suggest other terms').click()
     const sheet = on('dialog', 'New duel')
     await sheet.getByRole('button', { name: /^Challenge / }).click()
     await sheet.waitFor({ state: 'detached' })
     await go('#/duels')
     await on('radio', /^Asked/).click()
-    await page.getByText('Waiting for Gravel Gecko').first().waitFor()
-    if (await page.getByText('Gravel Gecko challenges you').count()) throw new Error('the first terms still wait for an answer')
+    await page.getByText(`Waiting for ${who}`).first().waitFor()
+    if (await page.getByText(`${who} challenges you`).count()) throw new Error('the first terms still wait for an answer')
   },
   review: async ({ page, go, on }) => {
     await go('#/reviews')

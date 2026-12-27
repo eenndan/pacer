@@ -163,7 +163,8 @@ try {
   ok('and answered like any other', await first.locator('.to-lines').getByText('I was there').count() === 1)
 
   now('taken back')
-  await boss.button('Take it back').click(); await boss.button('Take it back for everybody?').click()
+  // The one that was said last: over it stands the day to come (SRV-101).
+  await boss.news.locator('.to-one', { hasText: 'New colours' }).getByRole('button', { name: 'Take it back' }).click(); await boss.button('Take it back for everybody?').click()
   await boss.button('Write it again').click()
   ok('and can be written again', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'New colours for the club')
   await boss.page.keyboard.press('Escape')

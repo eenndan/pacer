@@ -7,18 +7,19 @@ import { compareHref } from '../compare/href'
 import { hrefOf } from '../community/attach'
 import type { Reaction } from '../community/types'
 import type { IconName } from '../kit/Icon'
+import { over } from '../days/when'
 import { GLYPH } from '../place/words'
 import type { ActivityItem } from './contracts'
+import { named } from './linked'
 import { to } from './routes'
 import { nth } from './ui'
 
 type Kind = ActivityItem['kind']
 export type Tone = 'like' | 'say' | 'race' | 'win' | 'who' | 'plain'
-export type Shelf = 'laps' | 'talk' | 'race' | 'who'
 /** Several of one kind about one lap are one row; the newest is `items[0]`. */
 export interface Row { key: string; kind: Kind; items: ActivityItem[]; at: number }
 export interface Look {
-  icon: IconName; tone: Tone; shelf: Shelf
+  icon: IconName; tone: Tone   // on which shelf it stands: shelves.ts
   /** After the names. */
   text: (r: Row) => ComponentChildren
   /** `null`: the person's own page. */
@@ -39,7 +40,7 @@ const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 /** Too near for GPS to say who is quicker. */
 const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
-const said = (i: ActivityItem) => (i.text ? <q>{i.text}</q> : null)
+const said = (i: ActivityItem) => (i.text ? <q>{named(i.text)}</q> : null)
 /** The reader's own lap beside the one that beat it. */
 const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
 /** The comparison, open at the corner most was lost in. */
@@ -49,37 +50,37 @@ const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won you
 
 /** A day somebody is asked about, with its weekday; and whether it is still to come where the reader is. */
 const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
-const asks = (i: ActivityItem): boolean => !!i.asks && new Date(`${i.on}T23:59:59`).getTime() > Date.now()
+const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
 export const LOOKS: Partial<Record<Kind, Look>> = {
-  like: { icon: 'heart', tone: 'like', shelf: 'laps', merge: (i) => i.lap!.id, text: ({ items: [i] }) => <>liked your {lap(i!)}</> },
-  reaction: { icon: 'smiley', tone: 'plain', shelf: 'laps', merge: (i) => i.lap!.id, text: ({ items }) => <>reacted <span class="ac-glyphs">{[...new Set(items.map((i) => GLYPH[i.text as Reaction]))].join('')}</span> along your {lap(items[0]!)}</> },
-  comment: { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>commented on your {i!.lap ? T(i!.lap.lapTimeS) : 'lap'}: {said(i!)}</> },
-  reply: { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>replied to you: {said(i!)}</> },
-  mention: { icon: 'at', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
-  message: { icon: 'paper-plane-tilt', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
-  follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you</> },
-  beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
-  'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
-  passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
-  rival: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>, your rival, is level with you at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>, your rival, is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
-  goal: { icon: 'star', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
-  ending: { icon: 'clock', tone: 'race', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
-  ended: { icon: 'trophy', tone: 'win', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
-  duel: { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
-  'duel-turn': { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
-  'duel-ended': { icon: 'trophy', tone: 'win', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
-  'review-asked': { icon: 'eye', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
-  reviewed: { icon: 'check', tone: 'win', shelf: 'talk', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
-  analysis: { icon: 'square-split-horizontal', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
-  friend: { icon: 'file-arrow-up', tone: 'race', shelf: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
+  like: { icon: 'heart', tone: 'like', merge: (i) => i.lap!.id, text: ({ items: [i] }) => <>liked your {lap(i!)}</> },
+  reaction: { icon: 'smiley', tone: 'plain', merge: (i) => i.lap!.id, text: ({ items }) => <>reacted <span class="ac-glyphs">{[...new Set(items.map((i) => GLYPH[i.text as Reaction]))].join('')}</span> along your {lap(items[0]!)}</> },
+  comment: { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>commented on your {i!.lap ? T(i!.lap.lapTimeS) : 'lap'}: {said(i!)}</> },
+  reply: { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>replied to you: {said(i!)}</> },
+  mention: { icon: 'at', tone: 'say', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
+  message: { icon: 'paper-plane-tilt', tone: 'say', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
+  follow: { icon: 'user-circle', tone: 'who', href: () => null, text: () => <>follows you</> },
+  beaten: { icon: 'flag-checkered', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
+  passed: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
+  rival: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>{i!.followed ? ' ' : ', your rival, '}is level with you at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>{i!.followed ? ' ' : ', your rival, '}is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
+  goal: { icon: 'star', tone: 'win', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
+  ending: { icon: 'clock', tone: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
+  ended: { icon: 'trophy', tone: 'win', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
+  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
+  'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
+  'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
+  reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
+  analysis: { icon: 'square-split-horizontal', tone: 'say', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
+  friend: { icon: 'file-arrow-up', tone: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
-  day: { icon: 'flag-checkered', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'over' ? <>have a day to look back on: {i!.trackName}</> : i!.text === 'in' ? <>was there too: your day at {i!.trackName}</> : <>made a day at {i!.trackName}. Were you there too?</>), act: (i) => ({ label: i.text === 'over' ? 'Recap' : i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
-  badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
-  ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', shelf: 'who', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
+  day: { icon: 'flag-checkered', tone: 'race', text: ({ items: [i] }) => (i!.text === 'over' ? <>have a day to look back on: {i!.trackName}</> : i!.text === 'in' ? <>was there too: your day at {i!.trackName}</> : <>made a day at {i!.trackName}. Were you there too?</>), act: (i) => ({ label: i.text === 'over' ? 'Recap' : i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  badge: { icon: 'medal', tone: 'win', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
+  ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
     // To everybody in a club, by who made it, and what they answer (SRV-99): the server's alone.
-    club: { icon: 'users', tone: 'say', shelf: 'talk', long: true, text: ({ items: [i] }) => <>{i!.off ? `called off ${dayOf(i!.on!)}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Read', href: opened(i), strong: asks(i) }) } satisfies Look,
-    'club-answer': { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} other${i!.of === 2 ? '' : 's'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} coming`}</> } satisfies Look } : {}),
+    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => <>{i!.off ? `called off ${dayOf(i!.on!)}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Read', href: opened(i), strong: asks(i) }) } satisfies Look,
+    'club-answer': { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} other${i!.of === 2 ? '' : 's'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} ${i!.on && over(i!.on, i!.onAt) ? 'said they come' : 'coming'}${i!.on ? ` on ${dayOf(i!.on)}` : ''}`}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
 
