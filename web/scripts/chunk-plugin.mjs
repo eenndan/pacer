@@ -4,6 +4,8 @@
 // second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say;
 // in the online app it is asked for until the line is back (online/offline.ts `pacerFile`, SRV-94).
 // Vite's own remembers a style sheet as fetched even when it did not come; here it is forgotten, or the page would open bare.
+// One that neither comes nor fails is taken for lost after 8 s and asked for again, by an address of its own, or it would wait behind the
+// first: in WebKit two of them kept a page empty for good (SRV-94).
 // What index.html names itself is looked for once: gone through anew for each of a page's 100 files it took a slow phone a third of a second (SRV-92).
 //
 // Vite also writes into every chunk the files that each of its import()s needs, by their names: 120 lists of nearly the same files, 73 KB of the
@@ -13,7 +15,7 @@ const ID = '\0vite/preload-helper.js'
 
 const TABLE = '__PACER_PARTS__'
 const HELPER = `
-const held = {}
+const held = {}, silent = {}
 let parts, at
 /** Every file the chunk of this name needs, itself first. */
 const needs = (name) => {
@@ -32,17 +34,24 @@ const needs = (name) => {
 }
 const fetched = (href) => held[href] ??= new Promise((ok, no) => {
   const l = document.createElement('link')
-  if (href.endsWith('.css')) {
-    l.rel = 'stylesheet'
-    l.onload = ok
-  } else ok(l.rel = 'modulepreload')
-  l.onerror = () => {
+  let late
+  const lost = l.onerror = () => {
+    clearTimeout(late)
     l.remove()
     delete held[href]
     no(Error('No ' + href))
   }
+  if (href.endsWith('.css')) {
+    l.rel = 'stylesheet'
+    l.onload = () => ok(clearTimeout(late))
+    late = setTimeout(() => {
+      if (l.sheet) return ok()
+      silent[href] = '?' + Date.now()
+      lost()
+    }, 8000)
+  } else ok(l.rel = 'modulepreload')
   l.crossOrigin = ''
-  l.href = href
+  l.href = href + (silent[href] ?? '')
   document.head.append(l)
 })
 export const __vitePreload = (load, name) => {

@@ -162,6 +162,15 @@ export default {
     await page.reload()
     await sent().catch(() => { throw new Error('a sent review is not there after a reload') })
   },
+  // A style sheet the page waits for, and nobody says that it does not come (SRV-94).
+  'style-sheet-silent': async ({ page, go, step }) => {
+    let asked = 0
+    await page.route(/\/composer-[^/]*\.css/, (r) => (asked++ ? r.continue() : undefined))
+    await go('#/analysis/new?a=s1&b=s156')
+    step('it is asked for again')
+    await page.getByRole('main').getByRole('textbox', { name: 'Title' }).waitFor()
+    if (asked < 2) throw new Error(`the composer has no style sheet of its own any more (asked ${asked} times): name another here`)
+  },
   'analysis-post': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
     await on('button', 'Post comparison').first().click()
