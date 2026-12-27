@@ -22,7 +22,7 @@ export function useTake({ a, b, cmp }: Pair): { busy: boolean; on: (n: number) =
     on: (n) => { const card = cards.find((c) => c.corners.some(isAt(n))); return card ? to.card(card.name) : null },
     add: (n) => {
       wait(true)
-      void Promise.all([import('../compare/pickPut'), import('../compare/storeLaps')]).then(([{ put }, { fromPost }]) => put({ own: fromPost(own.p), vs: fromPost(vs.p), me: own.l, it: vs.l, k: at(n), tip: a.mine ? tryAt(cmp, at(n), 1, 0) : tryAt(cmp, at(n), 0, 1), isAt: isAt(n) }))
+      void Promise.all([import('../compare/pickPut'), import('../compare/storeLaps')]).then(([{ put }, { fromPost }]) => put({ own: fromPost(own.p), vs: fromPost(vs.p), me: own.l, it: vs.l, k: at(n), tip: a.mine ? tryAt(cmp, at(n), 1, 0) : tryAt(cmp, at(n), 0, 1), isAt: isAt(n), quiet: true }))
         .catch((e: Error) => { const full = e.message === FULL; toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'See them', run: () => { location.hash = to.card(own.p.track.name) } } } : {}) }) }).finally(() => wait(false))
     },
   }
