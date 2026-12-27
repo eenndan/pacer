@@ -2882,12 +2882,13 @@ read's false-call share to 5 %, measured on these days.
 stands for the desktop's measure, which takes the same shares of each day's own best lap. The web
 lays every clean lap of both recordings on ONE line first (`web/src/compare/sameEdges.ts`), and what
 GPS can tell is by the corner and by how steady the receiver's clock is, 0.08 to 0.28 s. On these
-same days (the seeds, the five noises, C4 planted; 180 pairs of unchanged days and 120 of each gain):
+same days (the seeds, the five noises, C4 planted, 14 laps a recording; 180 pairs of unchanged days and 120 of each gain):
 
 | per-lap σ (like) | 0.025 s (C) | 0.036 s | 0.053 s (B) | 0.064 s | 0.086 s (A) |
 |---|---|---|---|---|---|
 | unchanged days with at least one false call, every corner read | 0 of 180 | 0 | 0 | 0 | 0 |
 | planted C4 the largest change named, 0.10 / 0.15 / 0.20 s, of 120 | 109 / 120 / 120 | 104 / 120 / 120 | 88 / 116 / 120 | 79 / 115 / 118 | 43 / 90 / 116 |
+| planted C4 named and no other falsely | 109 / 120 / 120 | 104 / 120 / 120 | 88 / 116 / 120 | 79 / 113 / 118 | 43 / 90 / 116 |
 | another corner the largest | 0 | 0 | 0 | 0 | 0 |
 
 With a position bias of 2 m added, 0 of 180, and of 4 m, 3 of 180. On 622 pairs of other made-up

@@ -59,7 +59,7 @@ const TO: Record<Kind, string> = { brake: 'brake later', wait: 'go from the brak
 const ONSET_M = 3, KMH = 2, COAST_S = 0.15
 
 export interface Asked {
-  /** Its number on this run. */ n: number; kind: Kind; to: string
+  /** Its place among the earlier run's corners, and its number on this run. */ i: number; n: number; kind: Kind; to: string
   /** Whether it was done; null: that cannot be measured. */ did: boolean | null
   /** What is otherwise, in the driver's words; '' with nothing. */ how: string
   /** s, below 0 quicker, of the corner (and of the straight after it, where the way out was asked for); null: not known. */ s: number | null
@@ -67,8 +67,8 @@ export interface Asked {
   level: number
 }
 export interface Since {
-  /** s, below 0 quicker. */ best: number; usual: number; level: number; usualLevel: number
-  /** Corners that are quicker or slower by more than GPS and the laps' own spread leave open, the largest first. */ moved: { n: number; s: number; /** On the way out of it, and on the straight after. */ out?: true }[]
+  /** s, below 0 quicker; `usual` null: too few laps to know the usual one. */ best: number; usual: number | null; level: number; usualLevel: number
+  /** Corners that are quicker or slower by more than GPS and the laps' own spread leave open, the largest first. */ moved: { i: number; n: number; s: number; /** On the way out of it, and on the straight after. */ out?: true }[]
   /** So many corners could be read. */ read: number
   asked: Asked | null
   /** What is known to have been otherwise: the weather, the tyres, the kart. */ differ: string[]
@@ -78,7 +78,11 @@ const speed = (kmh: number, mph: boolean): string => `${(Math.abs(kmh) * (mph ? 
 const middle = (v: readonly number[]): { mid: number; se: number } => { const a = [...v].sort((x, y) => x - y), q = (f: number): number => { const k = f * (a.length - 1), i = Math.floor(k); return a[i]! + (k - i) * ((a[i + 1] ?? a[i]!) - a[i]!) }; return { mid: median(a), se: (0.929 * (q(0.75) - q(0.25))) / Math.sqrt(a.length) } }
 const cleanS = (s: Session): number[] => s.laps.filter((l) => l.valid && l.clean).map((l) => l.timeS)
 /** Two best laps, or two usual ones, are no nearer known than this. */
-const LEVEL_S = 0.07, MIN_LAPS = 3
+const LEVEL_S = 0.07
+/** Under so many clean laps in either run nothing is said but of the best one. */
+const MIN_LAPS = 5
+/** So many standard errors are 95 % of what chance does to the middle of n laps, as that error is taken from the same few: 3.2 of five laps, 2.4 of eight, 2.1 of 24 (drawn 60,000 times each). At 2 for all, three laps in each run were called quicker or slower one time in five. */
+const wide = (n: number): number => 2 + 29 / (n * n)
 
 /** So many clean laps say what the usual one is; an hour of them would hold a phone up for seconds. Evenly out of all, and the best lap, which the corners are measured on. */
 const MOST_LAPS = 24
@@ -90,8 +94,9 @@ function some(s: Session): Session {
 type Both = [was: number, is: number, wasHalf: number, isHalf: number, wasN: number, isN: number, level: number]
 /** What is measured of the two, before anything is said of it: what the check keeps of made-up days. */
 export interface Facts {
-  best: [number, number]; laps: [was: number, wasSe: number, is: number, isSe: number]; /** What GPS leaves open of a lap time. */ wide: number
-  corners: { n: number; of: Both | null }[]
+  best: [number, number]; laps: [was: number, wasSe: number, is: number, isSe: number] | null; /** What GPS leaves open of a lap time. */ wide: number
+  /** `n`: its number on this run; null: none there is the same corner. */
+  corners: { n: number | null; of: Both | null }[]; /** Clean laps, then and now. */ clean: [number, number]
   asked: { i: number; kind: Kind; long: Both | null; was: Pass | null; is: Pass | null } | null
 }
 /** `then`: the run before, `lead`: what its first page said first. null: they do not lie on one another, or there are too few laps. */
@@ -99,37 +104,42 @@ export async function factsOf(then: Session, now: Session, lead: Lead | null, re
   const [a, b] = [cleanS(then), cleanS(now)];
   [then, now] = [some(then), some(now)]
   const c = then.corners
-  if (!c?.list.length || !(c.refDistM > 0) || a.length < MIN_LAPS || b.length < MIN_LAPS || then.summary.fastestS === null || now.summary.fastestS === null) return null
+  if (!c?.list.length || !(c.refDistM > 0) || !a.length || !b.length || then.summary.fastestS === null || now.summary.fastestS === null) return null
   const at = c.list.map((x): Stretch => ({ enter: x.startDist / c.refDistM, exit: x.endDist / c.refDistM })), what = classes(then, now)
-  const both = (of: readonly Stretch[]): (Both | null)[] => usual(then, now, of).map((x, i) => { const w = [of[i]!.enter, of[i]!.exit] as const; return x.then && x.now && x.road ? [x.then.median, x.now.median, x.then.iqr, x.now.iqr, x.then.n, x.now.n, levelBetween(what(w, w))] : null })
+  await rest()
+  let other = false
+  const both = (of: readonly Stretch[]): (Both | null)[] => usual(then, now, of).map((x, i) => { if (x.then && x.now && !x.road) other = true; const w = [of[i]!.enter, of[i]!.exit] as const; return x.then && x.now && x.road ? [x.then.median, x.now.median, x.then.iqr, x.now.iqr, x.then.n, x.now.n, levelBetween(what(w, w))] : null })
   const two = both(at)
   await rest()
-  if (!two.some((x) => x)) return null
+  // One corner that is another road is another layout: its laps are no quicker and no slower. Of 5,122 pairs of runs on one track 14 had such a one.
+  if (other || !two.some((x) => x)) return null
   const names = named(then, now, at), [p, q] = [middle(a), middle(b)], i = lead ? c.list.findIndex((x) => x.n === lead.n) : -1, here = at[i], kind = lead ? kindOf(lead.why) : 'none'
   await rest()
   // What a way out is worth comes on the straight after it.
   const long = here && (kind === 'exit' || kind === 'throttle') ? { enter: here.enter, exit: Math.max(here.exit, at[i + 1]?.enter ?? 0.99) } : here
-  return { best: [then.summary.fastestS, now.summary.fastestS], laps: [p.mid, p.se, q.mid, q.se], wide: Math.max(LEVEL_S, wanderLevel(then), wanderLevel(now)), corners: two.map((of, k) => ({ n: names[k]!, of })),
+  return { best: [then.summary.fastestS, now.summary.fastestS], laps: a.length < MIN_LAPS || b.length < MIN_LAPS ? null : [p.mid, p.se, q.mid, q.se], clean: [a.length, b.length], wide: Math.max(LEVEL_S, wanderLevel(then), wanderLevel(now)), corners: two.map((of, k) => ({ n: names[k]!, of })),
     asked: here && long ? { i, kind, long: long === here ? two[i]! : both([long])[0]!, was: passes(then, then, [here])[0]!, is: passes(then, now, [here])[0]! } : null }
 }
-/** The corners' numbers on this run: it may have found one more, or one less. */
-function named(then: Session, now: Session, at: readonly Stretch[]): number[] {
+/** The corners' numbers on this run: it may have found one more, or one less, or two as one. */
+function named(then: Session, now: Session, at: readonly Stretch[]): (number | null)[] {
   const own = then.corners!.list.map((x) => x.n), [a, b] = [then, now].map((s) => { const l = s.laps.find((x) => x.n === s.corners?.refLapN); return l ? telemetryOfLap(s, l) : null }), d = now.corners
   if (!a || !b || !d?.list.length) return own
   const on = matchTo(traceOf(a), traceOf(b), at.flatMap((x) => [x.enter * a.lengthM, x.exit * a.lengthM]))
-  if (!on) return own
-  return [...interp(at.map((x) => ((x.enter + x.exit) / 2) * a.lengthM), on[0], on[1])].map((m, i) => { const k = (m / b.lengthM) * d.refDistM; return d.list.find((x) => k >= x.startDist && k <= x.endDist)?.n ?? own[i]! })
+  if (!on) return own.map(() => null)
+  return [...interp(at.map((x) => ((x.enter + x.exit) / 2) * a.lengthM), on[0], on[1])].map((m) => { const k = (m / b.lengthM) * d.refDistM; return d.list.find((x) => k >= x.startDist && k <= x.endDist)?.n ?? null })
 }
 
 const enough = (x: Both | null): x is Both => !!x && x[4] >= MIN_LAPS && x[5] >= MIN_LAPS
 /** Twice what the laps' own spread leaves open of the difference of two middle values. */
-const chance = (x: Both): number => 2 * 0.929 * Math.hypot(x[2] / Math.sqrt(x[4]), x[3] / Math.sqrt(x[5]))
+const chance = (x: Both): number => wide(Math.min(x[4], x[5])) * 0.929 * Math.hypot(x[2] / Math.sqrt(x[4]), x[3] / Math.sqrt(x[5]))
 export function judge(f: Facts, [then, now]: readonly [Diary | null | undefined, Diary | null | undefined] = [null, null], mph = false): Since {
-  const moved = f.corners.flatMap(({ n, of }): Since['moved'] => (enough(of) && Math.abs(of[1] - of[0]) >= Math.max(of[6], chance(of)) ? [{ n, s: of[1] - of[0] }] : [])).sort((x, y) => Math.abs(y.s) - Math.abs(x.s)), kart = kartPair(then, now)
-  const asked = f.asked && askedOf(f, f.asked, mph), had = asked && moved.findIndex((m) => m.n === asked.n)
+  const moved = f.corners.flatMap(({ n, of }, i): Since['moved'] => (n !== null && enough(of) && Math.abs(of[1] - of[0]) >= Math.max(of[6], chance(of)) ? [{ i, n, s: of[1] - of[0] }] : [])).sort((x, y) => Math.abs(y.s) - Math.abs(x.s))
+    // Two corners of then that are one now are told once.
+    .filter((m, k, all) => all.findIndex((x) => x.n === m.n) === k), kart = kartPair(then, now)
+  const asked = f.asked && askedOf(f, f.asked, mph), had = asked && moved.findIndex((m) => m.i === asked.i)
   // What was asked for on the way out of a corner comes on the straight, which is in no corner.
-  if (asked && (asked.kind === 'exit' || asked.kind === 'throttle') && asked.s !== null && Math.abs(asked.s) >= asked.level) { if (had! >= 0) moved.splice(had!, 1); moved.push({ n: asked.n, s: asked.s, out: true }); moved.sort((x, y) => Math.abs(y.s) - Math.abs(x.s)) }
-  return { best: f.best[1] - f.best[0], usual: f.laps[2] - f.laps[0], level: f.wide, usualLevel: Math.max(f.wide, 2 * Math.hypot(f.laps[1], f.laps[3])), moved, read: f.corners.filter((x) => enough(x.of)).length,
+  if (asked && (asked.kind === 'exit' || asked.kind === 'throttle') && asked.s !== null && Math.abs(asked.s) >= asked.level) { if (had! >= 0) moved.splice(had!, 1); moved.push({ i: asked.i, n: asked.n, s: asked.s, out: true }); moved.sort((x, y) => Math.abs(y.s) - Math.abs(x.s)) }
+  return { best: f.best[1] - f.best[0], usual: f.laps && f.laps[2] - f.laps[0], level: f.wide, usualLevel: f.laps ? Math.max(f.wide, wide(Math.min(...f.clean)) * Math.hypot(f.laps[1], f.laps[3])) : 0, moved, read: f.corners.filter((x) => enough(x.of)).length,
     asked, differ: [...(kart ? [`kart ${kart[0]} then, ${kart[1]} now`] : []), ...comparable(then, now)] }
 }
 function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked']>, mph: boolean): Asked {
@@ -145,7 +155,9 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
     else if (kind === 'roll' || kind === 'apex') { did = apex >= KMH; how = more(apex, 'at the slowest point') } else if (kind === 'exit' || kind === 'throttle') { did = out >= KMH; how = more(out, 'on the way out') }
   }
   if (kind === 'same' && enough(long)) did = long[3] <= 0.6 * long[2]
-  return { n: f.corners[i]!.n, kind, to: TO[kind], did, how, s, own: s === null ? null : s - day, level: long ? Math.max(long[6], chance(long)) : 0 }
+  // Two corners of then that are one now: which of them it was cannot be said.
+  const n = f.corners[i]!.n ?? 0, one = f.corners.filter((x) => x.n === n).length === 1
+  return { i, n: one ? n : 0, kind, to: TO[kind], did, how, s, own: s === null ? null : s - day, level: long ? Math.max(long[6], chance(long)) : 0 }
 }
 
 // ---- in words -----------------------------------------------------------------------------------------------------------
@@ -161,28 +173,43 @@ export function came({ asked: a, differ }: Since): Came {
 }
 export interface Says { /** The first line. */ lap: string; /** The corners, but for that of the advice, which is spoken of below. */ where: string; advice: string; /** Whether it was done, and what came of it. */ came: string; /** Quicker, slower, or neither. */ tone: 'gain' | 'loss' | 'even' }
 /** What was not done, so that it does not sound like praise. */
-const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no faster at the slowest point', apex: 'you are no faster at the slowest point', exit: 'you leave it no faster', throttle: 'you leave it no faster', same: 'your passes there differ as much as before' }
+const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no faster at the slowest point', apex: 'you are no faster at the slowest point', exit: 'you leave it no faster', throttle: 'you leave it no faster', same: 'your passes there still differ a lot' }
 /** To a tenth: two figures of one corner, or a gain that is to the hundredth what was promised, were not believed. */
 const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).toFixed(1)} s`
-/** `at`: when the run before began, "09:00". Two who knew nothing of it read these first: a gain in a corner and a lap that is no quicker were to them a contradiction, so that both are said together. */
-export function saysOf(x: Since, at: string): Says {
-  const best = Math.abs(x.best) >= x.level ? x.best : 0, usual = Math.abs(x.usual) >= x.usualLevel ? x.usual : 0, both = best * usual, last = `your last run (${at})`
-  const lap = both > 0 ? `${best < 0 ? 'Quicker' : 'Slower'} than ${last}: best lap by ${s2(best)}, usual lap by ${s2(usual)}.` : both < 0 ? `Best lap ${s2(best)} ${way(best)} than in ${last}, but your usual lap ${s2(usual)} ${way(usual)}.`
+/** `at`: when the run before began, "09:00". `told`: its first page was read before this run was driven; of a day's files opened in the evening nobody had been told anything.
+ *  Four who knew nothing of it read these: a gain in a corner and a lap that is no quicker were to them a contradiction, so that both are said together. "Your last run" is not said: a friend's
+ *  recording may lie between. */
+export function saysOf(x: Since, at: string, told: boolean): Says {
+  const best = Math.abs(x.best) >= x.level ? x.best : 0, usual = x.usual !== null && Math.abs(x.usual) >= x.usualLevel ? x.usual : 0, both = best * usual, last = `the run before (${at})`, few = x.usual === null
+  const lap = few ? `${best ? `Best lap ${s2(best)} ${way(best)} than in ${last}.` : `Best lap as quick as in ${last}, as far as GPS can tell.`} Too few laps to say more.`
+    : both > 0 ? `${best < 0 ? 'Quicker' : 'Slower'} than ${last}: best lap by ${s2(best)}, usual lap by ${s2(usual)}.` : both < 0 ? `Best lap ${s2(best)} ${way(best)} than in ${last}, but your usual lap ${s2(usual)} ${way(usual)}.`
     : best ? `Best lap ${s2(best)} ${way(best)} than in ${last}. Your usual lap is about the same.` : usual ? `Usual lap ${s2(usual)} ${way(usual)} than in ${last}. Your best lap is about the same.` : `As quick as ${last}, as far as GPS can tell.`
-  const tone = usual < 0 && best <= 0 ? 'gain' : usual > 0 && best >= 0 ? 'loss' : 'even', a = x.asked, got = came(x), others = x.moved.filter((m) => m.n !== a?.n)
-  const named = (v: Since['moved']): string => `corner${v.length > 1 ? 's' : ''} ${list(v.slice(0, MOST).map((m) => `${m.n} (${s2(m.s)})`))}${v.length > MOST ? ` and ${v.length - MOST} more` : ''}`
-  const [less, more] = [others.filter((m) => m.s < 0), others.filter((m) => m.s > 0)], all = [less, more].find((v) => v.length >= 3 && v.length > x.read / 2), else_ = a && x.moved.length > others.length ? 'Elsewhere ' : ''
+  // Known to have been otherwise: the figures stand, and nothing is made of them.
+  if (x.differ.length) return { lap, where: `The two runs were not alike (${list(x.differ)}), so what is from your driving can’t be told.`, advice: '', came: '', tone: 'even' }
+  if (few) return { lap, where: '', advice: '', came: '', tone: 'even' }
+  const tone = usual < 0 && best <= 0 ? 'gain' : usual > 0 && best >= 0 ? 'loss' : 'even', a = x.asked?.n ? x.asked : null, got = came(x), others = x.moved.filter((m) => m.i !== a?.i)
+  const named = (v: Since['moved']): string => `corner${v.length > 1 ? 's' : ''} ${list([...v.slice(0, MOST).map((m) => `${m.n} (${s2(m.s)})`), ...(v.length > MOST ? [`${v.length - MOST} more`] : [])])}`
+  const [less, more] = [others.filter((m) => m.s < 0), others.filter((m) => m.s > 0)], all = [less, more].find((v) => v.length >= 3 && v.length === others.length && v.length >= 0.75 * (x.read - (a ? 1 : 0))), beside = a && x.moved.length > others.length ? 'Elsewhere ' : ''
   const plain = all ? `${all === less ? 'quicker' : 'slower'} almost everywhere, most in corner ${all[0]!.n} (${s2(all[0]!.s)}).` : less.length && more.length ? `quicker in ${named(less)}, slower in ${named(more)}.` : others.length ? `${less.length ? 'quicker' : 'slower'} in ${named(others)}.` : ''
-  const where = plain ? (else_ ? else_ + plain : cap(plain)) : usual && !x.moved.length ? 'No corner alone changed by more than GPS can tell: it is a little in many places.' : ''
+  const where = plain ? (beside ? beside + plain : cap(plain)) : usual && !x.moved.length ? 'No corner alone changed by more than GPS can tell: it is a little in many places.' : ''
   if (!a) return { lap, where, advice: '', came: '', tone }
+  const s = a.s ?? 0
   // What a corner gave and the lap has not: it went elsewhere, to the tyres, say.
-  const gone = a.s !== null && a.s < 0 && !usual && x.usual - a.s >= Math.max(0.1, -a.s / 2) ? ` The lap is no quicker for it: about as much was lost ${more.length ? 'elsewhere' : 'in other places, a little in each'}.` : ''
-  const gain = `gained ${about(a.s ?? 0)} there`, asBefore = `corner ${a.n} takes as long as before`
-  const what = !a.to ? (got === 'gain' || got === 'day' ? `You ${gain}.${gone}` : got === 'worse' ? `You are ${s2(a.s!)} slower there.` : got === 'same' ? cap(`${asBefore}.`) : '')
-    : a.did === null ? `GPS can’t tell whether you did. ${got === 'gain' || got === 'day' ? `You ${gain}.${gone}` : got === 'worse' ? `You are ${s2(a.s!)} slower there.` : got === 'same' ? cap(`${asBefore}.`) : ''}`
-    : a.did ? `You did: ${a.how || 'it is so now'}${got === 'gain' ? `, and ${gain}.${gone}` : got === 'day' ? `. You ${gain}, but as much everywhere: what it is from can’t be told.` : got === 'worse' ? `, but the corner takes you ${s2(a.s!)} longer.` : got === 'same' ? '. It has brought no time yet that GPS can tell.' : '.'}`
-    : `Not yet: ${a.how || STILL[a.kind]!}${got === 'same' ? `, and ${asBefore}.` : got === 'worse' ? `, and ${asBefore.replace('as long as before', `${s2(a.s!)} longer`)}.` : got === 'unknown' ? '.' : `. You are ${s2(a.s!)} quicker there all the same.`}`
-  const unlike = x.differ.length ? ` What came of it can’t be told, for the two runs were not alike: ${list(x.differ)}.` : a.s === null ? ' What came of it can’t be told: too few laps can be compared there.' : ''
-  return { lap, where, advice: a.to ? `Last time Pacer said: ${a.to === TO.exit ? `${a.to} of` : `${a.to} in`} corner ${a.n}.` : `Last time corner ${a.n} cost you most.`, came: `${what}${unlike}`.replace('  ', ' ').trim(), tone }
+  const gone = a.s !== null && s < 0 && !usual && x.usual! - s >= Math.max(0.1, -s / 2, x.usualLevel) ? ` Keep that. ${x.usual! - s > -1.15 * s ? 'More than that' : x.usual! - s > -0.9 * s ? 'About as much' : 'Most of it'} was lost again elsewhere${more.length ? '' : ', a little in many places'}, so your usual lap is no quicker.` : ''
+  const gained = `gained ${about(s)} there`, asBefore = `corner ${a.n} takes as long as before`, slower = `corner ${a.n} takes ${s2(s)} longer`
+  // Of a gain that the rest of the lap has in part as well.
+  const plainly = got === 'gain' ? `You ${gained}.${gone}` : got === 'day' ? `You ${gained}, but ${usual < 0 || less.length ? 'you are quicker elsewhere too: how much' : 'how much of it'} is from this can’t be told.` : got === 'worse' ? cap(`${slower}.`) : got === 'same' ? cap(`${asBefore}.`) : ''
+  const did = a.did ? `${told ? 'You did: ' : ''}${a.how || 'your passes there differ less'}` : told ? `Not yet: ${a.how || STILL[a.kind]!}` : a.how || STILL[a.kind]!
+  const what = !a.to || a.did === null ? `${a.to && told ? 'GPS can’t tell whether you did. ' : ''}${plainly}`
+    : a.did ? (got === 'gain' ? `${did}, and ${gained}.${gone}` : got === 'day' ? `${did}. ${plainly}` : got === 'worse' ? `${did}, but ${slower}.` : got === 'same' ? `${did}. It has brought no time yet that GPS can tell.` : `${did}.`)
+    : got === 'same' ? `${did}, and ${asBefore}.` : got === 'worse' ? `${did}, and ${slower}.` : got === 'unknown' ? `${did}.` : `${did}. You are ${s2(s)} quicker there all the same.`
+  const unknown = a.s === null ? ' What came of it can’t be told: too few laps can be compared there.' : '', to = a.to === TO.exit ? `${a.to} of` : `${a.to} in`
+  return { lap, where, advice: a.to && told ? `Last time Pacer said: ${to} corner ${a.n}.` : `In the run before, ${a.kind === 'exit' ? `the way out of corner ${a.n}` : `corner ${a.n}`} cost you most.`, came: told || !what ? cap(`${what.trim()}${unknown}`.trim()) : `This time ${what[0]!.toLowerCase()}${what.slice(1).trim()}${unknown}`, tone }
 }
 const cap = (t: string): string => t && t[0]!.toUpperCase() + t.slice(1)
+/** A break shorter than this is a camera's next file, or another kart's camera beside this one. */
+export const BREAK_MS = 120_000
+/** Of what is kept here the runs of `from`'s day that had ended before it, the last first. `day`: the local day of a moment. */
+export function runsBefore<T extends { wall?: number | undefined; cached: boolean; lapTimes: readonly number[] }>(all: readonly T[], from: number, day: (ms: number) => string | null): (T & { wall: number })[] {
+  return all.filter((r): r is T & { wall: number } => r.cached && !!r.wall && r.wall + 1000 * r.lapTimes.reduce((a, b) => a + b, 0) + BREAK_MS < from && day(r.wall) === day(from)).sort((a, b) => b.wall - a.wall)
+}

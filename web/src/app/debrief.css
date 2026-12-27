@@ -38,6 +38,7 @@
 .db-stood { font-size: 17px; font-weight: 600; }
 .db-weak { color: #ffb21e; font-size: 14px; } .db-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; color: #b4b4bd; } .db-line button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: #ff9a5c; font-weight: 650; }
 /* Since the run before (SRV-103): the first thing said. */
+.debrief:has(.db-since) .db-time { font-size: clamp(60px, min(6vw, 9dvh), 92px); } .debrief:has(.db-since) :is(.db-find, .db-acts) { margin-top: 18px; } .debrief:has(.db-since) .focus { margin-top: 16px; }
 .db-since { margin: 12px 0 !important; padding: 0 0 0 14px; max-width: 520px; display: grid; gap: 6px; border-left: 3px solid #ffffff3d; } .db-since.gain { border-color: var(--gain); } .db-since.loss { border-color: var(--loss); }
 .db-since .db-say { font-size: 18px; } .db-told { color: #b4b4bd; line-height: 1.45; } .db-told b { color: var(--fg); font-weight: 650; } .db-since.wait { min-height: 118px; border-color: #ffffff1a; }
 .db-find { margin-top: clamp(16px, 3.4vh, 36px); max-width: 520px; display: grid; gap: 10px; }

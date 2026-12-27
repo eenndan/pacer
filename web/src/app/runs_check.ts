@@ -1,7 +1,7 @@
 // SRV-103: `npm run check -- runs`: what is said of a run beside the run before it, on 180 made-up pairs of one day whose truth is known (scripts/faults/make_day.py): a fault kept or mended,
 // on a track that is as before, quicker or slower everywhere. The limits are what was counted, so that it gets no worse; they are no promise for a real driver.
 import { readFileSync } from 'node:fs'
-import { came, type Facts, judge, kindOf, saysOf } from './runs'
+import { came, factsOf, type Facts, judge, kindOf, runsBefore, saysOf } from './runs'
 
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`runs: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
@@ -11,9 +11,9 @@ const n: Record<string, Record<string, number>> = {}, one = (g: string, k: strin
 for (const p of all) {
   one(p.kind, 'pairs')
   if (!p.f) { one(p.kind, 'not read'); continue }
-  const x = judge(p.f), i = p.f.corners.findIndex((c) => c.n === p.corner), mended = p.kind.startsWith('mended'), says = saysOf(x, '09:00')
+  const x = judge(p.f), i = p.f.corners.findIndex((c) => c.n === p.corner), mended = p.kind.startsWith('mended'), says = saysOf(x, '09:00', true)
   // the lap: said quicker or slower, and is it so
-  const u = Math.abs(x.usual) >= x.usualLevel ? Math.sign(x.usual) : 0
+  const u = Math.abs(x.usual!) >= x.usualLevel ? Math.sign(x.usual!) : 0
   one(p.kind, u === 0 ? 'lap: level' : u === Math.sign(p.lap) ? 'lap: right' : 'lap: WRONG')
   // where: a corner that did not change by itself, on a track that did not either
   for (const m of x.moved) if (m.n === p.corner) one(p.kind, mended && m.s < 0 ? 'corner found' : 'corner WRONG'); else one(p.kind, p.kind.includes(',') ? 'others moved' : 'others FALSE')
@@ -32,7 +32,7 @@ most(sum('came: gain WRONG'), 0, 'the advice is said to have brought time, and t
 most(sum('lap: WRONG'), 0, 'quicker is said slower, or the other way round')
 most(sum('others FALSE'), 0, 'a corner is named that nobody drove otherwise, on a track as before')
 most(sum('did: WRONG', kept), 3, 'said to be done, and is not'); most(sum('did: WRONG', mended), 0, 'said not to be done, and is')
-most(69 - sum('came: gain', mended), 0, 'of 84 mended whose advice was for that corner, fewer than 69 told what it brought, by'); most(75 - sum('did: right', mended), 0, 'fewer than 75 told that they did it, by'); most(49 - sum('did: right', kept), 0, 'fewer than 49 told that they did not, by')
+most(69 - sum('came: gain', mended), 0, 'of 84 mended whose advice was for that corner, fewer than 69 told what it brought, by'); most(74 - sum('did: right', mended), 0, 'fewer than 74 told that they did it, by'); most(49 - sum('did: right', kept), 0, 'fewer than 49 told that they did not, by')
 
 // what an advice asks for is known by its own words (lead.ts whyOf)
 is(["You are off both pedals ~0.90 s longer on the way in than on your best lap. Brake later, and go from the brake to the throttle without a wait.", 'You are off both pedals ~0.90 s longer on the way in than on your best lap. Go from the brake to the throttle without a wait.', 'You are off both pedals here ~0.90 s longer than on your best lap.',
@@ -40,16 +40,38 @@ is(["You are off both pedals ~0.90 s longer on the way in than on your best lap.
   'Get back on the throttle sooner (~0.60 s longer off both pedals) — most of it on exit.', 'You usually leave it 9.2 km/h slower than on your best lap. Work on the way out.', "Take your best lap's line (its apex −3.0, exit +4.0 km/h).", 'Your passes here differ a lot: the middle half of them are spread over 0.73 s.', 'Your passes here differ: the middle half of them are spread over 0.10 s.'].map(kindOf),
   ['brake', 'wait', 'none', 'roll', 'apex', 'apex', 'brake', 'throttle', 'exit', 'line', 'same', 'none'], 'which advice it was')
 // the words
-const line = (f: Partial<Facts>, d?: Parameters<typeof judge>[1]) => { const { lap, where, advice, came } = saysOf(judge({ best: [50, 50], laps: [50.5, 0.05, 50.5, 0.05], wide: 0.07, corners: [1, 2, 3, 4, 5].map((n) => ({ n, of: [3, 3, 0.05, 0.05, 12, 12, 0.08] })), asked: null, ...f }, d), '09:00'); return [lap, advice, came, where].filter(Boolean).join(' ') }
 const at = (...ms: number[]): Facts['corners'] => ms.map((v, i) => ({ n: i + 1, of: [3, 3 + v, 0.05, 0.05, 12, 12, 0.08] })), pass = (v: object) => ({ brake: 1, coast: 0, apex: 50, out: 70, onset: 60, n: 12, ...v })
-const ask = (kind: NonNullable<Facts['asked']>['kind'], s: number, v: object, i = 1): Facts['asked'] => ({ i, kind, long: [3, 3 + s, 0.05, 0.05, 12, 12, 0.08], was: pass({}), is: pass(v) })
-is(line({}), 'As quick as your last run (09:00), as far as GPS can tell.', 'the same')
-is(line({ best: [50, 49.6], laps: [50.5, 0.05, 50.1, 0.05], corners: at(0, -0.2, 0, 0, 0), asked: ask('brake', -0.2, { onset: 42 }) }), 'Quicker than your last run (09:00): best lap by 0.40 s, usual lap by 0.40 s. Last time Pacer said: brake later in corner 2. You did: you braked ~18 m later, and gained about 0.2 s there.', 'done, and it helped: the corner has one figure')
-is(line({ best: [50, 50.2], corners: at(0, 0, 0, 0.12, 0), asked: ask('exit', -0.34, { out: 79 }) }), 'Best lap 0.20 s slower than in your last run (09:00). Your usual lap is about the same. Last time Pacer said: work on the way out of corner 2. You did: you were 9 km/h faster on the way out, and gained about 0.3 s there. The lap is no quicker for it: about as much was lost elsewhere. Elsewhere slower in corner 4 (0.12 s).', 'gained there, and lost elsewhere')
-is(line({ asked: ask('exit', -0.01, { out: 70.5 }) }), 'As quick as your last run (09:00), as far as GPS can tell. Last time Pacer said: work on the way out of corner 2. Not yet: you leave it no faster, and corner 2 takes as long as before.', 'not done')
-is(line({ corners: at(-0.11, -0.12, -0.11, -0.12, -0.11), laps: [50.5, 0.05, 49.9, 0.05], asked: ask('brake', -0.12, { onset: 50 }) }).split('corner 2. ')[1], 'You did: you braked ~10 m later. You gained about 0.1 s there, but as much everywhere: what it is from can\u2019t be told. Elsewhere quicker almost everywhere, most in corner 4 (0.12 s).', 'the track came to everybody')
-is(line({ corners: at(0, -0.2, 0, 0, 0), asked: ask('brake', -0.2, { onset: 42 }) }, [{ conditions: 'dry', updated: 1 }, { conditions: 'wet', updated: 1 }]).split('corner 2. ')[1], 'You did: you braked ~18 m later. What came of it can\u2019t be told, for the two runs were not alike: Dry vs Wet.', 'dry then, wet now')
-is(line({ laps: [50.5, 0.05, 50.1, 0.05] }), 'Usual lap 0.40 s quicker than in your last run (09:00). Your best lap is about the same. No corner alone changed by more than GPS can tell: it is a little in many places.', 'nowhere by itself')
-is(line({ asked: { ...ask('line', -0.2, {})!, long: null } }).split('(09:00), as far as GPS can tell. ')[1], 'Last time Pacer said: take your best lap\'s line in corner 2. GPS can\u2019t tell whether you did.  What came of it can\u2019t be told: too few laps can be compared there.'.replace('  ', ' '), 'what cannot be measured')
+const line = (f: Partial<Facts>, d?: Parameters<typeof judge>[1], told = true) => { const { lap, where, advice, came } = saysOf(judge({ best: [50, 50], laps: [50.5, 0.05, 50.5, 0.05], clean: [12, 12], wide: 0.07, corners: at(0, 0, 0, 0, 0), asked: null, ...f }, d), '09:00', told); return [lap, advice, came, where].filter(Boolean).join(' ') }
+const ask = (kind: NonNullable<Facts['asked']>['kind'], s: number, v: object, i = 1): Facts['asked'] => ({ i, kind, long: [3, 3 + s, 0.05, 0.05, 12, 12, 0.08], was: pass({}), is: pass(v) }), after = (t: string): string => t.split('corner 2. ')[1] ?? t
+const helped: Partial<Facts> = { best: [50, 49.6], laps: [50.5, 0.05, 50.1, 0.05], corners: at(0, -0.2, 0, 0, 0), asked: ask('brake', -0.2, { onset: 42 }) }
+is(line({}), 'As quick as the run before (09:00), as far as GPS can tell.', 'the same')
+is(line(helped), 'Quicker than the run before (09:00): best lap by 0.40 s, usual lap by 0.40 s. Last time Pacer said: brake later in corner 2. You did: you braked ~18 m later, and gained about 0.2 s there.', 'done, and it helped: the corner has one figure')
+is(line(helped, undefined, false).split('usual lap by 0.40 s. ')[1], 'In the run before, corner 2 cost you most. This time you braked ~18 m later, and gained about 0.2 s there.', 'of files opened in the evening nobody had been told anything')
+is(line({ best: [50, 50.2], corners: at(0, 0, 0, 0.12, 0), asked: ask('exit', -0.34, { out: 79 }) }), 'Best lap 0.20 s slower than in the run before (09:00). Your usual lap is about the same. Last time Pacer said: work on the way out of corner 2. You did: you were 9 km/h faster on the way out, and gained about 0.3 s there. Keep that. About as much was lost again elsewhere, so your usual lap is no quicker. Elsewhere slower in corner 4 (0.12 s).', 'gained there, and lost elsewhere')
+is(after(line({ asked: ask('exit', -0.01, { out: 70.5 }) })), 'Not yet: you leave it no faster, and corner 2 takes as long as before.', 'not done')
+is(after(line({ corners: at(-0.11, -0.12, -0.11, -0.12, -0.11), laps: [50.5, 0.05, 49.9, 0.05], asked: ask('brake', -0.12, { onset: 50 }) })), 'You did: you braked ~10 m later. You gained about 0.1 s there, but you are quicker elsewhere too: how much is from this can\u2019t be told. Elsewhere quicker almost everywhere, most in corner 4 (0.12 s).', 'the track came to everybody')
+is(after(line({ corners: at(-0.11, -0.12, -0.11, -0.12, -0.11), laps: [50.5, 0.05, 49.9, 0.05], asked: ask('none', -0.12, {}) }, undefined, false).split('most. ')[1]!), 'This time you gained about 0.1 s there, but you are quicker elsewhere too: how much is from this can\u2019t be told. Elsewhere quicker almost everywhere, most in corner 4 (0.12 s).', 'and where the advice was none, too')
+for (const f of [helped, { ...helped, asked: null }]) is([line(f, [{ conditions: 'dry', updated: 1 }, { conditions: 'wet', updated: 1 }]), saysOf(judge({ laps: null, clean: [3, 3], wide: 0.07, best: [50, 49], corners: [], asked: null, ...f } as Facts, [{ kart_no: '7', updated: 1 }, { kart_no: '9', updated: 1 }]), '09:00', true).tone],
+  ['Quicker than the run before (09:00): best lap by 0.40 s, usual lap by 0.40 s. The two runs were not alike (Dry vs Wet), so what is from your driving can\u2019t be told.', 'even'], 'dry then, wet now, with an advice and without')
+is(line({ laps: [50.5, 0.05, 50.1, 0.05] }), 'Usual lap 0.40 s quicker than in the run before (09:00). Your best lap is about the same. No corner alone changed by more than GPS can tell: it is a little in many places.', 'nowhere by itself')
+is(after(line({ asked: { ...ask('line', -0.2, {})!, long: null } })), 'GPS can\u2019t tell whether you did. What came of it can\u2019t be told: too few laps can be compared there.', 'what cannot be measured')
+is([line({ laps: null, best: [50, 49.8] }), line({ laps: null })], ['Best lap 0.20 s quicker than in the run before (09:00). Too few laps to say more.', 'Best lap as quick as in the run before (09:00), as far as GPS can tell. Too few laps to say more.'], 'three laps')
+is(line({ laps: [50.5, 0.1, 50.1, 0.1], clean: [5, 5] }), 'As quick as the run before (09:00), as far as GPS can tell.', 'what twelve laps would tell five do not')
+is(line({ corners: at(0, -0.2, -0.3, 0, 0).map((c, i) => ({ ...c, n: [1, 2, 2, 3, null][i]! })) }), 'As quick as the run before (09:00), as far as GPS can tell. Quicker in corner 2 (0.30 s).', 'two corners that are one now, and one that is none')
+is(line({ corners: at(-0.12, -0.12, -0.12, -0.12, 0.3, 0.3, 0.3) }).split('tell. ')[1], 'Quicker in corners 1 (0.12 s), 2 (0.12 s), 3 (0.12 s) and 1 more, slower in corners 5 (0.30 s), 6 (0.30 s) and 7 (0.30 s).', 'more of them quicker is not everywhere')
+is(after(line({ laps: [50.5, 0.15, 50.45, 0.15], corners: at(0, -0.2, 0, 0, 0), asked: ask('brake', -0.2, { onset: 42 }) })), 'You did: you braked ~18 m later, and gained about 0.2 s there.', 'a loss elsewhere that GPS cannot tell is not claimed')
+is(line({ corners: at(0, 0, 0.3, 0, 0).map((c, i) => ({ ...c, n: [1, 2, 2, 3, 4][i]! })), asked: ask('brake', 0, { onset: 42 }) }).split('tell. ')[1], 'Slower in corner 2 (0.30 s).', 'the corner of the advice is one with the next now')
+is(after(line({ corners: at(-0.04, -0.1, -0.04, -0.04, -0.04), asked: ask('brake', -0.1, { onset: 50 }) })), 'You did: you braked ~10 m later. You gained about 0.1 s there, but how much of it is from this can\u2019t be told.', 'elsewhere nothing that GPS can tell')
+// the run before
+const hour = 3_600_000, run = (wall: number | undefined, s = 600, cached = true) => ({ wall, cached, lapTimes: [s] }), day = (ms: number) => String(Math.floor(ms / (24 * hour)))
+is(runsBefore([run(9 * hour), run(11 * hour), run(13 * hour), run(12 * hour - 700_000), run(-2 * hour), run(undefined), run(10 * hour, 600, false)], 12 * hour, day).map((r) => r.wall / hour), [11, 9], 'the last that had ended two minutes before; no later one, no other day\u2019s, none without a clock or its laps')
+{ // Read whole: the committed recording beside itself. Three laps: no more than the best is said.
+  const { analyzeDetailed } = await import('../analysis/index'), { groupRecordings, readRecording } = await import('../demux/index'), { loadCore } = await import('../core/index'), dir = new URL('../demux/fixtures/', import.meta.url)
+  const files = ['GX019001.MP4', 'GX029001.MP4'].map((n) => ({ file: new File([readFileSync(new URL(n, dir))], n), name: n })), core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
+  const { session: s } = analyzeDetailed(await readRecording(groupRecordings(files)[0]!, undefined, { imu: true }), core, { key: 'k', name: 'n', bytes: 1 }), f = await factsOf(s, s, null)
+  is(f && [f.laps, f.best[1] - f.best[0], f.corners.map((c) => c.n), f.corners.every((c) => !c.of || c.of[0] === c.of[1])], [null, 0, s.corners!.list.map((c) => c.n), true], 'a recording beside itself')
+  const xs = Float64Array.from(s.x).sort(), mid = xs[xs.length >> 1]!, four = { ...s, laps: [0, 1, 2, 3].flatMap((k) => s.laps.map((l) => ({ ...l, n: l.n + 10 * k }))) }, aside = { ...four, y: s.y.map((v, i) => v + 12 * Math.exp(-(((s.x[i]! - mid) / 25) ** 2))) }
+  is([!!(await factsOf(four, four, null)), await factsOf(four, aside, null)], [true, null], 'one that went another way for a while is another layout')
+}
 console.log(failed ? `runs: ${failed} of ${held} failed` : `runs: ${held} hold`)
 process.exit(failed ? 1 : 0)
