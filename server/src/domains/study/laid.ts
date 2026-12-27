@@ -4,7 +4,7 @@ import { isLaid, isOne, type Laid } from '../../../../web/src/compare/lay'
 import { lost, need, no, type Ctx } from '../../ctx'
 import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
-import { ANALYSES, ASKS, seesAnalysis, seesAsk, seesLap, stays, unblocked } from '../../see'
+import { ANALYSES, ASKS, seesAnalysis, seesAsk, seesLap, shownOf, stays, unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import { duelsBy } from '../talk/duels'
 import { pairIn } from '../talk/messages'
@@ -18,7 +18,7 @@ async function postOf(c: Ctx, id: string): Promise<Of | null> {
   const row = (q: Sql) => c.one<{ by: string; on: string | null; lap: string | null }>(q).then((r) => (r?.on && r.lap ? { by: [r.by], on: r.on, lap: r.lap } : null)), by = new Sql('v.by_id', [])
   switch (id.slice(0, 3)) {
     case 'an-': return row(sql`SELECT x.author_id AS by, x.b_id AS "on", x.a_id AS lap FROM ${ANALYSES} WHERE x.id = ${id} AND ${seesAnalysis(c)}`)
-    case 'rv-': return row(sql`SELECT v.by_id AS by, v.spoken ->> '$.b' AS "on", v.spoken ->> '$.a' AS lap FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${unblocked(c, by)} AND ${stays(by)} AND ${seesAsk(c)}`)
+    case 'rv-': return row(sql`SELECT v.by_id AS by, v.spoken ->> '$.b' AS "on", v.spoken ->> '$.a' AS lap FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, by)} AND ${stays(by)} AND ${seesAsk(c)}`)
     case 'ms-': return pairIn(c, id)
     case 'st-': return pairOf(c, id)
     case 'du-': { const d = (await duelsBy(c, [id]))[0]; return d?.from.lap && d.to.lap ? { by: [d.from.user.id, d.to.user.id], on: d.from.lap.id, lap: d.to.lap.id } : null }

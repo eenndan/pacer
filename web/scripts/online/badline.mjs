@@ -160,7 +160,7 @@ try {
           const n = await x.there()
           if (n !== 1 || !(await x.sent().catch(() => false))) out.push(`pressed again: ${n} times there, and ${await x.sent().catch(() => false) ? 'said' : 'not said'}`)
         } else {
-          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else await wait(6000)
+          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else { await wait(6000); if (await x.there()) await until(x.sent, 15_000) }
           let n = await x.there(), sent = await x.sent().catch(() => false), kept = await x.kept?.().catch(() => false)
           // Pressed twice, what can be taken back is taken back: what stands has to be what is shown.
           if (way === 'twice' && /^a (like|follow)$/.test(name)) return say(n === Number(sent) ? 'holds' : `there: ${n}, shown: ${sent}`)

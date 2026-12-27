@@ -1,6 +1,7 @@
 // What was left open after two drivers walked the whole app (SRV-64), on a server with nothing on it yet: node ../server/scripts/dev.mjs --no-seed --port 8871 --state <folder>, then
 // PACER_SERVER=http://localhost:8871 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/left.mjs [folder for pictures]
 // Ann posts with the times of the film on, and says the day she drove; Ben, on a phone, posts, compares and is challenged; then she takes the lap away, and blocks him. Some 3 minutes.
+import { webm } from '../../../server/scripts/files.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -113,7 +114,7 @@ try {
 
   now('she answers him by voice')
   const look = { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }
-  const key = await ann.page.evaluate(async () => { const s = new Uint8Array(5000); s.set([0x1a, 0x45, 0xdf, 0xa3]); return (await (await fetch('/api/blob', { method: 'PUT', body: s })).json()).value.key })
+  const key = await ann.page.evaluate(async (s) => (await (await fetch('/api/blob', { method: 'PUT', body: new Uint8Array(s) })).json()).value.key, [...webm()])
   const v = await ann.tell('community/analyses/postAnalysis', { a: b.id, b: a.id, title: 'Here', text: '', notes: [], visibility: 'public', talk: { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound: { $blob: key } })
   await ben.go(`#/analysis/${v.value?.id}`, 6000)
   // Its sound is of nothing, so the button says "Play": with one that can be heard it is wider.
