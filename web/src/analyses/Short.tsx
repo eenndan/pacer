@@ -23,15 +23,16 @@ import { useSides } from './useSides'
 import './short.css'
 
 const MOST = 3, HOLD_MS = 2500, RATES = [0.5, 0.25, 1] as const, RATE: Record<number, string> = { 1: '1×', 0.5: '½×', 0.25: '¼×' }
-/** One corner of what somebody was sent. `ms`: what it costs with the way out of it where Compare's list has the two in one row, so that both name one figure and one second-worst. */
-export interface Told { c: CornerCard; ms: number; /** The corner alone. */ in: number; /** Lost here and won back, or the other way round. */ trade: boolean }
+/** One corner of what somebody was sent. `ms`: what it costs, the corner alone, as the message that leads here has it, the table and the card; of one that is lost here and won back, what is left of it, as
+ *  in Compare's list, so that both name one second-worst. `all`: with the way out of it. */
+export interface Told { c: CornerCard; ms: number; all: number; /** The corner alone. */ in: number; /** Lost here and won back, or the other way round. */ trade: boolean }
 const noteIn = (cmp: CompareAnswer, x: Analysis, c: CornerCard) => x.notes.find((n) => { const [from, to] = spanOf(cmp, n); return cornerAt(cmp, (from + to) / 2)?.n === c.n && n.text })
 /** The corners it is about: as Compare lists them, the dearest first; one its author wrote of is always there; last the one the reader is best in. */
 export function cornersFor(cmp: CompareAnswer, x: Analysis): Told[] {
-  const { lose, gain, trades } = rowsOf(cmp, LAP), of = (rows: readonly Item[], trade = false): Told[] => rows.flatMap((r) => { const all = cmp.corners.filter((c) => c.part >= r.from && c.part <= r.to), c = all.length === 1 ? all[0]! : null; return c ? [{ c, ms: r.ms, in: lossOf(cmp, c), trade }] : [] })
+  const { lose, gain, trades } = rowsOf(cmp, LAP), of = (rows: readonly Item[], trade = false): Told[] => rows.flatMap((r) => { const all = cmp.corners.filter((c) => c.part >= r.from && c.part <= r.to), c = all.length === 1 ? all[0]! : null; return c ? [{ c, ms: trade ? r.ms : lossOf(cmp, c), all: r.ms, in: lossOf(cmp, c), trade }] : [] })
   const lost = of(lose), first = lost.find((t) => lostAt(cmp, t.c, LAP, REF) !== null)
   if (!first) return []
-  const best = of(gain)[0], seen = [...lost, ...of(trades, true)].filter((t) => t !== first && t !== best), rest = [...seen, ...cmp.corners.filter((c) => c !== first.c && c !== best?.c && !seen.some((t) => t.c === c) && noteIn(cmp, x, c)).map((c) => ({ c, ms: lossOf(cmp, c), in: lossOf(cmp, c), trade: false }))]
+  const best = of(gain)[0], seen = [...lost, ...of(trades, true)].filter((t) => t !== first && t !== best), rest = [...seen, ...cmp.corners.filter((c) => c !== first.c && c !== best?.c && !seen.some((t) => t.c === c) && noteIn(cmp, x, c)).map((c) => ({ c, ms: lossOf(cmp, c), all: lossOf(cmp, c), in: lossOf(cmp, c), trade: false }))]
   const kept = [...rest].sort((p, q) => Number(!!noteIn(cmp, x, q.c)) - Number(!!noteIn(cmp, x, p.c)) || q.ms - p.ms).slice(0, MOST - 1).sort((p, q) => q.ms - p.ms)
   return [first, ...kept, ...(best ? [best] : [])]
 }
@@ -45,7 +46,7 @@ export function saysOf(cmp: CompareAnswer, t: Told, them: string): { head: strin
   if (t.trade) return { head: t.ms > 0 ? `Not first: only ${s(t.ms)} to find here.` : 'Leave it: it costs you nothing in all.', more: [`You lose ${s(t.in)} in it and win ${s(t.ms - t.in)} back on the way out.`, ...rest].filter(Boolean).join(' ') }
   if (t.ms < 0) return { head: `You are ${s(t.ms)} quicker here. Keep doing it.`, more: rest.filter(Boolean).join(' ') }
   const off = longerM(cmp, c, LAP, REF) > 0 ? `${them} is off them ${m(c.laps[REF]!.offM!)} before the apex, you ${m(c.laps[LAP]!.offM!)}.` : where && `${them}: ${where}.`
-  return { head: does ? `${does}.` : 'No one thing stands out here. Watch both.', more: [off, `It costs you ${s(t.ms)}${Math.abs(t.ms - t.in) >= 5 ? `: ${s(t.in)} in it and ${s(t.ms - t.in)} on the way out` : ''}.`, ...rest].filter(Boolean).join(' ') }
+  return { head: does ? `${does}.` : 'No one thing stands out here. Watch both.', more: [off, `It costs you ${s(t.ms)}${t.all - t.ms >= 5 ? `, and ${s(t.all - t.ms)} more on the way out` : ''}.`, ...rest].filter(Boolean).join(' ') }
 }
 
 /** Where on the track it is. */
