@@ -12,6 +12,7 @@ import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { failed, plural } from '../social/ui'
 import { lapsIn, useStill } from './StoryScene'
+import './row.css'
 import './stories.css'
 
 function Round({ h }: { h: Highlight }) {

@@ -1,10 +1,4 @@
-/* Hot laps (WEB-213): the row on Home, the viewer over everything, the sheet that adds one. */
-.st-row { display: flex; gap: 8px; height: 108px; margin: 0; padding: var(--s2) 12px 0; list-style: none; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: 12px; } .st-row::-webkit-scrollbar { display: none; }
-.st-row > li { position: relative; flex: none; width: 76px; scroll-snap-align: start; }
-.st-row > li > :is(a, button) { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: var(--fg); text-decoration: none; transition: transform var(--d-2) var(--out); } .st-row > li > :is(a, button):active { transform: scale(.95); }
-.st-row > li > :is(a, button) > span:last-child { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 11px; line-height: 14px; font-weight: 500; }
-.st-own { display: flex; align-items: center; justify-content: center; height: 72px; }
-.st-wait { display: flex; justify-content: center; padding: 6px 0; } .st-wait > i { width: 60px; height: 60px; border-radius: 50%; }
+/* Hot laps (WEB-213): the viewer over everything, the sheet that adds one, those that are kept. The row on Home: row.css. */
 .st-kept { height: 104px; } .st-round { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--sf2); outline: 1px solid var(--hair-2); outline-offset: 3px; margin: 4px; } .st-round > img { width: 100%; height: 100%; object-fit: cover; }
 .k-row .st-round { width: 36px; height: 36px; margin: 0; outline-offset: 1px; }
 .st-more { position: absolute; top: 38px; right: -12px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--fg-2); }

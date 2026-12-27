@@ -15,6 +15,7 @@ import { useMedia } from '../social/ui'
 import { StoryDrive } from './StoryDrive'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
+import './stories.css'
 
 /** The picture of a lap, upright: its video's still, the sample's, or none. */
 export function useStill(p: LapPost | null | undefined): string | null {
