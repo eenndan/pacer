@@ -68,8 +68,8 @@ function webmPart(b: Uint8Array, from: number, to: number, of: number, open: boo
   if (at < to) room(b, at, to)
   return to
 }
-/** How long the setup of an Opus sound is; 0: it is none. */
-const opusHead = (b: Uint8Array, at: number, end: number): number => { const n = end - at < 19 || !says(b, at, 'OpusHead') ? 0 : b[at + 18] ? 21 + b[at + 9]! : 19; return n > end - at ? 0 : n }
+/** How long the setup of an Opus sound is, of one channel or two: with more, it has a list of its own behind it. 0: it is none. */
+const opusHead = (b: Uint8Array, at: number, end: number): number => (end - at < 19 || !says(b, at, 'OpusHead') || b[at + 18] || !b[at + 9] || b[at + 9]! > 2 ? 0 : 19)
 function webm(b: Uint8Array): Uint8Array | null {
   const t: Told = { once: new Set(), setup: false, kind: '', codec: '', tracks: 0, track: 0, type: 0, blocks: 0 }, h = vint(b, 0, b.length, 4, true), size = h && vint(b, h.next, b.length, 8, false)
   if (!h || h.n !== HEAD || !size || size.open || size.next + size.n > Math.min(b.length, 200)) return null

@@ -39,6 +39,9 @@ const NEEDS: Record<string, readonly string[]> = {
   // What a sound is in: how it is packed, and which place each of its lines has.
   mp4a: ['esds', 'btrt', 'chan', 'chnl', 'srat', 'wave'], Opus: ['dOps', 'btrt', 'chnl', 'srat'],
 }
+/** Of a voice, one or two channels a browser recorded, less will do. */
+const VOICE: Readonly<Record<string, readonly string[]>> = { mp4a: ['esds'], Opus: ['dOps'], traf: ['tfhd', 'tfdt', 'trun'] }
+const needs = (kind: string, voice: boolean): readonly string[] | undefined => (voice ? VOICE[kind] : undefined) ?? NEEDS[kind]
 /** Where the boxes of an entry of `stsd` begin, behind its fields. A sound's are longer in QuickTime's later versions. */
 const fieldsOf = (b: Uint8Array, x: Box): number => (x.kind.startsWith('avc') ? 78 : 28 + ([0, 16, 36][viewOf(b).getUint16(x.from + 8)] ?? 0))
 /** How long what is in a box can be: of a table by how many it says it has. What stands behind that no player reads. Null: not known. */
@@ -54,23 +57,24 @@ function longest(b: Uint8Array, x: Box): number | null {
     for (let k = 0; k < 4 && at < x.to; k++) { const y = b[at++]!; len = (len << 7) | (y & 127); if (y < 128) break }
     return at - x.from + len
   }
+  if (x.kind === 'dOps') return n < 11 || b[x.from + 10] ? null : 11
   if (n < 8) return null
   if (x.kind === 'stsz') return n < 12 ? null : 12 + (v.getUint32(x.from + 4) ? 0 : 4 * v.getUint32(x.from + 8))
   if (x.kind === 'elst') return 8 + v.getUint32(x.from + 4) * (long ? 20 : 12)
   return LINE[x.kind] ? 8 + LINE[x.kind]! * v.getUint32(x.from + 4) : null
 }
-function needless(b: Uint8Array, box: Box, base: number, out: Blank[], fields = 0): void {
+function needless(b: Uint8Array, box: Box, base: number, out: Blank[], voice: boolean, fields = 0): void {
   const start = box.from + fields, all = boxes(b, start, box.to), end = all.at(-1)?.to ?? start
   if (end < box.to) out.push({ from: base + end, to: base + box.to })
   for (const x of all) {
-    if (!NEEDS[box.kind]!.includes(x.kind)) out.push({ from: base + x.from, to: base + x.to, free: true })
-    else if (NEEDS[x.kind]) needless(b, x, base, out)
+    if (!needs(box.kind, voice)!.includes(x.kind)) out.push({ from: base + x.from, to: base + x.to, free: true })
+    else if (NEEDS[x.kind]) needless(b, x, base, out, voice)
     // Where the sounds and pictures are: in this file, and no path or address.
     else if (x.kind === 'dref') { let end = x.from + 8; for (const y of boxes(b, end, x.to)) { if (y.to > y.from + 4) out.push({ from: base + y.from + 4, to: base + y.to }); end = y.to } if (end < x.to) out.push({ from: base + end, to: base + x.to }) }
     // When it was made; the name of what made it.
     else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) })
     else if (x.kind === 'hdlr' && x.to > x.from + 24) out.push({ from: base + x.from + 24, to: base + x.to })
-    const end = NEEDS[x.kind] || !NEEDS[box.kind]!.includes(x.kind) ? null : longest(b, x)
+    const end = NEEDS[x.kind] || !needs(box.kind, voice)!.includes(x.kind) ? null : longest(b, x)
     if (end !== null && x.from + end < x.to) out.push({ from: base + x.from + end, to: base + x.to })
   }
 }
@@ -157,21 +161,20 @@ export async function readMp4(read: Read, size: number, voice = false): Promise<
     const moof: Box = { kind: 'moof', from: 8, to: x.b.length }, has = pieces(x.b, moof, x.at, each, v.getUint32(head.from + (b[head.from] === 1 ? 20 : 12)))
     if (!has?.every(lies)) return null
     for (const c of has) used.push(c)
-    needless(x.b, moof, x.at, blank)
+    needless(x.b, moof, x.at, blank, voice)
   }
   used.sort((x, y) => x[0] - y[0])
   let next = 0
   for (const [from, to] of films) { let end = from; for (; next < used.length && used[next]![0] < to; next++) { const [a, z] = used[next]!; if (a > end) blank.push({ from: end, to: a }); end = Math.max(end, z) } if (end < to) blank.push({ from: end, to }) }
-  needless(b, all, base, blank)
+  needless(b, all, base, blank, voice)
   // Each way a picture or a sound is packed has a list of its own beside it, and a picture the name of what packed it.
   for (const t of tracks) { const all = down(b, t, 'mdia', 'minf', 'stbl', 'stsd'); const these = all ? boxes(b, all.from + 8, all.to) : [], end = these.at(-1)?.to ?? all?.to ?? 0
     if (all && end < all.to) blank.push({ from: base + end, to: base + all.to })
     for (const x of these) {
-    // A way of packing that nobody here plays: what it says of itself goes.
-    if (!NEEDS[x.kind] && x.to - x.from > 8) blank.push({ from: base + x.from + 8, to: base + x.to })
+    // One that is not known here (FLAC, plain samples) stays as it is: some browser may play it, and would be silent.
     if (!NEEDS[x.kind] || x.to - x.from < 28 || x.to - x.from < fieldsOf(b, x)) continue
     if (x.kind.startsWith('avc')) blank.push({ from: base + x.from + 42, to: base + x.from + 74 })
-    needless(b, x, base, blank, fieldsOf(b, x))
+    needless(b, x, base, blank, voice, fieldsOf(b, x))
   } }
   blank.sort((x, y) => x.from - y.from)
   // A picture that was filmed on its side is turned by the matrix: a, b, .. c, d.
