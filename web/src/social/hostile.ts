@@ -26,9 +26,10 @@ for (const [what, given, want] of [
   // What people write stays as they wrote it.
   ...['Anna Öz', 'a < b, <3 & &lt;b&gt;', '👨‍👩‍👧 👍🏽 ❤️ 1️⃣ 🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f} 🏳️‍🌈', 'می‌خواهم', 'क्‍ष', '葛\u{e0100}城', 'נהג מהיר', 'Nguyễn Thị', 'ภูมิพล', 'e\u0301\u0323', '…'].map((s) => [`"${s}"`, s, s]),
 ] as [string, string, string][]) same(`text, ${what}`, plainText(given), want)
-const t0 = performance.now()
+// Of this process's own time: on a machine with forty checks at once five seconds of the clock went by for nothing it did (SRV-94).
+const t0 = process.cpuUsage()
 plainText('\u200b'.repeat(2 ** 20))
-if (performance.now() - t0 > 5000) { bad++; console.log('FAIL text: a million characters nobody sees take seconds') }
+if (process.cpuUsage(t0).user > 5e6) { bad++; console.log('FAIL text: a million characters nobody sees take seconds') }
 
 // ---- a picture ------------------------------------------------------------------------------------------
 const frame = (kind: number, w: number, h: number) => [0xff, kind, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 17, 0]
