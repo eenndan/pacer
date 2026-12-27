@@ -1,0 +1,181 @@
+// Compare in the hand (SRV-95): a phone's first screen, by one thumb. Loaded by ../smoke.mjs, which says how to run them.
+
+import { engine, expect, PHONE } from '../smoke-kit.mjs'
+
+export default {
+  // What to try and its button are seen without a scroll once all has come in, also where a browser's bars leave 667 px; from corner to corner what is under them stands
+  // still; and two quick taps on the way to a corner do not put it on the card.
+  'compare-thumb': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const seen = () => page.locator('.ti .k-btn').evaluate((b) => { const r = b.getBoundingClientRect(), x = r.x + r.width / 2; return { foot: Math.round(r.bottom), in: [r.top + 2, r.bottom - 2].every((y) => b.contains(document.elementFromPoint(x, y))) } }), said = []
+    for (const [width, height, at] of [[390, 844, ''], [390, 844, '?p=c2'], [375, 667, '?p=c2']]) {
+      step(`${width}x${height}${at}`)
+      await page.setViewportSize({ width, height })
+      await page.goto('about:blank')
+      await go(`?social-as=apex_otter#/compare/s156/s1${at}`)
+      await page.getByRole('region', { name: 'To try in C2' }).getByRole('button', { name: 'Keep for next session' }).waitFor()
+      await page.locator('.cs-loss li').first().waitFor()
+      if (at) await page.locator('.us-all').waitFor()
+      await page.waitForTimeout(500)
+      const b = await seen()
+      expect(b.in, `the button is out of sight: its foot at ${b.foot} of ${height}`)
+      said.push(b.foot)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    step('from corner to corner')
+    const tops = new Set()
+    for (let i = 0; i < 8; i++) { await on('button', 'Next corner').first().tap(); await page.waitForTimeout(150); tops.add(await page.locator('.cs-share').evaluate((e) => e.offsetTop)) }
+    expect(tops.size === 1, `what is under it stood at ${[...tops]}`)
+    step('two quick taps')
+    await on('button', 'Next corner').first().tap()
+    const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2: 0\.\d\d s lost$/ }), r = await way.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height * 0.7
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+    const keep = page.getByRole('region', { name: 'To try in C2' }).getByRole('button', { name: 'Keep for next session' })
+    await keep.waitFor()
+    await page.waitForTimeout(700)
+    expect(await keep.count(), 'the second tap put the corner on the card')
+    await keep.tap()
+    await page.getByRole('region', { name: 'To try in C2' }).getByRole('link', { name: 'Kept for next session' }).waitFor()
+    return `the button ends at ${said.join(', ')} px`
+  } },
+  // What is moved by a drag is moved by single presses too (WCAG 2.5.7), on a phone and with a mouse.
+  ...Object.fromEntries([['compare-no-drag'], ['compare-no-drag-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+    const small = page.locator('.cmp-stage .cmp-pic.b'), at = async () => { await page.waitForTimeout(450); const [s, b] = [await page.locator('.cmp-stage').boundingBox(), await small.boundingBox()]; return `${Math.round(b.x - s.x)},${Math.round(b.y - s.y)}` }
+    step('the small picture')
+    await go('#/compare/s156/s1?p=c2&v=pip')
+    await page.locator('.cs-loss li').first().waitFor()
+    const seen = [await at()]
+    for (let i = 0; i < 4; i++) { if (as) await on('button', /^View and options/).tap(); await on('button', 'Move the small picture').click(); seen.push(await at()) }
+    expect(new Set(seen).size === 4 && seen[4] === seen[0], `it stood at ${seen.join(' ')}`)
+    step('the seam')
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1?p=c2&v=wipe')
+    const seam = on('slider', /^Seam: /), is = async (n, what) => { const [v, r, s] = [await seam.getAttribute('aria-valuenow'), await seam.boundingBox(), await page.locator('.cmp-stage').boundingBox()], x = Math.round((100 * (r.x + r.width / 2 - s.x)) / s.width), y = Math.round((100 * (r.y + r.height / 2 - s.y)) / s.height); expect(Number(v) === n && [x, y].includes(n), `${what}: told at ${v}, it stands at ${x}, ${y}`) }
+    await seam.waitFor()
+    await on('button', 'Seam right').click(); await is(60, 'right')
+    await on('button', 'Seam left').click(); await on('button', 'Seam left').click(); await is(40, 'left')
+    for (let i = 0; i < 6; i++) await on('button', 'Seam left').click()
+    await is(0, 'to the end')
+    await on('button', 'Centre').click(); await is(50, 'the middle')
+    await on('button', 'Turn').click(); await on('button', 'Seam down').click(); await is(60, 'down')
+    // In between a phone and a tablet the row over the pictures is hidden, on an upright tablet it is full, and in full screen the bar lay on it.
+    if (!as) for (const [width, height, full] of [[700, 900], [744, 1133], [768, 1024], [1440, 900, true]]) {
+      step(`${width} wide${full ? ', full screen' : ''}`)
+      await page.setViewportSize({ width, height })
+      for (const [v, names] of [['wipe', ['Seam left', 'Seam right']], ['pip', ['Move the small picture']]]) {
+        await page.goto('about:blank')
+        await go(`#/compare/s156/s1?p=c2&v=${v}`)
+        await page.locator('.cs-loss li').first().waitFor()
+        if (full) await on('button', 'Full screen').click()
+        for (const n of names) {
+          const b = on('button', n)
+          await b.click()
+          const bad = await b.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width < 40 || r.height < 40 ? `${r.width}x${r.height}` : [[4, 0.5], [r.width - 4, 0.5], [r.width / 2, 0.1], [r.width / 2, 0.9]].every(([x, y]) => e.contains(document.elementFromPoint(r.x + x, r.y + y * r.height))) ? '' : 'under something' })
+          expect(!bad, `${n}: ${bad}`)
+        }
+      }
+    }
+    return seen.join(' ')
+  } }])),
+  // With text of twice the size the small picture's speed was cut, and the gap lay on the large one's.
+  'compare-large-text': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+    for (const [width, height] of [[390, 844], [390, 667], [360, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2&v=pip')
+    await page.locator('.cs-loss li').first().waitFor()
+    for (let i = 0; i < 3; i++) {
+    if (i) { await on('button', /^View and options/).tap(); await on('button', 'Move the small picture').tap() }
+    await page.waitForTimeout(600)
+    const wrong = await page.evaluate(() => {
+      const out = [], large = document.querySelector('.cmp-stage .cmp-pic.a .cmp-v'), box = (e) => e.getBoundingClientRect(), text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, gap = box(document.querySelector('.cmp-delta'))
+      for (const p of document.querySelectorAll('.cmp-stage .cmp-pic')) {
+        const v = p.querySelector('.cmp-v'), t = text(v), b = box(p), c = box(p.querySelector('.cmp-chip'))
+        if (t.right > Math.min(b.right, c.right) + 1 || t.bottom > Math.min(b.bottom, c.bottom) + 1) out.push(`${v.textContent} is cut in ${p.className}`)
+        if (t.left < gap.right && t.right > gap.left && t.top < gap.bottom && t.bottom > gap.top) out.push(`the gap lies on ${v.textContent}`)
+      }
+      const s = box(document.querySelector('.cmp-stage .cmp-pic.b')), l = text(large)
+      if (l.left < s.right && l.right > s.left && l.top < s.bottom && l.bottom > s.top) out.push(`the small picture lies on ${large.textContent}`)
+      if (getComputedStyle(document.querySelector('.cs-pin')).position === 'sticky') out.push('the films stay, and fill the screen')
+      return out
+    })
+    expect(!wrong.length, `${width}x${height}, moved ${i} times: ${wrong.join('; ')}`)
+    }
+    }
+  } },
+  // Six things a first visitor and a coach with three laps stopped at.
+  'compare-first-corner-late': { as: PHONE, walk: async ({ page, go, on }) => {
+    // The films are on their way still when the next corner is asked for: they came, and played the corner before it under its name.
+    await page.addInitScript(() => { const was = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState').get; Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get() { return window.__late ? 0 : was.call(this) } }); window.__late = true })
+    await go('#/compare/s156/s1')
+    await page.locator('.cs-most').getByText(/^C2/).first().waitFor()
+    await on('button', 'Next corner').first().tap()
+    await on('button', 'C3; back to the whole lap').waitFor()
+    await page.evaluate(() => { window.__late = false })
+    await page.waitForTimeout(1500)
+    const [line, at, ends] = await page.evaluate(() => { const r = document.querySelector('.cmp-scrub input'); return [document.querySelectorAll('.cs-most').length, Number(r.value), [Number(r.min), Number(r.max)]] })
+    expect(!line, 'the line over the films is still of the corner before')
+    const seen = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'), out = []; for (let i = 0; i < 20; i++) { out.push(v.currentTime); await new Promise((ok) => setTimeout(ok, 100)) } return Math.min(...out) })
+    expect(seen > 7, `the film plays from ${seen.toFixed(1)} s, C3 begins at 9.4`)
+    // And another place of the lap, by the bar.
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1')
+    await page.locator('.cs-most').waitFor()
+    const b = await page.locator('.cmp-scrub input').boundingBox()
+    await page.touchscreen.tap(b.x + b.width * 0.7, b.y + b.height / 2)
+    await page.evaluate(() => { window.__late = false })
+    await page.waitForTimeout(1500)
+    const there = await page.locator('.cmp-scrub input').evaluate((r) => Number(r.value))
+    expect(there > 650 && !(await page.locator('.cs-most').count()), `from 70 % it went to ${there / 10} %`)
+    return `at ${at} of ${ends}`
+  } },
+  'compare-pick-stays': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/compare')
+    await on('button', 'Pick two laps').click()
+    const sheet = on('dialog', 'Pick two laps')
+    await sheet.getByRole('button').filter({ hasText: 'You drive here' }).first().click()
+    const row = sheet.locator('.cp-row').nth(1)
+    await row.waitFor()
+    await page.waitForTimeout(400)
+    const was = Math.round((await row.boundingBox()).y)
+    await row.tap()
+    await sheet.getByText('A video without telemetry').waitFor({ state: 'attached' })
+    await page.waitForTimeout(1200)
+    const now = await sheet.locator('.cp-row[aria-pressed=true]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
+    expect(now.some((y) => Math.abs(y - was) <= 4), `the lap that was pressed at ${was} is at ${now}`)
+    step('the same lap in a second list, and taken back')
+    await sheet.locator('.cp-row[aria-pressed=true]').first().tap()
+    await sheet.getByText('Pick the first lap').waitFor()
+    await page.waitForTimeout(1600)
+    const twice = await sheet.locator('.cp-row').evaluateAll((all) => { const i = all.findLastIndex((e, k) => all.findIndex((x) => x.dataset.key === e.dataset.key) < k); all[i]?.scrollIntoView({ block: 'center' }); return i })
+    expect(twice > 0, 'no lap stands in two lists: the walk has nothing to press')
+    await page.waitForTimeout(300)
+    const again = sheet.locator('.cp-row').nth(twice), before = Math.round((await again.boundingBox()).y), key = await again.getAttribute('data-key')
+    await again.tap()
+    await sheet.getByText(/, and\?$/).waitFor()
+    await page.waitForTimeout(1200)
+    const after = await sheet.locator(`.cp-row[data-key="${key}"]`).evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
+    expect(Math.abs(after.at(-1) - before) <= 4, `the lap that was pressed at ${before}, in the second list, is at ${after}`)
+  } },
+  // A message says a corner: it is that one that opens, not the whole lap at its beginning.
+  'compare-link-to-a-corner': async ({ page, go, on }) => {
+    await go('#/compare/s156/s1?p=c2')
+    await page.locator('.cs-loss li').first().waitFor()
+    await on('button', 'Send').first().click()
+    const link = await page.evaluate(() => new Promise((ok) => { navigator.clipboard.writeText = async (t) => ok(t); const look = () => { const b = [...document.querySelectorAll('dialog[open] button')].find((x) => /Copy link/.test(x.textContent + x.ariaLabel)); if (b) b.click(); else setTimeout(look, 50) }; look() }))
+    expect(/[?&]at=\d+&to=\d+/.test(link), `the link is ${link}`)
+    await page.goto('about:blank')
+    await go(link.slice(link.indexOf('#')))
+    await page.getByRole('region', { name: 'C2 in full' }).waitFor()
+    return link.split('#')[1]
+  },
+  'compare-every-corner-in-reach': async ({ page, go, on }) => {
+    await go('#/compare/s156/s1/s50')
+    const c = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C8', exact: true })
+    await on('button', 'All 3').waitFor()
+    const seen = await c.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })
+    expect(seen, 'C8 lies under something')
+  },
+}

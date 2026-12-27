@@ -1,4 +1,5 @@
 // The account as the pages ask for it (server/src/domains/account.ts), and what happens in the page when another person reads.
+import { CHECK_CHANNEL, type CheckFirst } from '../../server/src/checked'
 import type { User } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
 import { refreshFeed } from '../src/social/kept'
@@ -7,13 +8,28 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true }
+export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true; /** They said that it is wrong, and wait for an answer. */ objected?: true; /** To staff: so many reports and objections nobody has decided on. */ waiting?: number }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
 const q = <A extends unknown[], R>(name: string) => (...args: A): Promise<R> => ask<R>(`more/account/${name}`, args)
-export const state = q<[], State>('state'), sendCode = q<[email: string, what: What], string>('sendCode'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
-export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close')
+export const state = q<[], State>('state'), passkeys = q<[], Passkey[]>('passkeys'), removePasskey = q<[id: string], Passkey[]>('removePasskey')
+export const sessions = q<[], Device[]>('sessions'), endSession = q<[id: string], null>('endSession'), takeOut = q<[], unknown>('takeOut'), close = q<[handle: string], null>('close'), object = q<[text: string], null>('object')
+const send = q<[email: string, what: What, token?: string], string | CheckFirst>('sendCode')
+/** What the code is entered with. Where the server wants to see first that a person asks, `person` has them show it (signin.tsx). */
+export async function sendCode(email: string, what: What, person: () => Promise<string | null>): Promise<string> {
+  const a = await send(email, what)
+  if (typeof a === 'string') return a
+  const token = await person(), b = token && await send(email, what, token)
+  if (typeof b === 'string' && b) return b
+  throw new KeyLine('No code was sent.')
+}
+/** The small window that asks it (server/src/check.ts), at a host of its own. `open`: at a press, or the browser keeps it shut; again, it is the same question. Its answer comes over a channel: the two windows are cut off from each other. */
+export function askPerson(then: (token: string) => void): { open: () => void; close: () => void } {
+  const of = crypto.randomUUID(), line = new BroadcastChannel(CHECK_CHANNEL)
+  line.onmessage = (e: MessageEvent<{ of?: string; token?: string }>) => { if (e.data?.of === of && typeof e.data.token === 'string') { line.close(); then(e.data.token) } }
+  return { open: () => void window.open(`${location.protocol}//check.${location.host}/#${of}`, '_blank', 'popup,noopener,width=420,height=420'), close: () => line.close() }
+}
 /** The owner's texts, to be accepted before a new account is made, or once more when they have changed; `ticket` goes back with the answer. */
 export interface Texts { terms: string; privacy: string; version: string; age: number }
 export interface Asked { texts: Texts; ticket: string; /** There is an account already. */ known: boolean }
@@ -21,11 +37,12 @@ export type Entered = { fresh: boolean } | Asked
 /** Signs in for nothing but taking everything out and closing the account. */
 export const refuse = q<[ticket: string], { fresh: boolean }>('refuse')
 export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
-/** `of`: what `sendCode` answered. It is in no mail. */
+/** `of`: what `sendCode` answered. It is in no mail. One of twelve digits says so: strangers had many sent there today. */
+export const lengthOf = (of: string): number => (of.startsWith('long-') ? 12 : 6)
 export const enterCode = q<[email: string, code: string, what: What, of: string], Entered>('enterCode')
 const outbox = q<[email: string], { subject: string }[]>('outbox')
 /** On a developer's own server, which sends no mail: the code that would have been in it. */
-export const codeOnScreen = async (email: string): Promise<string | null> => /\d{6}/.exec((await outbox(email).catch(() => []))[0]?.subject ?? '')?.[0] ?? null
+export const codeOnScreen = async (email: string): Promise<string | null> => /^[\d ]+(?= )/.exec((await outbox(email).catch(() => [])).find((m) => m.subject.endsWith(' code'))?.subject ?? '')?.[0].replace(/ /g, '') ?? null
 
 /** The browser can keep a passkey, and the address has a name to keep it for. */
 export const canPasskey = (): boolean => 'PublicKeyCredential' in window && !/^[\d.]+$|^\[/.test(location.hostname)

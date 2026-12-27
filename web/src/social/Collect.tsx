@@ -1,6 +1,7 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
-import { useRef, useState } from 'preact/hooks'
-import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { lapsOf, reader, withLaps } from '../community/reader'
+import { collect, collectionOf, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { Segmented } from '../kit/controls'
@@ -9,8 +10,10 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
-import { VISIBILITIES, type Visibility } from './contracts'
+import { LapRow } from '../messages/LapRow'
+import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { requestKey } from './kept'
+import { matches } from './maths'
 import { Pic } from './Tile'
 import { WHO, failed, plural } from './ui'
 
@@ -41,7 +44,7 @@ function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?:
   }
   return (
     <form class="col-form" onSubmit={save}>
-      <label class="k-meta">Name<input value={title} maxLength={SET_TITLE_MAX} required autofocus placeholder="Wet lines" onInput={(e) => setTitle(e.currentTarget.value)} autocomplete="off" /></label>
+      <label class="k-meta">Name<input value={title} maxLength={SET_TITLE_MAX} required autofocus onInput={(e) => setTitle(e.currentTarget.value)} autocomplete="off" /></label>
       <label class="k-meta">About<input value={about} maxLength={SET_ABOUT_MAX} onInput={(e) => setAbout(e.currentTarget.value)} autocomplete="off" /></label>
       <Segmented label="Who sees it" options={VISIBILITIES.map((v) => ({ value: v, label: WHO[v] }))} value={who} onChange={setWho} />
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
@@ -58,7 +61,7 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
   const flip = (c: Collection, on: boolean) => void collect(c.id, props.postId, on).catch((e) => toast(failed(e), { bad: true }))
   return (
     <div class="col-pick">
-      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Open', run: () => (location.hash = `#/collection/${encodeURIComponent(c.id)}`) } }) }), 200) }}>
+      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Add more', run: () => void collectionOf(c.id).then(async (x) => { const at = location.hash; await openCollectionLaps(x); if (location.hash === at) location.hash = `#/collection/${encodeURIComponent(c.id)}` }, (e) => toast(failed(e), { bad: true })) } }) }), 200) }}>
         <span class="k-row-icon"><Icon name="plus" /></span><span class="k-row-what"><b>New collection</b></span></button>
       {data?.map((c) => {
         const on = c.items.some((i) => i.post.id === props.postId)
@@ -66,6 +69,55 @@ function Pick(props: { postId: string; handle: string; close: () => void }) {
       })}
     </div>
   )
+}
+/** Laps to put in: those I saved, or found by their driver or track; each in this collection or not (SRV-101): each had to be opened, and put in from under Send, six presses a lap. */
+function Laps(props: { of: Collection }) {
+  const [all, set] = useState<readonly LapPost[] | null>(null), [next, go] = useState<string | null>(null), [error, say] = useState<string | null>(null), [had, put] = useState<ReadonlySet<string>>(new Set(props.of.items.map((i) => i.post.id)))
+  const more = (at?: string) => void api.saved(at).then((p) => { set((was) => [...was ?? [], ...p.items.filter((x) => !was?.some((y) => y.id === x.id))]); go(p.next) }, (e) => (at ? void toast(failed(e), { bad: true }) : say(failed(e))))
+  useEffect(() => more(), [])
+  const flip = (id: string) => {
+    const on = !had.has(id), to = (on: boolean) => put((was) => { const now = new Set(was); if (on) now.add(id); else now.delete(id); return now })
+    to(on)
+    // Put back after a slip it has its note again.
+    collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
+  }
+  // Below them the newest of whom I follow: a coach's four pupils had each to be opened, and put in one by one.
+  const [theirs, know] = useState<readonly LapPost[]>([])
+  useEffect(() => { void api.feed(null, { scope: 'following' }).then((p) => know(p.items.filter((x) => !x.mine && !x.source)), () => {}) }, [])
+  const row = (p: LapPost) => <LapRow key={p.id} post={p} who on={had.has(p.id)} onClick={() => flip(p.id)} />, new_ = theirs.filter((p) => !all?.some((x) => x.id === p.id))
+  const [q, find] = useState(''), [hits, hit] = useState<readonly LapPost[] | null>(null)
+  useEffect(() => {
+    const w = q.trim()
+    hit(null)   // not the last words' laps under these
+    if (w.length < 2) return
+    let on = true
+    const t = setTimeout(() => void (async () => {
+      const r = import.meta.env.VITE_ONLINE ? await reader({ text: w.slice(0, 80) }) : await withLaps(), of = r.posts.filter((p) => !r.muted(p.author.id) && [p.author.name, p.author.handle, p.track.name, p.caption].some((x) => matches(x, w))).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30), whole = await lapsOf(of.map((p) => p.id), r)
+      if (on) hit(of.flatMap((p) => whole.get(p.id) ?? []))
+    })().catch((e) => { if (on) { hit([]); toast(failed(e), { bad: true }) } }), 250)
+    return () => { on = false; clearTimeout(t) }
+  }, [q])
+  if (error) return <p class="soc-err" role="alert">{error}</p>
+  const asks = q.trim().length > 1
+  return <div aria-busy={asks ? !hits : !all}>
+    <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver or track" aria-label="Find a lap" autocomplete="off" value={q} onInput={(e) => find(e.currentTarget.value)} /></label>
+    <p class="k-meta col-none" role="status">{asks ? hits && !hits.length ? 'No lap like that' : hits ? '' : 'Looking…' : all?.length ? 'Saved' : ''}</p>
+    {(asks ? hits : all)?.map(row)}{next && !asks ? <button type="button" class="k-btn wide" onClick={() => more(next)}>Show more</button> : null}
+    {!asks && all && new_.length ? <><p class="k-meta col-none">New from drivers you follow</p>{new_.map(row)}</> : null}</div>
+}
+export const openCollectionLaps = (of: Collection): Promise<void> => openSheet({ title: 'Add laps', tall: 0.86 }, () => <Laps of={of} />)
+/** Before one that only I see is sent: to whom it reaches it would be nothing. `go`: once it may be seen, and this was not put away meanwhile. */
+function LetSee(props: { of: Collection; done: () => void }) {
+  const { of } = props, [busy, wait] = useState(false)
+  const pick = (v: Visibility) => { wait(true); putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(props.done, (e) => { wait(false); toast(failed(e), { bad: true }) }) }
+  return <>
+    <p class="k-meta">Only you see this collection. Whoever you send it to has to be among them. It stays so until you change it.</p>
+    {([['followers', 'My followers', 'users'], ['public', 'Everybody', 'eye']] as const).map(([v, title, icon]) => <button key={v} type="button" class="k-row" disabled={busy} onClick={() => pick(v)}><span class="k-row-icon"><Icon name={icon} /></span><span class="k-row-what"><b>{title}</b></span></button>)}
+  </>
+}
+export function openLetSee(of: Collection, go: () => void): void {
+  let may = false, on = true
+  void openSheet({ title: 'Who may see it?' }, (close) => <LetSee of={of} done={() => { if (on) { may = true; close() } }} />).then(() => { on = false; if (may) go() })
 }
 /** Which of my collections a lap is in. */
 export function openCollect(postId: string): void {

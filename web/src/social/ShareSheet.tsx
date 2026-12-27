@@ -228,6 +228,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const add = (more: string) => [caption.trim(), more].filter(Boolean).join(' ')
   const pb = !demo && mine?.track === track && !!mine.laps.length && mine.laps.every((p) => p.vehicleClass !== v.vehicleClass || p.lapTimeS > lap.timeS) && mine.laps.some((p) => p.vehicleClass === v.vehicleClass)
 
+  // Post was pressed, and only then a name was asked for (SRV-101): it says why, and once there is one the lap goes up by itself.
+  const [due, owe] = useState(false), [ready, once] = useState(0)
+  useEffect(() => { if (ready) void submit() }, [ready])
   const submit = async () => {
     if (busy || !trace) return
     const with_ = ownSetup ?? (stood.current === JSON.stringify(offered) ? offered : {})
@@ -269,7 +272,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const choices = <T extends string>(icon: IconName, all: readonly T[], on: T, set: (x: T) => void, said?: Record<T, string>): ComponentChildren =>
     all.map((x) => <SheetRow key={x} icon={<Icon name={icon} size={20} />} title={said?.[x] ?? x} on={x === on} onClick={() => { set(x); show(null) }} />)
   const PANELS: Record<Exclude<Panel, null>, [string, () => ComponentChildren]> = {
-    track: ['Track', () => <TrackPanel tracks={tracks ?? []} on={track} name={name} setName={setName} pick={(id) => { move(id); show(null) }} />],
+    track: [due ? 'Which track is it?' : 'Track', () => <TrackPanel tracks={tracks ?? []} on={track} name={name} due={due} pick={(id, called) => { move(id); if (called) setName(called); show(null); if (due) { owe(false); once((n) => n + 1) } }} />],
     class: ['Class', () => choices('steering-wheel', VEHICLE_CLASSES, v.vehicleClass, (vehicleClass) => setOwn({ ...own, vehicleClass }))],
     sky: ['Conditions', () => choices('sun', CONDITIONS, v.conditions, (conditions) => setOwn({ ...own, conditions }))],
     setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={off ? undefined : before?.weightKg} onOff={() => setOff(true)} />],
@@ -281,7 +284,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     {session.track.provisional ? <p class="k-meta">Pacer guessed the start line, so the time may be a little off.</p> : null}
     {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
   </>
-  const back = () => (panel ? show(null) : step && !(props.named && step === 2) ? go(step - 1) : close()), first = !panel && (!step || (props.named && step === 2)), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
+  const back = () => (panel ? (owe(false), show(null)) : step && !(props.named && step === 2) ? go(step - 1) : close()), first = !panel && (!step || (props.named && step === 2)), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
   const body = panel ? <div class="mk-panel">{PANELS[panel][1]()}</div> : step === 0 ? (
     <>
       {laps.length > 1 ? <Segmented label="What to post" options={[{ value: 'lap', label: 'One lap' }, { value: 'all', label: `Whole session` }]} value={whole ? 'all' : 'lap'} onChange={(x) => setWhole(x === 'all')} /> : null}
@@ -328,7 +331,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   )
   const post = <button key="post" type="button" class={`k-btn big ${step === 2 ? 'primary wide' : ''}`} disabled={busy || !trace} onClick={() => void submit()}>{busy ? 'Posting…' : 'Post'}</button>
   return (
-    <div class="mk" data-step={step} onKeyDown={(e) => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopPropagation(); show(null) } }}>
+    <div class="mk" data-step={step} onKeyDown={(e) => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopPropagation(); back() } }}>
       <header class="mk-top">
         <button type="button" class="k-icon-btn" aria-label={first ? 'Close' : 'Back'} onClick={back}><Icon name={first ? 'x' : 'arrow-left'} size={22} /></button>
         <h2 class="k-head">{title}</h2>{demo ? <span class="k-chip tag">Demo</span> : null}
@@ -350,17 +353,25 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   )
 }
 
-function TrackPanel(props: { tracks: Track[]; on: string; name: string; setName: (s: string) => void; pick: (id: string) => void }) {
-  const [text, find] = useState(''), words = text.toLowerCase().trim()
-  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words))
+/** One field: what is typed finds a track, or names a new one. */
+function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
+  const [text, find] = useState(''), words = text.trim().toLowerCase(), called = text.trim() || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
+  // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
+  useEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
+  // The second of two quick presses on Post is no answer.
+  const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
+  const list = props.tracks.filter((t) => `${t.name} ${t.country}`.toLowerCase().includes(words)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
+  const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
+  /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. At once: what was typed first is no second press on Post. */
+  const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) props.pick(one.id); else if (words && !list.length) props.pick(NEW, called) }
   return (
-    <>
-      <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="search" aria-label="Search tracks" placeholder="Search" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
-      <form class="mk-new" onSubmit={(e) => { e.preventDefault(); if (props.name.trim()) props.pick(NEW) }}>
-        <input aria-label="New track's name" placeholder="New track's name" value={props.name} maxLength={60} onInput={(e) => props.setName(e.currentTarget.value)} /><button class="k-btn" disabled={!props.name.trim()}>{props.on === NEW ? 'Keep' : 'New track'}</button>
-      </form>
-      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => props.pick(t.id)} />)}
-    </>
+    <form ref={form} tabIndex={-1} class="mk-tracks" aria-label="Which track" onSubmit={enter}>
+      {props.due ? <p class="k-meta mk-due" id="mk-due">Choose it, or type its name. Then your lap is posted.</p> : null}
+      <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="text" aria-label="Track's name" aria-describedby={props.due ? 'mk-due' : undefined} placeholder="Find a track, or name a new one" maxLength={60} autocomplete="off" enterkeyhint="done" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
+      {list.length && words ? null : fresh}
+      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => pick(t.id)} />)}
+      {list.length && words ? fresh : null}
+    </form>
   )
 }
 

@@ -5,6 +5,7 @@ import { need, no, type Ctx } from '../../ctx'
 import { tell } from '../../live'
 import { sql } from '../../sql'
 import { atOf, isObject, mentioned, names, ownLap, typed, whole, type Named, type OwnRow } from './own'
+import { rivalsOf } from '../talk/duels'
 import { shownTo } from './remove'
 import { NAMELESS } from './share'
 import { hears, told } from './told'
@@ -37,6 +38,7 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     ])
     if (!done) continue
     tell(c, await hears(c, r.id), { names: ['activity'] })
+    if (tagged) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
     return whole(c, r.id)
   }
   throw new SocialError('unavailable', 'Another page is changing the same lap. Try again.')
@@ -56,9 +58,11 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   ])
   if (closes) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
   else tell(c, await hears(c, r.id), { names: ['activity'] })
+  tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
   return whole(c, r.id)
 }
 
 export const weighed = async (c: Ctx): Promise<number> => (c.me ? (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM laps WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL`))!.n : 0)
 /** No lap counts as edited for it, or the mark would tell that there was a weight. */
-export async function unweigh(c: Ctx): Promise<number> { need(c); return c.run(sql`UPDATE laps SET weight_kg = NULL, weight_for = 'private' WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL`) }
+// By the laps themselves: what D1 says it changed has what triggers wrote in it.
+export async function unweigh(c: Ctx): Promise<number> { need(c); return (await c.all(sql`UPDATE laps SET weight_kg = NULL, weight_for = 'private' WHERE author_id = ${c.who} AND kept_by IS NULL AND gone_at IS NULL AND weight_kg IS NOT NULL RETURNING id`)).length }

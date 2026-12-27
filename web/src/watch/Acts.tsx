@@ -9,6 +9,7 @@ import { Icon } from '../kit/Icon'
 import type { IconName } from '../kit/icons'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { savedSays } from '../social/savedSays'
 import { api } from '../social/api'
 import type { LapPost, User, UserProfile } from '../social/contracts'
 import { follow, patchFeed } from '../social/kept'
@@ -62,7 +63,7 @@ export function useSave(post: LapPost, drawn: () => void): () => void {
   return () => {
     const was = !!post.savedByMe, put = (v: Partial<LapPost>) => { Object.assign(post, v); patchFeed(post.id, v); drawn() }
     put({ savedByMe: !was })
-    api.save(post.id, !was).then((r) => { put(r); if (!was) toast('Saved', { action: { label: 'See saved', run: () => { location.hash = '#/me?saved' } } }) }, (e) => { put({ savedByMe: was }); toast(failed(e), { bad: true }) })
+    api.save(post.id, !was).then((r) => { put(r); savedSays(post.id, !was) }, (e) => { put({ savedByMe: was }); toast(failed(e), { bad: true }) })
   }
 }
 

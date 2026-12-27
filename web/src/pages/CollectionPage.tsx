@@ -11,7 +11,7 @@ import { Empty } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { openCollectionForm } from '../social/Collect'
+import { openCollectionForm, openCollectionLaps, openLetSee } from '../social/Collect'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { Grid, Pic, Tile, Waiting } from '../social/Tile'
@@ -66,7 +66,8 @@ export default function CollectionPage({ args }: PageProps) {
       </header>
       <div class="cln-acts">
         {can ? <button type="button" class={`k-btn ${picked ? '' : 'primary'}`} aria-pressed={!!picked} onClick={() => pick(picked ? null : firstTwo(c))}><Icon name="square-split-horizontal" size={20} />{picked ? 'Cancel' : 'Compare'}</button> : null}
-        <button type="button" class="k-btn" onClick={(e) => void openSend({ kind: 'collection', id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button>
+        <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget, go = () => void openSend({ kind: 'collection', id }, from); if (c.mine && c.visibility === 'private') openLetSee(c, go); else go() }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+        {c.mine ? <button type="button" class="k-icon-btn" aria-label="Add laps" title="Add laps" onClick={() => void openCollectionLaps(c)}><Icon name="plus" size={20} /></button> : null}
         {c.mine ? <button type="button" class="k-icon-btn" aria-label="Edit collection" onClick={() => openCollectionForm({ of: c })}><Icon name="pencil-simple" size={20} /></button> : null}
       </div>
       {c.items.length ? (
@@ -75,17 +76,17 @@ export default function CollectionPage({ args }: PageProps) {
             const at = picked?.indexOf(post.id) ?? -1, other = !!track && post.track.id !== track
             return (
               <div key={post.id} class="cln-item">
+                <span class="cln-note"><span><b>{post.author.name}</b>{note ? ` ${note}` : ''}</span>
+                  {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>
                 {picked ? (
                   <button type="button" class={`pt cln-pick ${at >= 0 ? 'on' : ''}`} aria-pressed={at >= 0} disabled={other} aria-label={`${post.author.name}, ${post.track.name}`} onClick={() => flip(post)}>
                     <Pic post={post} /><span class="cln-n">{at >= 0 ? at + 1 : ''}</span></button>
                 ) : <Tile post={post} by />}
-                <span class="cln-note"><span>{note ?? post.author.name}</span>
-                  {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>
               </div>
             )
           })}
         </Grid>
-      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={{ label: 'Find laps', href: '#/explore' }} />}
+      ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={c.mine ? { label: 'Add laps', onClick: () => void openCollectionLaps(c) } : undefined} />}
       {picked ? (
         <div class="cln-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
           : <a class="k-btn primary big wide" href={to.compare(...picked)}>Compare {picked.length} laps</a>}</div>

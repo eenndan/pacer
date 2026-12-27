@@ -63,6 +63,7 @@
 .st-pick { position: relative; aspect-ratio: 3 / 4; overflow: hidden; padding: 0; border: 0; border-radius: var(--r-s, 6px); background: #0b0b0d; color: #fff; } .st-pick > .k-art { position: absolute; inset: 0; }
 .st-pick-in { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); display: grid; text-align: left; font-size: 12px; line-height: 16px; } .st-pick-in > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-pick > i { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: #0b0b0d59; font: 700 13px/1 inherit; font-style: normal; } .st-pick[aria-pressed=true] { box-shadow: 0 0 0 3px var(--flame); z-index: 1; } .st-pick[aria-pressed=true] > i { background: var(--flame); color: var(--on-flame); }
+.st-of .k-skel { height: 240px; }
 .st-end { position: sticky; bottom: calc(-1 * var(--s5)); display: grid; gap: var(--s3); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s4); background: var(--sf1); border-top: 1px solid var(--hair); }
 .st-new { display: flex; gap: var(--s2); padding-top: var(--s3); } .st-new > input { flex: 1; min-width: 0; }
 /* A phone lying down (SRV-45): the drawings go, so that the words keep clear of the driver's name. */
@@ -70,7 +71,7 @@
 @media (min-width: 768px) and (max-height: 480px) { .st-stage { width: 356px; margin-left: -178px; } }
 @media (max-width: 767px) { .st-end { margin-inline: calc(-1 * var(--s4)); padding-inline: var(--s4); } }
 @media (prefers-reduced-motion: reduce) { .st-page, .st-scene, .st-feel, .st-part { animation: none !important; } }
-.st-input { width: 100%; height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .st-input::placeholder { color: var(--fg-2); }
+.st-input { display: block; width: 100%; padding: 11px var(--s4); resize: none; line-height: 22px; border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .st-input::placeholder { color: var(--fg-2); }
 /* The page has the focus, for the arrows; a line round all of it says nothing (WEB-259). */
 .st-stage:focus { outline: none; }
 .st-shade { background: linear-gradient(#0b0b0d99, #0b0b0d00 16%), linear-gradient(to top, #0b0b0d 0, #0b0b0dd9 20%, #0b0b0d8c 38%, #0b0b0d00 58%); }

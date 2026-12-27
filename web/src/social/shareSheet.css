@@ -23,8 +23,9 @@ dialog.k-sheet.mk-dialog { max-height: none; } .mk-dialog .k-sheet-top { display
 .mk-offers { display: grid; gap: var(--s2); margin-top: var(--s3); }
 .mk-offer { display: flex; align-items: center; gap: var(--s3); width: 100%; min-width: 0; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); font-size: 14px; text-align: left; } .mk-offer > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .mk-offer b { color: var(--flame-t); }
 .mk-panel { padding-inline: var(--s1); } .mk-panel .k-row { width: calc(100% + var(--s4)); margin-inline: calc(-1 * var(--s2)); } .mk-panel .k-row .k-art { width: 34px; height: 34px; } .mk-panel > .k-meta { padding-top: var(--s2); }
-:is(.mk-find, .mk-new input) { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 16px; } .mk-find input { flex: 1; min-width: 0; min-height: 44px; border: 0; outline: 0; background: none; color: inherit; font: inherit; } .mk-find:focus-within { outline: 2px solid var(--acc); }
-.mk-new { display: flex; gap: var(--s2); margin: var(--s3) 0; } .mk-new input { flex: 1; min-width: 0; }
+.mk-tracks:focus { outline: 0; }
+.mk-tracks .mk-due { margin: 0 0 var(--s3); }
+.mk-find { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 16px; } .mk-find input { flex: 1; min-width: 0; min-height: 44px; border: 0; outline: 0; background: none; color: inherit; font: inherit; } .mk-find:focus-within { outline: 2px solid var(--acc); }
 .mk-posted { display: grid; gap: var(--s3); }
 .mk-ghost { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; color: #fff; transform-origin: 0 0; pointer-events: none; box-shadow: var(--e3); } .mk-ghost canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mk-sparks { position: fixed; inset: auto; width: 0; height: 0; margin: 0; padding: 0; border: 0; overflow: visible; background: none; pointer-events: none; } .mk-sparks i { position: absolute; left: 0; top: -2px; width: 22px; height: 4px; border-radius: 2px; transform-origin: 0 50%; }

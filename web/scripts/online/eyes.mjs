@@ -1,0 +1,73 @@
+// What people who had never seen Pacer could not do where there are real people (SRV-101; docs/walks): node ../server/scripts/dev.mjs --port 8802 --state <folder>, then
+// PACER_SERVER=http://localhost:8802 npx tsx scripts/online/eyes.mjs [folder for pictures]
+// A club's head writes to the club's drivers, found by its name; somebody asked about a lap sees where it loses against their own; nobody signed out meets a list of nobody. Half a minute.
+import { chromium } from 'playwright'
+
+const BASE = process.env.PACER_SERVER ??= 'http://localhost:8802', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7)
+const { as, sampleDrive } = await import('../../../server/scripts/client.mjs')
+let bad = 0, n = 0
+const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !saw ? '' : `: ${saw}`}`) }, errors = []
+const drive = await sampleDrive(), [head, anna, bert] = await Promise.all(['head', 'anna', 'bert'].map((x) => as(`${x}_${salt}`)))
+/** The sample's drive, slower by `f` in one part of it. */
+const lap = (who, f) => {
+  const t = drive.trace.t, trace = structuredClone(drive.trace), at = (i) => i > 40 && i < 70
+  let sum = 0
+  trace.t = t.map((x, i) => (i ? Math.round((sum += (x - t[i - 1]) * (at(i) ? 1 + f : 1)) * 1000) / 1000 : 0))
+  trace.speed = trace.speed.map((v, i) => (at(i) ? v / (1 + f) : v))
+  trace.minSpeed = Math.min(...trace.speed)
+  return who.ask('social/share', { key: `eyes-${salt}-${f * 100}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+}
+const club = await head.ask('social/makeClub', { name: `Eyes ${salt}`, homeTrackId: drive.track.id }), [own, slow] = await Promise.all([lap(head, 0), lap(anna, 0.3)])
+await Promise.all([anna, bert].map((p) => p.ask('social/joinClub', club.id, true)))
+const asked = await anna.ask('community/reviews/askReview', { postId: slow.id, ask: 'Where do I lose the most?', to: { handles: [`head_${salt}`] }, key: `eyes-ask-${salt}` })
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+async function person(who, viewport) {
+  const ctx = await browser.newContext({ viewport, isMobile: viewport.width < 500, hasTouch: viewport.width < 500 }), page = await ctx.newPage()
+  page.setDefaultTimeout(20_000)
+  page.on('pageerror', (e) => errors.push(`${who} ${e.message}`))
+  await page.goto(BASE)
+  if (who) { await page.evaluate((h) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h }) }), `${who}_${salt}`); await page.reload() }
+  return { page, on: (role, name) => page.getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true }).first(), go: (h) => page.evaluate((x) => { location.hash = x }, h),
+    shot: async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${++n}-${what}.png` }) } } }
+}
+try {
+  const { page, on, go, shot } = await person('head', { width: 1440, height: 900 })
+  await go('#/messages')
+  await on('button', 'New message').click()
+  const rows = page.getByRole('group', { name: 'Drivers' }).getByRole('button')
+  await rows.first().waitFor()
+  await page.getByRole('searchbox', { name: 'Search drivers' }).fill(`Eyes ${salt}`)
+  await page.waitForTimeout(600)
+  ok('the head of a club finds its drivers by its name, and nobody else', (await rows.count()) === 2, `${await rows.count()}`)
+  await shot('club')
+  await page.keyboard.press('Escape')
+  await go(`#/review/${asked.id}`)
+  await on('heading', 'Where the time goes').waitFor()
+  ok('a lap asked about without another stands beside one’s own, and says what is lost where', /\+0\.\d\d/.test(await page.locator('.rl').innerText()))
+  await shot('review')
+  await head.ask('social/follow', `anna_${salt}`, true)
+  await page.reload()
+  await go(`#/lap/${own.id}`)
+  await on('button', 'Send').click()
+  await on('button', 'Add to a collection').click()
+  await on('button', 'New collection').click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Mine and hers')
+  await page.getByRole('dialog', { name: 'New collection' }).getByRole('button', { name: 'Create' }).click()
+  await on('button', 'Add more').click()
+  await page.getByText('New from drivers you follow').waitFor()
+  await page.getByRole('dialog', { name: 'Add laps' }).getByRole('button', { name: new RegExp(`anna_${salt}`) }).click()
+  await page.keyboard.press('Escape')
+  await page.getByText(/^2 laps/).waitFor()
+  ok('from one lap to a collection of two, and at its page', page.url().includes('#/collection/'))
+  const link = await person(null, { width: 390, height: 844 })
+  await link.go(`#/lap/${own.id}`)
+  await link.on('button', 'Send').click()
+  await link.on('button', 'Copy link').waitFor()
+  await link.page.waitForTimeout(1000)
+  ok('signed out there is no list of nobody', !(await link.page.locator('.sd-people').count()))
+  await link.shot('send')
+} catch (e) { ok(`stopped: ${e.message.split('\n')[0]}`, false) }
+ok('no page error', !errors.length, errors.join(' | '))
+await browser.close()
+process.exit(bad ? 1 : 0)

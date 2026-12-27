@@ -2,12 +2,12 @@
 //   set(…)     what a component draws again for (laps, focus, window, part, speed …);
 //   cursor(f)  the place on the lap, which moves every frame: subscribers paint, nothing is rendered.
 import { toast } from '../kit/toast'
-import { fits, ofOne, settled } from './storeLaps'
+import { fits, ofOne, postedOne, settled } from './storeLaps'
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { askCompare, forget, lentTo, wandered } from './ask'
+import { asOne, askCompare, forget, lentTo, wandered } from './ask'
 import type { Laid } from './lay'
 import { WHOLE, held } from './axis'
 import type { Usually } from './mostly'
@@ -26,6 +26,8 @@ export interface Slot {
   unclean?: boolean
   /** The day it was driven, `2026-12-19`, where the file it came in says so (WEB-306); its post has the day it was sent. */
   drivenOn?: string
+  /** The recording it was posted from, by its token; '': this browser does not know. */
+  from?: string
   /** The post itself, not as a list has it: with its film. */
   whole?: boolean
   /** Put here to play one pass of a corner (WEB-333): the next one takes its place. */
@@ -74,6 +76,8 @@ const channelsKept = (): Channel[] => {
 }
 
 const NONE = {}
+/** A corner is found again by its metres: the films may have moved its ends since. */
+const NEAR_M = 12
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
@@ -197,7 +201,7 @@ export class Studio {
       const now = await settled(slots)
       if (turn !== this.turn) return
       if (now) { this.set({ slots: now }); return void this.ask() }
-      const q = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), answer = await askCompare(q)
+      const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
@@ -217,7 +221,7 @@ export class Studio {
     const road = q.one && this.s.slots.every((x) => x.key.startsWith('open-')) ? import('./road').then((m) => m.byRoad(this.s.slots, q, signal)).catch((e) => { console.warn('[road]', e); return false }) : false
     let answer: CompareAnswer | null = null
     try {
-      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }) || await road) { if (await road) forget(); answer = await askCompare(q) }
+      if (await filmed(this.s.slots, q, this.s.focus, () => this.s.playing, signal, () => { if (turn === this.turn) this.set({ matching: true }) }) || await road) { if (await road) forget(); answer = await askCompare(!q.lent && postedOne(this.s.slots) ? await asOne(q) : q) }
     } finally { if (!answer && turn === this.turn) this.set({ matching: false }) }
     if (!answer || turn !== this.turn) return
     this.late = answer
@@ -235,9 +239,11 @@ export class Studio {
     if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed', { news: () => !signal.aborted })).catch(() => {})
     this.set({ answer, matching: false, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
-  /** The part the address names, until there are parts: `c4`, or its place in the list. */
+  /** The part the address names, until there are parts: `c4`, its place in the list, or `174-215`, its metres on the reference. */
   wanted: string | null = null
   private partNamed(name: string, parts: readonly Part[]): number | null {
+    const [a, b] = name.split('-').map(Number), m = this.s.slots[0]!.post.trace.lengthM
+    if (b) { const i = parts.findIndex((p) => Math.abs(p.from * m - a!) < NEAR_M && Math.abs(p.to * m - b) < NEAR_M); return i < 0 ? null : i }
     const i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null
   }

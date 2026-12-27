@@ -4,6 +4,6 @@ import type { Aligned } from './types'
 /** Lap `i` against the first. */
 export const GoesBy = ({ laps, i = 1, matching }: { laps: readonly Aligned[] | undefined; i?: number; /** Their films are read just now: what is said may change under the reader (SRV-63). */ matching?: boolean }) => {
   const lap = laps?.[i], two = [laps?.[0], lap]
-  const says = !lap ? null : lap.filmed ? `Placed by the two films${lap.lent?.by ? `, as read in ${lap.lent.by}’s browser` : ''}.` : two.some((l) => l?.drifts) ? 'Corner times go by GPS, which drifted on these laps.' : two.some((l) => l?.driftless) ? 'GPS drift taken out.' : null
+  const says = !lap ? null : lap.filmed ? `Placed by the two films${lap.felt ? ', and in some corners by what the camera felt of the road' : ''}${lap.lent ? `, as read in ${lap.lent.by ? `${lap.lent.by}’s` : 'its author’s'} browser` : ''}.` : two.some((l) => l?.drifts) ? `Corner times go by GPS, which ${lap.roamM ? 'may have ' : ''}drifted on these laps.` : two.some((l) => l?.driftless) ? 'GPS drift taken out.' : null
   return says || matching ? <p class="k-meta">{says ? `${says} Lap times as measured.` : ''}{matching ? `${says ? ' ' : ''}The films are being matched: places and corner times may shift.` : ''}</p> : null
 }

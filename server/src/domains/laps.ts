@@ -4,14 +4,17 @@ import type { SocialPart, Table } from './table'
 import { lost, no, wordIn, type Ctx, type Impl } from '../ctx'
 import { laps } from '../dress'
 import { ranks, seesLap } from '../see'
+import { traceText } from '../short'
 import { TRUE, sql } from '../sql'
 import { editPost, setVisibility, unweigh, weighed } from './laps/edit'
 import { exportPost, importPost } from './laps/files'
 import { keepFilm, quietFilms } from './laps/films'
 import { setMedia, stopped } from './laps/media'
 import { remove, removeAll } from './laps/remove'
+import { shorten } from './laps/shorten'
 import { share } from './laps/share'
 import { isObject, whole } from './laps/own'
+import { oneWhole, readsWhole } from '../whole'
 
 export const social = {
   share, setMedia, editPost, setVisibility, weighed, unweigh, importPost, remove, removeAll,
@@ -22,7 +25,9 @@ export const social = {
     const r = await c.one<{ tele_key: string | null; trace: string }>(sql`SELECT l.tele_key, d.trace FROM laps l JOIN lap_data d ON d.lap_id = l.id WHERE l.id = ${wordIn(id)} AND ${seesLap(c)}`)
     if (!r) throw lost('That lap')
     // Shared without: the trace is what there is.
-    return (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.json<LapTelemetry>()) || JSON.parse(r.trace) as LapTelemetry
+    const text = (r.tele_key && await (await c.env.MEDIA.get(r.tele_key))?.text()) || traceText(r.trace)
+    // A Response goes as it is (index.ts).
+    return readsWhole(c) ? oneWhole(text) as unknown as LapTelemetry : JSON.parse(text) as LapTelemetry
   },
   /** At most 200: each has its trace with it. */
   myLaps: async (c, trackId, only = {}) => {
@@ -36,4 +41,4 @@ export const social = {
 export const more = { films: { keep: keepFilm } } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [stopped, quietFilms]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [stopped, quietFilms, shorten]

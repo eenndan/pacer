@@ -6,13 +6,14 @@ import { lost, need, no, type Ctx } from '../ctx'
 import { USER, userOf, type UserRow } from '../dress'
 import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
-import { RECENT, WithCookie, begin, cookie, hashOf } from '../session'
+import { RECENT, WithCookie, begin, browserOf, cookie, forgetOld, hashOf, know } from '../session'
 import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
 import { close, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
+import { object } from './people/notices'
 import { accepted, keepAccepted, lacking, noTickets, refused } from './account/texts'
 
 /** Names that would be taken for the app or its people, or mean something in it. */
@@ -69,11 +70,18 @@ export const social = {
   },
 } satisfies SocialPart
 
-/** Signs in; the session this browser had before ends with it. */
-async function enter(c: Ctx, id: string, value: unknown, how?: { at: number; narrow?: boolean }): Promise<WithCookie> {
-  const set = await begin(c, id, how)
+/** Signs in; the session this browser had before ends with it. With a browser the account was never signed in with, its address is told (SRV-98). `fresh`: an account nobody has given a name yet. */
+async function enter(c: Ctx, id: string, value: { fresh: boolean }, how?: { at: number; narrow?: boolean }): Promise<WithCookie> {
+  const b = await know(c, id), set = await begin(c, id, { ...how, known: b.hash })
+  // Who shows once more that it is them is there already.
+  if (!b.had && !value.fresh && (c.shut ?? c).who !== id) c.later(tellNew(c, id))
   if (c.session) await leaveLine(c, [c.session])
-  return new WithCookie(value, set)
+  return new WithCookie(value, set, b.cookie)
+}
+/** No link in it: a mail that asks to follow one is what those who want in send. */
+async function tellNew(c: Ctx, id: string): Promise<void> {
+  const to = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email
+  if (to) await mailer(c).send({ to, subject: 'A new device signed in to Pacer', text: `${deviceOf(c)} signed in to your account on ${new Date(c.now).toISOString().slice(0, 16).replace('T', ' at ')} UTC.\n\nIf that was you, there is nothing to do. If not, open Settings in Pacer, "Signed in on", and sign that device out. Then look after your e-mail: whoever can read it can sign in.` })
 }
 const freshOf = async (c: Ctx, id: string): Promise<{ fresh: boolean }> => ({ fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh })
 /** Ends these sessions of the reader. Open lines are cut; a page that is still signed in comes back by itself. */
@@ -92,13 +100,13 @@ const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`
 
 export const more = {
   account: {
-    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. */
     state: async (c) => {
-      const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : {}) } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, proven: await recent(c) } : {}) }
+      const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number; others: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT COUNT(*) FROM known WHERE user_id = users.id AND hash IS NOT ${c.me && await browserOf(c)}) AS others FROM users WHERE id = ${c.who}`))
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {}) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
-    sendCode: async (c, email: unknown, what?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w) },
+    sendCode: async (c, email: unknown, what?: unknown, token?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w, token) },
     enterCode: async (c, email: unknown, code: unknown, what?: unknown, of?: unknown) => {
       const to = emailOf(email), w = whatOf(what)
       if (w === 'email') await proven(c)
@@ -143,11 +151,18 @@ export const more = {
     endSession: async (c, id: unknown) => {
       need(c)
       const all = await c.all<{ id: string }>(sql`SELECT id FROM sessions WHERE user_id = ${c.who}`)
-      if (id === 'others') { await c.batch([sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`, noTickets(c)]); await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end(); return null }
-      for (const s of all) if (typeof id === 'string' && (await shown(s.id)) === id) { await leaveLine(c, [s.id]); return s.id === c.session ? new WithCookie(null, cookie(c, '', 0)) : null }
+      if (id === 'others') { await c.batch([sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`, sql`DELETE FROM known WHERE user_id = ${c.who} AND hash IS NOT ${await browserOf(c)}`, noTickets(c)]); await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end(); return null }
+      for (const s of all) if (typeof id === 'string' && (await shown(s.id)) === id) {
+        // A device one signs out from afar may be in other hands: it is a stranger's from then on.
+        if (s.id !== c.session) await c.run(sql`DELETE FROM known WHERE user_id = ${c.who} AND hash = (SELECT known FROM sessions WHERE id = ${s.id}) AND hash IS NOT ${await browserOf(c)}`)
+        await leaveLine(c, [s.id]); return s.id === c.session ? new WithCookie(null, cookie(c, '', 0)) : null
+      }
       throw lost('That device')
     },
-    takeOut: async (c) => takeOut(them(c)),
+    /** All of somebody in one file: not for whoever sits down at an open computer (default applied 2026-12-26). */
+    takeOut: async (c) => { const t = them(c); await proven(t); return takeOut(t) },
+    /** Somebody shut out says why that is wrong; `staff/objections` has it. */
+    object: async (c, said: unknown) => object(them(c), said),
     close: async (c, handle: unknown) => { const t = them(c); await proven(t); await close(t, handle); return new WithCookie(null, cookie(c, '', 0)) },
     /** For trying things out: signs in as anybody there is, or as a new one. On this machine alone, by the setting and by the address both. */
     local: async (c, handle: unknown) => {
@@ -162,4 +177,4 @@ export const more = {
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [(c) => c.batch([sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`, sql`DELETE FROM shut_out WHERE ends_at <= ${c.now}`])]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [(c) => c.batch([sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`, sql`DELETE FROM shut_out WHERE ends_at <= ${c.now}`, forgetOld(c)])]

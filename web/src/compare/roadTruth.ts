@@ -3,7 +3,7 @@
 import { interp } from '../analysis/lag'
 import type { LapTelemetry } from '../social/contracts'
 import { type Moved, type OnRoad, onRoad, roadSteps } from './motion'
-import { felt } from './onRoad'
+import { posted } from './onRoad'
 import { type CompareAnswer, partLevel } from './types'
 import { compareMany } from './work'
 
@@ -16,9 +16,9 @@ export function roadsFor(mv: Moved, laps: readonly RoadLap[], only?: number): (O
 }
 export interface Film { cm: number[]; sd: number[] }
 /** `by`: the films alone, as today; `both`: with the road, null where it was felt in no corner. */
-export function withRoad(plain: CompareAnswer, x: LapTelemetry, y: LapTelemetry, a: OnRoad, b: OnRoad, film: Film): { by: CompareAnswer; both: CompareAnswer | null } {
-  const ask = { laps: [x, y], ref: 0, outline: [], one: true as const }, f = felt(a, b, x.lengthM, y.lengthM, plain.laps[1]!.warp, film, plain.corners)
-  return { by: compareMany({ ...ask, film: [null, film.cm], unsure: [null, film.sd] }), both: f && compareMany({ ...ask, film: [null, f.film], unsure: [null, f.unsure], sure: [null, f.sure] }) }
+export function withRoad(plain: CompareAnswer, x: LapTelemetry, y: LapTelemetry, a: OnRoad, b: OnRoad, film: Film, outline: [number, number][] = []): { by: CompareAnswer; both: CompareAnswer | null; /** As it goes with a post. */ small?: string } {
+  const ask = { laps: [x, y], ref: 0, outline, one: true as const }, f = posted(a, b, x, y, plain.laps[1]!.warp, film, plain.corners)
+  return { by: compareMany({ ...ask, film: [null, film.cm], unsure: [null, film.sd] }), both: f && compareMany({ ...ask, film: [null, f.cm], unsure: [null, f.sd], sure: [null, f.sure!] }), small: f?.small }
 }
 /** Of corners [what is shown is off by, the limit it is told under, what is true], ms: true losses of so many ms that are told, and what is told that was not so by half. */
 export type Seen = readonly [off: number, level: number, truth: number]

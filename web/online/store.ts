@@ -73,7 +73,13 @@ async function sync(): Promise<void> {
   if (!id || !navigator.onLine) return
   if (busy) { once = true; return }
   busy = true
-  try { await up(id); await down(id); for (const f of allHere) f(id) } catch (e) {
+  try {
+    // Where the day has room for no more, what others of one's devices wrote comes all the same.
+    const full = await up(id).then(() => false, (e: unknown) => { if (e instanceof SocialError && e.code === 'forbidden') return true; throw e })
+    await down(id)
+    for (const f of allHere) f(id)
+    if (full) soon(AGAIN_MS * 60)
+  } catch (e) {
     // Signed out, or another person signed in, or no line: what is due stays due.
     if (!(e instanceof SocialError)) console.error(e)
     if (!(e instanceof SocialError && e.code === 'signed-out')) soon(AGAIN_MS)

@@ -1,8 +1,10 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
-import { limit } from '../../limit'
+import { charge, limit } from '../../limit'
 import { tell } from '../../live'
+import { filmClockIn, traceIn } from '../../short'
+import { KNOWN } from '../../session'
 import { list, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
@@ -25,6 +27,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['account', sql`SELECT id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart, email, created_at, visibility_first, comments_for, compare_for, messages_for, texts_at, texts_version, texts_age FROM users WHERE id = ${me}`],
     ['passkeys', sql`SELECT id, name, transports, made_at, used_at FROM passkeys WHERE user_id = ${me}`],
     ['sessions', sql`SELECT made_at, used_at, ends_at, device FROM sessions WHERE user_id = ${me}`],
+    ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
     ['ties', sql`SELECT kind, to_id, ${handle('to_id')} AS handle, at FROM ties WHERE by_id = ${me}`],
     ['marks', sql`SELECT what, of_id, at FROM marks WHERE by_id = ${me}`],
     ['comments', sql`SELECT * FROM comments WHERE author_id = ${me}`],
@@ -38,7 +41,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
-    ['reports', sql`SELECT id, kind, about_id, reason, at FROM reports WHERE by_id = ${me}`],
+    ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],
+    ['objections', sql`SELECT id, at, text, done_at, back, answer FROM objections WHERE user_id = ${me}`],
     ['analyses', sql`SELECT * FROM analyses WHERE author_id = ${me}`],
     ['analysisComments', sql`SELECT * FROM analysis_comments WHERE author_id = ${me}`],
     ['conversations', sql`SELECT t.id, t.name, t.made_at, t.last_at, p.seen_at, p.muted, p.left_at, p.request FROM thread_people p JOIN threads t ON t.id = p.thread_id WHERE p.user_id = ${me}`],
@@ -81,7 +85,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
       const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
       const whole = typeof l.tele_key !== 'string' ? null : await (await c.env.MEDIA.get(l.tele_key))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
-      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...(whole ? { telemetry: whole } : {}) })
+      const long = { ...(typeof l.trace === 'string' ? { trace: traceIn(l.trace) } : {}), ...(typeof l.clip_t === 'string' ? { clip_t: filmClockIn(l.clip_t) } : {}) }
+      yield (some ? ',' : '') + JSON.stringify({ ...row(l), ...long, ...(whole ? { telemetry: whole } : {}) })
       last = l.id
       some = true
     }
@@ -90,8 +95,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
   const from = text(), utf8 = new TextEncoder()
   const body = new ReadableStream<Uint8Array>({
     // What breaks off is no whole JSON: the page says that it did not come.
-    pull: async (to) => { const n = await from.next(); if (n.done) to.close(); else to.enqueue(utf8.encode(n.value)) },
-    cancel: async () => void (await from.return(undefined)),
+    pull: async (to) => { const n = await from.next(); if (n.done) { to.close(); charge(c) } else to.enqueue(utf8.encode(n.value)) },
+    cancel: async () => { await from.return(undefined); charge(c) },
   })
   return new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
 }
@@ -121,8 +126,13 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`UPDATE comments SET gone_at = ${c.now} WHERE author_id = ${id} AND gone_at IS NULL`,
     recountComments(sql`id IN (SELECT lap_id FROM comments WHERE author_id = ${id})`),
     // Reports by this person lose their name with the row (SET NULL); one about them is settled, and keeps nothing of what they wrote.
-    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone') WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
+    // What staff wrote of them, in the Activity of whoever had reported it.
+    sql`DELETE FROM news WHERE (user_id, key) IN (SELECT by_id, 'report:' || kind || ':' || about_id FROM reports WHERE by_id IS NOT NULL AND (about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})))`,
+    sql`UPDATE reports SET was = ${JSON.stringify({ who: NOBODY })}, done_at = COALESCE(done_at, ${c.now}), outcome = COALESCE(outcome, 'gone'), words = NULL, why = NULL WHERE about_id = ${id} OR about_id IN ${laps} OR about_id IN ${comments} OR about_id IN ${analyses} OR about_id IN (SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id})`,
     sql`UPDATE reports SET was = json_set(was, '$.who', json(${JSON.stringify(NOBODY)})) WHERE (kind = 'club' AND about_id IN (SELECT id FROM clubs WHERE made_by = ${id})) OR (kind = 'challenge' AND about_id IN (SELECT id FROM challenges WHERE made_by = ${id}))`,
+    // Nor what they said of others, nor whom to answer. What staff did stays in the log, without whose it was.
+    sql`UPDATE reports SET words = NULL, name = NULL, mail = NULL WHERE by_id = ${id} OR mail = (SELECT email FROM users WHERE id = ${id})`,
+    sql`UPDATE staff_log SET about_id = 'gone', why = NULL WHERE who_id = ${id}`,
     // The laps, with all that hangs on them; then what others were told of them.
     ...without(own),
     sql`DELETE FROM news WHERE who_id = ${id}`,

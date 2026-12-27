@@ -2,6 +2,7 @@
 // reader's own: what is once saved nobody can call back.
 import type { CornerTimes } from '../community/api/corners'
 import type { DayPage } from '../community/types'
+import { linesOf } from '../compare/apart'
 import { isLevel, placeLevel } from '../compare/level'
 import { lapTime } from '../app/format'
 import { BG, type Ctx, FG, FG2, W, chip, floodlight, helmet, mark, say, time, track } from '../duels/ink'
@@ -30,7 +31,7 @@ export function paintDay(c: Ctx, h: number, d: DayPage, laps: readonly LapPost[]
   g.addColorStop(0, '#0b0b0d00'); g.addColorStop(1, BG)
   c.fillStyle = g; c.fillRect(0, list - 110, W, h - list + 110)
   rows.forEach((p, i) => {
-    const y = list + i * rowH, gap = p.lapTimeS - first!.lapTimeS, level = i > 0 && isLevel(gap, placeLevel(p, first!))
+    const y = list + i * rowH, gap = p.lapTimeS - first!.lapTimeS, level = i > 0 && isLevel(gap, placeLevel(p, first!, linesOf(p, first!)))
     helmet(c, 72, y + 8, 78, p.author.avatarSeed, INKS[i]!, false)
     say(c, p.author.name, 176, y + 62, { px: 46, weight: 720, most: 440 })
     if (level) chip(c, 'LEVEL', 640, y + 22, '#2b2b31', FG, 26)

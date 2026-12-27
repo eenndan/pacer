@@ -1,8 +1,11 @@
-// `npm run check`: every calculation check at once, each a process of its own; the output of those that failed, a line for the rest.
+// `npm run check`: every calculation check, as many at once as there are processors and the longest first, each a process of its own; the output of those that failed, a line for the rest.
 //   npm run check            all of them
 //   npm run check -- pair    those whose name has this in it
+//   npm run check -- --shard 1/2   the first of two parts, each about as long: every check is in exactly one
 import { spawn } from 'node:child_process'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
+import { deal } from './edge-runner.mjs'
 
 const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modules/.bin/tsx')
 const CHECKS = {
@@ -10,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
@@ -26,6 +30,7 @@ const CHECKS = {
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],
   two: [tsx, 'src/compare/two_check.ts'],
+  level: [tsx, 'src/compare/level_check.ts'],
   steady: [tsx, 'src/analysis/steady_check.ts'],
   film: [tsx, 'src/analysis/film_check.ts'],
   official: [tsx, 'src/analysis/official_check.ts'],
@@ -46,11 +51,15 @@ const CHECKS = {
   scrub: [tsx, 'src/video/scrub_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
 }
-const asked = process.argv.slice(2), names = Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a)))
+/** Seconds of a processor each takes, where that is more than one (SRV-94): --shard deals them out by it. */
+const LONG = { truth: 127, wander: 82, two: 68, place: 43, drift: 34, film: 34, compare: 32, road: 22, logger: 20, motion: 19, analysis: 18, social: 13, steady: 12, same: 11, inside: 9, gmeter: 3, begin: 2, friends: 2, official: 2 }
+const asked = process.argv.slice(2), at = asked.indexOf('--shard'), [part, parts] = at < 0 ? [1, 1] : asked.splice(at, 2)[1].split('/').map(Number)
+if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
+const names = deal(Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a))), parts, (n) => LONG[n] ?? 1)[part - 1]
 if (!names.length) { console.error(`no check is called that: ${Object.keys(CHECKS).join(', ')}`); process.exit(2) }
 const from = performance.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const run = (name) => new Promise((done) => {
-  const [cmd, ...args] = CHECKS[name], p = spawn(cmd, args, { cwd: web, stdio: ['ignore', 'pipe', 'pipe'] }), out = []
+  const [cmd, ...args] = CHECKS[name], from = performance.now(), p = spawn(cmd, args, { cwd: web, stdio: ['ignore', 'pipe', 'pipe'] }), out = []
   p.stdout.on('data', (b) => out.push(b))
   p.stderr.on('data', (b) => out.push(b))
   p.on('error', (e) => { out.push(Buffer.from(String(e))); done([name, false]) })
@@ -61,6 +70,9 @@ const run = (name) => new Promise((done) => {
     done([name, ok])
   })
 })
-const failed = (await Promise.all(names.map(run))).filter(([, ok]) => !ok).map(([n]) => n)
+// Forty at once on four processors made the longest of them, which nothing can shorten, wait for all the others (SRV-94).
+const left = [...names], told = []
+await Promise.all(Array.from({ length: Math.min(availableParallelism(), left.length) }, async () => { for (let n; (n = left.shift());) told.push(await run(n)) }))
+const failed = told.filter(([, ok]) => !ok).map(([n]) => n)
 console.log(failed.length ? `${failed.length} of ${names.length} failed: ${failed.join(', ')}` : `${names.length} checks, ${s(performance.now() - from)}`)
 process.exit(failed.length ? 1 : 0)

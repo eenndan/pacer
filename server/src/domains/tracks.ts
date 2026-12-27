@@ -1,12 +1,13 @@
 // Tracks, records, leaderboards, goals, learning from others, progress. What other domains need of it is in ../tracks.ts, ../goals.ts and ../clocks.ts.
-import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
+import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LapClock, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
-import { type Lap, lined, rowsBy } from '../../../web/src/boards/lined'
+import { type Lap, NONE, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
-import { between } from '../between'
+import { between, besides, settled } from '../between'
 import { clocksOf } from '../clocks'
+import { clocksWhole, readsWhole } from '../whole'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
 import { dressed, drivers, found, gapsOf, pairsOf, people, person, pinnedBy, regulars, versusPage } from '../few'
@@ -79,8 +80,9 @@ export const social = {
   async lapClocks(c, trackId, vehicleClass) {
     const v = classOf(vehicleClass), there = sql`l.track_id = ${word(trackId)} AND l.vehicle_class = ${v ?? ''} AND ${ranksFor(c)}`
     const rows = await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} ORDER BY ${BY_TIME} LIMIT ${CLOCKS}) UNION SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} AND l.author_id = ${c.who} ORDER BY ${BY_TIME} LIMIT ${CLOCKS})`)
-    const all = [...(await refs(c, rows.map((r) => r.id))).values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), t = await clocksOf(c, all)
-    return all.flatMap(({ id, author, lapTimeS, createdAt }) => (t.has(id) ? [{ id, author, lapTimeS, createdAt, t: t.get(id)! }] : []))
+    const all = [...(await refs(c, rows.map((r) => r.id))).values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), short = readsWhole(c), t = await clocksOf(c, all, short)
+    const is = all.flatMap(({ id, author, lapTimeS, createdAt }) => (t.has(id) ? [{ id, author, lapTimeS, createdAt, t: t.get(id)! }] : []))
+    return (short ? clocksWhole(is) : is) as LapClock[]
   },
 
   async versus(c, handleA, handleB) {
@@ -121,7 +123,9 @@ export const social = {
     const worth = (q: { id: string; film: number }): number => q.film + +notes.has(q.id)
     const on = [...all.slice(0, 1), ...near.sort((a, b) => worth(b) - worth(a) || a.byS - b.byS).slice(0, OFFERED - 1)].sort((a, b) => a.byS - b.byS)
     const [posts, mine, track] = await Promise.all([lapsBy(c, on.map((q) => q.id)), refs(c, [own.id]), c.one<{ id: string; name: string; country: string; lengthM: number }>(sql`SELECT id, name, country, length_m AS lengthM FROM tracks WHERE id = ${at.track_id}`)])
-    return { track: track!, vehicleClass: at.vehicle_class, mine: mine.get(own.id)!, laps: on.flatMap((q) => { const post = posts.get(q.id); return post ? [{ post, byS: q.byS, notes: notes.get(q.id) ?? 0 }] : [] }) }
+    const me = mine.get(own.id)!
+    await besides(c, on.flatMap((q) => { const post = posts.get(q.id); return post ? [[me, post] as const] : [] }))
+    return { track: track!, vehicleClass: at.vehicle_class, mine: me, laps: on.flatMap((q) => { const post = posts.get(q.id); return post ? [{ post, byS: q.byS, notes: notes.get(q.id) ?? 0 }] : [] }) }
   },
   async standing(c, postId) {
     const me = need(c), p = await c.one<{ id: string; author_id: string; kept_by: string | null; track_id: string; vehicle_class: string; lap_time_s: number; created_at: number; ranks: number }>(sql`SELECT l.id, l.author_id, l.kept_by, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, ${ranks()} AS ranks FROM laps l WHERE l.id = ${word(postId)} AND ${seesLap(c)}`)
@@ -133,7 +137,9 @@ export const social = {
       (SELECT l.id FROM laps l WHERE ${there} AND ${ownLaps(c)} AND (l.created_at < ${p.created_at} OR (l.created_at = ${p.created_at} AND l.id < ${p.id})) ORDER BY ${BY_TIME} LIMIT 1) AS best,
       (SELECT l.id FROM laps l WHERE ${there} AND ${ranksFor(c)} ORDER BY ${BY_TIME} LIMIT 1) AS record`), goalsOf(c)])
     const by = await refs(c, [n!.best, n!.record].filter((x) => x !== null)), of = (id: string | null): LapRef | null => by.get(id ?? '') ?? null
-    return { rank: p.ranks ? 1 + n!.ahead : null, drivers: n!.drivers, best: of(n!.best), record: of(n!.record), goals: goals.filter((g) => g.reached?.id === p.id) }
+    const best = of(n!.best), record = of(n!.record), is = { id: p.id, lapTimeS: p.lap_time_s }
+    await besides(c, [...(best ? [[best, is] as const] : []), ...(record && record.id !== p.id ? [[record, is] as const] : []), ...(best && record && best.id !== record.id ? [[best, record] as const] : [])])
+    return { rank: p.ranks ? 1 + n!.ahead : null, drivers: n!.drivers, best, record, goals: goals.filter((g) => g.reached?.id === p.id) }
   },
 
   goals: (c) => goalsOf(c),
@@ -267,5 +273,24 @@ export const more = {
   },
 } satisfies Record<string, Table>
 
+/** So many boards are looked at each time, and so many pairs worked out: a second or so of a quarter of an hour. */
+const DUE = 40, DUE_PAIRS = 600
+/** Of so many drivers a board has no more than 60 pairs: its first look has the time for all. */
+const SOON = 30
+/** What the first look at a leaderboard would have to work out, some 2 ms a pair and only 60 of them: done before anybody looks (migrations/0078_lines_due.sql). As a stranger has the board. */
+export async function linesDue(c: Ctx): Promise<void> {
+  const long = sql`(SELECT drivers FROM boards b WHERE b.track_id = lines_due.track_id AND b.vehicle_class = lines_due.vehicle_class)`
+  await c.run(sql`DELETE FROM lines_due WHERE COALESCE(${long}, 0) <= ${SOON}`)
+  let left = DUE_PAIRS
+  for (const b of await c.all<{ track_id: string; vehicle_class: string; n: number }>(sql`SELECT * FROM lines_due ORDER BY ${long} DESC LIMIT ${DUE}`)) {
+    if (left <= 0) return
+    const { rows } = await placesOf(c, b.track_id, b.vehicle_class ? { vehicleClass: b.vehicle_class } : {}, BOARD)
+    let open = 0
+    await lined((by) => { rowsBy(rows.map((r) => ({ post: timed(r) })), by); return null }, async (two) => { const is = await settled(c, two, left); left -= is.made; open = is.open; return NONE })
+    // Not if a lap came meanwhile: the next time has it.
+    if (!open) await c.run(sql`DELETE FROM lines_due WHERE track_id = ${b.track_id} AND vehicle_class = ${b.vehicle_class} AND n = ${b.n}`)
+  }
+}
+
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [heldDue]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [heldDue, linesDue]

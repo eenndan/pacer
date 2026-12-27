@@ -8,6 +8,7 @@ import { cursorIn, cursorOf, no, type Ctx } from './ctx'
 import { lapsBy } from './dress'
 import { classes, unsure } from './held'
 import { apartFor, ranks, ranksFor } from './see'
+import { traceIn } from './short'
 import { and, list, sql } from './sql'
 import { byName, recordsNow, seesTrack, trackPagesOf, type BoardId } from './tracks'
 
@@ -90,7 +91,7 @@ export async function artOf(c: Ctx, ids: unknown): Promise<Record<string, { x: r
   if (!Array.isArray(ids) || ids.length > ART || ids.some((x) => typeof x !== 'string')) throw no('That could not be read.')
   const rows = await c.all<{ id: string; outline: string; trace: string | null }>(sql`SELECT t.id, t.outline, (SELECT d.trace FROM lap_data d WHERE d.lap_id = (SELECT l.id FROM laps l WHERE l.track_id = t.id AND ${ranksFor(c)} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)) AS trace FROM tracks t WHERE t.id IN ${list(ids as string[])} AND ${seesTrack(c)}`)
   return Object.fromEntries(rows.map((r) => {
-    if (r.trace) { const { x, y, speed } = JSON.parse(r.trace) as LapPost['trace']; return [r.id, { x, y, speed }] }
+    if (r.trace) { const { x, y, speed } = traceIn(r.trace); return [r.id, { x, y, speed }] }
     const o = JSON.parse(r.outline) as [number, number][], all = [...o, ...o.slice(0, 1)]
     return [r.id, { x: all.map((p) => p[0]), y: all.map((p) => p[1]) }]
   }))

@@ -1,6 +1,7 @@
 // Activity (WEB-105): likes, comments, followers and records lost, newest first, out of the laps and what was said of them, as a backend would answer.
 // In a chunk of its own (WEB-331): nothing Home opens with asks for it.
-import { levelFor } from '../compare/level'
+import { linesOf } from '../compare/apart'
+import { placeFor } from '../compare/level'
 import type { ActivityItem, Comment, LapPost, User } from './contracts'
 import { honoursOf } from './maths'
 import type { Followed, Liked, NamedIn } from './reactions'
@@ -27,7 +28,7 @@ export function itemsOf(me: string, posts: readonly LapPost[], comments: readonl
   for (const steps of honoursOf(posts).book.values()) {
     steps.forEach((s, i) => {
       const by = steps[i - 1]?.lap
-      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS }, ...levelFor(by, s.lap) })
+      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS }, ...placeFor(by, s.lap, linesOf(by, s.lap)) })
     })
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
