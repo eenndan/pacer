@@ -8,10 +8,12 @@ import { render } from 'preact'
 import type { ChapterFile, Session } from '../contracts'
 import { hideAck, setProgress } from '../ack'
 import { mark } from '../perf'
+import { exporting } from '../exporting'
 import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
+import { watch, type Watch } from './away'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
-import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
+import { homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
 import { bind } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
@@ -77,6 +79,8 @@ export function onSessionReady(session: Session): void {
 }
 
 let worker: Worker | null = null
+/** SRV-103: everything that was handed over with the open recording, and one file of each other in it: that is opened by it. */
+let dropped: ChapterFile[] = [], another: ChapterFile[] = []
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
 /** What was opened is up: the line is free for what may come later (later.ts). */
@@ -98,12 +102,22 @@ export function prefetchScan(): void {
 declare const __CORE__: string
 export const coreUrl = (): string => new URL(__CORE__, document.baseURI).href
 
-function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
+/** SRV-103: who sees to it that a recording is read though the phone is locked meanwhile. */
+let looked: Watch | null = null
+const AWAY = 'The browser stopped reading the recording while this page was away. Choose it again, and leave the page open until its laps are there.'
+const fail = (line: string): void => { store.set({ error: line, scan: null }); showView(); settled() }
+
+function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile, before: Watch | null = null): void {
   worker?.terminate()
+  looked?.end()
+  const look = looked = files[0] ? watch(files[0].name, files.length - 1, () => { if (looked === look) startScan(files, demo, want, look) }, () => { if (looked === look) { worker?.terminate(); worker = null; fail(AWAY) } }, before) : null
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
+    // A part or a recording that was refused while the page was away is left out, and the rest shown: that is no answer yet either.
+    if ((m.type === 'error' || (m.type === 'session' && m.cutOff)) && worker === w && look?.failed()) return void w.terminate()
+    look?.heard(m.type === 'progress' && m.done === m.total)
     if (m.type === 'progress') {
       if (!navigator.serviceWorker?.controller) void debrief().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after
       store.set({ scan: { done: m.done, total: m.total } })
@@ -132,12 +146,15 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       w.terminate()
       if (worker === w) worker = null
     }
+    look?.end()
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, plain: m.plain?.map((k) => files[k]!) })
+      dropped = files
+      another = (m.others ?? []).map(([, of]) => files[of[0]!]!)
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), began: m.began, plain: m.plain?.map((k) => files[k]!) })
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
-      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
+      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
@@ -149,24 +166,28 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
-      if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
+      if (!demo && !m.session.videoOnly && !m.more) void had.then(() => keep(m.session, bootOpts))
+      // SRV-103: the worker ended before that message: it is kept without the g-meter.
+      if (!demo && !m.session.videoOnly && m.more) setTimeout(() => { if (worker === w && store.get().session === m.session) keep(m.session, bootOpts) }, 60_000)
     } else if (m.type === 'error') {
-      store.set({ error: m.line, scan: null })
-      showView()
-      settled()
+      fail(look?.away() && / Couldn't read that file /.test(m.line) ? AWAY : m.line)
     }
   }
   w.onerror = () => {
+    // The laps are there already, and only the g-meter was still to come: kept as they are.
+    const { session } = store.get()
+    if (worker === w && session && !session.videoOnly && !demo) { worker = null; return keep(session, bootOpts) }
+    if (worker === w && look?.failed()) return
+    look?.end()
     if (worker === w) worker = null
-    store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
-    showView()
-    settled()
+    fail('Something went wrong loading the app — reload the page and try again.')
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {
     files: files.map(({ file, name, dir }) => ({ file, name, dir })),
     coreUrl: coreUrl(),
     demo,
+    ...(want ? { want: files.indexOf(want) } : {}),
   }
   w.postMessage(req, demo ? [demo] : [])
 }
@@ -202,21 +223,27 @@ export function say(line: string): void {
 
 /** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
  *  store cleared, the new recording scanned as a first drop would be. */
-export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<void> {
+export async function reboot(files: ChapterFile[], opts = bootOpts, want?: ChapterFile): Promise<void> {
   // SRV-41: a video without telemetry of its own, dropped on laps that have none, is their film.
   const open = store.get().session
   if (open?.raw.logger && !open.raw.logger.film && files.length && !files.some((f) => TABLE.test(f.name)) && await loadFilm().then((m) => m.takes(open, files), () => false)) return
   worker?.terminate()
   worker = null
+  looked?.end()
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, unkept: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
-  await boot(files, root!, opts)
+  await boot(files, root!, opts, want)
+}
+/** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
+export function openOther(k: number): void {
+  if (exporting()) return say('Export in progress: open the other recording when it is done.')
+  void reboot(dropped, { ...bootOpts, cachedId: undefined }, another[k])
 }
 
-export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
+export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}, want?: ChapterFile): Promise<void> {
   root = el
   bootedOnce = true
   bootOpts = opts
@@ -228,7 +255,9 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     return
   }
   // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
-  const cached = await cachedFor(opts)
+  let cached = await cachedFor(opts)
+  // SRV-103: one kept while two karts' files were still one recording is read again.
+  if (cached && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
   if (cached) {
     await loadView()
     store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
@@ -242,11 +271,11 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   unwatchScan = store.subscribe((s) => {
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
-  startScan(files)
+  startScan(files, undefined, want)
   await shown()
 }
 /** Without the view there is nothing to scan for: main.ts says so. */
-const shown = (): Promise<unknown> => loadView().catch((e) => { worker?.terminate(); worker = null; throw e })
+const shown = (): Promise<unknown> => loadView().catch((e) => { looked?.end(); worker?.terminate(); worker = null; throw e })
 
 /** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
 export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
