@@ -105,4 +105,77 @@ export default {
     }
     }
   } },
+  // Six things a first visitor and a coach with three laps stopped at.
+  'compare-first-corner-late': { as: PHONE, walk: async ({ page, go, on }) => {
+    // The films are on their way still when the next corner is asked for: they came, and played the corner before it under its name.
+    await page.addInitScript(() => { const was = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState').get; Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get() { return window.__late ? 0 : was.call(this) } }); window.__late = true })
+    await go('#/compare/s156/s1')
+    await page.locator('.cs-most').getByText(/^C2/).first().waitFor()
+    await on('button', 'Next corner').first().tap()
+    await on('button', 'C3; back to the whole lap').waitFor()
+    await page.evaluate(() => { window.__late = false })
+    await page.waitForTimeout(1500)
+    const [line, at, ends] = await page.evaluate(() => { const r = document.querySelector('.cmp-scrub input'); return [document.querySelectorAll('.cs-most').length, Number(r.value), [Number(r.min), Number(r.max)]] })
+    expect(!line, 'the line over the films is still of the corner before')
+    const seen = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'), out = []; for (let i = 0; i < 20; i++) { out.push(v.currentTime); await new Promise((ok) => setTimeout(ok, 100)) } return Math.min(...out) })
+    expect(seen > 7, `the film plays from ${seen.toFixed(1)} s, C3 begins at 9.4`)
+    // And another place of the lap, by the bar.
+    await page.goto('about:blank')
+    await go('#/compare/s156/s1')
+    await page.locator('.cs-most').waitFor()
+    const b = await page.locator('.cmp-scrub input').boundingBox()
+    await page.touchscreen.tap(b.x + b.width * 0.7, b.y + b.height / 2)
+    await page.evaluate(() => { window.__late = false })
+    await page.waitForTimeout(1500)
+    const there = await page.locator('.cmp-scrub input').evaluate((r) => Number(r.value))
+    expect(there > 650 && !(await page.locator('.cs-most').count()), `from 70 % it went to ${there / 10} %`)
+    return `at ${at} of ${ends}`
+  } },
+  'compare-pick-stays': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/compare')
+    await on('button', 'Pick two laps').click()
+    const sheet = on('dialog', 'Pick two laps')
+    await sheet.getByRole('button').filter({ hasText: 'You drive here' }).first().click()
+    const row = sheet.locator('.cp-row').nth(1)
+    await row.waitFor()
+    await page.waitForTimeout(400)
+    const was = Math.round((await row.boundingBox()).y)
+    await row.tap()
+    await sheet.getByText('A video without telemetry').waitFor({ state: 'attached' })
+    await page.waitForTimeout(1200)
+    const now = await sheet.locator('.cp-row[aria-pressed=true]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
+    expect(now.some((y) => Math.abs(y - was) <= 4), `the lap that was pressed at ${was} is at ${now}`)
+    step('the same lap in a second list, and taken back')
+    await sheet.locator('.cp-row[aria-pressed=true]').first().tap()
+    await sheet.getByText('Pick the first lap').waitFor()
+    await page.waitForTimeout(1600)
+    const twice = await sheet.locator('.cp-row').evaluateAll((all) => { const i = all.findLastIndex((e, k) => all.findIndex((x) => x.dataset.key === e.dataset.key) < k); all[i]?.scrollIntoView({ block: 'center' }); return i })
+    expect(twice > 0, 'no lap stands in two lists: the walk has nothing to press')
+    await page.waitForTimeout(300)
+    const again = sheet.locator('.cp-row').nth(twice), before = Math.round((await again.boundingBox()).y), key = await again.getAttribute('data-key')
+    await again.tap()
+    await sheet.getByText(/, and\?$/).waitFor()
+    await page.waitForTimeout(1200)
+    const after = await sheet.locator(`.cp-row[data-key="${key}"]`).evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
+    expect(Math.abs(after.at(-1) - before) <= 4, `the lap that was pressed at ${before}, in the second list, is at ${after}`)
+  } },
+  // A message says a corner: it is that one that opens, not the whole lap at its beginning.
+  'compare-link-to-a-corner': async ({ page, go, on }) => {
+    await go('#/compare/s156/s1?p=c2')
+    await page.locator('.cs-loss li').first().waitFor()
+    await on('button', 'Send').first().click()
+    const link = await page.evaluate(() => new Promise((ok) => { navigator.clipboard.writeText = async (t) => ok(t); const look = () => { const b = [...document.querySelectorAll('dialog[open] button')].find((x) => /Copy link/.test(x.textContent + x.ariaLabel)); if (b) b.click(); else setTimeout(look, 50) }; look() }))
+    expect(/[?&]at=\d+&to=\d+/.test(link), `the link is ${link}`)
+    await page.goto('about:blank')
+    await go(link.slice(link.indexOf('#')))
+    await page.getByRole('region', { name: 'C2 in full' }).waitFor()
+    return link.split('#')[1]
+  },
+  'compare-every-corner-in-reach': async ({ page, go, on }) => {
+    await go('#/compare/s156/s1/s50')
+    const c = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C8', exact: true })
+    await on('button', 'All 3').waitFor()
+    const seen = await c.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })
+    expect(seen, 'C8 lies under something')
+  },
 }

@@ -30,7 +30,7 @@ export default function Arrive({ st }: { st: Studio }) {
     if (reducedMotion() || saves()) return
     const off = new AbortController(), on = { capture: true, signal: off.signal }, line = document.createElement('div'), leave: (() => void)[] = []
     line.className = 'cs-most'
-    let most: Most | null = null, mine: unknown = null, begun = false, ran = false, slept = false, timer = 0, was = st.s, since = 0, at = Infinity
+    let most: Most | null = null, mine: unknown = null, begun = false, ran = false, slept = false, timer = 0, was = st.s, stood = st.at, since = 0, at = Infinity
     /** `on`: the films go on, through the lap. */
     const end = () => {
       if (off.signal.aborted) return
@@ -71,13 +71,16 @@ export default function Arrive({ st }: { st: Studio }) {
     }
     leave.push(st.on(() => {
       hold()
+      // Another stretch was chosen, or the race, while the films were still on their way (SRV-95): they came, and played the first one under the other's name.
+      if (!begun && (st.s.stretch !== was.stretch || st.s.race)) return end()
       // Stopped by hand it stands at a place, which the address names. Not let play, or still on its way there, it stands at one nobody chose.
       if (begun) st.held = !ran || st.s.playing
       if (most && (st.s.by !== was.by || st.s.focus !== was.focus)) return end()   // another list, another first
       // Laid anew by the films (SRV-51): what was lost there is another figure now.
       if (begun && (st.s.answer !== was.answer || st.s.stretch !== was.stretch || st.s.slots !== was.slots && st.s.slots.map((x) => x.key).join() !== was.slots.map((x) => x.key).join() || st.s.race || st.s.focus !== was.focus)) end()
     }), st.onCursor(() => {
-      if (!begun) return
+      // Another place was gone to while the films were on their way still.
+      if (!begun) { if (Math.abs(st.at - stood) > 1e-6) end(); return }
       const e = st.engine, itself = !!e?.ran && e.place === st.at
       ran ||= itself
       if (!most) return
@@ -86,7 +89,7 @@ export default function Arrive({ st }: { st: Studio }) {
       else e?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
     }))
     // Whoever pressed "Play" as they began by themselves wanted them to play, not to stop (SRV-74).
-    addEventListener('click', (e) => { if (Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cmp-nav .cmp-t, .cs-share')) end() }, on)
+    addEventListener('click', (e) => { if (Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cs-share')) end() }, on)
     addEventListener('keydown', (e) => { if ((e.key === '0' || e.key === 'Escape') && !document.querySelector('dialog[open]')) end() }, on)
     document.addEventListener('visibilitychange', () => {
       const e = st.engine
