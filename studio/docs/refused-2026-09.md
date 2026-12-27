@@ -2878,6 +2878,24 @@ recording's per-lap σ, so that a step near 0.02 s keeps every-corner false read
 while finding a 0.10 s gain alone on most pairs. Or a rule over seven corners that holds the whole
 read's false-call share to 5 %, measured on these days.
 
+**On the web that evidence is there (SRV-103, December 2026), and it reads every corner.** The refusal
+stands for the desktop's measure, which takes the same shares of each day's own best lap. The web
+lays every clean lap of both recordings on ONE line first (`web/src/compare/sameEdges.ts`), and what
+GPS can tell is by the corner and by how steady the receiver's clock is, 0.08 to 0.28 s. On these
+same days (the seeds, the five noises, C4 planted, 14 laps a recording; 180 pairs of unchanged days and 120 of each gain):
+
+| per-lap σ (like) | 0.025 s (C) | 0.036 s | 0.053 s (B) | 0.064 s | 0.086 s (A) |
+|---|---|---|---|---|---|
+| unchanged days with at least one false call, every corner read | 0 of 180 | 0 | 0 | 0 | 0 |
+| planted C4 the largest change named, 0.10 / 0.15 / 0.20 s, of 120 | 109 / 120 / 120 | 104 / 120 / 120 | 88 / 116 / 120 | 79 / 115 / 118 | 43 / 90 / 116 |
+| planted C4 named and no other falsely | 109 / 120 / 120 | 104 / 120 / 120 | 88 / 116 / 120 | 79 / 113 / 118 | 43 / 90 / 116 |
+| another corner the largest | 0 | 0 | 0 | 0 | 0 |
+
+With a position bias of 2 m added, 0 of 180, and of 4 m, 3 of 180. On 622 pairs of other made-up
+drivers with no fault, on ten circuits of 6 to 11 corners, 8 have a false call (1.3 %).
+It says what changed between two runs of ONE day, and never why: the track and the tyres are in it.
+Made-up drivers all the same: none of this has been held against two real runs of a day.
+
 ---
 
 ## 39. A luck allowance on the ideal lap's gap, Coaching's time lost, the biggest-loss moment, the share card's opportunity and the sector-best hover — refused (cool/luck-other-surfaces)
