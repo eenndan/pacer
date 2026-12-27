@@ -25,6 +25,7 @@ import { standing } from './gone'
 import { requestKey } from './kept'
 import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
+import { Quickest } from './Quickest'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { LapList } from './grid'
@@ -97,6 +98,7 @@ function OneClub(props: { id: string; q?: string }) {
       say(failed(e))
     }
   }
+  const top = club.boards.find((b) => b.track.id === club.homeTrack?.id)?.track ?? club.boards[0]?.track
   if (editing) return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title={`Edit ${club.name}`} /></header>
@@ -122,6 +124,7 @@ function OneClub(props: { id: string; q?: string }) {
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
+      {top ? <Quickest key={`${top.id} ${turn}`} club={club.id} at={top} /> : null}
       <Sections id={club.id} turn={`${club.member} ${club.members}`} />
       <div class="soc-club-two">
         <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>

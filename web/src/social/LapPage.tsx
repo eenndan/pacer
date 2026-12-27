@@ -14,7 +14,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
-import { ago } from '../kit/time'
+import { posted } from '../kit/time'
 import { toast } from '../kit/toast'
 import { savedSays } from './savedSays'
 import type { Drawing } from '../compare/drawing'
@@ -167,8 +167,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   const driver = (
     <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span></span></a>
-      <time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{ago(post.createdAt)}<Edited at={post.editedAt} /></time>
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span>{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )
