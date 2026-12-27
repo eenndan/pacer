@@ -10,7 +10,7 @@
 // A walk is a program that ends with 0 where all is well. A new file is found by itself, and is to have a line in WALKS or in NOT below.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -51,7 +51,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'pacer-online-')), pictures = process.env
 /** In a group of its own, so that all it starts (wrangler's own server, a browser) goes with it. */
 const start = (cmd, a, o) => { const p = spawn(cmd, a, { ...o, detached: true }); alive.add(p); p.on('exit', () => alive.delete(p)); return p }
 const stop = async (p) => { for (const how of ['SIGTERM', 'SIGKILL']) { try { process.kill(-p.pid, how) } catch { return } for (let i = 0; i < 30; i++) { await wait(100); try { process.kill(-p.pid, 0) } catch { return } } } }
-const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+/** Free as it is asked; below those that the system gives to whatever goes out (32768 on Linux, 49152 on a Mac), which took one before the server had it. */
+const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.random() * 20_000); if (await new Promise((ok) => { const s = createServer(); s.once('error', () => ok(false)); s.listen(port, '127.0.0.1', () => s.close(() => ok(true))) })) return port } }
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
 /** What it said that failed, though much came after it. */
@@ -60,16 +61,28 @@ const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/
 /** A server on a state; answers once it does. One after another: two that start at once take the same port for wrangler's own inspector. */
 let before = Promise.resolve(), over = false
 const serve = (...a) => { const mine = before.then(() => { if (over) throw new Error('stopped'); return servesOn(...a) }); before = mine.catch(() => {}); return mine }
+/** Somebody else had its port first: another one, three times at most. Whatever else keeps a server from coming is a failure, and a walk that has begun is never begun again. */
 async function servesOn(state, log, extra = []) {
-  const port = await freePort(), out = openSync(log, 'a'), p = start(process.execPath, ['scripts/dev.mjs', '--no-build', '--port', String(port), '--state', state, ...extra], { cwd: server, stdio: ['ignore', out, out] }), url = `http://localhost:${port}`
-  closeSync(out)
-  for (let i = 0; i < 480; i++) {
-    if (p.exitCode !== null) break
-    if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
-    await wait(250)
+  const fresh = !existsSync(state)
+  for (let n = 1; ; n++) {
+    const port = await freePort()
+    if (over) throw new Error('stopped')
+    const from = existsSync(log) ? statSync(log).size : 0, out = openSync(log, 'a'), p = start(process.execPath, ['scripts/dev.mjs', '--no-build', '--port', String(port), '--state', state, ...extra], { cwd: server, stdio: ['ignore', out, out] }), url = `http://localhost:${port}`
+    closeSync(out)
+    // Its own word first: whoever took the port meanwhile may answer too.
+    const said = () => readFileSync(log).subarray(from).toString(), ready = new RegExp(`Ready on .*:${port}\\b`)
+    for (let i = 0; i < 480; i++) {
+      if (p.exitCode !== null) break
+      if (ready.test(said()) && await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
+      await wait(250)
+    }
+    await stop(p)
+    const taken = p.exitCode !== null && /address already in use|EADDRINUSE/i.test(said())
+    if (!taken || n === 3 || over) throw new Error(`no server came${taken ? `: ${n} ports were taken` : ''}\n${tail(log, 12)}`)
+    // A state that was being made may be half made.
+    if (fresh) rmSync(state, { recursive: true, force: true })
+    console.log(`      an address was taken before the server had it (port ${port}): once more with another (${state.slice(tmp.length + 1)})`)
   }
-  await stop(p)
-  throw new Error(`no server came\n${tail(log, 12)}`)
 }
 /** The two states a walk may begin with are made once, and copied: its people and laps take longer to lay in than most walks take. */
 const begun = {}
