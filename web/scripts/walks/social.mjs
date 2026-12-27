@@ -249,4 +249,17 @@ export default {
     await chat.getByRole('button', { name: 'Send', exact: true }).click()
     await chat.getByRole('link', { name: /^Open the lap/ }).last().waitFor()
   } },
+  // A review's one button to send it stood in a column that scrolls by itself, under a page that looked finished.
+  'review-sent-from-where-one-is': async ({ page, go, on }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await go('?social-as=apex_otter#/reviews')
+    await page.getByRole('main').locator('a[href*="#/review/"]').first().click()
+    const note = page.getByRole('textbox', { name: /^Note at/ })
+    await note.fill('Brake a little later here')
+    await on('button', /^Add note at/).click()
+    const send = on('button', /^Send review, 1 note/)
+    await send.waitFor()
+    const { bottom, high } = await send.evaluate((e) => ({ bottom: e.getBoundingClientRect().bottom, high: innerHeight }))
+    expect(bottom <= high, `Send ends at ${Math.round(bottom)} of ${high}`)
+  },
 }
