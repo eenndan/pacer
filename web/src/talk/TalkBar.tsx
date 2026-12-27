@@ -136,7 +136,7 @@ function Bar(props: { st: Studio; close: () => void }) {
   }
   /** Words at a corner instead: laps that are in no post yet are asked about first, as for a talk (WEB-345). */
   const write = async () => {
-    const what = pairOf(st), { at } = st, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
+    const what = pairOf(st), { at } = st, stands = st.s.playing || st.held ? {} : { standsM: Math.round(at * (what?.[1].post ?? st.s.slots[0]!.post).trace.lengthM * 1000) / 1000 }, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
     if (aim) { close(); location.hash = backTo(aim); return }
     if (attachOf(st) || !what) { close(); return post(st) }
     hold(true)
@@ -144,7 +144,7 @@ function Bar(props: { st: Studio; close: () => void }) {
       const got = await import('../friends/SendFriend').then((f) => f.keepSlots(what, false)), m = what[1].post.trace.lengthM
       if (!got) return
       close()
-      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...spokenAnswer(got[0]!.id, got[1]!.id), ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
+      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...spokenAnswer(got[0]!.id, got[1]!.id), ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}), ...stands })
     } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
   return (

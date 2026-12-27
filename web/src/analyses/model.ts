@@ -28,7 +28,7 @@ export function placeName(cmp: CompareAnswer, n: Placed): string {
 /** A note written while the films stand at `f` is of that place (SRV-104: it became the whole corner, and films and story went to its beginning and its exit). What is measured beside it is the corner's all the same. */
 export const noteAt = (cmp: CompareAnswer, f: number): Place => ({ atM: Math.round(f * lengthOf(cmp) * 1000) / 1000 })   // to the mm: by a tenth of a metre its clock was another than the films'
 /** The clock at a note that is of one place: two of one corner are told apart by it. '': it is of a stretch. */
-export const clockAt = (cmp: CompareAnswer, n: Placed): string => (n.toM === undefined ? lapTime(atFraction(cmp.laps[REF]!.lap.t, spanOf(cmp, n)[0])) : '')
+export const clockAt = (cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'drawing'>): string => (n.toM === undefined ? lapTime(atFraction(cmp.laps[REF]!.lap.t, standOf(cmp, n))) : '')
 /** Where the films stand for a note. */
 export const standOf = (cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'drawing'>): number => n.drawing?.at ?? spanOf(cmp, n)[0]
 
@@ -74,10 +74,10 @@ export function titleOf(cmp: CompareAnswer, track: string): string {
 export interface Stop { lead: number; slow: number; end: number; at: number; holdS: number }
 const LEAD_S = 2.4, SLOW_S = 1.1
 export function stopOf(cmp: CompareAnswer, n: AnalysisNote): Stop {
-  const { t } = cmp.laps[REF]!.lap, [from, to] = spanOf(cmp, n), before = (s: number) => fractionAt(t, Math.max(0, atFraction(t, from) - s))
+  const { t } = cmp.laps[REF]!.lap, [begin, to] = spanOf(cmp, n), from = Math.min(begin, n.drawing?.at ?? 1), before = (s: number) => fractionAt(t, Math.max(0, atFraction(t, from) - s))
   // Drawn on, it comes to rest where that was drawn, and does not play on past it to come back (SRV-104).
-  const end = Math.min(0.996, n.drawing && n.drawing.at >= from ? n.drawing.at : to), words = n.text.split(/\s+/).filter(Boolean).length
-  return { lead: before(LEAD_S), slow: before(to > from ? 0.3 : SLOW_S), end, at: n.drawing ? Math.min(0.996, n.drawing.at) : end, holdS: Math.min(9, 2.2 + 0.27 * words + (n.mark || n.drawing ? 0.8 : 0)) }
+  const stop = Math.min(0.996, n.drawing?.at ?? to), end = Math.max(0.002, stop) /* at the line itself nothing would play up to it */, words = n.text.split(/\s+/).filter(Boolean).length
+  return { lead: before(LEAD_S), slow: before(to > from ? 0.3 : SLOW_S), end, at: stop, holdS: Math.min(9, 2.2 + 0.27 * words + (n.mark || n.drawing ? 0.8 : 0)) }
 }
 /** In the lap's order. */
 export const inOrder = <T extends Placed>(notes: readonly T[]): T[] => [...notes].sort((a, b) => a.atM - b.atM)

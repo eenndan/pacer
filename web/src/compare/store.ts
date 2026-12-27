@@ -127,6 +127,8 @@ export class Studio {
   moveTo(f: number): void {
     const round = f < this.at - 0.01 && this.s.playing
     this.at = Math.min(1, Math.max(0, f))
+    // Stepped or sent on while a mouse rests on the chart: the figures there are of the films again.
+    if (!this.s.playing) this.hover = null
     if (round && this.late) this.laid()
     for (const g of this.moved) g()
   }

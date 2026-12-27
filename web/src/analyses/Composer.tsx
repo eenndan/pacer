@@ -107,13 +107,14 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     if (fits) set({ drawing, ...(text && !note.text ? { text: text.slice(0, TEXT_MAX) } : {}) })
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
-  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) history.replaceState({ ...(history.state as object | null), placed: true }, '') }, [])     // drawn in the studio, or stood there
+  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there
   // Several parts together are one place to write about, too (WEB-290).
   const losses = useMemo(() => [...lossesOf(cmp, LAP, REF).lose.map((l) => ({ name: l.name, lossMs: l.lossMs, from: cmp.parts[l.part]!.from, to: cmp.parts[l.part]!.to })), ...runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).map((r) => ({ name: r.name, lossMs: r.ms, from: r.span[0], to: r.span[1] }))].sort((p, q) => q.lossMs - p.lossMs).slice(0, 4), [cmp])
   const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
   const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
+  useEffect(() => { if (!preview && place.current) stand(place.current) }, [preview])     // back from the preview the player is a new one, at the line
   useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} comparison — Pacer` }, [])
 
   const post = async (e: Event) => {
