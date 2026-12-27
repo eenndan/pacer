@@ -18,14 +18,18 @@ function named(v: Pick<HTMLVideoElement, 'duration' | 'loop' | 'currentTime' | '
 /** The same for one <video>, whose frames it is asked of one after the other. On a slow machine the picture is some frames behind the clock, and one named
  *  too early is then ahead of the clock by the rest alone: 5.4 frames where the picture was 3.6 late, and the marker jumped 0.3 s all the same (WEB-350). So
  *  one that has got ahead of the clock by more than SPRUNG frames since the last is passed over too; but a second one running is the picture itself. */
-export function frameReader(): (v: Parameters<typeof named>[0], mediaTime: number, frame: number) => number | null {
+export function frameReader(): (v: Parameters<typeof named>[0] & Pick<HTMLVideoElement, 'addEventListener'>, mediaTime: number, frame: number) => number | null {
   let was: number | null = null, passed = false      // how far ahead of the clock the last one was, s
+  let of: unknown = null
   return (v, mediaTime, frame) => {
+    // What came before a pause is no frame before the next: no picture need be told of while it stands (SRV-94).
+    if (of !== v) { of = v; v.addEventListener('pause', () => { was = null; passed = false }) }
     const at = named(v, mediaTime, frame)
     if (v.paused || v.seeking) { was = null; passed = false; return at }
     if (at === null) return null
     const ahead = at - v.currentTime
-    if (was !== null && !passed && ahead > SPRUNG * frame && ahead - was > SPRUNG * frame) { passed = true; return null }
+    // The first one since it plays has none before it: it is held against the clock itself. It was believed, and the marker jumped as one pressed play (SRV-94).
+    if (!passed && ahead > SPRUNG * frame && ahead - (was ?? 0) > SPRUNG * frame) { passed = true; return null }
     was = ahead
     passed = false
     return at
