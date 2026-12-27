@@ -22,6 +22,7 @@ import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
+import { Dots } from '../social/Dots'
 import { NotHere } from '../social/NotHere'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
@@ -50,7 +51,7 @@ function Talk({ d }: { d: Duel }) {
   return (
     <section class="du-talk" aria-label="Talk">
       <h2 class="du-h">Talk</h2>
-      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div></li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
+      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div>{w.mine ? null : <Dots user={w.author} thing={{ kind: 'duel-word', id: w.id }} />}</li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
       {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
   )
