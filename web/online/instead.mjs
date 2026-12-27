@@ -13,7 +13,8 @@ export const WORDS = [
   ['store/db.ts', '  if (opening) return opening\n', '  if (opening && NAME === home()) return opening\n  NAME = home()\n'],
   ['store/db.ts', '      resolve(db)\n', '      void settle(db).then(() => resolve(db))\n'],
   ['app/boot.ts', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
-  ['app/boot.ts', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
+  // (With offline.ts: a page with a recording open is not loaded again for a file, SRV-94.)
+  ['app/boot.ts', 'import scanWorkerUrl from', "import '../../online/offline'\nimport { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/reference.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
   ['app/reference.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/Sectors.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
@@ -261,8 +262,8 @@ export const inWorkers = () => ({
 const FIRST = `<script>!function(){${readFileSync(new URL('./swap.js', import.meta.url), 'utf8').replace(/^ *\/\/.*\n/gm, '').replace('export ', '')}try{swap(localStorage.getItem('pacer.online.who')||'')}catch(e){}}()</script>`
 /** One of the app's first files did not come, and nothing runs yet that could say so: it is said here, and the page asked for again once the server answers (SRV-94). offline.ts puts its own in the place of
  *  `pacerFile` and asks for what waits here: a page that has come up all the same is not loaded again, with a film or a word on its way. */
-const FELL = `<script>!function(){var on,p,dead,f=window.pacerFile=function(go){fell();return new Promise(function(ok,no){f.due.push([go,ok,no])})};f.due=[];function say(t){if(!p){p=document.createElement('p');p.id='fell';p.setAttribute('role','status');p.style.cssText='position:fixed;inset:40% 16px auto;margin:0;text-align:center;font:600 17px/1.4 system-ui';document.body.append(p)}p.textContent=t}
-function fell(){if(on)return;on=1;say("Pacer didn't load: no connection. It goes on by itself.");var i=setInterval(function(){if(!dead&&window.pacerFile!=f)return clearInterval(i);fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){if(r.ok&&(dead||window.pacerFile==f))location.reload()},function(){})},3000)}
+const FELL = `<script>!function(){var on,p,dead,f=window.pacerFile=function(go){fell();return new Promise(function(ok,no){f.due.push([go,ok,no])})};f.due=[];function say(t){if(!p){p=document.createElement('p');p.id='fell';p.setAttribute('role','status');p.style.cssText='position:fixed;inset:40% 16px auto;margin:0;text-align:center;font:600 17px/1.4 system-ui';(document.body||document.documentElement).append(p)}p.textContent=t}
+function fell(){if(on)return;on=1;var i=setInterval(function(){if(!dead&&window.pacerFile!=f)return clearInterval(i);fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){if(r.ok&&(dead||window.pacerFile==f))location.reload()},function(){})},3000);say("Pacer didn't load: no connection. It goes on by itself.")}
 addEventListener('error',function(e){var t=e.target;if(t.tagName=='SCRIPT'&&t.type=='module'){dead=1;fell()}},true);setTimeout(function(){if(!on&&window.pacerFile==f)say('The connection is slow. Still loading')},7000)}()</script>`
 
 /** @returns {import('vite').Plugin} */

@@ -4,8 +4,8 @@
 // second is never asked, nor said to have failed, because the page is gone. What fails twice is the caller's to say;
 // in the online app it is asked for until the line is back (online/offline.ts `pacerFile`, SRV-94).
 // Vite's own remembers a style sheet as fetched even when it did not come; here it is forgotten, or the page would open bare.
-// One that neither comes nor fails is taken for lost after 8 s and asked for again, by an address of its own, or it would wait behind the
-// first: in WebKit two of them kept a page empty for good (SRV-94).
+// One that neither comes nor fails for 8 s is asked for once more beside the first, by an address of its own, or it would wait behind it, and whichever comes first is taken:
+// in WebKit two of them kept a page empty for good, and on a slow line the first may still be coming (SRV-94).
 // What index.html names itself is looked for once: gone through anew for each of a page's 100 files it took a slow phone a third of a second (SRV-92).
 //
 // Vite also writes into every chunk the files that each of its import()s needs, by their names: 120 lists of nearly the same files, 73 KB of the
@@ -15,7 +15,7 @@ const ID = '\0vite/preload-helper.js'
 
 const TABLE = '__PACER_PARTS__'
 const HELPER = `
-const held = {}, silent = {}
+const held = {}
 let parts, at
 /** Every file the chunk of this name needs, itself first. */
 const needs = (name) => {
@@ -33,26 +33,34 @@ const needs = (name) => {
   return [...all].map((i) => new URL(parts[i][0] + (parts[i][0].endsWith('.css') ? '' : '.js'), import.meta.url).href)
 }
 const fetched = (href) => held[href] ??= new Promise((ok, no) => {
-  const l = document.createElement('link')
+  const css = href.endsWith('.css'), all = new Set()
   let late
-  const lost = l.onerror = () => {
-    clearTimeout(late)
-    l.remove()
-    delete held[href]
-    no(Error('No ' + href))
+  const ask = (more, wait) => {
+    const l = document.createElement('link')
+    all.add(l)
+    l.onload = () => {
+      clearTimeout(late)
+      all.delete(l)
+      for (const x of all) x.remove()
+      ok()
+    }
+    l.onerror = () => {
+      l.remove()
+      all.delete(l)
+      if (all.size) return
+      clearTimeout(late)
+      delete held[href]
+      no(Error('No ' + href))
+    }
+    if (css) {
+      l.rel = 'stylesheet'
+      late = setTimeout(() => l.sheet ? l.onload() : ask('?' + Date.now(), wait * 2), wait)
+    } else ok(l.rel = 'modulepreload')
+    l.crossOrigin = ''
+    l.href = href + more
+    document.head.append(l)
   }
-  if (href.endsWith('.css')) {
-    l.rel = 'stylesheet'
-    l.onload = () => ok(clearTimeout(late))
-    late = setTimeout(() => {
-      if (l.sheet) return ok()
-      silent[href] = '?' + Date.now()
-      lost()
-    }, 8000)
-  } else ok(l.rel = 'modulepreload')
-  l.crossOrigin = ''
-  l.href = href + (silent[href] ?? '')
-  document.head.append(l)
+  ask('', 8000)
 })
 export const __vitePreload = (load, name) => {
   const go = () => Promise.all(name?.length ? needs(name).map(fetched) : []).then(load)

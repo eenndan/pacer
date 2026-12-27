@@ -45,7 +45,7 @@ export async function tries<T>(f: (n: number) => Promise<T>, missed: (e: unknown
   for (let n = 0; ; n++) {
     try { return await f(n) } catch (e) {
       if (!missed(e) || Date.now() - from >= most) throw e
-      await rest(Math.min(1000 * 2 ** n, 15_000), n ? 250 * 2 ** n : 0)
+      await rest(Math.min(1000 * 2 ** n, 15_000), n ? Math.min(250 * 2 ** n, 4000) : 0)
     }
   }
 }
