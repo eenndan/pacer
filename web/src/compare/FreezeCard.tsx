@@ -137,7 +137,7 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
   if (!g) return
   const ink = g.is === 'level' ? THEME.fg : g.is === 'ahead' ? tone.gain : tone.loss
   const w = line(c, `${g.text} s`, M, mid + 32, 480, 92, ink, 800)
-  line(c, g.first === null ? 'Level' : `${q.sides[g.first]!.name} ahead`, M + w + 32, mid - 2, W - 2 * M - w - 32, 44, THEME.fg, 700)
+  line(c, g.first === null ? (g.text === '0.000' ? 'Level' : 'Too close to tell') : `${q.sides[g.first]!.name} ahead`, M + w + 32, mid - 2, W - 2 * M - w - 32, 44, THEME.fg, 700)
   line(c, q.clock ? 'Started together' : 'At about the same place', M + w + 32, mid + 46, W - 2 * M - w - 32, 36, THEME.dim, 600)
 }
 
