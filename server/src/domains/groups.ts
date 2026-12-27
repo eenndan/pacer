@@ -17,7 +17,7 @@ import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
-import { limit } from '../limit'
+import { giveBack, limit } from '../limit'
 import { tell } from '../live'
 import { away, ranks, seesLap, unblocked, unmuted } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
@@ -187,8 +187,10 @@ export const social = {
     const name = nameOf(d.name), about = aboutOf(d.about ?? ''), home = d.homeTrackId == null ? null : await trackThere(c, d.homeTrackId)
     await limit(c, 'club', 20, DAY)
     // The name is the store's to give: of two at once one has it.
-    await c.batch([sql`INSERT INTO clubs (id, name, name_key, about, home_track_id, made_by, made_at) VALUES (${id}, ${name}, ${keyOf(name)}, ${about}, ${home}, ${me.id}, ${c.now}) ON CONFLICT DO NOTHING`,
+    const [came] = await c.batch([sql`INSERT INTO clubs (id, name, name_key, about, home_track_id, made_by, made_at) VALUES (${id}, ${name}, ${keyOf(name)}, ${about}, ${home}, ${me.id}, ${c.now}) ON CONFLICT DO NOTHING`,
       sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, made_by, made_at FROM clubs WHERE id = ${id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`])
+    // Pressed twice at once, or a name that is taken: of the three clubs of a first day it was one.
+    if (!came) await giveBack(c, 'club', DAY)
     const made = await orNull(c, id)
     if (!made?.mine) throw taken(name)
     return made
