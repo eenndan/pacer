@@ -5,9 +5,9 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
-import { withOwn } from '../community/reader'
+import { withCircle, withOwn } from '../community/reader'
 import { send, startThread } from '../community/api/messages'
-import { MESSAGE_MAX, type Attach, type Attached, type Thread } from '../community/types'
+import { MESSAGE_MAX, type Attach, type Attached, type Thread, type User } from '../community/types'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import type { Talk } from '../talk/clock'
@@ -31,6 +31,10 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
   useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
+  // One's own lap that only followers see, or nobody: whoever it is sent to is told by the server that it is gone, and who sent it heard "Sent" (SRV-101).
+  const [mine, own] = useState<ReadonlySet<string> | null>(null), closed = laps.filter((p) => p.mine).map((p) => p.visibility), shut = closed.includes('private'), narrow = shut || closed.includes('followers')
+  useEffect(() => { if (import.meta.env.VITE_ONLINE && narrow) void withCircle().then((r) => own(new Set(r.people.filter((u) => r.follows(u.id, r.id)).map((u) => u.id))), () => {}) }, [narrow])
+  const note = (of: readonly User[]) => { if (!import.meta.env.VITE_ONLINE || !narrow) return null; if (shut) return "Can't open it: only you see this lap"; const out = mine && of.filter((u) => !mine.has(u.id)); return out?.length ? of.length === 1 ? "Can't open it: doesn't follow you" : `${out.length} of them can't open it: they don't follow you` : null }
   const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   const go = async () => {
     set(true)
@@ -45,7 +49,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; don
     <div class="nm">
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
-      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} only={(u) => (byFile(u) ? noFile : null)} />
+      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
         <input type="text" class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-btn primary" disabled={!(picked.length || groups.length) || busy}>{files.length && !here.length && !groups.length ? 'Make the file' : 'Send'}</button>

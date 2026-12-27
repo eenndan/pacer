@@ -81,7 +81,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const board = useMemo(() => {
     const best = new Map<string, LapPost>()
     for (const p of got.data?.board ?? []) if (!cls || p.vehicleClass === cls) best.set(p.author.id, p)
-    return [...best.values()].slice(0, 40).map(fromPost)
+    return [...best.values()].map(fromPost)
   }, [got.data, cls]), classBoard = useAsync(() => (cls ? boardNear(trackId, { vehicleClass: cls }, { first: 40, timeS: focus?.lapTimeS }).then((b) => ({ laps: b.rows.map((x) => fromPost(x.post)), part: b.rows.length < b.total })) : Promise.resolve(null)), [trackId, cls])
   const [busy, load] = useState(false), id = idIn(q), link = /[#/]/.test(q) && id
   // Of more than are here the server looks for a name (SRV-75).
@@ -100,21 +100,23 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: named.data ?? classBoard.data?.laps ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const mine = got.data?.groups[0]!.laps ?? []
-  const any = groups.some((g) => shown(g).length)
+  const any = groups.some((g) => shown(g).length), asking = !!q && !!part && (seek !== q.trim() || (!named.data && !named.error))
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
       {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{focus && alike.length ? <section data-in="alike"><h3>{focus.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} when={slot.post.mine ? whenIn(mine, slot) : undefined} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
-        const laps = shown(g), is = g.name === 'Leaderboard'
+        // The first forty; whoever is behind them is found by name. Those of a leaderboard of fifty were cut off before they were looked through: "Nobody by that name" (SRV-101).
+        const is = g.name === 'Leaderboard', every = shown(g), laps = is ? every.slice(0, 40) : every
         return laps.length || is ? (
           <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
             {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
-            {laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
+            {laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => { props.onPick(x); ask('') }} />)}
+            {is && !q && (every.length > laps.length || part) ? <p class="k-meta">Slower laps: type the driver’s name</p> : null}
           </section>
         ) : null
       })}</>}
-      {got.data && !any && !link ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
+      {got.data && !any && !link && !asking ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
     </div>
   )
 }

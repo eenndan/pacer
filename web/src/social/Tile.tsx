@@ -14,6 +14,7 @@ import { usePoster } from '../world/WorldPoster'
 import type { Ratio } from '../world/poster'
 import type { LapPost } from './contracts'
 import { patchFeed } from './kept'
+import { SIGN } from './WhoSees'
 import { to } from './routes'
 import './tile.css'
 import { LikeButton, Poster, SaveButton, whose } from './ui'
@@ -53,6 +54,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
   const marks = (
     <>
       <span class="pt-marks">
+        {post.visibility === 'public' || post.source ? null : <Icon name={SIGN[post.visibility]} size={16} label={post.visibility === 'private' ? 'Only you see it' : 'Only your followers see it'} />}
         {post.session ? <Icon name="rows" size={16} /> : null}
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
         {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}

@@ -3,10 +3,12 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
-import { SheetRow } from '../kit/Sheet'
+import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { getAll } from '../store/db'
-import { Heading, plural } from '../social/ui'
+import { VISIBILITIES } from '../social/contracts'
+import { Heading, WHO, plural } from '../social/ui'
+import { SEES, SIGN } from '../social/WhoSees'
 import './about.css'
 
 const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`)
@@ -14,6 +16,15 @@ async function details(): Promise<string> {
   const e = await navigator.storage?.estimate?.().catch(() => null), gpu = 'gpu' in navigator, codecs = 'VideoDecoder' in window && 'VideoEncoder' in window
   return [`Browser: ${navigator.userAgent}`, `Window: ${innerWidth} × ${innerHeight} at ${devicePixelRatio}`, `Video codecs: ${codecs ? 'yes' : 'no'}, WebGPU: ${gpu ? 'yes' : 'no'}`, `Storage: ${e?.usage === undefined ? 'unknown' : size(e.usage)} used${e?.quota ? ` of ${size(e.quota)}` : ''}`, `Page: ${location.hash.split('/')[1] || 'home'}`].join('\n')
 }
+
+/** Read before one signs in: the settings have it for whoever is, and signed out it led to Dark and Light (SRV-101). */
+const Sees = () => (
+  <>
+    {VISIBILITIES.map((v) => <SheetRow key={v} icon={<Icon name={SIGN[v]} />} title={`A lap: ${WHO[v]}`} line={SEES[v]} />)}
+    <SheetRow icon={<Icon name="users" />} title="Your page" line="Your name, picture, bio, clubs and how many follow you: anybody" />
+    <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Messages" line="Those in the conversation, and we, where one is reported. Who may write to you is set in Settings" />
+  </>
+)
 
 export default function AboutPage() {
   const [n, setN] = useState<number | null>(null), [used, setUsed] = useState(0), [lasting, setLasting] = useState<boolean | null>(null)
@@ -37,7 +48,7 @@ export default function AboutPage() {
         <li><Icon name="film-slate" size={28} /><b>Untouched</b><span>Your video files stay where they are</span></li>
       </ul>
       <SheetRow icon={<Icon name="folder-open" />} title="Library" line="Back up, restore, remove" href="#/library" />
-      <SheetRow icon={<Icon name="eye" />} title="Who sees what" href="#/me?privacy" />
+      {import.meta.env.VITE_ONLINE ? <SheetRow icon={<Icon name="eye" />} title="Who sees what" onClick={() => void openSheet({ title: 'Who sees what' }, () => <Sees />)} /> : <SheetRow icon={<Icon name="eye" />} title="Who sees what" href="#/me?privacy" />}
       {lasting === false ? <SheetRow icon={<Icon name="lock-simple" />} title="Ask the browser to keep it" line="It may clear data when the disk is full" onClick={persist} /> : null}
       <SheetRow icon={<Icon name="info" />} title="Report a problem" line="Copies browser, window and storage. No names, no places" onClick={() => void copy()} />
       <p class="k-meta">To remove everything, clear this site's data in the browser's settings.</p>

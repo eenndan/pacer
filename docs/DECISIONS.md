@@ -886,6 +886,10 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.12 | Groups where something is sent | among the drivers in Send and New message, the latest first, found by their name and by who is in them; a club is found by its drivers only, for it has news and no conversation | default applied 2026-12-27 | "Nobody by that name." was said to a group one is in; a conversation of a whole club would be a new thing, with people who never wrote to each other |
 | SRV-101.13 | How long a name may be | 60 letters, for a driver; of a group and a club 40 as before | default applied 2026-12-27 | A name of 51 letters that somebody has was refused; a lap file with one is not read by a page from before today |
 | SRV-101.14 | A lap sent with a corner | shows its track with the corner lit in place of its film | default applied 2026-12-27 | It is the corner that is spoken of; the film is one press away |
+| SRV-101.15 | That a field is nearly full | said in the field, at its end, for the last tenth (5 to 20 letters); no line over the page | default applied 2026-12-27 | It lay on the next field, and came for a name that fits |
+| SRV-101.16 | Who sees a lap, where it is chosen | in whole sentences, with how many follow one now; "Followers" says that anybody can become one | default applied 2026-12-27 | A mother could not say who sees her daughter. Whether followers are let in is the owner's (OWNER-CHOICES 4) |
+| SRV-101.17 | One's own lap for followers, sent to who does not follow | it may be sent, and it is said before that they cannot open it | default applied 2026-12-27 | "Sent" was said, and they found nothing. To open it for that one person would be a third kind of audience |
+| SRV-101.18 | A code to be scanned | made in the page by some 90 lines of our own, for a club and one's own page; no package, no service | default applied 2026-12-27 | At the track the other phone is a metre away. Each size was read back by OpenCV |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 
