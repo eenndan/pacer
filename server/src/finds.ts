@@ -10,29 +10,42 @@ const starts = (s: string): string[] => { const t = sought(s); return [t, ...[..
 /** So many letters of a name are kept from each place in the middle of a word on (migrations/0072_lately.sql). */
 const PART = 12
 const parts = (s: string): string[] => { const all = [...sought(s)]; return all.flatMap((x, i) => (i && x !== ' ' && all[i - 1] !== ' ' ? [all.slice(i, i + PART).join('')] : [])) }
+const bytes = (x: unknown): number => new TextEncoder().encode(JSON.stringify(x)).length
+/** The most of one list in one statement: D1 takes two million bytes of a value, and refused a search is refused to everybody. */
+const LIST = 1e6
 /** Folds what was named since the last look. What is renamed meanwhile stays waiting. False: there is more; a question folds 500 at most, the sweep the rest. */
 export async function fold(c: Ctx, times = 20): Promise<boolean> {
   for (let n = 0; n < times; n++) {
-    const some = await c.all<{ kind: string; id: string; name: string; other: string }>(sql`SELECT * FROM unfolded LIMIT 500`)
-    if (!some.length) return true
-    const was = JSON.stringify(some), rows = JSON.stringify(some.flatMap((s) => [...new Set([...starts(s.name), ...starts(s.other)])].map((text) => ({ ...s, text, whole: +(text === sought(s.name)) }))))
-    const within = JSON.stringify(some.flatMap((s) => [...new Set([...parts(s.name), ...parts(s.other)])].map((text) => ({ ...s, text }))))
+    const all = await c.all<{ kind: string; id: string; name: string; other: string }>(sql`SELECT * FROM unfolded LIMIT 500`), some: typeof all = [], begin: object[] = [], mid: object[] = []
+    if (!all.length) return true
+    // One name can be a thousand rows (a letter that stands for four words, sixty times), so it is the lists that are measured, not the names counted.
+    let size = 0
+    for (const s of all) {
+      const at = [...new Set([...starts(s.name), ...starts(s.other)])].map((text) => ({ ...s, text, whole: +(text === sought(s.name)) })), within = [...new Set([...parts(s.name), ...parts(s.other)])].map((text) => ({ ...s, text }))
+      size += Math.max(bytes(at), bytes(within))
+      if (some.length && size > LIST) break
+      some.push(s); begin.push(...at); mid.push(...within)
+    }
+    const was = JSON.stringify(some), rows = JSON.stringify(begin), within = JSON.stringify(mid)
     // A kind at a time and by id: of a pair the index is not used, and every name there is was read.
     const drop = (table: string) => ['user', 'track'].map((kind) => sql`DELETE FROM ${new Sql(table, [])} WHERE kind = ${kind} AND id IN (SELECT id FROM ${same(was)} WHERE kind = ${kind})`)
     const same = (j: string): Sql => sql`(SELECT CAST(x.value ->> 'kind' AS TEXT) AS kind, CAST(x.value ->> 'id' AS TEXT) AS id, x.value ->> 'text' AS text, x.value ->> 'whole' AS whole FROM json_each(${j}) x JOIN unfolded u ON u.kind = x.value ->> 'kind' AND u.id = x.value ->> 'id' AND u.name = x.value ->> 'name' AND u.other = x.value ->> 'other')`
     await c.batch([...drop('finds'), ...drop('parts'), sql`INSERT OR IGNORE INTO finds (kind, text, id, whole) SELECT kind, text, id, whole FROM ${same(rows)}`, sql`INSERT OR IGNORE INTO parts (kind, text, id) SELECT kind, text, id FROM ${same(within)}`, ...drop('unfolded')])
-    if (some.length < 500) return true
+    if (some.length === all.length && all.length < 500) return true
   }
   return false
 }
-/** How often every name with a letter outside ASCII was folded anew by the rule of SRV-99. Twice: beside the first time a Worker of before may still have folded some. */
-const AGAIN = 2
-export async function refold(c: Ctx): Promise<void> {
-  const n = (await readOf<number>(c, 'folded'))?.v ?? 0
-  if (n >= AGAIN) return
+/** How often every name with a letter outside ASCII is folded anew by the rule of SRV-99: by the first search of a new Worker, and by a clean-up at least ten minutes on, for beside the
+ *  first a Worker of before may still have folded some its own way. */
+const AGAIN = 2, LATER = 6e5
+export async function refold(c: Ctx, most = AGAIN): Promise<void> {
+  const last = await readOf<number>(c, 'folded'), n = last?.v ?? 0
+  if (n >= most || (last && c.now - last.at < LATER)) return
   const odd = (col: string) => sql`${new Sql(col, [])} GLOB ${ODD}`
   await c.batch([sql`INSERT OR REPLACE INTO unfolded SELECT 'user', id, name, handle FROM users WHERE ${odd('name')}`, sql`INSERT OR REPLACE INTO unfolded SELECT 'track', id, name, country FROM tracks WHERE ${odd('name')} OR ${odd('country')}`, wrote('folded', n + 1, c.now)])
 }
+/** This Worker has looked whether the names are folded anew. */
+let anew = false
 /** A text with a letter the database cannot fold. */
 const ODD = '*[^\u0001-~]*'
 /** Out of these laps, `SELECT l.…, the newest first`, those with `text` in what is written on them, by the page's own rule (`matches`). */
@@ -50,6 +63,7 @@ export async function lapsWith(c: Ctx, text: string, may: Sql, back: number, mos
 const letters = (a: string, b: string): number => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return (a.codePointAt(i) ?? -1) - (b.codePointAt(i) ?? -1) }
 /** Ids whose name (or handle, or country) has `text`: where a word begins so first, then inside a word; each by name. `may`: about `x.id`. An empty text has everybody. */
 export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: number): Promise<string[]> {
+  if (!anew) { await refold(c, 1); anew = true }
   const folded = await fold(c, 1)
   const w = sought(text)
   if (!w) return (await c.all<{ id: string }>(sql`SELECT x.id FROM finds x WHERE x.kind = ${kind} AND x.whole = 1 AND ${may} ORDER BY x.text LIMIT ${most}`)).map((r) => r.id)

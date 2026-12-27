@@ -135,7 +135,7 @@ export const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu
 /** Letters that are no letter with a mark on it, as they are typed without them. */
 const TYPED: Record<string, string> = { ß: 'ss', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe', ı: 'i', ħ: 'h', ς: 'σ' }
 /** A name as it is looked for: "strasse" finds "Straße", "lukasz" "Łukasz", "@mika" the handle. Only for that: what makes a name one of its kind goes by `plain`. */
-export const sought = (s: string): string => plain(s.normalize('NFKD')).replace(/[ßøłđðþæœıħς]/g, (x) => TYPED[x]!).replace(/^@/, '')
+export const sought = (s: string): string => plain(s.normalize('NFKD')).replace(/[ßøłđðþæœıħς]/g, (x) => TYPED[x]!).replace(/^@ */, '')
 /** How well `text` answers the question `q`: 2 a word begins so, 1 somewhere in it, 0 not at all. */
 export const matches = (text: string, q: string): number => {
   const t = sought(text), w = sought(q)
