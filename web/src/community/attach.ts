@@ -33,7 +33,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
 export function hrefOf(ref: Attach): string {
   switch (ref.kind) {
     case 'lap': return to.lap(ref.postId)
-    case 'compare': return to.compare(ref.b, ref.a) + (ref.at ? `?at=${Math.round(ref.at.atM)}` : '')
+    case 'compare': return to.compare(ref.b, ref.a) + (ref.at ? `?at=${Math.round(ref.at.atM)}${ref.at.toM ? `&to=${Math.round(ref.at.toM)}` : ''}` : '')
     case 'analysis': return to.analysis(ref.id)
     case 'duel': return to.duel(ref.id)
     case 'challenge': return to.challenge(ref.id)

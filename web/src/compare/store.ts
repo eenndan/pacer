@@ -76,6 +76,8 @@ const channelsKept = (): Channel[] => {
 }
 
 const NONE = {}
+/** A corner is found again by its metres: the films may have moved its ends since. */
+const NEAR_M = 12
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
@@ -237,9 +239,11 @@ export class Studio {
     if (was?.parts.length === answer.parts.length && answer.parts.some((p, k) => p.corner !== undefined && Math.abs(gap(answer, k) - gap(was, k)) >= TOLD_MS)) void import('../kit/toast').then(({ toast }) => toast('Placed by the two films now: some corner times have changed', { news: () => !signal.aborted })).catch(() => {})
     this.set({ answer, matching: false, ...(ranked ? { ranked: { ...ranked, of: answer } } : {}) })
   }
-  /** The part the address names, until there are parts: `c4`, or its place in the list. */
+  /** The part the address names, until there are parts: `c4`, its place in the list, or `174-215`, its metres on the reference. */
   wanted: string | null = null
   private partNamed(name: string, parts: readonly Part[]): number | null {
+    const [a, b] = name.split('-').map(Number), m = this.s.slots[0]!.post.trace.lengthM
+    if (b) { const i = parts.findIndex((p) => Math.abs(p.from * m - a!) < NEAR_M && Math.abs(p.to * m - b) < NEAR_M); return i < 0 ? null : i }
     const i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null
   }
