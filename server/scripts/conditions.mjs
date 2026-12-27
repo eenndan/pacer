@@ -66,6 +66,9 @@ try {
   ok('Turnstile: a stranger is asked first, and no mail goes', value(bare_)?.check === true && value(await eve(`${A}outbox`, to)).length === 0)
   const no = []
   for (const [what, t] of [['made up', 'x'], ['empty', ''], ['no text', { a: 1 }], ['too long', 'x'.repeat(3000)], ['of another host', it.token({ hostname: 'evil.example', action: 'code' })], ['for something else', it.token({ hostname: host, action: 'login' })]]) if (value(await eve(`${A}sendCode`, to, 'sign-in', t))?.check !== true) no.push(what)
+  // What the server says comes to the log a moment after its answer.
+  const says = async (what) => { for (let i = 0; i < 40 && !what.test(log()); i++) await new Promise((r) => setTimeout(r, 100)); return what.test(log()) }
+  ok('keys that are another host’s do not keep everybody out in silence', await says(/a proof for another host/))
   ok(`nor for what Cloudflare did not give out for this${no.length ? `: ${no.join(', ')}` : ''}`, !no.length && value(await eve(`${A}outbox`, to)).length === 0)
   const t = good(), sent = value(await eve(`${A}sendCode`, to, 'sign-in', t)), twice = value(await eve(`${A}sendCode`, to, 'sign-in', t))
   ok('with it a code goes, and one proof is good for one', typeof sent === 'string' && twice?.check === true && value(await eve(`${A}outbox`, to)).length === 1)
@@ -80,7 +83,7 @@ try {
   ok('where it does not answer, nobody is let through', error(await eve(`${A}sendCode`, 'other@example.test', 'sign-in', good())) === 'unavailable')
   await start({ STAGE: 'local', mail: false, ...TURNSTILE(it), TURNSTILE_SECRET: 'another' })
   it.down = false
-  ok('a secret that is not right is no "you are none": it is said, and counted for staff', error(await eve(`${A}sendCode`, 'other@example.test', 'sign-in', good())) === 'unavailable' && /Turnstile: invalid-input-secret/.test(log()))
+  ok('a secret that is not right is no "you are none": it is said, in the log too', error(await eve(`${A}sendCode`, 'other@example.test', 'sign-in', good())) === 'unavailable' && await says(/Turnstile: invalid-input-secret/))
   const at = { Host: `check.localhost`, Origin: 'http://check.localhost' }, [app, small, back, ...others] = await Promise.all([ask('/'), ask('/', at), ask('/checked'), ask('/index.html', at), ask('/api/social/me', { ...at, method: 'POST', body: '{}', Cookie: session }), ask('/media/x', at), ask('/', { ...at, method: 'POST', body: '{}' })]), policy = small.headers['content-security-policy']
   ok('the host of the check answers nothing but the check', others.every((r) => r.status === 404 && r.text === 'Nothing here.\n'))
   ok('what hands the proof back is ours alone', back.status === 200 && !/http/.test(back.headers['content-security-policy']) && !back.text.includes(it.url) && /default-src 'none'/.test(back.headers['content-security-policy']))
