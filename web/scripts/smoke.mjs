@@ -9,6 +9,7 @@
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
 //   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
+//   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
@@ -18,15 +19,17 @@
 // `go`: to an address · `on(role, name)`: what is there by that name · `step`: names what follows, for the report
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
-const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+if (!(Number.isInteger(times) && times > 0)) { console.error('--times takes a whole number from 1'); process.exit(2) }
 const WALKS = {}, FILE = {}
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
   const its = (await import(`./walks/${f}`)).default
@@ -40,7 +43,12 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
     WALKS[n] = w; FILE[n] = f
   }
 }
-const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o))).filter((_, i) => i % parts === part - 1)   // --shard 1/2: every other one
+/** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 26 December): so are the parts of --shard made
+ *  even, and the longest begin first. One that is not here is dealt out all the same. */
+const DEFAULT_S = 12, LONG = { 'days-go-by': 164, 'every-route-keys': 107, 'puzzle-by-day': 87, 'every-route-large': 50, 'three-people': 48, 'compare-plays-on-arrival': 46, 'friend-returns': 44, 'compare-three-and-freeze': 42, 'readable': 42, 'compare-phone-films': 35, 'compare-slow-machine': 35, 'own-laps': 33, 'compare-send-stays': 28, 'link-says-where': 26, 'every-route-phone': 25, 'phone-sheets': 25 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const ALL = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
+const NAMES = deal(ALL, parts, secs)[part - 1]   // --shard 1/2: each walk is in exactly one part
 
 // ---- the run ----------------------------------------------------------------------------------------------
 
@@ -59,23 +67,33 @@ const { url, server } = await preview()
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
-/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). */
+/** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). In memory where there is such
+ *  a place, as Chrome's are anyway: the disk of GitHub's machines stands still for seconds now and then, and every page with it (SRV-94: 4.3 s seen). */
 async function ownProfiles() {
   let plain   // what another has kept can be given to such a one alone
-  const dirs = [], b = {
+  const free = (d) => { const s = statfsSync(d); return s.bavail * s.bsize }, room = existsSync('/dev/shm') && free('/dev/shm') > 2 ** 31 ? '/dev/shm' : tmpdir()
+  const dirs = new Set(), b = {
     newContext: async (o) => {
       if (o?.storageState) return (plain ??= await webkit.launch({ headless: !show })).newContext(o)
-      const dir = mkdtempSync(join(tmpdir(), 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
-      dirs.push(dir)
+      const dir = mkdtempSync(join(room, 'pacer-smoke-')), ctx = await webkit.launchPersistentContext(dir, { headless: !show, viewport: { width: 1280, height: 720 }, ...o })
+      dirs.add(dir)
+      ctx.on('close', () => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); dirs.delete(dir) } catch { /* it still writes there: at the end */ } })
       ctx.browser = () => b
       return ctx
     },
-    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) },
+    close: async () => { await plain?.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5 }) },
   }
   return b
 }
 let bad = 0, asked = 0
 const abroad = new Set()
+
+/** In the page, once its walk has failed: where it is, what still loads, and its first words. */
+const shown = () => {
+  const busy = [...document.querySelectorAll('[aria-busy=true]')].map((e) => e.className || e.tagName), late = [...document.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop())
+  const words = (['dialog[open], [role=dialog]', 'main'].flatMap((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()).slice(-1))[0] ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 300)
+  return `${location.hash || '#'} (${document.readyState}${busy.length ? `, still busy: ${busy.slice(0, 4).join(', ')}` : ''}${late.length ? `, style sheets not here: ${late.slice(0, 4).join(', ')}` : ''}): "${words}"`
+}
 
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
@@ -83,7 +101,8 @@ async function run(name) {
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
-    // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
+    // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
     let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
@@ -92,7 +111,7 @@ async function run(name) {
       const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
       // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
       if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
-      const cut = { firefox: /A ServiceWorker intercepted the request/, webkit: /Cache API operation failed: Context is stopped/ }[engine]
+      const cut = { firefox: /A ServiceWorker intercepted the request|NS_BINDING_ABORTED.*chrome:\/\/juggler\//, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void wrong.push(said)
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
@@ -128,12 +147,17 @@ async function run(name) {
     // The end of a long log too: cut after "retrying click action", it hid that the button was taken away (SRV-86).
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /(walks\/[\w-]+\.mjs):(\d+)/.exec(e.stack ?? '')
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+    // The pictures are not always to be had, and the log is: what each page showed then.
+    for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
+      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
+      console.log(`        it showed ${is ?? 'nothing it could tell of'}`)
+    }
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
-const left = [...NAMES]
+const left = Array.from({ length: times }, () => NAMES).flat()
 await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
-console.log(`${NAMES.length} walks, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 await end(bad ? 1 : 0)

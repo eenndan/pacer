@@ -1,5 +1,5 @@
 // Tracks, records, leaderboards, goals, learning from others, progress. What other domains need of it is in ../tracks.ts, ../goals.ts and ../clocks.ts.
-import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
+import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LapClock, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
@@ -7,6 +7,7 @@ import { type Lap, NONE, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
 import { between, besides, settled } from '../between'
 import { clocksOf } from '../clocks'
+import { clocksWhole, readsWhole } from '../whole'
 import { cursorIn, cursorOf, lost, mayNot, need, no, type Ctx } from '../ctx'
 import { keptIn, laps, lapsBy, peopleOf, refs, trackOf } from '../dress'
 import { dressed, drivers, found, gapsOf, pairsOf, people, person, pinnedBy, regulars, versusPage } from '../few'
@@ -79,8 +80,9 @@ export const social = {
   async lapClocks(c, trackId, vehicleClass) {
     const v = classOf(vehicleClass), there = sql`l.track_id = ${word(trackId)} AND l.vehicle_class = ${v ?? ''} AND ${ranksFor(c)}`
     const rows = await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} ORDER BY ${BY_TIME} LIMIT ${CLOCKS}) UNION SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} AND l.author_id = ${c.who} ORDER BY ${BY_TIME} LIMIT ${CLOCKS})`)
-    const all = [...(await refs(c, rows.map((r) => r.id))).values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), t = await clocksOf(c, all)
-    return all.flatMap(({ id, author, lapTimeS, createdAt }) => (t.has(id) ? [{ id, author, lapTimeS, createdAt, t: t.get(id)! }] : []))
+    const all = [...(await refs(c, rows.map((r) => r.id))).values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), short = readsWhole(c), t = await clocksOf(c, all, short)
+    const is = all.flatMap(({ id, author, lapTimeS, createdAt }) => (t.has(id) ? [{ id, author, lapTimeS, createdAt, t: t.get(id)! }] : []))
+    return (short ? clocksWhole(is) : is) as LapClock[]
   },
 
   async versus(c, handleA, handleB) {

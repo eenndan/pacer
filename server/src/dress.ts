@@ -71,7 +71,7 @@ async function stoodAt(c: Ctx, rows: LapRow[], gone: Set<string>, same: Sql): Pr
 }
 
 /** `toRecordS` of `LapPost`, by the same record. */
-const offRecord = (r: Pick<LapRow, 'record' | 'kept_by' | 'demo' | 'ranks' | 'lap_time_s'>): { toRecordS?: number } => (r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {})
+export const offRecord = (r: Pick<LapRow, 'record' | 'kept_by' | 'demo' | 'ranks' | 'lap_time_s'>): { toRecordS?: number } => (r.record !== null && !r.kept_by && !r.demo && (r.ranks || r.lap_time_s >= r.record) ? { toRecordS: ms(r.lap_time_s - r.record) } : {})
 /** So many of a driver's laps are looked through for what their page begins with. */
 const FRONT = 5000
 export interface Facts { id: string; createdAt: number; lapTimeS: number; toRecordS?: number; film: boolean; track: { id: string; name: string } }
@@ -102,7 +102,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
     (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms, e.id) FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS own_was,
     (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best, h.steps, h.track_id IS NOT NULL AS booked
-    FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id JOIN lap_data d ON d.lap_id = l.id JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), goneFor(c)])
+    FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), goneFor(c)])
   await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   // A long list of facts takes what is known already: whoever posted or opened such a lap has had it worked out.

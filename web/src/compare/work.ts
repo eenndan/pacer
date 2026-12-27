@@ -88,13 +88,15 @@ interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; 
 /** A corner in three, of equal length on the line. */
 const cutsOf = (list: CornerAnalysis['list']) => list.flatMap((c) => [1, 2].map((k) => c.enter + (k * (c.exit - c.enter)) / 3))
 
-function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
+function frameOf({ laps, ref, outline, one }: CompareAsk): Frame | null {
   const first = laps[ref]!, less = laps.map(driftless), drifted = less.some((l, i) => l !== laps[i])
   // The track's outline, unless it goes round the other way than the reference: its corners would be named backwards.
   const line = outline.length > 7 && !turned(lineOf(first), outline) ? lineOfOutline(outline) : null, ca = line && cornersOn(line)
   if (line && ca) {
     // SRV-40: without the drift of GPS a lap is laid where it lies nearer the line so: worked out of few laps of a very poor GPS, the drift is itself off by metres.
-    const put = laps.map((l, i) => { const o = less[i]!; return o !== l && strayM(line, traceOf(o)) < strayM(line, traceOf(l)) ? o : l }), traces = put.map(traceOf), m = traces[ref]!.d.at(-1)!
+    // Of one recording it is all of them or none, whichever lies nearer together (SRV-95): the lap that brought the track is its line, drift and all, so that lap lay best with it, no corner was then
+    // known to be without it, and what was told of two laps before they were posted was level after.
+    const put = one ? together() : laps.map((l, i) => { const o = less[i]!; return o !== l && strayM(line, traceOf(o)) < strayM(line, traceOf(l)) ? o : l }), traces = put.map(traceOf), m = traces[ref]!.d.at(-1)!
     const edges = ca.list.flatMap((c) => [c.enter, c.exit]), cuts: Frame['cuts'] = traces.map(() => null), at = cutsOf(ca.list), on = traces.map((t, i) => matchTo(line, t, edges, { at, put: (v) => { cuts[i] = v } }))
     if (on.every((w) => w)) return { laps: put, total: ca.totalRef, list: ca.list, on, real: on.map(() => true), cuts }
     // Not all of them lie on it: its corners, where the reference has them, and the others on the reference's own line.
@@ -222,6 +224,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   /** SRV-90: what a corner asks for where the camera felt the road all through it (onRoad.ts); of the reference too, once every lap beside it was. */
   const byRoad = (i: number, k: number): number => (!q.sure || !known || k % 2 === 0 || byLine(k) ? Infinity : i !== ref ? feltMs(q, i, edges[k]!, edges[k + 1]!, aligned[i]!.lap.speed) ?? Infinity : ids.every((j) => j === ref || byRoad(j, k) < Infinity) ? FELT_MS : Infinity)
   const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M, two(i, k)) + aside(i, k)); return Math.min(byRoad(i, k), Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < ends && !byLine(k) ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : (placed && (!k || k === ends)) || byLine(k) ? Math.max(is, Math.round(1000 * asks[i]!)) : is)) }) }))
+  ids.forEach((i) => { if (i !== ref && f.list.some((_, k) => byRoad(i, 2 * k + 1) < Infinity)) aligned[i]!.felt = true })
   const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]!, thirds: ids.map((i) => inside(i, k)) }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1

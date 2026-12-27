@@ -18,7 +18,7 @@ async function person(name, viewport) {
   await page.reload()
   return { page, handle, ask, go: (h) => page.evaluate((x) => { location.hash = x }, h), shot: async (n) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${n}-${name}.png` }) } } }
 }
-const BY = 'Placed by the two films.', GPS = /GPS drift taken out|go by GPS, which drifted/
+const BY = /Placed by the two films[.,]/, GPS = /GPS drift taken out|go by GPS, which drifted/
 /** The corner times of the page's table, as they stand there. */
 const corners = (p) => p.page.locator('main table').first().innerText()
 try {
