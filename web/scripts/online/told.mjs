@@ -6,18 +6,18 @@ const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = proces
 let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const host = new URL(BASE).hostname, browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] }), errors = []
+/** Somebody signed in. Their page is opened when it is their turn: five on Home at once, films and all, left a small machine no time for a picture of the first. */
 async function person(name, viewport, theme = 'light') {
-  const ctx = await browser.newContext({ viewport, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage(), handle = `told_${name}_${salt}`
+  const ctx = await browser.newContext({ viewport, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), handle = `told_${name}_${salt}`
+  await ctx.addInitScript((t) => localStorage.setItem('pacer.theme', t), theme)
+  const page = await ctx.newPage()
   page.setDefaultTimeout(30_000)
   page.on('pageerror', (e) => errors.push(`${name} ${String(e.stack).split('\n').slice(0, 4).join(' ')}`))
   page.on('response', (r) => { if (r.status() >= 500) errors.push(`${name} ${r.status()} ${new URL(r.url()).pathname}`) })
-  await page.goto(BASE)
-  const ask = async (path, ...args) => { const a = await page.evaluate(async ([p, a]) => (await (await fetch(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) })).json()), [path, args]); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
+  const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
   await ask('more/account/local', handle)
-  await page.evaluate((t) => localStorage.setItem('pacer.theme', t), theme)
-  await page.reload()
   const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/${n}.png` }) }
-  return { page, ask, handle, news: page.getByRole('region', { name: 'Club news' }), go: (h) => page.evaluate((x) => { location.hash = x }, h), button: (n) => page.getByRole('button', { name: n }).first(), shot }
+  return { page, ask, handle, news: page.getByRole('region', { name: 'Club news' }), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
 }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`) }
