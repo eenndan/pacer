@@ -22,7 +22,11 @@ for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.
   const all = cornersFor(cmp, notes)
   if (!all.length) { seen.whole++; continue }
   if (new Set(all.map((x) => x.c.n)).size !== all.length) fail(`${id}: a corner twice`)
-  for (const x of all) {
+  const late = all.findIndex((x) => x.trade || /^A trade/.test(x.none)), lost = (x: (typeof all)[number]) => x.ms > 0 && !x.trade && !x.none
+  if (late > 0 && all.slice(late).some(lost)) fail(`${id}: what comes back on the way out stands before a loss`)
+  // One that gives way to what is lost where its author wrote of everything: with words on it alone it is there.
+  const more = notes.filter((n) => !all.some((x) => n.id === `n${x.c.n}`)).flatMap((n) => cornersFor(cmp, [n]).filter((x) => n.id === `n${x.c.n}` && x.trade))
+  for (const x of [...all, ...more]) {
     const { head, more } = saysOf(cmp, x, 'Owl', true, (v) => `brakes ${v}`), at = `${id} C${x.c.n}: "${head} ${more}"`, level = Math.abs(x.ms) < partLevel(cmp.parts[x.c.part]!, REF, LAP), hole = cmp.spans[LAP]!.holes.some(([f, to]) => f < x.c.exit && to > x.c.enter)
     seen.told++
     if (!head || /NaN|undefined|null|\. \.|\s{2}/.test(`${head} ${more}`)) fail(`${at}: no sentence`)
@@ -30,7 +34,7 @@ for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.
     else if (x.trade) {
       seen.trades++
       if (x.ms < 0) seen.turned++
-      if (!more.startsWith(`You ${x.ms > 0 ? 'lose' : 'win'} ${hundredths(x.ms)} s in the corner.`) || !head.includes(hundredths(x.out)) || head.includes('more than that') !== Math.abs(x.out) > Math.abs(x.ms) || !head.includes(x.ms > 0 ? 'back on the way out' : 'lost again') || x.ms * x.out > 0) fail(`${at}: ${x.ms} in it, ${x.out} on the way out`)
+      if (!more.startsWith(`You ${x.ms > 0 ? 'lose' : 'win'} ${hundredths(x.ms)} s in the corner.`) || !head.includes(hundredths(x.out)) || /more than (that|you lose)/.test(head) !== Math.abs(x.out) > Math.abs(x.ms) || !head.includes(x.ms > 0 ? 'back on the way out' : 'lost again') || x.ms * x.out > 0) fail(`${at}: ${x.ms} in it, ${x.out} on the way out`)
     } else if (level) { seen.level++; if (!x.none || /costs you|quicker here/.test(`${head} ${more}`)) fail(`${at}: ${x.ms} ms is level`) }
     else if (x.ms < 0) { seen.won++; if (!/^You are .* quicker here/.test(head) || /Keep doing it/.test(head) !== x.out < 5) fail(at) }
     else if (!x.none && x.ms > all[0]!.ms && x !== all[0]) fail(`${at}: dearer than the first, ${all[0]!.ms}`)

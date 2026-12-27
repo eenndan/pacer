@@ -94,7 +94,7 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
         </div>
       </div>
       {more ? <p class="an-got-more">{more}</p> : null}
-      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
+      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true, note && `${who}: ${note.text}`)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
       {x.guest || friendsIn([a, b]).length ? null : <>
         <form class="an-got-ask" onSubmit={ask}>
           <input type="text" value={text} maxLength={500} readOnly={busy} aria-label={`Ask ${who} about C${c.n}`} placeholder={`Ask ${who} about C${c.n}`} onInput={(e) => write(e.currentTarget.value)} />

@@ -22,6 +22,8 @@ export function cornersFor(cmp: CompareAnswer, notes: Analysis['notes']): Told[]
   /** The row of the list that is of this corner alone, or of it and its way out. */
   const row = (rows: readonly Item[], c: CornerCard) => rows.find((r) => c.part >= r.from && c.part <= r.to && cmp.corners.filter((k) => k.part >= r.from && k.part <= r.to).length === 1)
   const dear = (p: Told, q: Told) => q.ms - p.ms, level = (c: CornerCard) => partLevel(cmp.parts[c.part]!, REF, LAP), said = (t: Told) => notesIn(cmp, notes, t.c).length > 0
+  // What comes back on the way out is no second place: Compare's list has it last too.
+  const late = (p: Told, q: Told) => Number(p.trade || /^A trade/.test(p.none)) - Number(q.trade || /^A trade/.test(q.none)) || dear(p, q)
   // Every corner that is lost, also one that the list tells together with its neighbours.
   const lost = cmp.corners.filter((c) => lostAt(cmp, c, LAP, REF) !== null).map((c) => told(c, Math.max(row(lose, c)?.ms ?? 0, lossOf(cmp, c)), false)).sort(dear), [first] = lost
   if (!first) return []
@@ -29,7 +31,7 @@ export function cornersFor(cmp: CompareAnswer, notes: Analysis['notes']): Told[]
   const seen = [...lost.slice(1), ...cmp.corners.flatMap((c) => { const r = row(trades, c); return r ? told(c, r.ms, true) : [] })].filter((t) => t.c !== best?.c)
   // One the author wrote of that GPS tells nothing of, or that is won.
   const more = cmp.corners.filter((c) => ![first, ...(best ? [best] : []), ...seen].some((t) => t.c === c)).map((c) => { const none = noneAt(cmp, c, LAP, REF); return told(c, lossOf(cmp, c), false, /^You are/.test(none) ? '' : none) }).filter(said)
-  const kept = [...seen, ...more].sort((p, q) => Number(said(q)) - Number(said(p)) || dear(p, q)).slice(0, MOST - 1).sort(dear)
+  const kept = [...seen, ...more].sort((p, q) => Number(said(q)) - Number(said(p)) || late(p, q)).slice(0, MOST - 1).sort(late)
   return [first, ...kept, ...(best ? [best] : [])]
 }
 const metres = (v: number): string => `~${Math.round(v * U.m)} ${U.dist}`
@@ -38,9 +40,9 @@ export function saysOf(cmp: CompareAnswer, t: Told, whose: string | null, asked:
   const { c } = t, s = (v: number) => `${hundredths(v)} s`, cap = (v: string) => v && `${v[0]!.toUpperCase()}${v.slice(1)}.`, them = whose ?? 'your other lap', past = Math.abs(t.out) > Math.abs(t.ms)
   if (/nothing certain/.test(t.none)) return { head: t.none, more: '' }
   const all = cornerFacts(cmp, c), facts = all.filter((f) => (f.what === 'Slowest' || f.what === 'Exit') && f.says !== 'level').map((f) => `${f.says} ${f.what === 'Exit' ? 'on the way out' : 'at the slowest point'} (${f.lap}, ${them} ${f.ref})`).join(', ')
-  const one = all.find((f) => f.what === 'Brakes' && !f.says && f.lap !== f.ref), rest = [facts && `You are ${facts}.`, one && cap(`you: ${brakes(one.lap)}; ${them}: ${brakes(one.ref)}`)].filter(Boolean).join(' ')
+  const one = all.find((f) => f.what === 'Brakes' && !f.says && f.lap !== f.ref), rest = [one && cap(`you: ${brakes(one.lap)}; ${them}: ${brakes(one.ref)}`), facts && `You are ${facts}.`].filter(Boolean).join(' ')
   if (t.none) return { head: t.none, more: rest }
-  if (t.trade) return { head: t.ms > 0 ? `Not first: ${past ? `more than that, ${s(t.out)}, comes` : `${s(t.out)} of it comes`} back on the way out.` : `Won here, and ${past ? `more than that, ${s(t.out)},` : s(t.out)} lost again on the way out.`, more: `You ${t.ms > 0 ? 'lose' : 'win'} ${s(t.ms)} in the corner. ${rest}`.trim() }
+  if (t.trade) return { head: t.ms > 0 ? past ? `Nothing to win here: more than you lose, ${s(t.out)}, comes back on the way out.` : `${-t.out * 1.5 >= t.ms ? 'Little to win here' : 'Not first'}: of ${s(t.ms)}, ${s(t.out)} comes back on the way out.` : `Won here, and ${past ? `more than that, ${s(t.out)},` : s(t.out)} lost again on the way out.`, more: `You ${t.ms > 0 ? 'lose' : 'win'} ${s(t.ms)} in the corner. ${rest}`.trim() }
   if (t.ms < 0) return { head: `You are ${s(t.ms)} quicker here${t.out >= 5 ? `, but lose ${s(t.out)} on the way out` : '. Keep doing it'}.`, more: rest }
   const tip = tryAt(cmp, c, LAP, REF), [does, where] = tip.replace(/\.$/, '').split(': '), off = longerM(cmp, c, LAP, REF) > 0 ? cap(`${them} is off them ${metres(c.laps[REF]!.offM!)} before the apex, you ${metres(c.laps[LAP]!.offM!)}`) : where && cap(`${them}: ${where}`)
   // A speed to carry is what comes of it, not what to do: where the brakes are alike nothing here says how.

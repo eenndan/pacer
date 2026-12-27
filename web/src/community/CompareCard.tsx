@@ -104,9 +104,9 @@ export function CompareCard(props: CompareCardProps) {
   const key = meant ? cornerLine(meant) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${placed ? 'placed' : ''} ${props.class ?? ''}`}>
-      <div class="cc-media" onClick={b ? undefined : () => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
+      <div class="cc-media" onClick={() => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
         {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <>{placed ? <CornerMap post={a} f={f} failed={failed} atM={at!} small={look === 'row'} foot={look === 'tile' ? 0.26 : 0} /> : <Shot post={a} ratio="16:9" />}{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
-        {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
+        {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={(e) => { e.stopPropagation(); play(!playing) }}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
