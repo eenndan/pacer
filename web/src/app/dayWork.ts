@@ -8,11 +8,11 @@ import { type One, runsOf } from './dayRuns'
 import { U } from './format'
 import { firstOf } from './lead'
 import { BREAK_MS } from './runs'
+import { clockOf } from './SinceRun'
 import { rowsOf } from './WhereBody'
 
-export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 export type Rec = SessionRecord & { wall: number }
-export interface DayPage { date: string; track: string | null; runs: Run[]; recs: Rec[]; day: Day; says: DaySays; /** Left out by the reader. */ out: Rec[]; /** Of another track or layout, or driven while one of these was. */ other: number; /** Kept without its laps: from a backup, or an older build's. */ bare: number; /** The best lap all are measured on, for a map: SVG's `d`, its box, and where the corners are. */ map: { d: string; box: string; r: number; at: Map<number, [number, number]> } | null }
+export interface DayPage { date: string; track: string | null; runs: Run[]; recs: Rec[]; day: Day; says: DaySays; /** Left out by the reader. */ out: Rec[]; /** Of another track or layout, driven while one of these was, or kept without its laps: from a backup, or an older build's. */ other: number; /** The best lap all are measured on, for a map: SVG's `d`, its box, and where the corners are. */ map: { d: string; box: string; r: number; at: Map<number, [number, number]> } | null }
 function mapOf(s: Session): DayPage['map'] {
   const l = s.laps.find((x) => x.n === s.corners?.refLapN)
   if (!l) return null
@@ -43,5 +43,5 @@ export async function dayAt(token: string, not: readonly string[], live: () => b
   for (const x of of) if (!alone.some((y) => y === x || during(x.o, y.o, [x.r.wall, y.r.wall]))) alone.push(x)
   alone.sort((a, b) => a.r.wall - b.r.wall)
   const { runs, numbers, kept, base } = await runsOf(alone.map((x) => x.o), alone.indexOf(mine), U.mph, () => new Promise((ok) => setTimeout(ok))), recs = kept.map((k) => alone[k]!.r), day = dayOf(runs, numbers)
-  return { date, track: recs.map(trackAt).find((t) => t) ?? null, runs, recs, day, says: saysOfDay(day, runs), out, other: of.length - recs.length, bare: here.length - out.length - of.length, map: mapOf(alone[base]!.o.s) }
+  return { date, track: recs.map(trackAt).find((t) => t) ?? null, runs, recs, day, says: saysOfDay(day, runs), out, other: here.length - out.length - recs.length, map: mapOf(alone[base]!.o.s) }
 }

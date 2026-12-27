@@ -11,7 +11,7 @@ import { add, type Look, remove } from '../store/focus'
 import './coaching.css'
 import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
-import { type First, firstOf, habitsOf, recast, type Row, startsOf, whyOf } from './lead'
+import { type First, firstOf, habitsOf, recast, type Row, startsOf, whyOf, NONE } from './lead'
 import { scrubTo } from './marker'
 import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
@@ -99,7 +99,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
   // SRV-100: what to do first, then how it lies with the rest of the corners.
   const { lead, none } = leadOf(s), start = c.start ? plainWhy(c.start) : '', theme = c.sentence ? plainWhy(c.sentence).replace(/(every one of )?these corners/, new Intl.ListFormat('en-GB').format(topOf(s).map((n) => `C${n}`)) || '$&') : ''
   const left = lead && !lead.exit && !lead.row?.[4]   // one the coaching itself does not start with (lead.ts)
-  const say = left ? `Start with C${lead.n}: it costs you ${lead.lost} a lap.` : lead?.exit ? `Start with the way out of C${lead.n}: the straight after it takes ${lead.lost} longer than your best there.` : lead ? start || theme : none || theme
+  const say = left ? `Start with C${lead.n}: it costs you ${lead.lost} a lap.` : lead?.exit ? `Start with the way out of C${lead.n}: the straight after it takes ${lead.lost} longer than your best there.` : lead ? start || theme : none.startsWith(NONE) ? '' : none || theme   // said on the first page, and the corners under it show it
   const more = left || lead?.exit ? lead!.why : lead ? [start && theme, !lead.own && !recast(s, rowsOf(s)) && c.cause && plainWhy(c.cause)].filter(Boolean).join(' ') : ''
   const rows = rowsOf(s), level = rows.filter(same), few = level.length < 2 ? [] : level, one = (r: Row) => <Corner key={r[0]} s={s} row={r} look={look} />
   return (
