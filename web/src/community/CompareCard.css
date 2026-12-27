@@ -30,3 +30,5 @@
 .cc.set .cc-open { align-content: center; gap: 2px; } .cc.set b { overflow-wrap: anywhere; }
 .cc.gone { display: flex; align-items: center; gap: var(--s2); padding: var(--s4); color: var(--fg-2); }
 .cc.bare .cc-open { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+/* On the narrowest phone one under the other: the time of the first ran under the helmet of the second (SRV-105). */
+@media (max-width: 340px) { .cc-sides { grid-auto-flow: row; } }
