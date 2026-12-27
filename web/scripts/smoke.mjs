@@ -10,6 +10,7 @@
 //                                                  needs a film to play is asked of them on CI
 //   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
 //   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
+//   npm run smoke -- --at 3.5                      as in so many days, or --at 2026-12-31T23:50Z: what will be red by the calendar alone. Pages and walks have that clock, workers have not
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
@@ -28,15 +29,22 @@ import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
 
-const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), then = after('--at', '0'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+/** Another clock, `by` ms on: here for the walks, and in each page before anything of its own. */
+const clock = (by) => { const D = Date; globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + by])) } static now() { return D.now() + by } } }
+const by = Number.isFinite(Number(then)) ? Number(then) * 864e5 : Date.parse(then) - Date.now()
+if (!Number.isFinite(by)) { console.error('--at takes a number of days, or a date'); process.exit(2) }
+if (by) clock(by)
 if (!(Number.isInteger(times) && times > 0)) { console.error('--times takes a whole number from 1'); process.exit(2) }
-const WALKS = {}, FILE = {}
+const WALKS = {}, FILE = {}, LINES = {}   // LINES: where in its file each walk begins
 for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.endsWith('.mjs')).sort()) {
   const its = (await import(`./walks/${f}`)).default
   if (!its || !Object.keys(its).length) throw new Error(`walks/${f} has no walks: they are its default export`)
   // Of two by one name in one file JavaScript keeps the later and says nothing: they are looked for as they are written.
-  const written = [...readFileSync(new URL(`walks/${f}`, import.meta.url), 'utf8').matchAll(/^  '?([\w-]+)'?: (?=async|\{ as)/gm)].map((m) => m[1]), twice = written.find((n, i) => written.indexOf(n) !== i)
+  const source = readFileSync(new URL(`walks/${f}`, import.meta.url), 'utf8'), begins = [...source.matchAll(/^  '?([\w-]+)'?: (?=async|\{ as)/gm)], written = begins.map((m) => m[1]), twice = written.find((n, i) => written.indexOf(n) !== i)
   if (twice) throw new Error(`two walks in walks/${f} are called ${twice}`)
+  // Those that are made (`...Object.fromEntries`), and what stands after the walks, are no named one's.
+  LINES[f] = [...source.matchAll(/^(?:  '?([\w-]+)'?: (?=async|\{ as)|  \.\.\.|\})/gm)].map((m) => ({ name: m[1], line: source.slice(0, m.index).split('\n').length }))
   for (const [n, w] of Object.entries(its)) {
     if (FILE[n]) throw new Error(`two walks are called ${n}: in walks/${FILE[n]} and walks/${f}`)
     if (typeof (w.walk ?? w) !== 'function') throw new Error(`${n} in walks/${f} is no walk`)
@@ -63,10 +71,13 @@ if (!NAMES.length) { console.error(`no walk is called that: ${Object.keys(WALKS)
 if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}`); process.exit(0) }
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
+if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
   ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
+// In each context, also of a browser that a walk opens itself.
+if (by) { const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.addInitScript(clock, by); return c } }
 /** Contexts of WebKit, each with a folder of its own: Playwright's usual ones are private windows, which keep no files (SRV-68). In memory where there is such
  *  a place, as Chrome's are anyway: the disk of GitHub's machines stands still for seconds now and then, and every page with it (SRV-94: 4.3 s seen). */
 async function ownProfiles() {
@@ -113,8 +124,25 @@ const shown = () => {
 /** How often it draws in a second: with none the browser stands still, whatever the page does, and no press comes through (SRV-94). */
 const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) })
 
+/** What each walk under way has found wrong, by its name. */
+const under = []
+/** A promise nobody waits for failed, or a listener threw: in a route a walk has set, say. It ended the whole part of the run, with no walk named and none after it (SRV-94). It is the
+ *  walk's whose line it is, also of one that has said "ok"; the others go on. */
+function lost(e) {
+  if (e?.code === 'EPIPE') return void end(1)   // nobody reads any more: to say so would be the next such error, without end
+  const [, file, at] = /walks\/([\w-]+\.mjs):(\d+)/.exec(e?.stack ?? '') ?? [], named = LINES[file]?.findLast((w) => w.line <= at)?.name
+  // Of a made one the line says the file alone: it is the only such walk under way, or stays without a name.
+  const made = named ? [] : under.filter((u) => FILE[u.name] === file && !LINES[file].some((w) => w.name === u.name)), name = named ?? (new Set(made.map((u) => u.name)).size === 1 ? made[0].name : undefined), theirs = under.filter((u) => u.name === name)
+  const said = `nobody waited for this${file ? `, walks/${file} line ${at}` : ''}: ${String(e?.message ?? e).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim()).slice(0, 4).join('\n        ')}`
+  if (theirs.length) return theirs.forEach((u) => u.wrong.push(said))
+  bad++
+  console.log(`FAIL  ${name ?? (file ? `a walk of ${file}` : 'no walk that is known')}  ${said}`)
+}
+process.on('uncaughtException', lost)   // of a promise too
+
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong }
+  under.push(mine)
   let at = '', page
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
@@ -155,8 +183,9 @@ async function run(name) {
     else await page.goto(url + to)
     await page.waitForLoadState('load')
   }
-  const ctx = await open(), hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
+  const hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
+    const ctx = await open()
     page = await ctx.newPage()
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
@@ -164,6 +193,8 @@ async function run(name) {
       step: (what) => { at = what },
     })
     await Promise.all(waits)
+    // What it has set to answer for the server may be at it still: that is over with the walk.
+    for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})))   // it may have closed one itself
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
@@ -178,12 +209,17 @@ async function run(name) {
       console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
-  } finally { for (const c of all) await c.close() }
+  } finally {
+    under.splice(under.indexOf(mine), 1)
+    for (const c of all) { for (const x of [c, ...c.pages()]) await x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await c.close() }
+  }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
 const left = Array.from({ length: times }, () => NAMES).flat()
-if (engine === 'webkit' && process.platform === 'linux') await shaders()
-await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
-console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+try {
+  if (engine === 'webkit' && process.platform === 'linux') await shaders()
+  await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
+  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+} catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)

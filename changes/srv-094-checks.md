@@ -5,3 +5,4 @@
 - Web: a screen reader no longer reads the slider of a lap out in the middle of the lap.
 - Web: with text of twice the size, long names on Compare's cards and in a club's week stay whole.
 - Web: a comment you write while the one before is still being posted is sent right after it.
+- Web: Back leads to where you were on a page, also when it was busy or its answers come late.
