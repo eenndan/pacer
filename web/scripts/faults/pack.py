@@ -35,6 +35,7 @@ def case(d, r):
         corner=n if n is not None and at[n] < 25 else None,
         rows=top,
         crn={str(x[0]): [round(tips[x[0]][0], 4), tips[x[0]][1] and [round(v, 4) for v in tips[x[0]][1]]] for x in top},
+        habits={str(x[0]): [round(v, 3) for v in r["habits"][str(x[0])]] for x in top if str(x[0]) in r["habits"]},
         exit=slow[0] if slow else "",
         trend=r["trend"],
     )

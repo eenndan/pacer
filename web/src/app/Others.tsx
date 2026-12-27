@@ -11,6 +11,6 @@ export const unkeptSays = (u: 'laps' | 'all' | undefined): string => u === 'laps
   : u ? 'This browser keeps nothing of this recording: its storage is full or off. Do what you want with it before you close this page.' : ''
 /** Beside it on the analysis. */
 export const Room = () => <>
-  <a class="act go" href="#/settings">What takes room</a>
+  <a class="act go" href="#/me?privacy">What takes room</a>
   <button type="button" class="again" onClick={() => { const { session } = store.get(); if (session) void import('./boot').then((m) => m.keepNow(session)) }}>Try again</button>
 </>

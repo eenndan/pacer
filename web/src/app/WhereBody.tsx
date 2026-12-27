@@ -11,7 +11,7 @@ import { add, type Look, remove } from '../store/focus'
 import './coaching.css'
 import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
-import { type First, firstOf, type Row, startsOf, whyOf } from './lead'
+import { brakesOf, type First, firstOf, type Row, startsOf, whyOf } from './lead'
 import { scrubTo } from './marker'
 import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
@@ -52,7 +52,7 @@ const plainStill = (t: string): string => `Your best lap was ${/one-off, ([\d.]+
 /** A row's reason as the page gives it, with what follows it. */
 const reasons = (s: Session, r: Row): string[] => {
   const [first = '', ...rest] = r[3].split('\n'), k = s.stats?.corners.findIndex((x) => x.n === r[0]) ?? -1
-  return [r[4] ? whyOf(r, phasesOf(s, r[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null) + (/one-off, [\d.]+ s quicker still/.test(first) ? ` ${plainStill(first)}` : '') : plainWhy(first), ...rest.map(plainWhy)].filter(Boolean)
+  return [r[4] ? whyOf(r, phasesOf(s, r[0]), s.stats?.cellTip?.crn?.[k]?.[2] ?? null, brakesOf(s, r[0])) + (/one-off, [\d.]+ s quicker still/.test(first) ? ` ${plainStill(first)}` : '') : plainWhy(first), ...rest.map(plainWhy)].filter(Boolean)
 }
 
 /** GPS cannot tell the usual pass from the best lap there: said once for all of them (SRV-82). */

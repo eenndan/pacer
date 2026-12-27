@@ -11,13 +11,15 @@ let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`lead: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
 const most = (got: number, limit: number, what: string) => { held++; if (got > limit) { failed++; console.error(`lead: ${what}: ${got}, at most ${limit}`) } }
 
-interface Case { id: string; fault: number; size: number; corner: number | null; rows: Row[]; crn: Record<string, [number, [number, number, number] | null]>; exit: string; trend: [string, string] | null }
+interface Case { id: string; fault: number; size: number; corner: number | null; rows: Row[]; crn: Record<string, [number, [number, number, number] | null]>; exit: string; trend: [string, string] | null; habits?: Record<string, [number, number, number]> }
 const FAULTS = ['', 'brakes early', 'brakes softly', 'turns in late', 'too slow at the apex', 'late on the throttle', 'coasts', 'uneven', 'tired at the end', 'one bad lap', 'nothing to mend']
-const page = (c: Pick<Case, 'crn' | 'exit' | 'trend'>): Session => ({ stats: { corners: Object.keys(c.crn).map((n) => ({ n: Number(n) })), cellTip: { crn: Object.values(c.crn).map(([half, thirds]) => [0, 0, half, 0, null, thirds]) },
+const page = (c: Pick<Case, 'crn' | 'exit' | 'trend' | 'habits'>): Session => ({ coaching: { page: { habits: c.habits } }, stats: { corners: Object.keys(c.crn).map((n) => ({ n: Number(n) })), cellTip: { crn: Object.values(c.crn).map(([half, thirds]) => [0, 0, half, 0, null, thirds]) },
   straights: { note: c.exit }, pace: { rows: c.trend ? [{ caption: c.trend[0], value: c.trend[1] }] : [] } } }) as unknown as Session
 // Which words mend which fault, and which neither mend nor harm; any others send the driver to do another thing. Written down before a result was looked at,
 // but for the last three, which are lead.ts's own.
 type Told = 'brake' | 'apex' | 'throttle' | 'line' | 'same' | 'none' | 'wait' | 'roll' | 'exit'
+// SRV-103: with the brakes named first it is still told to carry more speed.
+const CARRY = 'Carry more speed there.'
 const TOLD: readonly (readonly [string, Told])[] = [['You are off both pedals here', 'none'], ['You are on the brakes here', 'none'], ['You are off both pedals', 'wait'], ['You are still on the brakes', 'roll'], ['You usually leave it', 'exit'], ['Your passes here differ', 'same'], ['Carry more apex speed', 'apex'], ['Brake later', 'brake'],
   ['Get back on the throttle', 'throttle'], ["Take your best lap's line", 'line'], ['You lose it a little everywhere', 'none']]
 const MENDS: Record<number, Told[]> = { 1: ['brake', 'wait'], 2: ['brake', 'wait'], 3: ['line', 'apex', 'roll'], 4: ['apex', 'roll'], 5: ['throttle', 'exit'], 6: ['throttle', 'wait'], 7: ['same'] }
@@ -27,7 +29,7 @@ const all = JSON.parse(readFileSync(new URL('../../scripts/faults/last.json', im
 function count(cases: readonly Case[]): [Record<string, number>, Record<string, number>[]] {
   const n: Record<string, number> = {}, by: Record<string, number>[] = FAULTS.map(() => ({}))
   for (const c of cases) {
-    const { lead, fades } = firstOf(page(c), c.rows), told = lead && TOLD.find(([w]) => lead.why.startsWith(w))?.[1], one = (k: string) => { by[c.fault]![k] = (by[c.fault]![k] ?? 0) + 1; n[k] = (n[k] ?? 0) + 1 }
+    const { lead, fades } = firstOf(page(c), c.rows), told = lead && (lead.why.endsWith(CARRY) ? 'apex' : TOLD.find(([w]) => lead.why.startsWith(w))?.[1]), one = (k: string) => { by[c.fault]![k] = (by[c.fault]![k] ?? 0) + 1; n[k] = (n[k] ?? 0) + 1 }
     if (lead && !told) is(lead.why, 'words this check knows', c.id)
     if (fades) one(c.fault === 8 ? 'fades' : 'fades, and does not')
     if (c.fault > 7) one(lead ? 'named for nothing' : 'rightly silent')
@@ -56,6 +58,10 @@ is(whyOf(row('back to throttle sooner (~0.90 s longer coasting), and it carries 
 is(whyOf(row('back to throttle sooner (~0.60 s longer coasting) — most of it on exit'), [0.01, 0.03, 0.2], 0.05), 'Get back on the throttle sooner (~0.60 s longer off both pedals) — most of it on exit.', 'and after it, being late on the throttle')
 is(whyOf(row('brake later / shorter (~0.68 s longer on the brakes) — most of it on entry'), [0.11, 0.03, 0.01], 0.05), 'Brake later, or for less long: you are on the brakes ~0.68 s longer than on your best lap — most of it on entry.', 'braking softly stays so')
 is(whyOf(row('brake later / shorter (~1.22 s longer on the brakes), and it carries to exit'), [0, 0.07, 0.2], 0.19), 'You are still on the brakes in the corner, ~1.22 s longer than on your best lap, and the time goes on the way out. Be done with the brakes sooner, and let the kart roll.', 'on the brakes where it does not pay: no later still')
+const carry = row('carry more apex speed (−9.4 km/h)')
+is(whyOf(carry, [-0.01, 0.09, 0.19], 0.1, 0.85), 'You are still on the brakes in the corner, ~0.85 s longer than on your best lap, and 9.4 km/h slower at the slowest point. Be done with the brakes sooner, and let the kart roll.', 'the brakes are why it is slow: they lead, the speed follows')
+is(whyOf(carry, [0.06, 0.19, 0.1], 0.1, 0.35), 'You are on the brakes here ~0.35 s longer than on your best lap, and 9.4 km/h slower at the slowest point. Carry more speed there.', 'where some is lost on the way in too, what is measured and the advice as it was')
+is(whyOf(carry, [0.06, 0.19, 0.1], 0.1, 0.25), 'Carry more apex speed (−9.4 km/h).', 'no longer on them than somebody who is only too slow')
 is(whyOf(row('carry more apex speed (−5.0 km/h)', '+0.49 s'), [0.1, 0.3, 0.2], 0.73).slice(0, 88), 'Your passes here differ a lot: the middle half of them are spread over 0.73 s. Get the g', 'an uneven corner')
 is(firstOf(page(none), [row('carry more apex speed (−1.6 km/h)', '+0.08 s')]).none, 'No corner stands out. The most you lose is 0.08 s, in corner 5: one lucky lap makes as much.', 'too small to start with, and said')
 is(firstOf(page(none), []), { lead: null, fades: '', none: '' }, 'nothing known of corners, nothing said')

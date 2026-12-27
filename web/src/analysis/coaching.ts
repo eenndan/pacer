@@ -650,7 +650,8 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number,
       const off = ranked(r.evidence) ? oneOffClause(r) : '', line = ranked(r.evidence) ? brakeDirectionLine(directions?.get(r.cid)) : ''
       return [r.cid, lostText(r), doneItText(r), (off ? `${why}.${off}` : why) + (line ? `\n${line}` : ''), ranked(r.evidence) ? 1 : 0]
     })
-    out.page = { rows: rows(false), mph: { rows: rows(true) }, top: top.map((r) => r.cid), total: shownTotal(top) }
+    out.page = { rows: rows(false), mph: { rows: rows(true) }, top: top.map((r) => r.cid), total: shownTotal(top),
+      habits: Object.fromEntries(shown.flatMap((r) => ranked(r.evidence) && r.reason ? [[r.cid, [r.reason.apexDeficit, r.reason.brakeExtra, r.reason.coastExtra]]] : [])) }
   }
   // WEB-92: share_card._top_opportunity — the lap card's row: the shortlist's lead, or the corners
   // tied with it (the first three named, the rest counted; a lone fourth is named)
