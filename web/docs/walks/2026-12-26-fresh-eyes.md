@@ -182,3 +182,31 @@ of the link under a post; a wrong number of letters left; "handle".
 11. Compare from a driver's lap begins beside somebody nobody chose; it says "ahead" and "too close to tell" at once (SRV-95).
 
 "Report" stands in a message and in a story of the online build (#1613): walked by `scripts/online/notices.mjs`, both told and with the staff.
+
+# Five tasks once more (2026-12-27, after #1653 and with #1655)
+
+Three new agents, the same words, a world made anew: only the tasks that sending to a group, the corner on a lap and the longer name touch.
+
+| task | who | third round: done, presses, halts | now |
+|---|---|---|---|
+| A group of three, a name, the club's quickest lap into it | O | done, 30, 6 | done, 20, 7 |
+| Nadia's lap beside Hana's, sent to Nadia | O | done, 12, 2 | done, 12, 3 |
+| Show Leo which corner is meant | C | half, 10, 3 | done, 10, 6 |
+| An account with the whole name and a line about oneself | G | half, 13, 4 | done, 12, 4 |
+| A message, then a group with a long German name | G | done, 23, 4 | done, 26, 7 |
+| all | | 3 done, 2 half, 88, 19 | **5 done, 80, 27** |
+
+**All five are done, and there are more halts, not fewer**: 27 for 19. None of them is about what was mended, and most are named under "Left" above or are SRV-95's words in Compare; but a round of its own might not stay under 100.
+- **To a group**: Send offered the new group first, with nothing to look for. Ten presses fewer.
+- **The name** of 51 letters was taken, and stood whole on the profile and in Settings.
+- **The corner was not tried by the coach**: they came by Compare, and sent the two laps with C4 lit there. That a lap in a chat shows its corner is known from `a-corner-of-a-lap-in-a-chat` and by looking, not from somebody who knew nothing.
+- Two of the halts may be the trial's own: the made-up friends answer every message, and a lap with words was answered twice.
+
+## Met, and not mended
+1. The club's laps cannot be had from a chat: behind "+" they are not, and the club's name gives "No lap like that". Both organisers met it; it cost this one the most.
+2. A finger drawn to the right over a message closes the chat; elsewhere it answers that message.
+3. The line to write in Send shows one line of what is written; the coach sent theirs unread.
+4. Compare beside a stranger nobody chose, twice again; "Nothing to try. No corner stands out" beside "loses the most, 0.28 s, in C4" (SRV-95).
+5. "Almost full: 60 letters at most" lies over the field below, for a name that fits; the name of a group has 40 letters and a field that shows 20.
+6. "Record your voice" under a comparison one has just sent, where others say "Read".
+7. Everything is English on a German phone.
