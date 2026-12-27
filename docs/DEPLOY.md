@@ -207,6 +207,24 @@ every film as before and everybody still signed in. The server struck down (SIGK
 middle of a migration: nothing was half done, and what was left over went with the next clean-up. A copy from before a migration comes back under the newer server. This is the simulator's
 SQLite and files: it proves our order of writing and our clean-up, not Cloudflare's Time Travel, which only a second environment can.
 
+**From an older version** (`node scripts/older.mjs dc1ce3e` in server/, 2026-12-27; `dc1ce3e` is batch 49). The server of batch 49, taken out of git, filled a folder of its own by its own trials (181 people, 247 laps with films, voices, messages, duels,
+days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. Eight migrations (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
+in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
+
+**The steps for a folder that is in use**, in `server/`, which take some minutes:
+
+1. Which version runs now: `git log -1 --format=%h` in the checkout the server was started from. Write it down: it is the way back.
+2. Stop the server (Ctrl+C where it runs). `keep.mjs` refuses while one is on the folder.
+3. Save it, with the version that wrote it: `node scripts/keep.mjs save <new folder>`. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those. If the state is not in `server/.state`, add `--state <folder>`.
+4. Take the newer version: `git pull`, then `npm install` in `web/` and in `server/`.
+5. Try it on the copy first: `node scripts/keep.mjs restore <the copy> --state <another new folder>`, then `npm run dev -- --port 8791 --state <that folder>`. The migrations run by themselves as it starts. Look at http://localhost:8791: you are asked to
+   sign in there, or are signed in as before; your laps, a film, your messages. Stop it, and delete that folder.
+6. Start the real one as always: `npm run dev`. The migrations run on it. In `#/staff?health`, where one is staff, it says when the last copy was made and whether anything failed.
+7. **The way back**, where something is wrong: stop it, `git checkout <the commit of step 1>`, `npm install` in both, and `node scripts/keep.mjs restore <the copy> --over`. What was done since the copy is gone then. An older server is never started on a folder
+   that a newer one has opened: there is no migration backwards.
+
+Keep the copy until the new version has run for some days. A voice sent before 0092 keeps what its file said; everything new is cleaned.
+
 ## 8. Abuse
 
 What was looked at, found and left open: [SAFETY.md](SAFETY.md) (SRV-91).
