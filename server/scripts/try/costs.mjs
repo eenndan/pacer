@@ -128,6 +128,10 @@ ok('what one has no room for, and what is no film, takes nothing of what the oth
 await fill(`join-up|${ip}`, 200)
 const joins = await there(), mail = `cost_${run}@example.test`, of = await joins.ask('more/account/sendCode', mail), six = /\d{6}/.exec((await joins.ask('more/account/outbox', mail))[0].subject)[0], full = await joins.once('more/account/enterCode', mail, six, 'sign-in', of)
 ok('nor makes accounts without end', full.error?.code === 'unavailable' && /new accounts/.test(full.error.message) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
+const one8 = await as(undefined, '', `${far}.8`), to8 = `line_${run}@example.test`
+let got8 = 0
+for (let i = 0; i < 14; i++) { await db(`UPDATE codes SET ends_at = 1 WHERE email = '${to8}'`); await db(`DELETE FROM limits WHERE key LIKE 'code-from|%'`); if ((await code(one8, 'more/account/sendCode', to8)) === 'ok') got8++ }
+ok('codes that are refused take nothing of what a line may have sent', got8 === 8 && (await has(`code-line-day|${far}.8`)) === 8)
 // Of IPv6 all of a /48 is one line, with three times as much: a host's customer has 65,536 networks in it.
 await fill('cost-new|2001:db8:7', 600 * M)
 const six1 = await as(undefined, '', '2001:db8:7:1::1'), one = await code(six1, 'social/feed'); await fill('cost-new|2001:db8:7', 1800 * M)

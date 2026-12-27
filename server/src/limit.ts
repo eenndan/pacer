@@ -149,6 +149,6 @@ export async function maySend(c: Ctx, bytes: number): Promise<() => Promise<unkn
   return async () => { if (fresh) await back('sent-new'); await back('sent') }
 }
 /** So many codes are sent for one line in a day: each is a mail that is paid for. */
-export const mayMail = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'code-line-day', 300 * times, DAY, key) }
+export const mayMail = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'code-line-day', 300 * times, DAY, key, { line: 'Many codes were sent to your network today. Try another connection, or tomorrow. A passkey still works.' }) }
 /** So many accounts are made from one line in a day. Phones share one, by the thousand: what keeps a flood off is what a line's new accounts may do together, above. Not said before the code is right, for it would tell who has an account. */
 export const mayJoin = (c: Ctx): Promise<void> => { const { key, times } = lineOf(c); return limit(c, 'join-up', 200 * times, DAY, key, { line: 'Many new accounts were made from your network today. Try another connection, or tomorrow.' }) }

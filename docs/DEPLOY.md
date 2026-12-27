@@ -25,7 +25,7 @@ and sees it refuse, then with all and sees it answer (in CI too).
 
 **There is no way yet to let only invited people in**: whoever has the address can make an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2).
 
-**What it can do without, for friends alone**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
+**What it starts without**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
 
 A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
 version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does

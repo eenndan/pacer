@@ -54,9 +54,11 @@ export async function sendCode(c: Ctx, email: string, what: What, token?: unknow
   if (!now && checks(c.env) && !(token !== undefined && await passed(c, token))) return { check: true }
   // Before it is counted: what sends no mail takes nothing of the share.
   if (!(await c.one(sql`SELECT 1 WHERE ${alive}`))) throw wait
-  if (!own) { await limit(c, 'code-ip', 60, 36e5, addressOf(c)); await mayMail(c) }
+  if (!own) await limit(c, 'code-ip', 60, 36e5, addressOf(c))
   await limit(c, 'code-from', 6, 9e5, asker)
   await limit(c, 'code-from-day', 8, DAY, asker, { line: enough })
+  // Only what somebody's own share lets through takes of what all on their line have.
+  if (!own) await mayMail(c)
   let long = false
   try { await limit(c, own ? 'code-own-day' : 'code-day', SHORT, DAY, to) } catch (e) {
     if (!(e instanceof SocialError)) throw e
