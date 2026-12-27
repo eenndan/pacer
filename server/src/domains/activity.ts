@@ -37,7 +37,7 @@ async function dress(c: Ctx, rows: readonly Row[]): Promise<ActivityItem[]> {
       AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.a_id AND ${seesLap(c)}) AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.b_id AND ${seesLap(c)})`),
     some<{ id: string; answered: number }>(ids('duel'), (l) => sql`SELECT id, (yes IS NOT NULL OR ends_at <= ${c.now}) AS answered FROM duels WHERE id IN ${l} AND (from_id = ${c.who} OR to_id = ${c.who})`),
     some<{ id: string; ask: string }>(ids('ask'), (l) => sql`SELECT x.id, x.ask FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
-    some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL`),
+    some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
     ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
     countedIn(c, all.flatMap(({ r, d }) => (r.kind === 'passed' && d.challenge && d.by ? [[d.challenge, d.by] as const] : []))),
     some<{ id: string; t: string; there: number | null; no: number | null }>(ids('day'), (l) => sql`SELECT d.id, t.name AS t, p.in_at AS there, p.no_at AS no FROM days d JOIN tracks t ON t.id = d.track_id JOIN day_people p ON p.day_id = d.id AND p.user_id = ${c.who} WHERE d.id IN ${l}`),

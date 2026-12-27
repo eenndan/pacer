@@ -1,6 +1,7 @@
 // Who sees what (SRV-12): a lap of every kind against every question that is read, for five readers. What a reader may not see is in no answer: neither its id nor its
 // caption, whatever is asked, by id or in a list. New on every run, and staff is made in this machine's own store.
 import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+import { webm } from '../files.mjs'
 
 const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result[0].results.rows }
@@ -38,8 +39,7 @@ const tales = [], club = await author.ask('social/makeClub', { name: `Rights ${r
 for (const kind of ['public', 'followers', 'private']) tales.push((await author.raw('community/stories/addStory', { attach: { kind: 'lap', postId: laps[kind].id }, words: word(kind) })).value?.id)
 // The same said to somebody by name, and by voice: neither their Activity, nor a poll, nor a sound says more than the lap does.
 const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }, voices = {}
-const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = new Uint8Array(5000)
-sound.set([0x1a, 0x45, 0xdf, 0xa3])
+const talk = { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Here.', sound: 'audio/webm' }, sound = webm()
 for (const kind of ['public', 'followers', 'private', 'hidden', 'deleted']) await author.ask('social/comment', laps[kind].id, `@${name('other')} @${name('fan')} @${name('shut')} ${word(kind)}`, 20)
 for (const kind of ['followers', 'private', 'hidden', 'deleted']) {
   voices[kind] = (await author.ask('community/analyses/postAnalysis', { a: laps[kind].id, b: laps.public.id, title: beside(kind), text: '', notes: [], visibility: 'public', talk: { ...talk, words: beside(kind) }, sound: await author.put(sound) })).id

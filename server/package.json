@@ -10,6 +10,7 @@
     "conditions": "node scripts/conditions.mjs",
     "texts": "node scripts/texts.mjs",
     "recover": "node scripts/recover.mjs",
+    "older": "node scripts/older.mjs",
     "films": "node scripts/films.mjs",
     "cuts": "node scripts/cuts.mjs",
     "sweep": "node scripts/sweep.mjs"
