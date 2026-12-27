@@ -117,7 +117,7 @@ export function Media(props: MediaProps) {
 
   /** The second tap is known by its finger coming down, not by its going up: the first waits for no more than that (SRV-45). A quick pair of slow taps opened the lap. */
   const last = useRef({ timer: 0, two: false })
-  const down = () => { const l = last.current; l.two = !!l.timer; clearTimeout(l.timer); l.timer = 0 }
+  const down = () => { const l = last.current; l.two = !!l.timer; clearTimeout(l.timer); l.timer = 0; delete box.current!.dataset.felt }   // the second may become a swipe, or be held
   const tap = () => {
     if (now.current.onOpen) return now.current.onOpen()
     if (!now.current.src) return
