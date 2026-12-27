@@ -127,7 +127,9 @@ try {
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
   await ann.page.reload(); await ann.news.getByText('New colours').waitFor()
-  for (let i = 0; i < 2; i++) { await ann.button('Show earlier news').click(); await ann.page.waitForTimeout(600) }
+  // Each press waits for what it asked for: 0.6 s were too few once (GitHub).
+  for (let i = 0; i < 2; i++) { const had = await ann.news.locator('.to-one').count(); await ann.button('Show earlier news').click(); await ann.news.locator('.to-one').nth(had).waitFor() }
+  await ann.button('Show earlier news').waitFor({ state: 'detached' }).catch(() => {})
   ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
   const first = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
   await first.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await first.getByRole('button', { name: 'Send' }).click()
