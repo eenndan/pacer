@@ -13,7 +13,7 @@ export const LOOK: Record<string, RegExp> = {
 }
 export const MARKS: Record<string, RegExp> = { visit: /^\{"at":\d{1,15},"since":(null|\d{1,15})\}$/, hi: /^1$/ }
 /** Fields a draft may have, however deep: what it is about by id, places in metres along a lap, words, and lines drawn on the picture. */
-const TYPED = new Set('text ref re kind postId a b id at atM toM more standsM'.split(' '))
+const TYPED = new Set('text ref re kind postId a b id at atM toM more standsM seat look'.split(' '))
 const COMPARED = new Set('key d title notes visibility text words id atM toM mark shape x y x2 y2 drawing v at layers postId clipS shapes holdS k p c w rx ry s'.split(' '))
 const REVIEW = new Set('id notes first summary writing key kind atM corner text'.split(' '))
 const TEXT = 4000, DRAFT = 60_000, REVIEWS = 'my-reviews'

@@ -11,9 +11,9 @@ import type { Facts } from './facts'
 /** The corner a place is in, or right beside. */
 export const cornerAt = (f: Facts | null, atM: number, lengthM: number) => f?.compared.rows.find((r) => atM >= r.enter * lengthM - 5 && atM <= r.exit * lengthM + 5)
 
-/** `f`: the lap beside itself, for its corners; until it is known the line stands there alone. `foot`: room below for the time, as a part of the height. */
-export function CornerMap(props: { post: LapPost; f: Facts | null; atM: number; foot?: number; small?: boolean }) {
-  const { post: p, f, atM, small, foot = 0 } = props, l = p.trace, c = cornerAt(f, atM, l.lengthM)
+/** `f`: the lap beside itself, for its corners; until it is known the line stands there alone, and where it cannot be known (`failed`) the place is a dot. `foot`: room below for the time, as a part of the height. */
+export function CornerMap(props: { post: LapPost; f: Facts | null; failed?: boolean; atM: number; foot?: number; small?: boolean }) {
+  const { post: p, f, failed, atM, small, foot = 0 } = props, l = p.trace, c = cornerAt(f, atM, l.lengthM)
   const { still } = useCanvas((ctx, whole, ink) => {
     const size = { w: whole.w, h: whole.h * (1 - foot) }, v = viewOf(size, l, [0, 1], small ? 24 : 40), n = l.x.length - 1, wide = small ? 3 : 5, lit = ink.speed[1]!
     const px = (k: number): [number, number] => toPx(size, v, atFraction(l.x, k), atFraction(l.y, k))
@@ -21,7 +21,7 @@ export function CornerMap(props: { post: LapPost; f: Facts | null; atM: number; 
     ctx.lineWidth = wide
     ctx.strokeStyle = ink.fg3
     path(0, 1)
-    if (!f) return
+    if (!f && !failed) return
     const at = c?.apex ?? atM / l.lengthM, [x, y] = px(at)
     ctx.strokeStyle = ctx.fillStyle = lit
     if (!c) { ctx.beginPath(); ctx.arc(x, y, wide + 2, 0, 2 * Math.PI); ctx.fill(); return }
@@ -38,6 +38,6 @@ export function CornerMap(props: { post: LapPost; f: Facts | null; atM: number; 
     const tx = hold(x + ux * far, half, size.w - half), ty = hold(y + uy * far, 10 * TEXT, size.h - 10 * TEXT)
     ctx.lineWidth = 4; ctx.strokeStyle = '#0b0b0d'; ctx.strokeText(name, tx, ty)
     ctx.fillStyle = ink.fg; ctx.fillText(name, tx, ty)
-  }, null, [l, f, atM, foot, small])
+  }, null, [l, f, failed, atM, foot, small])
   return <span class="cc-map" data-theme="dark" role="img" aria-label={c ? `The track, C${c.n} marked` : 'The track, the place marked'}><canvas ref={still} /></span>
 }

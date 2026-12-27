@@ -15,7 +15,7 @@ import type { Talk } from '../../talk/clock'
 import { dropSounds, putSound } from '../../talk/keep'
 import { NOTES_MAX, tableOf, tableSeen, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
-interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number; talk?: Talk; more?: string[]; standsM?: number }
+interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number; talk?: Talk; more?: string[]; standsM?: number; seat?: number; look?: string }
 interface KeptLike { id: string; by: string; of: string; at: number }
 interface KeptTalk { id: string; by: string; of: string; text: string; at: number; atM?: number }
 const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysis-likes'), talk = collection<KeptTalk>('analysis-talk')

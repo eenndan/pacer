@@ -104,8 +104,8 @@ function Bar(props: { st: Studio; close: () => void }) {
         if (!alive.current) return
         if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
-        const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w.more : undefined
-        keep({ ...(more ? { more } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
+        const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w : undefined
+        keep({ ...(more?.more ? { more: more.more, ...(more.seat ? { seat: more.seat } : {}) } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
     }
@@ -114,7 +114,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!) }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Later load={player} with={{ ...idsOf(made!), talk: made!.talk, sound: async () => made!.sound ?? null, given: givenOf(made!), seat: made!.seat }} hold={<div class="tk-wait" role="status" aria-label="Loading the laps" />} />) }
   const use = async (from: HTMLElement, way: Way | null, what = made!) => {
     if (busy) return
     last.current = way
@@ -136,7 +136,7 @@ function Bar(props: { st: Studio; close: () => void }) {
   }
   /** Words at a corner instead: laps that are in no post yet are asked about first, as for a talk (WEB-345). */
   const write = async () => {
-    const what = pairOf(st), { at } = st, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
+    const what = pairOf(st), { at } = st, stands = st.s.playing || st.held ? {} : { standsM: Math.round(at * (what?.[1].post ?? st.s.slots[0]!.post).trace.lengthM * 1000) / 1000 }, { part, answer } = st.s, p = part === null ? null : answer?.parts[part]
     if (aim) { close(); location.hash = backTo(aim); return }
     if (attachOf(st) || !what) { close(); return post(st) }
     hold(true)
@@ -144,7 +144,7 @@ function Bar(props: { st: Studio; close: () => void }) {
       const got = await import('../friends/SendFriend').then((f) => f.keepSlots(what, false)), m = what[1].post.trace.lengthM
       if (!got) return
       close()
-      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...spokenAnswer(got[0]!.id, got[1]!.id), ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}) })
+      location.hash = composeHref({ a: got[0]!.id, b: got[1]!.id, ...spokenAnswer(got[0]!.id, got[1]!.id), ...(p ? { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } : at > 0.01 ? { atM: Math.round(at * m) } : {}), ...stands })
     } catch (e) { toast(lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
   return (

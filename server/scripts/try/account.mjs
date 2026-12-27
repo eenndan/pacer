@@ -38,6 +38,7 @@ ok('an address gets only so many mails', sent.filter(Boolean).length <= 6 && !se
 const bob = await as(`account_b${salt}`)
 ok("another's handle is taken, and so is a reserved one", (await bob.fails('taken', 'social/updateMe', { handle, name: 'B' })) && (await bob.fails('taken', 'social/updateMe', { handle: 'support', name: 'B' })))
 ok('a profile refuses what it does not know', (await bob.fails('invalid', 'social/updateMe', { handle: `account_b${salt}`, name: 'B', staff: 1 })) && (await bob.fails('invalid', 'social/updateMe', { handle: 'x', name: 'B' })) && (await bob.fails('not-found', 'social/updateMe', { handle: `account_b${salt}`, name: 'B', homeTrackId: 'nowhere' })))
+{ const long = 'Maximiliane Freifrau von Hohenstein-Gerstenbergerin zu Aubach'; await amy.ask('social/updateMe', { handle, name: long }); ok('a name has 60 letters and no more', long.length > 60 && (await amy.ask('social/me')).name === long.slice(0, 60)) }
 await Promise.all([amy.ask('social/updateMe', { handle, name: 'Amy', bio: 'one' }), amy.ask('social/updateMe', { handle, name: 'Amy', kart: 'two' })])
 const both = await amy.ask('social/me')
 ok('two halves at once are both kept', both.bio === 'one' && both.kart === 'two' && both.avatarSeed === 7)
