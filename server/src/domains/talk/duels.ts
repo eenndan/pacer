@@ -13,7 +13,7 @@ import { limit } from '../../limit'
 import { tell } from '../../live'
 import { told } from '../../log'
 import { say, unsay } from '../../news'
-import { isBlocked, ranks, unblocked, unmuted } from '../../see'
+import { isBlocked, ranks, shownOf, stays, unblocked, unmuted } from '../../see'
 import { traceIn } from '../../short'
 import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack } from '../../tracks'
@@ -179,7 +179,7 @@ export const duels = {
   },
   /** The last few hundred words, the oldest first. */
   duelTalk: async (c, id: unknown): Promise<DuelWord[]> => {
-    const d = await row(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT id, by_id, text, at FROM duel_words w WHERE duel_id = ${d.id} AND ${unmuted(c, sql`w.by_id`)} ORDER BY at DESC, id LIMIT 300`), people = await peopleOf(c, [d.from_id, d.to_id])
+    const d = await row(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT id, by_id, text, at FROM duel_words w WHERE duel_id = ${d.id} AND ${shownOf(c, 'w')} AND ${unmuted(c, sql`w.by_id`)} ORDER BY at DESC, id LIMIT 300`), people = await peopleOf(c, [d.from_id, d.to_id])
     return rows.reverse().flatMap((w) => { const author = people.get(w.by_id); return author ? [{ id: w.id, duelId: d.id, author, text: w.text, at: w.at, ...(w.by_id === c.who ? { mine: true } : {}) }] : [] })
   },
   /** `key`: the same words asked again are said once. */
@@ -193,6 +193,9 @@ export const duels = {
     tell(c, [d.from_id, d.to_id], { names: ['duel-talk'] })
   },
 } satisfies Table
+
+/** For people/reports.ts: words of a duel as the reader has them before them. */
+export const saidInDuel = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.by_id AS "by", w.text FROM duel_words w JOIN duels d ON d.id = w.duel_id WHERE w.id = ${id} AND ${shown(c)} AND ${shownOf(c, 'w')} AND ${unmuted(c, sql`w.by_id`)} AND ${stays(sql`w.by_id`)}`)
 
 /** For a batch that shares a lap, or without one whatever came in the last days: the other in a running duel hears of a lap that is its driver's best there. */
 export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data)
