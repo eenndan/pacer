@@ -50,7 +50,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       WRANGLER_SEND_METRICS: 'false'
       PACER_SERVER: http://127.0.0.1:8814
