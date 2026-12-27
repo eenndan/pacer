@@ -94,7 +94,7 @@ function ogg(b: Uint8Array): Uint8Array | null {
     // Broken off within a page: it is no sound.
     if (from > b.length || end > b.length) break
     const of = v.getUint32(at + 14), page = b.subarray(at, end)
-    if (whose < 0) { if (opusHead(b, from, end) !== end - from || n !== 1) return null; whose = of }
+    if (whose < 0) { if (end === from || opusHead(b, from, end) !== end - from || n !== 1) return null; whose = of }
     if (of === whose) {
       let p = from, changed = false
       for (const s of sizes) {

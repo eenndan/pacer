@@ -5,6 +5,10 @@ import { limit } from '../../limit'
 import { voiceOf } from '../../sound'
 import { sql, Sql } from '../../sql'
 
+/** What somebody says, a line each, without the empty ones. */
+export const lines = (...all: (string | null | undefined)[]): string => all.filter(Boolean).join('\n')
+/** What a talk that is kept says in words, for whoever looks at a report: that there is a voice, and what was typed beside it. */
+export const spokenIn = (talk: string | null | undefined): string[] => { const t = talk ? JSON.parse(talk) as Talk : null; return t ? [t.sound ? '(with a voice)' : '', t.words] : [] }
 export interface Spoken { talk: Talk; /** The sound's key. */ key: string | null }
 /** `sound`: what stood where the page gave a Blob. `laps`: the two it is over. Null: there is none. Refused where the one is there without the other. What its file says beside the voice is gone afterwards. */
 export async function spokenOf(c: Ctx, talk: unknown, sound: unknown, laps: readonly string[]): Promise<Spoken | null> {

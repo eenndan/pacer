@@ -13,7 +13,7 @@ import { limit } from '../../limit'
 import { tell } from '../../live'
 import { told } from '../../log'
 import { say, unsay } from '../../news'
-import { isBlocked, ranks, shownOf, unblocked, unmuted } from '../../see'
+import { isBlocked, ranks, shownOf, stays, unblocked, unmuted } from '../../see'
 import { traceIn } from '../../short'
 import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack } from '../../tracks'
@@ -195,7 +195,7 @@ export const duels = {
 } satisfies Table
 
 /** For people/reports.ts: words of a duel as the reader has them before them. */
-export const saidInDuel = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.by_id AS "by", w.text FROM duel_words w JOIN duels d ON d.id = w.duel_id WHERE w.id = ${id} AND ${shown(c)} AND ${shownOf(c, 'w')} AND ${unmuted(c, sql`w.by_id`)}`)
+export const saidInDuel = (c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> => c.one(sql`SELECT w.id, w.by_id AS "by", w.text FROM duel_words w JOIN duels d ON d.id = w.duel_id WHERE w.id = ${id} AND ${shown(c)} AND ${shownOf(c, 'w')} AND ${unmuted(c, sql`w.by_id`)} AND ${stays(sql`w.by_id`)}`)
 
 /** For a batch that shares a lap, or without one whatever came in the last days: the other in a running duel hears of a lap that is its driver's best there. */
 export const turn = (c: Ctx, lap?: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data)

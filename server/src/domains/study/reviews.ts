@@ -12,7 +12,7 @@ import { ASKS, ranks, seesAsk, shownOf, stays, unblocked, unmuted } from '../../
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { comparedHere, lostIn } from './compared'
-import { spokenOf, tied } from './spoken'
+import { lines, spokenIn, spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text, type Obj } from './typed'
 
 interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string }
@@ -132,11 +132,11 @@ export const reviews = {
   },
 } satisfies Table
 /** All that a review says in words. */
-export const wordsOf = (v: { summary: string; notes: string }): string => [v.summary, ...(JSON.parse(v.notes) as ReviewNote[]).map((n) => n.text)].filter(Boolean).join('\n')
+export const wordsOf = (v: { summary: string; notes: string; spoken: string | null }): string => lines(v.summary, ...(JSON.parse(v.notes) as ReviewNote[]).map((n) => n.text), ...spokenIn(v.spoken && JSON.stringify((JSON.parse(v.spoken) as Over).talk)))
 /** For people/reports.ts: a review as the reader has it before them. */
-export async function reviewAt(c: Ctx, id: string): Promise<{ id: string; by: string; text: string; voice: boolean } | null> {
-  const v = await c.one<{ id: string; by: string; summary: string; notes: string; voice: number }>(sql`SELECT v.id, v.by_id AS "by", v.summary, v.notes, v.sound_key IS NOT NULL AS voice FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} AND ${seesAsk(c)}`)
-  return v && { id: v.id, by: v.by, text: wordsOf(v), voice: !!v.voice }
+export async function reviewAt(c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> {
+  const v = await c.one<{ id: string; by: string; summary: string; notes: string; spoken: string | null }>(sql`SELECT v.id, v.by_id AS "by", v.summary, v.notes, v.spoken FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} AND ${seesAsk(c)}`)
+  return v && { id: v.id, by: v.by, text: wordsOf(v) }
 }
 
 /** One's own review away, with its voice, and back for as long as the clean-up leaves it (cron.ts): `more/undo`. */

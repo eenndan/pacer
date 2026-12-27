@@ -303,7 +303,7 @@ export const days = {
 
 /** For people/reports.ts: words as somebody who is in that day has them before them. */
 export async function saidInDay(c: Ctx, id: string): Promise<{ id: string; by: string; text: string } | null> {
-  const w = await c.one<{ id: string; day_id: string; by: string; text: string }>(sql`SELECT w.id, w.day_id, w.by_id AS "by", w.text FROM day_words w WHERE w.id = ${id} AND ${shownOf(c, 'w')} AND ${unmuted(c, of('w.by_id'))}`)
+  const w = await c.one<{ id: string; day_id: string; by: string; text: string }>(sql`SELECT w.id, w.day_id, w.by_id AS "by", w.text FROM day_words w WHERE w.id = ${id} AND ${shownOf(c, 'w')} AND ${unmuted(c, of('w.by_id'))} AND ${stays(of('w.by_id'))}`)
   return w && await inside(c, w.day_id).then(() => w, () => null)
 }
 

@@ -74,7 +74,7 @@ function needless(b: Uint8Array, box: Box, base: number, out: Blank[], voice: bo
     // When it was made; the name of what made it.
     else if (x.kind === 'mvhd' || x.kind === 'tkhd' || x.kind === 'mdhd') out.push({ from: base + x.from + 4, to: base + x.from + 4 + (b[x.from] === 1 ? 16 : 8) })
     else if (x.kind === 'hdlr' && x.to > x.from + 24) out.push({ from: base + x.from + 24, to: base + x.to })
-    const end = NEEDS[x.kind] || !needs(box.kind, voice)!.includes(x.kind) ? null : longest(b, x)
+    const end = NEEDS[x.kind] || !needs(box.kind, voice)!.includes(x.kind) ? null : voice && x.kind === 'dOps' ? 11 : longest(b, x)
     if (end !== null && x.from + end < x.to) out.push({ from: base + x.from + end, to: base + x.to })
   }
 }
@@ -122,6 +122,8 @@ function pieces(b: Uint8Array, moof: Box, start: number, each: number, track: nu
   return out
 }
 
+/** How an AAC voice is set up, in bytes: some fifty in every file there is. More would be words. */
+const ESDS_MAX = 64
 /** What a file of sound calls the way it is written. */
 const BRAND = /^(iso[\dm]|mp4[12]|M4[AVB] |avc1|dash|cmf[a-z2]|cmaf|hlsf|qt  |msdh|msix|Opus|opus|MSNV|3g[p2]\w)$/
 /** Null: it is none that can be read. `voice`: a sound and nothing else, which a browser writes piece by piece (`moof`). */
@@ -150,7 +152,7 @@ export async function readMp4(read: Read, size: number, voice = false): Promise<
   const kindOf = (t: Box): string => { const h = down(b, t, 'mdia', 'hdlr'); return h && h.to - h.from >= 12 ? kindAt(b, h.from + 8) : '' }
   const film = tracks.find((t) => kindOf(t) === (voice ? 'soun' : 'vide')), said = film && down(b, film, 'mdia', 'minf', 'stbl', 'stsd'), entry = said && boxes(b, said.from + 8, said.to)[0], head = film && down(b, film, 'tkhd')
   if (!film || !entry || entry.to - entry.from < 28 || !head || head.to - head.from < 84) return null
-  if (voice && (tracks.length !== 1 || boxes(b, said.from + 8, said.to).length !== 1)) return null
+  if (voice && (tracks.length !== 1 || boxes(b, said.from + 8, said.to).length !== 1 || boxes(b, entry.from + fieldsOf(b, entry), entry.to).some((x) => x.kind === 'esds' && x.to - x.from > ESDS_MAX))) return null
   // Of the film itself, only what the tracks point to: another camera's track, taken out of the index alone, still lies in there.
   const used: [number, number][] = []
   // They stand one behind the other as they were read: with thousands of each, every one is looked up and not tried in turn.
