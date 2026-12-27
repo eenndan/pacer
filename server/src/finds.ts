@@ -80,7 +80,7 @@ export async function find(c: Ctx, kind: Found, text: string, may: Sql, most: nu
   if (first.length >= most) return first
   // What few are called is found by its letters; what more than a thousand are, by going through the names, which is over soon.
   const inside = ordered(await each(async (w) => {
-    const key = [...w].slice(0, PART).join(''), some = folded && first.length < 1000 ? await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT id FROM parts WHERE kind = ${kind} AND text >= ${key} AND text < ${`${key}\u{10ffff}`} LIMIT 1001)`) : null
+    const key = [...w].slice(0, PART).join(''), some = folded && first.length < 1000 ? await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM parts WHERE kind = ${kind} AND text >= ${key} AND text < ${`${key}\u{10ffff}`} LIMIT 1001`) : null
     return some && some.length + first.length <= 1000 ? c.all<Named>(sql`SELECT x.id, ${name} AS name FROM (SELECT value AS id FROM json_each(${JSON.stringify(some.map((r) => r.id))})) x WHERE EXISTS (SELECT 1 FROM finds g INDEXED BY finds_of WHERE g.kind = ${kind} AND g.id = x.id AND instr(g.text, ${w}) > 0) AND ${may}`) : those(sql`instr(x.text, ${w}) > 0`)
   }))
   const had = new Set(first)
@@ -94,7 +94,9 @@ export async function offered(c: Ctx, text: string, may: Sql, most: number): Pro
   if (!ways[0]) return (await c.all<{ id: string }>(sql`SELECT x.id FROM finds x WHERE x.kind = 'user' AND x.whole = 1 AND ${may} ORDER BY x.text LIMIT ${most}`)).map((r) => r.id)
   for (const table of ['finds', 'parts']) for (const w of ways) if (out.size < most) {
     const key = table === 'parts' ? [...w].slice(0, PART).join('') : w
-    for (const r of await c.all<{ id: string }>(sql`SELECT x.id FROM ${new Sql(table, [])} x WHERE x.kind = 'user' AND x.text >= ${key} AND x.text < ${`${key}\u{10ffff}`} AND ${may} ORDER BY x.text LIMIT ${most}`)) out.add(r.id)
+    // Of a word's middle only the first letters are kept: with more asked for, the name itself is looked at.
+    const whole = key === w ? sql`1` : sql`EXISTS (SELECT 1 FROM finds g INDEXED BY finds_of WHERE g.kind = 'user' AND g.id = x.id AND instr(g.text, ${w}) > 0)`
+    for (const r of await c.all<{ id: string }>(sql`SELECT DISTINCT x.id FROM ${new Sql(table, [])} x WHERE x.kind = 'user' AND x.text >= ${key} AND x.text < ${`${key}\u{10ffff}`} AND ${whole} AND ${may} ORDER BY x.text LIMIT ${most}`)) out.add(r.id)
   }
   return [...out]
 }

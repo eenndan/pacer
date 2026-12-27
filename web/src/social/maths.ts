@@ -137,10 +137,11 @@ const TYPED: Record<string, string> = { ß: 'ss', ø: 'o', ł: 'l', đ: 'd', ð:
 /** A name as it is looked for: "strasse" finds "Straße", "lukasz" "Łukasz", "@mika" the handle. Only for that: what makes a name one of its kind goes by `plain`. */
 export const sought = (s: string): string => plain(s.normalize('NFKD')).replace(/[ßøłđðþæœıħς]/g, (x) => TYPED[x]!).replace(/^@ */, '')
 const SPELT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ø: 'oe', å: 'aa' }
-/** Every way a name is typed: "Müller" as "muller" and as "mueller". Both are kept: were "ue" read as "u" everywhere, "el" would not find "Manuel". The first is the name's own. */
+/** Every way a name is typed: "Müller" as "muller" and as "mueller", "Ødegård" as "odegard", "oedegaard" and "odegaard". All are kept: were "ue" read as "u" everywhere, "el" would not find "Manuel". The first is the
+ *  name's own. */
 export const spellings = (s: string): string[] => {
-  const one = sought(s), low = s.normalize('NFC').toLowerCase(), long = low.replace(/[äöüøå]/g, (x) => SPELT[x]!)
-  return long === low ? [one] : [one, sought(long)]
+  const low = s.normalize('NFC').toLowerCase(), long = low.replace(/[äöüøå]/g, (x) => SPELT[x]!)
+  return long === low ? [sought(s)] : [...new Set([sought(s), sought(long), sought(low.replace(/å/g, 'aa'))])]
 }
 /** How well `text` answers the question `q`: 2 a word begins so, 1 somewhere in it, 0 not at all. */
 export const matches = (text: string, q: string): number => {
