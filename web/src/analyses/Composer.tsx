@@ -104,8 +104,10 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     focusNote(d.notes[had]!.id)
   }
   const drew = (drawing: Drawing, text: string) => {
-    const here = note && spanOf(cmp, note), fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01
-    if (fits) set({ drawing, ...(text && !note.text ? { text: text.slice(0, TEXT_MAX) } : {}) })
+    const here = note && spanOf(cmp, note), of = b.trace.lengthM
+    // Its own note wherever the one that is chosen has a drawing of another moment, or words of its own that these would push out: the second drawing took the first one's place, and its words were gone.
+    const fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01 && !(note.drawing && Math.abs(note.drawing.at - drawing.at) * of > NEAR_M) && !(text && note.text)
+    if (fits) set({ drawing, ...(text ? { text: text.slice(0, TEXT_MAX) } : {}) })
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
   useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); stand(c.drawing.at) } else if (from) stand(Math.min(1, from / b.trace.lengthM)); if (came) { history.replaceState({ ...(history.state as object | null), placed: true }, ''); if (readDraft(key)) keepDraft(key, d) } }, [])     // drawn in the studio, or stood there

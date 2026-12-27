@@ -103,6 +103,36 @@ export default {
     await page.getByLabel('Title').waitFor()
     expect(await places.count() === 1, `loaded again there are ${await places.count()} notes`)
   },
+  // Two moments of one corner, each drawn on and with words: two notes. The second drawing took the first one's place, and its words were lost.
+  'compare-two-drawings': async (hands) => {
+    const { page, on } = hands
+    await inC2(hands)
+    await atApex(hands)
+    await on('button', 'Post comparison').click()
+    await page.getByLabel('Title').waitFor()
+    await still(page)
+    const draw = async (words) => {
+      await on('button', 'Draw on the picture').click()
+      const g = page.locator('.cmp-glass').first()
+      await g.waitFor()
+      const b = await g.boundingBox()
+      await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.5)
+      await page.mouse.down()
+      await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.7, { steps: 6 })
+      await page.mouse.up()
+      await page.getByRole('textbox', { name: 'Say what you see' }).fill(words)
+      await page.locator('.cmp').getByRole('button', { name: 'Save', exact: true }).click()
+    }
+    await draw('Too slow here')
+    await until(page, () => /Drawing/.test(document.querySelector('.an-notes').textContent), 'the first drawing is in no note')
+    const was = (await stood(page)).clock
+    for (let i = 0; i < 6; i++) await on('button', 'One frame back').click()
+    await still(page, was)
+    await draw('Still on the brake')
+    await until(page, () => document.querySelectorAll('.an-notes > li').length === 2, 'the second drawing has no note of its own', null, 5000)
+    const words = await page.locator('.an-notes textarea').evaluateAll((all) => all.map((t) => t.value))
+    expect(words.join() === 'Still on the brake,Too slow here', `the notes say ${words.join(' | ')}`)
+  },
   // A mouse on its way to a button leaves stopped films where they are; it shows a line of its own. A press takes them there.
   'compare-mouse-passes-by': async (hands) => {
     const { page, on } = hands

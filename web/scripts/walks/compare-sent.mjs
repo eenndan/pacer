@@ -7,7 +7,7 @@ const pink = (page) => page.locator('.cs-lap[data-focus]').evaluate((e) => Numbe
 const tab = (page) => page.locator('.k-tabs').getByRole('radio', { checked: true }).innerText()
 const speed = (page) => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).get('r'))
 
-export default Object.fromEntries([['compare-sent-in-its-colours', PHONE], ['compare-sent-in-its-colours-wide']].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
+export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], ['compare-sent-in-its-colours-wide']].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
   await page.addInitScript(() => { if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.__copied = t } })
   const table = async () => {
     await page.goto('about:blank')
@@ -88,4 +88,19 @@ export default Object.fromEntries([['compare-sent-in-its-colours', PHONE], ['com
   await page.evaluate(() => { location.hash = '#/compare/s156/s39/s50?at=0.5' })
   await until(page, () => Math.abs(Number(document.querySelector('.cmp-scrub input').value) - 500) < 1 && !/[?&]r=/.test(location.hash), 'the speed of the address before is still there')
   return link.split('#')[1]
-} }]))
+} }])),
+  // A link to another corner of the laps on the table, followed while the page is about to write its own address and is too busy to read the new one: it wins.
+  'compare-link-while-busy': async ({ page, go, on }) => {
+    await page.addInitScript(() => {
+      const frame = window.requestAnimationFrame.bind(window), late = window.setTimeout.bind(window)
+      window.requestAnimationFrame = (f) => (window.__busy ? late(() => frame(f), 500) : frame(f))
+      window.setTimeout = (f, ms, ...a) => late(f, window.__busy && ms > 20 && ms < 120 ? 600 : ms, ...a)   // how preact waits for a frame that does not come
+    })
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    await page.locator('.cs-loss li').first().waitFor()
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { [...document.querySelectorAll('.cs-charts-top .k-chip')].at(-1).click(); window.__busy = true; setTimeout(() => { location.hash = '#/compare/s156/s1?p=c8' }, 150); setTimeout(() => { window.__busy = false }, 1500) })
+    await page.waitForTimeout(3000)
+    await on('region', 'C8 in full').waitFor({ timeout: 3000 }).catch(() => { throw new Error('the link is lost: the page is where it was') })
+  },
+}

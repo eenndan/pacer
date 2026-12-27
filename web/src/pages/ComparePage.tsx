@@ -109,7 +109,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { if (talk.current && answer && st.s.focus) { talk.current = false; aimAt(st, new URLSearchParams(q)); openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus), low = useRef(innerHeight <= 700).current   // as it was come to: a browser's bars leave as one scrolls, and the page would jump
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
-  useAddress(st)
+  useAddress(st, q)
   useKeys(st)
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
@@ -172,20 +172,24 @@ function Table({ st, q }: { st: Studio; q: string }) {
 }
 
 /** The whole state, in the address: said when it rests, never as a step to go back over. */
-function useAddress(st: Studio): void {
+function useAddress(st: Studio, q: string): void {
+  // An address that was gone to and that the page has not read yet: between the two is a drawing of the page, and on a slow machine what was about to be written came first, over the link (SRV-104).
+  const unread = useRef(false)
+  useEffect(() => { unread.current = false }, [q])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, was = -1, known = location.hash
     // A link was followed and the page has not heard of it yet: its own address written over that one would lose the link (WEB-315).
-    const heard = (): void => { known = location.hash }
+    const heard = (): void => { known = location.hash }, gone = (): void => { heard(); unread.current = true; soon() }
     const write = (): void => {
+      if (unread.current) { unread.current = false; return soon() }   // once more is enough, where the address says no other thing
       const href = hrefOf(st)
       if (location.hash === known && /^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(known) && known !== href) { history.replaceState(history.state, '', href); heard() }
     }
     const soon = (): void => { clearTimeout(timer); timer = setTimeout(write, 300) }
     const off = [st.on(soon), st.onCursor(() => { if (!st.s.playing && st.hover === null && st.at !== was) { was = st.at; soon() } })]
     soon()
-    addEventListener('hashchange', heard)
-    return () => { clearTimeout(timer); removeEventListener('hashchange', heard); for (const f of off) f() }
+    addEventListener('hashchange', gone)
+    return () => { clearTimeout(timer); removeEventListener('hashchange', gone); for (const f of off) f() }
   }, [st])
 }
 
