@@ -94,7 +94,7 @@ try {
     step('learns one thing')
     const said = await p.says(db)
     await p.shot('first-page')
-    ok('it is said in words: which corner, how much, and who is quicker there', /Corner \d+ costs you 0\.\d\d s|No corner stands out\. (Once|The most)/.test(said) && /in C\d+\s+0\.\d\d s quicker there/.test(said), said)   // or that none does, for one lucky lap makes as much (SRV-100)
+    ok('it is said in words: which corner, how much, and who is quicker there', /Corner \d+ costs you 0\.\d\d s|No corner is weak beside your own best lap\. (Once|The most)/.test(said) && /in C\d+\s+0\.\d\d s quicker there/.test(said), said)   // or that none does, for one lucky lap makes as much (SRV-100)
     ok('and without a workshop', !/third by third|middle half|level with each other|New recordings open here/.test(said), said)
     step('compares with a quicker driver')
     await press(rival)

@@ -2,6 +2,7 @@
 // with the corners to work on ringed, how it stands at its track, the first finding in a sentence, every lap as a bar. A new recording opens
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
+import { NONE } from './lead'
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
@@ -154,6 +155,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
   const lost = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load. Try again." }) }
   const send = () => close(() => void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
+  const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
   const line = () => close(() => { if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 60)) })
   return (
     <>
@@ -203,14 +205,14 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
             : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
-            : <button type="button" onClick={send}>Send to a friend</button>}
+            : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : <button type="button" onClick={send}>Send to a friend</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
           <button type="button" class="db-more" aria-expanded={more} aria-label={more ? 'Fewer' : 'More'} title={more ? 'Fewer' : 'More'} onClick={() => setMore(!more)}><Icon name={more ? 'caret-up' : 'dots-three'} size={22} /></button>
           {more ? <>
             {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
-            {!demo && next?.rival ? <button type="button" onClick={send}>Send to a friend</button> : null}
+            {!demo && (next?.rival || pairs) ? <button type="button" onClick={send}>Send to a friend</button> : null}
             {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
-            <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost))}>Compare this lap</button>
+            {pairs ? null : <button type="button" onClick={pair}>Compare this lap</button>}
             <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
             {demo ? <button type="button" onClick={post}>Share</button> : null}
           </> : null}
