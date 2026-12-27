@@ -195,7 +195,9 @@ export function saysOf(x: Since, at: string, told: boolean): Says {
   if (!a) return { lap, where, advice: '', came: '', tone }
   const s = a.s ?? 0
   // What a corner gave and the lap has not: it went elsewhere, to the tyres, say.
-  const gone = a.s !== null && s < 0 && !usual && x.usual! - s >= Math.max(0.1, -s / 2, x.usualLevel) ? ` Keep that. ${x.usual! - s > -1.15 * s ? 'More than that' : x.usual! - s > -0.9 * s ? 'About as much' : 'Most of it'} was lost again elsewhere${more.length ? '' : ', a little in many places'}, so your usual lap is no quicker.` : ''
+  // Less than can be told of a whole lap is "probably"; without a word of it readers asked where it had gone, and believed none of it, and at "it may have been lost again" they heard an excuse.
+  const lost = x.usual! - s, gone = a.s === null || s >= 0 || usual || lost < Math.max(0.1, -s / 2) ? ''
+    : ` ${lost < x.usualLevel ? 'The rest of the lap was probably slower' : `${lost > -1.15 * s ? 'More than that' : lost > -0.9 * s ? 'About as much' : 'Most of it'} was lost again elsewhere`}${more.length ? '' : ', a little in many places'}: tyres and track change over a day. Keep corner ${a.n} like this.`
   const gained = `gained ${about(s)} there`, asBefore = `corner ${a.n} takes as long as before`, slower = `corner ${a.n} takes ${s2(s)} longer`
   // Of a gain that the rest of the lap has in part as well.
   const plainly = got === 'gain' ? `You ${gained}.${gone}` : got === 'day' ? `You ${gained}, but ${usual < 0 || less.length ? 'you are quicker elsewhere too: how much' : 'how much of it'} is from this can’t be told.` : got === 'worse' ? cap(`${slower}.`) : got === 'same' ? cap(`${asBefore}.`) : ''
