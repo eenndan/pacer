@@ -243,6 +243,9 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   // More won back than was lost, or nothing but a trade: no advice, and no words that name it as lost (what a second reader found).
   const paid = typed([none, [0, 120, -240, 0, 0, 0, 0]]), only = typed([none, [25, 139, -129, 24, -12, 50, 16]])
   eq('...that pays, or alone', [startAt(paid, 1, 0), noneAt(paid, paid.corners[0]!, 1, 0), summary(only, you).slice(1), rowsOf(only, 1).trades.length], [null, 'A trade: 0.12 s lost in the corner, 0.24 s won back on the way out.', ['Spread over the lap.'], 1])
+  // Half of it told together with other parts: then list, words and advice have the corner by itself, all three.
+  const half = typed([none, [0, 166, -75, -98, -60, 0, 0]])
+  eq('...half of it in parts together', [rowsOf(half, 1).lose.map((x) => x.name), rowsOf(half, 1).trades.length, startAt(half, 1, 0)?.c.n ?? null], [['C1'], 0, 1])
   eq('...and won, then lost', rowsOf(typed([none, [0, -150, 120, 0, 0, 0, 0]]), 1).trades.map((x) => x.ms), [-30])
   const every = (ms: number[]) => { const r = rowsOf(typed([none, ms]), 1), seen = new Map<number, number>(); for (const x of [...r.lose, ...r.gain, ...r.trades]) for (let k = x.from; k <= x.to; k++) seen.set(k, (seen.get(k) ?? 0) + 1); return Math.max(0, ...seen.values()) }
   eq('no part in two rows', [every([0, 105, 72, 95, 65, 95, 0]), every([0, 105, 72, 95, 65, 160, -120]), every([-90, -80, -85, 0, 0, 152, -115]), every([95, 95, 65, 95, -120, 0, 0])], [1, 1, 1, 1])

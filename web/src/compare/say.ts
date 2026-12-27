@@ -5,7 +5,7 @@
 
 import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf } from './spread'
+import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf, wholeIn } from './spread'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
@@ -135,7 +135,7 @@ function reasonAt(a: CompareAnswer, part: number, focus: number, ref: number): s
 
 /** The corners that are lost, those left out whose time is back on the way out of them, all of it or more, or so much that GPS cannot tell the rest (spread.ts): what words name, a card and what to try. */
 export function lostCorners(a: CompareAnswer, focus: number, ref = 0): Loss[] {
-  const back = new Set([...tradesOf(a, focus, ref), ...outsOf(a, focus, ref).filter((o) => o.ms < 0)].map((o) => o.from))
+  const runs = runsOf(a, focus, ref), back = new Set([...tradesOf(a, focus, ref), ...outsOf(a, focus, ref).filter((o) => o.ms < 0)].filter((o) => wholeIn(runs, o)).map((o) => o.from))
   return lossesOf(a, focus, ref).lose.filter((r) => r.corner && !back.has(r.part))
 }
 /** What is true of the quicker lap in every one of the corners, at most two things. `q`: its slot; `s`: the slower one's. */

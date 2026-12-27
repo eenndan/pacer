@@ -65,6 +65,8 @@ export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
 /** Lost in a corner and won back on the way out of it, or the other way round, so that GPS cannot tell what is left (SRV-104): a trade, and no loss. By itself C8 was second in the ranking, and all but 0.04 s of it
  *  was back at the line. */
 export const tradesOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => pairsOf(a, focus, ref).filter((r) => r.even)
+/** Not one that is half in parts told together: the list has the two apart then. */
+export const wholeIn = (runs: readonly Run[], o: Pick<Run, 'from' | 'to'>): boolean => !runs.some((r) => inRun(r, o.from) !== inRun(r, o.to))
 function pairsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref: number): (Run & { even: boolean })[] {
   const limit = OUT_MS[Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0)]!, d = (p: CompareAnswer['parts'][number]) => ([focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < p.to && y > p.from)) ? 0 : p.ms[focus]! - p.ms[ref]!)
   return focus === ref ? [] : a.parts.flatMap((p, k) => {

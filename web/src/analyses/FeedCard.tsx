@@ -7,8 +7,8 @@ import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
-import { lossesOf, lostCorners, partSays, summary } from '../compare/say'
-import { runsOf } from '../compare/spread'
+import { lostCorners, partSays, summary } from '../compare/say'
+import { rowsOf } from '../compare/walk'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -53,7 +53,7 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = lostCorners(cmp, LAP, REF)[0] ?? (runsOf(cmp, LAP, REF).some((r) => r.ms > 0) ? undefined : l.lose.find((r) => !r.corner) ?? l.gain[0]); const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
+    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top !== undefined ? partSays(cmp, top, who) : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding

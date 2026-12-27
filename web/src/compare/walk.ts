@@ -2,7 +2,7 @@
 // of it are one row where both are told (spread.ts outsOf); parts told together (runsOf) are one row that has those told by themselves in it. So no time is in two rows (SRV-104). Pure but for `goTo`.
 import { hundredths } from '../app/format'
 import { type Loss, type Losses, type Who, gapOf, lossesOf, summary } from './say'
-import { RUN_MS, type Run, addsUp, inRun, outsOf, runName, runsOf, tradesOf, widestThird } from './spread'
+import { RUN_MS, type Run, addsUp, inRun, outsOf, runName, runsOf, tradesOf, wholeIn, widestThird } from './spread'
 import type { Slot, Studio } from './store'
 import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
 import type { Row, Usually } from './mostly'
@@ -29,7 +29,7 @@ export function rowsOf(a: CompareAnswer, focus: number, usual: Usually | null = 
     const item = (r: Usually['rows'][number]): Item => ({ name: r.name, from: r.from, to: r.to, ms: r.ms, level: r.level, usual: r, ...(r.parts ? { of: r.parts.map((y) => item({ ...y, told: true })) } : {}), ...none }), told = usual.rows.filter((r) => r.told).map(item)
     return { lose: ranked(told, 1), gain: ranked(told, -1), lists, runs: [], trades: [], rest: usual.rows.filter((r) => !r.told).map(item) }
   }
-  const one = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(a.parts[r.part]!, 0, focus), ...none }), whole = (o: Run) => !runs.some((r) => inRun(r, o.from) !== inRun(r, o.to)), outs = outsOf(a, focus).filter(whole), trades = tradesOf(a, focus).filter(whole)   // half of one is in no two rows
+  const one = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(a.parts[r.part]!, 0, focus), ...none }), whole = (o: Run) => wholeIn(runs, o), outs = outsOf(a, focus).filter(whole), trades = tradesOf(a, focus).filter(whole)
   const told = [...lists.lose, ...lists.gain].map(one).filter((x) => ![...outs, ...trades].some((o) => x.from >= o.from && x.to <= o.to)), pair = (o: Run): Item => {
     const of = [o.from, o.to].map((k) => one([...lists.lose, ...lists.gain].find((r) => r.part === k)!))
     return { name: o.name, from: o.from, to: o.to, ms: o.ms, level: of[0]!.level, of, ...none }
