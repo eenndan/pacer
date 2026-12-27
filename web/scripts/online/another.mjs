@@ -147,7 +147,8 @@ try {
   await sheet.getByLabel(`Type @an_a_${salt} to go on`).fill(`an_a_${salt}`)
   await button('Close the account for good').click()
   await sheet.getByText('Your account is closed').waitFor()
-  await button('Done').click()
+  // The page begins anew then, once what was read last is cleared; the one before it has the same buttons.
+  await Promise.all([page.waitForEvent('load'), button('Done').click()])
   await page.locator('.fd-like').first().waitFor()
   ok('and closed', !(await ask('more/account/state')).value.shut)
   await like.click()

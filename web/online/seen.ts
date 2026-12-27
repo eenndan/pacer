@@ -9,6 +9,9 @@ const KEPT = /^(social\/(feed|post|telemetry|track|tracks|trackPages|trackLaps|r
 const MOST = 160, OLD_MS = 7 * 864e5, BIG = 1.5e6
 interface Answer extends Row { at: number; v: unknown; who: string }
 
+let going = false
+/** The page begins anew, once: what is said of one signing in comes in several words, and Chrome fell over a second reload within the first in one of three slow rounds (SRV-102, scripts/online/late.mjs). */
+function reload(): void { if (going) return; going = true; location.reload() }
 const WHO = 'pacer.online.who'
 const read = (): string => { try { return localStorage.getItem(WHO) ?? '' } catch { return '' } }
 /** The id of who is signed in, as last heard; '' for nobody. */
@@ -53,7 +56,7 @@ export const missed = (): boolean => { try { const was = sessionStorage.getItem(
 if (missed()) { undue(); drop(); void clear() }
 try { hears() } catch { /* storage off: there are no drafts */ }
 // Come back to as it was left (the browser's Back), it was not told either.
-addEventListener('pageshow', (e) => { if (e.persisted && missed()) location.reload() })
+addEventListener('pageshow', (e) => { going = false; if (e.persisted && missed()) reload() })
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
  *  person begins with a page of their own. '': nobody's yet. */
@@ -71,8 +74,8 @@ function begins(id: string): boolean {
   clearing = true
   try { swap(id) } catch (e) { console.warn('[who]', e) } finally { clearing = false }
   if (!was) return true
-  if (location.hash.startsWith('#/analyse')) { location.reload(); return false }
-  addEventListener('hashchange', () => location.reload(), { once: true })
+  if (location.hash.startsWith('#/analyse')) { reload(); return false }
+  addEventListener('hashchange', () => reload(), { once: true })
   return true
 }
 export function setWho(id: string): void {
@@ -94,7 +97,7 @@ export function says(id: string, then: string): boolean {
 /** Another person than this page was of signed in on it: what lies open and half written is not left to them, nor done in their name (SRV-102). The page begins anew, and says so (api.ts). */
 export function turnOver(): void {
   try { sessionStorage.setItem(OUT, 'other') } catch { /* storage off: then it begins without a word */ }
-  location.reload()
+  reload()
 }
 /** Somebody signs out, or has closed their account. The other tabs hear it, and begin anew as this one does (api.ts `clean`): nobody is signed in by then. This page does not take it as heard:
  *  what it still writes as it goes is dropped as the next one begins. */
@@ -108,14 +111,14 @@ export function left(): void {
   try { swap('') } catch { /* storage off */ } finally { clearing = false }
 }
 addEventListener('storage', (e) => {
-  if (e.key === LEFT) { undue(); drop(); return location.reload() }
+  if (e.key === LEFT) { undue(); drop(); return reload() }
   // Signed out in another tab: what this one shows is no longer anybody's to see.
-  if (e.key === 'pacer.online.open' && own && e.newValue !== own) return location.reload()
+  if (e.key === 'pacer.online.open' && own && e.newValue !== own) return reload()
   // A tab that slept hears of all that was since, one after the other: what counts is how it is now.
   if (e.key !== WHO || missed()) return
   const id = read()
   // Somebody else: what is open here is of who was before, and what waits to be written goes to them as it closes.
-  if (own && id && id !== own) return location.reload()
+  if (own && id && id !== own) return reload()
   tabOf(id)
   if (begins(id)) for (const f of turned) f(id, e.oldValue ?? '')
 })

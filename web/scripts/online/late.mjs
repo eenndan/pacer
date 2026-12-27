@@ -116,6 +116,7 @@ for (let t = 0; t < TIMES; t++) {
     await deaf(two)
     // Pressed in the moment between: the tab still takes them for signed in.
     late = await hold(two, ['social/like'])
+    await two.bringToFront()   // a tab behind another draws no frame, and a click waits for two
     await like.click()
     await late.first
     const due = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pacer.online.due.')).length)
