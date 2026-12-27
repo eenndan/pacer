@@ -108,15 +108,17 @@ By 8 m of drift that nobody knows, a chicane 14 m to the side cannot be told fro
 ## Two laps of one short recording (SRV-95)
 
 Whether a receiver wandered is worked out from eight laps and more. A recording of fewer does not know, and says so nowhere; its laps were taken for laps of a good receiver. Two recordings are asked how far their roads lie apart
-(SRV-59); two laps of one were not. Now they are: past 1.8 m corners ask for as much as by the poorest clock, the page says that GPS drifted, and the films are read, where there are any. By GPS alone, on three made-up tracks (`truth.ts`),
+(SRV-59); two laps of one were not. Now they are: a corner asks for what the two roads lie apart there, past 1.8 m all of them for as much as by the poorest clock, the page says that GPS may have drifted, and the films are read, where there are any. By GPS alone, on three made-up tracks (`truth.ts`),
 two drives each, laps three apart:
 
-| wander in 45 s | laps | corners | told, not so by half: before | now |
+| wander | laps | corners | told, not so by half: before | now |
 |---|---|---|---|---|
-| 4 m | 5 | 97 | 30, 27 | 4, 2 |
-| 3 m | 6 | 139 | 43, 39 | 11, 8 |
-| 2 m | 6 | 140 | 24, 17 | 18, 12 |
-| none | 6 | 137 | 12, 1 | 12, 1 |
-| none | 12 | 171 | 13, 1 | 13, 1 |
+| 6 m in 45 s | 6 | 112 | 47, 47 | 3, 3 |
+| 3 m in 45 s | 6 | 139 | 43, 39 | 8, 5 |
+| 3 m in 10 s | 6 | 142 | 38, 38 | 4, 4 |
+| 2 m in 45 s | 6 | 140 | 24, 17 | 17, 11 |
+| none | 6 | 136 | 8, 0 | 8, 0 |
+| none | 12 | 170 | 9, 0 | 9, 0 |
 
-2 m is mostly not seen, and most of what is told there is still not so. `motion_check.ts` holds the 3 m and the steady receiver.
+What is left is little, but most of it is not so, and 2 m is mostly not seen. A driver whose line varies by 2 m (1 sigma) looks to it like a receiver that wandered: 12 of 36 pairs by a steady one, and of losses of 0.3 s 16 in 31 were
+told for 27. By 1.2 m none did. `motion_check.ts` holds the 3 m and the steady receiver.
