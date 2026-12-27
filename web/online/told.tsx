@@ -87,6 +87,7 @@ const People = ({ title, all, me }: { title: string; me?: string; all: readonly 
   <section><h3>{title} <span class="k-meta">{all.length}</span></h3><ul class="to-people">{all.map(({ user, text }) => <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={36} /><span><b>{user.id === me ? 'You' : user.name}</b>{text ? <span class="k-meta">{text}</span> : null}</span></a></li>)}</ul></section>
 ) : null)
 function Who({ p, club }: { p: ClubPost; club: string }) {
+  const gone = !!p.day && isOver(p.day.on, p.day.at)
   const [asked, again] = useState(false), [error, wrong] = useState('')
   const d = useAsync(async () => { const [answers, people] = await Promise.all([ask<ClubAnswer[]>('more/clubs/who', [p.id]), clubPeople(club)]); return { answers, people } }, [])
   if (d.error) return <Failed line={d.error} retry={d.retry} />
@@ -95,8 +96,8 @@ function Who({ p, club }: { p: ClubPost; club: string }) {
   const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && (p.day || u.id !== p.by.id)), from = p.at + DAY, chase = p.mine && p.day && Math.max(from, Date.now()) < new Date(`${p.day.on}T${p.day.at ?? '23:59'}`).getTime() && none.some((u) => u.id !== p.by.id)
   return (
     <div class="to-who">
-      {p.day ? <><People title="Coming" me={p.mine && p.by.id} all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
-      <People title="No answer yet" me={p.mine && p.by.id} all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
+      {p.day ? <><People title={gone ? 'Said they come' : 'Coming'} me={p.mine && p.by.id} all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
+      <People title={gone ? 'No answer' : 'No answer yet'} me={p.mine && p.by.id} all={none.map((user) => ({ user, text: answers.find((a) => a.user.id === user.id)?.text }))} />
       {!chase ? null : Date.now() < from ? <p class="k-meta">From tomorrow you can remind them here.</p>
         : <div><button type="button" class="k-btn wide" disabled={asked} onClick={remind}><Icon name="bell" size={18} />{asked ? 'Reminded' : 'Remind them'}</button>{error ? <p class="bd-err" role="alert">{error}</p> : <p class="k-meta" role="status">{asked ? 'It is new in their Activity again.' : 'Once a day. Whoever muted club news is not reminded: write to them yourself.'}</p>}</div>}
     </div>
@@ -135,7 +136,7 @@ function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; pu
           {over ? null : <div class="to-come" role="group" aria-label="Do you come?"><button type="button" class="k-btn" aria-pressed={now === true} onClick={() => come(true)}>{now === true ? <Icon name="check" size={18} /> : null}I'm coming</button><button type="button" class="k-btn" aria-pressed={now === false} onClick={() => come(false)}>{now === false ? <Icon name="check" size={18} /> : null}I can't</button></div>}
         </div>
       ) : null}
-      {count ? <button type="button" class="to-count" onClick={() => void openSheet({ title: d ? 'Who comes' : 'Answers' }, () => <Who p={p} club={club.id} />)}><span class="bd-faces">{p.answers.filter((a) => !d || a.yes).slice(0, 5).map((a) => <Avatar key={a.id} user={a.user} size={28} />)}</span><span>{count}</span><Icon name="caret-right" size={16} /></button> : null}
+      {count ? <button type="button" class="to-count" onClick={() => void openSheet({ title: d ? over ? 'Who said they come' : 'Who comes' : 'Answers' }, () => <Who p={p} club={club.id} />)}><span class="bd-faces">{p.answers.filter((a) => !d || a.yes).slice(0, 5).map((a) => <Avatar key={a.id} user={a.user} size={28} />)}</span><span>{count}</span><Icon name="caret-right" size={16} /></button> : null}
       {lines.length ? <ul class="to-lines">{lines.filter((a, i) => i < LINES || a.user.id === me).map((a) => <Line key={a.id} a={a} own={a.user.id === me} change={() => type(a.text)} />)}</ul> : null}
       {p.mine || (p.me?.text && text === null) ? null : <form onSubmit={(e) => void send(e)}><input aria-label="Answer" placeholder="Answer, for all in the club" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
     </li>
@@ -154,6 +155,8 @@ function order(items: readonly ClubPost[], ahead: readonly ClubPost[] = [], aske
   const first = all.filter((p) => p.day && !isOver(p.day.on, p.day.at)).sort((a, b) => `${a.day!.on} ${a.day!.at ?? '99'}`.localeCompare(`${b.day!.on} ${b.day!.at ?? '99'}`) || a.at - b.at)[0]
   return [...(first ? [first] : []), ...all.filter((p) => p !== first && (here.has(p.id) || p.id === asked))]
 }
+/** How many stand there at first: the last two, and over them the day to come. With it among the two, a thank-you put the evening's result out of sight. */
+const fewOf = ([first]: readonly ClubPost[]): number => FEW + (first?.day && !isOver(first.day.on, first.day.at) ? 1 : 0)
 /** `q`: what the page's address says; from Activity it is opened here. */
 export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: string }) {
   const asked = q === undefined ? null : new URLSearchParams(q).get('told'), led = useRef<string | null>(null), wanted = useRef<string | null>(null)
@@ -168,9 +171,9 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
   // The one they were told of is what they came for, further down as it may be. It is gone, or is not to be had: the news itself.
   useEffect(() => {
     if (!here || asked === null || led.current === asked) return
-    const { items, ahead } = shown.current!, i = asked ? order(items, ahead, asked).findIndex((p) => p.id === asked) : -1
+    const { items, ahead } = shown.current!, those = order(items, ahead, asked), i = asked ? those.findIndex((p) => p.id === asked) : -1
     if (asked && i < 0 && wanted.current !== asked) return first.retry()
-    if (i >= FEW && !open) return all(true)
+    if (i >= fewOf(those) && !open) return all(true)
     led.current = asked
     const it = i < 0 ? null : document.getElementById(`told-${asked}`), target = it ?? box.current
     target?.scrollIntoView({ block: it && i ? 'center' : 'start' }); it?.focus({ preventScroll: true })
@@ -184,8 +187,8 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
     <section class="to" aria-labelledby="cl-told" ref={box}>
       <div class="bd-top"><h2 id="cl-told">Club news</h2><div class="bd-acts">{items.length && !club.mine ? <button type="button" class="k-btn small" aria-pressed={!!quiet} onClick={() => void mute()}><Icon name={quiet ? 'speaker-slash' : 'bell'} size={18} />{quiet ? 'Muted' : 'Mute'}</button> : null}
         {club.mine ? <button type="button" class="k-btn" onClick={() => openSay(club, items)}><Icon name="paper-plane-tilt" size={18} />Tell everybody</button> : null}</div></div>
-      {items.length ? <ul class="to-list">{items.slice(0, open ? undefined : FEW).map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} />)}</ul> : <p class="k-meta">Tell everybody in the club something, or ask who comes on Saturday. Only those in the club read it.</p>}
-      {(!open && items.length > FEW) || next ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, more)}>Show earlier news</button> : null}
+      {items.length ? <ul class="to-list">{items.slice(0, open ? undefined : fewOf(items)).map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} />)}</ul> : <p class="k-meta">Tell everybody in the club something, or ask who comes on Saturday. Only those in the club read it.</p>}
+      {(!open && items.length > fewOf(items)) || next ? <button type="button" class="k-btn small bd-more" onClick={(e) => onward(e, more)}>Show earlier news</button> : null}
     </section>
   )
 }

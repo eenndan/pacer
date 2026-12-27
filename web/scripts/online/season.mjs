@@ -57,6 +57,8 @@ try {
   const news = page.getByRole('region', { name: 'Club news' })
   await news.waitFor()
   await line('the day to come stands over what was said since', async () => /Next one/.test(await news.locator('.to-one').first().innerText()) || await news.locator('.to-one').first().innerText())
+  await line('and does not put the last two that were said out of sight', async () => await news.getByText('Thank you all').isVisible() && await news.getByText('Results:').isVisible() || 'one of them is')
+  await line('an address in it is seen to be a link', async () => /underline/.test(await news.getByRole('link', { name: 'See the comparison' }).first().evaluate((e) => getComputedStyle(e).textDecorationLine)) || 'it looks like the rest')
   await shot('club')
   await line('the address in it leads there', async () => {
     const more = news.getByRole('button', { name: 'Show earlier news' })

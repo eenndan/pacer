@@ -80,7 +80,7 @@ await db(`DELETE FROM club_posts WHERE id = '${again}'`)
 const put = (id, ago, on) => db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date) VALUES ('${id}-${run}', '${club}', '${boss.id}', ${began - ago * 6e4}, 'Late', ${on ? `'${on}'` : 'NULL'})`), late = ['cp-far', 'cp-near', 'cp-gone'].map((x) => `${x}-${run}`)
 await Promise.all([put('cp-far', 90, day(20)), put('cp-near', 91, day(9)), put('cp-gone', 92, day(-6)), ...[1, 2, 3, 4, 5].map((n) => put(`cp-thanks${n}`, -n))])
 const top = await posts(ann), under = await ann.ask(`${K}posts`, club, top.next), led = (id, p = ann) => p.ask(`${K}posts`, club, null, id)
-same('one that is asked for goes along, however far down; of another club, or none, it does not', [((await led(late[2])).ahead ?? []).some((x) => x.id === late[2]), (await led('cp-never')).ahead.length, await out.fails('forbidden', `${K}posts`, club, null, late[2])], [true, 2, true])
+same('one that is asked for goes along, however far down; of another club, or none, it does not', [((await led(late[2])).ahead ?? []).some((x) => x.id === late[2]), (await led('cp-never')).ahead.filter((x) => late.includes(x.id)).length, await out.fails('forbidden', `${K}posts`, club, null, late[2])], [true, 2, true])
 same('the days to come that stand further down go along with the first page, the next first, and none that is over', [top.items.some((x) => late.includes(x.id)), (top.ahead ?? []).filter((x) => late.includes(x.id)).map((x) => x.id), 'ahead' in under], [false, [late[1], late[0]], false])
 await db(`DELETE FROM club_posts WHERE text = 'Late' AND club_id = '${club}'`)
 

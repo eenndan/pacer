@@ -89,7 +89,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'day': { const x = days.get(d.day ?? ''), text = d.text ?? (x?.there || x?.no ? 'answered' : undefined); return x && (!d.text || x.there) ? { trackName: x.t, href: `#/day/${x.id}`, ...(text ? { text } : {}) } : null }
       case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && !x.mine ? { asks: true } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
-      case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { on: x.on, yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
+      case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}), yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
       case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }

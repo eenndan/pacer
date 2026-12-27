@@ -28,4 +28,4 @@ export function Parts() {
     <div key={p} class="st-tick qu"><label><input type="checkbox" role="switch" checked={!off.has(p)} onChange={(e) => press(p, e.currentTarget.checked)} /><span>{NAMES[p][0]}<small>{NAMES[p][1]}</small></span></label></div>
   ))}</>
 }
-export const openQuiet = (): Promise<unknown> => openSheet({ title: 'What shows in Activity' }, () => <div class="qu-all soc"><div class="st-box"><Parts /></div><p class="k-meta">What is off is not counted either. Nothing is lost: switch it on and it is there again.{import.meta.env.VITE_ONLINE ? ' What we decide about something of yours is always shown.' : ''}</p></div>)
+export const openQuiet = (): Promise<unknown> => openSheet({ title: 'What shows in Activity' }, () => <div class="qu-all soc"><div class="st-box"><Parts /></div><p class="k-meta">What is off is not counted on the bell either. Nothing is lost: switch it on and it is there again. Pacer sends no notices to your phone.{import.meta.env.VITE_ONLINE ? ' If we hide something of yours, you are always told here.' : ''}</p></div>)
