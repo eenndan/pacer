@@ -32,8 +32,12 @@ try {
     await page.waitForTimeout(500)
     late = ms
     await page.evaluate(() => history.back())
-    if (hand) { await page.waitForTimeout(1000); await page.mouse.wheel(0, 1) }
-    await page.waitForTimeout(ms * 1.6 + 1500)
+    if (hand) {
+      await page.waitForTimeout(1000)
+      await page.mouse.wheel(0, 1)
+      await page.waitForFunction(() => !document.querySelector('main [aria-busy=true]'))   // its answers are there, and it could go
+    } else await page.waitForFunction((y) => Math.abs(scrollY - y) < 3 && !document.querySelector('main [aria-busy=true]'), was).catch(() => {})
+    await page.waitForTimeout(600)   // and stays
     const now = await page.evaluate(() => scrollY)
     if (hand) ok(`${at.split('/')[1] || 'home'}, ${says}: it is let go`, now < was - 50, `${was} became ${now}`)
     else ok(`${at.split('/')[1] || 'home'}, ${says}`, was > 300 && Math.abs(now - was) < 3, `${was} became ${now}`)
