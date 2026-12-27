@@ -1,12 +1,14 @@
 // What one story shows (WEB-213), over the whole of its 9:16: a lap, two laps against each other, or a question.
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
 import type { Attached, Story } from '../community/types'
 import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
+import { reducedMotion } from '../kit/theme'
 import { TrackArt } from '../kit/TrackArt'
+import { api } from '../social/api'
 import { SpeedLine, turnOf } from '../social/Card'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
@@ -30,7 +32,10 @@ function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: 
   const { media } = useMedia(post), still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), film = useRef<HTMLVideoElement>(null)
   const src = media?.state === 'ready' ? media.video?.url : undefined
   const url = useFilm(src, film)
-  useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
+  // A server's list says that a film is there and not where it is: no story ever played one (SRV-101).
+  const [, draw] = useState(0)
+  useEffect(() => { if (media?.state === 'ready' && !media.video) void api.post(post.id).then((p) => { post.media = p.media; draw((n) => n + 1) }, () => {}) }, [post.id, media?.state])
+  useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused || reducedMotion()) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
   return (
     <>
       {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run turn={turn} foot={0.3} />}

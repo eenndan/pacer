@@ -3,6 +3,7 @@
 
 import { useState } from 'preact/hooks'
 import { Segmented } from '../kit/controls'
+import { toast } from '../kit/toast'
 import { api } from './api'
 import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { refreshFeed } from './kept'
@@ -30,6 +31,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
     try {
       await api.setVisibility(post.id, to)
       refreshFeed()
+      toast({ public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }[to])
       props.onChange()
     } catch (e) {
       set(v)
