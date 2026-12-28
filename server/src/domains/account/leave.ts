@@ -128,7 +128,7 @@ const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'n
 export async function leave(c: Ctx, typed: unknown): Promise<number> {
   handleIs(c, typed)
   const id = need(c).id, ends = Math.ceil((c.now + LEAVES) / 864e5) * 864e5, aside = (what: string, table: string, cols: readonly string[], more: Sql) => sql`INSERT INTO set_aside (user_id, what, v) SELECT ${id}, ${what}, ${new Sql(`json_object(${cols.map((x) => `'${x}', ${x}`).join(', ')}) FROM ${table}`, [])} WHERE by_id = ${id} ${more}`
-  await limit(c, 'leave', 3, 864e5)
+  await limit(c, 'leave', 5, 864e5)
   // Of two at once, or as staff shuts it, one does nothing: the second put aside what the first had taken from the tables already, which was nothing.
   await outOfSight(c, id, true, [
     only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND banned_at IS NULL)`),

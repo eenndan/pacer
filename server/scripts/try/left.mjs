@@ -35,7 +35,9 @@ await kim.ask('community/stories/addStory', { attach: { kind: 'lap', postId: kep
 const src = readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
 new Function('out', src)(out)
 const reads = [...Object.entries(out.SOCIAL).map(([m, k]) => [`social/${m}`, k]), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.entries(t).map(([m, how]) => [`${k}/${a}/${m}`, how])))].filter(([p, how]) => how === 'reads' && !/account\/(outbox|takeOut|sessions)$/.test(p)).map(([p]) => p)
+const PAGES = Object.fromEntries(['user', 'userLaps', 'userFront', 'progress', 'versus'].map((m) => [`social/${m}`, [[h('kim')], [h('fan')]]]))
 const more = {
+  ...PAGES,
   'social/comments': [[his.id], [kept.id]], 'social/post': [[his.id], [best.id], [secret.id]], 'social/feed': [[null, { trackId: track }], [null, { following: true }]], 'social/club': [[club.id], [own.id]], 'social/leaderboard': [[track, { vehicleClass: 'Senior' }]], 'social/search': [[WORD], [h('')]], 'more/clubs/posts': [[club.id], [own.id]], 'more/clubs/top': [[club.id]], 'more/clubs/people': [[club.id], [own.id]],
   [`${M}messages`]: [[two.id], [all.id]], [`${M}thread`]: [[two.id], [all.id]], 'community/duels/duel': [[duel.id]], 'community/duels/duelTalk': [[duel.id]], 'community/duels/duels': [[h('fan')]], 'community/analyses/analysis': [[an.id]], 'community/analyses/analysisComments': [[an.id]], 'community/analyses/analyses': [[{}], [{ trackId: track }], [{ lapId: his.id }], [{ handle: h('kim') }]],
   'community/collections/collectionOf': [[set.id]], 'community/collections/collections': [[{}], [{ handle: h('fan') }]], 'community/collections/shelf': [['', null]], 'more/circle/lapsAt': [[{ track }], [{ club: club.id }], [{ handle: h('kim') }]], 'more/boards/board': [[track, { vehicleClass: 'Senior' }]], 'more/boards/found': [[run]],
@@ -104,7 +106,11 @@ await back.ask(`${A}comeBack`)
 now = await look()
 // Told anew is nothing: what stood in others' Activity went with her, and the moment something was last seen moves by itself.
 const same = (path) => !/social\/(activity|unread)|people\/activity|\/front|unreadThreads|account\/state|kept\/since/.test(path)
-const other_ = [...open_].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k) !== v).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })
+/** What is asked of these alone. */
+const ITS = Object.fromEntries(Object.entries(more).map(([q, all_]) => [q, all_.filter((a) => a.some((x) => /./.test(typeof x === 'string' ? x : JSON.stringify(x ?? '').replace(/[{}"]|null|true|following|:/g, ''))))]))
+/** Answered otherwise than then. The other parts write meanwhile, and Home and the lists of the newest move with them: of what is about these people, this track, club, duel and talk every letter is held against it. Run alone, all answers were the same (2026-12-28). */
+const moved = (k, v) => { const [, path, ...a] = k.split(' '), w = now.get(k); if (!same(path) || v === w) return false; const asked = a.join(' '); return (ITS[path] ?? []).some((x) => JSON.stringify(x) === asked) }
+const other_ = [...open_].filter(([k, v]) => moved(k, v)).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })
 ok('had back: everybody is answered as before she closed it', told_(other_))
 ok('she is signed in, follows whom she followed, and her picture is there', (await back.ask('social/me')).id === id && (await db(`SELECT COUNT(*) FROM ties WHERE by_id = '${id}' AND kind = 'follow'`))[0][0] === 2 && (await pic(fan)) === 200 && (await counts()) === had && (await db(`SELECT COUNT(*) FROM set_aside WHERE user_id = '${id}'`))[0][0] === 0)
 
@@ -123,7 +129,7 @@ await late.ask(`${A}close`, h('kim'))
 await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
 await cron(); now = await look()
 ok('deleted when they are over: in no table is her row', (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE id = '${kept.id}'`))[0][0] === 0)
-ok('and nobody is answered otherwise than since she closed it', told_([...closed].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k) !== v).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })))
+ok('and nobody is answered otherwise than since she closed it', told_([...closed].filter(([k, v]) => moved(k, v)).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })))
 const anew = await as()
 ok('her address begins anew, with nothing', (await code(anew)).fresh && !(await anew.ask(`${A}takeOut`)).laps.length)
 
