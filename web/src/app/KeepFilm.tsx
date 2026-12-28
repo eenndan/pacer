@@ -28,5 +28,5 @@ export default function KeepFilm({ files }: { files: ChapterFile[] }) {
     }
   }
   return at ? <button type="button" class="film-chip" onClick={stopCopying}>Keeping the film… {Math.round(at.part * 100)}% · Stop</button>
-    : <button type="button" class="film-chip" onClick={() => void go()} title="This browser keeps no link to the file: next time you would have to choose it again">Next time the film won’t be here. <u>Keep it</u> · {size(files.reduce((n, f) => n + f.file.size, 0))}</button>
+    : <button type="button" class="film-chip offer" onClick={() => void go()} title="This browser keeps no link to the file: next time you would have to choose it again"><u>Keep the film here</u>, or choose its file again next time · {size(files.reduce((n, f) => n + f.file.size, 0))}</button>
 }
