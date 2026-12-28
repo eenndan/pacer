@@ -1,7 +1,7 @@
 // A race day (SRV-98): who runs the club types it in the paddock, in one hand and without a line; everybody in the club reads who came where, what was struck out and why. Nothing of it is a lap of anybody's in the app: it is
 // what a timekeeper said, and counts for no board or record.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
 import { tellClub } from '../src/clubs/tell'
 import { daysOf, hereOf } from '../src/clubs/data'
@@ -150,7 +150,7 @@ function Look({ r, heat, act }: { r: Race; heat: number; act: Act }) {
 function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
   const [kart, setKart] = useState(''), [time, setTime] = useState(''), [wrong, say] = useState(''), [last, did] = useState<{ d: string; ms: number } | null>(null), [list, paste] = useState<string | null>(null), a = useRef<HTMLInputElement>(null), b = useRef<HTMLInputElement>(null)
   // Come to a heat that has nothing in it yet one is there to type: the first number went nowhere.
-  useEffect(() => { if (!heatOf(r, heat).length) a.current?.focus() }, [])
+  useLayoutEffect(() => { if (!heatOf(r, heat).length) a.current?.focus() }, [])
   const k = kartOf(kart), d = k ? withKart(r, k, heat) : undefined, had = k && !d ? r.drivers.find((x) => x.kart === k) : undefined, rows = heatOf(r, heat), l = last && rows.find((x) => x.d.id === last.d), there = last && r.drivers.find((x) => x.id === last.d)
   const add = (e: Event) => {
     e.preventDefault()
