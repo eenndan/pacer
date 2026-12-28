@@ -69,7 +69,8 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
     wait(true)
     say(null)
     const m = lengthOf(cmp)
-    try { const { send, startThread } = await import('../community/api/messages'), t = await startThread([x.author.handle]); await send(t.id, { key: key.of([x.id, text, c.n]), text, attach: { kind: 'compare', a: a.id, b: b.id, at: { atM: Math.round(c.enter * m), toM: Math.round(c.exit * m) } } }); key.forget(); tell({ n: c.n, thread: t.id }); write(''); if (keyed) form.querySelector('input')!.focus() } catch (err) { say(failed(err) + ((err as { code?: string }).code === 'forbidden' ? ' Write it as a comment, under “All of it”.' : '')) }
+    try { const { send, startThread } = await import('../community/api/messages'), t = await startThread([x.author.handle]); await send(t.id, { key: key.of([x.id, text, c.n]), text, attach: { kind: 'compare', a: a.id, b: b.id, at: { atM: Math.round(c.enter * m), toM: Math.round(c.exit * m) } } }); key.forget(); tell({ n: c.n, thread: t.id }); write('') } catch (err) { say(failed(err) + ((err as { code?: string }).code === 'forbidden' ? ' Write it as a comment, under “All of it”.' : '')) }
+    if (keyed) form.querySelector('input')!.focus()
     wait(false)
   }
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length

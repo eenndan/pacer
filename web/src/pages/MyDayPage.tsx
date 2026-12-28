@@ -22,7 +22,7 @@ const Cells = ({ name, of }: { name: string; of: readonly Cell[] }) => (
 const Points = ({ title, of, none }: { title: string; of: readonly string[]; none: string }) => <section><h2 class="k-head">{title}</h2>{of.length ? <ul class="md-list">{of.map((t) => <li key={t}>{t}</li>)}</ul> : <p class="k-meta">{none}</p>}</section>
 
 export default function MyDayPage({ args: [token = ''], q }: PageProps) {
-  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(false), [told, tell] = useState(''), more = useRef<HTMLButtonElement>(null), back = useRef(false)
+  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(false), [told, tell] = useState(''), more = useRef<HTMLButtonElement>(null), pressed = useRef<{ at: string; again: boolean } | null>(null)
   useEffect(() => {
     let live = true
     fail(null)
@@ -32,12 +32,18 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
   useEffect(() => { const on = () => again((n) => n + 1); addEventListener('pacer-diary', on); return () => removeEventListener('pacer-diary', on) }, [])
   // Kept in the address: it is so again after a reload, and on the way back from a run.
   const without = (of: readonly string[]) => { leave(of); history.replaceState(history.state, '', `#/myday/${encodeURIComponent(token)}${of.length ? `?not=${of.join('.')}` : ''}`) }
-  useLayoutEffect(() => { if (back.current) { back.current = false; more.current?.focus({ preventScroll: true }) } }, [d])
-  // All that the page says is of other runs then: whoever does not see it hears so. What put a run back is gone with that press, and the next thing to press was the table below.
+  // All that the page says is of other runs then: whoever does not see it hears so, once it is. What put a run back is gone with that press, and the next thing to press was the table below.
+  useLayoutEffect(() => {
+    const p = pressed.current
+    if (!p || !d) return
+    pressed.current = null
+    tell(`${p.at} ${p.again ? 'put back' : 'left out'}: this page is of ${plural(d.runs.length, 'run')} now`)
+    if (p.again) more.current?.focus({ preventScroll: true })
+  }, [d])
   const put = (r: Rec, again: boolean) => {
+    pressed.current = { at: clockOf(r.wall), again }
     without(again ? not.filter((t) => t !== tokenOf(r)) : [...not, tokenOf(r)])
-    tell(`${clockOf(r.wall)} ${again ? 'put back' : 'left out'}: this page is of ${plural(d!.runs.length + (again ? 1 : -1), 'run')} now`)
-    back.current = again
+    tell('')
   }
   const open = (r: Rec) => void import('../social/Library').then((m) => m.openKept(r, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast("That didn't open. Try again", { bad: true }) })
   if (error) return <Failed line={error} retry={() => again((n) => n + 1)} />

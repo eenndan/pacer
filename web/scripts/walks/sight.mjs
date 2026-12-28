@@ -71,7 +71,7 @@ const once = async (page, theme, width) => {
   await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
   await page.waitForTimeout(120)
   // A phone draws a page that is too wide smaller: nothing on it is then where it is measured, and this alone is said. Not innerWidth, which grows with the page.
-  const wide = await page.evaluate((w) => { const over = document.documentElement.scrollWidth - w, e = over > 1 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1 && e.checkVisibility()).at(-1); return over > 1 ? `the page is ${over} px wider than its window${e ? `: ${e.tagName.toLowerCase()}.${e.getAttribute('class')} "${e.textContent.trim().slice(0, 30)}"` : ''}` : '' }, width)
+  const wide = await page.evaluate((w) => { const body = document.querySelector('dialog[open] .k-sheet-body'), out = body ? body.scrollWidth - body.clientWidth : 0; if (out > 1) return `what is in the sheet is ${out} px wider than it`; const over = document.documentElement.scrollWidth - w, e = over > 1 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1 && e.checkVisibility()).at(-1); return over > 1 ? `the page is ${over} px wider than its window${e ? `: ${e.tagName.toLowerCase()}.${e.getAttribute('class')} "${e.textContent.trim().slice(0, 30)}"` : ''}` : '' }, width)
   if (wide) return { n: 0, bad: [wide] }
   // Words and picture are of two moments: what moved in between is measured again, and what never stands still is not (a clock).
   let laid, all, shot
@@ -94,7 +94,7 @@ const eyes = async (page, ctx) => {
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
-    s.replaceSync(`#nav, #topbar, .k-toasts { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
+    s.replaceSync(`:root:not([data-notch]) :is(#nav, #topbar, .k-toasts) { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
       main .k-media:has(> .k-media-scrim) { background: #fff !important } main .k-media:has(> .k-media-scrim) > :is(img, video, canvas, .k-art) { visibility: hidden !important }
       main :is(.trk-pic, .sh:not(:has(.face))) { background: #fff !important } main :is(.trk-pic, .sh:not(:has(.face))) > :is(img, .k-art) { visibility: hidden !important }
       [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
@@ -110,25 +110,30 @@ const eyes = async (page, ctx) => {
   })
   return ctx.newCDPSession(page)
 }
-/** In the page: what of its words, fields and buttons lies under a notch or the home bar and cannot be scrolled out of it. The page itself scrolls: only what is fixed on it is asked for. */
+/** In the page: what of its words, fields and buttons lies under a notch or the home bar and cannot be scrolled out of it. A page scrolls up and down: under the clock and the home bar only
+ *  what is fixed is asked for, and of a sheet its end; under a notch at the side everything. */
 const under = ([top, right, bottom, left]) => {
   const out = [], W = innerWidth, H = innerHeight
+  document.documentElement.toggleAttribute('data-notch', true)
+  for (const q of document.querySelectorAll('dialog[open], dialog[open] *')) if (/auto|scroll/.test(getComputedStyle(q).overflowY)) q.scrollTop = q.scrollHeight
   for (const e of document.querySelectorAll('body *')) {
     const words = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())
     if (e.closest('svg') || !(words || e.matches('a[href], button, input, textarea, select')) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
-    let fixed = false, slides = false, hidden = false
+    let fixed = false, slides = false, hidden = false, from = 0, to = H
     for (let q = e; q && q !== document.body; q = q.parentElement) {
       const s = getComputedStyle(q)
       fixed ||= s.position === 'fixed' || q.matches('dialog[open]')
       hidden ||= s.clipPath !== 'none' || (q.offsetWidth <= 1 && s.overflow === 'hidden')
-      if (!fixed) slides ||= (/auto|scroll/.test(s.overflowY) && q.scrollHeight > q.clientHeight + 2) || (/auto|scroll/.test(s.overflowX) && q.scrollWidth > q.clientWidth + 2)
+      const r = q.getBoundingClientRect()
+      if (/auto|scroll|hidden|clip/.test(s.overflowY)) { from = Math.max(from, r.top); to = Math.min(to, r.bottom) }
+      if (/auto|scroll/.test(s.overflowX) && q.scrollWidth > q.clientWidth + 2) slides = true
     }
-    if (!fixed || slides || hidden) continue
+    if (slides || hidden) continue
     const range = document.createRange(), icon = !words && e.querySelector('svg')
     range.selectNodeContents(e)
     const b = (icon || (words ? range : e)).getBoundingClientRect()
-    if (b.width < 3 || b.height < 3 || b.bottom <= 0 || b.right <= 0 || b.top >= H || b.left >= W) continue
-    const where = b.top < top - 2 ? 'the clock' : b.bottom > H - bottom + 2 ? 'the home bar' : b.left < left - 2 || b.right > W - right + 2 ? 'the notch' : ''
+    if (b.width < 3 || b.height < 3 || b.bottom <= 0 || b.right <= 0 || b.top >= H || b.left >= W || b.bottom < from + 4 || b.top > to - 4) continue   // scrolled away in its box
+    const where = fixed && b.top < top - 2 && from < top - 2 ? 'the clock' : fixed && b.bottom > H - bottom + 2 && to > H - bottom + 2 ? 'the home bar' : b.left < left - 2 || b.right > W - right + 2 ? 'the notch' : ''
     if (where) out.push(`under ${where}: ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${(e.textContent.trim() || e.getAttribute('aria-label') || '').slice(0, 24)}"`)
   }
   return [...new Set(out)]
@@ -138,7 +143,8 @@ const WAYS = [[16, 320, 640, null], [32, 390, 844, null], [16, 390, 844, [59, 0,
 /** What no address leads to: a sheet, a page that needs a recording or somebody else's post. `states`: [name, how one comes to it, whether it is a phone's alone], done anew for each way; all that is wrong is said at once. */
 export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
   if (engine !== 'chrome') return NOT_HERE
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(15_000)
+  page.setDefaultNavigationTimeout(30_000)
   const cdp = await eyes(page, ctx), wrong = new Map()
   let n = 0
   for (const [standard, width, height, notch] of ways) {
@@ -151,6 +157,7 @@ export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
       await page.goto('about:blank')
       // One that cannot be come to any more is a fault like another, and the rest is looked at all the same.
       try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
+      await page.waitForFunction((big) => (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
       await page.waitForTimeout(500)
       // All of a sheet that scrolls, as far as a tall window shows it.
       const sheet = !notch && await page.evaluate(() => !!document.querySelector('dialog[open]'))
@@ -225,9 +232,9 @@ export default {
     const sent = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200'), day = await aDay(page, go, on), short = async () => { await go(`?social-as=apex_otter${sent}`); await page.locator('.an-got h1').waitFor() }
     return everyState({ page, ctx }, [
       ['a comparison one was sent', short, true],
-      ['...kept, and asked', async () => { await short(); await on('button', /^Keep C2/).click().catch(() => {}); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
+      ['...kept, and asked', async () => { await short(); if (await on('button', /^Keep C2/).count()) await on('button', /^Keep C2/).click(); await on('link', /^C2 is kept/).waitFor(); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
-      ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', 'Done').waitFor() }],
+      ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-top a').waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
