@@ -27,13 +27,13 @@ import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
 import { readFileSync, readdirSync } from 'node:fs'
-import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
+import { lapMs, brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
 import type { Corner } from '../store/card'
 import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
-import { didAt, noneAt, noneIn, startAt, tryAt } from './toTry'
+import { didAt, noneAt, noneIn, startAt, tryAt, whereAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
 import { factsOf } from '../social/lesson'
@@ -105,6 +105,24 @@ if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through 
     const best = rankLaps(w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls && p.conditions === 'Dry')).map((e) => e.post).slice(0, 3)
     for (const p of best.slice(1)) { of++; if (compareMany({ laps: [lapOf(best[0]!.id), lapOf(p.id)], ref: 0, outline: t.outline }).parts.some((q) => q.corner && q.ms[1]! - q.ms[0]! >= 1.3 * partLevel(q))) says++ }
   }
+  // SRV-104.26: whoever is behind and has no corner to try is told where the time is, in words that the parts bear out, from whichever side.
+  let behind = 0, none = 0
+  const heads: Record<string, number> = {}
+  for (const t of w.tracks) { const ps = w.posts.filter((p) => p.track.id === t.id); for (const p of ps) for (const q of ps) {
+    if (p.lapTimeS >= q.lapTimeS || p.vehicleClass !== q.vehicleClass || p.conditions !== q.conditions) continue
+    const a = compareMany({ laps: [lapOf(p.id), lapOf(q.id)], ref: 0, outline: t.outline }), b = compareMany({ laps: [lapOf(q.id), lapOf(p.id)], ref: 0, outline: t.outline }), g = gapOf(a, 1), x = whereAt(a, 1, 0, 'Owl'), y = whereAt(b, 0, 1, 'Owl')
+    if (g < lapMs(a, 1, 0)) { if (x) fail(`${p.id}/${q.id}: level, and told where it loses`); continue }
+    behind++
+    if (x?.head !== y?.head || x?.says !== y?.says) fail(`${p.id}/${q.id}: seen from the other side it is "${y?.head} ${y?.says}", not "${x?.head} ${x?.says}"`)
+    if (startAt(a, 1, 0)) continue
+    none++
+    if (!x) { fail(`${p.id}/${q.id}: ${g} ms behind, and no word where`); continue }
+    const kind = /^You (lose most|lose a little|may lose)/.exec(x.head)?.[1] ?? x.head, top = Math.max(...a.parts.map((r) => r.ms[1]! - r.ms[0]!))
+    heads[kind] = (heads[kind] ?? 0) + 1
+    if (kind === 'lose a little' && top > g / 2 && !x.at) fail(`${p.id}/${q.id}: a little everywhere, and one part has ${top} of ${g}`)
+    if (kind === 'lose most' && !(x.at && x.at.x.ms > g / 3)) fail(`${p.id}/${q.id}: "${x.head}" of ${x.at?.x.ms} of ${g}`)
+  } }
+  console.log(`compare: ${behind} pairs with one behind, ${none} without a corner to try: ${JSON.stringify(heads)}`)
   if (says < 0.75 * of) fail(`only ${says} of ${of} sample comparisons have a corner that says where the time went`)
 }
 

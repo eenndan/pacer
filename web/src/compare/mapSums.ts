@@ -4,13 +4,13 @@ import { atFraction, deltaTo } from '../social/maths'
 import { type Part, partLevel } from './types'
 
 /** Who has each part: an index into `ms`, or null where the quickest two are level. */
-export const winners = (parts: readonly Part[]): (number | null)[] => parts.map((p) => {
+export const winners = (parts: readonly Part[], /** Of two laps: parts that are level each, and together not (SRV-104.22). */ runs: readonly { from: number; to: number; ms: number }[] = []): (number | null)[] => parts.map((p, k) => {
   const { ms } = p
   let best = 0
   ms.forEach((v, i) => { if (v < ms[best]!) best = i })
   let next = -1
   ms.forEach((v, i) => { if (i !== best && (next < 0 || v < ms[next]!)) next = i })
-  return next >= 0 && Number.isFinite(ms[best]!) && ms[next]! - ms[best]! >= partLevel(p, best, next) ? best : null
+  return next >= 0 && Number.isFinite(ms[best]!) && ms[next]! - ms[best]! >= partLevel(p, best, next) ? best : ((r) => (r ? (r.ms > 0 ? 0 : 1) : null))(runs.find((r) => k >= r.from && k <= r.to))
 })
 /** Seconds the focus lap loses (+) or wins (−) in a part; null while it is the reference or the part is level. */
 export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p, 0, focus) ? d / 1000 : null }
