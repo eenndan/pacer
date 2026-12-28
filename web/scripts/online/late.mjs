@@ -136,9 +136,8 @@ for (let t = 0; t < TIMES; t++) {
     await mine.fill(WORD)
     await one.waitForTimeout(900 * SLOW)
     two = await tab()
-    await two.goto(`${BASE}/#/about`)
     await into(name('bob'))
-    await two.reload()
+    await two.goto(`${BASE}/#/about`, { waitUntil: 'commit' })   // it may be told of him by the other as it loads, and begin anew by itself
     await is(two, ids.bob)
     await one.waitForTimeout(1500 * SLOW)
     ok('somebody else in another tab: this one begins anew, without the words', !(await one.locator('input, textarea').evaluateAll((all) => all.map((e) => e.value))).includes(WORD) && !(await shelves(two)).records.some((r) => r.of === ids.bob && r.v.includes(WORD)))

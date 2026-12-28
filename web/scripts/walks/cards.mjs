@@ -1,6 +1,7 @@
 // The card of corners to work on, and what comes of it at the next session. Loaded by ../smoke.mjs, which says how to run them.
 
-import { engine, expect, PHONE, RECORDING, show, until } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, RECORDING, show } from '../smoke-kit.mjs'
+import { answers } from '../wait-guard.mjs'
 
 export default {
   // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
@@ -71,7 +72,7 @@ export default {
     await undo.focus()   // it stays while it is in the hand
     step('the opponent drives')
     free()
-    await until(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), 'the opponent drives no lap')
+    await answers(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), undefined, { what: 'the opponent drove a lap' })
     await page.waitForTimeout(1000)   // it was said some ms after the lap was kept
     expect(await undo.count() === 1, `Undo is gone: "${await page.getByRole('status').allInnerTexts()}"`)
     await undo.click()

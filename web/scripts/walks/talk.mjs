@@ -2,6 +2,7 @@
 
 import { held } from '../held.mjs'
 import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
+import { answers } from '../wait-guard.mjs'
 
 /** Two seconds of it, by the button that begins it. */
 const spoken = async (page, on, begin) => {
@@ -321,10 +322,10 @@ export default {
     await page.locator('.ms-m.mine').last().hover()
     await page.locator('.ms-m.mine').last().getByRole('button', { name: 'React' }).click()
     await on('button', 'Delete').click()
-    await until(page, sounds, 'its sound is still there', 0)
+    await answers(page, sounds, 0, { what: 'its sound is gone' })
     await on('button', 'Undo').click()
     await play.waitFor()
-    await until(page, sounds, 'its sound did not come back', 1)
+    await answers(page, sounds, 1, { what: 'its sound is back' })
     return told
   },
   'talk-no-recorder': async (at) => {
@@ -352,7 +353,7 @@ export default {
     step('sent')
     await on('button', /^Play the talk, /).waitFor()
     await on('button', 'Delete your review').click()
-    await until(page, sounds, 'its sound is still there', 0)
+    await answers(page, sounds, 0, { what: 'its sound is gone' })
     await on('button', 'Undo').click()
     await on('button', /^Play the talk, /).click()
     return given(page)
