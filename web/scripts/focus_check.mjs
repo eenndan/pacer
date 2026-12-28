@@ -7,7 +7,6 @@ const web = new URL('..', import.meta.url).pathname
 /** By file, the word in it, and why it waits. */
 const WAITS = [
   ['src/app/App.tsx', 'heading.current', 'a recording opens: until then its page is hidden'],
-  ['src/social/LapPage.tsx', '#lp-react button', 'the sheet it was pressed in is modal until it is gone', 'soon' /* with #1752 */],
   ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],
   ['src/app/FilmAgain.tsx', '.slot-video .player-btn', 'the film is opened first, and brings its own buttons'],
   ['src/app/panels.ts', '.steadier .switch', 'another part of the page is drawn first, and it is scrolled to'],
@@ -29,8 +28,8 @@ let files = 0
 for (const f of ['src', 'online'].flatMap((d) => readdirSync(join(web, d), { recursive: true }).filter((f) => /\.tsx?$/.test(f)).map((f) => join(d, f)))) {
   files++
   const s = readFileSync(join(web, f), 'utf8')
-  // Nor taken back from where the reader has gone on to: as something closes or after a wait, by kit/back.ts `focusBack`. (Moderate.tsx has a mend of its own.)
-  if (!/kit\/back\.ts$|social\/Moderate\.tsx$/.test(f)) s.split('\n').forEach((l, i) => {
+  // Nor taken back from where the reader has gone on to: as something closes or after a wait, by kit/back.ts `focusBack`.
+  if (!/kit\/back\.ts$/.test(f)) s.split('\n').forEach((l, i) => {
     if (!/isConnected\)[ {]*[\w.]+\.focus\(|(?:setTimeout|then)\(.*\.focus\(|\bawait .*\.focus\(|\bfrom\?*\.focus\(/.test(l) || [...GOES, ...WAITS].some(([file, word]) => file === f && l.includes(word))) return
     wrong.push(`${f}:${i + 1} gives the focus back wherever the reader is by then: focusBack of kit/back.ts`)
   })
@@ -45,6 +44,6 @@ for (const f of ['src', 'online'].flatMap((d) => readdirSync(join(web, d), { rec
     else wrong.push(`${f}:${line} puts the focus in ${m[1]}: ${/[^\n]*(?:\.focus|focusBack)\([^\n]*/.exec(b)[0].trim().slice(0, 140)}`)
   }
 }
-WAITS.forEach(([f, w, , soon], i) => { if (!used.has(i) && !soon) wrong.push(`${f}: "${w}" is let wait, and is there no more`) })
+WAITS.forEach(([f, w], i) => { if (!used.has(i)) wrong.push(`${f}: "${w}" is let wait, and is there no more`) })
 if (wrong.length) { console.error(wrong.map((w) => `FAIL  ${w}`).join('\n')); process.exit(1) }
 console.log(`ok    in ${files} files the focus comes with what is drawn; ${WAITS.length} wait, each for a reason`)
