@@ -66,7 +66,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
     clubsIn(c, ids('club')),
     // What a driver shared on a day, as the reader may see it now: the last of it, and how many.
     all.some(({ r }) => r.kind === 'posted') ? c.all<{ id: string; n: number; at: number; l: string; t: string; k: string; s: number }>(sql`SELECT x.value ->> 0 AS id, COUNT(*) AS n, MAX(l.created_at) AS at, l.id AS l, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s
-      FROM json_each(${JSON.stringify(all.flatMap(({ r, d }) => (r.kind === 'posted' && d.from !== undefined ? [[r.key, r.who_id, d.from]] : [])))}) x CROSS JOIN laps l ON l.author_id = x.value ->> 1 AND l.created_at >= x.value ->> 2 AND l.created_at < (x.value ->> 2) + ${DAY} JOIN tracks t ON t.id = l.track_id WHERE l.kept_by IS NULL AND l.demo = 0 AND ${seesLap(c)} GROUP BY 1`).then((l) => new Map(l.map((x) => [x.id, x]))) : null,
+      FROM json_each(${JSON.stringify(all.flatMap(({ r, d }) => (r.kind === 'posted' && d.from !== undefined ? [[r.key, r.who_id, d.from, d.from - (d.from % DAY) + DAY]] : [])))}) x CROSS JOIN laps l ON l.author_id = x.value ->> 1 AND l.created_at >= x.value ->> 2 AND l.created_at < x.value ->> 3 JOIN tracks t ON t.id = l.track_id WHERE l.kept_by IS NULL AND l.demo = 0 AND ${seesLap(c)} GROUP BY 1`).then((l) => new Map(l.map((x) => [x.id, x]))) : null,
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }

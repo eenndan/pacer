@@ -23,6 +23,7 @@ export const partsOf = (shelf: Shelf | 'all'): readonly Part[] => (shelf === 'al
 
 /** Away (SRV-99): until this time nothing calls them but what people write to them, and staff; the switches stay as they are, and it ends by itself. */
 export const AWAY = 'pacer.away'
-export function awayUntil(now = Date.now()): number | null {
-  try { const v = localStorage.getItem(AWAY) ?? '', at = /^\d{13}$/.test(v) ? Number(v) : 0; return at > now ? at : null } catch { return null }
-}
+const awayAt = (): number => { try { const v = localStorage.getItem(AWAY) ?? ''; return /^\d{13}$/.test(v) ? Number(v) : 0 } catch { return 0 } }
+export const awayUntil = (now = Date.now()): number | null => { const at = awayAt(); return at > now ? at : null }
+/** It ended by itself not long ago, and they have not said that they know. */
+export const awayEnded = (now = Date.now()): number | null => { const at = awayAt(); return at && at <= now && at > now - 14 * 864e5 ? at : null }

@@ -14,11 +14,11 @@ export function Bell(props: { p: UserProfile; set: (p: UserProfile) => void }) {
   if (!p.following || p.muted || p.blocked) return null
   const press = async (on: boolean) => {
     wait(true)
-    try { set(await ask<UserProfile>('more/ties/bell', [p.user.handle, on])); toast(on ? `Activity tells you when ${name} shares laps` : `No more word of ${name}'s laps. You still follow them`) } catch (e) { toast(failed(e), { bad: true }); set({ ...p }) } finally { wait(false) }
+    try { set(await ask<UserProfile>('more/ties/bell', [p.user.handle, on])); toast(on ? `Activity tells you when ${name} shares laps` : `No more word of ${name}'s laps. You still follow ${name}`) } catch (e) { toast(failed(e), { bad: true }); set({ ...p }) } finally { wait(false) }
   }
   return (
     <div class="st-tick pf-bell"><Icon name={p.bell ? 'bell-ringing' : 'bell'} size={20} fill={!!p.bell} /><label>
-      <input type="checkbox" role="switch" checked={!!p.bell} disabled={busy} onChange={(e) => void press(e.currentTarget.checked)} /><span>Tell me of new laps<small>In Activity, once for a day they share</small></span>
+      <input type="checkbox" role="switch" checked={!!p.bell} disabled={busy} onChange={(e) => void press(e.currentTarget.checked)} /><span>Tell me of new laps<small>In Activity, at most once a day. Not on your phone</small></span>
     </label></div>
   )
 }

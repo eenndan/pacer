@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { AWAY, PARTS, QUIET, awayUntil, quiet, type Part } from './shelves'
+import { AWAY, PARTS, QUIET, awayEnded, awayUntil, quiet, type Part } from './shelves'
 import { askUnread, showUnread, showWaits } from './unread'
 import './settings.css'
 import './quiet.css'
@@ -51,7 +51,7 @@ export function Away() {
   return (
     <section class="qu-away" aria-labelledby="qu-away">
       <h3 id="qu-away">{until === null ? 'Going away?' : `Away until ${day(until)}`}</h3>
-      <p class="k-meta">No number on the bell. Messages from people still show, on their own button. The rest waits in the list, and is counted when you are back. It ends by itself{until === null ? '' : ', and the switches below stay as they are'}.</p>
+      <p class="k-meta">No number on the bell. Messages from people still show, on the speech bubble. The rest waits in Activity, and is counted when you are back. It ends by itself{until === null ? '' : ', and the switches below stay as they are'}.</p>
       {until === null ? <div class="qu-times" role="group" aria-label="Away for">{TIMES.map(([n, label]) => <button key={n} type="button" class="k-btn small" onClick={() => go(n)}>{label}</button>)}</div>
         : <button type="button" class="k-btn small" onClick={() => go(null)}>I'm back</button>}
     </section>
@@ -59,7 +59,8 @@ export function Away() {
 }
 /** Over the list while it lasts. */
 export function AwayLine() {
-  const [until, go] = useAway()
+  const [until, go] = useAway(), ended = awayEnded()
+  if (until === null && ended !== null) return <p class="ac-away"><Icon name="bell" size={18} /><span>You were away until {day(ended)}. What you have not seen has a dot</span><button type="button" class="k-btn small" onClick={() => go(null)}>OK</button></p>
   return until === null ? null : <p class="ac-away"><Icon name="bell-slash" size={18} /><span>Away until {day(until)}. Only messages show meanwhile</span><button type="button" class="k-btn small" onClick={() => go(null)}>I'm back</button></p>
 }
 export const openQuiet = (): Promise<unknown> => openSheet({ title: 'What shows in Activity' }, () => <div class="qu-all soc"><Away /><div class="st-box"><Parts /></div><p class="k-meta">What is off is not counted on the bell either. Nothing is lost: switch it on and it is there again. Pacer sends no notices to your phone.{import.meta.env.VITE_ONLINE ? ' If we hide something of yours, you are always told here.' : ''}</p></div>)

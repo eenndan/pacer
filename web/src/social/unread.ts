@@ -35,12 +35,14 @@ export const askMessages = (): Promise<void> => import('../community/api/message
 export const idle: (f: () => void) => unknown = 'requestIdleCallback' in window ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 200)
 /** What the sample does of itself, day after day, is in the list and in no count (WEB-331): a held lap that passed one, a duel or a review it asks for. */
 const unasked = (i: ActivityItem): boolean => isLater(i.by?.id) || (!!i.sample && /^(duel|review-asked):/.test(i.id))
-let asked = false, heard = false, told = Date.now()
+let asked = false, late = false, heard = false, told = Date.now()
 /** Laps' activity at once; what the rest of the community has (community/news.ts) is worked out later, when the page has had its time. */
 export function askUnread(): void {
   if (!heard) { heard = true; onKept((names) => { if (names.includes(import.meta.env.VITE_ONLINE ? 'activity' : '~scenes')) { askUnread(); idle(() => void speak()) } }) }
-  if (asked || document.hidden) return
-  asked = true
+  // What came while it was being asked about waited for the next minute.
+  if (asked) { late = true; return }
+  if (document.hidden) return
+  asked = true; late = false
   idle(() => void api.unread().then(async (n) => {
     if (!import.meta.env.VITE_ONLINE && awayUntil()) n = 0
     showUnread(n)
@@ -51,7 +53,7 @@ export function askUnread(): void {
     if (awayUntil()) return   // the server counts what staff said; nothing else calls them
     await new Promise((ok) => setTimeout(ok, 1500))
     if (location.hash !== '#/activity') showUnread(n + (await news()).filter((i) => i.at > seenAt && !unasked(i) && !isQuiet(i.kind, quiet())).length)
-  }).catch(() => {}).finally(() => (asked = false)))
+  }).catch(() => {}).finally(() => { asked = false; if (late) askUnread() }))
 }
 /** Those that are still to be answered, by the reader's own clock and what they want to hear of. */
 export const waitingOf = (all: readonly ActivityItem[]): ActivityItem[] => all.filter((i) => !isQuiet(i.kind, quiet()) && !(i.on && over(i.on, i.onAt)))

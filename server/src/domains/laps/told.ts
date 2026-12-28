@@ -28,7 +28,7 @@ function rung(c: Ctx, p: LapAt): Sql[] {
   return [
     sql`DELETE FROM news WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = ${p.author} AND e.created_at >= ${day} AND e.created_at < ${day + DAY} AND ${shared('e')})`,
     // Not where a lap of that day went past them, or took their record: that is told already, and says that the driver drove.
-    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${c.now}, ${key}, json_object('from', ${day})
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${c.now}, ${key}, json_object('from', MAX(${day}, t.at))
       FROM laps p JOIN ties t ON t.kind = 'bell' AND t.to_id = p.author_id AND t.at <= p.created_at WHERE p.id = ${p.id} AND ${shared('p')}
       AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
       AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.at >= ${day} AND n.who_id = p.author_id AND n.kind IN ('rival', 'beaten'))
