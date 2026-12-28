@@ -58,7 +58,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
     const from = e.currentTarget as HTMLElement
     void openSheet({ title: user.name }, (close) => (
       <>
-        <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they beat you" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
+        <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they go past your best" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
         {props.best?.source ? null : <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />}
         <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
         <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />
@@ -153,6 +153,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           <p class="k-meta">@{user.handle}{muted || blocked ? <span class="k-chip tag">{blocked ? 'Blocked' : 'Muted'}</span> : null}{apart.data?.sample ? <span class="k-chip tag" title="An invented driver">Sample</span> : null}</p>
           {user.bio ? <p class="pf-bio">{user.bio}</p> : null}
           {own ? <Later quiet load={myClubs} with={{}} /> : null}
+          {own && import.meta.env.VITE_ONLINE ? <button type="button" class="k-chip pf-as" onClick={() => void import('./WhoSees').then((m) => m.openAsOthers(user.handle, stats.laps))}><Icon name="eye" size={18} />See it as others do</button> : null}
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
         <dl class="pf-stats">{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => { const go = !own || !v ? undefined : k === 'Shared' ? () => { location.hash = '#/me?laps' } : import.meta.env.VITE_ONLINE && k.startsWith('Follower') ? () => void import('./Followers').then((m) => m.openFollowers(v)).catch((e) => toast(failed(e), { bad: true })) : undefined; return <div key={k}><dd>{v}</dd><dt>{go ? <button type="button" aria-label={`${v} ${k}`} onClick={go}>{k}</button> : k}</dt></div> })}</dl>

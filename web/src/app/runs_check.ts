@@ -1,7 +1,8 @@
 // SRV-103: `npm run check -- runs`: what is said of a run beside the run before it, on 180 made-up pairs of one day whose truth is known (scripts/faults/make_day.py): a fault kept or mended,
 // on a track that is as before, quicker or slower everywhere. The limits are what was counted, so that it gets no worse; they are no promise for a real driver.
 import { readFileSync } from 'node:fs'
-import { came, factsOf, type Facts, judge, kindOf, runsBefore, saysOf } from './runs'
+import { came, daysBefore, factsOf, type Facts, judge, kindOf, runsBefore, saysOf } from './runs'
+import { didSays } from './onBest'
 
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`runs: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
@@ -65,6 +66,13 @@ is(after(line({ corners: at(-0.04, -0.1, -0.04, -0.04, -0.04), asked: ask('brake
 // the run before
 const hour = 3_600_000, run = (wall: number | undefined, s = 600, cached = true) => ({ wall, cached, lapTimes: [s] }), day = (ms: number) => String(Math.floor(ms / (24 * hour)))
 is(runsBefore([run(9 * hour), run(11 * hour), run(13 * hour), run(12 * hour - 700_000), run(-2 * hour), run(undefined), run(10 * hour, 600, false)], 12 * hour, day).map((r) => r.wall / hour), [11, 9], 'the last that had ended two minutes before; no later one, no other day\u2019s, none without a clock or its laps')
+is(daysBefore([run(9 * hour), run(-2 * hour), run(-30 * hour), run(undefined), run(-5 * hour, 600, false), run(40 * hour)], 12 * hour, day).map((r) => r.wall / hour), [-2, -30], 'the last time on another day (SRV-100)')
+{ const { lap, advice, came, where } = saysOf(judge({ ...helped, clean: [12, 12], wide: 0.07 } as Facts), '27 Dec', false, true)
+  is([lap, advice, came, where], ['Quicker than last time here (27 Dec): best lap by 0.40 s, usual lap by 0.40 s.', 'Last time, corner 2 cost you most.', 'This time you braked ~18 m later, and gained about 0.2 s there.', ''], 'beside another day') }
+is(saysOf(judge({ best: [50, 50], laps: [50.5, 0.05, 50.5, 0.05], clean: [12, 12], wide: 0.07, corners: at(0, 0, 0), asked: null } as Facts), '27 Dec', false, true).lap, 'As quick as last time here (27 Dec), as far as GPS can tell.', 'the same on another day')
+// what the best lap did otherwise in a corner (onBest.ts): as it was, and as something to do; nothing where it is the same drive
+is([didSays({ later: 12, apex: 8, out: 4 }, 5), didSays({ later: 1, apex: 0.5, out: 5 }, 5)?.[0], didSays({ later: 1, apex: 4, out: 11 }, 5)?.[1], didSays({ later: -9, apex: 4, out: 4 }, 5)?.[1], didSays({ later: 2, apex: 2, out: 4 }, 5), didSays({ later: 1, apex: 1, out: 2 }, 5)],
+  [['On lap 5 you braked ~12 m later and were 8 km/h faster at the slowest point. Do that every lap.', 'Brake ~12 m later and carry 8 km/h more at the slowest point, as on your best lap'], 'On lap 5 you left it 5 km/h faster, with no more speed at the slowest point: be on the throttle sooner, as you were there.', 'Be on the throttle sooner: 11 km/h more on the way out, as on your best lap', 'Carry 4 km/h more at the slowest point, as on your best lap', null, null], 'the best lap in a corner')
 { // Read whole: the committed recording beside itself. Three laps: no more than the best is said.
   const { analyzeDetailed } = await import('../analysis/index'), { groupRecordings, readRecording } = await import('../demux/index'), { loadCore } = await import('../core/index'), dir = new URL('../demux/fixtures/', import.meta.url)
   const files = ['GX019001.MP4', 'GX029001.MP4'].map((n) => ({ file: new File([readFileSync(new URL(n, dir))], n), name: n })), core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))

@@ -115,6 +115,8 @@ const ACTS = {
   'make a challenge': { make: (x) => { const k = key(), startsAt = Date.now(); return () => ['social/makeChallenge', { key: k, title: 'Cut', trackId: x.track, vehicleClass: 'Senior', conditions: null, startsAt, endsAt: startsAt + 864e5 }] } },
   'set a goal': { make: (x) => () => ['social/setGoal', { trackId: x.track, vehicleClass: 'Senior', timeS: T - 1 }] },
   'follow somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, false); return () => ['social/follow', x.hb, true] } },
+  'ring the bell for somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, true); await x.a.ask('more/ties/bell', x.hb, false); return () => ['more/ties/bell', x.hb, true] }, after: (x) => x.a.ask('more/ties/bell', x.hb, false) },
+  'follow somebody no more, with their bell': { make: async (x) => { await x.a.ask('social/follow', x.hb, true); await x.a.ask('more/ties/bell', x.hb, true); return () => ['social/follow', x.hb, false] } },
   'block somebody': { make: async (x) => { await x.a.ask('social/comment', x.two, 'One'); return () => ['social/block', x.hb, true] }, after: (x) => x.a.ask('social/block', x.hb, false) },
   'report somebody': { make: async (x) => { await x.a.ask('social/unreport', 'lap', x.two).catch(() => {}); return () => ['social/report', 'lap', x.two, 'Spam'] } },
   'change the profile': { make: (x) => () => ['social/updateMe', { name: 'Other', handle: x.ha, bio: 'Hello' }] },

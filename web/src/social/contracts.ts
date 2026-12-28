@@ -20,7 +20,8 @@ export const CONDITIONS = ['Dry', 'Damp', 'Wet'] as const
 export type Conditions = (typeof CONDITIONS)[number]
 /** Who may see a post (WEB-111: enforced). Its author always may; 'followers': whoever follows the author; 'private':
  *  nobody else. For any other reader the lap is not there: in no list, count, search or activity, and `post(id)` is
- *  'not-found'. Only public laps are ranked: records, honours and leaderboards leave the others out, for their author too. */
+ *  'not-found'. Only public laps are ranked: records and leaderboards leave the others out, for their author too. What is only
+ *  the author's own (their best, whom they are ahead of) counts all they drove where there is a server (SRV-102). */
 export const VISIBILITIES = ['public', 'followers', 'private'] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 
@@ -77,6 +78,8 @@ export interface UserProfile {
   blocked?: boolean
   /** Pinned as a rival (WEB-119); absent: not. The reader's own business: nobody else is told, they included. */
   rival?: boolean
+  /** The reader is told of each day on which they share (SRV-99), from a server; absent: not. Nobody else is told that. */
+  bell?: boolean
 }
 
 // ---- keeping others out (WEB-111) ---------------------------------------------------------------
@@ -91,10 +94,10 @@ export interface Privacy {
   comments: Commenters
   /** Who may publish comparisons with one's laps (WEB-204); absent: everyone. */
   compare?: Commenters
-  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request. */
+  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request; with 'only' there is none, they cannot ask (SRV-102). */
   messages?: Messagers
 }
-export const MESSAGERS = ['everyone', 'following', 'nobody'] as const
+export const MESSAGERS = ['everyone', 'following', 'only', 'nobody'] as const
 export type Messagers = (typeof MESSAGERS)[number]
 export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */
@@ -694,6 +697,8 @@ export interface ActivityItem {
     | 'day'
     // SRV-99, from a server: the maker of a `club` the reader is in says `text` to everybody (`asks`: whether they come that day, and they have not said); and of the reader's own word, that `who` answered, the last of `of`; `yes` come.
     | 'club' | 'club-answer'
+    // SRV-99, from a server: `who`, for whom the reader rang the bell, shared `of` laps on a day, the last of them `lap`.
+    | 'posted'
   wasS?: number
   followed?: true
   trackName?: string
@@ -735,7 +740,7 @@ export interface ActivityItem {
   sample?: boolean
 }
 /** `seenAt`: how far the user had read before this answer. */
-export interface ActivityPage { items: ActivityItem[]; next: string | null; seenAt: number }
+export interface ActivityPage { items: ActivityItem[]; next: string | null; seenAt: number; /** With the first page, from a server (SRV-99): what somebody waits for the reader's answer to, newest first, on this page or further back. Absent: nothing. */ waiting?: ActivityItem[] }
 
 /** What a search finds, best match first: a word of the name (or the handle, or the country) that begins so, then any
  *  place in it. Accents and capitals do not count. An empty question finds everyone and every track. */

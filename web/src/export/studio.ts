@@ -5,7 +5,7 @@ import type { ChapterVideo } from '../demux'
 import type { CornerRef } from '../analysis/lapCorners'
 import type { CompareConfig } from './compareFrame'
 import type { RefGap } from './deltaAlong'
-import { ASKED, footageS, long, pace, size } from './estimate'
+import { ASKED, footageS, long, pace, paced, size } from './estimate'
 import { cardsOf, ghostOf, titleOf } from './extras'
 import { bitsOf, FRAME_DEFAULTS, frameOf, type FrameChoice, type Shape } from './frameShape'
 import type { LookName } from './looks'
@@ -99,5 +99,5 @@ export function factsOf(c: Choices, a: About, seconds: number, bytes: number, pn
     const n = Math.round(seconds * fps / Math.max(1, Math.ceil(fps / 30 - 0.01))), b = n * W * H * 0.05
     return [[`${n} pictures`, `${W} × ${H}`, `about ${size(b)}`, `about ${long(n * 0.02 * (W * H) / 2.07e6)}`], b]
   }
-  return [[clock(seconds), `${W} × ${H}`, `about ${size(bytes)}`, `about ${long(seconds / pace() * (0.6 + 0.4 * (W * H) / 2.07e6))}`], bytes]
+  return [[clock(seconds), `${W} × ${H}`, `about ${size(bytes)}`, ((x) => (paced() ? `about ${x}` : `${x} or more to make`))(long(seconds / pace() * (0.6 + 0.4 * (W * H) / 2.07e6)))], bytes]
 }

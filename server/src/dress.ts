@@ -7,9 +7,9 @@ import { between } from './between'
 import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
 import { FEW_BOARDS, goneFor, stepsHere, stepsOf } from './held'
-import { cut, seesLap, ranks, ranksFor, unblocked } from './see'
+import { counts, cut, followed, inSight, seesLap, ranks, ranksFor, unblocked } from './see'
 import { filmClockIn, traceIn } from './short'
-import { and, list, sql, Sql } from './sql'
+import { and, list, NONE as NOTHING, sql, Sql } from './sql'
 import { seesTrackAt } from './tracks'
 
 export interface UserRow { id: string; handle: string; name: string; avatar_seed: number; bio: string; home_track_id: string | null; vehicle_class: string | null; kart: string | null }
@@ -106,17 +106,20 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   if (!all.length) return new Map()
   // What it is measured by are the laps this reader finds: a record of somebody they do not see is none to them, as in the record book.
   const same = sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`
+  // The quickest of whoever drove it, of those this reader sees: of their own all (see.ts `counts`), of somebody they follow also those for followers (the star stood on the slower of two laps side by side), for anybody else those that rank.
+  const best = (what: Sql, which: Sql, also?: Sql): Sql => sql`(SELECT ${what} FROM laps e WHERE ${which} AND e.author_id = l.author_id ${also ? sql`AND ${also}` : NOTHING} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`
+  const own = (what: Sql, also?: Sql): Sql => sql`CASE WHEN l.author_id = ${c.who} THEN ${best(what, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${counts('e')}`, also)}
+    WHEN ${followed(c, new Sql('l.author_id', []))} AND ${inSight(c, new Sql('l.author_id', []))} THEN ${best(what, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${counts('e')} AND e.visibility IN ('public', 'followers') AND e.hidden_at IS NULL`, also)} ELSE ${best(what, same, also)} END`
   const few = all.length <= FEW_BOARDS, [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, ${unseenOn(c, new Sql('l.id', []), new Sql('l.comments', []))} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms, e.id) FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS own_was,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
+    ${own(sql`json_array(e.lap_time_s, e.level_s, e.open_ms, e.id)`, before)} AS own_was, ${own(sql`e.lap_time_s`)} AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
   await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   // A long list of facts takes what is known already: whoever posted or opened such a lap has had it worked out.
-  const honours = await lined((by) => new Map(rows.map((r) => [r.id, honourOf(r, by)])), between(c, bare ? 0 : undefined)), out = new Map<string, LapPost>()
+  const honours = await lined((by) => new Map(rows.map((r) => [r.id, honourOf(r, by, !r.kept_by && (r.author_id === c.who || (!!r.follows && r.visibility === 'followers' && r.hidden_at === null)))])), between(c, bare ? 0 : undefined)), out = new Map<string, LapPost>()
   for (const r of rows) {
     const mine = r.author_id === c.who && !r.kept_by, author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id)
     if (!author) continue
@@ -138,15 +141,15 @@ function setupOf(r: LapRow, mine: boolean): LapSetup | undefined {
   return Object.keys(s).length ? s : undefined
 }
 /** As maths.ts `honoursOf` has them, one lap at a time. It was quicker than all before it, so whatever is quicker now came since. Each figure is the first row of an index (0004_feeds.sql). */
-function honourOf(r: LapRow, by: Between): Honour | undefined {
+function honourOf(r: LapRow, by: Between, /** It does not rank, and counts for this reader. */ counted: boolean): Honour | undefined {
   type Was = [number, number | null, number | null, string]
   const than = ([s, level_s, open_ms, id]: Was): Pick<Honour, 'byS' | 'levelS'> => {
     const is = { id: r.id, lapTimeS: r.lap_time_s, ...keptIn(r) }, was = { id, lapTimeS: s, ...keptIn({ level_s, open_ms }) }
     return { byS: ms(s - r.lap_time_s), ...placeFor(is, was, by(is, was)) }
   }
-  if (!r.ranks) return undefined
+  if (!r.ranks && !(counted && !r.demo)) return undefined
   const was = parse<Was>(r.stood), own = parse<Was>(r.own_was)
-  if (!was || r.lap_time_s < was[0]) return { kind: 'record', stands: !(r.record! < r.lap_time_s), ...(was ? than(was) : { byS: null }) }
+  if (r.ranks && (!was || r.lap_time_s < was[0])) return { kind: 'record', stands: !(r.record! < r.lap_time_s), ...(was ? than(was) : { byS: null }) }
   return own && r.lap_time_s < own[0] ? { kind: 'best', stands: !(r.own_best! < r.lap_time_s), ...than(own) } : undefined
 }
 export const mediaUrl = (key: string): string => `/media/${key}`

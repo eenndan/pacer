@@ -7,15 +7,15 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { comparable } from '../analysis/compare'
 import { label } from '../analysis/pass'
 import { lapTime } from '../app/format'
-import { subject } from '../app/pass'
-import { pickedRef, store, useStore } from '../app/store'
+import { looping, subject } from '../app/pass'
+import { pickedRef, useStore } from '../app/store'
 import { chaptersOf } from './chapters'
 import { expectPair, pairExport, passPair, type Pair } from './compareOptions'
-import { covers, filmless } from '../analysis/beside'
+import { covers, filmAway, filmless } from '../analysis/beside'
 import { costOf, filmFrom, footageS, roomLine, roomNow } from './estimate'
 import { noGhost } from './extras'
 import { startExport } from './index'
-import { cancelJob, clearJob, failed, left, startJob, useJob } from './job'
+import { cancelJob, clearJob, failed, leftOf, startJob, useJob } from './job'
 import { Preview, tileExtras, type Clock, type Scene } from './preview'
 import { passOf, telemetryOf, type Pass } from './scopes'
 import { startScope } from './scopesRun'
@@ -51,9 +51,9 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   const demo = useStore((x) => !!x.demo), video = useStore((x) => x.video), ref = useStore((x) => x.reference) ?? null
   const other = useStore((x) => (x.cross && x.reference?.pair) || null), refN = useStore(pickedRef)
   const laps = useMemo(() => { const all = s.laps.filter((l) => l.valid), has = filmless(s) ? all : all.filter((l) => covers(s, l)); return has.length ? has : all }, [s, s.raw]), best = laps.find((l) => l.n === s.summary.fastestN) ?? laps[0]!
-  const now = useMemo(() => open.pass ?? subject(), [])
+  const now = useMemo(() => open.pass ?? (looping() ? subject() : null), [])   // SRV-100: of a corner looked at a while ago, and of another lap than the best, nobody wants a film: three of three nearly saved it
   const [c, setC] = useState<Choices>(() => ({ ...kept(), ...(open.what ? { what: open.what } : now && passOf(s, now) ? { what: 'pass' as const } : refN !== null || other ? { what: 'compare' as const } : {}), ...(filmless(s) ? { what: 'data' as const } : {}) }))
-  const [lapN, setLapN] = useState(() => { const n = open.lap ?? now?.lapN ?? store.get().selectedLapN; return laps.some((l) => l.n === n) ? n! : best.n })
+  const [lapN, setLapN] = useState(() => { const n = open.lap ?? now?.lapN ?? best.n; return laps.some((l) => l.n === n) ? n! : best.n })
   const keys = useMemo(() => [...(s.corners?.list.map((k) => k.n) ?? []), ...(s.stats?.sectorGuides?.d.length ? Array.from({ length: s.stats.sectorGuides.d.length + 1 }, (_, i) => -i - 1) : [])], [s])
   const [key, setKey] = useState(() => now?.key ?? keys[0] ?? 0)
   const [png, setPng] = useState(false)
@@ -215,7 +215,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         </div>
         <div class="xp-side">
           <Row name="What">
-            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && filmless(s) ? 'No video in this recording' : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
+            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && filmless(s) ? (filmAway(s) ? 'Its video is not here: choose the file on the recording' : 'No video in this recording') : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
             {c.what === 'pass' && <div class="xp-strip" ref={once(inSight)}>{keys.map((k) => <Chip key={k} on={k === key} name={label(k)} onClick={() => pick(() => setKey(k))}>{label(k)}</Chip>)}</div>}
             {(c.what === 'lap' || c.what === 'pass' || still || (c.what === 'data' && c.data === 'channels')) && lapChips(lap.n, setLapN)}
             {c.what === 'compare' && <><div class="xp-ab"><span class="a">A</span>{lapChips(lap.n, setLapN, other ? undefined : bN)}</div>
@@ -246,7 +246,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         <footer class="xp-foot">
           {running ? (
             <div class="xp-run" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * frac)}>
-              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, left(job.p.etaS)].filter(Boolean).join(' · ') : ''}</span></div>
+              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, leftOf(job.p)].filter(Boolean).join(' · ') : ''}</span></div>
               <i><i style={{ transform: `scaleX(${frac})` }} /></i>
             </div>
           ) : job.kind === 'error' ? <p class="xp-err" role="alert">{job.line}</p>

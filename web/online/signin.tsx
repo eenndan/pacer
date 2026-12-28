@@ -11,6 +11,7 @@ import { radioKeys, radioTab } from '../src/social/radioKeys'
 import { DRIVER_NAME_MAX, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
+import { AS, ONLY } from './look'
 import { owner, turnOver, who } from './seen'
 import { Shut } from './leave'
 import './first.css'
@@ -183,7 +184,7 @@ let open: Promise<boolean | null> | null = null
 /** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
 export const signInFirst = (): Promise<boolean> => enters().then((there) => there ?? new Promise(() => {}))
 /** The same; null: it is another person than this page was of, and it begins anew. */
-export const enters = (out = false): Promise<boolean | null> => (open ??= way(out).finally(() => { open = null }))
+export const enters = async (out = false): Promise<boolean | null> => (AS ? (toast(ONLY), false) : open ??= way(out).finally(() => { open = null }))
 async function way(out: boolean): Promise<boolean | null> {
   const was = owner(), other = (): boolean => { const is = !!was && !!who() && who() !== was; if (is) turnOver(); return is }, s = await state()
   if (s.me && !s.fresh) return other() ? null : true

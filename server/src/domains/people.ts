@@ -11,6 +11,7 @@ export const social = { ...comments.social, ...lessons.social, ...ties.social, .
 export const more = {
   staff: reports.staffTable,
   notices,
+  ties: ties.ties,
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */

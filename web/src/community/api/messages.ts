@@ -29,7 +29,7 @@ type Said = Omit<KeptMessage, 'text'> & { text?: string; more?: SampleMessage }
 async function rows(r: Reader): Promise<Row[]> {
   if (!r.me) return []
   const [own, all, mine, sample] = await Promise.all([keptThreads.list(), kept.list(), marks.list(), play(r, threadsScene, undefined, 'page')]), mark = new Map(mine.filter((m) => m.by === r.id).map((m) => [m.thread, m]))
-  const open = [...sample.filter((m) => !m.it.request || r.privacy.messages !== 'nobody').map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
+  const open = [...sample.filter((m) => !m.it.request || !/^(nobody|only)$/.test(r.privacy.messages ?? '')).map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
     ...own.filter((t) => t.by === r.id || t.people.includes(r.id)).map((t) => ({ ...t, people: [t.by, ...t.people].filter((id) => id !== r.id) }))]
   const { since } = await worldOf(r), people = new Map(open.map((t) => [t.id, t.people]))
   const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))

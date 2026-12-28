@@ -127,7 +127,7 @@ export const posts = {
     await limit(c, 'club-tell', 5, HOUR)
     const [n] = await c.batch([
       sql`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time, track_id, attach) SELECT ${pid}, id, ${me.id}, ${c.now}, ${text}, ${on}, ${at}, ${track}, ${attach} FROM clubs WHERE id = ${k.id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
-      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, ${newsOf(pid).post}, ${JSON.stringify({ post: pid })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id = ${pid} AND ${hears(of('m.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`,
+      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, ${newsOf(pid).post}, ${JSON.stringify({ post: pid, ...(on ? { asks: 1 } : {}) })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id = ${pid} AND ${hears(of('m.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`,
     ])
     // Pressed twice at once it was said once.
     if (!n) await giveBack(c, 'club-tell', HOUR)
@@ -163,7 +163,7 @@ export const posts = {
         post,
         ...(quiet ? [] : [
           sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT user_id, 'club', ${c.who}, CASE WHEN NOT (day OR words OR laps) THEN MIN(had, seen) WHEN ${rings} THEN ${c.now} ELSE had END, ${key},
-              json_patch('{}', json_object('post', ${p.id}, 'changed', 1, 'words', CASE WHEN words THEN 1 END, 'laps', CASE WHEN laps THEN 1 END, 'told', CASE WHEN (words OR laps) AND ${rings} THEN ${c.now} WHEN NOT (words OR laps) AND had > seen AND (data ->> '$.words' OR data ->> '$.laps') THEN NULL ELSE told END, 'knew', json_patch(knew, json_object('seen', CASE WHEN had <= seen THEN 1 ELSE knew ->> '$.seen' END))))
+              json_patch('{}', json_object('post', ${p.id}, 'asks', ${now.on ? 1 : null}, 'changed', 1, 'words', CASE WHEN words THEN 1 END, 'laps', CASE WHEN laps THEN 1 END, 'told', CASE WHEN (words OR laps) AND ${rings} THEN ${c.now} WHEN NOT (words OR laps) AND had > seen AND (data ->> '$.words' OR data ->> '$.laps') THEN NULL ELSE told END, 'knew', json_patch(knew, json_object('seen', CASE WHEN had <= seen THEN 1 ELSE knew ->> '$.seen' END))))
             FROM ${its} WHERE day OR words OR laps OR had <= seen OR (knew ->> '$.seen' AND seen >= ${p.at}) ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data`,
           // Put back: gone, if they never saw it, or never looked at Activity since the day was asked about. Seen before that: it is as they know it, and stands there as something they read.
           sql`DELETE FROM news WHERE key = ${key} AND user_id IN (SELECT user_id FROM ${its} WHERE had > seen AND (data -> '$.knew' ->> '$.seen' IS NULL OR seen < ${p.at}) AND NOT (day OR words OR laps))`,
@@ -217,7 +217,7 @@ export const posts = {
     // Who had said it of another date has the row that says so, and not a second one that asks the same.
     const mine = sql`id = ${p.id} AND asked_again_at = ${c.now}`, had = sql`EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = p.id AND a.user_id = m.user_id AND a.yes IS NOT NULL)`
     const [n] = await c.batch([sql`UPDATE club_posts SET asked_again_at = ${c.now} WHERE id = ${p.id} AND ${c.now} - MAX(at, COALESCE(asked_again_at, 0)) >= ${AGAIN}`,
-      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, ${c.now}, CASE WHEN ${had} THEN ${newsOf(p.id).changed} ELSE ${newsOf(p.id).post} END, CASE WHEN ${had} THEN ${JSON.stringify({ post: p.id, changed: 1 })} ELSE ${JSON.stringify({ post: p.id })} END FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id IN (SELECT id FROM club_posts WHERE ${mine}) AND ${hears(of('m.user_id'))}
+      sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, ${c.now}, CASE WHEN ${had} THEN ${newsOf(p.id).changed} ELSE ${newsOf(p.id).post} END, CASE WHEN ${had} THEN ${JSON.stringify({ post: p.id, asks: 1, changed: 1 })} ELSE ${JSON.stringify({ post: p.id, asks: 1 })} END FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id IN (SELECT id FROM club_posts WHERE ${mine}) AND ${hears(of('m.user_id'))}
         AND NOT EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = p.id AND a.user_id = m.user_id AND ${COMES} IS NOT NULL) ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at,
           data = CASE WHEN news.key = ${newsOf(p.id).changed} AND news.at <= (SELECT seen_at FROM users WHERE id = news.user_id) THEN json_set(news.data, '$.knew', json(${JSON.stringify({ ...known(sayingOf(p)), seen: 1 })})) ELSE news.data END`])
     // Sent again because its answer was lost: it is done.
