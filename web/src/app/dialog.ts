@@ -5,7 +5,7 @@ import { modal } from '../kit/modal'
 import './dialog.css'
 
 export function form(from: HTMLElement | null, title: string, body: string, act: string, ready: (d: HTMLDialogElement) => void, ok: (d: HTMLDialogElement) => Promise<string>, no = 'Cancel'): Promise<boolean> {
-  if (document.querySelector('dialog[open]') || (from && !from.getClientRects().length)) return Promise.resolve(false)   // or its page was left meanwhile (WEB-185)
+  if ([...document.querySelectorAll('dialog[open]')].some((o) => !from || !o.contains(from)) || (from && !from.getClientRects().length)) return Promise.resolve(false)   // over nothing but what it is asked from (SRV-100); or its page was left meanwhile (WEB-185)
   const d = document.createElement('dialog')
   d.className = 'form-dialog'
   d.setAttribute('aria-labelledby', 'form-h')

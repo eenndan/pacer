@@ -314,6 +314,14 @@ export default {
     return `the laps in sight under ${at.longer} px more than the window; ${n} corners named beside the line`
   },
   'watch-at-the-action': { as: PHONE, walk: async ({ page, go, step }) => {
+    // Where nothing is drawn the films stand too, until something is again. Chrome stops drawing now and then (awake.mjs), and a film's clock runs on meanwhile: once the page was woken it was
+    // past the corner, where the page rightly names nothing, and the walk was red for it (SRV-94). By a timer, which stands itself where it is the page's code that is busy.
+    await page.addInitScript(() => {
+      let drawn = performance.now()
+      const held = new Map(), frame = () => { drawn = performance.now(); for (const [v, rate] of held) v.playbackRate = rate; held.clear(); requestAnimationFrame(frame) }
+      requestAnimationFrame(frame)
+      setInterval(() => { if (performance.now() - drawn > 500) for (const v of document.querySelectorAll('video')) if (!v.paused && !held.has(v)) { held.set(v, v.playbackRate); v.playbackRate = 0 } }, 100)
+    })
     await go('#/watch')
     const seen = [], now = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { id: a?.dataset.id, says: a?.querySelector('.w-at')?.textContent ?? '', t: v?.currentTime ?? 0, on: !!v && !v.paused } })
     for (let i = 0; i < 4; i++) {
