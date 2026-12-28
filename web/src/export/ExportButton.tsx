@@ -7,7 +7,7 @@ import type { ChapterFile, Session } from '../contracts'
 import { store } from '../app/store'
 import type { OpenWith } from './ExportDialog'
 import { canExport } from './index'
-import { left, useJob } from './job'
+import { leftOf, useJob } from './job'
 
 type Mod = typeof import('./ExportDialog')
 
@@ -39,7 +39,7 @@ export function ExportButton({ session, files, autoStart, more }: {
         <span>{job.kind === 'running' ? `Exporting ${Math.round(100 * frac)}%` : 'Export'}</span>
       </button>
       <div class="export-foot">
-        {job.kind === 'running' ? <div class="export-line">{p ? left(p.etaS) : ''}</div>
+        {job.kind === 'running' ? <div class="export-line">{p ? leftOf(p) : ''}</div>
           : job.kind === 'saved' ? <div class="export-line" role="status">{job.line} ✓</div>
             : job.kind === 'error' ? <div class="export-line err" role="alert" title={job.line}>{job.line}</div> : more}
       </div>

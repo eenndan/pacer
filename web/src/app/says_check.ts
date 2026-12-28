@@ -6,7 +6,7 @@ import type { Lap, RawTelemetry } from '../contracts'
 import { makeFixtureSession } from '../fixtures/session'
 import { asGood, goodMoment, goodSays, rough } from './asGood'
 import { lapTime } from './format'
-import { plainWhy } from './plain'
+import { plainSlow, plainWhy } from './plain'
 
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`says: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
@@ -86,5 +86,13 @@ for (const [was, now] of [
   ["Slow exit costing the most: C5. Your usual exit is 0.4 km/h under your best lap's, and the C5 → C6 straight after it takes 0.06 s longer than its best. More.", "No slow exit stands out. The one that costs most is C5, and it is 0.4 km/h under your best lap's: less than GPS can tell. More."],
   ["Slow exit costing the most: C5. Your usual exit is 1.8 km/h under your best lap's, and the C5 → C6 straight after it takes 0.08 s longer than its best.", "Slow exit costing the most: C5. Your usual exit is 1.8 km/h under your best lap's, and the C5 → C6 straight after it takes 0.08 s longer than its best."],
 ] as const) is(plainWhy(was), now, 'in plain words')
+// where a slow lap's time went (SRV-100): every shape of analysis/slowLaps.ts's sentence
+for (const [was, now] of [
+  ['5.69 s over your typical lap · C5 +3.03 s of it, over your typical pass (▼); also C6 ▼ +0.85 s', '5.69 s slower than your usual lap. Most of it in corner 5: 3.03 s. You were down to 20 km/h there, usually 50. Also in corner 6 (0.85 s).'],
+  ['1.20 s over your typical lap · C2 +0.40 s and C7 +0.38 s of it, over your typical passes (▼)', '1.20 s slower than your usual lap. Most of it in corner 2 (0.40 s) and corner 7 (0.38 s).'],
+  ['0.80 s over your typical lap · C5 ▼ +0.95 s, more than the whole lap: time was gained back elsewhere', '0.80 s slower than your usual lap. You lost 0.95 s in corner 5, and won some of it back elsewhere. You were down to 20 km/h there, usually 50.'],
+  ['First lap · 0.80 s over your typical lap · C1 ▼ +0.15 s, C3 ▼ +0.12 s; the rest is spread across the lap', 'Your first lap: 0.80 s slower than your usual lap. You lost it in corner 1 (0.15 s) and corner 3 (0.12 s), and the rest all over the lap.'],
+  ['0.80 s over your typical lap · Spread across the lap: no corner beyond its ▼ step', '0.80 s slower than your usual lap. It is spread over the lap: no corner stands out.'], ['anything else', 'anything else'],
+] as const) is(plainSlow(was, (n) => (n === 5 ? ['20 km/h', '50'] : null)), now, 'a slow lap in plain words')
 console.log(failed ? `says: ${failed} of ${held} failed` : `says: ${held} hold`)
 process.exit(failed ? 1 : 0)

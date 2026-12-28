@@ -208,6 +208,8 @@ const loadFilm = () => import('./filmBeside')
 const lostFilm = (e: unknown): void => { console.error(e); store.set({ error: "The video didn't load beside the laps — reload the page and add it again." }) }
 /** What was changed on the open recording, kept as an opening keeps it. */
 export const keepNow = (s: Session): void => keep(s, bootOpts)
+/** SRV-100: its film was found again, elsewhere than where it was. */
+export const keepFound = (s: Session): void => { bootOpts = {}; keep(s, bootOpts) }
 
 let bootOpts: BootOptions = {}
 let bootedOnce = false

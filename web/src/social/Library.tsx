@@ -17,6 +17,7 @@ import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure } 
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
+import { afterExport } from '../exporting'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
 import { Poster, artOf } from './LibraryCard'
@@ -75,8 +76,9 @@ export async function openKept(rec: SessionRecord, say: (line: string) => void):
       location.hash = '#/analyse'
       return void m.reboot(chapters, opts)
     }
+    if (opts.without && m.booted()) { say('It opens when the export is done.'); return afterExport(() => { location.hash = '#/analyse'; void m.reboot(chapters, opts) }) }
+    if (opts.without) return void dispatchEvent(new CustomEvent('pacer:kept', { detail: opts }))   // the first of the page: main.ts
     location.hash = '#/analyse'
-    if (opts.without) return say('Reload the page, then open it again.')   // the drop screen's list, which opens the first, did not come
     dropHandles(opts.dir ? [opts.dir] : chapters.map((c) => c.handle!))
   })
 }

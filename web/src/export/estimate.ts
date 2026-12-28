@@ -33,6 +33,8 @@ export const footageS = (s: Session): number => {
 const isThin = (s: Session, source: number): boolean => 8 * source < THIN * (footageS(s) - filmFrom(s))
 
 /** How many times real time this visit's exports of a lap have run, or the usual. */
+/** Whether that is of this machine, or only the usual. */
+export const paced = (): boolean => !!(timed ??= before())
 export const pace = (): number => (timed ??= before()) ?? USUAL
 
 /** [the line, the bytes] of `seconds` of film. `source`: the bytes of the recording's files; null: the demo. `pair`: a comparison, with the bits it asks for and

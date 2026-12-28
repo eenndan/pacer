@@ -53,6 +53,7 @@ const WALKS = {
   midway: { s: 15 },
   moved: { s: 10 },
   newcomer: { s: 94 },
+  nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
   person: { s: 45, own: true },

@@ -265,6 +265,8 @@ async function pick(): Promise<void> {
 document.getElementById('choose')!.addEventListener('click', () => void pick())
 // "Add video" of the Create sheet (social/nav.ts), from any page and over an open recording too.
 addEventListener('pacer:add', () => void pick())
+// One that is kept here, pressed on Home or in the library before the list below has come (SRV-100): without its files, for those go another way (social/installed.ts dropHandles).
+addEventListener('pacer:kept', (e) => void start(Promise.resolve({ files: [], ...(e as CustomEvent<BootOptions>).detail })))
 input.addEventListener('change', () => {
   if (!input.files?.length) return
   const all = [...input.files], files = fromFileList(input.files)

@@ -7,7 +7,7 @@ import { tokenOf } from '../social/mine'
 import { listSessions, loadCached, trackAt } from '../store/sessions'
 import { U } from './format'
 import { firstOf } from './lead'
-import { useStore } from './store'
+import { store, useStore } from './store'
 import { BREAK_MS, daysBefore, factsOf, judge, runsBefore, type Says, saysOf } from './runs'
 import { rowsOf } from './WhereBody'
 
@@ -21,7 +21,7 @@ const dayOf = (ms: number): string => new Date(ms).toLocaleDateString('en-GB', {
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
   if (!day) return null
-  const all = await listSessions(), mine = all.find((r) => r.wall === from), ran = runsBefore(all, from, isoDay), here = mine && trackAt(mine), of = (ran.length ? ran : daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here)).slice(0, LOOKED)
+  const all = await listSessions(), mine = all.find((r) => r.wall === from), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here)).slice(0, LOOKED)
   if (of.length) wait()
   for (const r of of) {
     const then = (await loadCached(r.id))?.session, d = then?.raw?.mediaT
@@ -32,10 +32,11 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue
-    const says = saysOf(judge(f, [r.diary, mine?.diary], U.mph), at, !!r.first && r.first < from, day), n = lead(then)?.n
+    const x = judge(f, [r.diary, mine?.diary], U.mph), says = saysOf(x, at, !!r.first && r.first < from, day), was = lead(then)?.n, n = x.asked?.n
     // In the words it was kept in: what somebody set out to do is what they look for (SRV-100).
-    const own = says.advice && n !== undefined ? await import('./keepNext').then((m) => m.setOut(then, s, n, from)).catch(() => '') : ''
-    return { says: own ? { ...says, advice: `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
+    const own = says.advice && n && was !== undefined ? await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '') : ''
+    if (!live()) return null
+    return { says: own ? { ...saysOf(x, at, false, day), advice: `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
   }
   return null
 }
@@ -57,15 +58,18 @@ export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
 export function useBefore(s: Session, on: boolean): Before | 'wait' | null {
   const [is, set] = useState<Before | 'wait' | null>(null), from = useStore((x) => x.late) !== undefined || !!s.stats?.report?.wall   // its clock comes with the late message
   useEffect(() => {
-    let live = true
-    const look = (wait: () => void): void => void beforeOf(s, () => live, wait).then((b) => { if (live) set(b) }, (e) => { console.warn('[runs]', e); if (live) set(null) })
+    let live = true, found = false
+    const look = (wait: () => void): void => void beforeOf(s, () => live, wait).then((b) => { if (live) { found = !!b; set(b) } }, (e) => { console.warn('[runs]', e); if (live) set(null) })
     set(null)
     if (!on) return
     look(() => { if (live) set('wait') })
     // A note on the weather or the kart may say that the two are not to be compared.
     const again = (): void => look(() => {})
+    // Kept a moment after it is shown: until then its track may have been nobody's, and the last time there not among those looked at.
+    const kept = (): void => { if (!found) again() }
     addEventListener('pacer-diary', again)
-    return () => { live = false; removeEventListener('pacer-diary', again) }
+    addEventListener('pacer-kept', kept, { once: true })
+    return () => { live = false; removeEventListener('pacer-diary', again); removeEventListener('pacer-kept', kept) }
   }, [s, on, from])
   return is
 }

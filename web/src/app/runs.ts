@@ -153,11 +153,11 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
   const others = f.corners.flatMap(({ of }, k) => (enough(of) && k !== i ? [(of[1] - of[0]) / of[0]] : [])), day = others.length >= 3 && long ? median(others) * long[0] : 0
   let did: boolean | null = null, how = ''
   if (was && is) {
-    const onset = was.onset - is.onset, coast = was.coast - is.coast, apex = is.apex - was.apex, out = is.out - was.out, m = `~${Math.round(Math.abs(onset))} m`
+    const onset = was.onset - is.onset, coast = was.coast - is.coast, apex = is.apex - was.apex, out = is.out - was.out, m = `~${Math.round(Math.abs(onset) * (mph ? 1 / 0.3048 : 1))} ${mph ? 'ft' : 'm'}`
     const later = onset >= ONSET_M ? `you braked ${m} later` : onset <= -ONSET_M ? `you braked ${m} earlier` : '', less = coast >= COAST_S ? `you were off both pedals ~${coast.toFixed(1)} s less` : ''
     const more = (v: number, where: string): string => (Math.abs(v) >= KMH ? `you were ${speed(v, mph)} ${v > 0 ? 'faster' : 'slower'} ${where}` : '')
     if (kind === 'brake') { did = Number.isFinite(onset) ? onset >= ONSET_M : null; how = later } else if (kind === 'wait') { did = coast >= COAST_S; how = less || later }
-    else if (kind === 'roll' || kind === 'apex') { did = apex >= KMH; how = more(apex, 'at the slowest point') } else if (kind === 'exit' || kind === 'throttle') { did = out >= KMH; how = more(out, 'on the way out') }
+    else if (kind === 'roll' || kind === 'apex') { did = apex >= KMH; how = more(apex, 'at the slowest point') } else if (kind === 'exit' || kind === 'throttle') { did = out >= KMH; how = list([onset >= ONSET_M ? `you braked ${m} later` : '', apex >= KMH ? more(apex, 'at the slowest point') : more(out, 'on the way out')].filter(Boolean)).replace(' and you were', ' and were') }
   }
   if (kind === 'same' && enough(long)) did = long[3] <= 0.6 * long[2]
   // Two corners of then that are one now: which of them it was cannot be said.

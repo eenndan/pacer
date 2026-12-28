@@ -45,3 +45,18 @@ const speeds = (t: string): string => t
   .replace(/^(C|c)arry more apex speed \(−([\d.]+) (km\/h|mph)\)(.*)$/s, (_, c: string, v: string, unit: string, tail: string) => `${c}arry ${whole(v)} ${unit} more at the slowest point${goes(tail)}`)
   .replace(/^(T|t)ake your best lap's line \(its apex −([\d.]+), exit \+([\d.]+) (km\/h|mph)\)(.*)$/s, (_, c: string, v: string, out: string, unit: string, tail: string) => `${c}ake your best lap's line: ${whole(v)} ${unit} slower at the slowest point, ${whole(out)} quicker on the way out${goes(tail)}`)
 export const plainWhy = (t: string): string => speeds(PLAIN.reduce((s, [was, now]) => s.replace(was, now), t))
+
+const P = String.raw`C(\d+)(?: ▼)? \+([\d.]+) s`
+/** SRV-100: where a slow lap's time went (analysis/slowLaps.ts, the desktop's sentence), for somebody who reads it once: "5.69 s over your typical lap · C5 +3.03 s of it, over your
+ *  typical pass (▼); also C6 ▼ +0.85 s" was read three times by eight of eight. `speeds`: of a corner, the slowest speed on this lap and usually, "20 km/h" and "50". */
+export function plainSlow(t: string, speeds: (n: number) => readonly [now: string, usual: string] | null = () => null): string {
+  const m = /^(?:(First lap|After a too-brief crossing|After a left-out lap) · )?([\d.]+) s over your typical lap · (.*)$/s.exec(t)
+  if (!m) return t
+  const [, first, by, body = ''] = m, head = `${first === 'First lap' ? 'Your first lap: ' : ''}${by} s slower than your usual lap.`, list = (v: readonly string[]): string => new Intl.ListFormat('en-GB').format(v)
+  const all = (x: string): [string, string][] => [...x.matchAll(new RegExp(P, 'g'))].map((c) => [c[1]!, c[2]!]), of = ([n, s]: [string, string]): string => `corner ${n} (${s} s)`
+  if (body.startsWith('Spread')) return `${head} It is spread over the lap: no corner stands out.`
+  const [main = '', also = ''] = body.split('; also '), lost = all(main.split('; the rest')[0]!), more = all(also).map(of), slow = lost.length === 1 ? speeds(Number(lost[0]![0])) : null
+  if (!lost.length) return `${head} ${body.replace(/ ?▼/g, '')}`
+  const where = /more than the whole lap/.test(main) ? `You lost ${lost[0]![1]} s in corner ${lost[0]![0]}, and won some of it back elsewhere` : / of it, over /.test(main) ? `Most of it in ${lost.length > 1 ? list(lost.map(of)) : `corner ${lost[0]![0]}: ${lost[0]![1]} s`}` : `You lost it in ${list(lost.map(of))}, and the rest all over the lap`
+  return `${head} ${where}.${slow ? ` You were down to ${slow[0]} there, usually ${slow[1]}.` : ''}${more.length ? ` Also in ${list(more)}.` : ''}`
+}

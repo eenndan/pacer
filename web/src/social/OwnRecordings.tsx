@@ -36,18 +36,18 @@ async function against(k: Kept): Promise<string> {
 }
 
 /** SRV-100: a recording that was pressed opens; it led to the library, where it had to be pressed once more. */
-const openIt = (rec: SessionRecord): void => void import('./Library').then((m) => m.openKept(rec, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast(`${nameOf(rec)} didn't open. Try again`, { bad: true }) })
+const openIt = (rec: SessionRecord): Promise<unknown> => import('./Library').then((m) => m.openKept(rec, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast(`${nameOf(rec)} didn't open. Try again`, { bad: true }) })
 /** The open recording where it is one of them, else the last one driven. `none`: with nothing kept. */
 export function LastSession(props: { none: ComponentChildren }) {
-  const { data } = useKept(), [busy, hold] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => timed(x) && x.token === tokenOf(up)), k = open ?? data?.find(timed), place = usePlace(up)
+  const { data } = useKept(), [busy, hold] = useState(false), [opening, setOpening] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => timed(x) && x.token === tokenOf(up)), k = open ?? data?.find(timed), place = usePlace(up)
   // Its line is read off the recording once, after the card is there.
   useAsync(async () => { if (k && !artOf(k.rec)) { await look(k.rec); return true } return false }, [k?.rec.id, k?.rec.savedAt], 'still')
   if (!k || (up && !open)) return <>{data ? props.none : null}</>   // one that is open and not kept has the way back to it
-  const { rec } = k, at = trackAt(rec) ?? (open ? place : 'My track'), href = open ? '#/analyse' : '#/library', opens = (e: MouseEvent) => { if (open || e.ctrlKey || e.metaKey) return; e.preventDefault(); openIt(rec) }, art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
+  const { rec } = k, at = trackAt(rec) ?? (open ? place : 'My track'), href = open ? '#/analyse' : '#/library', opens = (e: MouseEvent) => { if (open || e.ctrlKey || e.metaKey) return; e.preventDefault(); if (!opening) { setOpening(true); void openIt(rec).finally(() => setOpening(false)) } }, art = artOf(rec), go = () => { hold(true); void against(k).then((h) => (location.hash = h), (e) => toast(lineOf(e), { bad: true })).finally(() => hold(false)) }
   return (
     <section class="own-last" aria-labelledby="own-last">
       <a class="own-art" data-theme="dark" href={href} onClick={opens} tabIndex={-1} aria-hidden="true">{art ? <TrackArt line={art} /> : <Icon name="flag-checkered" size={28} />}</a>
-      <div class="own-what"><h2 id="own-last"><a class="own-open-it" href={href} onClick={opens}>Your last recording</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
+      <div class="own-what"><h2 id="own-last"><a class="own-open-it" href={href} onClick={opens} aria-busy={opening}>{opening ? 'Opening…' : 'Your last recording'}</a></h2><p class="own-time"><LapTime s={rec.fastestS} size="m" /></p>
         <p class="k-meta">{[at, plural(rec.lapCount, 'lap'), ago(drivenAt(rec))].join(' · ')}</p>{k.shared.length ? <span class="own-only"><Icon name="share-network" size={14} />{plural(k.shared.length, 'lap')} shared</span> : <Mine />}</div>
       <button type="button" class="k-btn small primary" disabled={busy} onClick={go}><Icon name="square-split-horizontal" size={18} />Compare<Icon name="caret-right" size={16} /></button>
     </section>
@@ -63,7 +63,7 @@ export function OwnRecordings() {
     <section class="own-recs" aria-labelledby="own-h">
       <h2 class="k-head" id="own-h">Your recordings<Mine /><a class="k-btn small" href="#/library">Library</a></h2>
       <p class="k-meta">{plural(all.length, 'recording')} · {plural(lapsIn(all), 'lap')}</p>
-      <ul>{all.slice(0, 4).map((k) => <li key={k.rec.id}><a class="lib-poster" href="#/library" onClick={(e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); openIt(k.rec) }} aria-label={`Open ${nameOf(k.rec)}, best lap ${k.rec.fastestS?.toFixed(3) ?? 'none'}`}><Poster rec={k.rec} /></a></li>)}</ul>
+      <ul>{all.slice(0, 4).map((k) => <li key={k.rec.id}><a class="lib-poster" href="#/library" onClick={(e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); void openIt(k.rec) }} aria-label={`Open ${nameOf(k.rec)}, best lap ${k.rec.fastestS?.toFixed(3) ?? 'none'}`}><Poster rec={k.rec} /></a></li>)}</ul>
     </section>
   )
 }

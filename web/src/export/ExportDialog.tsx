@@ -15,7 +15,7 @@ import { covers, filmAway, filmless } from '../analysis/beside'
 import { costOf, filmFrom, footageS, roomLine, roomNow } from './estimate'
 import { noGhost } from './extras'
 import { startExport } from './index'
-import { cancelJob, clearJob, failed, left, startJob, useJob } from './job'
+import { cancelJob, clearJob, failed, leftOf, startJob, useJob } from './job'
 import { Preview, tileExtras, type Clock, type Scene } from './preview'
 import { passOf, telemetryOf, type Pass } from './scopes'
 import { startScope } from './scopesRun'
@@ -246,7 +246,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         <footer class="xp-foot">
           {running ? (
             <div class="xp-run" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * frac)}>
-              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, left(job.p.etaS)].filter(Boolean).join(' · ') : ''}</span></div>
+              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, leftOf(job.p)].filter(Boolean).join(' · ') : ''}</span></div>
               <i><i style={{ transform: `scaleX(${frac})` }} /></i>
             </div>
           ) : job.kind === 'error' ? <p class="xp-err" role="alert">{job.line}</p>

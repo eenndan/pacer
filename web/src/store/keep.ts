@@ -5,7 +5,7 @@
 import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { isOld } from './db'
-import { loadCached, remember, uncut, type CachedSession, type SessionRecord } from './sessions'
+import { loadCached, opened, remember, uncut, type CachedSession, type SessionRecord } from './sessions'
 
 export interface BootOptions {
   /** The folder the files came from, when the user picked or dropped one. */
@@ -29,9 +29,9 @@ function save(session: Session, opts: BootOptions): void {
   let short = false
   // SRV-103: it was said nowhere, and the next day the recording was not there. A store that a newer build holds says so itself.
   const tell = (unkept: 'laps' | 'all' | undefined): void => { if (store.get().session === session && !isOld() && store.get().unkept !== unkept) store.set({ unkept }) }
-  void remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings, short: () => (short = true) })
+  void (opts.without ? opened(opts.without.rec.id) : remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings, short: () => (short = true) }))
     .then(async (rec) => {
-      tell(!rec && s.files.length ? 'all' : short ? 'laps' : undefined)
+      tell(!rec && (s.files.length || opts.without) ? 'all' : short ? 'laps' : undefined)
       if (!rec || uncut(session, rec)) return   // the best comes with the laps of its own line (Sectors.tsx)
       const pb = await import('./pbs').then((m) => m.updatePb(session, rec.id, rec.date)).catch((e) => (console.warn('[recent] no best:', e), undefined))
       if (pb !== undefined && store.get().session === session) store.set({ pb })

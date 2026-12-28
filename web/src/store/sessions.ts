@@ -23,6 +23,8 @@ export interface ChapterRef {
   lastModified: number
   /** Absent where the files came from <input type=file> (Safari, Firefox) or a webkit entry. */
   handle?: FileSystemFileHandle
+  /** SRV-100: the date of the file the handle leads to, where that is another: a copy, by which the recording is not known. */
+  fileDate?: number
 }
 
 /** The ideal lap, or null; whether the best lap may stand as one ('': it may); which way round it ran: 1 anticlockwise, -1 clockwise, 0 unknown. */
@@ -103,7 +105,7 @@ let unheld: ChapterFile[] = []
 export const holdNone = (rec: SessionRecord | null): void => { unheld = rec?.chapters.map((c) => ({ name: c.name, handle: c.handle, file: { name: c.name, size: c.size, lastModified: c.lastModified } as File })) ?? [] }
 /** SRV-41: a film beside another logger's file is kept after that file: by it the recording is known. */
 export const wholeOf = (chapters: ChapterFile[]): ChapterFile[] => { const all = chapters.length ? chapters : unheld; return all[0]?.of ? [all[0].of, ...all] : all }
-export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => wholeOf(chapters).map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle }))
+export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => wholeOf(chapters).map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle, ...(c.fileDate === undefined ? {} : { fileDate: c.fileDate }) }))
 /** The record that `files`, opened together, are kept in: one that has more of the recording stays as it is. */
 export const homeOf = (all: SessionRecord[], key: string, files: ChapterRef[]): SessionRecord | undefined =>
   all.find((r) => partOf({ key, chapters: files }, r)) ?? (files[0] && all.find((r) => r.id === sessionId(key, files[0]!)))
@@ -197,7 +199,8 @@ export async function remember(
   /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
   extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void },
 ): Promise<SessionRecord | null> {
-  const first = wholeOf(chapters)[0]?.file
+  chapters = wholeOf(chapters)   // now: what follows waits, and another recording may be open by then
+  const first = chapters[0]?.file
   if (!first) return null
   const id = sessionId(session.key, first), sum = await sumOf(session)
   const rec: SessionRecord = {
@@ -273,6 +276,17 @@ export async function remember(
   return kept
 }
 
+/** SRV-100: it was opened from what is kept of it, which stays as it is: written anew it would want its room twice, and in a full browser it would lose its laps, with no file to read them from. */
+export async function opened(id: string): Promise<SessionRecord | null> {
+  let rec: SessionRecord | null = null
+  await change(['sessions'], [['sessions', id]], (was?: SessionRecord) => {
+    rec = was ? { ...was, savedAt: Date.now(), ...(was.lib?.at === was.savedAt ? { lib: { ...was.lib, at: Date.now() } } : {}) } : null
+    return rec ? [{ store: 'sessions', put: rec }] : []
+  })
+  if (rec && typeof window !== 'undefined') dispatchEvent(new Event('pacer-kept'))
+  return rec
+}
+
 /** SRV-103: what was kept of two karts' files as of one recording: only the files of its first one's camera are left in it, with what the driver wrote, and its laps are to be read again.
  *  `own`: the files of one of the cameras, among all that were chosen. Else the mixed record would be the fuller one, and neither recording kept beside it. */
 export const unmix = (key: string, own: ChapterFile[], all: ChapterFile[]): Promise<void> => change(['sessions', 'cache'], [['sessions', null]], (kept: SessionRecord[]) => {
@@ -290,7 +304,8 @@ export const dropFilm = (key: string, log: ChapterFile): Promise<void> => change
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
 async function saveSet(session: Session, chapters: ChapterFile[], set: (was: SessionRecord) => Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
-  const first = wholeOf(chapters)[0]?.file
+  chapters = wholeOf(chapters)
+  const first = chapters[0]?.file
   if (!first) return
   let is: { id: string; date: number } = { id: sessionId(session.key, first), date: first.lastModified }
   await change(['sessions', 'cache'], [['sessions', null]], (all: SessionRecord[]) => {
@@ -308,12 +323,14 @@ const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was
 /** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
  *  the library read off the old ones goes). */
 export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+  chapters = wholeOf(chapters)
   const sum = await sumOf(session)
   return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined } : {}) }))
 }
 
 /** WEB-172: the recording is of a track the user has just saved: named, and timed by that track's own line from then on (Session.adopt_track). */
 export const saveTrack = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+  chapters = wholeOf(chapters)
   const sum = await sumOf(session)
   return saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...lapsOf(session), sum, lib: undefined }))
 }
@@ -322,7 +339,8 @@ const ends = (e: Earth | undefined): number[] => (e ? [...(e.start ?? []), ...e.
 /** WEB-179: the lines as they lie on the Earth, into the record of the recording, also when only some of its chapters are open: the next opening,
  *  of any of them, is timed by these (sidecar.py). Its row stays as it is until then (library.upsert). */
 export async function saveEarth(session: Session, chapters: ChapterFile[], e: Earth): Promise<void> {
-  if (!wholeOf(chapters)[0]) return
+  chapters = wholeOf(chapters)
+  if (!chapters[0]) return
   const by = frameOf(session)
   await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
     const was = homeOf(all, session.key, refsOf(chapters))

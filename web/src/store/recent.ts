@@ -30,6 +30,8 @@ async function granted(h: FileSystemHandle): Promise<boolean> {
   return (await p.requestPermission?.({ mode: 'read' })) === 'granted'
 }
 
+/** A copy of a file by the name and the date of the one that was read: the recording is known by them. The bytes are not touched. */
+export const asRead = (file: File, c: { name: string; lastModified: number }): ChapterFile => ({ name: c.name, file: new File([file], c.name, { type: file.type, lastModified: c.lastModified }) })
 /** The chapters' Files again, through the folder's handle or each file's. */
 export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
   const first = rec.chapters[0]?.name ?? 'the file'
@@ -47,7 +49,8 @@ export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
       if (own && !(await granted(handle))) {
         throw new Unreachable(`No permission to read ${c.name} — drop it again to reopen.`)
       }
-      out.push({ file: await handle.getFile(), name: c.name, handle })
+      const file = await handle.getFile()
+      out.push(c.fileDate === file.lastModified && c.size === file.size ? { ...asRead(file, c), handle, fileDate: c.fileDate } : { file, name: c.name, handle })
     } catch (e) {
       if (rec.film && out.length) break   // the laps are in the log: they open without it
       if (e instanceof Unreachable) throw e

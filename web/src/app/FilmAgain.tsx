@@ -6,7 +6,8 @@ import { filmAway, setAway } from '../analysis/beside'
 import type { ChapterFile, Session } from '../contracts'
 import { toast } from '../kit/toast'
 import { refsOf, wholeOf } from '../store/sessions'
-import { keepNow, reboot } from './boot'
+import { asRead } from '../store/recent'
+import { keepFound, reboot } from './boot'
 import { store } from './store'
 
 /** Of what was chosen, the recording's own files in its order; null: one of them is not among it. By size: a phone may give its films other names. */
@@ -23,7 +24,7 @@ export function ownOf(want: readonly { name: string; size: number }[], got: read
 
 /** The bytes are the same, and it is known by its name and date: those of when it was read first. */
 const as = (f: ChapterFile, name: string, lastModified: number): ChapterFile =>
-  f.name === name && f.file.lastModified === lastModified ? f : { ...f, name, file: new File([f.file], name, { type: f.file.type, lastModified }) }
+  f.name === name && f.file.lastModified === lastModified ? f : { ...f, ...asRead(f.file, { name, lastModified }), ...(f.handle ? { fileDate: f.file.lastModified } : {}) }
 
 export function FilmAgain({ session: s }: { session: Session }) {
   const input = useRef<HTMLInputElement>(null), refs = refsOf([]), film = s.raw.logger ? refs.slice(1) : refs
@@ -32,10 +33,12 @@ export function FilmAgain({ session: s }: { session: Session }) {
   const take = (got: ChapterFile[]): void => {
     if (!got.length || store.get().session !== s || !filmAway(s)) return
     const own = ownOf(film, got), log = s.raw.logger ? wholeOf([])[0] : undefined   // the log is not read again: its laps are here
-    if (!own) return void toast(`Not the film of these laps: that is ${film.map((f) => f.name).join(', ')}`, { bad: true, ms: 10_000, action: { label: 'Open what I chose', run: () => void reboot(got) } })
+    if (!own) return void toast(`Not the film of these laps: that is ${film.map((f) => f.name).join(', ')}`, { bad: true, ms: 10_000, action: { label: 'Open what I chose', run: () => void reboot(got, {}) } })
     setAway(s, false)
     store.set({ files: own.map((f, k) => ({ ...as(f, film[k]!.name, film[k]!.lastModified), ...(log ? { of: log } : {}) })) })
-    keepNow(s)
+    keepFound(s)
+    // The button that was pressed is gone: on to what it brought.
+    setTimeout(() => document.querySelector<HTMLElement>('.slot-video .player-btn')?.focus({ preventScroll: true }), 300)
   }
   const pick = async (): Promise<void> => {
     if (!window.showOpenFilePicker) return input.current!.click()
