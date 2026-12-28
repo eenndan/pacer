@@ -187,6 +187,7 @@ export const WORDS = [
   ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member ? <RaceOf club={h.club.id} from={day.from} to={day.to} /> : null}\n      {laps.length > 1 && times?.ms.length ?"],
   ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
   // Who is in it has the last result and what is to come with its days: here it is for who is not.
+  ['social/Clubs.tsx', ': !is ? (club.boards.length ?', ': !is ? (club.boards.length && !club.member ?'],
   ['social/Clubs.tsx', ': fresh ? <Result {...is} /> : null}', ': fresh && !club.member ? <Result {...is} /> : null}'],
   ['social/Clubs.tsx', '{is && !is.days.some((x) => x.laps.length > 1) ?', '{club.member ? null : is && !is.days.some((x) => x.laps.length > 1) ?'],
   // What everybody in it is told: only those in it read that (SRV-99).

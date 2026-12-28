@@ -26,6 +26,7 @@ import { byFile, reads, within } from './reads.mjs'
 const WALKS = {
   again: { s: 100, bare: true },
   another: { s: 45 },
+  anylap: { s: 25 },
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
