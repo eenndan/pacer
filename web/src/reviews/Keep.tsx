@@ -1,6 +1,6 @@
 // From an answer to the next recording (SRV-97.8): its corner goes onto the card for the next session (store/card.ts) with the words that were written, and the recording after that is asked by
 // itself whether it worked (app/Worked.tsx). "Tried" alone led nowhere, and three of three pressed it for "I will".
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { whoReads } from '../community/reader'
 import { put } from '../compare/pickPut'
@@ -22,8 +22,8 @@ export default function Keep(props: { laps: Laps; n: number; by: User; words: st
     return f !== null && f >= k.enter && f <= k.exit
   }
   const on = !!all?.some((c) => c.corners.some(isAt))
-  // The button goes as it is pressed: the keyboard goes on from what comes in its place.
-  useEffect(() => { if (on && pressed.current) { pressed.current = false; link.current?.focus({ preventScroll: true }) } }, [on])
+  // The button goes as it is pressed: the keyboard goes on from what comes in its place, and in the same step, or a key pressed at once went nowhere.
+  useLayoutEffect(() => { if (on && pressed.current) { pressed.current = false; link.current?.focus({ preventScroll: true }) } }, [on])
   /** Another class or weather is another way to drive it: the words are kept, and no figure of ours (compare/PickCorner.tsx `tryable`). */
   const alike = laps.lap.vehicleClass === vs.vehicleClass && laps.lap.conditions === vs.conditions
   if (!k || !all) return null

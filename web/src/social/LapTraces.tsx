@@ -23,7 +23,8 @@ export interface TracesProps {
   pins: readonly number[]; /** Everything open from the start. */ deep?: boolean
 }
 const NAMES: Partial<Record<Channel, string>> = { delta: 'Δ', pedals: 'Brake', across: 'Across g', along: 'Along g' }
-const PHONE = matchMedia('(max-width: 767px)')
+/** Held across too: 500 px of chart in a window of 390 was never seen whole. */
+const PHONE = matchMedia('(max-width: 767px), (max-height: 499px)')
 
 export function LapTraces(props: TracesProps) {
   const { answer, names, cursor, pins } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null, two = !!b
