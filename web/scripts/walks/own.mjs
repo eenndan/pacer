@@ -306,7 +306,7 @@ export default {
     const rows = await saved()
     expect(rows.length === 1 && rows[0].marks === 1 && rows[0].files === 2 && rows[0].cached, `it is kept as ${JSON.stringify(rows)}`)
     step('the film is kept in Pacer, and is there the day after with nothing asked')
-    const keep = on('button', /^Keep the film here, or .* \d+ (KB|MB)$/)
+    const keep = on('button', /^Keep the film here for next time · \d+ (KB|MB)$/)
     await keep.click()
     await page.getByText(/^The film is kept in Pacer/).waitFor()
     expect(await keep.count() === 0, 'it is offered again')
