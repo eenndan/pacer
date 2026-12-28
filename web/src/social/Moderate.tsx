@@ -152,7 +152,8 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
     still()
     render(null, box)
     box.remove()
-    if (!left && from.isConnected) from.focus()
+    // Told of a moment after it has gone, on a slow phone half a second: not from where the reader is by then.
+    if (!left && from.isConnected && document.activeElement === document.body) from.focus()
   })
   document.body.append(box)
   render(sheet(() => box.close()), box)

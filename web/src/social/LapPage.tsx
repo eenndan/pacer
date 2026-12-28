@@ -80,20 +80,6 @@ function useMarks(post: LapPost | undefined) {
   return { like, save }
 }
 
-/** The focus to `what` as soon as that is there, unless a key or a finger has gone down meanwhile: a third of a second later, whatever one was at, Enter on "More" gave an emoji (SRV-94). */
-function focusOnce(what: string): void {
-  const off = new AbortController(), end = performance.now() + 2000
-  for (const e of ['keydown', 'pointerdown']) addEventListener(e, () => off.abort(), { capture: true, signal: off.signal })
-  const look = (): void => {
-    const to = document.querySelector<HTMLElement>(what)
-    if (off.signal.aborted) return
-    if (!to?.getClientRects().length && performance.now() < end) return void requestAnimationFrame(look)
-    off.abort()
-    to?.focus()
-  }
-  requestAnimationFrame(look)   // the sheet it was pressed in is gone by then
-}
-
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
   const [soon, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
@@ -217,7 +203,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     <>
       <SheetRow icon={<Icon name="steering-wheel" size={22} />} title={learn} href={to.learn(post.id, pick.picked?.id)} />
       {/* Beside the heart it was the second thing to say one likes it: seen by ten of ten, pressed by none (SRV-101). */}
-      <SheetRow icon={<Icon name="smiley" size={22} />} title={reacting ? 'Put the reactions away' : 'React at a place on the lap'} onClick={() => { open(null); setReacting(!reacting); if (!reacting) focusOnce('#lp-react button') }} />
+      <SheetRow icon={<Icon name="smiley" size={22} />} title={reacting ? 'Put the reactions away' : 'React at a place on the lap'} onClick={() => { open(null); setReacting(!reacting); if (!reacting) queueMicrotask(() => document.querySelector<HTMLElement>('#lp-react button')?.focus()) }} />
       {beat ? <GoalRows key={post.id + post.vehicleClass} post={post} /> : null}
       {post.session ? <SheetRow icon={<Icon name="images" size={22} />} title={`${plural(post.session.laps.length, 'lap')} that day`} href={to.session(post.id)} /> : null}
     </>
