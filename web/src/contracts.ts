@@ -12,6 +12,8 @@ import type { IdealSectionView } from './analysis/statsIdeal'
 
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
+  /** SRV-100: the file's own date, where it goes by the date of the one that was read first (store/sessions.ts ChapterRef). */
+  fileDate?: number
   /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
    *  files of two folders are never one recording, so GX010070 from two cards stays two (WEB-41). */
   dir?: string

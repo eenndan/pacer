@@ -34,3 +34,5 @@
   .nc-pic { align-self: start; } .nc-pic figcaption { font-size: 11pt; } .nc-in { gap: 2.5mm; } .nc h2 { font-size: 34pt; line-height: 36pt; } .nc-in > header > span:not([class]) { font-size: 12pt; } .nc .nc-by { font-size: 20pt; height: 11mm; line-height: 11mm; background: none; padding: 0; } .nc .nc-by.gain { color: var(--gain); } .nc .nc-by.loss { color: var(--loss); }
   .nc-says { font-size: 13pt; line-height: 17pt; } .nc-said { display: block; margin: 0; min-height: 16mm; font-size: 17pt; line-height: 21pt; font-weight: 700; overflow-wrap: anywhere; } .nc-said:empty { border-bottom: .3mm solid #999; } .nc-next { min-height: 0; padding: 0; font-size: 12pt; } .nc-next b { font-size: 15pt; }
 }
+/* SRV-100: where the corner is, on the whole track. */
+.nc-map::after { display: none; }

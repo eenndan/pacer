@@ -3,14 +3,20 @@
 // or end before the last lap: a lap that is not all in it has no film.
 import type { ChapterFile, Lap, RawTelemetry, Session } from '../contracts'
 
-/** Another logger's laps, and no film with them. */
-export const filmless = (s: Session): boolean => !!s.raw.logger && !s.raw.logger.film
+/** SRV-100: recordings opened from what is kept of them, whose files this browser cannot reach: a phone's never keeps a link to one. By `raw`, which every view of a
+ *  Session shares, and which is written down nowhere: the next opening may have the film. */
+const away = new WeakSet<RawTelemetry>()
+export const filmAway = (s: Session): boolean => away.has(s.raw)
+export const setAway = (s: Session, is: boolean): void => void (is ? away.add(s.raw) : away.delete(s.raw))
+/** Laps with no film to show: another logger's, or a film that is not at hand. */
+export const filmless = (s: Session): boolean => filmAway(s) || (!!s.raw.logger && !s.raw.logger.film)
 /** Where the film begins and ends on the laps' clock; a GoPro's: all of it. */
 export function filmSpan({ raw: { chapterMediaStartS: st, chapterDurationS: d } }: Session): [number, number] {
   return [st[0] ?? 0, (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity)]
 }
 /** All of the lap is in the film. Of a GoPro's always: its laps come out of the film's own file. */
 export function covers(s: Session, l: Pick<Lap, 'startMediaT' | 'endMediaT'> | undefined): boolean {
+  if (filmAway(s)) return false
   if (!s.raw.logger) return true
   const [from, to] = filmSpan(s)
   return !!s.raw.logger.film && !!l && l.startMediaT >= from && l.endMediaT <= to

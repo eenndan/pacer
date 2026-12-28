@@ -155,15 +155,16 @@ async function start(collect: Promise<Collected>): Promise<void> {
   msg.textContent = ''
   reads()
   const { files, none, ...opts } = await gather(collect)
-  if (!files.length) {
+  const kept = opts.without?.rec   // SRV-100: opened from what is kept of it
+  if (!files.length && !kept) {
     busy = false
     msg.textContent = none
     performance.mark('pacer:settled')   // nothing is being opened (later.ts)
     return
   }
   showAck(
-    files.map((f) => f.name),
-    files.reduce((s, f) => s + f.file.size, 0),
+    kept ? [kept.name] : files.map((f) => f.name),
+    kept ? kept.bytes : files.reduce((s, f) => s + f.file.size, 0),
   )
   // Mark once the acknowledgement has been painted, not merely scheduled.
   requestAnimationFrame(() => mark('ack'))
@@ -264,6 +265,8 @@ async function pick(): Promise<void> {
 document.getElementById('choose')!.addEventListener('click', () => void pick())
 // "Add video" of the Create sheet (social/nav.ts), from any page and over an open recording too.
 addEventListener('pacer:add', () => void pick())
+// One that is kept here, pressed on Home or in the library before the list below has come (SRV-100): without its files, for those go another way (social/installed.ts dropHandles).
+addEventListener('pacer:kept', (e) => void start(Promise.resolve({ files: [], ...(e as CustomEvent<BootOptions>).detail })))
 input.addEventListener('change', () => {
   if (!input.files?.length) return
   const all = [...input.files], files = fromFileList(input.files)

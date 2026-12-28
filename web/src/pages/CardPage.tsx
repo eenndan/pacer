@@ -15,7 +15,10 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { Taken } from '../place/DrawnPicture'
 import { to } from '../social/routes'
+import { artOf } from '../social/LibraryCard'
+import { drivenAt, kept, look } from '../social/libraryWork'
 import { lineOf, useMedia } from '../social/ui'
+import { trackAt } from '../store/sessions'
 import { allCards, CARDS, drop, putBack, WORDS, write, type Card } from '../store/card'
 import { isSample } from '../world/poster'
 import type { Slot } from '../compare/store'
@@ -39,6 +42,21 @@ function Picture({ x }: { x: Shown }) {
       <figcaption><Avatar user={post.author} size={32} /><b>{name}</b><LapTime s={post.lapTimeS} />{isSample(post) ? <span class="k-tag">Sample</span> : null}</figcaption>
     </figure>
   )
+}
+/** Where on the track it is, of a corner that is held against nobody's lap: "C4 Right" told nobody at the track which one that is (SRV-100). The line is that of my last recording there. */
+function OnTrack({ card, x }: { card: Card; x: Shown }) {
+  const { c } = x, at = c.spot ?? (c.base ? (c.base.enter + c.base.exit) / 2 : null), [line, set] = useState<ReturnType<typeof artOf>>(null)
+  useEffect(() => {
+    let live = true
+    void kept().then(async (all) => {
+      const k = all.filter((k) => k.rec.cached && (trackAt(k.rec) ?? 'My track').trim().toLowerCase() === card.name.trim().toLowerCase()).sort((a, b) => drivenAt(b.rec) - drivenAt(a.rec))[0]
+      if (!k) return
+      await look(k.rec)
+      if (live) set(artOf(k.rec))
+    }).catch((e) => console.warn('[card]', e))
+    return () => { live = false }
+  }, [card.name])
+  return line && at !== null ? <figure class="nc-pic nc-map" data-theme="dark"><TrackArt line={line} at={at} label={`C${x.n} on the track`} /></figure> : null
 }
 const tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
 /** Of the lap that came after, as after a review (reviews/Answer.tsx). Both figures are of one lap beside one lap and level by the
@@ -79,7 +97,7 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
   const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your next session`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
-      {x.vs ? <Picture x={x} /> : null}
+      {x.vs ? <Picture x={x} /> : <OnTrack card={card} x={x} />}
       <div class="nc-in">
         <header><h2>C{x.n}</h2><span>{x.turn}</span>
           {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : null}</header>

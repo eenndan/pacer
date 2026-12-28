@@ -208,7 +208,7 @@ function begin(): void {
   if (!ui || !pass) return
   const p = pass, { vs } = ui, s = store.get().session!
   if (loop) ui.sync.stopAtT = Infinity
-  show(p, `${p.text} · Esc: whole lap`)
+  show(p, matchMedia('(pointer: coarse)').matches ? p.text : `${p.text} · Esc: whole lap`)   // a phone has no such key (SRV-100)
   vs.removeAttribute('aria-disabled')
   void import('./atPass').then((m) => { if (pass === p) m.offer(vs, s, p.lapN, p.key) }).catch(() => {})
 }
@@ -569,4 +569,5 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   }
 }
 /** What the full screen's readout names (app/fullscreen.ts). */
+export const looping = (): boolean => !!pass && loop
 export const subject = (): { key: number; lapN: number; loop: boolean } | null => pass && { key: pass.key, lapN: pass.lapN, loop }
