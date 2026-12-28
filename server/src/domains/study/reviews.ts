@@ -15,11 +15,11 @@ import { comparedHere, lostIn } from './compared'
 import { lines, spokenIn, spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text, type Obj } from './typed'
 
-interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string }
+interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string; conditions: string }
 interface Answer { id: string; ask_id: string; by_id: string; at: number; notes: string; first: number; summary: string; spoken: string | null }
 type Over = { a: string; b: string; talk: Talk }
 const UNDO_MS = 3e5, BY = new Sql('k.by_id', [])
-const rows = (c: Ctx, where: Sql, tail = new Sql('', [])): Promise<Row[]> => c.all<Row>(sql`SELECT k.*, l.track_id, l.vehicle_class, (SELECT name FROM clubs WHERE id = k.club_id AND hidden_at IS NULL) AS club FROM ${ASKS} WHERE ${and(where, seesAsk(c))} ${tail}`)
+const rows = (c: Ctx, where: Sql, tail = new Sql('', [])): Promise<Row[]> => c.all<Row>(sql`SELECT k.*, l.track_id, l.vehicle_class, l.conditions, (SELECT name FROM clubs WHERE id = k.club_id AND hidden_at IS NULL) AS club FROM ${ASKS} WHERE ${and(where, seesAsk(c))} ${tail}`)
 
 async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   if (!all.length) return []
@@ -27,10 +27,11 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   const [laps, named, given] = await Promise.all([lapsBy(c, all.flatMap((k) => [k.lap_id, ...(k.vs_id ? [k.vs_id] : [])])), c.all<{ ask_id: string; user_id: string }>(sql`SELECT ask_id, user_id FROM review_people WHERE ask_id IN ${ids}`),
     c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
   const people = await peopleOf(c, [...all.map((k) => k.by_id), ...named.map((p) => p.user_id), ...given.map((v) => v.by_id)]), told = given.filter((v) => people.has(v.by_id)).map((v) => ({ ...v, notes: JSON.parse(v.notes) as ReviewNote[] }))
-  const firsts = all.flatMap((k) => { const v = told.find((x) => x.ask_id === k.id); return v ? [{ id: k.id, by: k.by_id, track: k.track_id, cls: k.vehicle_class, at: v.at }] : [] })
+  const firsts = all.flatMap((k) => { const v = told.find((x) => x.ask_id === k.id); return v ? [{ id: k.id, by: k.by_id, track: k.track_id, cls: k.vehicle_class, dry: k.conditions, at: v.at }] : [] })
+  // Driven since, where that is known, and not only shared since (half a day off: the day is the driver's own). The quickest since, in the same weather: the first one after was six seconds slower, in the wet, and stood there as what the advice had done (SRV-97.8).
   const [marks, after] = await Promise.all([
     told.length ? c.all<{ of_id: string; by_id: string }>(sql`SELECT of_id, by_id FROM marks WHERE what IN ('note-done', 'review-helped') AND of_id IN ${list(told.flatMap((v) => [v.id, ...v.notes.map((n) => n.id)]))} AND by_id IN ${list(new Set(all.map((k) => k.by_id)))}`) : [],
-    firsts.length ? c.all<{ id: string; lap: string | null }>(sql`SELECT j.value ->> 'id' AS id, (SELECT l.id FROM laps l WHERE l.author_id = j.value ->> 'by' AND l.track_id = j.value ->> 'track' AND l.vehicle_class = j.value ->> 'cls' AND l.created_at > j.value ->> 'at' AND ${ranks()} ORDER BY l.created_at LIMIT 1) AS lap FROM json_each(${JSON.stringify(firsts)}) j`) : [],
+    firsts.length ? c.all<{ id: string; lap: string | null }>(sql`SELECT j.value ->> 'id' AS id, (SELECT l.id FROM laps l WHERE l.author_id = j.value ->> 'by' AND l.track_id = j.value ->> 'track' AND l.vehicle_class = j.value ->> 'cls' AND l.conditions = j.value ->> 'dry' AND l.created_at > j.value ->> 'at' AND (l.drove_on IS NULL OR l.drove_on >= date(j.value ->> 'at' / 1000 - 43200, 'unixepoch')) AND ${ranks()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS lap FROM json_each(${JSON.stringify(firsts)}) j`) : [],
   ])
   const done = new Set(marks.map((m) => `${m.by_id} ${m.of_id}`)), then = await refs(c, after.flatMap((a) => a.lap ?? []))
   return all.flatMap((k): ReviewRequest[] => {

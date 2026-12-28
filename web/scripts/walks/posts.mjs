@@ -260,7 +260,11 @@ export default {
     await on('heading', 'Winter test').waitFor()
     await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
-    await on('button', /^C2: everybody/).click()
+    // Which day stands first goes by the hour; one in which no corner had a quickest keeps its times folded.
+    const times = page.locator('.cd-even > summary'), c2 = on('button', /^C2: everybody/)
+    await times.or(c2).first().waitFor()
+    if (await times.count()) await times.click()
+    await c2.click()
     await on('link', 'Watch C2 in Compare').click()
     await page.waitForURL(/#\/compare\/.+p=c2/)
   },
@@ -317,4 +321,17 @@ export default {
     await on('link', /^Watch both in C3/).first().click()
     await on('group', 'The laps compared').waitFor()
   },
+  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it, where the sheet hears of the new page first (not in Chrome).
+  'track-corner-kings-phone': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('#/track/quillmere?tab=corners')
+    await on('button', 'C3: the board').click()
+    const sheet = on('dialog', 'C3')
+    await sheet.getByRole('link', { name: /^Watch both in C3/ }).first().click()
+    await on('group', 'The laps compared').waitFor()
+    const at = await page.evaluate(() => location.hash)
+    expect(at.startsWith('#/compare/'), `the page is Compare, the address ${at}`)
+    await page.goBack()
+    await page.waitForFunction(() => location.hash.startsWith('#/track/quillmere?'))
+    await sheet.waitFor()
+  } },
 }

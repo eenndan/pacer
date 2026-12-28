@@ -1,15 +1,18 @@
 // Who was quicker, and by how much (SRV-97.6): a sentence with a name, and no sign to be read. Loaded by ../smoke.mjs, which says how to run them.
 import { engine, expect, PHONE } from '../smoke-kit.mjs'
+import { asked } from './review-read.mjs'
 
 export default {
   // "Compare −0.146": four of four asked whose the minus is. On a card it is a sentence; near ones say that it is not sure, and a card of somebody to follow does not cut that off.
   'who-was-quicker': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=apex_otter#/')
-    const said = page.locator('.fd-post .fd-gap').filter({ hasText: /\d\.\d{3}\ss quicker than / }).first()
-    for (let i = 0; i < 40 && !(await said.count()); i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500) }   // cards are drawn as one comes to them
-    await said.waitFor()
-    const first = await said.innerText()
-    const buttons = await page.locator('.fd-compare').allInnerTexts(), words = await page.locator('.fd-post .fd-gap').allInnerTexts()
+    // Cards are drawn as one comes to them, and no more once one is away: those above grow meanwhile and push one that was there out again. So all of it is read in the moment the sentence is there.
+    const read = () => page.evaluate(() => { const all = (q) => [...document.querySelectorAll(q)].map((e) => e.innerText), words = all('.fd-post .fd-gap'), first = words.find((t) => /\d\.\d{3}\ss quicker than /.test(t)); return first ? { first, words, buttons: all('.fd-compare') } : null })
+    let got = await read()
+    for (let i = 0; i < 40 && !got; i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500); got = await read() }
+    expect(got, 'no card on Home says who was quicker')
+    const { first, words, buttons } = got
+    expect(buttons.length, 'no Compare beside it')
     expect(buttons.every((t) => /^(Compare|See where)$/.test(t.trim())), `beside Compare: ${buttons.join(' / ')}`)
     expect(words.every((t) => !/[−+▲▼]|level/i.test(t)), `a sign on a card: ${words.join(' / ')}`)
     await go('?social-as=apex_otter#/activity')
@@ -47,10 +50,10 @@ export default {
     expect(!(await page.getByRole('main').getByRole('button', { name: /^Send to/ }).count()), 'a second button to send with, at the top')
     // By there, and with a name: no sign beside it.
     await page.locator('input[type=range]').first().evaluate((e) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, String(Number(e.max) * 0.2)); e.dispatchEvent(new Event('input', { bubbles: true })) })
-    const told = page.locator('.cmp-delta').filter({ hasText: /ahead so far/ })
+    const told = page.locator('.cmp-delta').filter({ hasText: /ahead on the lap so far/ })
     await told.waitFor()
     const says = (await told.innerText()).replace(/\s+/g, ' ')
-    expect(/^0\.\d{3} s (Gravel Gecko|Hopper Hex) ahead so far$/.test(says), `on the films: ${says}`)
+    expect(/^0\.\d{3} s (Gravel Gecko|Hopper Hex) ahead on the lap so far$/.test(says), `on the films: ${says}`)
     await on('button', /^Move to where the film is$/).click()
     const note = page.getByRole('textbox', { name: /^Note at .*\d+ m$/ })
     // Put there it stays there: the metre was gone once the note was added, and off a corner the next one stood at "0 m" and Send was grey with no word why.
@@ -93,10 +96,11 @@ export default {
   // Four times the size on a phone: both pages were wider than it, a name went under the other half and the figure over the map was cut off.
   'review-and-duel-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await asked(page, go)
     const cdp = await ctx.newCDPSession(page)
     for (const standard of [32, 64]) for (const width of [320, 390]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } }); await page.setViewportSize({ width, height: 844 })
-      for (const at of ['#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
+      for (const at of ['#/review/rq-own', '#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
         await page.goto('about:blank'); await go(`?social-as=apex_otter${at}`)
         await page.locator(at.includes('duel') ? '.du-gap' : '.rs-player').waitFor(); await page.waitForTimeout(400)
         // At the end of the lap the map says most.

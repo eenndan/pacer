@@ -3,8 +3,8 @@ import { SocialError, type Commenters, type Messagers, type Visibility } from '.
 import { Ctx } from './ctx'
 import { and, sql, Sql } from './sql'
 
-/** Neither has blocked the other. `whom`: a column with a user's id, as SQL. */
-export const unblocked = (c: Ctx, whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${c.who} AND to_id = ${whom}) OR (by_id = ${whom} AND to_id = ${c.who})))`
+/** Neither has blocked the other. `whom`: a column with a user's id, as SQL. Two looks into an index that find nothing for nearly everybody, and what is not found is no row read; as one with OR in it, it was two rows a time (SRV-99). With its table, if that has a `by_id`, a `to_id`, a `kind` or an `at` too: else it is taken for the one in here. */
+export const unblocked = (c: Ctx, whom: Sql): Sql => sql`(NOT EXISTS (SELECT 1 FROM ties cut WHERE cut.kind = 'block' AND cut.by_id = ${c.who} AND cut.to_id = ${whom}) AND NOT EXISTS (SELECT 1 FROM ties cut WHERE cut.kind = 'block' AND cut.by_id = ${whom} AND cut.to_id = ${c.who}))`
 export const unmuted = (c: Ctx, whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'mute' AND by_id = ${c.who} AND to_id = ${whom})`
 export const followed = (c: Ctx, whom: Sql): Sql => sql`EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = ${whom})`
 /** By a row's `by_id` and `visibility`. `met`: that neither has blocked the other, where the question has asked it already, once for all of somebody's. */
@@ -15,14 +15,18 @@ export const seesLap = (c: Ctx, l = 'l', met?: Sql): Sql => { const t = (x: stri
 export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND ${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0 AND ${l}.hidden_at IS NULL)`, [])
 /** Whom the reader blocked, and who blocked them: `unblocked` read once, for a question about many people. */
 export const barred = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
-/** Whose laps count for nothing for this reader: blocked either way, or banned. For a question about many laps: read once, where `unblocked` asks at each row. */
+/** Not shut out by staff. `whom`: a column with a user's id. Looked for among those who are, in an index of these alone: of anybody else nothing is found there, and so no row is read, however many were ever shut out. */
+export const stays = (whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM users ban INDEXED BY users_banned WHERE ban.id = ${whom} AND ban.banned_at IS NOT NULL)`
+/** Whom this reader finds, and whose laps count for them: neither blocked either way nor shut out (SRV-99). For `NOT IN ${away}`, which read all who were ever shut out, twice a question, and more with each. */
+export const inSight = (c: Ctx, whom: Sql): Sql => sql`(${unblocked(c, whom)} AND ${stays(whom)})`
+/** Whose laps count for nothing for this reader, all of them: only for a question that goes through them. Whether somebody is one of them says `inSight`. */
 export const away = (c: Ctx): Sql => sql`(SELECT id FROM users WHERE banned_at IS NOT NULL UNION ALL SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** Whom the reader blocked and who blocked them, as `away` has them: for `NOT IN` where `unblocked` would ask at each of many rows. */
 export const cut = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** The laps that rank, as this reader finds them: `ranks` without those of whom they do not see. */
-export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${new Sql(`${l}.author_id`, [])} NOT IN ${away(c)}`
+export const ranksFor = (c: Ctx, l = 'l'): Sql => sql`${ranks(l)} AND ${inSight(c, new Sql(`${l}.author_id`, []))}`
 /** `seesLap` of the laps that do NOT rank, for counting many: with `ranksFor` it is all a reader sees. At a track or a few; at all of them `allApart`. */
-export const apartFor = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return sql`(${t('visibility')} <> 'public' OR ${t('kept_by')} IS NOT NULL OR ${t('demo')} <> 0 OR ${t('hidden_at')} IS NOT NULL) AND ${seesLap(c, l)} AND (${t('kept_by')} IS NOT NULL OR ${t('author_id')} NOT IN ${away(c)})` }
+export const apartFor = (c: Ctx, l = 'l'): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return sql`(${t('visibility')} <> 'public' OR ${t('kept_by')} IS NOT NULL OR ${t('demo')} <> 0 OR ${t('hidden_at')} IS NOT NULL) AND ${seesLap(c, l)} AND (${t('kept_by')} IS NOT NULL OR ${inSight(c, t('author_id'))})` }
 /** Those laps at every track there is: `FROM ${allApart(c)}`, as `l`. Found by whose they are (their own, kept by them, for the
  *  followers of whom they follow, the demo's), not among all of them; that they may see each is asked as ever. UNION ALL: for a
  *  plain UNION each part is read in the order of ids, which is the whole table. `also`: about `a`. */
@@ -30,7 +34,7 @@ export const allApart = (c: Ctx, also: Sql = sql`1`): Sql => {
   const not = (l: string) => new Sql(`(${l}.visibility <> 'public' OR ${l}.kept_by IS NOT NULL OR ${l}.demo <> 0 OR ${l}.hidden_at IS NOT NULL)`, [])
   return sql`(SELECT l.* FROM (SELECT DISTINCT row FROM (SELECT a.rowid AS row FROM laps a WHERE a.author_id = ${c.who} AND ${not('a')} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.kept_by = ${c.who} AND a.kept_by IS NOT NULL AND ${also}
       UNION ALL SELECT a.rowid FROM ties f CROSS JOIN laps a ON a.author_id = f.to_id AND a.visibility = 'followers' AND ${not('a')} WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND ${also} UNION ALL SELECT a.rowid FROM laps a WHERE a.demo <> 0 AND ${also})) x
-    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR l.author_id NOT IN ${away(c)})) l`
+    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR ${inSight(c, new Sql('l.author_id', []))})) l`
 }
 /** Those laps at these tracks (`at`: `(SELECT ...)`), as `l`, whoever's they are: of others' private ones not a row is read, and nothing of what the reader or whom they follow drove elsewhere. Each index by its name: left to itself the database looked for the demo's among all.
  *  `few`: whom they follow have so few for their followers that those are gone through, and not all there are at the tracks. */
@@ -40,7 +44,7 @@ export const apartAt = (c: Ctx, at: Sql, few: boolean): Sql => {
       UNION ALL ${few ? sql`SELECT a.rowid FROM ties f CROSS JOIN laps a INDEXED BY laps_apart_by ON a.author_id = f.to_id AND a.visibility = 'followers' AND a.visibility <> 'public' WHERE f.kind = 'follow' AND f.by_id = ${c.who} AND +a.track_id IN ${at}`
         : sql`SELECT a.rowid FROM laps a INDEXED BY laps_apart_at WHERE a.track_id IN ${at} AND a.visibility = 'followers' AND a.visibility <> 'public' AND ${followed(c, new Sql('a.author_id', []))}`}
       UNION ALL SELECT a.rowid FROM laps a INDEXED BY laps_kept WHERE a.kept_by = ${c.who} AND a.kept_by IS NOT NULL AND a.track_id IN ${at} UNION ALL SELECT a.rowid FROM laps a INDEXED BY laps_demo WHERE a.demo <> 0 AND a.track_id IN ${at})) x
-    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR l.author_id NOT IN ${away(c)})) l`
+    CROSS JOIN laps l ON l.rowid = x.row WHERE ${not('l')} AND ${seesLap(c)} AND (l.kept_by IS NOT NULL OR ${inSight(c, new Sql('l.author_id', []))})) l`
 }
 
 export const isBlocked = async (c: Ctx, whom: string): Promise<boolean> => whom !== c.who && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${c.who} AND to_id = ${whom}) OR (by_id = ${whom} AND to_id = ${c.who})) LIMIT 1`))
@@ -55,8 +59,6 @@ export async function reach(c: Ctx, whom: string, rule: 'comments' | 'compare' |
 }
 
 const col = (x: string): Sql => new Sql(x, [])
-/** Not shut out by staff. `whom`: a column with a user's id. */
-export const stays = (whom: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM users WHERE id = ${whom} AND banned_at IS NOT NULL)`
 /** Comparisons the reader may see: `FROM ${ANALYSES} WHERE ${seesAnalysis(c)}`, no wider than either of its laps. One hidden by staff is its author's alone. */
 export const ANALYSES = col('analyses x JOIN laps a ON a.id = x.a_id JOIN laps b ON b.id = x.b_id')
 /** Not taken out of sight by staff, but for who wrote it. `x`: the table's name in the question. */
