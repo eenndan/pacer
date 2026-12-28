@@ -105,6 +105,14 @@ export class Studio {
   /** SRV-62: the post this was opened from, and how its author had two of the laps on one another by their films. */
   of = ''
   posted: Laid | null = null
+  /** The lap on whose places the post it was opened from has the two, where that is the second here (analyses/turned.ts, SRV-104.31): an answer turned for its reader keeps its corners. '': the first, as always. */
+  base = ''
+  private get baseAt(): 0 | 1 { return this.base && this.s.slots.length === 2 && this.s.slots[1]!.key === this.base ? 1 : 0 }
+  /** How long the lap is by which places are told in an address, m. */
+  get lengthM(): number { return this.s.slots[this.baseAt]!.post.trace.lengthM }
+  /** `f` of the table as a share of the first lap: what is posted from here is laid on that. */
+  onFirst(f: number): number { const w = this.baseAt ? this.s.answer?.laps[0]?.warp : null; return w ? atFraction(w, f) : f }
+  get turned(): boolean { return this.baseAt === 1 }
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -212,7 +220,7 @@ export class Studio {
       const now = await settled(slots)
       if (turn !== this.turn) return
       if (now) { this.set({ slots: now }); return void this.ask() }
-      const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
+      const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: this.baseAt, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       if (lost) this.stay = null
@@ -256,7 +264,7 @@ export class Studio {
   /** The part the address names, until there are parts: `c4`, its place in the list, or `174-215`, its metres on the reference. */
   wanted: string | null = null
   private partNamed(name: string, parts: readonly Part[]): number | null {
-    const [a, b] = name.split('-').map(Number), m = this.s.slots[0]!.post.trace.lengthM
+    const [a, b] = name.split('-').map(Number), m = this.lengthM
     if (b) { const i = parts.findIndex((p) => Math.abs(p.from * m - a!) < NEAR_M && Math.abs(p.to * m - b) < NEAR_M); return i < 0 ? null : i }
     const i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null

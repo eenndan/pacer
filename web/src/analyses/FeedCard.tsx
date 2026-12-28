@@ -24,7 +24,7 @@ import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
 import { Seat, useNumbers } from './seat'
 import { usePair, type Pair } from './usePair'
-import { notesAt, turned } from './turned'
+import { baseOf, notesAt, turned } from './turned'
 import { useSides } from './useSides'
 import './card.css'
 import './story.css'
@@ -41,7 +41,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
   return <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
-  const { a, b } = turned(props.x), { pair } = usePair(a.id, b.id, undefined, props.x.id)
+  const { a, b } = turned(props.x), { pair } = usePair(a.id, b.id, undefined, props.x.id, baseOf(props.x))
   return pair ? <div class="an-live"><Live pair={pair} x={props.x} /></div> : null
 }
 const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
