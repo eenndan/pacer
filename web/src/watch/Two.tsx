@@ -22,6 +22,7 @@ import { Begun } from './Begun'
 import type { ItemProps } from './Lap'
 import { Panel } from './Panel'
 import { Scrub } from './Scrub'
+import { askUntil } from './askUntil'
 import { useSize, useTaps } from './use'
 import { secs, whoSaid } from '../social/quicker'
 import './Two.css'
@@ -47,8 +48,9 @@ export function TwoItem(props: ItemProps & { post: LapPost }) {
   useEffect(() => {
     if (!near || two) return
     let on = true
-    loadTwo(props.post).then((t) => { if (on) t ? set(t) : giveUp(true) }, () => { if (on) giveUp(true) })
-    return () => void (on = false)
+    // Without an answer it is not said that there is nobody.
+    const end = askUntil(() => loadTwo(props.post).then((t) => { if (on) t ? set(t) : giveUp(true) }), () => giveUp(true))
+    return () => { on = false; end() }
   }, [near])
   return (
     <article class="w-item two" data-id={`two ${props.post.id}`} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={two ? `${two.a.author.name} and ${two.b.author.name} at ${two.a.track.name}` : 'Two laps compared'} inert={!props.now}>

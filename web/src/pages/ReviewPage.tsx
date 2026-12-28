@@ -31,7 +31,7 @@ import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
-const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After')
+const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
 
 export default function ReviewPage({ args }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
@@ -68,7 +68,8 @@ function One(props: { q: ReviewRequest; me: string }) {
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
-    {q.after ? <Later load={next} with={{ q }} quiet /> : null}
+    {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
+    {q.reviews.length ? <Later load={next} with={{ q }} quiet /> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
     {with_ ? <First key={open!.id} {...with_} /> : null}
   </>, tabs = may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={(m) => { go(m); itself(true) /* the corner that is lit is another's, who answered */ }} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null
@@ -89,6 +90,8 @@ function One(props: { q: ReviewRequest; me: string }) {
         <aside key="side" class="rv-side">
           {laps ? <>
             {phone ? null : tabs}
+            {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
+            {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
             {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
