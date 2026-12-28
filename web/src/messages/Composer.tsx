@@ -74,7 +74,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
       {to ? <div class="ms-to"><span class="ms-to-what"><b>{to.mine ? 'Your message' : to.from.name}</b><span>{to.text || 'A comparison'}</span></span><button type="button" class="k-icon-btn" aria-label="Don't answer this one" onClick={() => { re.current = undefined; answer(null) }}><Icon name="x" size={18} /></button></div> : null}
       {seen ? (
         <div class="ms-att">
-          <div class="ms-att-row"><CompareCard of={seen} look="row" class="ms-att-card" /><button type="button" class="k-icon-btn" aria-label="Take it out" onClick={() => change(null)}><Icon name="x" size={18} /></button></div>
+          <div class="ms-att-row"><CompareCard of={seen} look="row" sent class="ms-att-card" /><button type="button" class="k-icon-btn" aria-label="Take it out" onClick={() => change(null)}><Icon name="x" size={18} /></button></div>
           {cannot ? <p class="k-meta ms-cannot" role="status"><Icon name="lock-simple" size={14} />{cannot}</p> : null}
           {spots.length ? <div class="k-chips ms-spots" role="group" aria-label="The place it is about">
             <button type="button" class="k-chip" aria-pressed={!at} onClick={() => attach(withPlace(ref!, undefined))}>Whole lap</button>

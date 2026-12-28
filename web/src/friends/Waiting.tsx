@@ -6,7 +6,7 @@ import { fits, fromPost, myBestBeside } from '../compare/storeLaps'
 import { lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { Apart, LapTime } from '../kit/marks'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
@@ -29,7 +29,7 @@ export default function Waiting() {
       <a class="wt-go" href={hrefOf(w)}>
         <span class="wt-art" data-theme="dark"><TrackArt line={lap.trace} foot={0} /><Avatar user={author} size={44} /></span>
         <span class="wt-what"><b>{sayOf(w, false)}</b>
-          <span class="wt-lap"><LapTime s={lap.lapTimeS} />{against && w.kind !== 'back' ? <DeltaPill s={lap.lapTimeS - against.lapTimeS} level={lapLevel(lap, against)} size="s" title="To your best" /> : null}</span>
+          <span class="wt-lap"><LapTime s={lap.lapTimeS} />{against && w.kind !== 'back' ? <Apart s={lap.lapTimeS - against.lapTimeS} level={lapLevel(lap, against)} size="s" title="To your best" /> : null}</span>
           <span class="k-meta">{lap.track.name} · <time title={when(w.f.at)}>{ago(w.f.at)}</time></span></span>
       </a>
       <div class="wt-do">

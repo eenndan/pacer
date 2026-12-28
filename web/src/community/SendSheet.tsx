@@ -39,11 +39,11 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
   const told = laps.length && laps.every((p) => p.visibility === 'public') ? clubs : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
-  const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
+  const first = friendsIn(laps).length || (!import.meta.env.VITE_ONLINE && laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from, words))} />
   return (
     <div class="sd">
-      {of ? <CompareCard of={of} look="row" onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
+      {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
       {first ? row(first) : null}
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">

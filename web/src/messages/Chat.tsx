@@ -34,7 +34,7 @@ export default function Chat(props: { id: string }) {
   const { id } = props, [pages, more] = useState(1), pagesNow = useRef(1)
   pagesNow.current = pages
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
-  const [mine, setMine] = useState<Message[]>([]), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
+  const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<ReadonlySet<string>>(new Set()), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
   const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
   useEffect(() => { if (pages > 1) live.retry() }, [pages])
   const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
@@ -97,7 +97,7 @@ export default function Chat(props: { id: string }) {
     const r = await withOwn(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
-    try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+    try { await send(id, { key, ...d }); setArrived((was) => new Set(was).add(m.id)); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
       keys.back([id, d], key)
       setMine((a) => a.filter((x) => x !== m))
       // Back where it was written, the talk too: it waits in the store until it is sent.
@@ -135,11 +135,13 @@ export default function Chat(props: { id: string }) {
               return [
                 still ? <li key={`t${m.id}`} class="ms-time"><time>{stamp(m.at)}</time></li> : null,
                 m.id === news ? <li key="new" class="ms-new">New</li> : null,
-                <Bubble key={m.id} m={m} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
+                <Bubble key={m.id} m={m} to={t?.people ?? []} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
                   onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onTalk={() => { const at = m.attach && !m.attach.gone && m.attach.ref; if (at && at.kind === 'compare') location.hash = talkHref([at.b, at.a], { to: 'thread', id, re: m.id }, at.at?.atM) }}
                   onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Message deleted', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
               ]
             })}
+            {/* As under every messenger's last one: a bubble that was still on its way looked like one that had gone (SRV-101). */}
+            {last?.mine && !last.deleted && !t?.people.every(byFile) ? <li key="went" class="ms-went">{kept.has(last.id) || arrived.has(last.id) ? <><Icon name="check" size={14} />Sent</> : 'Sending'}</li> : null}
           </ol>
           {who ? <div class="ms-typing" role="status"><span class="ms-dots" aria-hidden="true"><i /><i /><i /></span><span class="k-meta">{first(who)} is writing</span></div> : null}
         </div>

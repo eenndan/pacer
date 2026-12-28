@@ -43,7 +43,7 @@ try {
 
   await go('#/activity')
   await page.locator('.ac-what').first().waitFor()
-  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} is` }).filter({ hasText: 'ahead of you' }).waitFor())
+  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} was` }).filter({ hasText: /quicker than you at/ }).waitFor())
   await line('a race that was driven asks nobody any more', async () => { await page.locator('.ac-what').filter({ hasText: 'asked who comes' }).filter({ hasText: 'Race day' }).waitFor() })
   await shot('activity')
   await line('what is told of a day leads to that day', async () => {
@@ -95,20 +95,20 @@ try {
   await page.locator('.rc-time').waitFor()
   await line('a season is sent as the two laps that say so, with words', async () => {
     await page.locator('.rc-bar').getByRole('button', { name: 'Send' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).click()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).click()
     const say = dialog.getByRole('textbox', { name: 'Write a message' })
     await say.waitFor()
     await shot('season-send')
     const all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
-    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && /[−-]0\.\d/.test(what) && !what.includes('+') || `${words} / ${what}`
+    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
   })
   await go('#/me?progress')
   await line('and from Progress, which says from the first lap to the best', async () => {
     await page.getByText('First lap to best').waitFor()
     await page.getByRole('button', { name: 'Send them' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).waitFor()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).waitFor()
     await page.waitForTimeout(300); await close()
   })
   await shot('progress')

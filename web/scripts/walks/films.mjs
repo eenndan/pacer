@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dansFiles, demo, expect, PHONE, plays, take, until, web } from '../smoke-kit.mjs'
+import { answers } from '../wait-guard.mjs'
 
 export default {
   // The demo's film as a video that has no telemetry (WEB-286). Its index plays one lap's frames over and over, so which of them is on the screen says where on
@@ -207,7 +208,7 @@ export default {
       await sheet.getByRole('button', { name: 'Remove video' }).click()
       await on('button', 'Add video').waitFor()
       await page.waitForTimeout(1500)
-      await until(page, async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }); return await new Promise((ok) => { const q = db.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => ok(q.result.some((r) => r.name === 'friday.vbo' && r.chapters.length === 1 && !r.film)) }) }, 'the film taken off is still in the record')
+      await answers(page, async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }); return await new Promise((ok) => { const q = db.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => ok(q.result.some((r) => r.name === 'friday.vbo' && r.chapters.length === 1 && !r.film)) }) }, undefined, { timeout: 20_000, what: 'the film taken off is out of the record' })
       step('no stamp: asked')
       await open(log, blank)
       await sheet.waitFor({ timeout: 40_000 })

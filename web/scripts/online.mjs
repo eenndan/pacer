@@ -27,6 +27,7 @@ const WALKS = {
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   club: { s: 30 },
+  went: { s: 35 },
   day: { s: 32 },
   dayfound: { s: 60 },
   due: { s: 15 },
@@ -146,7 +147,7 @@ async function run(name) {
     if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
     let died = null

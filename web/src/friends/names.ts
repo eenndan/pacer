@@ -11,6 +11,6 @@ export const and = (names: readonly string[]): string => (names.length < 2 ? nam
 /** The friends whose laps these are, each once. */
 export const friendsIn = (laps: readonly LapPost[]): User[] => [...new Map(laps.filter((p) => p.source === 'file' && !p.mine).map((p) => [p.author.id, p.author])).values()]
 /** What the way to them is called. */
-export const sendWord = (laps: readonly LapPost[]): string => { const who = friendsIn(laps); return who.length ? `Send to ${and(who.map((u) => u.name))}` : 'Send to a friend as a file' }
+export const sendWord = (laps: readonly LapPost[]): string => { const who = friendsIn(laps); return who.length ? `Send to ${and(who.map((u) => u.name))}` : import.meta.env.VITE_ONLINE ? 'Save as a file' : 'Send to a friend as a file' }
 /** A lap that may be handed on: my own, or one that came in a file. A sample driver's stays here. */
 export const mayGo = (p?: LapPost | null): boolean => !!p && (!!p.mine || p.source === 'file')

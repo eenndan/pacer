@@ -4,7 +4,6 @@
 .cc-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cc-media > .k-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cc-play.k-icon-btn { position: absolute; left: var(--s2); bottom: var(--s2); background: #ffffff24; }
-.cc-delta { position: absolute; right: var(--s3); top: var(--s3); }
 .cc-open { display: grid; gap: 6px; padding: var(--s3); color: inherit; text-decoration: none; }
 .cc-open:focus-visible { outline-offset: -2px; border-radius: var(--r-m); }
 .cc-open:hover { text-decoration: none; background: var(--sf2); }
@@ -24,7 +23,6 @@
 .cc.row .cc-who { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: var(--s2); }
 .cc.row .cc-name { min-width: 0; }
 .cc.row .k-time { font-size: 15px; line-height: 18px; }
-.cc.row .cc-line .k-delta { margin-right: 6px; }
 .cc.row.bare, .cc.row.gone { display: flex; } .cc.bare .cc-open { flex: 1; }
 .cc.row .cc-play { left: 50%; top: 50%; bottom: auto; translate: -50% -50%; background: #0b0b0d80; }
 .cc.set .cc-open { align-content: center; gap: 2px; } .cc.set b { overflow-wrap: anywhere; }

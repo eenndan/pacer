@@ -161,13 +161,16 @@ export const posts = {
     await heard(c, p.club_id, 'activity')
   },
   /** Taken back by who said it, with every answer; who said they come to a day not over yet is told that it is off. One that is not there is no error. */
-  dropPost: async (c, id: unknown): Promise<void> => {
+  /** Whether anybody else had said they come to a day that is still open: who muted the club is not told, and that is not said here. */
+  dropPost: async (c, id: unknown): Promise<{ told: boolean }> => {
     need(c)
     const p = await c.one<{ id: string; club_id: string; on_date: string | null }>(sql`SELECT id, club_id, on_date FROM club_posts WHERE id = ${wordIn(id)} AND by_id = ${c.who}`)
-    if (!p) return
+    if (!p) return { told: false }
+    const told = !!p.on_date && Date.parse(p.on_date) > c.now - 864e5 && !!(await c.one(sql`SELECT 1 FROM club_answers WHERE post_id = ${p.id} AND yes = 1 AND user_id <> ${c.who} LIMIT 1`))
     const off = p.on_date && Date.parse(p.on_date) > c.now - 864e5 ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT a.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).off}, ${JSON.stringify({ club: p.club_id, off: p.on_date })} FROM club_posts p JOIN club_answers a ON a.post_id = p.id AND a.yes = 1 WHERE p.id = ${p.id} AND ${hears(of('a.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`] : []
     await c.batch([...off, sql`DELETE FROM club_posts WHERE id = ${p.id} AND by_id = ${c.who}`, unsay(newsOf(p.id).post), unsay(newsOf(p.id).answer)])
     await heard(c, p.club_id, 'activity')
+    return { told }
   },
   setQuiet: async (c, id: unknown, on: unknown): Promise<void> => {
     const k = await member(c, id)

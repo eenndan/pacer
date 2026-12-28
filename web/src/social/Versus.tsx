@@ -5,11 +5,10 @@
 import { people as everybody, versusPage } from '../boards/few'
 import { useEffect, useState } from 'preact/hooks'
 import { CompareButton } from '../compare/href'
-import { SPREAD } from '../compare/spread'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { Apart, LapTime } from '../kit/marks'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
@@ -20,6 +19,7 @@ import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { ahead, apart, levelMs } from './score'
 import { Failed, plural, useAsync } from './ui'
+import { whoSaid } from './quicker'
 import './versus.css'
 
 function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) {
@@ -38,11 +38,12 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
     <li>
       <a class="vs2-art" href={to.track(track.id, vehicleClass ? `class=${vehicleClass}` : '')} data-theme="dark"><TrackArt line={a.trace} /><b>{track.name}</b><span>{vehicleClass ?? 'Different classes'}</span></a>
       <div class="vs2-body">
-        <div class="vs2-duel">{side(props.a, a, won < 0, 'a')}<DeltaPill s={d / 1000} level={level / 1000} />{side(props.b, b, won > 0, 'b')}</div>
+        <div class="vs2-duel">{side(props.a, a, won < 0, 'a')}<Apart two s={d / 1000} />{side(props.b, b, won > 0, 'b')}</div>
+        <p class="vs2-who"><b>{whoSaid(props.me === props.a.id ? 'you' : props.a.name, props.me === props.b.id ? 'you' : props.b.name, d / 1000, level / 1000)}.</b></p>
         <div class="vs2-in" aria-busy={!work.data && !work.error}>
           {work.error ? <p>{work.error}</p> : rows.length ? <>
-            <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs, r.levelMs) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs, r.levelMs) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs, r.levelMs) + 1]}>{r.n}</i>)}</div>
-            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'Level in every corner' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${(work.data!.run.ms / 1000).toFixed(2)} s in ${work.data!.run.name}` : SPREAD)}.</p></>
+            {!x && !y ? null : <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs, r.levelMs) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs, r.levelMs) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs, r.levelMs) + 1]}>{r.n}</i>)}</div>}
+            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'The same in every corner, as far as GPS can tell' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${(work.data!.run.ms / 1000).toFixed(2)} s in ${work.data!.run.name}` : 'No one corner made it: a little everywhere')}.</p></>
             : work.data ? <p>No corner stands out on this track.</p> : <Skeleton h={28} />}
         </div>
         <div class="vs2-does"><CompareButton post={page} {...(props.me === other.author.id ? { own: other.id } : { vs: other.id })} look="button" label="Compare the two laps" />

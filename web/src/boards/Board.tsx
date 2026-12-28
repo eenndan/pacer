@@ -17,6 +17,7 @@ import { nth } from '../social/ui'
 import { boardPage } from './places'
 import type { BoardPage, Placed } from './rows'
 import { ago, NEAR } from './words'
+import { whoSaid } from '../social/quicker'
 
 /** So many at first. `WHOLE`: so many places are all there at once, of more PAGE at a time (server/src/domains/tracks.ts). */
 const FIRST = 40, WHOLE = 100, PAGE = 60
@@ -73,6 +74,8 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
           )
         })}
       </ol>
+      {/* The column is the gap to the first; who is right ahead of the reader is what they look for (SRV-97.6). */}
+      {mine && rows.indexOf(mine) > 0 && rows.indexOf(mine) < 3 ? <p class="k-meta bd-near">{whoSaid(name(rows[rows.indexOf(mine) - 1]!), 'you', rows[rows.indexOf(mine) - 1]!.post.lapTimeS - mine.post.lapTimeS, near(mine) ? Infinity : 0.0005)}.</p> : null}
       {rest.length ? <ol class="bd-rows" start={4}>{rest.map((e, i) => ((i + 3 < upTo ? all || i < FIRST || e === mine : e === mine) ? row(e, i + 3) : null))}</ol> : null}
       {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={(e) => onward(e, () => showAll(true))}>Show all {total}</button> : null}
       {all && of ? <Rest of={of} /> : null}

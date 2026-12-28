@@ -2,6 +2,7 @@
 
 import { held } from '../held.mjs'
 import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
+import { answers } from '../wait-guard.mjs'
 
 /** Two seconds of it, by the button that begins it. */
 const spoken = async (page, on, begin) => {
@@ -116,13 +117,18 @@ export default {
       await page.waitForTimeout(500)
       await page.waitForFunction(() => window.__stood.length > 5)
       const at = await page.evaluate(async (larger) => {
-        const words = document.querySelector('.cs-gap > span')
-        words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
-        if (larger > 1) for (const e of [words, words.querySelector('small')]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
-        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const words = document.querySelector('.cs-first small'), drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        if (larger > 1) for (const e of [words, words.previousElementSibling]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
+        // With the letters it has, one sentence gives way to the other.
+        await drawn()
+        if (larger > 1) window.__stood.length = 0
+        await drawn()
+        words.textContent = "Too close for GPS to be sure (under 0.92\u00a0s)."
+        await drawn()
+        await drawn()
         return window.__stood
       }, larger)
-      expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
+      expect(at.length > 2 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
     }
   },
   duel: async ({ page, go, on }) => {
@@ -321,10 +327,10 @@ export default {
     await page.locator('.ms-m.mine').last().hover()
     await page.locator('.ms-m.mine').last().getByRole('button', { name: 'React' }).click()
     await on('button', 'Delete').click()
-    await until(page, sounds, 'its sound is still there', 0)
+    await answers(page, sounds, 0, { what: 'its sound is gone' })
     await on('button', 'Undo').click()
     await play.waitFor()
-    await until(page, sounds, 'its sound did not come back', 1)
+    await answers(page, sounds, 1, { what: 'its sound is back' })
     return told
   },
   'talk-no-recorder': async (at) => {
@@ -352,7 +358,7 @@ export default {
     step('sent')
     await on('button', /^Play the talk, /).waitFor()
     await on('button', 'Delete your review').click()
-    await until(page, sounds, 'its sound is still there', 0)
+    await answers(page, sounds, 0, { what: 'its sound is gone' })
     await on('button', 'Undo').click()
     await on('button', /^Play the talk, /).click()
     return given(page)

@@ -3,15 +3,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
 import { SPREAD } from '../compare/spread'
-import { lapLevel, ownLevel } from '../compare/level'
+import { nameOf } from '../compare/names'
+import { Result } from '../compare/Result'
+import { called as two, resultOf } from '../compare/whoQuicker'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import type { LapPost } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { compareHref, hrefOf } from './attach'
-import { cornerLine, factsOf, keyCorner, type Facts } from './facts'
+import { factsOf, keyCorner, lossLine, type Facts } from './facts'
 import { CornerMap, cornerAt } from './CornerMap'
 import { Shot } from './Shot'
 import type { Attached } from './types'
@@ -21,6 +23,8 @@ export interface CompareCardProps {
   of: Attached
   /** The message it is in: its author may have had the two by their films (SRV-62). */
   from?: string
+  /** It goes to somebody else: the reader's own lap has their name, for who gets it reads that there and not "You". */
+  sent?: boolean
   /** Instead of going to the page. */
   onOpen?: () => void
   /** 'row': beside words, in a message or a list; 'tile': over the whole width, in a feed or a story. */
@@ -30,10 +34,10 @@ export interface CompareCardProps {
 const RATE = 4   // times as fast as it was driven, as kit/TrackArt.tsx runs a lap
 
 /** `slot`: 0 the reference, in its colour and with its number wherever the two are compared. */
-const Side = ({ p, slot, time = true }: { p: LapPost; slot?: number; time?: boolean }) => (
+const Side = ({ p, slot, time = true, sent }: { p: LapPost; slot?: number; time?: boolean; sent?: boolean }) => (
   <span class={`cc-side ${slot === undefined ? '' : `s${slot}`}`}>
     <Avatar user={p.author} size={28} />
-    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{p.mine ? 'You' : p.author.name}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
+    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{sent ? p.author.name : nameOf(p)}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
   </span>
 )
 
@@ -99,19 +103,19 @@ export function CompareCard(props: CompareCardProps) {
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
   // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
-  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? ownLevel(a, b) || undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
   const meant = at === undefined ? undefined : cornerAt(f, at, a.trace.lengthM)
-  const key = meant ? cornerLine(meant) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f) : null
+  const called = (p: LapPost) => (props.sent ? p.author.name : nameOf(p)), names = b ? (two(b, a, called, [1, seat + 1]).reverse() as [string, string]) : undefined
+  const key = meant && f ? lossLine(f, meant, names) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f, names) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${placed ? 'placed' : ''} ${props.class ?? ''}`}>
       <div class="cc-media" onClick={() => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>
         {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <>{placed ? <CornerMap post={a} f={f} failed={failed} atM={at!} small={look === 'row'} foot={look === 'tile' ? 0.26 : 0} /> : <Shot post={a} ratio="16:9" />}{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={(e) => { e.stopPropagation(); play(!playing) }}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
-        {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
-      <a class="cc-open" href={href} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
-        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={seat} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the pill says it */ : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
+      <a class="cc-open" href={href} onClick={open} aria-label={b ? `${resultOf(b, a, { names: two(b, a, called, [1, seat + 1]) }).says}. Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
+        {b ? <Result a={a} b={b} called={called} no={[1, seat + 1]} /> : null}
+        <span class="cc-sides">{b ? <><Side p={b} slot={0} sent={props.sent} /><Side p={a} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
+        {b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>
   )
