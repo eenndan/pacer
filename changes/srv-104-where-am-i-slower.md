@@ -12,3 +12,4 @@
 
 - The map showed another figure for a corner than the list beside it.
 - "Spread over the lap" stood where most of the gap was in one place.
+- A page whose first file the browser let go of is loaded once more, and does not stay blank.
