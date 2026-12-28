@@ -30,10 +30,33 @@ export default {
       for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/vs/apex_otter/mika_marrow_gone', '#/activity', '#/']) {
         await go(`?social-as=apex_otter${at}`)
         await page.waitForTimeout(700)
-        const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width)
-        expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}`)
+        // As it is, and with letters a little wider, as another machine's are: a duel's two buttons had not a pixel to spare here, and were 18 px too wide on GitHub, in the hour that such a card was on top.
+        // With what it is that reaches there: Home is another each day, and by the width alone it was not found again.
+        for (const em of [0, 0.04]) {
+          const [over, who] = await page.evaluate(([w, em]) => {
+            if (em) for (const e of document.querySelectorAll('main *')) e.style.letterSpacing = `${em}em`
+            const o = document.documentElement.scrollWidth - w
+            return [o, o > 0 ? [...document.querySelectorAll('body *')].filter((e) => Math.abs(e.getBoundingClientRect().right + scrollX - w - o) < 2).slice(-4).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className} "${(e.innerText ?? '').replace(/\s+/g, ' ').slice(0, 60)}"`).join(' / ') : '']
+          }, [width, em])
+          expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}${em ? ', its letters a little wider' : ''}: ${who}`)
+        }
       }
     }
+  } },
+  // A duel that was a draw has "Start your own" beside "Compare" on Home: 18 px too wide for 320 with letters as wide as GitHub's machines have. Which card is there goes by the hour, so the row is put here by hand.
+  'draw-has-room-for-both': { as: { ...PHONE, viewport: { width: 320, height: 780 } }, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/duels')
+    await on('heading', 'Duels').first().waitFor()
+    const over = await page.evaluate(() => {
+      document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"')
+      const card = document.createElement('article')
+      card.className = 'fd-card fd-post du-feed'
+      card.innerHTML = '<div class="du-feed-acts"><a class="k-icon-btn"><svg width="24" height="24"></svg></a><a class="k-btn small">Start your own</a><a class="k-btn small"><svg width="18" height="18"></svg>Compare</a></div>'
+      document.querySelector('main').append(card)
+      const row = card.firstElementChild, end = row.getBoundingClientRect().right
+      return getComputedStyle(row).display === 'flex' ? Math.max(...[...row.children].map((e) => e.getBoundingClientRect().right - end)) : 'not laid out: its style is not here'
+    })
+    expect(over <= 0.5, `its buttons go ${over} px over their row`)
   } },
   // How far ahead a record is, and whether that is sure, are up to four lines in half of 320 px less a scroll bar: the time went up into the two buttons.
   'records-have-room': { as: { ...PHONE, viewport: { width: 305, height: 780 } }, walk: async ({ page, go }) => {

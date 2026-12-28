@@ -14,14 +14,6 @@ const OFFER_MS = 8000
 /** Whether a field has the keyboard: what an answer brings then takes it from nobody (WEB-137). */
 export const typing = (): boolean => !!document.activeElement?.matches('input, select, textarea')
 
-const drafts = new Map<string, string>()
-/** Words not sent yet, by what they are about; for as long as the page is open, so another comparison, another corner or the way
- *  to sign in and back loses none (WEB-137). `sent`: those are gone; what was typed since stays. */
-export function useDraft(key: string): [text: string, set: (v: string) => void, sent: (v: string) => void] {
-  const [, draw] = useState(0), set = (v: string) => { if (v) drafts.set(key, v); else drafts.delete(key); draw((n) => n + 1) }
-  return [drafts.get(key) ?? '', set, (v) => { if (drafts.get(key) === v) set('') }]
-}
-
 /** One's own comment, being written anew. `done`: as it is now, or null: left as it was. */
 export function Rewrite(props: { c: Comment; done: (now: Comment | null) => void }) {
   const [text, setText] = useState(props.c.text), [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
