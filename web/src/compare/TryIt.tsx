@@ -3,6 +3,7 @@
 // film, and that may be of the corner with the way to it: a second one here was taken for the same (SRV-73).
 // It is there for every corner, also for one where there is nothing to try (SRV-95): it then leads to the one that costs the most, and what stands under it keeps its place.
 import { useRef } from 'preact/hooks'
+import { hundredths } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { nameIn } from './names'
@@ -13,7 +14,10 @@ import { type Studio, useStudio } from './store'
 import { beginAt, lostAt, noneAt, noneIn, startAt, tryAt, whereAt } from './toTry'
 import { partLevel } from './types'
 import { first, goTo, isOn } from './walk'
+import { Later } from '../social/ui'
 import './TryIt.css'
+
+const word = () => import('./Word')
 
 export default function TryIt({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => s.holds), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), stretch = useStudio(st, (s) => s.stretch), who = sides(slots, focus), went = useRef(-Infinity)
@@ -31,7 +35,8 @@ export default function TryIt({ st }: { st: Studio }) {
       <header><h2>{c ? `C${c.n}` : held === null ? where?.head ?? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>
       <p>{c ? noneAt(answer, c, who.own, who.vs) : held === null ? where?.says.replace(/(\d) s\b/g, '$1\u00a0s') ?? noneIn(answer, who.own, who.vs) : 'What to try is told for corners.'}</p>
       {most ? <button type="button" class="k-btn" onClick={() => { went.current = performance.now(); st.select(most.c.part) }}><Icon name="skip-forward" size={20} />Go to C{most.c.n}: you lose {signed(most.ms).slice(1)} s</button>
-        : way && !(holds && holds.from === way.x.from && holds.to === way.x.to) && !isOn(st, way.x) ? <button type="button" class="k-btn" onClick={() => goTo(st, way.x)}><Icon name="play" size={20} fill />Watch {way.name}</button> : null}
+        : way && !(holds && holds.from === way.x.from && holds.to === way.x.to) && !isOn(st, way.x) ? <button type="button" class="k-btn" onClick={() => goTo(st, way.x)}><Icon name="play" size={20} fill />{c ? `Go to ${way.name}: you lose ${hundredths(way.x.ms)} s` : `Watch ${way.name}`}</button> : null}
+      {c && own.post.track.id ? <Later key="word" load={word} with={{ trackId: own.post.track.id, c, own, vs, tip: false }} quiet /> : null}
     </section>
   )
   const says = tryAt(answer, c, who.own, who.vs)
@@ -41,6 +46,7 @@ export default function TryIt({ st }: { st: Studio }) {
       {held === null && most?.why ? <p class="ti-why k-meta">{most.why}</p> : null}
       <p>{says.replace(/(\d) (?=(?:m|ft|km\/h|mph)\b)/g, '$1\u00a0') || 'No one thing stands out here. Watch both films.'}</p>
       <PickCorner st={st} corner={c} main since={went.current} />
+      {own.post.track.id ? <Later key="word" load={word} with={{ trackId: own.post.track.id, c, own, vs, tip: true }} quiet /> : null}
     </section>
   )
 }

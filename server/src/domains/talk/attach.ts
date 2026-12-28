@@ -30,7 +30,7 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     stories.length && c.all<{ id: string; by_id: string; body: string }>(sql`SELECT id, by_id, body FROM stories s WHERE id IN ${list(stories)} AND (until > ${c.now} OR by_id = ${c.who}) AND (hidden_at IS NULL OR by_id = ${c.who}) AND ${unblocked(c, sql`s.by_id`)}`).then(async (l) => {
       const bodies = l.map((s) => JSON.parse(s.body) as { attach?: Attach }), [who, inside] = await Promise.all([peopleOf(c, l.map((s) => s.by_id)), attached(c, bodies.flatMap((b) => (b.attach && b.attach.kind !== 'story' ? b.attach : [])))])
       let i = 0
-      l.forEach((s, n) => { const a = bodies[n]!.attach ? inside[i++] : undefined, u = who.get(s.by_id); if (u) done.set(`story:${s.id}`, { ref: { kind: 'story', id: s.id }, laps: a && !a.gone ? a.laps : [], title: `A story by ${u.name}` }) })
+      l.forEach((s, n) => { const a = bodies[n]!.attach ? inside[i++] : undefined, u = who.get(s.by_id); if (u) done.set(`story:${s.id}`, { ref: { kind: 'story', id: s.id }, laps: a && !a.gone ? a.laps : [], title: `A story by ${u.name}`, ...(a && !a.gone && a.turned ? { turned: true } : {}), ...(a && !a.gone && a.seat ? { seat: a.seat } : {}) }) })
     }),
     // In index.ts, which has this file too: asked for when it is needed.
     ...(challenges.length ? [import('../index').then(({ social }) => Promise.all(challenges.map((id) => Promise.resolve(social.challenge?.(c, id)).then((x) => { if (x) done.set(`challenge:${id}`, { ref: { kind: 'challenge', id }, laps: x.standings.slice(0, 2).map((e) => e.post), title: x.title }) }, () => {}))))] : []),
@@ -42,11 +42,12 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     const got = f?.laps.flatMap((id) => laps.get(id) ?? []) ?? []
     // A request for a review is about its first lap: without it there is nothing to show.
     if (!f || (f.all && got.length < f.laps.length) || (ref.kind === 'review' && !laps.has(f.laps[0]!))) return { ref: bareOf(ref), gone: true }
-    if (f.turns && got[1]?.mine && !got[0]!.mine) got.reverse()
+    const turned = !!f.turns && !!got[1]?.mine && !got[0]!.mine
+    if (turned) got.reverse()
     // Of further laps on the table a reader hears only where they may see them.
     if (ref.kind === 'compare' && (ref.more || ref.standsM !== undefined)) ref = { ...bareOf(ref), ...tableSeen(ref, further, laps.get(ref.b)!.track.id) } as Attach
     const { seat } = f.stood ? tableSeen(f.stood, further, got[1]!.track.id) : {}
-    return { ref, laps: got, ...(ref.kind === 'compare' && ref.more ? { more: ref.more.flatMap((id) => laps.get(id) ?? []) } : {}), title: typeof f.title === 'string' ? f.title : f.title(got), ...(seat ? { seat } : {}) }
+    return { ref, laps: got, ...(ref.kind === 'compare' && ref.more ? { more: ref.more.flatMap((id) => laps.get(id) ?? []) } : {}), title: typeof f.title === 'string' ? f.title : f.title(got), ...(seat ? { seat } : {}), ...(turned ? { turned } : {}) }
   })
 }
 export const attachedOne = async (c: Ctx, ref: Attach): Promise<Attached> => (await attached(c, [ref]))[0]!

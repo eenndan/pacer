@@ -40,7 +40,7 @@ export type Attach =
 /** gone: deleted, closed or blocked, the same answer for all three. */
 /** Of something that is gone: nothing of what lay beside it, or a reader has the ids of laps that they may not see. */
 export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, seat: ___, look: ____, ...two } = ref; return two }
-export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** The further laps on its table (`Stood.more`), as far as they were read with it: only to say who cannot see them. */ more?: LapPost[]; /** Of a posted comparison: its `seat`. */ seat?: number }
+export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** The further laps on its table (`Stood.more`), as far as they were read with it. */ more?: LapPost[]; /** Of a posted comparison: its `seat`. */ seat?: number; /** And that the two change places for this reader (analyses/turned.ts): it is laid on the first of them. Else on the second, but a review (CompareCard.tsx). */ turned?: true }
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
 export type Reaction = (typeof REACTIONS)[number]

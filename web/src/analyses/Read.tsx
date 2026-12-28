@@ -82,7 +82,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
   const [whole, openAll] = useState(() => !phone() || x.mine || !kept.a.mine || x.a.lapTimeS - x.b.lapTimeS < lapLevel(x.a, x.b) || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole)
-  if (!whole && !error) return pair ? <Later load={short} with={{ x, pair, none: () => openAll(true), open: () => { history.replaceState({ ...(history.state as object | null), whole: true }, ''); openAll(true); scrollTo({ top: 0 }); requestAnimationFrame(() => document.querySelector<HTMLElement>('.an-title')?.focus({ preventScroll: true })) } }} hold={<Waiting />} /> : <Waiting />
+  if (!whole && !error) return pair ? <Later load={short} with={{ x, pair, none: () => openAll(true), open: () => { history.replaceState({ ...(history.state as object | null), whole: true }, ''); openAll(true); scrollTo({ top: 0 }); queueMicrotask(() => document.querySelector<HTMLElement>('.an-title')?.focus({ preventScroll: true })) } }} hold={<Waiting />} /> : <Waiting />
   return (
     <article class="an-page an-read" data-seat={x.seat}>
       <header class="an-head">

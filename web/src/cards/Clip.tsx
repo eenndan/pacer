@@ -1,7 +1,7 @@
 // "Vertical clip" (WEB-128, its editor made anew in WEB-218): a lap, or one corner of it, as an upright MP4 to post somewhere. The preview is painted by
 // the function the export worker paints with (export/vertical.ts), over the same video at the same crop.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, lapTime } from '../app/format'
 import { canExport, runExport, type RunHandle } from '../export/run'
 import { left } from '../export/eta'
@@ -106,7 +106,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** It has one, which this 
   // The button that was pressed is another one now: the focus stays in its place.
   if (props.busy) props.busy.current = making
   const was = useRef(false)
-  useEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
+  useLayoutEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
 
   const p = making ? state.p : null, part = p?.total ? p.done / p.total : 0, able = canExport(), secs = (to - from).toFixed(1), zoom = (by: number) => setCrop((c) => ({ ...c, zoom: Math.min(3, Math.max(1, c.zoom + by)) }))
   return (

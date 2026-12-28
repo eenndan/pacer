@@ -2,6 +2,7 @@
 // slow Chrome as there (a page thread `--cpu` times slower, NOT a phone). Beside the app's pages two that hold nothing of ours, as tall: `plain` (grey boxes) and `pictures` (the same with stills).
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/scroll.mjs [--only explore,lap,home,plain,pictures] [--times 3] [--cpu 6] [--again] [--no-gl] [--trace <folder>] [--detail]
 //   --check: instead, whether a lap scrolled away from its film is at rest, and a finger that scrolls loads no page (fails where not)
+//   --chip: through Chrome's graphics path, played by the processor (Mesa's llvmpipe): the page's thread does what it does on a phone, and only drawing is slow. Without it Chrome copies every canvas at each frame, a phone does not: half of that thread's work on Home and Explore is this machine's (SRV-96).
 //   --again: a browser that was here before. --no-gl: the made-up laps' stills cannot be drawn (their lines stand there). --detail: the events of each thread, longest first. --profile: the scripts' own stacks in the traces too.
 // The server is one that quick.mjs has filled. The line is not slowed: what is asked here is what drawing costs.
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -54,7 +55,7 @@ function keep() {
 /** With `--again` one browser for all of its times: it is made ready once. */
 const warmed = new Map()
 async function look(server, name, k) {
-  const flags = ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required']
+  const flags = ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required', ...(has('--chip') ? ['--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : [])]
   const key = `${server.name} ${name}`, was = warmed.get(key), browser = was?.browser ?? await chromium.launch({ channel: 'chrome', headless: true, args: flags })
   try {
     const ctx = was?.ctx ?? await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
@@ -168,11 +169,14 @@ async function check(server) {
 if (has('--check')) process.exit((await Promise.all(servers.map(check))).every(Boolean) ? 0 : 1)
 
 const out = []
-for (const name of only) for (const s of PLAIN.includes(name) ? servers.slice(0, 1) : servers) {
-  const all = []
-  for (let k = 0; k < times; k++) all.push(await look(s, name, k))
+for (const name of only) {
+ const mine = PLAIN.includes(name) ? servers.slice(0, 1) : servers, seen = new Map(mine.map((s) => [s, []]))
+ // In turn, the first of them another each time: what the machine does beside it falls on all.
+ for (let k = 0; k < times; k++) for (const s of k % 2 ? [...mine].reverse() : mine) seen.get(s).push(await look(s, name, k))
+ for (const [s, all] of seen) {
   const m = (f) => middle(all.map(f)), main = (t) => m((r) => Object.entries(r.threads).filter(([n]) => n.includes(t)).reduce((a, [, v]) => a + v, 0) / r.seconds / 10)
   out.push(`| ${name}${PLAIN.includes(name) ? '' : `, ${s.name}`} | ${[m((r) => r.lost), m((r) => r.worst), m((r) => r.none), m((r) => r.part), main('CrRendererMain'), m((r) => r.task), main('Compositor'), main('Worker'), main('CrGpuMain'), main('VizCompositor'), m((r) => r.y)].map((x) => x.toFixed(0)).join(' | ')} |`)
   if (has('--detail')) for (const [t, own] of [...all[times >> 1].rows].sort((a, b) => [...b[1].values()].reduce((x, y) => x + y, 0) - [...a[1].values()].reduce((x, y) => x + y, 0)).slice(0, 8)) console.log(`${name} ${s.name} ${t}: ${[...own].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([n, v]) => `${n} ${v.toFixed(0)}`).join(', ')}`)
+ }
 }
-console.log(`\n| ${cpu}x${has('--again') ? ', return' : ''}${has('--no-gl') ? ', no WebGL' : ''}${has('--keep') ? ', canvases kept' : ''} | page's frames lost, % | longest gap, ms | not shown, % | shown in part, % | page's thread, % | its longest task, ms | compositor, % | raster, % | GPU process, % | its display, % | scrolled, px |\n|---|${'---:|'.repeat(11)}\n${out.join('\n')}`)
+console.log(`\n| ${cpu}x${has('--chip') ? ', graphics chip played' : ''}${has('--again') ? ', return' : ''}${has('--no-gl') ? ', no WebGL' : ''}${has('--keep') ? ', canvases kept' : ''} | page's frames lost, % | longest gap, ms | not shown, % | shown in part, % | page's thread, % | its longest task, ms | compositor, % | raster, % | GPU process, % | its display, % | scrolled, px |\n|---|${'---:|'.repeat(11)}\n${out.join('\n')}`)

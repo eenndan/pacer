@@ -84,7 +84,7 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
       <Segmented options={tabs} value={tab} onChange={go} label="Which laps" look="tabs" />
       {tab === 'all' ? <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, track or class" aria-label="Find a lap" value={q} onInput={(e) => find(e.currentTarget.value)} /></label> : null}
       {tab === 'club' && clubs.length > 1 ? <div class="k-chips" role="group" aria-label="Which club">{clubs.map((c) => <Chip key={c.id} on={c.id === club} onClick={() => setClub(c.id)}>{c.name}</Chip>)}</div> : null}
-      {called.map((c) => <button key={c.id} type="button" class="k-btn wide" onClick={() => { setClub(c.id); go('club'); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true], [aria-current]')?.focus()) }}><Icon name="users" size={20} />Laps of {c.name}</button>)}
+      {called.map((c) => <button key={c.id} type="button" class="k-btn wide" onClick={() => { setClub(c.id); go('club'); queueMicrotask(() => box.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true], [aria-current]')?.focus()) }}><Icon name="users" size={20} />Laps of {c.name}</button>)}
       {tab === 'club' && shown?.length ? <p class="k-meta">Best lap of each driver at {shown[0]!.track.name}</p> : null}
       <div class="ap-list">
         {got ? null : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}

@@ -19,7 +19,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
         const got = await lapsOf([ref.a, ref.b, ...(ref.more ?? [])], r), a = got.get(ref.a), b = got.get(ref.b)
         return a && b ? { ref: seenBy(ref, got), laps: [a, b], ...(ref.more?.length ? { more: ref.more.flatMap((id) => got.get(id) ?? []) } : {}), title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
       }
-      case 'analysis': { const [{ analysis }, { turned }] = await Promise.all([import('./api/analyses'), import('../analyses/turned')]), x = turned(await analysis(ref.id)); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
+      case 'analysis': { const [{ analysis }, { turned, turns }] = await Promise.all([import('./api/analyses'), import('../analyses/turned')]), kept = await analysis(ref.id), x = turned(kept); return { ref, laps: [x.a, x.b], title: x.title, ...(turns(kept) ? { turned: true as const } : {}), ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
         const [{ duel }, { leftOf, otherOf }] = await Promise.all([import('./api/duels'), import('../duels/words')]), d = await duel(ref.id), left = leftOf(d)
         // The first of the two is drawn second, in blue: the reader's own, as on the duel's page (SRV-104.21).
@@ -29,7 +29,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
       case 'review': { const q = await (await import('./api/reviews')).reviewRequest(ref.id); return { ref, laps: q.vs ? [q.lap, q.vs] : [q.lap], title: q.ask } }
       case 'collection': { const c = await (await import('./api/collections')).collectionOf(ref.id); return { ref, laps: c.items.map((i) => i.post), title: c.title } }
       case 'challenge': { const c = await api.challenge(ref.id); return { ref, laps: c.standings.slice(0, 2).map((e) => e.post), title: c.title } }
-      case 'story': { const s = await (await import('./api/stories')).story(ref.id); return { ref, laps: s.body.kind === 'attach' && !s.body.attach.gone ? s.body.attach.laps : [], title: `A story by ${s.author.name}` } }
+      case 'story': { const s = await (await import('./api/stories')).story(ref.id), held = s.body.kind === 'attach' && !s.body.attach.gone ? s.body.attach : null; return { ref, laps: held?.laps ?? [], title: `A story by ${s.author.name}`, ...(held?.seat ? { seat: held.seat } : {}), ...(held?.turned ? { turned: true as const } : {}) } }
     }
   } catch { return { ref: bareOf(ref), gone: true } }
 }

@@ -3,7 +3,7 @@
 // beyond its own address fails the walk it came from.
 //
 //   npm run build && npm run smoke                 all of it
-//   npm run smoke -- compare,share                 the walks with one of these in their name
+//   npm run smoke -- compare,share                 the walks with one of these in their name; one that has `hand: true` runs only so
 //   npm run smoke -- --dist DIR --jobs 2 --show    another build · how many at once (3) · with a window
 //   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
@@ -55,11 +55,12 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
 }
 /** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 28 December, of 30 runs): so are the parts of --shard made
  *  even, and the longest begin first. One that is not here is dealt out all the same. */
-const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 110, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 100, 'every-page-tablet-dark': 100, 'first-window': 70, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 110, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 100, 'every-page-tablet-dark': 100, 'first-window': 70, 'focus-in-one-step': 190, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
 /** How long one may take before it is called stuck: twice its time, in no less than three minutes. The slowest of 30 runs took 1.7 times its own. Without an end 'days-go-by' once stood for nine
  *  minutes, until GitHub cut the machine off, and nobody was told which walk it was, nor where (SRV-94). */
 const most = (n) => Math.max(180, 2 * secs(n)) * throttle
-const ALL = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+/** `hand: true`: one that runs only where it is asked for by name. It presses whatever there is, and what then happens is not the same twice on a slow machine. */
+const ALL = Object.keys(WALKS).filter((n) => (only.length ? only.some((o) => n.includes(o)) : !WALKS[n].hand))
 if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
 const NAMES = deal(ALL, parts, secs)[part - 1]   // --shard 1/2: each walk is in exactly one part
 
