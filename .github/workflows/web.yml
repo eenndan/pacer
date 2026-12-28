@@ -74,6 +74,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: for c in changes css quiet plain text; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
+      # Of the public pages, which each stream writes on: a Mac asked it hours later, at the pull request into main.
+      - run: python3 web/scripts/public_check.py
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
