@@ -5,7 +5,9 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
+import { asMe } from '../community/asMe'
 import { reader } from '../community/reader'
+import { byFile } from '../friends/names'
 import { markHelped, noteDone, removeReview } from '../community/api/reviews'
 import type { Review, ReviewNote, ReviewRequest } from '../community/types'
 import { api } from '../social/api'
@@ -14,7 +16,7 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { Voice } from '../talk/Voice'
 import { ago, full } from '../messages/when'
-import { Facts, Kind } from './Notes'
+import { Facts, Kind, placed } from './Notes'
 import type { StageHandle } from './Stage'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
@@ -40,13 +42,14 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
           const c = cornerAt(laps, n.atM / laps.lengthM)
           return (
             <li key={n.id} class={`rn-one ${n.done ? 'done' : ''} ${c && c.n === props.lit ? 'lit' : ''}`}>
-              <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{c ? `C${c.n}` : `${Math.round(n.atM)} m`}<Icon name="play" size={14} fill /></button>
+              <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{placed(n.atM, c, laps.lengthM)}<Icon name="play" size={14} fill /></button>
               <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} /></div>
               {mine && n.kind === 'try' ? <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={() => tick(n)}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>Tried</button> : null}
             </li>
           )
         })}
       </ol>
+      {mine && !byFile(v.by) ? <button type="button" class="k-btn wide" onClick={(e) => void asMe(e.currentTarget, () => import('../community/api/messages').then((m) => m.startThread([v.by.handle])).then((t) => { location.hash = to.messages(t.id) }, oops))}><Icon name="paper-plane-tilt" size={20} />Write to {v.by.name.split(' ')[0]}</button> : null}
       {mine ? <footer class="ra-end">{todo.length ? <span class="k-meta">{done} of {todo.length} tried</span> : <span />}
         <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast('Marked as helpful') }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>
       </footer> : v.helped ? <p class="ra-helped"><Icon name="heart" size={16} fill />Helped {q.lap.author.name}</p> : null}

@@ -139,6 +139,11 @@ const under = ([top, right, bottom, left]) => {
   }
   return [...new Set(out)]
 }
+/** What stood there as one could not come to a state: said at the end, this walk's last page was taken for it, twice. */
+const stood = (page) => Promise.race([page.evaluate(() => {
+  const main = document.querySelector('main'), files = performance.getEntriesByType('resource'), out = files.filter((e) => !e.responseEnd).map((e) => e.name.split('/').pop()), cut = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+  return `${location.hash} (${document.readyState}${document.querySelector('dialog[open]') ? `, under "${cut(document.querySelector('dialog[open] h2')?.textContent)}"` : ''}${document.querySelector('[inert]') ? ', a part of it inert' : ''}${main ? (main.checkVisibility() ? '' : ', the page hidden') : ', no page'}${main?.querySelector('[aria-busy=true]') ? ', still loading' : ''}, ${files.length} files${out.length ? `, not here: ${out.slice(0, 4).join(' ')}` : ''}, ${navigator.serviceWorker?.controller ? 'by the worker' : 'by the line'}, ${Math.round(performance.now() / 1000)} s old): "${cut(main?.innerText)}"`
+}), new Promise((ok) => setTimeout(ok, 5000, 'nothing: it gave no answer for 5 s'))]).catch((e) => `nothing: ${e.message.split('\n')[0]}`)
 /** How each state is looked at: small, with large letters, in both themes; on its side with a notch at both ends, for it may lie either way. */
 const WAYS = [[16, 320, 640, null], [32, 390, 844, null], [16, 390, 844, [59, 0, 34, 0]], [16, 844, 390, [0, 59, 21, 59]]]
 /** What no address leads to: a sheet, a page that needs a recording or somebody else's post. `states`: [name, how one comes to it, whether it is a phone's alone], done anew for each way; all that is wrong is said at once. */
@@ -146,7 +151,10 @@ export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
   if (engine !== 'chrome') return NOT_HERE
   page.setDefaultTimeout(15_000)
   page.setDefaultNavigationTimeout(30_000)
-  const cdp = await eyes(page, ctx), wrong = new Map()
+  const cdp = await eyes(page, ctx), wrong = new Map(), said = []
+  // What the page and its files said since the last state began.
+  page.on('requestfailed', (r) => said.push(`${r.failure()?.errorText} ${r.url().split('/').slice(3).join('/').slice(0, 60)}`))
+  page.on('console', (m) => { if (/error|warning/.test(m.type())) said.push(m.text().slice(0, 120)) })
   let n = 0
   for (const [standard, width, height, notch] of ways) {
     const [top, right, bottom, left] = notch ?? [0, 0, 0, 0]
@@ -156,8 +164,9 @@ export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
     for (const [name, come, phones] of states) {
       if (phones && width > 767) continue
       await page.goto('about:blank')
+      said.length = 0
       // One that cannot be come to any more is a fault like another, and the rest is looked at all the same.
-      try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
+      try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; console.log(`        ${name}, ${width} wide, letters of ${standard}: there stood ${await stood(page)}${said.length ? `; and was said: ${[...new Set(said)].slice(0, 5).join(' · ')}` : ''}`); if (process.env.SMOKE_PICTURES) await page.screenshot({ path: `${process.env.SMOKE_PICTURES}/not-come-to-${name.replace(/\W+/g, '-')}-${width}-${standard}.png`, timeout: 5000 }).catch(() => {}); wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
       await page.waitForFunction((big) => (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
       await page.waitForTimeout(500)
       // All of a sheet that scrolls, as far as a tall window shows it.
@@ -230,6 +239,7 @@ export default {
   'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, [['light', 320]], '?social-as=apex_otter') },
   /** What came in with SRV-101, 103 and 104, and is behind no link of the sample. */
   'new-states-in-the-sun': { as: still, walk: async ({ page, ctx, go, on }) => {
+    if (engine === 'chrome') await oneHour(page)
     const sent = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200'), day = await aDay(page, go, on), short = async () => { await go(`?social-as=apex_otter${sent}`); await page.locator('.an-got h1').waitFor() }
     return everyState({ page, ctx }, [
       ['a comparison one was sent', short, true],
@@ -241,6 +251,8 @@ export default {
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
+      ['my own page', async () => { await go('?social-as=apex_otter#/me'); await page.locator('.myt li').first().waitFor() }],
+      ['...its laps', async () => { await go('?social-as=apex_otter#/me?laps'); await page.locator('.pt.told').first().waitFor() }],
       ['the season', async () => { await go('?social-as=apex_otter#/me?progress'); await page.locator('main h2').first().waitFor() }],
     ])
   } },

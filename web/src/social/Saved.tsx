@@ -11,7 +11,7 @@ import { More } from './grow'
 import { to } from './routes'
 import './saved.css'
 import { Grid, Pic, Tile, Waiting } from './Tile'
-import { Failed, useAsync } from './ui'
+import { Failed, useAsync, whose } from './ui'
 
 export default function Saved(props: { handle: string }) {
   const sets = useLive(() => collections(props.handle), [props.handle], COLLECTIONS), study = useAsync(() => api.lessons(), []), laps = useAsync(() => api.saved(), []), [busy, wait] = useState(false)
@@ -40,7 +40,7 @@ export default function Saved(props: { handle: string }) {
           </div></section>
       ) : null}
       <section aria-labelledby="sv-a"><h2 class="k-head" id="sv-a">All saved</h2>
-        {!laps.data || !(sets.data || sets.error) ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
+        {!laps.data || !(sets.data || sets.error) ? <Waiting n={6} /> : laps.data.items.length ? <><Grid label="Saved laps">{laps.data.items.map((p) => <Tile key={p.id} post={p} by under={whose(p)} />)}</Grid>{laps.data.next ? <More more={more} /> : null}</>
           : <Empty icon="bookmark-simple" title="Nothing saved yet" action={{ label: 'Find laps', href: '#/explore' }} />}</section>
       {(sets.data || sets.error) && !sets.data?.length ? albums : null}
     </div>

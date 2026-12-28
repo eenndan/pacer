@@ -14,6 +14,7 @@ export const COMMUNITY = {
   days: { days: 'reads', day: 'reads', dayNear: 'reads', makeDay: 'writes', joinDay: 'writes', askToDay: 'writes', dayLink: 'writes', putInDay: 'writes', dayTalk: 'reads', sayInDay: 'writes', unsayInDay: 'writes' },
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', nameThread: 'writes', addToThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
+  beside: { beside: 'reads' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', threadAt: 'reads', gistAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
   puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
   reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },

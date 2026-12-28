@@ -3,8 +3,11 @@
   with every corner of every run. From a run's first page and from the library.
 - After your second run of a day: quicker or slower than the run before, and in which corners.
 - What became of the last advice: whether you did it, by what you drove, and what it brought you.
+- Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
 
 ### Changed
+- Your own page begins with each track and your best time there; Laps, Progress, Goals and Saved
+  have names instead of signs, and a lap in the list says its track and day.
 - With no corner to name, a recording's first page says so once, and what to do: keep to that, and
   compare with a friend's lap, whose button is there. A day's advice says where it may be chance.
 - Where you are slow in a corner because you are longer on the brakes, the advice says that first,
@@ -16,3 +19,4 @@
 - A lap with a stop in the pits is named on the first page; its number was missing without a word.
 - No room left in the browser: it is said that a recording is not kept, and where to make room.
 - A phone that locks while a recording opens: it is read again as you look, or says why not.
+- Your own page with large letters: the figures and a club's name no longer run off the screen.

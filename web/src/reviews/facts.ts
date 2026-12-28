@@ -4,7 +4,7 @@ import { type CornerRow, differsIn } from '../social/learn'
 
 export interface Fact { text: string; tone: 'loss' | 'gain' | 'even' }
 export function factsIn(r: CornerRow): Fact[] {
-  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
+  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Too close for GPS to tell' : `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s ${r.dMs > 0 ? 'slower' : 'quicker'}`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
   const { a, b } = r, is = differsIn(r)
   if (is.brakeM) out.push({ text: `Brakes ${Math.round(Math.abs(is.brakeM) * U.m)} ${U.dist} ${is.brakeM > 0 ? 'earlier' : 'later'}`, tone: 'even' })
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out']] as const) {
