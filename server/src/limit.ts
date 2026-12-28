@@ -3,7 +3,7 @@ import { SocialError } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
 import { COMMUNITY, MORE, SOCIAL } from './methods'
 import { localAt } from './ready'
-import { sql, type Sql } from './sql'
+import { sql, type Sql, isFull } from './sql'
 
 /** Where a request comes from. Cloudflare's edge says it, and refuses a visitor who sends the header along (error 1000; docs/DEPLOY.md, section 0): it is believed
  *  where the edge was, which `cf` shows, a thing no request can bring with it. Without either all are one, with one limit. On a developer's machine whoever
@@ -44,6 +44,10 @@ interface Row { key: string; /** So much of it now. */ n: number; most: number; 
 /** All of them or none, in one statement (SRV-99): two at once are both counted, and what is refused is not written down and costs next to nothing. */
 async function take(c: Ctx, rows: readonly Row[]): Promise<boolean> {
   if (rows.some((r) => r.n > r.most)) return false
+  // Reading goes on in a database that is full, uncounted; whatever else is counted here stays shut, or codes could be guessed without end.
+  try { return await taken(c, rows) } catch (e) { if (c.reads && isFull(e)) return true; throw e }
+}
+async function taken(c: Ctx, rows: readonly Row[]): Promise<boolean> {
   const [r] = rows
   if (rows.length === 1) return !!(await c.one(sql`INSERT INTO limits (key, n, ends_at) VALUES (${r!.key}, ${r!.n}, ${r!.ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${r!.n} WHERE n + ${r!.n} <= ${r!.most} RETURNING n`))
   const all = rows.slice(1).reduce((q, x) => sql`${q}, (${x.key}, ${x.n}, ${x.most}, ${x.ends})`, sql`(${r!.key}, ${r!.n}, ${r!.most}, ${r!.ends})`)
@@ -75,8 +79,11 @@ const FLOOR = [5 * M, 20 * M] as const
 /** What a day may lay into the database, in bytes: it holds 10 GB and cannot be made larger (health.ts says when it fills), so this is dearer than money. A lap is 12 KB, one of the finest there can be 90. Of one person on
  *  the first day and after a week; of a line's new accounts together; of all on it. */
 const STORED = [10 * M, 100 * M] as const, STORED_NEW = 60 * M, STORED_ALL = 300 * M
-/** So full that nobody new lays more into it. */
-const FULL = 9000 * M
+/** The most a D1 database holds; it cannot be raised (docs/DEPLOY.md, section 4). */
+export const most = (env: Ctx['env']): number => +(env.DB_MOST ?? 0) || 10_000 * M
+/** So full of that, that nobody new lays more into it; and that nobody at all saves anything long, for signing in, leaving and every short word need the rest (SRV-102). */
+const FULL = 0.9, FULL_ALL = 0.95
+export const NO_ROOM = 'There is no room on this server to save anything more just now. What is here can still be read, taken along and deleted.'
 /** Counted each time from here on; what is less by chance, one in fifty for all fifty: else the counting would cost more than what is counted. */
 const EACH = 10_000, EACH_BYTE = 2000, ONE_IN = 50
 const dayOf = (c: Ctx): number => Math.floor(c.now / DAY)
@@ -108,9 +115,9 @@ function tenth(key: string, min: number): boolean {
 }
 /** Before each question, and each file that is sent: so many a minute, and whether what came before it today was too dear. `free`: what is about signing in and leaving goes on all the same, a few a minute. */
 export async function admit(c: Ctx, { free = false, writes = false } = {}): Promise<void> {
-  const min = Math.floor(c.now / 6e4), most = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`
-  if (!(await c.one(tenth(key, min) ? sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most} RETURNING n`
-    : sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most}`))) {
+  const min = Math.floor(c.now / 6e4), most_ = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`, asks = (): Promise<unknown> => c.one(sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most_}`)
+  // Where nothing more can be written down, what this instance counted itself still holds.
+  if (!(tenth(key, min) ? await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most_} RETURNING n`).catch((e: unknown) => { if (isFull(e)) return (asked.n.get(key) ?? 0) < most_ && asks(); throw e }) : await asks())) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
     if (!r.stored) throw new SocialError('unavailable', LOT)
     // The line's first: of IPv6 it has 65,536 networks, and each would have a row of its own.
@@ -119,13 +126,14 @@ export async function admit(c: Ctx, { free = false, writes = false } = {}): Prom
     throw new SocialError('forbidden', !r.cost ? ENOUGH : !r.line ? 'You asked more of the server today than it can give one person. It goes on tomorrow.'
       : `Your network asked more of the server today than it can give one. ${c.me ? 'Try another connection, or tomorrow.' : 'Sign in to go on.'}`)
   }
-  if (writes && isNew(c) && c.size > FULL) throw new SocialError('forbidden', 'There is no room for new accounts to save anything just now.')
+  if (writes && isNew(c) && c.size > FULL * most(c.env)) throw new SocialError('forbidden', 'There is no room for new accounts to save anything just now.')
 }
 const ENOUGH = 'You saved as much today as one day has room for. More can come tomorrow.'
 /** Before a question that writes something long is done: its bytes are taken from the day of whoever asks and of their line, all of them or none. `admit` was before they came, and many may have been let in and held open
  *  since. What it truly laid in is put right afterwards (`charge`). */
 export async function layIn(c: Ctx): Promise<void> {
   if (!c.me || c.came < EACH_BYTE) return
+  if (c.size > FULL_ALL * most(c.env)) throw new SocialError('forbidden', NO_ROOM)
   const { stored: s, times } = keys(c), n = c.came, row = (key: string, most: number): Row => ({ key, n, most, ends: (dayOf(c) + 1) * DAY })
   if (!(await take(c, [row(s.own, grown(c, ...STORED)), ...(isNew(c) ? [row(s.fresh, STORED_NEW * times)] : []), row(s.all, STORED_ALL * times)]))) throw new SocialError('forbidden', ENOUGH)
   c.taken = n

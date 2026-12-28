@@ -35,7 +35,7 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     // In index.ts, which has this file too: asked for when it is needed.
     ...(challenges.length ? [import('../index').then(({ social }) => Promise.all(challenges.map((id) => Promise.resolve(social.challenge?.(c, id)).then((x) => { if (x) done.set(`challenge:${id}`, { ref: { kind: 'challenge', id }, laps: x.standings.slice(0, 2).map((e) => e.post), title: x.title }) }, () => {}))))] : []),
   ])
-  const [laps, further] = await Promise.all([lapsBy(c, [...found.values()].flatMap((f) => f.laps), false, bare), tracksOf(c, [...refs.flatMap((r) => (r.kind === 'compare' && r.more) || []), ...[...found.values()].flatMap((f) => f.stood?.more ?? [])])])
+  const [laps, further] = await Promise.all([lapsBy(c, [...[...found.values()].flatMap((f) => f.laps), ...refs.flatMap((r) => (r.kind === 'compare' && r.more) || [])], false, bare), tracksOf(c, [...refs.flatMap((r) => (r.kind === 'compare' && r.more) || []), ...[...found.values()].flatMap((f) => f.stood?.more ?? [])])])
   return refs.map((ref): Attached => {
     const k = key(ref), whole = done.get(k), f = found.get(k)
     if (whole && !whole.gone) return { ...whole, ref }
@@ -47,7 +47,7 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     // Of further laps on the table a reader hears only where they may see them.
     if (ref.kind === 'compare' && (ref.more || ref.standsM !== undefined)) ref = { ...bareOf(ref), ...tableSeen(ref, further, laps.get(ref.b)!.track.id) } as Attach
     const { seat } = f.stood ? tableSeen(f.stood, further, got[1]!.track.id) : {}
-    return { ref, laps: got, title: typeof f.title === 'string' ? f.title : f.title(got), ...(seat ? { seat } : {}), ...(turned ? { turned } : {}) }
+    return { ref, laps: got, ...(ref.kind === 'compare' && ref.more ? { more: ref.more.flatMap((id) => laps.get(id) ?? []) } : {}), title: typeof f.title === 'string' ? f.title : f.title(got), ...(seat ? { seat } : {}), ...(turned ? { turned } : {}) }
   })
 }
 export const attachedOne = async (c: Ctx, ref: Attach): Promise<Attached> => (await attached(c, [ref]))[0]!

@@ -4,3 +4,5 @@ node_modules/
 .dev.vars
 .many/
 .few/
+# What the owner answers for a release, and what is made of it (scripts/release.mjs)
+.release/

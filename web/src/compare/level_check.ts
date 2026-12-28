@@ -88,12 +88,13 @@ holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks
 // ---- every place there is
 /** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
 const LET: Record<string, string> = {
+  'compare/ownLaps.ts': 'whether two of one’s own are the very same lap, shared and as recorded',
   'drivers/words.ts': 'whom it says is behind, and how sure, is social/came.ts’s', 'social/MyTracks.tsx': 'the same', 'social/cameLines.ts': 'finds which pairs are to be read',
   'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
   'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
   'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
   'community/scenes/messages.scene.ts': 'the sample’s drivers', 'community/scenes/reviews.scene.ts': 'the sample’s drivers', 'community/scenes/threads.ts': 'the sample’s drivers', 'compare/CompareStart.tsx': 'which lap goes first', 'compare/Picker.tsx': 'finds the next one to offer', 'compare/RaceLadder.tsx': 'the figure alone, in Compare',
-  'compare/Always.tsx': 'whose lap is looked at', 'compare/cardMeasure.ts': 'which lap to open beside it', 'compare/store.ts': 'the figure alone, in Compare', 'friends/letters.ts': 'each one’s best', 'messages/AttachPicker.tsx': 'which lap goes first',
+  'compare/Always.tsx': 'whose lap is looked at', 'compare/cardMeasure.ts': 'which lap to open beside it', 'compare/store.ts': 'the figure alone, in Compare', 'friends/letters.ts': 'each one’s best',
   'clubs/Result.tsx': 'an order, and figures; which are too near is said under it (clubs/order.ts)', 'pages/ClubDayPage.tsx': 'an order, and figures; how near they are is said under it (clubs/order.ts)', 'recap/work.ts': 'the best of a month', 'social/LapPage.tsx': 'which lap goes first, and whether a goal is offered', 'social/OwnRecordings.tsx': 'which lap goes first', 'social/Progress.tsx': 'where a figure is drawn', 'social/localApi.ts': 'the distance to the record, a figure',
   'social/reactions.ts': 'the sample’s drivers', 'social/standing.ts': 'an order, and figures', 'social/taste.ts': 'a pair to show', 'social/SideBySide.tsx': 'which lap goes first', 'watch/around.ts': 'who is next',
 }
