@@ -17,6 +17,25 @@ export const PASSED_MOST = 1000
 const free = (a: string, b: string): Sql => new Sql(`(NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${a} AND x.to_id = ${b}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${b} AND x.to_id = ${a}))`, [])
 
 /** Pieces for a batch, after the one that changes the lap: its row says how it is now, or is gone. Of a lap put into another class: for both. */
+/** Of whoever rang the bell for a driver (`bell` in ties.ts; SRV-99): a line for a day on which that driver shares, not one for each lap. The day is the store's, and the row says where it begins. */
+const DAY = 864e5, dayOf = (p: LapAt): number => p.at - (p.at % DAY), postedOf = (p: LapAt): string => `posted:${p.author}:${new Date(dayOf(p)).toISOString().slice(0, 10)}`
+/** A lap from before is no news, however it comes back into sight: a driver who is let in again has years of them. */
+const FRESH = 7 * DAY
+const shared = (l: string): Sql => new Sql(`(${l}.visibility IN ('public', 'followers') AND ${l}.gone_at IS NULL AND ${l}.hidden_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0)`, [])
+function rung(c: Ctx, p: LapAt): Sql[] {
+  if (p.at < c.now - FRESH) return []
+  const day = dayOf(p), key = postedOf(p)
+  return [
+    sql`DELETE FROM news WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = ${p.author} AND e.created_at >= ${day} AND e.created_at < ${day + DAY} AND ${shared('e')})`,
+    // Not where a lap of that day went past them, or took their record: that is told already, and says that the driver drove.
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${c.now}, ${key}, json_object('from', ${day})
+      FROM laps p JOIN ties t ON t.kind = 'bell' AND t.to_id = p.author_id AND t.at <= p.created_at WHERE p.id = ${p.id} AND ${shared('p')}
+      AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
+      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.at >= ${day} AND n.who_id = p.author_id AND n.kind IN ('rival', 'beaten'))
+      ORDER BY t.at, t.by_id LIMIT ${PASSED_MOST} ON CONFLICT (user_id, key) DO NOTHING`,
+  ]
+}
+
 export function told(c: Ctx, p: LapAt): Sql[] {
   const there = (l: string): Sql => sql`${new Sql(`${l}.track_id`, [])} = ${p.track} AND ${new Sql(`${l}.vehicle_class`, [])} = ${p.vehicleClass} AND ${R(l)}`
   const its = sql`user_id = ${p.author} AND track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`
@@ -47,6 +66,7 @@ export function told(c: Ctx, p: LapAt): Sql[] {
     sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT g.user_id, 'goal', g.user_id, p.created_at, 'goal:' || g.id, json_object('lap', p.id, 'goal', g.id, 'targetS', g.target_s)
       FROM (SELECT * FROM goals WHERE ${its}) g JOIN laps p ON p.id = (SELECT e.id FROM laps e WHERE e.author_id = g.user_id AND e.track_id = g.track_id AND e.vehicle_class = g.vehicle_class
         AND e.kept_by IS NULL AND e.demo = 0 AND e.gone_at IS NULL AND e.created_at >= g.set_at AND ROUND(e.lap_time_s * 1000) < ROUND(g.target_s * 1000) ORDER BY e.created_at, e.id LIMIT 1) WHERE 1 ON CONFLICT (user_id, key) DO NOTHING`,
+    ...rung(c, p),
     ...rework(sql`track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`),
     ...moved.flatMap((f) => f(c, p)),
   ]
@@ -54,5 +74,6 @@ export function told(c: Ctx, p: LapAt): Sql[] {
 /** Of each class at each track where this person has a lap their first one: when all of them come or go at once, the records' histories are told anew from there on. */
 export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await c.all<{ id: string; track_id: string; vehicle_class: string; at: number }>(sql`SELECT id, track_id, vehicle_class, MIN(created_at) AS at FROM laps WHERE author_id = ${author} AND kept_by IS NULL GROUP BY track_id, vehicle_class`))
   .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
-/** Who has something about this lap in their Activity; whom it is about before those who only follow its driver. */
-export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id ORDER BY MIN(json_extract(data, '$.followed') IS NOT NULL) LIMIT 200`)).map((r) => r.user_id)
+/** Who has something about this lap in their Activity; whom it is about before those who only follow its driver. And who was told in this very question that the driver shared. */
+export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM (SELECT * FROM (SELECT user_id, MIN(json_extract(data, '$.followed') IS NOT NULL) AS late FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id)
+  UNION ALL SELECT n.user_id, 1 FROM laps l JOIN news n ON n.key = 'posted:' || l.author_id || ':' || strftime('%Y-%m-%d', l.created_at / 1000, 'unixepoch') AND n.at = ${c.now} WHERE l.id = ${id}) GROUP BY user_id ORDER BY MIN(late) LIMIT 200`)).map((r) => r.user_id)

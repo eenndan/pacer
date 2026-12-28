@@ -19,7 +19,7 @@ function seat(): void {
 }
 /** Where it hides no time (WEB-332): the first of the foot, the right and the top with no figure under it. On a phone the foot, which begins above the navigation, and the
  *  top, with nothing to press or type in under it either; only where neither is free, over the navigation (SRV-64: there it lay over the way to post at every line). What comes of itself and leads elsewhere (`apart`) never does
- *  that, nor lies in a sheet, nor on a link of the size of a button (a whole card may be pressed beside it): false, and it is said later or not at all, for its page and Activity have it (SRV-97). */
+ *  that, nor lies in a sheet, nor on words, nor on a link of the size of a button (a whole card may be pressed beside it): false, and it is said later or not at all, for its page and Activity have it (SRV-97). */
 function place(apart = false): boolean {
   // An open conversation has its field where a phone's navigation was.
   const over = top(), phone = innerWidth < 768
@@ -36,14 +36,31 @@ const dockHere = (over?: Element): boolean => innerWidth < 768 && !over && !docu
 function free(over: Element | undefined, dock: boolean, apart: boolean): boolean {
   // Its height from the box, which stands still: the line comes up into it from 16 px below, over the navigation.
   const { left, right } = box!.lastElementChild!.getBoundingClientRect(), { top, bottom } = box!.getBoundingClientRect(), b = { left, right, top, bottom }
-  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart && innerWidth < 768 ? ', a[href], button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) })
+  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart && innerWidth < 768 ? ', a[href], button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) }) && !(apart && innerWidth < 768 && wordsUnder())
 }
+/** Whether words are to be read where the line would lie (SRV-99): "drove 39.260 s in your duel" stood on a paragraph somebody was in the middle of. Looked at on a few points, and there at the words themselves. */
+function wordsUnder(): boolean {
+  const { left, right } = box!.lastElementChild!.getBoundingClientRect(), { top, bottom } = box!.getBoundingClientRect(), seen = new Set<Element>(), span = document.createRange()
+  for (let y = top + 2; y < bottom + 9; y += 9) for (let x = left + 4; x < right + 40; x += 40) for (const e of document.elementsFromPoint(Math.min(x, right - 4), Math.min(y, bottom - 2))) {
+    if (seen.has(e) || box!.contains(e)) continue
+    seen.add(e)
+    for (const n of e.childNodes) {
+      if (n.nodeType !== Node.TEXT_NODE || !n.textContent!.trim()) continue
+      span.selectNodeContents(n)
+      if ([...span.getClientRects()].some((r) => r.width > 1 && r.height > 1 && r.top < bottom && r.bottom > top && r.left < right && r.right > left)) return true
+    }
+  }
+  return false
+}
+/** Away until then (social/shelves.ts): what comes of itself is not said. */
+const isAway = (): boolean => { try { return Number(localStorage.getItem('pacer.away')) > Date.now() } catch { return false } }
 /** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000, /** As long as it takes to read: gone before, it is said again. */ READ_MS = 2000
 /** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
  *  `once`: it is said this one time and never again: even where no place is free, and no news that comes after it takes its turn. `shown`: it is there now. */
 export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number; news?: () => boolean; once?: boolean; shown?: () => void; looks?: number; second?: boolean } = {}): () => void {
   const apart = !!o.news && !!o.action && !o.once
+  if (apart && isAway()) return () => {}
   if (o.news && up) {
     if (held && (o.looks || (held.once && !o.once))) return () => {}   // one that came later waits already, or one that would not come again
     const mine = held = { once: o.once, say: () => { if (o.news!()) toast(text, o) } }

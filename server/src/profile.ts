@@ -12,7 +12,7 @@ export const known = (c: Ctx, id: Sql): Sql => sql`EXISTS (SELECT 1 FROM users k
 /** The id behind a handle, by the rule of `known`; null: not here. */
 export const idAt = async (c: Ctx, handle: unknown): Promise<string | null> => (typeof handle === 'string' ? (await c.one<{ id: string }>(sql`SELECT u.id FROM users u WHERE u.handle = ${handle.toLowerCase()} AND ${known(c, col('u.id'))}`))?.id ?? null : null)
 
-interface Row extends UserRow { followers: number; follows: number; muted: number; blocked: number; rival: number; laps: number | null; tracks: number | null; records: number | null; t_id: string | null; t_name: string | null }
+interface Row extends UserRow { followers: number; follows: number; muted: number; blocked: number; rival: number; bell: number; laps: number | null; tracks: number | null; records: number | null; t_id: string | null; t_name: string | null }
 /** The laps that do not rank, in the words of `laps_apart_by` (0071). */
 const apart = col("(l.visibility <> 'public' OR l.kept_by IS NOT NULL OR l.demo <> 0 OR l.hidden_at IS NOT NULL)")
 /** By id; whom the reader may not know of is left out. The laps that rank are counted as the store keeps them, a row for each class at a track (`drove`), and looked for among the others only: each lap somebody ever
@@ -22,7 +22,7 @@ export async function profilesOf(c: Ctx, ids: Iterable<string>): Promise<Map<str
   const all = list(new Set(ids)), did = (kind: string) => sql`EXISTS (SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = u.id)`
   const rows = await c.all<Row>(sql`SELECT ${col(USER.split(', ').map((k) => `u.${k}`).join(', '))}, t.id AS t_id, t.name AS t_name, n.laps, n.tracks, u.followers,
     CASE WHEN ${inSight(c, col('u.id'))} THEN COALESCE((SELECT n FROM holders WHERE author_id = u.id), 0) + COALESCE(o.n, 0) ELSE 0 END AS records,
-    ${did('follow')} AS follows, ${did('mute')} AS muted, ${did('block')} AS blocked, ${did('rival')} AS rival
+    ${did('follow')} AS follows, ${did('mute')} AS muted, ${did('block')} AS blocked, ${did('rival')} AS rival, ${did('bell')} AS bell
     FROM users u LEFT JOIN tracks t ON t.id = u.home_track_id AND ${seesTrack(c)}
     LEFT JOIN (SELECT author_id, SUM(n) AS laps, COUNT(DISTINCT track_id) AS tracks FROM (
       SELECT d.author_id, d.track_id, d.n FROM drove d WHERE d.author_id IN ${all} AND ${inSight(c, col('d.author_id'))}
@@ -32,5 +32,5 @@ export async function profilesOf(c: Ctx, ids: Iterable<string>): Promise<Map<str
         WHERE EXISTS (SELECT 1 FROM drove d WHERE d.track_id = w.track_id AND d.author_id IN ${all} AND d.vehicle_class = w.vehicle_class)) GROUP BY first) o ON o.first = u.id
     WHERE u.id IN ${all} AND ${known(c, col('u.id'))}`)
   return new Map(rows.map((r) => [r.id, { user: { ...userOf(r), homeTrackId: r.t_id }, isMe: r.id === c.who, homeTrack: r.t_id ? { id: r.t_id, name: r.t_name! } : null, following: !!r.follows, followers: r.followers,
-    stats: { laps: r.laps ?? 0, tracks: r.tracks ?? 0, records: r.records ?? 0 }, ...(r.muted ? { muted: true } : {}), ...(r.blocked ? { blocked: true } : {}), ...(r.rival ? { rival: true } : {}) }]))
+    stats: { laps: r.laps ?? 0, tracks: r.tracks ?? 0, records: r.records ?? 0 }, ...(r.muted ? { muted: true } : {}), ...(r.blocked ? { blocked: true } : {}), ...(r.rival ? { rival: true } : {}), ...(r.bell ? { bell: true } : {}) }]))
 }
