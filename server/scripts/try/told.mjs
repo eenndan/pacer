@@ -29,6 +29,8 @@ ok('what cannot be said', (await Promise.all(wrong.map((x) => boss.fails('invali
 // ---- read by who is in it
 ok('who is not in it reads none of it, and of one of them hears that it never was', await out.fails('forbidden', `${K}posts`, club) && await nobody.fails('signed-out', `${K}posts`, club) && await out.fails('not-found', `${K}answer`, p1, { yes: true }) && await out.fails('not-found', `${K}answer`, 'cp-never', { yes: true }) && await out.fails('not-found', 'social/report', 'club-post', p1, 'Spam'))
 
+ok('and not without end', await boss.fails('invalid', `${K}tell`, club, { text: Array(40).fill('x').join('\n') }))
+
 // ---- answered
 await Promise.all([answer(ann, p1, { yes: true }), answer(ann, p1, { yes: true }), answer(ben, p1, { yes: false, text: 'At work' })])
 const said = (await posts(boss)).items[0]
@@ -97,7 +99,8 @@ await ann.ask('social/block', ben.h)
 same('blocked: of each other nothing, of a third all', await Promise.all([ann, ben, boss].map(async (p) => { const x = (await posts(p)).items.find((y) => y.id === p1); return [x.day.yes, x.answers.length] })), [[1, 1], [1, 1], [2, 2]])
 await ann.ask('social/block', ben.h, false)
 await cid.ask('social/block', boss.h)
-const p4 = (await tell({ text: 'Fourth' }, `told-${run}-4`)).id
+const fourth = await tell({ text: '1. Ann\t0:32.5\r\n2. Ben +0.02\n\n\n\nWell driven\u0007' }, `told-${run}-4`), p4 = fourth.id   // five an hour: this one shows the lines too
+same('a result keeps its lines, each as plain as any words', fourth.text, '1. Ann 0:32.5\n2. Ben +0.02\n\nWell driven')
 same('who blocked who says it reads none of it', [await sees(p4, cid, ann), (await news(cid)).length, await cid.fails('not-found', `${K}answer`, p4, { text: 'x' })], ['false,true', 0, true])
 await cid.ask('social/block', boss.h, false)
 

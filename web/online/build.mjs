@@ -24,6 +24,7 @@ const INSTEAD = {
   'social/linkOf.ts': 'linkOf.ts',
   'friends/names.ts': 'names.ts',
   'clubs/records.ts': 'clubs.ts',
+  'clubs/tell.ts': 'tell.ts',
   'boards/pages.ts': 'boardPages.ts',
   'boards/few.ts': 'boardFew.ts',
   'boards/places.ts': 'boardPlaces.ts',

@@ -244,7 +244,7 @@ export default {
     await page.getByRole('listitem').filter({ hasText: said }).first().waitFor()
   },
   club: async ({ page, go, on }) => {
-    await go('#/club/c-six-speed')
+    await go('#/club/c-six-speed?tab=more')
     await on('button', 'Join the club').click()
     await on('button', 'Pin a note').click()
     const said = 'Wait for the kart to turn'
@@ -253,11 +253,12 @@ export default {
     await page.getByText(said).waitFor()
     await page.reload()
     await page.getByText(said).waitFor()
+    await go('#/club/c-six-speed?tab=results')
     await on('button', 'New day').click()
     await page.getByRole('textbox', { name: 'Name' }).fill('Winter test')
     await on('button', 'Make the day').click()
     await on('heading', 'Winter test').waitFor()
-    await go('#/club/c-six-speed')
+    await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
     await on('button', /^C2: everybody/).click()
     await on('link', 'Watch C2 in Compare').click()
