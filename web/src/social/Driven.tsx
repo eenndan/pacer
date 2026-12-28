@@ -38,7 +38,7 @@ export function Driven(props: {
   const timeOf = (r: Corner) => `${(atFraction(a.t, r.exit) - atFraction(a.t, r.enter)).toFixed(2)} s`
   return (
     <div class="dr">
-      {by ? <div class="dr-head"><p>{by.is === 'next' ? <>This is the quickest {cls}. Against the next, </> : by.is === 'first' ? <>Against the quickest {cls}, </> : by.is === 'other' ? <>Against the quickest {cls} of anybody else, </> : 'Against '}<a href={to.compare(by.id, post.id)}>{by.name === 'you' ? 'yours' : by.name}, {lapTime(by.lapTimeS)}</a>{by.on ? ` (${by.on})` : ''}</p>
+      {by ? <div class="dr-head"><p>{by.is === 'next' ? <>This is the quickest {cls}. Against the next, </> : by.is === 'first' ? <>Against the quickest {cls}, </> : by.is === 'other' ? <>Against the quickest other {post.vehicleClass} here{post.conditions === 'Dry' ? '' : cond}, </> : 'Against '}<a href={to.compare(by.id, post.id)}>{by.name === 'you' ? 'yours' : by.name}, {lapTime(by.lapTimeS)}</a>{by.on ? ` (${by.on})` : ''}</p>
         {h.second ? <p>The grey lines: against {h.second.name}, {lapTime(h.second.lapTimeS)}{h.second.on ? ` (${h.second.on})` : ''}</p> : null}
         {props.sum ? <p><b>{lapSaid(answer, whomOf(by), post.lapTimeS, by.lapTimeS)}</b></p> : null}</div>
         : h.none === 'failed' ? <Failed line="The lap to hold it against didn't load." retry={got.retry} />

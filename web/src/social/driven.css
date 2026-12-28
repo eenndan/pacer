@@ -9,3 +9,5 @@
 .dr li:not(.loop) .dr-fig { display: none; } .dr-fig { grid-column: 2 / -1; }
 @media (max-width: 1023px) { .dr-go { grid-template-columns: 40px 4.75rem minmax(0, 1fr); gap: var(--s1) var(--s3); } }
 @media (max-width: 480px) { .dr-go { padding-left: var(--s2); } .dr-say { margin: 0; } }
+/* Large letters: the judgement under the corner's name, and a word may break. */
+@media (max-width: 40rem) { :root[data-big] .dr .dr-go { grid-template-columns: 40px minmax(0, 1fr); } :root[data-big] .dr .dr-go > :is(.dr-says, .dr-fig) { grid-column: 2; } :root[data-big] .dr .dr-go > span { min-width: 0; } :root[data-big] .dr .dr-go b, :root[data-big] .dr .dr-go span > span { white-space: normal; overflow-wrap: anywhere; } }

@@ -8,7 +8,7 @@ import { besideSaid } from './quicker'
 
 export interface Verdict { n: number; last: boolean; /** Of this lap against the other; blind: one has no GPS there. */ is: 'lose' | 'level' | 'gain' | 'blind'; ms: number; /** What goes with it: "8 km/h slower at the slowest point". */ why: string; /** Against the second lap, ms, where GPS can tell. */ since: number | null }
 const s2 = (ms: number): string => `${(Math.abs(ms) / 1000).toFixed(2)}\u00a0s`, list = (a: readonly string[]): string => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
-const NAMED = 3
+const NAMED = 2
 
 /** This lap in slot 0, what it is held against in 1, and a second one in 2. */
 export function verdicts(a: CompareAnswer): Verdict[] {
