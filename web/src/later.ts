@@ -36,6 +36,7 @@ export function later(theApp: () => Promise<typeof import('./app/boot')>): void 
         document.head.append(l)
       })
       .catch(() => {})
+    if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
     // The service worker (WEB-21), so that precaching never competes with the drop screen, nor with a film.
     // Production only (the dev server's modules aren't the precached files), and only where a
     // service worker may run: https, or a loopback host.

@@ -1,4 +1,0 @@
-/* The way to the drivers one looks after (SRV-97.13). */
-.soc .dw, .dw { display: flex; align-items: center; gap: var(--s3); min-height: 60px; box-sizing: border-box; margin: 0 0 var(--s3); padding: var(--s2) var(--s4); border-radius: var(--r-l); background: var(--sf1); color: var(--fg); text-decoration: none; }
-.dw > span { flex: 1; min-width: 0; display: grid; } .dw b { font-size: 16px; } .dw small { font-size: 14px; line-height: 19px; color: var(--fg-2); overflow-wrap: anywhere; } .dw > .k-icon { flex: none; } .dw > .k-icon:last-child { color: var(--fg-3); }
-@media (hover: hover) { .dw:hover { background: var(--sf2); } }

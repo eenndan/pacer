@@ -22,7 +22,7 @@ export interface Facts {
   level: boolean
   corners: Corner[]
   compared: Compared
-  /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
+  /** Both laid on one's places (`base`), a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
   laps: Aligned[]; parts: Part[]
   /** Parts that tell only together, b against a: the map has their colour too. */ runs: Run[]
   /** Where a loses at least the corner's level, the most first. */
@@ -36,20 +36,20 @@ export interface Facts {
 }
 const asked = new Map<string, Promise<Facts>>()
 /** `of`: the post they are of, whose author may have had them by their films (SRV-62). */
-export function factsOf(a: LapPost, b: LapPost, of?: string): Promise<Facts> {
-  const key = `${a.id} ${b.id} ${of ?? ''}`, was = asked.get(key)
+export function factsOf(a: LapPost, b: LapPost, of?: string, /** On whose places it is laid: `b`'s, where the figures are to be those of Compare and of a post (SRV-104.31). */ base: 0 | 1 = 0): Promise<Facts> {
+  const key = `${a.id} ${b.id} ${of ?? ''} ${base}`, was = asked.get(key)
   if (was) return was
-  const drop = (): void => void asked.delete(key), now = work(a, b, of, drop)
+  const drop = (): void => void asked.delete(key), now = work(a, b, of, drop, base)
   asked.set(key, now)
   now.catch(drop)
   if (asked.size > 60) asked.delete(asked.keys().next().value!)
   return now
 }
 /** `soon`: its author's films may yet be read, so it is asked anew the next time. */
-async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => void): Promise<Facts> {
+async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => void, base: 0 | 1): Promise<Facts> {
   const [la, lb, outline] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), outlineOf(a.track.id)])
-  const q: CompareAsk = { laps: [la, lb], ref: 0, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
-  if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
+  const q: CompareAsk = { laps: [la, lb], ref: base, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
+  if (of && wandered(q, answer, 1 - base) && !laps[1 - base]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, lapLevel(a, b))   // as Compare has it, of one driver's laps too
   const top = rowsOf(answer, 1).gain[0], part = top ? heldCorner(answer, top) : null
   return { a, b, dS, level, corners, compared, laps, parts, runs: runsOf(answer, 1), first: answer.corners.find((c) => c.part === part)?.n, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),

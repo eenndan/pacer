@@ -33,8 +33,9 @@ const seen = await of(bob)
 ok('and a reader what they may see', JSON.stringify([seen.more, seen.standsM]) === JSON.stringify([[c.id], 12.5]) && !JSON.stringify(seen).includes(own.id))
 const seenPlain = await amy.ask('community/analyses/postAnalysis', draft)
 ok('a post without is as it was', !['more', 'standsM', 'stood'].some((k) => k in seenPlain))
-{ const [, sent] = await send({ kind: 'analysis', id: seenPlain.id }), [hers2, his2] = [await read(amy, thread, sent.id), await read(bob, thread, sent.id)].map((y) => y.laps.map((l) => l.id).join())
-  ok('SRV-104.28: that post in a message: each of the two has their own lap first, which is drawn second and in blue', hers2 === both.join() && his2 === [b.id, a.id].join()) }
+{ const [, sent] = await send({ kind: 'analysis', id: seenPlain.id }), got = [await read(amy, thread, sent.id), await read(bob, thread, sent.id)], [hers2, his2] = got.map((y) => y.laps.map((l) => l.id).join())
+  ok('SRV-104.28: that post in a message: each of the two has their own lap first, which is drawn second and in blue', hers2 === both.join() && his2 === [b.id, a.id].join())
+  ok('SRV-104.32: and whoever it was turned for is told so: the card asks on the lap the post was written on', !('turned' in got[0]) && got[1].turned === true) }
 await amy.ask('community/analyses/editAnalysis', x.id, { title: 'U' })
 const y4 = await amy.ask('community/analyses/postAnalysis', { ...draft, more: [own.id, c.id], seat: 3, look: 'v=wipe' }), y4his = await bob.ask('community/analyses/analysis', y4.id)
 ok('a post too: seat and view, and for each reader without what they may not see', y4.seat === 3 && y4.look === 'v=wipe' && y4his.seat === 2 && y4his.look === 'v=wipe')

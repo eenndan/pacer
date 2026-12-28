@@ -44,8 +44,8 @@ class Way {
     this.timer = setTimeout(() => { this.timer = 0; this.run() }, this.line.open ? 0 : this.free - performance.now() - 5)
   }
 }
-/** `open`: as quick as the machine, for what is not measured. `drop(ms)`: nothing comes through and nobody is told, as in a tunnel; then it all goes on. `cut`: whatever is open breaks off as well. */
-export async function line(target, { down = 1.6e6, up = 0.75e6, ms = 150 } = {}) {
+/** `into`: answers the server's end itself, in this process (front.mjs), in place of a socket to it. `open`: as quick as the machine, for what is not measured. `drop(ms)`: nothing comes through and nobody is told, as in a tunnel; then it all goes on. `cut`: whatever is open breaks off as well. */
+export async function line(target, { down = 1.6e6, up = 0.75e6, ms = 150, into } = {}) {
   const to = new URL(target), socks = new Set()
   const l = {
     open: false, dead: false, cuts: false, url: '',
@@ -61,8 +61,8 @@ export async function line(target, { down = 1.6e6, up = 0.75e6, ms = 150 } = {})
   l.down = new Way(down, ms / 2, l); l.up = new Way(up, ms / 2, l)
   const server = createServer({ allowHalfOpen: true }, (a) => {
     if (l.cuts) return a.destroy()
-    const b = connect({ port: Number(to.port), host: to.hostname, allowHalfOpen: true })
-    for (const s of [a, b]) { s.setNoDelay(true); socks.add(s); s.on('close', () => socks.delete(s)) }
+    const b = into ? into() : connect({ port: Number(to.port), host: to.hostname, allowHalfOpen: true })
+    for (const s of [a, b]) { s.setNoDelay?.(true); socks.add(s); s.on('close', () => socks.delete(s)) }
     l.up.add(a, b); l.down.add(b, a)
   })
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))

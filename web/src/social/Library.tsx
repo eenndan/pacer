@@ -1,6 +1,7 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
+import { size } from './bytes'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './library.css'
@@ -45,7 +46,6 @@ const ORDERS = {
 type Order = keyof typeof ORDERS
 
 const trackOf = (r: SessionRecord): string => trackAt(r) ?? UNKNOWN
-export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
 // `rows`: so many are drawn (WEB-148).
@@ -136,7 +136,7 @@ function Sheet(props: SheetOf) {
       {shared.map((s) => <SheetRow key={s.href} icon={<Icon name="share-network" />} title={`Shared: ${s.label}`} href={s.href} />)}
       <SheetRow icon={<Icon name="sun" />} title="Session record" line={[written, note?.replace(/\s+/g, ' ')].filter(Boolean).join(' · ') || 'Weather, tyres, a note'} onClick={record} />
       <SheetRow icon={<Icon name="pencil-simple" />} title="Rename" line={rec.title ? rec.name : undefined} onClick={() => set('name')} />
-      <SheetRow icon={<Icon name="trash" />} title="Remove" onClick={() => set('remove')} />
+      <SheetRow icon={<Icon name="trash" />} title="Remove" line="Its laps and times go. Laps you posted stay" onClick={() => set('remove')} />
     </>
   )
 }

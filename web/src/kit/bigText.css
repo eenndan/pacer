@@ -118,7 +118,7 @@
   :root[data-big] .rcds > .rcd { grid-column: auto; grid-row: auto; }
   :root[data-big] :is(.dy, .cd) .kg-row { grid-template-columns: 56px minmax(0, 1fr) 20px; padding-block: var(--s2); } :root[data-big] :is(.dy, .cd) .kg-row > :is(.k-av, .bd-faces) { display: none; } :root[data-big] :is(.dy, .cd) .kg-row > .kg-t { grid-column: 2; grid-row: 2; } :root[data-big] :is(.dy, .cd) .kg-row > .bd-go { grid-column: 3; grid-row: 1; }
   :root[data-big] .cd .kg-list { grid-template-columns: minmax(0, 1fr); }
-  :root[data-big] :is(.ses-sec, .ses-facts) { grid-template-columns: minmax(0, 1fr); } :root[data-big] .dr-go { grid-template-columns: 40px auto minmax(0, 1fr); } :root[data-big] .dr-t { grid-area: 1 / 3; white-space: nowrap; } :root[data-big] .dr-line { display: block; grid-area: 2 / 2; } :root[data-big] .dr-kmh { grid-area: 2 / 3; text-align: right; }
+  :root[data-big] :is(.ses-sec, .ses-facts) { grid-template-columns: minmax(0, 1fr); } :root[data-big] .dr-go { grid-template-columns: 40px auto minmax(0, 1fr); }
   :root[data-big] .dy-four, :root[data-big] .dy .dy-kings { grid-template-columns: minmax(0, 1fr); } :root[data-big] .dy-bests a { grid-template-columns: 22px 40px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .dy-bests .dy-t { grid-column: 3; align-items: flex-start; }
   :root[data-big] .bd-podium { grid-template-columns: minmax(0, 1fr); row-gap: 28px; } :root[data-big] .bd-podium li:nth-child(1) { order: 0; }
   :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
@@ -137,7 +137,6 @@
 }
 
 /* ---- the narrowest phone with the text at twice its size ---- */
-@media (max-width: 11rem) { :root[data-big] .dr-t { grid-area: 2 / 2 / 3 / 4; text-align: left; } :root[data-big] .dr-line { grid-area: 3 / 2; } :root[data-big] .dr-kmh { grid-area: 3 / 3; } }
 /* A club's quickest lap: the time under the name, which was broken in two between the helmet and the time (SRV-101). */
 /* A phone with letters of four times the size, a duel and a review (SRV-97.7): one half of a duel under the other, no picture-high box for names, and the longest word fits. */
 @media (max-width: 9rem) {

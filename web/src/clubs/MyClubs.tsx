@@ -9,5 +9,5 @@ export default function MyClubs() {
   const d = useAsync(() => myClubs(), [])
   if (!d.data) return null
   const mine = d.data
-  return <div class="cb-mine" role="group" aria-label="My clubs">{mine.map((c) => <Chip key={c.id} icon="users" href={to.club(c.id)}>{c.name}{c.sample ? ' · Sample' : ''}</Chip>)}{mine.length ? null : <Chip icon="users" href="#/clubs">Find a club</Chip>}</div>
+  return mine.length ? <div class="cb-mine" role="group" aria-label="My clubs">{mine.map((c) => <Chip key={c.id} icon="users" href={to.club(c.id)}>{c.name}{c.sample ? ' · Sample' : ''}</Chip>)}</div> : null
 }

@@ -9,7 +9,7 @@
 .ls-hud { position: absolute; z-index: 2; right: var(--s4); top: var(--s3); display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 5px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 8px #000b; }
 /* What changes at each frame of the film is laid out by itself, not with the page: a box of its own size, with room for the longest that stands in it (SRV-96). */
 .ls-hud { contain: size layout style; align-content: start; width: 12em; height: 8em; } .ls-scrub { contain: size layout style; }
-.ls-hud b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.035em; } .ls-hud i { font-style: normal; font-size: 13px; font-weight: 650; } .ls-hud span { grid-column: 1 / -1; font-size: 15px; font-weight: 650; }
+.ls[data-first] .ls-hud { visibility: hidden; } .ls-hud b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.035em; } .ls-hud i { font-style: normal; font-size: 13px; font-weight: 650; } .ls-hud span { grid-column: 1 / -1; font-size: 15px; font-weight: 650; }
 .ls-foot { position: absolute; z-index: 2; left: var(--s4); right: var(--s4); bottom: 60px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); pointer-events: none; }
 .ls-foot > * { max-width: 100%; } .ls-foot a { pointer-events: auto; color: #fff; } .ls-where { margin-block: -13px; padding-block: 13px; } .ls-where > a { padding-block: 13px; }
 .ls-foot .k-time.xl { font-size: clamp(56px, 8.4cqw, 96px); }

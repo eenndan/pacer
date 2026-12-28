@@ -11,7 +11,7 @@ import { Refused, backUp, counted, look, nameNow, open, preview, restore, tidy, 
 import { Unreadable } from './backupFile'
 import { ONLINE, another, notInIt } from './whose'
 import { SocialError } from './contracts'
-import { size } from './Library'
+import { size } from './bytes'
 import { day, plural } from './ui'
 
 const closed = (e: unknown) => (e as Error).name === 'AbortError'

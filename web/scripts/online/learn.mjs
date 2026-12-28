@@ -57,7 +57,7 @@ try {
     const box = page.getByRole('region', { name: 'To try in C1' })
     await box.waitFor()
     const says = (await box.locator('p').innerText()).replace(/\u00a0/g, ' ')
-    ok(`${who}: one thing to try, with its place: "${says}"`, /^Brake ~\d+ m later: ~\d+ m before the apex, at \d+ km\/h\.$/.test(says))
+    ok(`${who}: one thing to try, with its place: "${says}"`, /^Brake ~\d+ m later: at \d+ km\/h, ~\d+ m before the apex\.$/.test(says))
     // Once all is there that comes in over it, and not under the bar at the foot (SRV-95): measured sooner, it was in sight for a moment on a quick machine, and here and there not.
     await page.locator('.us-all').waitFor({ state: 'attached' })
     await page.waitForTimeout(500)

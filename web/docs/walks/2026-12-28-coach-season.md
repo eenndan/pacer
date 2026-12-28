@@ -18,7 +18,7 @@ The list says what became of a corner and not whether it was tried, and it puts 
 ## What the second reader found
 Eight, mended before those two walked: Enter in one driver's field sent the unfinished lines to everybody; "No review from you yet" of drivers who had one, where the conversation was deleted or the lap out of sight; a line that did not come was blamed on GPS; the last three reviews were taken before the place was looked at; **a lap driven before the advice and shared after it counted as what it had done** (the server says now which lap came of it, by the day it was driven, and does not tell the day); "no lap here since" of a lap that is only not for these eyes; a line typed before could go out unseen; and no test for any of it.
 
-*Changed after the walk, and not walked*: "by GPS" is "as far as GPS can tell"; the button that takes the lines away says so ("The same to all" read like a state).
+*Changed after the walk, and not walked*: "by GPS" is "as far as GPS can tell"; the button that takes the lines away says so ("The same to all" read like a state); what was told stands in the driver's one link and no longer in a second one to the same page.
 
 ## Left
 - "No lap you can see since": both read it twice. Did they not drive, or not share? The coach is not told that there is one they may not see.

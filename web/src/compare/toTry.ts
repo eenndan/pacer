@@ -4,12 +4,13 @@
 import { U, hundredths, kmh } from '../app/format'
 import { backAt, slower as by, differsAt, elsewhere, gapOf, lapMs, longerM, lossAt, nearer, signed, speedsAt } from './say'
 import { runName, thinIn } from './spread'
-import { type CompareAnswer, type CornerCard, partLevel } from './types'
+import { type CompareAnswer, type CornerCard, type Part, partLevel } from './types'
 import { type Item, isThird, leadOf, rowsOf } from './walk'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** No GPS on one of the two there, or two laps that do not lie on one another. */
-const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boolean => { const p = a.parts[c.part]!; return !a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from)) }
+const holed = (a: CompareAnswer, p: Part, me: number, them: number): boolean => !a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from))
+const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boolean => holed(a, a.parts[c.part]!, me, them)
 /** ms that `me` loses to `them` there; null: level, ahead, no GPS on one of the two, or two laps that do not lie on one another. */
 export function lostAt(a: CompareAnswer, c: CornerCard, me: number, them: number): number | null {
   const p = a.parts[c.part]!, ms = lossAt(a, c.part, me, them)
@@ -22,7 +23,12 @@ export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number
   if (blind(a, c, me, them)) return 'GPS says nothing certain here.'
   const back = ms > 0 ? backAt(a, c, me, them) : 0
   if (back) return `A trade: ${signed(ms).slice(1)} s lost here, ${signed(-back).slice(1)} s won back on the way out.`
-  return ms <= -partLevel(p, me, them) ? `You are ${signed(-ms).slice(1)} s quicker here.` : 'Level here, as far as GPS can tell.'
+  if (ms <= -partLevel(p, me, them)) return `You are ${signed(-ms).slice(1)} s quicker here.`
+  // "Level here" stood under "Exit −7 km/h", and six of six asked whether there was something to do or not: what the slower exit cost is in the part after it.
+  const next = a.parts[c.part + 1], after = next && !next.corner ? lossAt(a, c.part + 1, me, them) : 0
+  if (!next || after < partLevel(next, me, them) || holed(a, next, me, them)) return 'Level here, as far as GPS can tell.'
+  const more = differsAt(a, c, them, me).exit > 0 ? by(c.laps[them]!.exit, c.laps[me]!.exit) : 0, lost = `you lose ${signed(after).slice(1)} s right after it`
+  return more ? `Leave it with ${more} ${U.speed} more: level in C${c.n} itself, but ${lost}.` : `Level in C${c.n} itself, as far as GPS can tell, but ${lost}.`
 }
 /** The same of all of them, where none is lost. */
 export const noneIn = (a: CompareAnswer, me: number, them: number): string => (a.corners.every((c) => blind(a, c, me, them)) ? 'GPS says nothing certain of these two.' : 'No corner stands out, as far as GPS can tell.')
@@ -32,7 +38,7 @@ export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number)
   const d = differsAt(a, c, them, me), r = c.laps[them]!, f = c.laps[me]!, { onset } = speedsAt(a, c, them)
   const slowest = d.min > 0 ? `${by(r.min, f.min)} ${U.speed} more at the slowest point` : '', out = d.exit > 0 ? `${by(r.exit, f.exit)} ${U.speed} more at the exit` : ''
   const at = r.brakeM === null ? '' : `~${shownM(r.brakeM)} ${U.dist} before the apex`
-  if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${at}${onset === null ? '' : `, at ${kmh(onset)} ${U.speed}`}.`
+  if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${onset === null ? '' : `at ${kmh(onset)} ${U.speed}, `}${at}.`
   // Earlier is no gain by itself: only with the speed that came of it.
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
   // Both begin to brake at about one place, and one lets go sooner: that is what to do, and the speed is what comes of it (SRV-104).

@@ -47,7 +47,7 @@ export const drivers = {
       b.laps.push({ id: l.id, lapTimeS: l.s, createdAt: l.at, conditions: l.weather, ...(l.level ? { levelS: l.level } : {}), ...(l.open ? { openMs: l.open } : {}) })
       by.set(l.who, mine.set(key, b))
     }
-    return ids.flatMap((id): MyDriver[] => { const user = people.get(id); return user ? [{ user, bests: [...by.get(id)?.values() ?? []], ...(told.by.has(id) ? { told: told.by.get(id)! } : {}), ...(told.ever.has(id) ? { reviewed: true as const } : {}) }] : [] })
+    return ids.flatMap((id): MyDriver[] => { const user = people.get(id); return user ? [{ user, bests: [...by.get(id)?.values() ?? []], ...(told.by.has(id) ? { told: told.by.get(id)! } : {}), reviewed: told.ever.has(id) }] : [] })
   },
   keepDriver: async (c, handle: unknown, on?: unknown): Promise<void> => {
     const me = need(c).id, u = await someone(c, handle), yes = on === undefined || on === null ? true : on

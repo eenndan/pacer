@@ -12,6 +12,7 @@
 //     picture has it. Another pair picked, a pass played, Clear or a moved line ends it; the reference stays through a
 //     moved line, laid over the new laps (CentralView._retime ends any compare and keeps the reference).
 
+import { ownFilm } from '../store/ownFilm'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
 import { type CrossRef, crossPlace, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
@@ -224,7 +225,7 @@ function leave(): void {
 async function picture(g: Got): Promise<ChapterFile[] | null> {
   if (g.files) return g.files
   const first = g.chapters[0]?.name ?? 'the file'
-  if (!g.rec || !hasHandles(g.rec) || lost) {
+  if (!g.rec || lost || (!hasHandles(g.rec) && !(await ownFilm(g.rec.chapters).catch(() => null)))) {
     say(`Choose ${first} again to play it — this browser keeps no link to it.`)
     choose('picture')
     return null

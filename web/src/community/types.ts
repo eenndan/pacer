@@ -40,7 +40,7 @@ export type Attach =
 /** gone: deleted, closed or blocked, the same answer for all three. */
 /** Of something that is gone: nothing of what lay beside it, or a reader has the ids of laps that they may not see. */
 export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, seat: ___, look: ____, ...two } = ref; return two }
-export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** Of a posted comparison: its `seat`. */ seat?: number }
+export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** Of a posted comparison: its `seat`. */ seat?: number; /** And that the two change places for this reader (analyses/turned.ts): it is laid on the first of them. Else on the second, but a review (CompareCard.tsx). */ turned?: true }
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
 export type Reaction = (typeof REACTIONS)[number]
@@ -142,8 +142,8 @@ export interface MyBest { track: { id: string; name: string }; vehicleClass: Veh
 /** What the reader told one of them last, two of every track and class, the newest first. `first`: the corner to begin with. `since`: their quickest lap driven after it, in the same weather, that the reader may see;
  *  `other`: there is none, but one in this weather. */
 export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; since?: string; other?: Conditions }
-/** `reviewed`: the reader reviewed a lap of theirs, whether it is among `told` or cannot be seen any more. */
-export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: true }
+/** `reviewed`: whether the reader ever reviewed a lap of theirs, be it among `told` or out of their sight now. The server alone says either: without one everybody else is invented. */
+export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean }
 export const MINE_MAX = 30
 /** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
 export interface BesideRow {

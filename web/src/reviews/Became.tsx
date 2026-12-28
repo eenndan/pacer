@@ -3,7 +3,7 @@
 // driver one has reviewed, what one said oneself.
 import { hundredths } from '../app/format'
 import { beside } from '../community/api/beside'
-import { reviewRequest, reviews } from '../community/api/reviews'
+import { reviewRequest } from '../community/api/reviews'
 import { factsOf } from '../community/facts'
 import { lapsOf, whoReads } from '../community/reader'
 import type { Review, ReviewRequest } from '../community/types'
@@ -12,19 +12,15 @@ import { api } from '../social/api'
 import { dayOf } from '../social/dayOf'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
+import { readMine } from './mine'
 import { becameSaid, otherOf, sinceOf } from './since'
 
-const MOST = 3, PAGES = 4
+const MOST = 3
 export interface Row { q: ReviewRequest; v: Review; says: string; moved: boolean; left?: { ms: number; href: string } }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
 /** One's own requests, once for all the tracks of a page. */
 let mine: { me: string; at: number; all: Promise<ReviewRequest[]> } | null = null
 const HELD = 10_000
-async function readMine(): Promise<ReviewRequest[]> {
-  const out: ReviewRequest[] = []
-  for (let at: string | null = null, n = 0; n < PAGES; n++) { const p: Awaited<ReturnType<typeof reviews>> = await reviews('mine', at); out.push(...p.items); if (!(at = p.next)) break }
-  return out
-}
 async function asked(handle: string | null, me: string, there: ReadonlySet<string>): Promise<ReviewRequest[]> {
   if (handle === null) { if (!mine || mine.me !== me || Date.now() - mine.at > HELD) { const all = readMine(); mine = { me, at: Date.now(), all }; all.catch(() => { mine = null }) } return mine.all }
   // By the laps they are about, before the last few are taken; one that cannot be read takes no other with it.

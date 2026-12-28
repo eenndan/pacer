@@ -149,7 +149,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
     if (st.s.slots.length >= 2 && st.s.slots.length === MAX_LAPS) close()
   }
   const own = focus.post.mine ? focus : slots.find((x) => x.post.mine) ?? first
-  return <>{at ? <SheetRow icon={<Icon name="push-pin" size={20} />} title="Make it the reference" onClick={() => { close(); st.refer(at) }} /> : null}{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}</>
+  return <>{at ? <SheetRow icon={<Icon name="push-pin" size={20} />} title="Make it the reference" onClick={() => { close(); st.refer(at) }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}</>
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
@@ -170,9 +170,10 @@ function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /
     <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{t.friend ? "Friends' laps" : t.mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div><Rest of={tracks} /></>
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : props.onOne ? 'Pick a lap' : 'Pick the first lap'}</span></div>
-    {one ? <VideoRow slot={one} onFile={props.close} /> : null}
     {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
       : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
+    {/* Last: it came in over the list as one picked, and moved it under the thumb (SRV-101). */}
+    {one ? <VideoRow slot={one} onFile={props.close} /> : null}
   </>
 }
 export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => void openSheet({ title: 'Pick two laps', tall: 0.88 }, (close) => <Start close={close} onPair={onPair} />)

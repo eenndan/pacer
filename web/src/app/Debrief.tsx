@@ -3,6 +3,7 @@
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
 import { MORE, NONE } from './lead'
+import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
@@ -120,7 +121,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   }, [s, demo])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
-  const film = files.length > 0 && !filmless && (!next || !!next.film)
+  const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
   useEffect(() => { setDid(null); if (!lead?.exit) return; const t = setTimeout(() => setDid(onBest(s, lead.n)), 30); return () => clearTimeout(t) }, [s, s.laps, lead?.n, lead?.exit])
@@ -201,7 +202,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {demo ? <span class="db-tag">Sample</span> : null}
         <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>
-      {film ? <DebriefFilm film={next?.film ?? null} n={best.n} gone={() => noFilm(true)} now={now} /> : null}
+      {film ? <DebriefFilm film={next?.film ?? null} n={best.n} gone={() => noFilm(true)} now={now}><KeepSlot files={files} /></DebriefFilm> : null}
       <div class="db-art" ref={art}>
         <canvas ref={canvas} role="img" aria-label={`Lap ${best.n}, your best, drawn by its speed: ${speeds[0]} to ${speeds[1]} ${U.speed}`} />
         <div class="db-rings" ref={rings}>

@@ -104,13 +104,14 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
   }
   // Scrolled, the page brings a button under it: then it goes. It does not jump elsewhere under a finger, and one that has the focus stays (SRV-105).
   let asked = 0, since = 0, down = false
+  /** It has to go. Gone before it could be read it comes once more, not each time somebody passes a gap. */
+  const goes = () => { if (performance.now() - since < READ_MS && !o.second) { o = { ...o, second: true }; again() } else end() }
   function moved(): void {
     asked ||= requestAnimationFrame(() => {
       asked = 0
       if (up !== mine || !t.isConnected || t.matches(':focus-within') || free(top(), dockHere(top()), true)) return
       if (down) return   // the finger is on it: what it lets go of is this, not what lies below
-      if (performance.now() - since < READ_MS && !o.second) { o = { ...o, second: true }; again() }   // once more, not each time somebody scrolls past a gap
-      else end()
+      goes()
     })
   }
   const show = () => {
@@ -129,11 +130,11 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (!apart) return
     const lift = () => void setTimeout(() => { down = false; moved() }, 350)   // its click comes after the finger has gone
     t.addEventListener('pointerdown', () => { down = true })
-    addEventListener('hashchange', end)   // it was of the page before: on the next it lay over what that one says first
+    addEventListener('hashchange', goes)   // it was of the page before: on the next it lay over what that one says first
     addEventListener('scroll', moved, { capture: true, passive: true })
     addEventListener('touchend', lift, true)
     addEventListener('touchcancel', lift, true)
-    leave = () => { removeEventListener('hashchange', end); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
+    leave = () => { removeEventListener('hashchange', goes); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
   }
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()

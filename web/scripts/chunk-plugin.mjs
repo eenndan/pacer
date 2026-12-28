@@ -87,7 +87,7 @@ function share(bundle) {
   for (const c of files) {
     const list = /^const __vite__mapDeps=.*?m\.f=(\[[^\]]*\]).*?;\n/.exec(c.code), named = JSON.parse(list?.[1] ?? '[]').map((f) => f.replace('./', 'assets/'))
     let to = ''
-    c.code = c.code.slice(list?.[0].length ?? 0).replace(/import\("\.\/([^"]+\.js)"\)|Promise\.resolve\(\{\s*\}\)|,__vite__mapDeps\(\[([\d,]+)\]\)/g, (all, name, deps) => {
+    c.code = c.code.slice(list?.[0].length ?? 0).replace(/\/\* empty css +\*\//g, '').replace(/import\("\.\/([^"]+\.js)"\)|Promise\.resolve\(\{\s*\}\)|,__vite__mapDeps\(\[([\d,]+)\]\)/g, (all, name, deps) => {
       if (!deps) { to = name ? `assets/${name}` : ''; return all }
       if (!to && !deps.includes(',')) to = named[deps]   // a style sheet alone: Vite leaves no chunk of it
       const want = deps.split(',').map((i) => named[i]).filter((f) => !leads.get(c.fileName).has(f)), got = [...walk(to, few)].filter((f) => !leads.get(c.fileName).has(f))   // what the chunk that asks came with is there
@@ -110,6 +110,8 @@ export const chunkPlugin = () => ({
   apply: 'build',
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
+  // The report's style sheet is a string, kept word for word as the desktop app has it (analysis/reportHtml.ts), and no minifier looks into one: what is said there to whoever reads the source went out with the page and with every report.
+  transform: (code, id) => (/\/analysis\/reportHtml\.ts$/.test(id) ? { code: code.replace(/(const REPORT_CSS = `)((?:\\.|[^`\\])*)(?=`)/, (_, a, css) => a + css.replace(/ *\/\*[\s\S]*?\*\/\n?/g, '').replace(/\n +/g, ' ')), map: null } : undefined),
   // Said here too: Vite goes on to its last step, and that one's failure, of a page not written, is all it prints.
   generateBundle: { order: 'post', handler: (_, bundle) => { try { share(bundle) } catch (e) { console.error(e.message); throw e } } },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet

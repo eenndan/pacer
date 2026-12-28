@@ -92,7 +92,7 @@ export function CompareCard(props: CompareCardProps) {
     const io = new IntersectionObserver((all) => {
       if (!all.some((e) => e.isIntersecting)) return
       io.disconnect()
-      factsOf(a, b ?? a, post).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
+      factsOf(a, b ?? a, post, b && !(!of.gone && of.turned) && of.ref.kind !== 'review' /* its page lays both on the lap that was asked about */ ? 1 : 0).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
     }, { rootMargin: '300px' })
     io.observe(box.current!)
     return () => { on = false; io.disconnect() }
@@ -102,7 +102,7 @@ export function CompareCard(props: CompareCardProps) {
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
   // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
-  const meant = at === undefined ? undefined : cornerAt(f, at, a.trace.lengthM)
+  const meant = at === undefined ? undefined : cornerAt(f, at, (b ?? a).trace.lengthM)
   const called = (p: LapPost) => (props.sent ? p.author.name : nameOf(p)), names = b ? (two(b, a, called, [1, seat + 1]).reverse() as [string, string]) : undefined
   const key = meant && f ? lossLine(f, meant, names) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f, names) : null
   return (
