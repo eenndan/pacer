@@ -61,7 +61,7 @@ jobs:
             if grep -qx build <<< "$did"; then web=false; fi
             if grep -qx core <<< "$did"; then core=false; fi
             if grep -qx server-rest <<< "$did"; then rest=false; fi
-            if grep -qx server <<< "$did"; then server=false; fi
+            if grep -qx 'server (1)' <<< "$did" && grep -qx 'server (2)' <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           printf 'web=%s\ncore=%s\nrest=%s\ncontract=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$contract" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
@@ -80,8 +80,12 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
-    # Eight were no longer enough (SRV-99): web/main itself was cut off at e38c2c9, with nothing wrong.
+    # On two machines (SRV-94): one took 8.6 minutes, then 10, then was cut off at these twelve, with nothing wrong. `what` above asks for each part by its name.
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     env:
       WRANGLER_SEND_METRICS: 'false'
       PACER_SERVER: http://127.0.0.1:8814
@@ -102,7 +106,7 @@ jobs:
         run: |
           node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
-          NODE_NO_WARNINGS=1 npm run try
+          NODE_NO_WARNINGS=1 npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}
       - run: tail -200 "$RUNNER_TEMP/server.log"
         if: failure()
 
