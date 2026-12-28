@@ -24,7 +24,10 @@ export default {
     await page.addInitScript(watch)
     const seen = new Set(), wrong = new Set()
     let gone = 0, pressed = 0
-    for await (const r of addresses(page)) {
+    // All the addresses first: a duel that was declined had been the only way to one.
+    const all = []
+    for await (const r of addresses(page)) { all.push(r); await go(`?social-as=apex_otter${r}`) }
+    for (const r of all) {
       for (let turn = 0; turn < 40; turn++) {
         // Back to the page as it is, where the last press led away or opened something.
         const away = turn && await page.evaluate((r) => (location.hash !== r ? 'gone' : document.querySelector('dialog[open], .k-sheet') ? 'sheet' : ''), r).catch(() => 'gone')
@@ -46,8 +49,7 @@ export default {
           }
           return null
         }, [[...seen], NOT.source])
-        // The links of it are read next (addresses.mjs), as it was before anything was pressed: a duel that was declined was the only way to one. The pages that lead to such.
-        if (!next) { if (turn && /^#\/(duels|days|challenges|clubs?)\b/.test(r)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForTimeout(300) } break }
+        if (!next) break
         seen.add(next.k)
         await page.keyboard.press('Enter')
         pressed++
