@@ -9,6 +9,7 @@ import type { User } from '../src/social/contracts'
 import { to } from '../src/social/routes'
 import { lineOf } from '../src/social/ui'
 import { state } from './account'
+import { asAnybody } from '../src/social/asOthers'
 import { lookHref } from './look'
 import { signInFirst } from './signin'
 import { qr } from './qr'
@@ -36,7 +37,7 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
       {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}
       <button type="button" class={`k-btn big wide ${can ? '' : 'primary'}`} onClick={() => void copy()}><Icon name="link-simple" size={20} />Copy link</button>
-      <button type="button" class="k-btn big wide" onClick={() => location.assign(club ? lookHref('anybody', to.club(club.id), club.id) : lookHref('anybody', to.user(me.handle), me.handle))}><Icon name="eye" size={20} />See what they see</button>
+      <button type="button" class="k-btn big wide" onClick={() => location.assign(club ? asAnybody(club.id, to.club(club.id)) : lookHref('anybody', to.user(me.handle), me.handle))}><Icon name="eye" size={20} />See what they see</button>
       {club ? <button type="button" class="k-btn big wide" onClick={() => { props.close(); setTimeout(() => void import('../src/messages/NewMessage').then((m) => m.newMessage(`${text}: ${url}`)).catch((e) => toast(lineOf(e), { bad: true })), 220) }}><Icon name="paper-plane-tilt" size={20} />Send it to a driver</button> : null}
     </div>
   )

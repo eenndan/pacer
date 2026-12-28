@@ -200,7 +200,8 @@ function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) =
     wait(true)
     say(null)
     const f = new FormData(e.currentTarget as HTMLFormElement), draft = { name: String(f.get('name')), about: String(f.get('about')), homeTrackId: String(f.get('home')) || null }
-    if (club) await api.editClub(club.id, draft).then(() => onDone!(true), (err) => say(failed(err)))
+    // What was not touched is not sent: a home the reader does not know of stands there as none, and was taken away.
+    if (club) await api.editClub(club.id, (draft.homeTrackId ?? '') === (was?.homeTrackId ?? '') ? { name: draft.name, about: draft.about } : draft).then(() => onDone!(true), (err) => say(failed(err)))
     else unmade = draft, await api.makeClub({ ...draft, key: key.of(draft) }).then((c) => { unmade = null; location.replace(to.club(c.id)) }, (err) => say(failed(err)))
     wait(false)
   }

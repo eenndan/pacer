@@ -19,9 +19,9 @@ import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../
 import { laps, peopleOf, refs } from '../dress'
 import { giveBack, limit } from '../limit'
 import { tell } from '../live'
-import { away, inSight, ranks, seesLap, unblocked, unmuted, stays } from '../see'
+import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
-import { knowsTrack, seesTrack, seesTrackAt } from '../tracks'
+import { knowsTrack } from '../tracks'
 import { posts } from './groups/posts'
 import type { SocialPart, Table } from './table'
 
@@ -42,7 +42,7 @@ export const seesClub = (c: Ctx, k = 'k'): Sql => and(unhidden(c, k), sql`EXISTS
 /** `FROM challenges x LEFT JOIN clubs k ON k.id = x.club_id`. One for everyone goes where its maker goes; a club's is the club's. */
 const seesChallenge = (c: Ctx): Sql => and(unhidden(c, 'x'), sql`CASE WHEN x.club_id IS NULL THEN ${unblocked(c, of('x.made_by'))} ELSE ${seesClub(c)} END`,
   // At a track the reader knows of; its people, and who made it, know where theirs is (SRV-98).
-  sql`x.made_by = ${c.who} OR (x.club_id IS NOT NULL AND ${isIn(of('x.club_id'), sql`${c.who}`)}) OR ${seesTrackAt(c, of('x.track_id'))}`)
+  sql`x.made_by = ${c.who} OR (x.club_id IS NOT NULL AND ${isIn(of('x.club_id'), sql`${c.who}`)}) OR ${knownAt(c, of('x.track_id'))}`)
 const hid = (c: Ctx, kind: 'club' | 'challenge', id: Sql): Sql => sql`EXISTS (SELECT 1 FROM hidden_groups WHERE user_id = ${c.who} AND kind = ${kind} AND id = ${id})`
 
 /** Whether the lap `l` counts in the challenge `x`, the same for every reader. After the end it had to be public and so called by then; who is in was in then. */
@@ -67,8 +67,11 @@ const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1
 // ---- clubs --------------------------------------------------------------------------------------------------
 
 interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number; /** At home where the reader knows of no track. */ untold?: true }
+/** Whether the reader knows of the track `id`: one of the sample's or their own, or somebody drove there for all to see. Less than `seesTrack`, which goes through every lap there that is not for all: with thousands of
+ *  those at one track, each list of clubs and contests would have paid for them. */
+const knownAt = (c: Ctx, id: Sql): Sql => sql`(EXISTS (SELECT 1 FROM laps l WHERE l.track_id = ${id} AND ${ranksFor(c)}) OR EXISTS (SELECT 1 FROM tracks o WHERE o.id = ${id} AND (o.sample = 1 OR o.added_by = ${c.who})) OR EXISTS (SELECT 1 FROM laps l WHERE l.author_id = ${c.who} AND l.track_id = ${id} AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0))`
 /** Which of these tracks the reader knows of: what only its driver drove is no more told by a club than by its page. */
-const tracksSeen = async (c: Ctx, ids: Iterable<string>): Promise<Set<string>> => { const all = new Set(ids); return new Set(all.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(all)} AND ${seesTrack(c)}`)).map((t) => t.id) : []) }
+const tracksSeen = async (c: Ctx, ids: Iterable<string>): Promise<Set<string>> => { const all = new Set(ids); return new Set(all.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(all)} AND ${knownAt(c, of('t.id'))}`)).map((t) => t.id) : []) }
 /** Its people know where it is at home, as in what it is told; to anybody else a track that nobody drove for all to see is none (SRV-98): its name went to everybody, and the club's page asked for it and was not there. */
 async function homes<T extends { member: number; home_track_id: string | null; t_name: string | null }>(c: Ctx, rows: T[]): Promise<T[]> {
   const asked = rows.flatMap((r) => (!r.member && r.home_track_id && r.t_name !== null ? [r.home_track_id] : [])), seen = await tracksSeen(c, asked)

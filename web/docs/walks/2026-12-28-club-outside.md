@@ -29,6 +29,7 @@ Every part of a club was asked for by somebody signed out, somebody not in it, a
 
 ## Left
 - **A child's name.** All four would want to keep an eleven-year-old's name off, or be asked before somebody joins. The app knows nothing of who is a child, and anybody may join a club: that is the owner's to choose ([OWNER-CHOICES.md](../../../docs/OWNER-CHOICES.md), 5).
+- A club's id begins with eight letters of its maker's own id, as every id does that a page asked for: who reads ids can tell who made it. Its page tells nobody.
 - "Join to see its dates" stands over a planned day with its date (two of two): news is for its drivers, planned days are for all. The next date waits for the owner.
 - "Every Thursday at six" is a club's own line, and open.
 

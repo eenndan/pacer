@@ -1,2 +1,2 @@
-/** The address of a page as others have it (web/online/look.ts): the server answers as it would them. `of`: whose, a driver's handle or a club's id. Online alone. */
-export const asAnybody = (of: string, hash: string): string => `${location.pathname}?as=anybody&of=${encodeURIComponent(of)}${hash}`
+/** The address of a club's page, or of a day of it, as others have it (web/online/look.ts): the server answers as it would them. Online alone. */
+export const asAnybody = (club: string, hash: string): string => `${location.pathname}?as=anybody&club=1&of=${encodeURIComponent(club)}${hash}`
