@@ -406,7 +406,8 @@ export async function tellStaff(c: Ctx): Promise<void> {
   if (last > c.now - 36e5) return
   const r = (await c.one<{ fresh: number; open: number; oldest: number | null }>(sql`SELECT COUNT(DISTINCT CASE WHEN at > ${last} THEN of_id END) AS fresh, COUNT(DISTINCT of_id) AS open, MIN(at) AS oldest FROM (SELECT kind || about_id AS of_id, COALESCE(since, at) AS at FROM reports WHERE done_at IS NULL UNION ALL SELECT id, at FROM objections WHERE done_at IS NULL)`))!
   if (!r.fresh) return
-  await c.run(sql`INSERT INTO upkeep (k, v, at) VALUES ('told-staff', '{}', ${c.now}) ON CONFLICT (k) DO UPDATE SET at = excluded.at`)
+  // Two clean-ups at once: the one that writes it down is the one that tells (SRV-102).
+  if (!(await c.run(sql`INSERT INTO upkeep (k, v, at) VALUES ('told-staff', '{}', ${c.now}) ON CONFLICT (k) DO UPDATE SET at = excluded.at WHERE upkeep.at = ${last}`))) return
   const h = Math.floor((c.now - r.oldest!) / 36e5)
   for (const s of await c.all<{ email: string }>(sql`SELECT email FROM users WHERE staff = 1 AND email IS NOT NULL AND banned_at IS NULL LIMIT 50`)) await mailer(c).send({ to: s.email, subject: `Pacer: ${r.fresh} new ${r.fresh === 1 ? 'report' : 'reports'}`, text: `${r.open} ${r.open === 1 ? 'waits' : 'wait'} for a decision${h ? `, the oldest for ${h} ${h === 1 ? 'hour' : 'hours'}` : ''}. In Pacer: Settings, Reports.` }).catch((e: unknown) => c.failed('cron', e, { step: 'tellStaff' }))
 }

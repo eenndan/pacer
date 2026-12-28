@@ -170,7 +170,7 @@ export async function comeBack(c: Ctx): Promise<void> {
 /** Those whose days are over (cron.ts); a few a time, for each is a long batch, and any of them: one that fails holds up nobody else, and is said. */
 export async function gone(c: Ctx): Promise<void> {
   let why: unknown
-  for (const u of await c.all<{ id: string }>(sql`SELECT id FROM users WHERE leaves_at <= ${c.now} ORDER BY random() LIMIT 10`)) await erase(c, u.id, only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${u.id} AND leaves_at <= ${c.now})`)).catch((e: unknown) => { why ??= e })
+  for (const u of await c.all<{ id: string }>(sql`SELECT id FROM users WHERE leaves_at <= ${c.now} ORDER BY random() LIMIT 10`)) await erase(c, u.id, only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${u.id} AND leaves_at <= ${c.now})`)).catch((e: unknown) => { if (!isMoved(e)) why ??= e })   // had back meanwhile, or deleted by another clean-up at this very moment
   if (why) throw why
 }
 

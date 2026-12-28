@@ -97,8 +97,10 @@ const shares = (w, at, vehicleClass = 'Senior') => { const s = Math.round(at * 1
   ok('but not somebody who blocked them', !(await Promise.all(words.map(offers))).some(Boolean))
   // Names folded by the rule there was before are folded again, by the clean-up.
   const db = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(db)).json()).result[0].uuid, q = async (sql) => { const r = await (await fetch(`${db}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(JSON.stringify(r)) }
-  await q(`UPDATE finds SET text = replace(text, 'ss', 'ß') WHERE kind = 'user' AND id = '${id}'; DELETE FROM parts WHERE kind = 'user' AND id = '${id}'; DELETE FROM upkeep WHERE k LIKE 'folded%'`)
-  const before = await named(`strassmuller${run}`)
+  // Another part's clean-up may come in between, and has done it then before anybody looked: laid down anew, a few times at most.
+  const old = `UPDATE finds SET text = replace(text, 'ss', 'ß') WHERE kind = 'user' AND id = '${id}'; DELETE FROM parts WHERE kind = 'user' AND id = '${id}'; DELETE FROM upkeep WHERE k LIKE 'folded%'`
+  let before = true
+  for (let n = 0; before && n < 5; n++) { await q(old); before = await named(`strassmuller${run}`) }
   await cron()
   ok('and one whose name was laid down before, after the clean-up', !before && await named(`strassmuller${run}`))
   await w.ask('more/account/close', `circle_w${run}`, true)
