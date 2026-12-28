@@ -113,7 +113,7 @@ export const plainAnswer = (q: CompareAsk): Promise<CompareAnswer> => run(q)
 /** One more pair is known by its films: what was answered without it is asked for again. */
 export const forget = (): void => answers.clear()
 
-class NotStarted extends Error {}
+class NotStarted extends Error { code = 'unavailable' }   // its file did not come: to be asked again, as what has no answer
 let worker: Worker | null = null, last = 0, idle: ReturnType<typeof setTimeout> | undefined
 const waiting = new Map<number, { ok: (a: CompareAnswer) => void; no: (e: Error) => void }>()
 

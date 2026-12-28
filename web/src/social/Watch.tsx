@@ -15,7 +15,7 @@ import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
 import { usePrefs } from '../watch/prefs'
 import { Settings } from '../watch/Settings'
 import { TwoItem } from '../watch/Two'
-import { WIDE, useMatch } from '../watch/use'
+import { WIDE, askUntil, useMatch } from '../watch/use'
 import { api } from './api'
 import type { FeedPage, FeedScope, LapPost } from './contracts'
 import { onGone, standing } from './gone'
@@ -109,7 +109,7 @@ export default function Watch(props: { id: string | null }) {
     }
     if (!post) { ahead(); return () => void (on = false) }
     history.replaceState(history.state, '', to.watch(post.id))
-    loadAround(post, (a) => {
+    const end = askUntil(() => loadAround(post, (a) => {
       if (!on) return
       know(a)
       if (a.corners.length) return
@@ -120,8 +120,8 @@ export default function Watch(props: { id: string | null }) {
       Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
       again()
       ahead()
-    }).catch(gone(post))
-    return () => void (on = false)
+    }), gone(post))
+    return () => { on = false; end() }
   }, [settled, row?.key])
 
   /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
