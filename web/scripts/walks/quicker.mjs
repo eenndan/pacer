@@ -97,8 +97,24 @@ export default {
       for (const at of ['#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
         await page.goto('about:blank'); await go(`?social-as=apex_otter${at}`)
         await page.locator(at.includes('duel') ? '.du-gap' : '.rs-player').waitFor(); await page.waitForTimeout(400)
-        const { over, cut } = await page.evaluate((w) => ({ over: document.documentElement.scrollWidth - w, cut: [...document.querySelectorAll('.du-gap, .du-lead strong, .rv-who, .du-name, .rl-s, .rn-facts > *')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.left < -1 || b.right > w + 1 }).map((e) => e.textContent) }), width)
-        expect(over <= 0 && !cut.length, `${at} at ${width} px and letters of ${standard}: ${over} px too wide, beyond the edge: ${cut.join(' / ')}`)
+        // At the end of the lap the map says most.
+        if (at.includes('duel')) await page.getByRole('slider', { name: 'Moment of the lap' }).evaluate((e) => { e.value = '1000'; e.dispatchEvent(new Event('input', { bubbles: true })) })
+        // GitHub's letters are a sixth wider than those here: both are looked at, and what sticks out is named.
+        for (const font of ['its own font', 'a wide font']) {
+          if (font === 'a wide font') { await page.evaluate(() => document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"')); await page.waitForTimeout(300) }
+          const { over, out } = await page.evaluate((w) => {
+            const slides = (e) => { for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) if (getComputedStyle(q).overflowX !== 'visible') return true; return false }, out = []
+            for (const e of document.querySelectorAll('main *')) {
+              const words = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()), told = e.matches('.du-gap, .du-lead strong, .du-name, .du-race-map, .du-race-map canvas')   // these lie in a box that cuts
+              if (!e.checkVisibility() || (slides(e) && !told)) continue
+              const r = document.createRange(); r.selectNodeContents(e)
+              const b = (words ? r : e).getBoundingClientRect()
+              if (b.width && (b.right > w + 1 || b.left < -1)) out.push(`${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${e.textContent.trim().slice(0, 30)}" from ${Math.round(b.left)} to ${Math.round(b.right)}`)
+            }
+            return { over: document.documentElement.scrollWidth - w, out }
+          }, width)
+          expect(over <= 0 && !out.length, `${at} at ${width} px, letters of ${standard}, ${font}: ${over} px too wide: ${out.slice(-6).join(' / ')}`)
+        }
       }
     }
   } },
