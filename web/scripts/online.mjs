@@ -12,7 +12,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deal } from './edge-runner.mjs'
 
@@ -99,12 +99,12 @@ const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split(
 
 /** What it said that failed, though much came after it. */
 const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+/** What a server warned of, before all it was asked since: that its inner part broke and was started again, say. */
+const warned = (f) => [...new Set(readFileSync(f, 'utf8').split('\n').filter((l) => /wrangler:(warn|error)|\[ERROR\]/.test(l)))].slice(0, 8).map((l) => `      ! ${l.trim().slice(0, 400)}\n`).join('')
 
-/** A server on a state; answers once it does. One after another: two that start at once take the same port for wrangler's own inspector. */
-let before = Promise.resolve(), over = false
-const serve = (...a) => { const mine = before.then(() => { if (over) throw new Error('stopped'); return servesOn(...a) }); before = mine.catch(() => {}); return mine }
-/** Somebody else had its port first: another one, three times at most. Whatever else keeps a server from coming is a failure, and a walk that has begun is never begun again. */
-async function servesOn(state, log, extra = []) {
+let over = false
+/** A server on a state; answers once it does. Somebody else had its port first: another one, three times at most. Whatever else keeps a server from coming is a failure, and a walk that has begun is never begun again. */
+async function serve(state, log, extra = []) {
   const fresh = !existsSync(state)
   for (let n = 1; ; n++) {
     const port = await freePort()
@@ -139,20 +139,21 @@ async function run(name) {
     for (const d of [dir, pics]) mkdirSync(d, { recursive: true })
     const state = join(dir, 'state')
     if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
-    // One that starts its own is let come up before the next server does.
-    else { const turn = before; before = turn.then(() => wait(12_000)); await turn }
     if (over) return
     from = Date.now()
     const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
-    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
+    // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
+    let died = null
+    const gone = up && new Promise((ok) => { const end = () => { died = `its server ended by itself after ${s(Date.now() - from)}: ${up.p.signalCode ? `signal ${up.p.signalCode}` : `exit code ${up.p.exitCode}`}, ${Math.round(freemem() / 2 ** 20)} MB of memory free`; ok('server') }; if (up.p.exitCode !== null || up.p.signalCode) end(); else up.p.once('exit', end) })
+    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), ...(gone ? [gone] : []), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
     await stop(p)
-    if (code !== 0) throw new Error(`${code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`}\n${fell(log)}${tail(log, 30)}`)
+    if (code !== 0) throw new Error(`${died ?? (code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`)}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
   } catch (e) {
     if (over) return
     bad++
-    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${tail(join(dir, 'server.log'), 40)}` : ''}`)
+    console.log(`FAIL  ${name}  ${s(Date.now() - from)}  ${e.message}${up ? `\n        and its server said last:\n${warned(join(dir, 'server.log'))}${tail(join(dir, 'server.log'), 40)}` : ''}`)
   } finally { if (up) await stop(up.p); rmSync(join(dir, 'state'), { recursive: true, force: true }) }
 }
 const end = async (code) => { over = true; await Promise.all([...alive].map(stop)); rmSync(tmp, { recursive: true, force: true }); process.exit(code) }
