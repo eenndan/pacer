@@ -9,8 +9,9 @@ import { Busy, canKeep, copying, keepFilm, onCopying, stopCopying } from '../sto
 export default function KeepFilm({ files }: { files: ChapterFile[] }) {
   const [can, set] = useState(false), [, draw] = useState(0)
   useEffect(() => {
-    let on = true
-    const look = (): void => { draw((n) => n + 1); if (!copying()) void canKeep(files).then((x) => { if (on) set(x) }, () => {}) }, off = onCopying(look)
+    let on = true, was = false
+    // Once it is copied it is not offered again while that is being looked up.
+    const look = (): void => { draw((n) => n + 1); if (was) set(false); was = !!copying(); if (!was) void canKeep(files).then((x) => { if (on) set(x) }, () => {}) }, off = onCopying(look)
     set(false)
     look()
     addEventListener('pacer-kept', look)   // it is in the library a moment after it is on the page
