@@ -20,12 +20,12 @@ const ok = (line, is, why = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' 
 const SHEET = {
   host: ['pacer.example', 'the address people will open, without https://. Choose it once: passkeys belong to it', (v) => /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v) && !/\.(example|test|invalid|localhost|workers\.dev)$/.test(v)],
   jurisdiction: ['eu', '"eu", if the data is to stay in the European Union, or "" for wherever Cloudflare puts it. Cannot be changed later', (v) => v === '' || v === 'eu'],
-  databaseId: ['', 'the id that "wrangler d1 create" prints', (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v) && !/^[0-]+$/.test(v)],
-  mailFrom: ['pacer@pacer.example', 'whom the codes come from; its domain is taken up by "wrangler email sending enable"', (v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v) && !/\.(example|test)$/.test(v)],
-  terms: ['https://', 'where the terms can be read', (v) => web(v)],
-  privacy: ['https://', 'where the privacy text can be read', (v) => web(v)],
+  databaseId: ['', 'the id that "wrangler d1 create" prints, with its four dashes: 8, 4, 4, 4 and 12 signs', (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v) && !/^[0-]+$/.test(v)],
+  mailFrom: ['pacer@pacer.example', 'whom the codes come from: an address of your own domain, the one "wrangler email sending enable" took up; none of a mail provider', (v) => !/@(gmail|googlemail|outlook|hotmail|icloud|yahoo|gmx|web|proton(mail)?|me|live)\.[a-z.]+$/i.test(v) && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v) && !/\.(example|test)$/.test(v)],
+  terms: ['https://', 'where the terms can be read: a whole address that begins with https://', (v) => web(v)],
+  privacy: ['https://', 'where the privacy text can be read: a whole address that begins with https://', (v) => web(v)],
   textsVersion: ['', 'a short name for this wording of the two, as 2027-01: with another one everybody is asked again', (v) => /^[\w.-]{1,40}$/.test(v)],
-  leastAge: [null, 'how old somebody must be at the least, 13 to 21', (v) => Number.isInteger(v) && v >= 13 && v <= 21],
+  leastAge: [null, 'how old somebody must be at the least: a number from 13 to 21, without quotation marks', (v) => Number.isInteger(v) && v >= 13 && v <= 21],
   contact: ['', 'an address strangers can write to; it is shown on "Report a problem"', (v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)],
   database: ['', 'may stay "": the name of the database, where it is another than this sheet\'s (after a breakdown, section 7)', (v) => v === '' || /^[a-z][a-z0-9-]{1,40}$/.test(v), true],
   bucket: ['', 'may stay "": the name of the bucket, where it is another than this sheet\'s and -media', (v) => v === '' || /^[a-z][a-z0-9-]{1,50}$/.test(v), true],
@@ -115,7 +115,7 @@ if (what === 'new') {
   if (bad) stop(`\n${bad} not as it should be.`)
   const c = `--config .release/${name}.wrangler.json`
   console.log(`
-All of it is as it should be here. From now on it is Cloudflare's, by hand, in server/, one after another. Each asks before it does something; none goes on to the next.
+All of it is as it should be here. From now on it is Cloudflare's, by hand, in server/, one after another. Read what each answers before you type the next.
 
   npx wrangler d1 migrations apply ${base} --remote ${c}      its tables. If one fails it is rolled back, and those before it stay: type the same again once the reason is mended
   npx wrangler deploy ${c}

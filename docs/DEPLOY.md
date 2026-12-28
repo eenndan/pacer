@@ -24,12 +24,13 @@ cd ../server && npm install
 
 From now on **every command is typed in this folder, `pacer-release/server`**. wrangler may recommend another program, `cf`: it is not needed.
 
-**2. See it run** (here; two minutes, free): `npm run dev`, and when it says "Ready on" open http://localhost:8787. Invented drivers, nobody else can reach it. Ctrl+C ends it. Then what may go wrong later, made to happen: `npm run trouble` (four minutes; every line has to begin with `ok`).
+**2. See it run** (here; two minutes, free): `npm run dev`. For a minute and a half there is nothing or yellow warnings, which do no harm, here and later; when it says "Ready on" open http://localhost:8787. Invented drivers, nobody else can reach it. Ctrl+C ends it. Then what may go wrong later, made to happen: `npm run trouble`, four minutes. Its own lines begin with `ok`.
+If one begins with `FAIL`, here or in a later step, go no further with this version: show that line to whoever makes the versions, which is Claude in this repository.
 
-**3. The account** (theirs). At dash.cloudflare.com: an account that belongs to whoever answers for the data, two-factor sign-in, a second person who can get in; the plan **Workers Paid, $5 a month**; a **domain**, bought there or moved there (what it costs depends on its ending, a year at a time).
-Set a notification for what is spent (section 2). Then `npx wrangler login`, which opens the browser and asks whether this program may act for you; `npx wrangler whoami` says who you are to it.
+**3. The account** (theirs). At dash.cloudflare.com: an account that belongs to whoever answers for the data, two-factor sign-in, a second person who can get in; the plan **Workers Paid, $5 a month**; a **domain** (Domains, Register; what it costs depends on its ending, a year at a time; one you have already is moved there by "Add a domain").
+Under Notifications one for what is spent, to your own mail. Then `npx wrangler login`, which opens the browser and asks whether this program may act for you; `npx wrangler whoami` says who you are to it, and your **account id**, which section 7 wants.
 
-**4. The one for trying first, then the real one.** Steps 5 to 9 are done **twice**: once with the name `pacer-try` and an address of its own (`try.` before yours), and when all of it was good there, with `pacer`. The second one costs nothing more than what is asked of it. Below it says `pacer`: type `pacer-try` the first time, in every place.
+**4. The one for trying first, then the real one.** Steps 5 to 9 are done **twice**: once with the name `pacer-try` and an address of its own (`try.` before yours), and when all of it was good there, with `pacer`. The second one costs nothing more than what is asked of it. Below it says `pacer`: type `pacer-try` the first time, in every place, so that the bucket is `pacer-try-media` and the sheet `.release/pacer-try.json`. Mail alone is taken up once, for the domain; both send from it.
 
 **5. A place for the data** (theirs; free as long as there is little in it). `--jurisdiction eu` keeps it in the European Union; leave it out where it may lie anywhere. **It cannot be changed later**, nor can the name.
 
@@ -40,7 +41,7 @@ npx wrangler email sending enable your.domain
 ```
 
 If the first two ask whether to write into `wrangler.jsonc`: no. The first prints a `database_id`: the next step wants it. The third takes the domain up for mail and puts what is needed for it into the domain; `npx wrangler email sending dns get your.domain` shows it. 3,000 mails a month are in the plan, then $0.35 a thousand.
-A new account may send few a day: ask Cloudflare for more before you invite people, for without its code nobody gets in.
+A new account may send few a day: ask Cloudflare for more before you invite people (in the dashboard, under Email or by a support ticket), for without its code nobody gets in.
 
 **6. The sheet** (here; two minutes). `npm run release -- new pacer` makes `.release/pacer.json`, with a line that explains each thing. Fill it in with a text editor (between the quotation marks; the age without any), then `npm run release -- check pacer`.
 It names each line that will not do. Where all will, it makes the settings for Cloudflare, builds the page, packs both as they would be sent, starts them **on your machine** with an empty database, looks at them as a stranger would, and prints the commands of step 7. It sends nothing, and there is no secret in either file. The folder `.release` is not
@@ -58,7 +59,7 @@ The first makes the tables, more than fifty steps. If one fails, that one is und
 it is typed once, and never again with later versions.
 
 **8. Look** (theirs). `npm run release -- look https://your.address`: every line has to begin with `ok`. A new address takes some minutes. Where it says that something is missing, `npx wrangler tail --config .release/pacer.wrangler.json` in a second terminal, open the page once more, and read what stands after "missing".
-Then sign in with your own mail address, and choose your name. **You are staff** by one line, with that name in it (it is the only way, and the first thing to do, for staff is who is told when something is wrong):
+Then sign in with your own mail address, and choose your name. No code after five minutes: "What goes wrong", at "No codes arrive". **You are staff** by one line, with that name in it (it is the only way, and the first thing to do, for staff is who is told when something is wrong):
 
 ```
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "UPDATE users SET staff = 1 WHERE handle = 'yourname'"
@@ -87,13 +88,13 @@ The server tells staff itself, by a mail with the subject "Pacer: the server nee
 
 | the mail, or what you see | what it is | what to do |
 |---|---|---|
-| "The clean-up has stopped" | What comes every quarter of an hour did not come for an hour. What is over is over for everybody all the same, and who closed the account stays hidden; but nothing is deleted, not even who left more than 14 days ago, and staff hears of no reports | The dashboard, Workers, pacer, Settings, Triggers: there has to be `*/15 * * * *`. Is it there, look at its last events, then `npx wrangler deploy --config .release/pacer.wrangler.json` once more. It takes up to a quarter of an hour. The first one does all that waited, three days of it in less than a second here; nobody is told anything twice |
+| "The clean-up has stopped" | What comes every quarter of an hour did not come for an hour. What is over is over for everybody all the same, and who closed the account stays hidden; but nothing is deleted, not even who left more than 14 days ago, and staff hears of no reports | The dashboard, Workers, pacer, Settings, Triggers: there has to be `*/15 * * * *`. Is it there, "View events" beside it lists the last runs, and an error is marked as one. Then `npx wrangler deploy --config .release/pacer.wrangler.json` once more, **only if you have not done `git pull` since you sent it last**; else do step 12, or a newer program is out before its tables. It takes up to a quarter of an hour. Does it still not come: `npx wrangler tail`, and show what it says as in step 2. The first one does all that waited, three days of it in less than a second here; nobody is told anything twice |
 | "The clean-up ran, but not all of it: ..." | One step failed; the others went on. It is tried again each time | `npx wrangler tail`, wait for the next quarter of an hour, read what stands after its name. Gone in the next hour: nothing |
-| "The database is 80% full" | 10 GB is all it can hold, and nobody can buy more. From 90 % on new accounts can save nothing, from 95 % on nobody can share a lap: they are told why, and signing in, words, taking everything along and leaving go on | At 80 % there are months left (section 5): that is the time to have the laps put into several databases, which is work on the program. Deleting makes room at once |
+| "The database is 80% full" | 10 GB is all it can hold, and nobody can buy more. From 90 % on new accounts can save nothing, from 95 % on nobody can share a lap: they are told why, and signing in, words, taking everything along and leaving go on | Nothing to type. Settings, Reports, Server says how full it is and what there is. At 80 % there are months left (section 5): that is the time to ask for the laps to be put into several databases, which is work on the program, for Claude in this repository. Deleting makes room at once |
 | Nothing can be saved at all, "There is no room on this server" | It is full to the brim. All can be read still, and an account be deleted at once; closing it for 14 days, and new codes, need room | Whoever looks after it deletes what can be spared, then as above |
 | "There is no backup", "No backup for more than a day" | Nobody noted one (section 7) | Make one |
 | "... files do not go with the rows there are" | Files and database are not of one another. Nothing was touched | Is `bucket_name` in `.release/pacer.wrangler.json` the right one? After reading back a backup: were the files put back too? |
-| A migration failed | That one is undone, those before it stay, and the program that is out goes on as it was, for it does not know the new tables | Type `d1 migrations apply` again: it goes on where it stopped. The same failure again: deploy nothing, and show its text to whoever made the version. Where the newer program was sent already, everybody reads "not open yet": `npx wrangler rollback --config .release/pacer.wrangler.json` takes the one of before |
+| A migration failed | That one is undone, those before it stay, and the program that is out goes on as it was, for it does not know the new tables | Type `d1 migrations apply` again: it goes on where it stopped. The same failure again: deploy nothing, and show its text as in step 2. Where the newer program was sent already, everybody reads "not open yet": `npx wrangler rollback --config .release/pacer.wrangler.json` takes the one of before |
 | "Pacer is not open yet." | Something it needs is missing (section 0), or its tables | `npx wrangler tail`, open the page, read "missing". It opens by itself within a minute once it is there |
 | No codes arrive | The mail | The dashboard, Email: what was sent, what came back, and whether the day's number is used up. Passkeys go on |
 | Something is deleted that should not be | A mistake, ours or yours | Section 7, "Back": the sooner the less is lost |
@@ -301,7 +302,7 @@ The last figure hardly moved: what was read in vain was quickly read. It is what
 
 There are two, and both are needed. **Time Travel** is theirs and there by itself: the database as it was at any minute of the last 30 days (Workers Paid), but in the same account, and without a single film. **A copy of your own** is somewhere else, and has the films.
 
-**Every day** (theirs, but for the third command). The copy has everybody's address and messages in it: on an encrypted disk (FileVault does), in no cloud folder, and none older than 30 days, for that is what is promised to whoever leaves (`COPIES_DAYS`, `server/src/leaves.ts`).
+**Every day** (theirs, but for the third command). The copy has everybody's address and messages in it: on an encrypted disk (FileVault does), in no cloud folder, and none older than 30 days, for that is what is promised to whoever leaves (`COPIES_DAYS`, `server/src/leaves.ts`). Put your own date in place of the one here, in every line; once, before the first: `mkdir -p ~/pacer-copies/files`.
 
 ```
 npx wrangler d1 export pacer --remote --config .release/pacer.wrangler.json --output ~/pacer-copies/2027-01-31.sql
@@ -311,11 +312,14 @@ npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --c
 ```
 
 - The first takes everything out of the database as text. **While it runs nobody else can ask the database anything**: at night, therefore. How long that is with much in it nobody has measured.
-- The second copies what is new among the films; what is no longer there goes into a folder of its own by that day, in case it was a mistake of ours. wrangler cannot copy a bucket. *rclone* (rclone.org, free) can: `rclone config`, a new one by the name `r2`, kind S3, provider Cloudflare, with a key from the dashboard (R2, API tokens, **read only**, this bucket alone),
-  the endpoint `https://<account id>.eu.r2.cloudflarestorage.com` for a bucket in the EU, without `.eu` else. What goes out costs nothing. **Not tried here**: rclone is not on this machine, and the line is from its pages and Cloudflare's.
+- The second copies what is new among the films; what is no longer there goes into a folder of its own by that day, in case it was a mistake of ours. wrangler cannot copy a bucket. *rclone* (rclone.org, free) can, once it has a key: in the dashboard, R2, "Manage API tokens", a new one, **object read only**, this bucket alone. It shows an *access key id* and a *secret access key*, the second only once. Then, in one line:
+  `rclone config create r2 s3 provider=Cloudflare no_check_bucket=true access_key_id=... secret_access_key=... endpoint=https://<account id>.eu.r2.cloudflarestorage.com` (without `.eu` for a bucket that is not in the EU). It keeps them in a file of its own on your machine. To see whether it works: `rclone lsf r2:pacer-media --max-depth 1` lists some names.
+  What goes out costs nothing. **Not tried here**: rclone is not on this machine, and the lines are from what is known of it and of Cloudflare.
 - The third is what makes a backup of it: it reads the copy back **on your machine**, holds it against itself (whole, every row with what it hangs on, every film as long as it was, no row larger than Cloudflare takes back) and says how many drivers, laps, comments and clubs there are. Do they look right? `npm run dev -- --no-seed --port 8791 --state ~/pacer-copies/look` shows them. **Then delete that folder**,
   and in `~/pacer-copies` whatever is older than 30 days, in `files-gone` too.
 - The fourth notes that there is one. Without it staff is told after 26 hours that there is none.
+
+**Kept with the copies**: `.release/pacer.json`, and the version that is out (`git log -1 --format=%h`). **Kept apart from them**, where your passwords are: `CODE_KEY`.
 
 By hand that is ten minutes a day, and will be forgotten: the mail says so when it is. A program that does it each night needs a machine that is always on, and a token that can read everything: **not built**.
 
@@ -326,17 +330,21 @@ npx wrangler d1 time-travel info pacer --config .release/pacer.wrangler.json
 npx wrangler d1 time-travel restore pacer --timestamp 2027-01-31T14:05:00Z --config .release/pacer.wrangler.json
 ```
 
-**Back, all of it is lost** (theirs, tried here with the same two files): a new database and, where the files are gone too, a new bucket (step 5; where the old ones are still there, under other names, which go into the lines `database` and `bucket` of the sheet, and into the commands below), its `databaseId` in the sheet, `npm run release -- check`, and then, **in place of the migrations**, which are in the copy already:
+The time is that of the world's clock (UTC, the `Z` at its end): in central Europe an hour behind the clock on the wall in winter, two in summer.
+
+**Back, all of it is lost** (theirs, tried here with the same two files): a new database and, where the files are gone too, a new bucket (step 5; where the old ones are still there, under other names, which go into the lines `database` and `bucket` of the sheet, and into the commands below), its `databaseId` in the sheet, `npm run release -- check`, and then, **in place of the first command it prints**, for the tables are in the copy already. The second line here brings in only what is newer than the copy, and says so if that is nothing:
 
 ```
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --file ~/pacer-copies/2027-01-31.sql
+npx wrangler d1 migrations apply pacer --remote --config .release/pacer.wrangler.json
 rclone copy ~/pacer-copies/files r2:pacer-media
 npx wrangler deploy --config .release/pacer.wrangler.json
+npx wrangler secret put CODE_KEY --config .release/pacer.wrangler.json
 ```
 
-(for `rclone copy` with a key that may write, deleted afterwards), and `CODE_KEY`: **the same as before**.
+`rclone copy` wants a key that may write, made as the other and deleted afterwards. `CODE_KEY` is **the same as before**; where the program itself was not lost it is still there. Is it lost: a new one will do, and codes that are on their way are void.
 
-**After either of the two** say so to the server, with the time the data is of. Staff see it then under Server, and the files are held against the rows at once, not some time that day:
+**After either of the two** say so to the server, with the time the data is of, by the world's clock too. Staff see it then under Server, and the files are held against the rows at once, not some time that day:
 
 ```
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "INSERT INTO upkeep (k, v, at) VALUES ('restored', json_object('of', unixepoch('2027-01-31 14:05:00') * 1000), unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at; DELETE FROM upkeep WHERE k = 'sweep'"
