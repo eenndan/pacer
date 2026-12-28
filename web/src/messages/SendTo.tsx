@@ -57,7 +57,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
   }
   return (
     <div class="nm">
-      {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
+      {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" sent /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
       <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>

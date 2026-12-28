@@ -117,13 +117,18 @@ export default {
       await page.waitForTimeout(500)
       await page.waitForFunction(() => window.__stood.length > 5)
       const at = await page.evaluate(async (larger) => {
-        const words = document.querySelector('.cs-gap > span')
-        words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
-        if (larger > 1) for (const e of [words, words.querySelector('small')]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
-        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const words = document.querySelector('.cs-first small'), drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        if (larger > 1) for (const e of [words, words.previousElementSibling]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
+        // With the letters it has, one sentence gives way to the other.
+        await drawn()
+        if (larger > 1) window.__stood.length = 0
+        await drawn()
+        words.textContent = "Too close for GPS to be sure (under 0.92\u00a0s)."
+        await drawn()
+        await drawn()
         return window.__stood
       }, larger)
-      expect(at.length > 5 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
+      expect(at.length > 2 && Math.max(...at) - Math.min(...at) <= 2, `"Post comparison" stood at ${[...new Set(at)]}`)
     }
   },
   duel: async ({ page, go, on }) => {

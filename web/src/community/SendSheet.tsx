@@ -43,7 +43,7 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from, words))} />
   return (
     <div class="sd">
-      {of ? <CompareCard of={of} look="row" onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
+      {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
       {first ? row(first) : null}
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">

@@ -102,7 +102,7 @@ try {
     const all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
-    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && /[−-]0\.\d/.test(what) && !what.includes('+') || `${words} / ${what}`
+    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
   })
   await go('#/me?progress')
   await line('and from Progress, which says from the first lap to the best', async () => {

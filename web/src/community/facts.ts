@@ -3,7 +3,8 @@
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
 import { SPREAD } from '../compare/spread'
-import { isLevel, lapLevel, ownLevel } from '../compare/level'
+import { isLevel, lapLevel } from '../compare/level'
+import { nameOf } from '../compare/names'
 import type { Aligned, CompareAsk, Part } from '../compare/types'
 import { outlineOf } from './reader'
 import { api } from '../social/api'
@@ -46,7 +47,7 @@ async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => 
   const [la, lb, outline] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), outlineOf(a.track.id)])
   const q: CompareAsk = { laps: [la, lb], ref: 0, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
-  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, (same ? ownLevel : lapLevel)(a, b))
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, lapLevel(a, b))   // as Compare has it, of one driver's laps too
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `${secs(dS)} apart, too close for GPS to be sure.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
@@ -75,8 +76,13 @@ export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
 }
 /** "C4: 0.12 s, brakes 6 m earlier". */
 export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
+/** For a card of the two: who loses it, and that it is the corner by itself, as Compare's list has the way out with it (SRV-104.18): "You lose 0.32 s in C5 alone: brakes 4 m earlier". */
+export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string {
+  const slow = r.dMs > 0 ? 'a' : 'b', who = names[slow === 'a' ? 0 : 1], y = why(r, slow).replace(/^is /, '')
+  return `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(r.dMs)} in C${r.n} alone${y && `: ${y}`}`
+}
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
-export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
+export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost[0], names) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 

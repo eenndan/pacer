@@ -32,6 +32,14 @@ for (const f of files) {
     for (const [w, say] of SAY) if (w.test(said)) { bad++; console.log(`${f}:${i + 1}: ${w.exec(said)[0]} — say: ${say}`) }
   })
 }
+// Nor two pieces of code in one folder whose names differ in capitals or in their ending alone: on a Mac they are one name, and esbuild took `Result.tsx` for `./result` on Linux too (SRV-104).
+const names = new Map()
+for (const d of ['src', 'online', 'scripts']) for (const f of readdirSync(join(web, d), { recursive: true })) {
+  if (!/(?<!\.d)\.(tsx?|m?js)$/.test(f) || f.includes('node_modules')) continue
+  const at = join(d, f), key = at.replace(/\.\w+$/, '').toLowerCase(), was = names.get(key)
+  if (was) { bad++; console.log(`${was} and ${at}: give one of them another name`) }
+  names.set(key, at)
+}
 if (read < 100) { console.log(`only ${read} files were read`); bad++ }
-console.log(bad ? `${bad} words nobody new knows` : `${read} files, plain`)
+console.log(bad ? `${bad} words nobody new knows, or names too much alike` : `${read} files, plain`)
 process.exit(bad ? 1 : 0)

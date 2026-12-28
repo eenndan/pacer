@@ -6,7 +6,7 @@ export default {
   'who-was-quicker': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=apex_otter#/')
     const said = page.locator('.fd-post .fd-gap').filter({ hasText: /\d\.\d{3}\ss quicker than / }).first()
-    for (let i = 0; i < 12 && !(await said.count()); i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500) }   // cards are drawn as one comes to them
+    for (let i = 0; i < 40 && !(await said.count()); i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500) }   // cards are drawn as one comes to them
     await said.waitFor()
     const first = await said.innerText()
     const buttons = await page.locator('.fd-compare').allInnerTexts(), words = await page.locator('.fd-post .fd-gap').allInnerTexts()
