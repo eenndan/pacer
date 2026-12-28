@@ -1,4 +1,5 @@
 // What one story shows (WEB-213), over the whole of its 9:16: a lap, two laps against each other, or a question.
+import { markOf } from '../social/maths'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
 import type { Attached, Story } from '../community/types'
@@ -46,7 +47,7 @@ function Lap({ post, by, words, paused }: { post: LapPost; by?: string; words?: 
       <div class="st-foot">
         {words ? <p class="st-words">{words}</p> : null}
         <div class="st-facts">
-          <span><span class="st-chip">{post.toRecordS === 0 ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place">{by ? <><b>{by}</b> · </> : null}<b>{post.track.name}</b> · {post.vehicleClass}</span></span>
+          <span><span class="st-chip">{markOf(post) === 'record' ? <RankChip rank="record" /> : null}</span><LapTime s={post.lapTimeS} size="l" /><span class="st-place">{by ? <><b>{by}</b> · </> : null}<b>{post.track.name}</b> · {post.vehicleClass}</span></span>
           {still || src ? <span class="st-mini"><TrackArt line={post.trace} bare run width={3} /></span> : null}
         </div>
         <SpeedLine trace={post.trace} />

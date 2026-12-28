@@ -1,7 +1,7 @@
 // One's own comment changed, and the moment to take a delete back (WEB-117): on a lap's page and beside its corners (LearnLap).
 
 import type { RefObject } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from './api'
 import './comments.css'
 import { COMMENT_MAX, type Comment } from './contracts'
@@ -40,7 +40,7 @@ export interface Gone { id: string; line: string }
 /** Says so, with the keyboard on "Undo"; when the time is up, the focus goes to `back`. */
 export function Undo(props: { gone: Gone | null; onUndo: () => void; onEnd: () => void; back: RefObject<HTMLElement> }) {
   const { gone } = props, undo = useRef<HTMLButtonElement>(null), asked = useRef<Gone | null>(null)   // pressed twice is once (WEB-132)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!gone) return
     if (!typing()) undo.current?.focus({ preventScroll: true })
     const t = setInterval(() => {

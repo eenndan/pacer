@@ -3,7 +3,7 @@
 // told from what the day gave (studio/docs/refused-2026-09.md §10, §38).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './progress.css'
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
@@ -151,7 +151,7 @@ function Days(props: { t: TrackProgress; w: Way }) {
 function OnTrack(props: { t: TrackProgress; name: string | null; handle: string | null; me: string; asked: boolean }) {
   const here = useRef<HTMLElement>(null)
   // It was pressed for: seen, and read out, at once.
-  useEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
+  useLayoutEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
   const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t, name } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length, w = useMemo(() => wayOf(laps)!, [laps]), moved = w.first !== w.top, dry = w.top.best.conditions, up = risen(w), read = useAsync(() => lined(heldIn(w)).then(() => true), [w], 'still')   // those further down than the first few are read as they are shown
   // Whose they are is said where they are not one's own; two that are level say nothing of who got quicker.
