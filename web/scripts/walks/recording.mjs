@@ -7,7 +7,7 @@ import { demo, expect, PHONE, plays, RECORDING, savedFile, web } from '../smoke-
 export default {
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')
-    await on('button', /^2 C\d/).click()   // its second corner, whichever the figures name
+    await on('button', /^B C\d/).click()   // its second corner, whichever the figures name
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },

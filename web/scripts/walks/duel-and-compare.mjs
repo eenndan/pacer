@@ -106,6 +106,27 @@ export default {
     expect(/Turbo Turnip was 0\.368 s quicker than you/.test(row) && !/[+−]\d/.test(row), `its row: ${row}`)
     await link.click()
     await page.getByRole('heading', { name: 'I do not lift, I roll through' }).waitFor()
+    // There, too, the reader is second and blue, and what is measured is theirs (SRV-104.28): they were orange and first in an answer, and + was the other's loss.
+    step('the answer, as it is for whoever was answered')
+    const films = async () => (await page.locator('.cmp-stage .cmp-chip b').allInnerTexts()).map(flat).join(' / ')
+    await page.locator('.cmp-stage .cmp-chip').nth(1).waitFor()
+    expect(/^1 ?Turbo Turnip \/ 2 ?You$/.test(await films()), `the films: ${await films()}`)
+    await page.locator('.an-table').getByText('You, against Turbo Turnip: + is time lost in that corner alone, − is time won.').waitFor()
+    const cell = (name) => page.locator('.an-table tr').filter({ has: page.getByRole('button', { name, exact: true }) }).locator('td').first().locator('small').innerText().then(flat)
+    expect(/\+0\.42 s$/.test(await cell('C8')) && /−0\.25 s$/.test(await cell('C2')), `C8 ${await cell('C8')}, C2 ${await cell('C2')}`)
+    expect(/compare\/s74\/s210\b/.test(await on('link', 'Open in Compare').first().getAttribute('href')), 'to Compare the other way round')
+    step('a word at C3, which is at C3 for both')
+    await page.getByLabel('Your comment').fill('Here I brake too early')
+    await on('button', 'At a place').click()
+    await on('group', 'At which place').getByRole('button', { name: 'C3', exact: true }).click()
+    await page.locator('.an-talk').getByRole('button', { name: 'Send' }).click()
+    const said = page.locator('.an-talk li').filter({ hasText: 'Here I brake too early' })
+    await said.getByRole('button', { name: 'C3' }).waitFor()
+    const there = await page.evaluate(() => location.hash)
+    await page.goto('about:blank')
+    await go(`?social-as=turbo_turnip${there}`)
+    await said.getByRole('button', { name: 'C3' }).waitFor()
+    await page.locator('.an-table').getByText(/^You, against Ada Afterburn:/).waitFor()
     return row
   } },
   // A title that was typed was not in the post, once in some forty runs: the sheet the lap was chosen in was modal still while it slid out, so the next page, which was there sooner, had no field that took the focus.

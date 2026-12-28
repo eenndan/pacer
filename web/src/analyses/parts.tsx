@@ -10,7 +10,7 @@ import { againstOf, nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { LAP, REF, clockAt, cornerAt, cornerFacts, cornersIn, factsAt, placeName, spanOf, speedHere, type Fact } from './model'
+import { LAP, REF, clockAt, cornerAt, cornerFacts, cornersIn, factsAt, placeName, spanOf, speedHere, type Fact, letterOf } from './model'
 import { useNumbers } from './seat'
 import './parts.css'
 
@@ -59,7 +59,7 @@ export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: nu
   const { cmp, note } = props
   return (
     <>
-      <p class="an-place"><b class="an-num">{props.n}</b><span class="k-head">{placeName(cmp, note)}</span><Clock cmp={cmp} note={note} />{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
+      <p class="an-place"><b class="an-num">{letterOf(props.n - 1)}</b><span class="k-head">{placeName(cmp, note)}</span><Clock cmp={cmp} note={note} />{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
       {note.text ? <p class="an-words">{note.text}</p> : null}
       <Facts cmp={cmp} note={note} laps={props.laps} />
     </>
@@ -82,7 +82,7 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
             {cmp.corners.map((c) => {
               const f = cornerFacts(cmp, c), get = (w: Fact['what']) => f.find((x) => x.what === w), i = noted(c.n)
               const cell = (w: Fact['what']) => { const x = get(w); return <td class={x?.tone}>{x ? <><span class="an-two"><span class="s0">{x.ref}</span><span class="s1">{x.lap}</span></span><small><Mark tone={x.tone} />{x.says}{w === 'Brakes' && /longer|shorter/.test(x.says) ? ' on them' : ''}</small></> : <span class="k-meta">–</span>}</td> }
-              return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter, c.exit)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{i + 1}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
+              return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter, c.exit)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{letterOf(i)}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
             })}
           </tbody>
         </table>
