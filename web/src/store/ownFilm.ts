@@ -84,6 +84,8 @@ export async function keepFilm(files: readonly ChapterFile[]): Promise<boolean> 
   } finally { now = stop = null; tell() }
 }
 
+/** One recording's, taken out again. */
+export const dropFilm = (files: readonly ChapterFile[]): Promise<void> => alone(async () => { const dir = await folder(); for (const f of files) await dir?.removeEntry(nameOf(refOf(f))).catch(() => {}); tell() }, () => { throw new Busy() })
 /** Films of no recording in the library go, but not at once: a removal can be taken back, and a recording may not be written yet. When each was first seen without one: */
 const LONE = 'pacer.films.lone', WAIT_MS = 120_000
 const lone = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(LONE) ?? '{}') as Record<string, number> } catch { return {} } }

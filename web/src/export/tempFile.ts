@@ -5,16 +5,24 @@ const NAME = 'export-tmp-', OLD_MS = 15 * 60_000
 
 interface SyncHandle { write(b: Uint8Array, o: { at: number }): number; flush(): void; close(): void }
 
-/** The leftovers of earlier exports. One still being written is locked by its worker, so it stays. */
-export async function sweepTemp(): Promise<void> {
+type Dir = FileSystemDirectoryHandle & { keys(): AsyncIterable<string> }
+const sizeOf = (dir: Dir, n: string): Promise<File | null> => dir.getFileHandle(n).then((h) => h.getFile()).catch(() => null)
+/** The leftovers of earlier exports. One still being written is locked by its worker, so it stays. `all`: those of just now too, and the lighter copies of films (video/proxy.worker.ts): what was made here to be
+ *  handed over or played, and is made again when it is wanted (SRV-100). Answers with the bytes that stand there of both. */
+export async function sweepTemp(all = false): Promise<number> {
+  let left = 0
   try {
-    const dir = await navigator.storage.getDirectory(), names: string[] = []
-    for await (const n of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) if (n.startsWith(NAME)) names.push(n)
+    const dir = await navigator.storage.getDirectory() as Dir, names: string[] = []
+    for await (const n of dir.keys()) if (n.startsWith(NAME)) names.push(n)
     for (const n of names) {
-      const at = await dir.getFileHandle(n).then((h) => h.getFile()).then((f) => f.lastModified, () => Infinity)
-      if (Date.now() - at > OLD_MS) await dir.removeEntry(n).catch(() => {})
+      const f = await sizeOf(dir, n)
+      if (f && !((all || Date.now() - f.lastModified > OLD_MS) && await dir.removeEntry(n).then(() => true, () => false))) left += f.size
     }
+    if (all) await dir.removeEntry('proxy', { recursive: true }).catch(() => {})
+    const lighter = await dir.getDirectoryHandle('proxy').catch(() => null) as Dir | null
+    if (lighter) for await (const n of lighter.keys()) left += (await sizeOf(lighter, n))?.size ?? 0
   } catch { /* no private storage here */ }
+  return left
 }
 
 /** A new one, or null where the browser gives none (a private window); in a worker only. */

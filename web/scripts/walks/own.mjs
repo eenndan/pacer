@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
+import { answers } from '../wait-guard.mjs'
 import { otherKart } from '../../src/demux/otherKart.ts'
 import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
@@ -271,7 +272,19 @@ export default {
     step('the evening after')
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
-    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    // What one means to do next time was looked for in three places; and the second best stood nowhere beside the best (SRV-100).
+    step('a note for next time, and the second best')
+    const note = on('button', 'Write a note for next time')
+    if (!(await note.count())) await on('button', 'More').click()
+    await note.click()
+    await on('button', 'Corner 2').click()
+    await page.getByLabel('What to do in corner 2').fill('Brake later here')
+    await on('button', 'Keep it for next time').click()
+    await page.getByText('Kept. Home shows it for your next session').waitFor()
+    const cards = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer-community'); o.onsuccess = () => { const all = [...o.result.objectStoreNames], t = o.result.transaction(all), out = []; for (const n of all) t.objectStore(n).getAll().onsuccess = (e) => out.push(...e.target.result); t.oncomplete = () => { o.result.close(); ok(JSON.stringify(out, (k, v) => (ArrayBuffer.isView(v) ? 0 : v)).split('Brake later here').length - 1) } } }))
+    expect(await cards() === 1, 'the note is not on the card')
+    await on('button', 'Open analysis').click()
     await on('tab', 'Laps').click()
     const was = await laps()
     await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
@@ -305,11 +318,10 @@ export default {
     await page.waitForTimeout(800)
     const rows = await saved()
     expect(rows.length === 1 && rows[0].marks === 1 && rows[0].files === 2 && rows[0].cached, `it is kept as ${JSON.stringify(rows)}`)
-    step('the film is kept in Pacer, and is there the day after with nothing asked')
+    step('chosen again, the film is kept in Pacer, and is there the day after with nothing asked')
     const keep = on('button', /^Keep the film here for next time · \d+ (KB|MB)$/)
-    await keep.click()
-    await page.getByText(/^The film is kept in Pacer/).waitFor()
-    expect(await keep.count() === 0, 'it is offered again')
+    await page.getByText(/^Kept in Pacer, so that you need not choose it again: \d+ (KB|MB)$/).waitFor()
+    expect(await keep.count() === 0, 'it is kept, and offered')
     const before = asked
     await again()
     await page.locator('#recent .recent-open').click()
@@ -320,9 +332,22 @@ export default {
     await page.evaluate(() => { location.hash = '#/me?privacy' })
     await on('button', 'Take out').click()
     await page.getByText('The films are out of this browser').waitFor()
+    // "Videos made here" was the largest part, and had neither a button nor a word (SRV-100).
+    step('what was made here goes with one press, and what was posted stays')
+    await page.evaluate(async () => { const d = await navigator.storage.getDirectory(); for (const [at, n] of [[d, 'export-tmp-x.mp4'], [await d.getDirectoryHandle('proxy', { create: true }), 'a.mp4'], [await d.getDirectoryHandle('clips', { create: true }), 'mine.mp4']]) { const w = await (await at.getFileHandle(n, { create: true })).createWritable(); await w.write(new Uint8Array(400_000)); await w.close() } })
+    await page.reload()
+    await page.getByText('800 KB are copies. The files you saved').waitFor()
+    await on('button', 'Take out').click()
+    await page.getByText('The copies are out of this browser').waitFor()
+    expect(await page.evaluate(async () => { const out = []; for await (const n of (await navigator.storage.getDirectory()).keys()) out.push(n); return out.includes('clips') && !out.includes('proxy') && !out.some((n) => n.startsWith('export-tmp')) }), 'something else went, or something stayed')
     await again()
     await page.locator('#recent .recent-open').click()
     await chip.waitFor()
     expect((await saved())[0]?.cached, 'its laps went with the film')
+    step('kept again by itself, and not wanted: one press')
+    await choose(RECORDING.map((f, i) => ({ name: `IMG_${7 - i}.MP4`, mimeType: 'video/mp4', buffer: readFileSync(f) })))
+    await page.locator('.app-live, .k-toast').getByRole('button', { name: 'Take out' }).first().click()
+    await answers(page, async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('films').catch(() => null); if (!d) return true; for await (const _ of d.keys()) return false; return true }, null, { what: 'the film is out' })
+    await keep.waitFor()
   } },
 }

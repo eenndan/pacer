@@ -123,7 +123,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const files = covers(session, lap) ? given : NONE, film = files.length > 0 && canClip() && !noFiles   // SRV-41: a film beside a log may not have every lap
   const traces = useMemo(() => new Map(laps.map((l) => [l.n, traceOfLap(session, l)])), [session]), trace = traces.get(n) ?? null
   const [tracks, setTracks] = useState<Track[] | null>(null), named = session.track.name ?? ''
-  const [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
+  const [fits, setFits] = useState<string | null>(null), [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
   const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v: Answers = { ...start, ...own, ...(demo ? { visibility: 'private' } : {}) }   // `own`: picked by hand here. A lap of the demo is nobody's: only the reader sees it (WEB-310)
   const [mine, setMine] = useState<Mine | null>(null), [diary, setDiary] = useState<Diary | undefined>(undefined)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [ownSetup, setSetup] = useState<LapSetup | null>(null)
@@ -191,6 +191,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     const is: Known = { tracks: all, track: there.track, name: named || unnamed(all), mine: there,
       start: { ...last, vehicleClass: chosen ? last.vehicleClass : me?.vehicleClass ?? last.vehicleClass, visibility: audience(who, latest?.items.find(driven)?.visibility) } }
     setTracks(all)
+    setFits(((best && trackOfLine(best, all)) ?? like)?.id ?? null)
     setTrack(is.track)
     setName(is.name)
     setMine(there)
@@ -275,7 +276,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const choices = <T extends string>(icon: IconName, all: readonly T[], on: T, set: (x: T) => void, said?: Record<T, string>): ComponentChildren =>
     all.map((x) => <SheetRow key={x} icon={<Icon name={icon} size={20} />} title={said?.[x] ?? x} on={x === on} onClick={() => { set(x); show(null) }} />)
   const PANELS: Record<Exclude<Panel, null>, [string, () => ComponentChildren]> = {
-    track: [due ? 'Which track is it?' : 'Track', () => <TrackPanel tracks={tracks ?? []} on={track} name={name} due={due} pick={(id, called) => { move(id); if (called) setName(called); show(null); if (due) { owe(false); once((n) => n + 1) } }} />],
+    track: [due ? 'Which track is it?' : 'Track', () => <TrackPanel tracks={tracks ?? []} fits={fits} on={track} name={name} due={due} pick={(id, called) => { move(id); if (called) setName(called); show(null); if (due) { owe(false); once((n) => n + 1) } }} />],
     class: ['Class', () => choices('steering-wheel', VEHICLE_CLASSES, v.vehicleClass, (vehicleClass) => setOwn({ ...own, vehicleClass }))],
     sky: ['Conditions', () => choices('sun', CONDITIONS, v.conditions, (conditions) => setOwn({ ...own, conditions }))],
     setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={off ? undefined : before?.weightKg} onOff={() => setOff(true)} />],
@@ -359,13 +360,13 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 }
 
 /** One field: what is typed finds a track, or names a new one. */
-function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
+function TrackPanel(props: { tracks: Track[]; /** The one that has the lap's line. */ fits: string | null; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
   const [text, find] = useState(''), words = text.trim(), called = words || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
   // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
   useLayoutEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
   // The second of two quick presses on Post is no answer.
   const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
-  const list = props.tracks.filter((t) => matches(`${t.name} ${t.country}`, text)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
+  const list = props.tracks.filter((t) => matches(`${t.name} ${t.country}`, text)).sort((a, b) => Number(b.id === props.fits) - Number(a.id === props.fits)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())
   const fresh = called && !same ? <SheetRow key="new" icon={<Icon name="plus" size={20} />} title={called} line="A new track" on={props.on === NEW && called === props.name} onClick={() => pick(NEW, called)} /> : null
   /** Enter takes what is meant beyond doubt: that name, the only track found, or a new one where none was. At once: what was typed first is no second press on Post. */
   const enter = (e: Event) => { e.preventDefault(); const one = words ? same ?? (list.length === 1 ? list[0] : undefined) : undefined; if (one) props.pick(one.id); else if (words && !list.length) props.pick(NEW, called) }
@@ -373,8 +374,10 @@ function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boo
     <form ref={form} tabIndex={-1} class="mk-tracks" aria-label="Which track" onSubmit={enter}>
       {props.due ? <p class="k-meta mk-due" id="mk-due">Choose it, or type its name. Then your lap is posted.</p> : null}
       <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="text" aria-label="Track's name" aria-describedby={props.due ? 'mk-due' : undefined} placeholder="Find a track, or name a new one" maxLength={60} autocomplete="off" enterkeyhint="done" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
+      {/* SRV-100: ten names, and not a word which of them the lap fits (two of two). */}
+      {props.fits ? null : words ? null : <p class="k-meta mk-due">{props.tracks.length ? 'Your lap has the shape of none of these. Type the name of your track.' : 'Type the name of your track.'}</p>}
       {list.length && words ? null : fresh}
-      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => pick(t.id)} />)}
+      {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.id === props.fits ? 'Your lap fits it' : '', t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => pick(t.id)} />)}
       {list.length && words ? fresh : null}
     </form>
   )

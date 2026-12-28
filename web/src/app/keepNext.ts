@@ -47,6 +47,18 @@ export async function moved(s: Session, had: NonNullable<Session['corners']>): P
   const { of, had: card } = await cardOf(s), to = card && s.corners && follow(had, s.corners)
   if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined || x.base || x.pair ? null : to(x.spot, x.left); return k ? { ...x, ...k } : x }))
 }
+/** What the driver writes of corner `n` to do there; answers with the card's name. Throws `FULL` as well. */
+export async function noteNext(s: Session, n: number, words: string): Promise<string> {
+  const k = at(s, n), { of } = await cardOf(s)
+  if (!k) throw new Error('no such corner')
+  await edit(of, (was) => {
+    const there = was.find(k.is)
+    if (!there) return joined(was, newCorner({ n, left: k.left, spot: k.spot, words: words.slice(0, WORDS) }), k.is)
+    const { auto: _, theirs: __, ...old } = there
+    return was.map((x) => (x === there ? { ...old, words: words.slice(0, WORDS) } : x))
+  })
+  return of.name
+}
 /** Puts it there; answers with the card's name. Throws `FULL` where three are chosen already. */
 export async function keepNext(s: Session, lead: Lead, tip: string): Promise<string> {
   const k = at(s, lead.n), { of } = await cardOf(s)
