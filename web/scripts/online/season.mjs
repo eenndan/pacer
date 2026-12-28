@@ -99,7 +99,8 @@ try {
     const say = dialog.getByRole('textbox', { name: 'Write a message' })
     await say.waitFor()
     await shot('season-send')
-    const all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
+    let all = false   // once the sheet stands: a moment before, on a busy machine, the field is as low as an empty one
+    for (let i = 0; i < 20 && !all; i++) { all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1); if (!all) await page.waitForTimeout(150) }
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
     return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`

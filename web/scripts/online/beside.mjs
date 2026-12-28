@@ -62,7 +62,7 @@ try {
   await line('whoever is muted or blocked is not in it by this way either', async () => { await rob.ask('social/block', h('eve')); await r.page.reload(); await r.go('#/messages'); await r.row('mia').waitFor(); await r.page.waitForTimeout(800); return !(await r.row('eve').count()) || 'they are' })
   await line('a conversation deleted does not come back by what was before, and by something new it does', async () => {
     await r.go('#/messages'); await r.row('jon').click(); await r.page.getByRole('button', { name: 'More about this conversation' }).click(); await r.page.getByRole('dialog').getByText('Delete conversation').click()
-    await r.page.waitForURL(/#\/messages$/); await r.row('mia').waitFor(); await r.page.waitForTimeout(600); if (await r.row('jon').count()) return 'it is back at once'
+    await r.page.waitForURL(/#\/messages$/); await r.row('jon').waitFor({ state: 'detached' }); await r.page.waitForTimeout(1200); if (await r.row('jon').count()) return 'it is back'
     await askFor(jon, (await jon.ask('social/userLaps', h('jon'))).items[0].id, 'What about this one of mine?', { handles: [h('rob')] }); await r.row('jon').getByText('Asks for your review').waitFor()
   })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }

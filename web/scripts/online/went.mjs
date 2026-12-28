@@ -93,7 +93,7 @@ try {
 
   await line('a duel says where the other finds it, and where one hears', async () => {
     await go('#/duels'); await on('button', /^(New duel|Challenge somebody)$/).click(); await dialog.locator('.du-search input').fill(`jon_${salt}`); await dialog.locator('.du-people button').first().click(); await dialog.locator('.du-form > .primary').click()
-    await page.locator('.du-went').getByText(`Once jon_${salt} accepts, you read it in your Activity`).waitFor(); await shot('duel')
+    await page.locator('.du-went').getByText(`It stands in your messages with jon_${salt}.`).waitFor(); await shot('duel')
     return (await jon.ask('social/activity')).items.some((x) => x.kind === 'duel') || 'jon has it not'
   })
 
