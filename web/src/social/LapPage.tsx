@@ -172,7 +172,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} lap on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
   // over it that is a step too; from one to another it is the same step.
