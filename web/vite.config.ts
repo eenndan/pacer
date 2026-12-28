@@ -5,6 +5,7 @@ import { swPlugin } from './scripts/sw-plugin.mjs'
 import { cspPlugin } from './scripts/csp-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { workerPlugin } from './scripts/worker-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
 import { chunkPlugin } from './scripts/chunk-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { textPlugin } from './scripts/text-plugin.mjs'
