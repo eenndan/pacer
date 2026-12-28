@@ -10,7 +10,7 @@
 // never carries a latitude, a longitude, a file name or anything else that says where or on what
 // it was filmed.
 
-import type { Attach, Reacted } from '../community/types'
+import type { Attach, ClubWas, Reacted } from '../community/types'
 import type { Drawing } from '../compare/drawing'
 
 /** The class tags offered; a plain word each, never a make or a series. */
@@ -463,7 +463,7 @@ export interface Versus { a: UserProfile; b: UserProfile; /** By track name, the
 // ---- WEB-119: a driver's own progress, goals and rivals ------------------------------------------------
 
 /** One shared lap where only its place in a driver's progress is wanted. */
-export interface ProgressLap extends Pick<LapPost, 'id' | 'lapTimeS' | 'createdAt' | 'conditions'> {
+export interface ProgressLap extends Pick<LapPost, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs' | 'droveOn'> {
   /** The timed laps it is the best of: those of its session, or 1. */
   timed: number
 }
@@ -711,8 +711,11 @@ export interface ActivityItem {
   /** Its time, 09:00, where one is said. */
   onAt?: string
   asks?: true
-  /** It was called off. */
+  /** It was called off; `had`: the date they had said that they come to, where it was another by then. */
   off?: true
+  had?: string
+  /** It was changed since the reader said whether they come: `was`, what it was then, where date, time or place are others now (`trackName`: where it is). */
+  changed?: { was?: ClubWas; words?: true; laps?: true }
   yes?: number
   /** WEB-219: with 'reaction', where on the lap, metres. */
   place?: { atM: number }

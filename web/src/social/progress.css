@@ -11,3 +11,5 @@
 @media (max-width: 700px) { .soc-progress { padding: var(--s3); } .soc-progress-in { grid-template-columns: minmax(0, 1fr); } .soc-climb { height: 190px; } .soc-between[aria-busy=true] { min-height: 320px; } }
 .soc-progress.soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .soc-progress + .soc-progress { margin-top: var(--s5); }
 .soc-two { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* Under the bar and the page's parts, which stay (SRV-103): the name of the track that was pressed for lay behind them. */
+.soc-progress { scroll-margin-top: calc(var(--bar-t) + 64px); }

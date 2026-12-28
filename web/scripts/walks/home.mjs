@@ -391,8 +391,9 @@ export default {
         throw new Error(`Home has a hole at ${scrollY}`)
       }
       await top()
-      // Comparisons come after the laps they stand between: they are there once the first pair is, and all of a stretch the second time through.
-      for (let i = 0; i < 100 && !document.querySelector('[data-id^="pair "]'); i++) await new Promise((ok) => setTimeout(ok, 60))
+      // Comparisons come after the laps they stand between: they are there once the first is, and all of a stretch the second time through. (Looked for as a card of two, which no
+      // longer stands up there, this waited its whole 6 s, ten times a run: SRV-94.)
+      for (let i = 0; i < 100 && !document.querySelector('[data-id^="an-"]'); i++) await new Promise((ok) => setTimeout(ok, 60))
       for (let i = 0, again = false; i < 900; i++) {
         await new Promise((ok) => setTimeout(ok, 60))
         await drawn()

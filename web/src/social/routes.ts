@@ -28,7 +28,7 @@ export type Route =
   | { page: 'more'; path: string; args: string[]; q: string }   // WEB-204: a page of src/pages/, looked up there by its path
   | { page: 'lost' }
 
-const TABS = ['videos', 'progress', 'goals', 'saved', 'privacy'] as const, THEIRS = ['videos', 'progress', 'collections'] as const
+const TABS = ['laps', 'videos', 'progress', 'goals', 'saved', 'privacy'] as const, THEIRS = ['videos', 'progress', 'collections'] as const
 export type MeTab = (typeof TABS)[number]
 export type UserTab = (typeof THEIRS)[number]   // WEB-216
 

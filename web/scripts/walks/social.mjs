@@ -210,7 +210,7 @@ export default {
   } },
   // One track was drawn turned and cropped anew in every tile, so that it was another track to four of six.
   'one-track-one-way-up': { as: PHONE, walk: async ({ page, go, step }) => {
-    await go('?social-as=apex_otter#/me')
+    await go('?social-as=apex_otter#/me?laps')
     step('the tiles of one driver')
     /** How wide the line lies for its height, by the track, in each drawing there is. */
     const shapes = () => page.locator('.pt').evaluateAll((l) => l.flatMap((tile) => {

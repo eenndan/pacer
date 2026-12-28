@@ -110,7 +110,7 @@ async function mark(c: Ctx, id: unknown, set: Sql): Promise<void> {
 async function leave(c: Ctx, id: unknown): Promise<void> {
   need(c)
   const [out, group] = await c.batch([
-    sql`UPDATE thread_people SET left_at = (SELECT CASE WHEN pair IS NOT NULL AND LENGTH(pair) - LENGTH(REPLACE(pair, '|', '')) = 1 THEN MAX(last_at, made_at) ELSE ${GONE} END FROM threads WHERE id = thread_id) WHERE thread_id = ${idIn(id)} AND user_id = ${c.who}`,
+    sql`UPDATE thread_people SET left_at = (SELECT CASE WHEN pair IS NOT NULL AND LENGTH(pair) - LENGTH(REPLACE(pair, '|', '')) = 1 THEN MAX(last_at, made_at + 1, ${c.now}) ELSE ${GONE} END FROM threads WHERE id = thread_id) WHERE thread_id = ${idIn(id)} AND user_id = ${c.who}`,
     sql`UPDATE threads SET pair = NULL WHERE id = ${idIn(id)} AND EXISTS (SELECT 1 FROM thread_people WHERE thread_id = threads.id AND user_id = ${c.who} AND left_at = ${GONE})`,
   ])
   if (!out) throw lost(THREAD)

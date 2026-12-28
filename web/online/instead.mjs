@@ -63,7 +63,6 @@ export const WORDS = [
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
   ['social/Clubs.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it and join</p>'],
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
-  ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
   // ---- what a list asks once and not a card each (gather.ts)
   ['social/ChallengeList.tsx', 'api.club(props.club.id).then((c) => on && set(c.people)', 'facesOf(props.club.id).then((p) => on && set(p)'],
@@ -122,6 +121,9 @@ export const WORDS = [
   ['social/Activity.tsx', 'Drivers to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
   ['social/First.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
   ['social/Profile.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
+  // "How do they get to my page?" (SRV-103): the code and the link stood in the menu alone.
+  ['social/Profile.tsx', "Edit profile</button>{best", "Edit profile</button><button type=\"button\" class=\"k-btn small\" onClick={() => invite(undefined, 'Share your page')}>Share page</button>{best"],
+  ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { invite } from '../../online/first'"],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
@@ -188,7 +190,7 @@ export const WORDS = [
   ['messages/People.tsx', "import './people.css'", "import { Nobody } from '../../online/first'\nimport './people.css'"],
   ['messages/People.tsx', '<p class="k-meta pp-none">Nobody by that name.</p>', '<Nobody asked={q} class="pp-none" />'],
   // Somebody new has asked, and nobody else wrote: that is what is shown.
-  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
+  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length || fresh.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
   ['messages/Threads.tsx', "label: 'Make a profile'", "label: 'Sign in'"],
   ['social/Aside.tsx', '<b>Make your profile</b><span class="k-meta">A name is enough</span>', '<b>Sign in or join</b><span class="k-meta">No password needed</span>'],
   ['pages/PuzzlePage.tsx', "import type { PageProps } from './index'", "import type { PageProps } from './index'\nimport { Empty } from '../kit/controls'\nimport { shareALap } from '../social/shareALap'"],

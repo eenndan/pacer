@@ -6,6 +6,8 @@
   "community/analyses/analysis \"many-8\"": {"most":168,"few":66,"nobody":64},
   "community/analyses/analysisComments \"many-8\"": {"most":67,"few":45,"nobody":43},
   "community/analyses/answersTo \"many-8\"": {"most":7,"few":7,"nobody":5},
+  "community/beside/beside": {"most":780,"few":47,"nobody":4},
+  "community/beside/beside \"many_1\"": {"most":46,"few":40,"nobody":4},
   "community/collections/collectionOf \"many-1\"": {"most":290,"few":189,"nobody":187},
   "community/collections/collections": {"most":4725,"few":3480,"nobody":3474},
   "community/collections/collections {\"handle\":\"many_1\"}": {"most":6,"few":6,"nobody":4},
