@@ -23,11 +23,11 @@ import { whoSaid } from '../social/quicker'
 const FIRST = 40, WHOLE = 100, PAGE = 60
 /** Of a long one a page at a time (SRV-75). `name`: whose board, and of what. */
 export const useBoard = (name: string, trackId: string, filters: LeaderboardFilters): Pages<BoardPage> => usePages<Placed, BoardPage>(`board ${name}`, (cursor) => boardPage(trackId, filters, cursor), (e) => e.post.id)
-export function PagedBoard(props: { of: Pages<BoardPage>; me: User | null; label: string }) {
+export function PagedBoard(props: { of: Pages<BoardPage>; me: User | null; label: string; /** Their quickest lap is not in it: who is ahead of the one that is here is not ahead of them (SRV-102). */ other?: boolean }) {
   const { of, me, label } = props, { items, own, total, slowestS } = of.data!, there = new Set(items.map((e) => e.post.id))
-  return <Board rows={[...items, ...own.filter((e) => !there.has(e.post.id))]} rest={{ of, total, slowestS, upTo: items.length }} me={me} label={label} />
+  return <Board rows={[...items, ...own.filter((e) => !there.has(e.post.id))]} rest={{ of, total, slowestS, upTo: items.length }} me={me} label={label} other={props.other} />
 }
-export function Board(props: { rows: readonly Placed[]; /** More of it comes: of the rows `upTo` are one after another, then the reader's own, and whoever is just ahead of it. */ rest?: { of: Pages<BoardPage>; total: number; slowestS: number; upTo: number }; me: User | null; label: string; /** It is over: "finished", not "are". */ over?: boolean }) {
+export function Board(props: { rows: readonly Placed[]; /** More of it comes: of the rows `upTo` are one after another, then the reader's own, and whoever is just ahead of it. */ rest?: { of: Pages<BoardPage>; total: number; slowestS: number; upTo: number }; me: User | null; label: string; other?: boolean; /** It is over: "finished", not "are". */ over?: boolean }) {
   // More than one page of it is there: it was looked through, and is come back to.
   const { rows, me } = props, { of, total, slowestS, upTo } = props.rest ?? { total: props.rows.length, slowestS: props.rows.at(-1)!.gapS, upTo: props.rows.length }, [all, showAll] = useState(() => upTo > PAGE && (total > upTo || total > WHOLE)), [error, say] = useState<string | null>(null)
   const at = rows.findIndex((r) => r.post.author.id === me?.id), mine = rows[at], lead = rows[0]!, slowest = Math.max(0.001, slowestS), rest = rows.slice(3)
@@ -75,7 +75,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
         })}
       </ol>
       {/* The column is the gap to the first; who is right ahead of the reader is what they look for (SRV-97.6). */}
-      {mine && rows.indexOf(mine) > 0 && rows.indexOf(mine) < 3 ? <p class="k-meta bd-near">{whoSaid(name(rows[rows.indexOf(mine) - 1]!), 'you', rows[rows.indexOf(mine) - 1]!.post.lapTimeS - mine.post.lapTimeS, near(mine) ? Infinity : 0.0005)}.</p> : null}
+      {mine && !props.other && rows.indexOf(mine) > 0 && rows.indexOf(mine) < 3 ? <p class="k-meta bd-near">{whoSaid(name(rows[rows.indexOf(mine) - 1]!), 'you', rows[rows.indexOf(mine) - 1]!.post.lapTimeS - mine.post.lapTimeS, near(mine) ? Infinity : 0.0005)}.</p> : null}
       {rest.length ? <ol class="bd-rows" start={4}>{rest.map((e, i) => ((i + 3 < upTo ? all || i < FIRST || e === mine : e === mine) ? row(e, i + 3) : null))}</ol> : null}
       {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={(e) => onward(e, () => showAll(true))}>Show all {total}</button> : null}
       {all && of ? <Rest of={of} /> : null}
