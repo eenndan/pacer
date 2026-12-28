@@ -21,6 +21,8 @@ import { LAP, inOrder, noteAt, placeName, spanOf, standOf, titleOf, letterOf } f
 import { Clock, Drivers, Facts } from './parts'
 import { Seat, useNumbers } from './seat'
 import { StoryMap, type MarkTool } from './StoryMap'
+import { compared } from './compared'
+import { notesAt, turned, turns } from './turned'
 import { usePair, type Pair } from './usePair'
 import { useSides } from './useSides'
 import { Later } from '../social/ui'
@@ -47,7 +49,8 @@ const sendIt = (id: string): Promise<unknown> => import('../friends/SendFriend')
 export default function Composer(props: { q: string }) {
   const q = useMemo(() => new URLSearchParams(props.q), [props.q]), edit = q.get('edit'), answers = q.get('answers')
   // What is changed, or answered.
-  const was = useAsync(async () => (edit ?? answers ? analysis((edit ?? answers)!) : null), [edit, answers])
+  // One that was turned for whoever answers it gives its places in the metres of the lap that is first now (turned.ts).
+  const was = useAsync(async () => { const x = edit ?? answers ? await analysis((edit ?? answers)!) : null; return x && !edit && turns(x) ? { ...turned(x), notes: notesAt(x, (await compared(x.b, x.a, x.id)).cmp) } : x }, [edit, answers])
   const a = edit ? was.data?.a.id ?? null : q.get('a'), b = edit ? was.data?.b.id ?? null : q.get('b'), { pair, error, retry } = usePair(a, b)
   if (was.error) return <Failed line={was.error} retry={was.retry} />
   if (error) return <Failed line={error} retry={retry} />

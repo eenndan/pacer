@@ -24,14 +24,14 @@ import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
 import { Seat, useNumbers } from './seat'
 import { usePair, type Pair } from './usePair'
-import { notesAt, placesOf, turned } from './turned'
+import { notesAt, turned } from './turned'
 import { useSides } from './useSides'
 import './card.css'
 import './story.css'
 
 function Live(props: { pair: Pair; x: Analysis }) {
   const { pair, x } = props, numbers = useNumbers(), { sides, moved, level } = useSides(pair), sync = useRef<CompareEngine | null>(null)
-  const window = useMemo((): Span => { const n = notesAt(x.notes, placesOf(x, pair.cmp), x, pair.cmp)[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
+  const window = useMemo((): Span => { const n = notesAt(x, pair.cmp)[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
   // Not before both pictures are there.
   useEffect(() => {
     let off = false

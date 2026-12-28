@@ -123,7 +123,7 @@ export default {
     await page.getByRole('heading', { name: 'Beside mine' }).waitFor()
     step('a question about the note that is read there')
     await on('button', 'At a place').click()
-    await page.locator('.k-chip[aria-pressed=true]', { hasText: /^C2$/ }).waitFor({ timeout: 3000 }).catch(() => { throw new Error('"At this place" is not of C2, whose note stands there') })
+    await page.locator('.k-chip[aria-label="C2, where the films stand"]').click({ timeout: 3000 }).catch(() => { throw new Error('"At a place" does not offer C2 as the place where the films stand, whose note stands there') })
     step('the story')
     await on('button', 'Play the story').click()
     await page.getByText('Held').waitFor()

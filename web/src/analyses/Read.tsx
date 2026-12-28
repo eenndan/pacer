@@ -27,7 +27,7 @@ import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
-import { notesAt, placesOf, turned } from './turned'
+import { lookAt, notesAt, placesOf, turned } from './turned'
 import { usePair } from './usePair'
 import './composer.css'
 import './read.css'
@@ -48,7 +48,7 @@ const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h=
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const kept = props.x, x = useMemo(() => turned(kept), [kept]), { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id), places = useMemo(() => (pair ? placesOf(kept, pair.cmp) : null), [pair, kept.id]), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
-  const notes = useNotes(useMemo(() => (pair && places ? notesAt(x.notes, places, kept, pair.cmp) : x.notes), [pair, places, x.notes])), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
+  const notes = useNotes(useMemo(() => (pair ? notesAt(kept, pair.cmp) : x.notes), [pair, x.notes])), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
   const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
   const seen = () => { const el = stage.current, top = el?.getBoundingClientRect().top ?? 0; if (top < 0 || top > innerHeight / 3) el!.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }   // from its top: of what is taller than a phone the nearest edge showed half of one film
@@ -78,7 +78,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
   // As its author had it, until the reader has gone somewhere here.
-  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, table = compareHref({ ...on, standsM: x.standsM && places ? places.in(x.standsM) : x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
+  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: pair ? lookAt(x.look, kept, pair.cmp) : x.look }, table = compareHref({ ...on, standsM: x.standsM && places ? places.in(x.standsM) : x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
