@@ -100,9 +100,10 @@ export default {
     expect(chips.length === 3 && new Set(chips.map((c) => c.replace(/^\d\s*/, ''))).size === 3, `the laps are called ${chips.join(' | ')}`)
     step('metres')
     const seen = async (at) => { const bad = await page.evaluate(() => { const o = [...window.__drawn], w = document.createTreeWalker(document.querySelector('.cs'), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) o.push(n.data); return o.filter((t) => /km\/h|\d\s?k?m$|\d\s?k?m[ .,)]/.test(t)) }); expect(!bad.length, `${at}: ${bad.join(' | ')}`) }
-    for (const t of as ? ['Losses', 'Map', 'Charts', 'Corners'] : ['Quicker', 'Gain', 'Speed', 'Lines']) {
-      await on('radio', t).first().click()
-      if (t === 'Map') await on('radio', 'Lines').first().click()
+    for (const t of as ? ['Losses', 'Map', 'Charts', 'Corners'] : ['Who is quicker where', 'Time lost and won', 'Speed', 'Lines driven']) {
+      const show = async (name) => { await on('button', 'Map view').first().click(); await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) }).click() }
+      if (as) await on('radio', t).first().click(); else await show(t)
+      if (t === 'Map') await show('Lines driven')
       await page.waitForTimeout(500)
       await seen(t)
     }
@@ -274,7 +275,7 @@ export default {
     const at = await table()
     await on('button', 'Send').first().click()
     const sheet = on('dialog', 'Send')
-    await sheet.getByText('and 1 more lap').waitFor()
+    await sheet.getByText(/^3 laps at /).waitFor()
     await sheet.getByRole('button', { name: /^Copy link/ }).click()
     await page.waitForFunction(() => window.__copied)
     const link = await page.evaluate(() => window.__copied)
