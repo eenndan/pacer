@@ -85,6 +85,8 @@ export default {
     const c = page.locator('.du-strip-row button:not(.level)').first(), by = await c.locator('small').innerText()
     await c.click()
     await page.locator('.du-cut').getByText(`${by} s`).waitFor()
+    // The map goes to the corner's start a moment after its words are there: put to the end before that, it went back (WebKit).
+    await page.waitForFunction(() => Number(document.querySelector('.du-race input[type=range]').value) < 500)
     await at(1)
     await gap.getByText(new RegExp(`${by.replace('.', '\\.')}\\ss quicker in C\\d+$`)).waitFor().catch(async () => { throw new Error(`the row says ${by}, the map ${await gap.innerText()}`) })
     return seen.join(' / ')
