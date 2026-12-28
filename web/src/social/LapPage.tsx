@@ -16,6 +16,7 @@ import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { posted } from '../kit/time'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { savedSays } from './savedSays'
 import type { Drawing } from '../compare/drawing'
@@ -53,7 +54,8 @@ import { to } from './routes'
 import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), talk_ = () => import('./Comments').then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
+// The comments' files once the page has settled: on a slow line the app is not put by for later any more (later.ts), and a press on them waited two seconds (SRV-99).
+const thread = soon(() => import('./Comments')), talk_ = () => thread().then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
 /** The comments beside the lap for good; and only while they are open, as on a tablet and a phone held across: a sheet lay over the film they are about. */
 const WIDE = matchMedia('(min-width: 1000px)'), ROOM = matchMedia('(min-width: 768px)')
 function useWidth(of: MediaQueryList): boolean {
@@ -82,10 +84,10 @@ function useMarks(post: LapPost | undefined) {
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
-  const [soon, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
+  const [lone, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
   const page = useAsync(() => { come((was) => (was?.id === props.id ? was : null)); mostly((was) => (was?.post.id === props.id ? was : null)); return loadRefs(props.id, come, mostly) }, [props.id]), whole = page.data
   // All of it but the lap that holds the record, a round of questions sooner, is the page (SRV-99): what is pressed under the picture came more than a second after the lap on an old phone, behind the film. What is held to the record waits for `whole`, and so does an address with a lap to lay over it.
-  const d = whole ?? (most?.post.id === props.id && !props.vs ? most : null), post = d?.post ?? (soon?.id === props.id ? soon : undefined)
+  const d = whole ?? (most?.post.id === props.id && !props.vs ? most : null), post = d?.post ?? (lone?.id === props.id ? lone : undefined)
   const { other, wait } = useOther(whole, props.vs), pick = chosen(whole, props.vs, other)
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null

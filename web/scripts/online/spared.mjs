@@ -75,11 +75,13 @@ try {
   ok('and after Activity it is asked again', await until(() => v.n(/^social\/unread /)))
   await v.ctx.close()
 
+  // The comments' files are there before the press on them.
+  const w = await visitor(), files = /\/assets\/Comments-[\w-]+\.js/
+  await w.page.goto(`${BASE}/#/lap/${a}`); ok('the files of the comments come once the page has settled, not at the press', await until(() => w.n(files) > 0)); await w.ctx.close()
+
   // ---- What came in one piece. Each page is noted as it was when its first piece was put in: what is under it is not there yet, and comes by itself.
   const noted = ({ first, then }) => { window.__first = null; new MutationObserver(() => { if (window.__first === null && document.querySelector(first)) window.__first = document.querySelectorAll(then).length }).observe(document, { childList: true, subtree: true }) }
-  const pair = feed.flatMap((p) => { const q = feed.find((o) => o.id !== p.id && o.track.id === p.track.id); return q ? [`#/compare/${p.id}/${q.id}`] : [] })[0], much = await visitor()
-  const { handle } = await much.ask('social/me')
-  for (let i = 0; i < 12; i++) { const x = await browser.newContext(), says = (path, data) => x.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data }); await says('more/account/local', { 0: `spared_${i}_${Math.random().toString(36).slice(2, 8)}` }); await says('social/follow', { 0: handle, 1: true }); await x.close() }
+  const pair = feed.flatMap((p) => { const q = feed.find((o) => o.id !== p.id && o.track.id === p.track.id); return q ? [`#/compare/${p.id}/${q.id}`] : [] })[0]
   for (const [name, make] of [['slow', SLOW], ['quick', QUICK]]) {
     const whole = name === 'quick', c = await visitor({}, noted, { first: '.cs-pin > *', then: 'main [aria-label=Show]' })
     await c.page.addInitScript(make); await c.page.goto(`${BASE}/#/tracks`); await wait(1500); await c.go(pair)
@@ -87,14 +89,7 @@ try {
     const under = await c.page.evaluate(() => [window.__first, document.querySelectorAll('main [aria-label=Show]').length])
     ok(`Compare on a ${name} phone: ${whole ? 'all of it at once' : 'the laps first, what is under them after'} (${under.join(', ')})`, under[0] === (whole ? 1 : 0) && under[1] === 1)
     await c.ctx.close()
-    const page = await much.ctx.newPage(); await page.addInitScript(noted, { first: '.ac ol > li', then: '.ac ol > li' }); await page.addInitScript(make)
-    await page.goto(`${BASE}/#/tracks`); await wait(1500); await page.evaluate(() => { location.hash = '#/activity' })
-    await until(() => page.evaluate(() => document.querySelectorAll('.ac ol > li').length >= 12))
-    const [one, all] = await page.evaluate(() => [window.__first, document.querySelectorAll('.ac ol > li').length])
-    ok(`Activity on a ${name} phone: ${whole ? 'all rows at once' : 'eight rows, then the rest'} (${one}, ${all})`, all >= 12 && (whole ? one === all : one === 8))
-    await page.close()
   }
-  await much.ctx.close()
   // The first track in sight is the worker's there.
   const art = await visitor({}, () => {
     window.__own = window.__got = 0

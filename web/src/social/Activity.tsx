@@ -15,7 +15,6 @@ import { compareHref } from '../compare/href'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { isSlow } from '../kit/slow'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { byFile } from '../friends/names'
@@ -24,7 +23,6 @@ import { isQuiet, partsOf, quiet, shelfOf, type Shelf } from './shelves'
 import { AwayLine, HEARD, openQuiet } from './Quiet'
 import './activity.css'
 import { api } from './api'
-import { breath } from './localApi'
 import type { ActivityItem, LapPost } from './contracts'
 import { follow } from './kept'
 import { onGone, spared, standing } from './gone'
@@ -90,11 +88,6 @@ export default function Activity() {
     if (few && next && !error && !shut && (shelf !== 'all' || off.size) && turns.current < TURNS) { turns.current++; void more(next) }
   }, [few, next, shelf, off, error, shut])
   useEffect(() => { const read = () => put(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
-  // On a slow phone those in sight first, the others in the next task: twenty at once, a drawn helmet each, stood still for 0.15 s (SRV-99).
-  const [every, drawAll] = useState(() => !isSlow() || !matchMedia('(max-width: 767px)').matches), some = !!all?.length
-  useEffect(() => { if (!some) return; const t = requestAnimationFrame(() => void breath().then(() => drawAll(true))); return () => cancelAnimationFrame(t) }, [some])
-  let left = every ? Infinity : FEW
-  const cut = (rows: readonly Row[]): readonly Row[] => { const is = rows.slice(0, left); left -= is.length; return is }
   const row = (r: Row) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />
   return (
     <div class="ac">
@@ -105,16 +98,16 @@ export default function Activity() {
       {all?.length ? <>
         <Week items={loud} now={now} laps={laps} made={made} />
         <div class="k-chips ac-shelves" role="group" aria-label="Show">{SHELVES.map(([v, label]) => <Chip key={v} on={shelf === v} onClick={() => pick(v)}>{label}</Chip>)}</div>
-        {groups.map(([name, all_]) => [name, cut(all_)] as const).map(([name, rows]) => rows.length ? (
+        {groups.map(([name, rows]) => (
           <section key={name} aria-labelledby={`ac-${name.replace(/ /g, '-')}`}>
             <h2 class="k-head" id={`ac-${name.replace(/ /g, '-')}`}>{name}</h2>
             <ol>{rows.map((r) => row(r))}</ol>
           </section>
-        ) : null)}
+        ))}
         {groups.some(([, rows]) => rows.some((r) => ['beaten', 'rival', 'passed'].includes(r.kind))) ? <p class="k-meta ac-sure">Where a gap is too small for GPS, it says so; the others are larger than it errs.</p> : null}
         {groups.length || open.length ? null : <p class="ac-none k-meta">{shut ? 'You have switched this off' : error ? 'Nothing here so far' : next && turns.current < TURNS && (shelf !== 'all' || off.size) ? 'Looking further back' : next ? 'Nothing in what is here so far' : 'Nothing here yet'}</p>}
-        {every && near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
-        {every && next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
+        {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
+        {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
       </> : all ? <Empty icon="bell" title="Nothing yet" line="Post a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
         : error ? null : <div aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="ac-wait"><Skeleton w={44} h={44} radius={22} /><div><Skeleton w="70%" h={14} /><Skeleton w="35%" h={12} /></div></div>)}</div>}
     </div>

@@ -25,9 +25,9 @@ files waited two seconds for them that Cloudflare does not take; and between two
 ## The three dearest
 1. **A lap opened from a link answers no press for 1.4 s after it can be read, 3.4 on the slower line.** Like, Compare, comment, Send and Save waited for all that the lap is held to. The last of it, the lap that holds the record, is asked for in a third round and comes behind the film; none of
    them needs it. And the lap's own page and data were asked for only once the app around it had run, 0.3 to 0.4 s late. **Mended**, below.
-2. **Compare, Home and Activity stand still for a quarter of a second** after the press that opens them. No one cause: a heading that is looked for lays the page out that is about to go (47 ms), the row of tabs measures itself in the middle of being built (60), whether two laps are level is worked out
-   again for the same two (20 to 35, three times over in Compare), each drawn helmet is a document of its own (13 of them in Activity, some 100). Next.
-3. **What goes over the line**: a minute of Home is 12.5 MB, 4.5 of them the app put by for later, and a lap that is opened asks 26 questions and brings 1.7 MB. Next.
+2. **Compare, Home and Activity stand still for a quarter of a second** after the press that opens them, and Home as it is scrolled. Of the four causes named here first three were wrong. The heading that is looked for and the row of tabs do lay the page out early, but without them the next one that asks does,
+   and nothing is won; whether two laps are level is worked out once for the two and not three times, only in the frame the card appears in. **Mended** in part, below.
+3. **What goes over the line**: a minute of Home is 12.5 MB, 4.5 of them the app put by for later, and a lap that is opened asks 26 questions and brings 1.7 MB. **Mended**, below.
 
 ## The first mend
 All of a lap's page but the lap that holds the record is drawn a round of questions sooner, with its sheets; what is held to the record comes when that is there, and where it does not come the lap is there all the same. The lap itself is asked for with the first files, and its page's code
@@ -44,3 +44,39 @@ Two builds in turn, the middle of five; a browser that was never here, at 4 Mbit
 
 Its film ran after 2,790 and not 3,888 (3,467 and not 5,360): the middle of three, before the code was put behind the navigation, and not measured again since. The page as it stands in the end is the same picture (three readers, two sizes, light and dark; what differs is how many minutes ago something was, and the edge of one helmet).
 Held by `web/scripts/online/linked.mjs`, which holds answers back and counts: while the record's lap is on its way the row is there and Like, Compare, comment, React and More answer, no film begins anew when it comes and nothing opens by itself, and the lap is asked for beside the app, once.
+
+## The second mend: what stands still
+Two builds in turn, one machine six times slower from the first moment, the middle of five; the longest it stood still at once, ms:
+
+| | before | now |
+|---|---|---|
+| Compare opens | 323 (228 to 354) | 237 (210 to 299) |
+| Home is scrolled | 289 (274 to 356) | 183 (153 to 251) |
+| Home opens | 187 (167 to 287) | 169 (132 to 285); all of it past 50 ms 356 and 218 |
+| Activity opens | 183 (173 to 219) | 197 (171 to 199): the same |
+
+- **Compare**: on a slow phone the laps and their films are one task, what is under them the next.
+- **Home as it opens**: the first track in sight was drawn by the page, as nobody knew yet what one takes: 90 ms. On a slow machine it is the worker's, as all after it were.
+- **Home as it scrolls**: whether two laps are level is worked out ahead, one card at a time, while nothing else is to do.
+- "Slow" is a machine that has stood still for 0.1 s once since the page was opened (`src/kit/slow.ts`). Nowhere else is anything in pieces, so a quick phone shows what it showed. Safari and Firefox do not say, and are taken for quick ones: there the first two do nothing.
+- Tried, measured and left out: Activity in two pieces (240 and 229, 232 and 228: nothing), one card a frame on Home (176 to 263: worse), the heading and the tabs as above. **Activity still stands still as long as before**: its helmets are a document each, and that wants another way of drawing them.
+
+## The third mend: what goes over the line
+The whole way through, at 1.6 Mbit/s, the middle of three (web/main and this in turn):
+
+| | before | now |
+|---|---|---|
+| a minute of Home | 7.7 MB, 1,006 requests | 4.6 MB, 196 requests |
+| ten laps | 257 questions | 192 |
+| a comment can be written, after the lap is opened (the middle of five) | 3,403 ms | 921 ms |
+
+At 4 Mbit/s a minute of Home is what it was, 14.2 MB: that line carries it. Ten laps ask 193 there and not 263, and a comment can be written after 1,075 ms and not 1,856.
+
+- What is put by for later (4.6 MB) waits for a good line where the browser says that data is saved, "3g" or less, or under 2 Mbit/s; it comes once the line is better, and at once for an app on the home screen. Until then the app does not open without a line in that browser. Where a recording is opened its reader comes on any line.
+- The comments' files came with all of that, so without it a press on them took two seconds longer. They come now by themselves once the lap's page has settled, on every line.
+- The parts of a lap's page asked for its reader three times and for its comments, faces and telemetry twice, a moment after each other: an answer is good for three seconds, or until something is written or the server says that something changed. The bell asked four questions after each page: while the line on which the server tells is open it is every twenty seconds.
+- Held by `web/scripts/online/spared.mjs`, which counts.
+
+**Not mended, not measured:** a browser that has the app already takes each new version whole on any line, as the browser itself begins it. The films are most of what is left. No real phone was in this; Chrome says nothing of a line to its own machine, so `oldphone.mjs` tells the page what a phone would hear, in both builds.
+
+How the measuring was wrong this time: the build called "before" was not web/main but one with the four tries in it, and so what helped looked useless and the other way round; and the two servers' stores had drifted apart. Look at what is served, and copy the store, before each round.
