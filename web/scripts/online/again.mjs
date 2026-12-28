@@ -72,12 +72,17 @@ try {
   }
   // The page takes the server for back (its own look is answered) and nothing else is: it was made anew under a message on its way, stood there without a field, and the words were lost.
   // So they were for whoever had gone to another page as it was given up, and for whoever was back in the conversation by then.
+  let asked = Date.now(), all = 0
+  page.on('request', (r) => { if (r.url().includes('/api/')) { asked = Date.now(); all++ } })
+  const quiet = async () => { for (let i = 0; i < 100 && Date.now() - asked < 800; i++) await page.waitForTimeout(100) }
   for (const [what, words, away] of [['here', 'Still here', null], ['on another page', 'Gone on', false], ['back in it before it is given up', 'Been away', true]]) {
     if (process.argv[2] && !'words on their way'.includes(process.argv[2])) break
     const f = page.getByRole('textbox', { name: say }), line = /\/api\/(?!more\/account\/state)/, at = `#/messages/${t.id}`
     let gone = 0
     try {
       await ann.go('#/tracks'); await ann.go(at); await f.fill('')
+      // All of the page is there: what was still asked for as the line went made it anew before anything was written (4 of 12 on a slow machine).
+      await quiet()
       await page.route(line, (r) => r.abort())
       // Until it is written down as on its way: mended before that, the line takes the message there, and nothing comes back.
       await f.fill(words); await f.press('Enter'); await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
@@ -91,6 +96,20 @@ try {
       ok(`words on their way, ${what}: they come back`, !gone, `the field was away for ${gone} looks`)
       await f.fill('')
     } catch (e) { ok(`words on their way, ${what}: they come back`, false, e.message.split('\n')[0]); await page.unrouteAll() }
+  }
+  if (!process.argv[2] || 'a server that answers little'.includes(process.argv[2])) {
+    // It answers the page's own look and nothing else: the page was made anew eight times a second, and asked for everything each time.
+    const rest = /\/api\/(?!more\/account\/state)/
+    await ann.go('#/tracks'); await quiet()
+    await page.route(rest, (r) => r.abort())
+    await ann.go(`#/messages/${t.id}`)
+    await page.waitForTimeout(3000)
+    const was = all
+    await page.waitForTimeout(5000)   // a minute of the page's
+    const n = all - was
+    await page.unroute(rest)
+    const back = await page.getByRole('textbox', { name: say }).waitFor({ timeout: 12_000 }).then(() => true, () => false)
+    ok('a server that answers little is not asked without end, and the page comes with it', n < 120 && back, `(${n} questions in a minute, the page ${back ? 'came' : 'did not come'})`)
   }
   const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
   await ben.ask('community/duels/answerDuel', d.id, true)
