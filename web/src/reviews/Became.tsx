@@ -9,7 +9,7 @@ import { lapsOf } from '../community/reader'
 import type { Review, ReviewRequest } from '../community/types'
 import { Icon } from '../kit/Icon'
 import { api } from '../social/api'
-import { dayOf } from '../social/came'
+import { dayOf } from '../social/dayOf'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
 

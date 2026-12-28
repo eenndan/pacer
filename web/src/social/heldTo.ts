@@ -6,7 +6,7 @@ import type { CompareAnswer } from '../compare/types'
 import { api } from './api'
 import type { LapPost } from './contracts'
 import { type Ref, type Refs, telemetryOf } from './refs'
-import { dayOf } from './came'
+import { dayOf } from './dayOf'
 
 /** `on`: its day, as in "shared 2 Dec"; none for the reader's own best. */
 interface One { id: string; lapTimeS: number; /** As in "as quick as ...". */ name: string; on?: string }

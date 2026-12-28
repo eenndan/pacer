@@ -2,7 +2,7 @@
 // whoever was sent one. The words are those of the whole app (social/quicker.ts); here is what the two are called, and under what GPS cannot tell them apart. Pure, no DOM; held by `npm run check -- told`.
 import { lapTime } from '../app/format'
 import type { LapPost } from '../social/contracts'
-import { dayOf } from '../social/came'
+import { dayOf } from '../social/dayOf'
 import { clockSaid, sureSaid } from '../social/quicker'
 import { lapLevel } from './level'
 import { nameOf } from './names'

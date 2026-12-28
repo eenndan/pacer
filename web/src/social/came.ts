@@ -4,6 +4,7 @@
 // a driver learned is not told from what the day gave (studio/docs/refused-2026-09.md §8, §10). Pure, no DOM.
 import { isLevel, lapLevel } from '../compare/level'
 import type { ProgressLap } from './contracts'
+import { dayOf } from './dayOf'
 import { secs } from './quicker'
 
 export type DayLap = Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs' | 'droveOn'>
@@ -13,11 +14,6 @@ export interface Way {
   days: Day[]; first: Day; /** With the best lap. */ top: Day; last: Day
   /** There were days in other weather, which are held against none of these. */
   others: boolean; /** One of them was before the first of these. */ rained: boolean
-}
-/** The day a lap is told with: the one it was driven where the driver said so, else the one it was shared, and called that. The year only where it is another than this one. */
-export function dayOf(l: { createdAt: number; droveOn?: string }): { at: number; on: string; said: string } {
-  const d = new Date(l.droveOn ? `${l.droveOn}T12:00` : l.createdAt), on = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
-  return { at: d.getTime(), on, said: l.droveOn ? on : `Shared ${on}` }
 }
 const quicker = (a: DayLap, b: DayLap): number => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt
 /** Day by day the quickest, the oldest first. */
