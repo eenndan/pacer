@@ -24,13 +24,14 @@ import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
 import { Seat, useNumbers } from './seat'
 import { usePair, type Pair } from './usePair'
+import { notesAt, placesOf, turned } from './turned'
 import { useSides } from './useSides'
 import './card.css'
 import './story.css'
 
 function Live(props: { pair: Pair; x: Analysis }) {
   const { pair, x } = props, numbers = useNumbers(), { sides, moved, level } = useSides(pair), sync = useRef<CompareEngine | null>(null)
-  const window = useMemo((): Span => { const n = x.notes[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
+  const window = useMemo((): Span => { const n = notesAt(x.notes, placesOf(x, pair.cmp), x, pair.cmp)[0]; if (!n) return [0, 1]; const s = stopOf(pair.cmp, n); return [s.lead, Math.min(1, s.end + 0.02)] }, [pair.cmp])
   // Not before both pictures are there.
   useEffect(() => {
     let off = false
@@ -40,7 +41,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
   return <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
-  const { pair } = usePair(props.x.a.id, props.x.b.id, undefined, props.x.id)
+  const { a, b } = turned(props.x), { pair } = usePair(a.id, b.id, undefined, props.x.id)
   return pair ? <div class="an-live"><Live pair={pair} x={props.x} /></div> : null
 }
 const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
@@ -49,7 +50,8 @@ const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
 }
 
 /** Where most of it goes, in one sentence; '' until it is worked out. */
-export function useFinding(x: Analysis): string {
+export function useFinding(of: Analysis): string {
+  const x = turned(of)
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
@@ -61,7 +63,7 @@ export function useFinding(x: Analysis): string {
 }
 /** The two laps, which play while they are in sight. `still`: never by themselves, and side by side: for a grid. */
 export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => void }) {
-  const { of: x, still } = props, box = useRef<HTMLAnchorElement>(null), [seen, see] = useState(false)
+  const { still } = props, x = turned(props.of), box = useRef<HTMLAnchorElement>(null), [seen, see] = useState(false)
   useEffect(() => {
     if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -72,13 +74,13 @@ export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => v
   return (
     <Seat.Provider value={x.seat ?? 1}><a ref={box} data-seat={x.seat} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
       <Half p={x.b} slot={0} still={still} /><Half p={x.a} slot={1} still={still} />
-      {seen ? <Awake x={x} /> : null}
+      {seen ? <Awake x={props.of} /> : null}
       <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
     </a></Seat.Provider>
   )
 }
 export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number; n?: number }) {
-  const { of: x, still } = props, finding = useFinding(x), [like, set] = useState({ likedByMe: x.likedByMe, likeCount: x.likeCount })
+  const { of, still } = props, x = turned(of), finding = useFinding(of), [like, set] = useState({ likedByMe: x.likedByMe, likeCount: x.likeCount })
   useEffect(() => { set({ likedByMe: x.likedByMe, likeCount: x.likeCount }) }, [x.likedByMe, x.likeCount])
   const press = () => {
     const was = like, on = !like.likedByMe
@@ -90,8 +92,8 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
       <header>
         <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={36} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b><span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span> · {x.b.track.name}</span></span></a>
       </header>
-      <LivePair of={x} still={still} />
-      <Result a={x.a} b={x.b} no={[1, (x.seat ?? 1) + 1]} />
+      <LivePair of={of} still={still} />
+      <a class="an-card-said" href={to.analysis(x.id)}><Result a={x.a} b={x.b} no={[1, (x.seat ?? 1) + 1]} /></a>
       <div class="an-card-what"><h2><a href={to.analysis(x.id)}>{x.title}</a></h2><p>{finding}</p></div>
       {still ? null : <div class="an-card-acts">
         <button type="button" class={like.likedByMe ? 'liked' : ''} aria-pressed={like.likedByMe} aria-label="Like" onClick={press}><Icon name="heart" fill={like.likedByMe} />{like.likeCount || null}</button>

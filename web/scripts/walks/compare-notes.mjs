@@ -130,7 +130,7 @@ export default {
     await on('button', 'Note here').waitFor()
     await still(page)
     expect(near((await stood(page)).at, c8.at), `back from the preview it stands at ${(await stood(page)).clock}`)
-    await on('button', 'Remove note 2').click()
+    await on('button', 'Remove note B').click()
     await page.reload()
     await page.getByLabel('Title').waitFor()
     expect(await places.count() === 1, `loaded again there are ${await places.count()} notes`)

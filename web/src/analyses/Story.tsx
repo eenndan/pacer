@@ -8,7 +8,7 @@ import type { Drawing } from '../compare/drawing'
 import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { cornerAt, placeName, spanOf, standOf, stopOf } from './model'
+import { cornerAt, placeName, spanOf, standOf, stopOf, letterOf } from './model'
 import { gently } from '../kit/theme'
 import { Facts, NoteWords } from './parts'
 import { useNumbers } from './seat'
@@ -123,7 +123,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
 
   const drawings = useMemo((): Drawing[] => notes.flatMap((n) => (n.drawing ? [{ ...n.drawing, holdS: free ? n.drawing.holdS : 0 }] : [])), [notes, free])
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
-  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
+  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${letterOf(k)}, ${placeName(cmp, n)}` })), [cmp, notes])
   // A corner that keeps playing, from the table or the player's own row: its note, by whatever tells the table's number, or its figures alone.
   const corner = free ? cornerIn(window) : undefined, of = corner ? noteOf(corner.n) : i, bare = corner && of < 0 ? corner : undefined
   /** On a phone the author's words are under two films, and were under the edge of the screen as they were told (SRV-104). */
@@ -146,7 +146,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
           <>
             <button type="button" class="k-icon-btn" aria-label={phase === 'run' || phase === 'hold' ? 'Pause' : 'Play'} onClick={phase === 'done' ? () => run(0) : toggle}><Icon name={phase === 'done' ? 'arrow-counter-clockwise' : phase === 'run' || phase === 'hold' ? 'pause' : 'play'} fill /></button>
             <div ref={chips} class="an-chapters" role="group" aria-label="Notes">
-              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => begin(k)}><span>{k + 1}</span>{placeName(cmp, n)}</button>)}
+              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => begin(k)}><span>{letterOf(k)}</span>{placeName(cmp, n)}</button>)}
             </div>
           </>
         )}

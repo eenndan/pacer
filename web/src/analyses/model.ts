@@ -95,6 +95,8 @@ export function speedHere(cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'dr
   const at = standOf(cmp, n), v = (i: 0 | 1) => kmh(atFraction(cmp.laps[i]!.lap.speed, at))
   return `${v(LAP)} ${U.speed} here, against ${v(REF)}`
 }
+/** What a note is called: a letter, for the two drivers have numbers, and the white 1 on the map was taken for driver 1 by three of three (SRV-104.28). */
+export const letterOf = (i: number): string => String.fromCharCode(65 + i)
 /** In the lap's order. */
 export const inOrder = <T extends Placed>(notes: readonly T[]): T[] => [...notes].sort((a, b) => a.atM - b.atM)
 

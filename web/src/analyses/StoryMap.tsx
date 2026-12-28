@@ -8,7 +8,7 @@ import type { CompareAnswer, Span } from '../compare/types'
 import { BOLD, useCanvas, type Ink } from '../compare/useCanvas'
 import type { CanvasSize } from '../app/canvas'
 import { atFraction } from '../social/maths'
-import { LAP, REF, spanOf } from './model'
+import { LAP, REF, spanOf, letterOf } from './model'
 import { Seat } from './seat'
 
 const RING_M = 8, AROUND_M = 45
@@ -58,7 +58,7 @@ export function StoryMap(props: {
       ctx.fillStyle = ink.bg; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.fg : ink.sf3; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.bg : ink.fg; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      ctx.fillText(String(i + 1), x, y + 0.5)
+      ctx.fillText(letterOf(i), x, y + 0.5)
     })
   }, (ctx, size, ink) => {
     if (!s.view) return

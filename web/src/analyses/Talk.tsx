@@ -11,16 +11,18 @@ import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
 import { ago, noteAt, placeName, spanOf } from './model'
+import type { Places } from './turned'
 
-export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
+export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the page's metres and the post's. */ at: Places; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
   const [text, setText] = useState(''), key = useRef(requestKey()).current, [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const here = at === null ? '' : placeName(cmp, { atM: at + 0.1 }), corners = cmp.corners.map((c) => ({ name: `C${c.n}`, atM: noteAt(cmp, c.apex).atM })), places = at === null || corners.some((c) => c.name === here) ? corners : [{ name: here, atM: at }, ...corners]
   const send = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
-    try { await commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at])); key.forget(); setText(''); setAt(null) } catch (err) { say(failed(err)) }
+    try { await commentAnalysis(props.id, text, at === null ? undefined : props.at.out(at), key.of([props.id, text, at])); key.forget(); setText(''); setAt(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
   return (
@@ -31,7 +33,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
           <Avatar user={c.author} size={36} />
           <div><p class="an-by"><a href={to.user(c.author.handle)}>{c.author.name}</a><span class="k-meta" title={day(c.at)}>{ago(c.at)}</span></p>
             <p class="k-body">{c.text}</p>
-            {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: c.atM! })[0])}>{placeName(cmp, { atM: c.atM })}</Chip>}</div>
+            {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: props.at.in(c.atM!) })[0])}>{placeName(cmp, { atM: props.at.in(c.atM) })}</Chip>}</div>
           {c.mine ? null : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
         </li>
       ))}</ul> : got.data ? <p class="k-meta">Nobody has said anything yet.</p> : null}
@@ -40,7 +42,9 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
         <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
       </form>
       {props.alone ? <p class="k-meta">Kept here. {props.alone} won't see it.</p> : null}
-      <div class="k-chips">{at === null ? <Chip icon="map-pin" onClick={() => setAt(noteAt(cmp, props.place()).atM)}>At this place</Chip> : <Chip icon="map-pin" on onClick={() => setAt(null)}>{placeName(cmp, { atM: at + 0.1 })}</Chip>}</div>
+      {/* Where the films stand, and any corner instead: "At this place" became C1 with no way to C3, but by way of the films (dear for two of two, SRV-104.28). */}
+      {at === null ? <div class="k-chips"><Chip icon="map-pin" onClick={() => setAt(noteAt(cmp, props.place()).atM)}>At a place</Chip></div>
+        : <div class="k-chips an-where" role="group" aria-label="At which place">{places.map((p) => <Chip key={p.name} on={p.name === here} {...(p.name === here ? { icon: 'map-pin' as const } : {})} onClick={() => setAt(p.name === here ? null : p.atM)}>{p.name}</Chip>)}</div>}
       {error ? <p class="an-refused" role="alert">{error}</p> : null}
     </section>
   )
