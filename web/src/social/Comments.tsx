@@ -23,7 +23,8 @@ import { patchFeed, requestKey } from './kept'
 import { More } from './grow'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
-import { Rewrite, typing, useDraft } from './Rewrite'
+import { draftOf, useDraft } from './draft'
+import { Rewrite, typing } from './Rewrite'
 import { to } from './routes'
 import { useTalk } from './talk'
 import { Edited, Failed, Later, Words, failed, plural } from './ui'
@@ -75,7 +76,7 @@ export default function Comments(props: CommentsProps) {
   const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
   const [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
   const [felt, setFelt] = useState<Record<string, Partial<Comment>>>({})   // shown at the press, before it is kept
-  const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
+  const [key] = useState(() => requestKey(`comment ${post.id}`)), box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
   const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
@@ -184,7 +185,7 @@ export default function Comments(props: CommentsProps) {
       // Nothing written is lost, and nothing goes by itself after one that did not.
       due.current = null
       wait(null)
-      const since = field.current?.value.trim()
+      const since = (field.current?.value ?? draftOf(post.id)).trim()
       setText(since ? `${was.text} ${since}` : was.text)
       answer(was.answered)
       say(failed(err))
