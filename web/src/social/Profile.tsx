@@ -35,7 +35,7 @@ import { whoSaid } from './quicker'
 import { lapLevel } from '../compare/level'
 
 const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), mine = () => import('./MyTracks')
-const myClubs = () => import('../clubs/MyClubs')
+const myClubs = () => import('../clubs/MyClubs'), theirs = () => import('../drivers/Way')
 const friends = () => import('../friends/Mine')
 const badges = () => import('../badges/BadgeRow').then((m) => ({ default: m.BadgeRow })), teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const MINE: readonly (readonly [MeTab | undefined, string])[] = [[undefined, 'Overview'], ['laps', 'Laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved']]
@@ -178,6 +178,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
             : own && !tab ? <>
+              <Later key="drivers" quiet load={theirs} with={{ at: undefined }} />
               <Later key="tracks" quiet load={mine} with={{ handle: user.handle }} />
               <Later quiet key="analyses" load={analyses} with={{ handle: user.handle, title: 'Your comparisons', most: 3 }} />
               <Later quiet key="own" load={own1} with={{}} />

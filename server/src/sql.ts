@@ -19,3 +19,5 @@ export const list = (all: Iterable<string | number>): Sql => sql`(SELECT value F
 export const only = (so: Sql): Sql => sql`SELECT json(CASE WHEN ${so} THEN '1' ELSE 'moved' END)`
 /** Whether that is why a batch was not done. */
 export const isMoved = (e: unknown): boolean => /malformed JSON/i.test(String((e as Error)?.message ?? e))
+/** The database holds no more (docs/DEPLOY.md, "What goes wrong"): Cloudflare's words for it, and SQLite's. */
+export const isFull = (e: unknown): boolean => /Exceeded maximum DB size|SQLITE_FULL|disk is full/i.test(String((e as Error)?.message ?? e))

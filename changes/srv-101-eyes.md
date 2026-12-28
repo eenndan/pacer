@@ -90,3 +90,8 @@
 - While a corner goes round on a lap's page, no comment covers it, and yours is about that corner.
 - "Today's puzzle" is called so, on Home and in Explore, and Badges says when there is none yet.
 - Press a corner's name on a lap's picture, and that corner plays round and round.
+- In a chat, Find knows every lap: the record of a track, any driver's laps, by name.
+- Up to four laps of one track go in one message, and its card shows all of them.
+- A lap attached before is still chosen when you add another to it.
+- Compare's switches for the map are behind one button, Map view, and say what they show.
+- The top of a club stands still while it loads: its buttons no longer jump under your thumb.

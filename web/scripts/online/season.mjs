@@ -127,7 +127,7 @@ try {
   })
   await go('#/me?progress')
   await line('and from Progress, which says how much since the first day', async () => {
-    await page.getByText(/quicker on .* than on .*, the first (dry |)day/).first().waitFor()
+    await page.getByText(/^Best day, .* quicker than on .*, the first (dry |)day/).first().waitFor()
     await page.getByRole('button', { name: 'Send the two' }).first().click()
     await dialog.getByRole('button', { name: 'Send to somebody else' }).waitFor()
     await page.waitForTimeout(300); await close()

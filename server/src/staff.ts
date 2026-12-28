@@ -20,7 +20,7 @@ export interface StaffPage { items: StaffReport[]; next: string | null }
 export interface Health {
   at: number
   /** What needs looking at, the worst first; none: all is well. `since`: from when on. */
-  says: { bad: boolean; line: string; since?: number }[]
+  says: { bad: boolean; line: string; since?: number; /** It lasts until somebody does something, who is told by mail (health.ts `call`): one word for what it is. */ call?: string }[]
   cron: { at: number; ms: number; failed: string[] } | null
   backup: number | null
   restored: { at: number; /** When what was put back had been saved. */ of: number } | null
