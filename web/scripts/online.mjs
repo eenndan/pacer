@@ -61,7 +61,7 @@ const WALKS = {
   nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
-  person: { s: 45, own: true },
+  outside: { s: 45 }, person: { s: 45, own: true },
   pictures: { s: 116 },
   placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },
