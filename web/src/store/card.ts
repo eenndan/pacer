@@ -14,6 +14,8 @@ export interface Corner {
   /** The app's own suggestion of a first opening: it makes room for a corner that is picked. */
   auto?: true
   words?: string; /** They are of whoever sent the comparison, not the driver's own. */ theirs?: true; pair?: Pair
+  /** The apex on my lap, of one put here with no other lap beside it (social/ownNote.ts). */
+  spot?: number
   /** What to try there, as it was measured when the corner was picked (compare/toTry.ts): the card has it where there is no line, at the track. */
   tip?: string
   /** What it measured over the laps of one recording (analysis/focus.ts). */
@@ -28,6 +30,8 @@ const cards = collection<Card>('session-cards'), DEMO = 'demo|', held = new Map<
 export const cardId = (by: string, name: string, demo = false): string => `${demo ? DEMO : ''}${by}|${name.trim().toLowerCase().slice(0, 150)}`
 export const newCorner = (c: Omit<Corner, 'id' | 'at'>): Corner => ({ id: crypto.randomUUID(), at: Date.now(), ...c })
 
+/** Whether a corner without figures of its own lies in a stretch of the lap. */
+export const within = (c: Corner, i: { enter: number; exit: number }): boolean => { const at = c.pair?.here ?? c.spot; return at !== undefined && at >= i.enter && at <= i.exit }
 /** What an older build kept of the corners in focus (`focus:<track>` in `social`), and what a backup of one brings back: into the free places of the track's card. */
 interface Old { id: string; track: string; items: Item[] }
 export const settle = async (): Promise<void> => {
@@ -35,7 +39,7 @@ export const settle = async (): Promise<void> => {
   for (const o of await getAll<Old>('social', IDBKeyRange.bound('focus:', 'focus;', false, true)).catch(() => [])) {
     try {
       await cards.change(cardId('me', o.track), (was) => {
-        const has = was?.corners ?? [], fresh = o.items.filter((i) => !has.some((c) => (c.base ? c.base.enter < i.exit && i.enter < c.base.exit : !!c.pair && c.pair.here >= i.enter && c.pair.here <= i.exit)))
+        const has = was?.corners ?? [], fresh = o.items.filter((i) => !has.some((c) => (c.base ? c.base.enter < i.exit && i.enter < c.base.exit : within(c, i))))
         const corners = [...has, ...fresh.map((i) => newCorner({ n: i.cid, left: i.direction > 0, base: i }))].slice(0, Math.max(MAX_ITEMS, has.length))
         return corners.length ? { ...(was ?? { id: cardId('me', o.track), by: 'me', name: o.track }), at: was?.at ?? Date.now(), corners } : undefined
       })

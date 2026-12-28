@@ -7,7 +7,7 @@ import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { judged } from '../compare/sameEdges'
 import { onKept } from '../community/store'
-import { card, cardId, CARDS, edit as keep, newCorner, type Corner } from './card'
+import { card, cardId, CARDS, edit as keep, newCorner, within, type Corner } from './card'
 import { change, getAll } from './db'
 import { homeOf, refsOf, type SessionRecord } from './sessions'
 
@@ -47,7 +47,7 @@ async function edit(ctx: Ctx, next: (items: Item[], loose: number) => Item[] | s
     if (typeof n === 'string') { why = n; return null }
     // A corner is known by its stretch; what the card says beside it stays with it.
     const left = was.filter((c) => !c.base), now = todayIds(n, ctx).map((i): Corner => {
-      const had = was.find((c) => c.base?.enter === i.enter && c.base.exit === i.exit) ?? left.find((c) => c.pair && c.pair.here >= i.enter && c.pair.here <= i.exit)
+      const had = was.find((c) => c.base?.enter === i.enter && c.base.exit === i.exit) ?? left.find((c) => within(c, i))
       if (had && !had.base) left.splice(left.indexOf(had), 1)
       return had ? { ...had, base: i, ...(had.pair ? {} : { n: i.cid }) } : newCorner({ n: i.cid, left: i.direction > 0, base: i, ...(auto ? { auto: true as const } : {}) })
     })

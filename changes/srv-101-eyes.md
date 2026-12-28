@@ -5,6 +5,7 @@
   groups among the drivers, the latest first, found by their name and by who is in them.
 - A lap sent in a chat with a corner shows that corner lit and named on its track.
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
+- Write yourself a note on a corner of your lap: only you see it, under Next session.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
@@ -74,3 +75,7 @@
 - A conversation shows what else is between you two: reviews asked for, answers, your duel.
 - In Messages you see who asks for your review or challenges you, though no word was written.
 - Challenge somebody from your conversation with them; write to who reviewed your lap.
+- Goals has your next session on top, with the corners you want to work on.
+- Before your first lap, Pacer says what it takes: a GoPro with GPS, or a lap timer's file.
+- A limit that is reached says when it goes again: in an hour, or tomorrow.
+- A third lap picked for a message no longer pushes out the second: two are the most.

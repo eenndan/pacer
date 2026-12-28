@@ -51,7 +51,8 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void; due
     return () => { on = false }
   }, [tab, me, tab === 'club' ? club : ''])
   const [a, b] = picked, apart = !!a && !!b && a.track.id !== b.track.id
-  const toggle = (p: LapPost) => pick((was) => (was.some((x) => x.id === p.id) ? was.filter((x) => x.id !== p.id) : [...was.slice(-1), p]))
+  // A third one took the place of the second and nothing said so (SRV-101): it is refused, and why.
+  const [full, setFull] = useState(false), toggle = (p: LapPost) => { const on = picked.some((x) => x.id === p.id), no = !on && picked.length > 1; setFull(no); if (!no) pick(on ? picked.filter((x) => x.id !== p.id) : [...picked, p]) }
   const use = () => { if (a && me) props.done(b && !apart ? pairOf(a, b, me.id) : { kind: 'lap', postId: a.id }) }
   // What one has driven oneself is what one sends (SRV-101): theirs stood there first.
   const tabs = [{ value: 'mine' as const, label: 'My laps' }, ...(one ? [{ value: 'both' as const, label: `With ${one.name.split(' ')[0]}` }] : []), ...(clubs.length ? [{ value: 'club' as const, label: clubs.length === 1 ? 'My club' : 'My clubs' }] : []), { value: 'saved' as const, label: 'Saved' }, { value: 'last' as const, label: 'Compared' }, { value: 'all' as const, label: 'Find' }]
@@ -75,7 +76,7 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void; due
         {shown?.map((p) => <LapRow key={p.id} post={p} who={p.author.id !== me?.id} n={picked.findIndex((x) => x.id === p.id) + 1} onClick={() => toggle(p)} />)}
         {got && !shown!.length && !got.pairs.length && !called.length ? <Empty title={none} icon="path" action={tab === 'all' ? undefined : { label: 'Find a lap', onClick: () => go('all') }} /> : null}
       </div>
-      {a ? <div class="ap-foot"><span class="k-meta">{apart ? "Two tracks can't be compared" : b ? 'Two laps, compared' : ''}</span><button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? 'Attach both' : 'Attach lap'}</button></div> : null}
+      {a ? <div class="ap-foot"><span class="k-meta" role="status">{full ? 'Two laps are the most. Take one away first.' : apart ? "Two tracks can't be compared" : b ? 'Two laps, compared' : ''}</span><button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? 'Attach both' : 'Attach lap'}</button></div> : null}
     </div>
   )
 }
