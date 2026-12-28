@@ -11,7 +11,7 @@
 .rt-by { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .rt-by > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rt-by b { font-size: 15px; font-weight: 650; } .rt-by .k-meta, .rt-by b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .rv-top { padding-bottom: var(--s4); } .rv-ask .k-title { text-wrap: balance; }
-.rv-times { display: flex; align-items: center; gap: var(--s4); } .rv-times > .a, .rv-times > .b { display: inline-flex; align-items: center; gap: var(--s2); } .rv-times > :is(.a, .b) > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .rv-times > .b > i { background: var(--rival); }
+.rv-times { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); } .rv-times > .a, .rv-times > .b { display: inline-flex; align-items: center; gap: var(--s2); } .rv-times > :is(.a, .b) > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .rv-times > .b > i { background: var(--rival); }
 .rv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s6); align-items: start; } .rv-stage { min-width: 0; }
 .rv-side { position: sticky; top: var(--s4); display: flex; flex-direction: column; gap: var(--s5); min-width: 0; max-height: calc(100dvh - 116px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: var(--s5); }
 .rv-wait { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s8) var(--s4); text-align: center; } .rv-wait > p { margin: 0; } .rv-pulse { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: var(--s2); border-radius: 50%; background: var(--sf2); color: var(--flame-t); animation: rv-pulse 2.4s infinite var(--out); } @keyframes rv-pulse { from { box-shadow: 0 0 0 0 #ff5a1f66; } 70%, to { box-shadow: 0 0 0 22px #ff5a1f00; } }
@@ -41,7 +41,7 @@
 
 .rq { display: flex; flex-direction: column; gap: var(--s4); } .rq-card { display: block; } .rq-ask { display: flex; flex-direction: column; gap: var(--s2); } .rq-loss { color: var(--loss); font-size: 12px; font-variant-numeric: tabular-nums; } [aria-pressed=true] > .rq-loss { color: inherit; } .rq-people { padding-top: var(--s3); } .rq-private { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 14px; }
 
-@media (max-width: 340px) { .rv-times { flex-wrap: wrap; } .rt-by .k-meta { white-space: normal; } }
+@media (max-width: 340px) { .rt-by .k-meta { white-space: normal; } }
 @media (max-width: 1100px) { .rv-top { flex-wrap: wrap; } .rv-times { order: 9; width: 100%; } .rv-grid { grid-template-columns: minmax(0, 1fr); } .rv-side { position: static; max-height: none; overflow: visible; } }
 @media (max-width: 767px) {
   .rvs-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s6); } .rvs .rt-art { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); aspect-ratio: 1 / 1; }
@@ -50,3 +50,4 @@
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
 /* With a note written, sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. */
 @media (min-width: 1101px) { .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }
+.rv-went { display: flex; align-items: center; gap: 6px; margin: 0; }

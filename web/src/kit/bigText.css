@@ -37,7 +37,7 @@
 /* The gap between two laps stands over their names, not on them. */
 :root[data-big] .cv-pic { padding-top: calc(52px + var(--up)); aspect-ratio: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s2); min-height: calc(200px + var(--up) * 4); box-sizing: border-box; padding-inline: var(--s3); padding-bottom: var(--s3); }
 :root[data-big] .cv-pic > .cv-side { position: relative; inset: auto; max-width: none; flex: 0 1 auto; min-width: 0; } :root[data-big] .cv-pic > .k-delta { top: calc(24px + var(--up)); bottom: auto; }
-:root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); } :root[data-big] .an-media:not(.still) > .k-delta { top: auto; bottom: calc(50% + 6px); translate: none; transform: none; }
+:root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); }
 
 /* At the foot of the lower picture: in its middle it lay on that lap's speed (WEB-292). */
 :root[data-big] .an-stage:has(.cmp-stage[data-n="2"][data-view=stack]) > .an-start > .an-go { align-self: end; min-height: 44px; margin-bottom: 8px; }
@@ -59,7 +59,7 @@
 
 /* One thing beside another goes under it where the longest word had no room (SRV-93). */
 :root[data-big] :is(.lp-driver, .w-name, .lm-ranks li, .lm-ranks li > a, .ac li, .st-line) { flex-wrap: wrap; } :root[data-big] :is(.lp-driver > a, .lm-ranks .who, .ac-what, .st-line > span) { flex: 1 1 60%; }
-:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 5); } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
+:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 5); } :root[data-big] .fd-person > a > b { white-space: normal; overflow-wrap: anywhere; } :root[data-big] .fd-person .k-meta { line-height: 1.3; -webkit-line-clamp: 6; } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
 
 /* ---- the player ---- */
 :root[data-big] .cmp-scrub { height: calc(62px + var(--up)); }
@@ -124,7 +124,7 @@
   :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
   :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cb-rows li { grid-template-columns: 26px 36px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .cb-rows .bd-fig { grid-column: 3; flex-flow: row wrap; align-items: baseline; gap: 0 var(--s3); } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
-  :root[data-big] .cs-gap { flex-wrap: wrap; } :root[data-big] .vs2 .vs2-face { padding-inline: 0; }
+  :root[data-big] .vs2 .vs2-face { padding-inline: 0; }
   :root[data-big] .cs-tray:is([data-n='3'], [data-n='4']) > .cs-lap { flex-basis: calc(176px + var(--up) * 2); }
   :root[data-big] .cv-strip .cv-pic { flex-direction: column; justify-content: flex-end; align-items: stretch; } :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .vs2 > header { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .vs2 > header > .vs2-score { grid-area: 2 / 1 / 3 / -1; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }

@@ -67,7 +67,7 @@ try {
   let asked = 0, gone = false
   await ben.ctx.route((u) => u.pathname === film, async (r) => { if (++asked > 2 && !gone) { gone = true; await ann.ask('social/setVisibility', a.id, 'private') } await r.continue() })
   await ben.go(`#/compare/${a.id}/${b.id}`, 0)
-  await ben.page.locator('.cs-gap').waitFor()
+  await ben.page.locator('.cs-first').waitFor()
   for (let i = 0; i < 40 && !gone; i++) await ben.wait(500)
   ok('the film was asked for again after it was gone', gone, `${asked} times`)
   ok('the page says whose film is gone', await ben.page.getByText("ann's film is gone: it isn't shared any more.").waitFor({ timeout: 15_000 }).then(() => true, () => false), (await ben.text()).slice(0, 700))
@@ -82,7 +82,7 @@ try {
   await ben.shot('no-picture')
   const there = await ben.page.locator('.cmp-bad').innerText().catch(() => 'nothing'), text = await ben.text()
   ok('in the place of the picture as well, with no second try of what is not there', /ann's film is gone/.test(there) && !/Try again/.test(there), there)
-  ok('the comparison of the two laps stands', /behind|ahead|Too close to tell/.test(text), text.slice(0, 400))
+  ok('the comparison of the two laps stands', / s quicker|the same time/.test(text), text.slice(0, 400))
   ok('no page failed', !errors.length, errors.join('\n'))
 } catch (e) { bad++; console.log(`FAIL ${step}: ${String(e.stack ?? e).split('\n').slice(0, 6).join('\n')}`); for (const p of people) await p.shot('failed') }
 await browser.close()

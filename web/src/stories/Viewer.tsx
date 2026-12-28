@@ -13,6 +13,7 @@ import { SheetRow, openSheet } from '../kit/Sheet'
 import { reducedMotion } from '../kit/theme'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import { GLYPH } from '../place/words'
 import { signIn } from '../social/Card'
 import { requestKey } from '../social/kept'
@@ -163,7 +164,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
       replied.forget()
       write('')
       ;(document.activeElement as HTMLElement | null)?.blur()
-      toast(`Sent to ${s.author.name}`, { action: { label: 'Open', run: () => { leave(); location.hash = to.messages(t.id) } } })
+      went([s.author.name], to.messages(t.id), { go: leave })
     } catch (x) { said(x) }
   }
   const drop = async () => {
@@ -211,7 +212,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
         <footer class="st-do">
           {s.mine ? (
             <>
-              <span class="st-seen"><Icon name="eye" size={20} />{s.views === undefined ? null : plural(s.views, 'view')}{counts.map((r) => <span key={r} title={REACTION_WORD[r]}>{GLYPH[r]} {s.reacted!.counts[r]}</span>)}</span>
+              <span class="st-seen"><Icon name="eye" size={20} />{s.views === undefined ? null : `${plural(s.views, 'view')}${import.meta.env.VITE_ONLINE && s.until > Date.now() ? ` · on for ${Math.ceil((s.until - Date.now()) / 36e5)} h` : ''}`}{counts.map((r) => <span key={r} title={REACTION_WORD[r]}>{GLYPH[r]} {s.reacted!.counts[r]}</span>)}</span>
               <button type="button" class="k-btn" onClick={() => void during(import('./AddStory').then((m) => m.openAddStory()))}><Icon name="plus" size={20} />Add</button>
             </>
           ) : (

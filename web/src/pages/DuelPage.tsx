@@ -116,7 +116,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to tell' : 'To the thousandth') : SPREAD} · {ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : SPREAD} · {ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left{asks ? <> · GPS can’t tell under {(Math.ceil(100 * asks - 1e-6) / 100).toFixed(2)}&nbsp;s</> : null}</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>
@@ -124,7 +124,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
       <div class="du-acts">
         {d.state === 'running' ? compare : null}
         {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false), 'Declined')}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
-          : d.state === 'asked' && d.me === 'from' ? <button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>
+          : d.state === 'asked' && d.me === 'from' ? <><button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>{import.meta.env.VITE_ONLINE ? <p class="k-meta du-went">Once {d.to.user.name} accepts, you read it in your Activity. Until then it stands under <a href={to.duels()}>your duels</a>: on Me, behind the three lines.</p> : null}</>
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}
         {d.state === 'running' ? null : compare}

@@ -5,6 +5,7 @@ import { lapTime } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import { asMe } from '../community/asMe'
 import { sendReview } from '../community/api/reviews'
 import type { NoteKind, ReviewRequest } from '../community/types'
@@ -53,7 +54,7 @@ export default function Workspace(props: WorkspaceProps) {
     set(true)
     noRoom(false)
     const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map(({ kind, atM, text }) => ({ kind, atM, text }))
-    try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); toast(`Review sent to ${q.lap.author.name}`); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
+    try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); went([q.lap.author.name]); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
     <div class="rw">

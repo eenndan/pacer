@@ -16,6 +16,7 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { ago } from '../src/kit/time'
 import { toast } from '../src/kit/toast'
+import { went } from '../src/social/went'
 import type { ClubTop, User } from '../src/social/contracts'
 import type { Said } from '../src/social/Moderate'
 import { linked, named } from '../src/social/linked'
@@ -34,20 +35,20 @@ const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
 // ---- to say it --------------------------------------------------------------------------------------------
 
-type Draft = { text: string; asks: boolean; on: string; at: string; trackId: string; ref?: Attach }
+type Draft = { text: string; asks: boolean; on: string; at: string; trackId: string; ref?: Attach; /** An address that goes under the words. */ link?: string }
 /** What was written and not sent is there again, whatever became of the page. */
 const draftOf = (club: string) => {
   const name = `pacer.told.${club}`
   return { read: (): Partial<Draft> => { try { return JSON.parse(localStorage.getItem(name) ?? '{}') as Partial<Draft> } catch { return {} } }, keep: (d: Draft | null) => { try { if (d && begun(d)) localStorage.setItem(name, JSON.stringify(d)); else localStorage.removeItem(name) } catch { /* no storage: it is kept while the page is open */ } } }
 }
-const begun = (d: Partial<Draft>): boolean => !!(d.text || d.asks || d.ref)
-/** The Saturday to come: most of them ask about that. */
-const saturday = (): string => { const d = new Date(); return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)).getTime()) }
+const begun = (d: Partial<Draft>): boolean => !!(d.text || d.asks || d.ref || d.link)
+/** The Saturday to come, or the weekday the club says it drives on ("Every Thursday at Quillmere"). */
+const dayFor = (c: ClubTop): string => { const d = new Date(), says = /\b(sun|mon|tues|wednes|thurs|fri|satur)day/i.exec(`${c.name} ${c.about ?? ''}`)?.[1]!.toLowerCase(), k = says ? ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(says) : 6; return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((k - d.getDay() + 7) % 7 || 7)).getTime()) }
 
-function Say({ club, close, words, link, about }: { club: ClubTop; close: () => void; /** To begin with, brought from elsewhere: what was begun here before stays kept. */ words?: string; /** Goes under them: as four lines of letters in the field it was taken for something to be deleted. */ link?: string; about?: Attach }) {
+function Say({ club, close, words, link: brought, about }: { club: ClubTop; close: () => void; /** To begin with, brought from elsewhere: what was begun here before stays kept. */ words?: string; /** Goes under them: as four lines of letters in the field it was taken for something to be deleted. */ link?: string; about?: Attach }) {
   const kept = useRef(draftOf(club.id)).current, key = useRef(requestKey(`told-${club.id}${words ? '-brought' : ''}`)).current, today = isoOf(Date.now()), others = club.members - 1
-  const [d, put] = useState<Draft>(() => { const was = words ? { text: words, ref: about } as Partial<Draft> : kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : saturday() } })
-  const [busy, wait] = useState(false), [error, wrong] = useState<string | null>(null), [choosing, choose] = useState(false), tracks = useAsync(async () => (d.asks ? trackNames() : null), [d.asks]), at = tracks.data?.find((t) => t.id === d.trackId)
+  const [d, put] = useState<Draft>(() => { const was = words ? { text: words, ref: about, link: brought } as Partial<Draft> : kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : dayFor(club) } })
+  const { link } = d, [busy, wait] = useState(false), [error, wrong] = useState<string | null>(null), [choosing, choose] = useState(false), tracks = useAsync(async () => (d.asks ? trackNames() : null), [d.asks]), at = tracks.data?.find((t) => t.id === d.trackId)
   // As it will be seen. What is gone meanwhile is said, by the server too once it is sent; with no line everything looks so, and then it can be sent all the same.
   const shown = useAsync(async () => (d.ref ? resolve(d.ref) : null), [JSON.stringify(d.ref)]), closed = shown.data && !shown.data.gone && shown.data.laps.some((l) => l.visibility !== 'public' || l.source)
   const add = () => void import('../src/messages/AttachPicker').then((m) => m.pickAttach([])).then((ref) => { if (ref) set({ ref }) }, oops)
@@ -63,23 +64,24 @@ function Say({ club, close, words, link, about }: { club: ClubTop; close: () => 
       key.forget()
       if (!words) kept.keep(null)
       close()
-      toast(others ? 'Sent to everybody in the club' : 'It is on the club\'s page', words ? { action: { label: 'See it', run: () => { location.hash = to.club(club.id, `told=${encodeURIComponent(id)}`) } } } : {})
+      if (others) went(['everybody in the club'], to.club(club.id, `told=${encodeURIComponent(id)}`)); else toast('It is on the club\'s page')
     } catch (x) { wrong(failed(x)); wait(false) }
   }
   return (
     <form class="cb-form bd" onSubmit={(e) => void send(e)}>
       <label>What should everybody know?<textarea autofocus rows={words ? 7 : 4} maxLength={CLUB_POST_MAX - (link ? link.length + 1 : 0)} value={d.text} placeholder={d.asks ? 'What to bring, who can share a trailer' : 'New dates, a change of plan, a thank you'} onInput={(e) => set({ text: e.currentTarget.value })} /></label>
-      {link ? <p class="to-link"><Icon name="link-simple" size={18} />With it goes: {named(link)}</p> : null}
+      {link ? <p class="to-link"><Icon name="link-simple" size={18} />With it goes: {named(link)}<button type="button" class="k-btn small" onClick={(e) => { const box = e.currentTarget.closest('form')!.querySelector('textarea'); set({ link: undefined }); box?.focus() }}>Leave it out</button></p> : null}
       <div class="to-asks"><Chip icon={d.asks ? 'check' : 'calendar-blank'} on={d.asks} onClick={() => set({ asks: !d.asks })}>Ask who comes on a day</Chip>{d.ref ? null : <Chip icon="square-split-horizontal" onClick={add}>Add laps to compare</Chip>}</div>
       {d.ref ? <div class="to-with">{shown.data ? <span inert><CompareCard of={shown.data} look="row" /></span> : shown.error ? <p class="k-meta">{shown.error}</p> : <Skeleton h={104} radius={12} />}<button type="button" class="k-btn small" onClick={() => set({ ref: undefined })}>Leave it out</button></div> : null}
       {closed ? <p class="k-meta">Not everybody may see a lap in it: to them it says that it isn't available.</p> : null}
       {d.asks ? <>
         <div class="cb-dates"><label>Day<input type="date" required min={today} value={d.on} onInput={(e) => set({ on: e.currentTarget.value })} /></label><label>Time, if you know it<input type="time" value={d.at} onInput={(e) => set({ at: e.currentTarget.value })} /></label></div>
+        {d.on ? <p class="k-meta">That is {dayOf(d.on) === 'Today' ? 'today' : dayOf(d.on)}.</p> : null}
         {!tracks.data?.length ? null : !choosing ? <div class="to-asks"><Chip icon="map-pin" onClick={() => choose(true)}>{at?.name ?? 'Add the track'}</Chip></div> : <Pick label="Track" value={d.trackId} onChange={(trackId) => { set({ trackId }); choose(false) }} options={[['', 'None'], ...tracks.data.map((t) => [t.id, t.name] as const)]} />}
       </> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn primary big wide" disabled={busy || !(d.text.trim() || d.asks) || (d.asks && !d.on)}>{busy ? 'Sending' : others ? `Send to ${plural(others, 'driver')}` : 'Put it on the page'}</button>
-      <p class="k-meta">{others ? 'They see it on the club’s page, and in their Activity unless they mute it. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on the club’s page.'}</p>
+      <p class="k-meta">{others ? 'They see it on the club’s page, and in their Activity unless they mute it. No phone rings. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on the club’s page.'}</p>
     </form>
   )
 }
@@ -104,7 +106,7 @@ function Who({ p, club }: { p: ClubPost; club: string }) {
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   const remind = () => { again(true); wrong(''); say('remind', p.id).catch((e) => { wrong(failed(e)); again(false) }) }
   if (!d.data) return <Skeleton h={160} radius={12} />
-  const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && (p.day || u.id !== p.by.id)), from = p.at + DAY, chase = p.mine && p.day && Math.max(from, Date.now()) < new Date(`${p.day.on}T${p.day.at ?? '23:59'}`).getTime() && none.some((u) => u.id !== p.by.id)
+  const { answers, people } = d.data, those = (yes?: boolean) => answers.filter((a) => a.yes === yes), said = new Set(answers.filter((a) => !p.day || a.yes !== undefined).map((a) => a.user.id)), none = people.filter((u) => !said.has(u.id) && u.id !== p.by.id), from = p.at + DAY, chase = p.mine && p.day && Math.max(from, Date.now()) < new Date(`${p.day.on}T${p.day.at ?? '23:59'}`).getTime() && none.length > 0
   return (
     <div class="to-who">
       {p.day ? <><People title={gone ? 'Said they come' : 'Coming'} me={p.mine && p.by.id} all={those(true)} /><People title="Can't come" all={those(false)} /></> : <People title="Answered" all={answers} />}
@@ -131,22 +133,24 @@ function Words({ text, bare }: { text: string; bare: boolean }) {
   const what = bare ? null : shownIn(text), of = useAsync(async () => (what ? resolve(what) : null), [text], 'still').data
   return <><p class="to-text">{linked(text)}</p>{of && !of.gone ? <CompareCard of={of} look="row" class="to-card" /> : null}</>
 }
+/** What was sent as words and an address under them, as it was written: the address came back as a hundred letters nobody had typed. */
+const apart = (text: string): Pick<Draft, 'text' | 'link'> => { const m = /^([^]*)\n(https?:\/\/\S+)$/.exec(text), u = m && URL.canParse(m[2]!) ? new URL(m[2]!) : null; return m && u?.origin === location.origin && u.hash ? { text: m[1]!, link: m[2]! } : { text } }
 /** `put`: shows it as it was answered, before all are asked for again. */
 function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
-  const d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no : 0   // who asks is one of them
+  const d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no - (p.mine && p.me?.yes === undefined ? 1 : 0) : 0   // who asks waits for nobody's answer but the others'
   // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
   const answer = async (what: { yes?: boolean | null; text?: string }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); touch(LIST); return r }
   const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v ? null : v; press(next); answer({ yes: next }).then(put, oops).finally(() => press(undefined)) }
   const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await answer({ text })); type(null) } catch (x) { oops(x) } wait(false) }
   const off = !!d && !over && d.yes > 0, mine = draftOf(club.id)
   // Not over what was begun meanwhile.
-  const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast(off ? 'Called off' : 'Taken back', begun(mine.read()) ? {} : { ms: 8000, action: { label: 'Write it again', run: () => { mine.keep({ text: p.text, asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '', ...(p.attach && !p.attach.gone ? { ref: p.attach.ref } : {}) }); openSay(club) } } }), oops) }
+  const drop = () => { if (!sure) return ask_(true); say<{ told: boolean }>('dropPost', p.id).then(({ told }) => toast(told ? 'Called off. Who said they come is told, unless they muted club news' : 'Taken back: nobody has it any more. Nobody is told', begun(mine.read()) ? {} : { ms: 8000, action: { label: 'Write it again', run: () => { mine.keep({ ...apart(p.text), asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '', ...(p.attach && !p.attach.gone ? { ref: p.attach.ref } : {}) }); openSay(club) } } }), oops) }
   const count = d ? [d.yes ? `${d.yes} ${over ? 'said they come' : 'coming'}` : '', d.no ? `${d.no} can't` : '', p.mine && left > 0 && !over ? `${left} no answer yet` : ''].filter(Boolean).join(' · ') || (p.of ? plural(p.of, 'answer') : '') : p.of ? plural(p.of, 'answer') : ''
   return (
     <li class="to-one" id={`told-${p.id}`} tabIndex={-1}>
-      <header><a href={to.user(p.by.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={p.by} size={40} /></a><p><b>{p.mine ? 'You' : <a href={to.user(p.by.handle)}>{p.by.name}</a>}</b><span class="k-meta">{p.mine ? '' : 'Runs the club · '}{ago(p.at)}</span></p>
-        {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off? Who comes is told' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
+      <header><a href={to.user(p.by.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={p.by} size={40} /></a><p><b>{p.mine ? 'You' : <a href={to.user(p.by.handle)}>{p.by.name}</a>}</b><span class="k-meta">{p.mine ? 'To everybody in the club · ' : 'Runs the club · '}{ago(p.at)}</span></p>
+        {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off?' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
       {p.text ? <Words text={p.text} bare={!!p.attach} /> : null}
       {p.attach ? <CompareCard of={p.attach} look="row" class="to-card" /> : null}
       {d ? (

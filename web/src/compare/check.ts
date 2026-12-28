@@ -199,7 +199,7 @@ if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/Du
   const z = { ...LOOK, zoom: { k: 2, x: 0.25, y: 0.5 } }
   eq('what is seen', [seenOf(LOOK, 0, 1920, 1080), seenOf(z, 1, 1920, 1080), seenOf({ ...z, zoomB: { k: 4, x: 0, y: 0.75 } }, 1, 1920, 1080), seenOf({ ...z, view: 'ghost', align: { dx: 0.1, dy: 0, scale: 1, rot: 0 } }, 0, 1920, 1080)], [null, [480, 540, 960, 540], [0, 810, 480, 270], null])
 }
-eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are 0.034 s apart, too close to tell.'])
+eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['By the clock Owl was 0.034\u00a0s quicker than you, too close for GPS to be sure.'])
 // SRV-95: one loss is one figure wherever it stands, and what adds up does.
 eq('half a hundredth', [hundredths(345), hundredths(-345), hundredths(344), hundredths(4)], ['0.35', '0.35', '0.34', '0.00'])
 eq('what adds up', [addsUp(426, 345), addsUp(426, 345, 3), addsUp(-428, -344), addsUp(430, 345)], ['0.35 + 0.08 s', '0.345 + 0.081 s', '0.34 + 0.09 s', '0.35 + 0.08 s'])
@@ -208,12 +208,13 @@ eq('what adds up', [addsUp(426, 345), addsUp(426, 345, 3), addsUp(-428, -344), a
   eq('one’s own laps are told apart', [differ(a, b), differ(a, c), differ(a, b, c), differ(d, e)], [true, true, true, true])
   eq('...on the table: two or more of one’s own, none that is still in this browser', [mineBy([a, b], a) !== '', mineBy([a, lap('2026-12-20T10:00', { mine: false })], a), mineBy([a, lap('2026-12-20T10:00', {}, { local: true })], a)], [true, '', ''])
 }
-eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
+eq('equal', summary(typed([none, none]), you), ['You and Owl: the same time.'])
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
-eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
+eq('two corners', summary(lost, you), ['Owl was 0.344\u00a0s quicker than you.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
-eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
-eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
+eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You were 0.310\u00a0s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
+eq('more won back in one place than over the rest, and what went elsewhere', [summary(typed([none, [0, 420, 60, -560, 60, 80, 60]]), you).slice(1), summary(typed([none, [0, 420, 0, -200, 0, 0, 0]]), you).slice(1)], [['You lose 0.42 s in C1, and win 0.56 s back in C2. Another 0.26 s goes elsewhere.'], ['You lose 0.42 s in C1, and win 0.20 s back in C2.']])
+eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back over the rest of the lap.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
 eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
@@ -250,7 +251,7 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   const every = (ms: number[]) => { const r = rowsOf(typed([none, ms]), 1), seen = new Map<number, number>(); for (const x of [...r.lose, ...r.gain, ...r.trades]) for (let k = x.from; k <= x.to; k++) seen.set(k, (seen.get(k) ?? 0) + 1); return Math.max(0, ...seen.values()) }
   eq('no part in two rows', [every([0, 105, 72, 95, 65, 95, 0]), every([0, 105, 72, 95, 65, 160, -120]), every([-90, -80, -85, 0, 0, 152, -115]), every([95, 95, 65, 95, -120, 0, 0])], [1, 1, 1, 1])
   const title = (ms: number[]) => titleOf(typed([none, ms]), 'Quillmere')
-  eq('a title never says more than the gap', [title([0, 345, 81, 0, -47, 0, 0]), title([0, 200, 0, 120, 0, 0, 0]), title([0, 200, 0, 120, -80, 0, 0]), title([0, 200, 0, 0, -180, 0, 0]), title([0, 150, 0, 0, 0, -400, 0]), title([0, 0, 0, 0, 0, -400, 0]), title(none), title([0, 120, 0, 0, 338, 0, 0]), title([190, 0, 0, 0, 0, 0, 0])], ['0.38 s behind, most lost in C1 with the way out', '0.32 s in C1 and C2', '0.20 s in C1', 'Level, with 0.20 s lost in C1', '0.25 s ahead, 0.15 s lost in C1', '0.40 s ahead at Quillmere', 'Level at Quillmere', '0.34 s between way 2', '0.19 s between way 0'])
+  eq('a title never says more than the gap', [title([0, 345, 81, 0, -47, 0, 0]), title([0, 200, 0, 120, 0, 0, 0]), title([0, 200, 0, 120, -80, 0, 0]), title([0, 200, 0, 0, -180, 0, 0]), title([0, 150, 0, 0, 0, -400, 0]), title([0, 0, 0, 0, 0, -400, 0]), title(none), title([0, 120, 0, 0, 338, 0, 0]), title([190, 0, 0, 0, 0, 0, 0])], ['Most lost in C1 with the way out', '0.32 s in C1 and C2', '0.20 s in C1', '0.20 s lost in C1, and won back', '0.25 s ahead, 0.15 s lost in C1', '0.40 s ahead at Quillmere', 'Two laps at Quillmere', '0.34 s between way 2', '0.19 s between way 0'])
 }
 { // What is usual (WEB-333): the middle of the clean laps, this one too, on three laps of four, from four on, none by the poorest clock.
   const lapIn = (ms: (number | null)[], unsteady = 0): LapIn => ({ timeS: 40 + sum(ms.map((v) => v ?? 0)) / 1000, unsteady, parts: ms.map((v, k) => (v === null ? null : { ms: 5000 + v, level: levelOf(k % 2 ? 20 : undefined, unsteady) })) }), a = typed([none, [0, 0, 0, 600, 0, 0, 0]])
@@ -483,14 +484,14 @@ for (const t of w.tracks) {
   const side = (score: number, i: number) => ({ user: w.users[i]!, startBestS: null, lap: null, score }), duel = (x: number, y: number, more: Partial<Duel>): Duel => ({ id: 'd', track: p.track, vehicleClass: 'Junior', format: 'best', from: side(x, 0), to: side(y, 1), askedAt: 0, startsAt: 0, endsAt: 1, state: 'running', ...more })
   const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
   eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
-    ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A draw', 'A won by 0.030', 'A leads by 2 corners'])
+    ['A leads by 0.100 s', 'By the clock A leads by 0.100 s, too close to be sure', 'A draw: 0.100 s apart', 'A draw', 'A won by 0.030 s', 'A leads by 2 corners'])
   // SRV-64: a lap that was there and is deleted or no longer public is not told as one that has not come "yet".
   { const d = duel(50, 51, {}), one = says({ ...d, from: { ...d.from, lap: p }, to: { ...d.to, lap: null, score: null } }), none = says({ ...d, from: { ...d.from, lap: null, score: null }, to: { ...d.to, lap: null, score: null } }); if (/yet/.test(one + none) || !/^B has no lap/.test(one)) fail(`a duel without a lap says: ${one}; ${none}`) }
-  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
+  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw: 0.100 s apart')
   eq('two gains', [gainLevel([p, p], [p, p], 0, 0), gainLevel([p, worse], [p, p], 0, 0)].map((s) => s.toFixed(3)), ['0.099', '0.260'])
   // The words and the race at the line go by it.
   const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
-  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are 0.100 s apart, too close to tell.'])
+  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['Owl was 0.100\u00a0s quicker than you.', 'By the clock Owl was 0.100\u00a0s quicker than you, too close for GPS to be sure.'])
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 

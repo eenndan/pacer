@@ -15,7 +15,7 @@ const Edit = (props: { post: LapPost; onChange: () => void }) => (
   <Opens label="Edit" icon="pencil-simple" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
+const ToFile = (props: { post: LapPost }) => <Opens label={import.meta.env.VITE_ONLINE ? 'Save as a file' : 'Send to a friend'} icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
   <Opens label="Save a video" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />

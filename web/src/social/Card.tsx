@@ -5,10 +5,10 @@ import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import './feed.css'
-import { lapTime, gap } from '../app/format'
+import { lapTime } from '../app/format'
 import { openSend } from '../community/send'
 import { againstMine } from '../compare/href'
-import { isLevel, lapLevel } from '../compare/level'
+import { lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -29,6 +29,7 @@ import { type Who, useOff } from './who'
 import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
+import { besideSaid, secs, whoSaid } from './quicker'
 
 const said1 = () => import('./TopComment')
 
@@ -93,7 +94,7 @@ function speedLine(t: LapTrace): string {
 /** Speed over the lap, slow low and fast high. */
 export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={`${speedLine(props.trace)}V28H0Z`} /><path d={speedLine(props.trace)} /></svg>
 
-function Over(props: { post: LapPost; film: boolean; note?: string }) {
+function Over(props: { post: LapPost; film: boolean; note?: string; /** Who was quicker, this driver or the reader; without a lap of the reader's, how far from the record. */ beside?: ComponentChildren }) {
   const { post } = props, h = post.honour, record = post.toRecordS === 0 || (h?.kind === 'record' && h.stands)
   return (
     <>
@@ -108,7 +109,7 @@ function Over(props: { post: LapPost; film: boolean; note?: string }) {
         <span class="fd-facts">
           <LapTime s={post.lapTimeS} size="l" />
           <a class="fd-place" href={to.track(post.track.id)}><b>{post.track.name}</b> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</a>
-          {post.toRecordS ? <span class="fd-gap tnum"><b>{gap(post.toRecordS)}</b> to the record</span> : null}
+          {props.beside ?? (post.toRecordS ? <span class="fd-gap">{secs(post.toRecordS)} slower than the record</span> : null)}
         </span>
         {props.film ? <span class="fd-mini"><TrackArt line={post.trace} bare width={3} /></span> : null}
         {props.film ? null : <SpeedLine trace={post.trace} />}
@@ -221,7 +222,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   const art = <TrackArt line={post.trace} run={!film} foot={0.27} />
   const picture = (
     <Media key="lap" label={`Open the ${session ? 'session' : 'lap'}: ${said}`} poster={film} art={art} src={ready || (media?.state === 'ready' && isSample(post)) ? drawn : undefined} scrim sound onOpen={open} onLike={() => void like(true)}>
-      <Over post={post} film={!!film || !!ready} note={media?.state === 'preparing' ? preparing(fraction) : session ? plural(session.laps.length, 'lap') : undefined} />
+      <Over post={post} beside={off === null || post.mine ? undefined : <span class="fd-gap"><b>{whoSaid(post.author.name, 'you', off, lapLevel(post, best))}</b></span>} film={!!film || !!ready} note={media?.state === 'preparing' ? preparing(fraction) : session ? plural(session.laps.length, 'lap') : undefined} />
     </Media>
   )
   return (
@@ -237,8 +238,8 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         }} />
         <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={() => comments()}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
         <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-        <a class="fd-compare" href={againstMine(post, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : isLevel(off, lapLevel(post, best)) ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
-          <Icon name="square-split-horizontal" two size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
+        <a class="fd-compare" href={againstMine(post, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : besideSaid(off, lapLevel(post, best), 'your best here')}>
+          <Icon name="square-split-horizontal" two size={20} />Compare
         </a>
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>

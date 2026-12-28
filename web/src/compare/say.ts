@@ -7,6 +7,7 @@ import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf, wholeIn } from './spread'
 import { slotLevel } from './level'
+import { whoSaid } from '../social/quicker'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** Hundredths with their sign; none on nothing. */
@@ -29,7 +30,6 @@ const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s)
 const mid = (name: string) => (isYou(name) ? 'you' : name)
 const list = (a: readonly string[]) => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 const s2 = (ms: number) => `${hundredths(ms)} s`
-const s3 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(3)} s`
 
 /** Slower through the part than the reference, ms: below zero it is quicker. */
 export const lossAt = (a: Pick<CompareAnswer, 'parts'>, part: number, focus: number, ref = 0): number => a.parts[part]!.ms[focus]! - a.parts[part]!.ms[ref]!
@@ -165,9 +165,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
   const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lostCorners(a, focus, ref)   // not one whose time is back on the way out of it (SRV-104)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
-  if (!gap) out.push('The two laps are equally quick.')
-  else if (Math.abs(gap) < LEVEL) out.push(`The two laps are ${s3(gap)} apart, too close to tell.`)
-  else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
+  out.push(`${whoSaid(mid(me), mid(them), gap / 1000, LEVEL / 1000)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
   const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), trades = tradesOf(a, focus, ref), pairs = outsOf(a, focus, ref), outs = paired ? pairs : []
@@ -180,10 +178,16 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const rest = behind && runs.length && ms < 0.7 * gap && !line && top.length === all.length ? ', the rest spread over the lap' : ''
   let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
+  let best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (behind && ways > inCorners && ways >= together) {
     out.push(a.corners.length ? straights(ways, gap) : '')
     named = []
-  } else if (top.length && behind) out.push(ms <= gap ? `${s2(ms)} of it is in ${where}${rest}.` : `${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${s2(ms - gap)} back elsewhere.`)
+  } else if (top.length && behind && ms > gap) {
+    // One place may have given more back than all the rest together, where something else was lost: then it is named with its own figure, the list's. "Win 0.54 s back elsewhere", and 0.56 s of it in C6, was read three times (SRV-104.18).
+    const [one] = best, by = one ? -one.lossMs : 0, back = ms - gap
+    out.push(`${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${by > back - 5 ? `${s2(by)} back in ${one!.name}` : `${s2(back)} back over the rest of the lap${by > back / 2 ? `, ${s2(by)} of it in ${one!.name}` : ''}`}.${by - back >= 5 ? ` Another ${s2(by - back)} goes elsewhere.` : '' /* so that they come to the gap */}`)
+    best = []
+  } else if (top.length && behind) out.push(`${s2(ms)} of it is in ${where}${rest}.`)
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
@@ -192,7 +196,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
       : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
-  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
+  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)

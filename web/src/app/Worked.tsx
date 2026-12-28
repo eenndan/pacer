@@ -10,6 +10,7 @@ import { nameOf } from '../compare/names'
 import { openSlots } from '../compare/storeLaps'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import { kept } from '../social/libraryWork'
 import { tokenOf } from '../social/mine'
 import { to } from '../social/routes'
@@ -47,7 +48,7 @@ function Thank({ of }: { of: Tried }) {
       await m.send(t.id, { key: `thanks-${id}`, text: words, attach: { kind: 'lap', postId: vs.key } })
       try { localStorage.setItem(KEY, JSON.stringify([id, ...thanked()].slice(0, 50))) } catch { /* until this page closes */ }
       set('done')
-      toast(`Sent to ${name}`, { action: { label: 'Open', run: () => { location.hash = to.messages(t.id) } } })
+      went([name], to.messages(t.id))
     } catch (e) { set(''); toast(lineOf(e), { bad: true }) }
   }
   if (is === 'done') return <p class="wk-done"><Icon name="check" size={18} />{name} has your thanks</p>

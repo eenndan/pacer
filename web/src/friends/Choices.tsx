@@ -6,7 +6,7 @@ import { slotOf } from '../compare/storeLaps'
 import { Avatar } from '../kit/Avatar'
 import { Icon, type IconName } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { Apart, LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { chooseLapFile } from '../social/openFile'
@@ -32,7 +32,7 @@ export function Rows(props: { of: Slot; all: Choice[]; onGo?: () => void }) {
       <li key={c.slot.key}><a href={hrefTo(props.of, c.slot)} onClick={props.onGo}>
         <span class="fc-pic">{c.kind === 'friend' ? <Avatar user={c.slot.post.author} size={40} /> : <Icon name={ICON[c.kind]} size={22} />}</span>
         <span class="fc-what"><b>{c.title}</b><small>{c.line}</small></span>
-        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><DeltaPill s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : ownLevel(props.of.post, c.slot.post) || undefined} size="s" title="This lap against it" /></span>
+        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><Apart s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : ownLevel(props.of.post, c.slot.post) || undefined} size="s" title="This lap against it" /></span>
         <Icon name="caret-right" size={18} />
       </a></li>
     ))}</ul>

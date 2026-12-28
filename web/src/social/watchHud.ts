@@ -2,7 +2,7 @@
 // trail over the track art, and the speed over the lap. What stands still is drawn once; a frame is a blit and a few strokes.
 
 import { type CanvasSize, makeLayer, observeCanvasSize } from '../app/canvas'
-import { U, gap, kmh, lapTime } from '../app/format'
+import { U, kmh, lapTime } from '../app/format'
 import { lapLevel } from '../compare/level'
 import { type Place, placeOf } from '../kit/TrackArt'
 import { TEXT } from '../kit/textSize'
@@ -12,6 +12,7 @@ import type { LapTrace } from './contracts'
 import { begin } from './draw'
 import type { Corner } from './learn'
 import { atFraction, fractionAt } from './maths'
+import { secs } from './quicker'
 
 /** The lap this one is held against: its clock and speed at this lap's places (compare/ask.ts). */
 export interface Against { id: string; name: string; short: string; lapTimeS: number; /** What it asks for (level.ts). */ levelS?: number; t: readonly number[]; speed: readonly number[] }
@@ -21,13 +22,13 @@ export const against = (r: Rival): Against | null => (r && r !== 'own' ? r : nul
 export const gapAt = (lap: LapTrace, r: Against, f: number): number => atFraction(lap.t, f) - atFraction(r.t, f)
 /** What GPS can tell of the two times: the live gap goes by it too, so that it says at the line what the page says. */
 export const levelWith = (lap: LapTrace, r: Against): number => lapLevel({ trace: lap }, r)
-/** A live gap, as a chip says it: its sign, its arrow and its colour. `level`: levelWith. */
-export const gapSaid = (d: number, level: number): { text: string; tone: 'gain' | 'loss' | 'fg2' } =>
-  Math.abs(d) < level ? { text: 'Level', tone: 'fg2' } : { text: `${d < 0 ? '▲' : '▼'} ${gap(d)}`, tone: d < 0 ? 'gain' : 'loss' }
+/** A live gap, as a chip says it, in words: no sign, arrow or colour, for of another's lap green was read as good for the reader. Under what GPS can tell too: the page says of the whole lap how sure it is. */
+export const gapSaid = (d: number): { text: string; tone: 'gain' | 'loss' | 'fg2' } =>
+({ text: `${secs(d)} ${d <= 0 ? 'ahead' : 'behind'}`, tone: 'fg2' })
 /** The figures in words, for the position's control. */
 export const saidAt = (lap: LapTrace, r: Rival, f: number): string => {
   const o = against(r)
-  return `${lapTime(atFraction(lap.t, f))} · ${kmh(atFraction(lap.speed, f))} ${U.speed}${o ? ` · ${gap(gapAt(lap, o, f))} to ${o.name}` : ''}`
+  return `${lapTime(atFraction(lap.t, f))} · ${kmh(atFraction(lap.speed, f))} ${U.speed}${o ? ` · ${secs(gapAt(lap, o, f))} ${gapAt(lap, o, f) <= 0 ? 'ahead of' : 'behind'} ${o.name}` : ''}`
 }
 
 /** Where the lap is, told to everything that shows it. `seen`: the place whose picture is on the screen (WEB-141). */
@@ -88,8 +89,8 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ink; ctx.fill()
 }
 const spot = ({ px, py }: Place, f: number): [number, number] => [atFraction(px as unknown as number[], f), atFraction(py as unknown as number[], f)]
-function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, level: number, h = 28 * TEXT): void {
-  const { text, tone } = gapSaid(d, level)
+function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, h = 28 * TEXT): void {
+  const { text, tone } = gapSaid(d)
   ctx.font = face(750, h / 2)
   ctx.textBaseline = 'middle'
   let w = 0
@@ -126,7 +127,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
     g.fillText(U.speed, gx, gy + 14 + 11 * TEXT)
     g.textAlign = 'left'
     g.font = face(600, 12 * TEXT)
-    if (o) g.fillText(`vs ${o.short}`, 17, 37 + 43 * TEXT)
+    if (o) g.fillText(`vs ${o.short}, so far`, 17, 37 + 43 * TEXT)
     return (ctx, f) => {
       const v = atFraction(lap.speed, f), part = Math.min(1, v / top)
       ctx.lineCap = 'round'
@@ -143,7 +144,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
       ctx.font = face(800, 26)
       figure(ctx, lapTime(atFraction(lap.t, f)), 16, 27, 0)
       unlit(ctx)
-      if (o) chip(ctx, gapAt(lap, o, f), 14, 37, 0, levelWith(lap, o))
+      if (o) chip(ctx, gapAt(lap, o, f), 14, 37, 0)
     }
   })
 }
@@ -152,7 +153,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
 export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Against): () => void {
   const c = colours('dark')
   return live(canvas, tick, (_, { w, h }) => (ctx, f) => {
-    chip(ctx, gapAt(a, b, f), w / 2, h / 2 - 20, 0.5, levelWith(a, b), 40)
+    chip(ctx, gapAt(a, b, f), w / 2, h / 2 - 20, 0.5, 40)
     lit(ctx)
     ctx.textBaseline = 'middle'
     ctx.font = face(800, 28)

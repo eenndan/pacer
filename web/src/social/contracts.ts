@@ -698,6 +698,8 @@ export interface ActivityItem {
   followed?: true
   trackName?: string
   waits?: true
+  /** With 'review-asked', from a server: the reader has answered it. */
+  done?: true
   open?: Attach
   /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
   corner?: { n: number; ms: number }

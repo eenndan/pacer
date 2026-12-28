@@ -204,6 +204,35 @@ export default {
       await page.locator(first ? '.an-got h1' : '.an-read .an-title').waitFor({ timeout: 8000 }).catch(() => { throw new Error(`${q}, for ${to}: ${first ? 'nothing to do is said' : 'told what to do by the slower one'}`) })
     }
   } },
+  // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
+  'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
+      step(`from the ranking, ${name}`)
+      await page.goto('about:blank')
+      await go('?social-as=apex_otter#/track/cinder-point')
+      await page.locator(`a[href*="/compare/${lap}/"]`).first().click()
+      await page.locator('.cs-first').waitFor()
+      await page.locator('.cs-most').waitFor()
+      const [b, small, at, film] = await Promise.all([page.locator('.cs-first b').innerText(), page.locator('.cs-first small').innerText(), page.locator('.cs-first').boundingBox(), page.locator('.cs-pin').boundingBox()])
+      expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
+      // Every other figure of seconds on the first screen says of what it is.
+      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > span').innerText()])
+      expect(/so far/.test(gap) && /^Most lost: C\d+ and out of it\s+\d\.\d\d s, (partly )?won back$/.test(most), `on the film: ${gap} | ${most}`)
+    }
+    step('in a post')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/')
+    const post = page.locator('article', { hasText: 'Comparison' }).filter({ hasText: 'Wet Line Wren' }).filter({ has: page.locator('.an-result') }).first()
+    await post.locator('.an-result').scrollIntoViewIfNeeded()
+    expect(/^Wet Line Wren was 0\.114\ss quicker than you$/.test(await post.locator('.an-result b').innerText()) && !(await post.locator('.k-delta').count()), `the post says ${await post.innerText()}`)
+    await post.locator('.an-live').waitFor()
+    expect(!(await post.locator('.cmp-delta').isVisible()), 'while it plays a second gap stands on it')
+    step('in a message')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s111/s187')
+    await on('button', 'Send', { exact: true }).click()
+    await on('dialog', /^Send/).getByText(/^Chicane Moth was 0\.240\ss quicker than Apex Otter$/).waitFor()
+  } },
   // Nor is the line under a phone's film of the corner before it.
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('?social-as=apex_otter#/compare/s156/s1')
