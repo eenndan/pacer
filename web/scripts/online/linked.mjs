@@ -54,9 +54,9 @@ try {
   v.free(); await v.page.getByRole('main').getByRole('button', { name: /^Like, / }).waitFor()
   ok('and once', has(new RegExp(`^/api/social/post .*"${id}"`)) === 1)
   const none = await visitor({ width: 390, height: 844 }, { is: () => false }), only = none.page.getByRole('main')
-  await none.page.route('**/api/social/post', (r) => (r.request().postData().includes(`"${record}"`) ? r.abort() : r.fallback()))
+  await none.page.route('**/api/social/post', (r) => (r.request().postData().includes(`"${record}"`) ? r.fulfill({ json: { error: { code: 'not-found', message: "That lap isn't here any more." } } }) : r.fallback()))
   await none.page.goto(`${BASE}/#/lap/${id}`); await only.getByRole('button', { name: /^Follow / }).waitFor()
-  ok('and where the record does not come at all, the lap is there all the same', await only.getByRole('button', { name: /^Like, / }).isVisible() && !(await only.getByRole('alert').count()))
+  ok('and where the record was deleted meanwhile, the lap is there all the same', await only.getByRole('button', { name: /^Like, / }).isVisible() && !(await only.getByRole('alert').count()))
 } catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 6).join(' | ')}`) }
 if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
 await browser.close()
