@@ -29,6 +29,8 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(BASE)
   await page.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h('rob')); await page.reload()
+  const way = () => page.locator('a.dw')
+  await line('who only drives, and was asked by one, has no way to it in sight', async () => { for (const [at_, there] of [['#/me', '.myt li'], ['#/compare', '.ways'], [`#/track/${drive.track.id}`, '.bd-rows, .bd-podium']]) { await go(at_); await page.locator(there).first().waitFor(); await page.waitForTimeout(900); if (await way().count()) return `it is on ${at_}` } })
   await line('whom one chose is on the list, though the sheet was shut by its cross', async () => {
     await go('#/drivers'); await on('button', 'Choose your drivers').click()
     for (const x of ['jon', 'mia', 'eve']) { await sheet.getByRole('searchbox').fill(h(x)); await sheet.locator('.pp-row', { hasText: `@${h(x)}` }).click() }
@@ -37,6 +39,10 @@ try {
   await line('the quickest first, with how far behind the others are', async () => { const t = await rows.allInnerTexts(); await shot('list'); return (t[0].includes(h('mia')) && t[1].includes(h('jon')) && /s behind mia/.test(t[1]) && t[2].includes(h('eve')) && /No lap you can see yet/.test(t[2])) || t.join(' | ') })
   await line('what waits is with whom it waits: a review, and a question read and not answered', async () => { await rows.nth(0).getByText('Asks for your review').waitFor(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor() })
   await line('and in the list of messages that question no longer looks settled', async () => { await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await page.locator('a.ms-row', { hasText: 'My drivers' }).click(); await rows.nth(2).waitFor() })
+  await line('and with somebody on it the way there is in plain sight: on one’s own page, on Compare, over a ranking', async () => {
+    for (const at_ of ['#/me', '#/compare', `#/track/${drive.track.id}`]) { await go(at_); await way().getByText(h('mia')).waitFor(); await shot(at_.replace(/\W/g, '')) }
+    await way().click(); await rows.nth(2).waitFor()
+  })
   await line('a word to all goes to each alone, and who takes none is named', async () => {
     await on('button', 'Write to all 3').click(); await sheet.getByText('Nobody sees who else gets it.').waitFor(); await sheet.getByRole('textbox', { name: 'Message' }).fill('Training at ten.'); await shot('write'); await sheet.getByRole('button', { name: 'Send to 3' }).click()
     await sheet.getByRole('alert').getByText(`Not sent to ${h('eve')}`).waitFor(); await shot('not-all'); await sheet.getByRole('button', { name: `Send to ${h('eve')}` }).waitFor(); await sheet.getByRole('button', { name: 'Close' }).click()
@@ -58,6 +64,10 @@ try {
   await line('and what the line says is where it begins', async () => {
     await on('textbox', 'The review in one line').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
     const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
+  })
+  await line('nobody on it, and a review written: the way is there all the same, and goes where it is not wanted', async () => {
+    for (const x of ['mia', 'jon']) await rob.ask('community/drivers/keepDriver', h(x), false)
+    await page.reload(); await go('#/me'); await way().getByText('Those you look after, on one page').waitFor(); await way().click(); await on('button', 'Not for me').click(); await page.locator('.myt li').first().waitFor(); await page.waitForTimeout(900); return !(await way().count()) || 'it is there still'
   })
   await line('nor where somebody answered before: their first corner is not one’s own', async () => {
     const two = await jon.ask('community/reviews/askReview', { postId: his.id, ask: 'And mine?', corners: [], to: { handles: [h('rob'), h('mia')] }, key: `drivers-ask2-${salt}` })

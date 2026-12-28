@@ -14,7 +14,7 @@ export interface Way {
   /** Oldest first, all in one weather. */
   days: Day[]; first: Day; /** With the best lap. */ top: Day; last: Day
   /** There were days in other weather, which are held against none of these. */
-  others: boolean; /** One of them was before the first of these. */ rained: boolean; /** And one after the last. */ since: boolean
+  others: boolean; /** One of them was before the first of these: "Dec 3 was wet". */ rained: string; /** And one after the last. */ since: boolean
 }
 const quicker = (a: DayLap, b: DayLap): number => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt
 /** Day by day the quickest, the oldest first. */
@@ -26,7 +26,7 @@ export function daysOf(laps: readonly DayLap[]): Day[] {
 export function wayOf(laps: readonly DayLap[]): Way | null {
   if (!laps.length) return null
   const best = [...laps].sort(quicker)[0]!, days = daysOf(laps.filter((l) => l.conditions === best.conditions))
-  return { days, first: days[0]!, top: days.find((d) => d.best === best)!, last: days.at(-1)!, others: laps.some((l) => l.conditions !== best.conditions), rained: laps.some((l) => l.conditions !== best.conditions && dayOf(l).at < days[0]!.at), since: laps.some((l) => l.conditions !== best.conditions && dayOf(l).at > days.at(-1)!.at && dayOf(l).on !== days.at(-1)!.on) }
+  return { days, first: days[0]!, top: days.find((d) => d.best === best)!, last: days.at(-1)!, others: laps.some((l) => l.conditions !== best.conditions), rained: ((l) => (l ? `${dayOf(l).on} was ${l.conditions.toLowerCase()}` : ''))(laps.filter((l) => l.conditions !== best.conditions && dayOf(l).at < days[0]!.at).sort((a, b) => dayOf(a).at - dayOf(b).at)[0]), since: laps.some((l) => l.conditions !== best.conditions && dayOf(l).at > days.at(-1)!.at && dayOf(l).on !== days.at(-1)!.on) }
 }
 /** Those in other weather. */
 export const otherDays = (laps: readonly DayLap[], w: Way): Day[] => { const by = new Map<string, DayLap[]>(); for (const l of laps) if (l.conditions !== w.top.best.conditions) by.set(l.conditions, [...by.get(l.conditions) ?? [], l]); return [...by.values()].flatMap(daysOf) }
@@ -45,11 +45,11 @@ export const risen = (w: Way): Day | null => w.days.filter((d) => d.best.lapTime
 const FAR = ', as far as GPS can tell'
 /** From the first day to the best one. `moved`: by more than GPS leaves open. */
 export function sinceSaid(w: Way): { says: string; moved: boolean } {
-  const day = w.rained ? `first ${w.top.best.conditions.toLowerCase()} day` : 'first day', then = `${w.first.on}, the ${day}`
+  const day = w.rained ? `first ${w.top.best.conditions.toLowerCase()} day (${w.rained})` : 'first day', then = `${w.first.on}, the ${day}`
   if (w.days.length < 2) return { says: w.others ? `Only one day here in the ${w.top.best.conditions.toLowerCase()} so far` : 'One day here so far', moved: false }
   if (w.top === w.first) return { says: `No quicker since ${then}`, moved: false }
   const up = risen(w)
-  return !up ? { says: `No quicker than on ${then}${FAR}`, moved: false } : { says: `${secs(w.first.best.lapTimeS - up.best.lapTimeS)} quicker on ${up.on} than on ${then}`, moved: true }
+  return !up ? { says: `No quicker than on ${then}${FAR}`, moved: false } : { says: `Best day, ${up.on}: ${secs(w.first.best.lapTimeS - up.best.lapTimeS)} quicker than on ${then}`, moved: true }
 }
 /** A day against the best before it. `whole`: in the middle of a sentence. */
 export function daySaid(d: Day, was: Day, whole = true): string {

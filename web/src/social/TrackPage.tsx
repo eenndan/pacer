@@ -39,7 +39,7 @@ import { LapList } from './grid'
 import { Failed, Heading, Later, day, failed, plural, useAsync } from './ui'
 
 export { TracksTab }
-const analyses = () => import('../analyses/List'), aDay = () => import('../days/Line')
+const analyses = () => import('../analyses/List'), theirs = () => import('../drivers/Way'), aDay = () => import('../days/Line')
 
 /** One row of choices for the leaderboard and the corners: a class, then what the laps must be. */
 function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; classes: VehicleClass[]; all: boolean; go: (patch: BoardFilters) => void }) {
@@ -232,6 +232,7 @@ export default function TrackView(props: { id: string; q?: string }) {
       {tab === 'board' ? (
         <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">
           {laps ? <Filters f={f} cls={board} classes={classes} all={classes.length > 1} go={go} /> : null}
+          <Later quiet load={theirs} with={{ at: `${id} ${cls ?? ''}` }} />
           <Leaderboard track={track} f={f} cls={board} me={me} clear={() => go({ cond: undefined, when: undefined })} />
         </div>{wide && laps ? <Newest id={id} go={() => go({ tab: 'laps' })} /> : null}</div>
       ) : tab === 'corners' ? (cls ? (
