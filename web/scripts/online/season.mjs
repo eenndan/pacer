@@ -16,7 +16,7 @@ const lap = (who, f) => {
   trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
   return who.ask('social/share', { key: `season-${salt}-${Math.round(f * 1000)}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 }
-const first = await lap(ida, 1.33); await db(`UPDATE laps SET created_at = ${Date.now() - 3e5} WHERE id = '${first.id}'`)
+const first = await lap(ida, 1.4); await db(`UPDATE laps SET created_at = ${Date.now() - 3e5} WHERE id = '${first.id}'`)
 const best = await lap(ida, 1.31), byS = (Math.round(first.lapTimeS * 1000) - Math.round(best.lapTimeS * 1000)) / 1000
 await ida.ask('social/updateMe', { handle: `ida_${salt}`, name: 'Ida', homeTrackId: drive.track.id })
 // Behind her, followed, and then past her; and a like, which is not that.

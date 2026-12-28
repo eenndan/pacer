@@ -89,3 +89,4 @@
 - Less on the page: badges are under Progress, and a phone has no letter keys in Settings.
 - While a corner goes round on a lap's page, no comment covers it, and yours is about that corner.
 - "Today's puzzle" is called so, on Home and in Explore, and Badges says when there is none yet.
+- Press a corner's name on a lap's picture, and that corner plays round and round.
