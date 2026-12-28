@@ -1,6 +1,7 @@
 // "Whose lap to learn from" (WEB-131), on Me and on a lap's page: up to three laps, the nearest quicker than the reader's
 // own, each a way into "Learn this lap" beside it. Where there is none, nothing (WEB-178).
 
+import { lapTime } from '../app/format'
 import { lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -25,6 +26,7 @@ export function Teachers(props: { found: LearnFrom }) {
   return (
     <section class="tch" aria-labelledby="soc-teach">
       <h2 id="soc-teach">Whose lap to learn from</h2>
+      <p class="k-meta">Beside your best here, {lapTime(mine.lapTimeS)}</p>
       <ul>
         {laps.map(({ post, byS, notes }) => (
           <li key={post.id}><a href={to.learn(post.id, mine.id)}>

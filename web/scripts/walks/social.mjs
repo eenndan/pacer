@@ -305,6 +305,28 @@ export default {
     await page.waitForTimeout(400)
     expect(await lap.getAttribute('aria-checked') === 'false', 'drawn to a place, the whole lap is meant')
   } },
+  // SRV-101: pressed for what it gives one, "Following" followed no more, without a word: three of four strangers. And a driver's laps had neither day nor track.
+  'following-is-a-choice': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/u/hopper_hex')
+    const main = page.getByRole('main'), follow = main.getByRole('button', { name: /^Follow(ing)?$/ })
+    await follow.waitFor()
+    if (await follow.innerText() === 'Follow') { await follow.click(); await page.getByText('Their new laps are on Home, under Following').waitFor() }
+    step('it asks before it ends')
+    await main.getByRole('button', { name: 'Following', exact: true }).click()
+    await on('dialog', /^You follow /).getByRole('link', { name: /New laps/ }).waitFor()
+    expect(await main.getByRole('button', { name: 'Following', exact: true, includeHidden: true }).count() === 1, 'one press ended it')
+    await on('dialog', /^You follow /).getByRole('button', { name: 'Unfollow' }).click()
+    await main.getByRole('button', { name: 'Follow', exact: true }).waitFor()
+    step('each lap with its track and day')
+    const lap = main.locator('a.pt').first()
+    await lap.waitFor()
+    expect(/[A-Za-z]{3,}[^]*\d/.test(await lap.locator('.pt-what').innerText()) && await lap.locator('.pt-what small').nth(1).isVisible(), `a lap says ${await lap.innerText()}`)
+    step('letters are whole in a field')
+    await go('?social-as=apex_otter#/me')
+    await on('button', 'Edit profile').click()
+    const low = await page.getByRole('dialog').locator('input:not([type=radio], [type=checkbox]), textarea').evaluateAll((l) => l.filter((e) => { const s = getComputedStyle(e); return parseFloat(s.lineHeight) < 1.25 * parseFloat(s.fontSize) }).map((e) => e.name))
+    expect(!low.length, `the lines of ${low} are lower than their letters`)
+  } },
   // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
   'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/u/kerb_heron')
