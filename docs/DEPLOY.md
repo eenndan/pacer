@@ -196,7 +196,7 @@ The last figure hardly moved: what was read in vain was quickly read. It is what
 - [ ] **A least age.** Karting is full of children, there are junior classes, and a trace says where a child was and when. Sign-in asks for a tick, once an age is set (section 0); nobody has chosen one.
       Settle the age and the parents' consent (in the EU 13 to 16, by country), and private by default for the young. **Do not open without this.**
 - [ ] Other people in the film: "Shows someone who did not agree to it" is a reason to report; decide how fast that is acted on.
-- [ ] What people may ask for: "Take everything out" and "Close the account" are built. Backups keep the deleted up to 30 days (section 7): say so.
+- [ ] What people may ask for: "Take everything out" and "Close the account" are built. A closed account is kept for its person 14 days, then deleted (SRV-102.13); backups keep the deleted up to 30 days more (section 7). The page says both (`server/src/leaves.ts`): the privacy text has to say the same, and with other days of backup the number there changes too.
 - [ ] **Moderation**: `#/staff` shows reports and objections, hides, shuts accounts and takes it back, with a reason that whoever it is about reads, and a log of all of it. Staff are told of new ones by mail, so each of them needs an
       address. Missing: the people, and by when.
 - [ ] Duties of a host in the countries concerned (in the EU the Digital Services Act). Built: notices from outside (`#/notice`), a number and an answer, reasons given, an objection. **For somebody qualified**: whether that is enough,

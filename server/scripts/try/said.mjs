@@ -85,6 +85,6 @@ for (const [kind, x] of Object.entries(places)) if (kind !== 'duel-word') await 
 const once = await as(h('bad')), back = await once.ask(`${C}days/sayInDay`, day.id, 'Rude and taken back').then(async () => (await places['day-word'].all(bob)).find((w) => w.text === 'Rude and taken back'))
 await bob.ask('social/report', 'day-word', back.id, 'Spam'); await once.ask(`${C}days/unsayInDay`, back.id)
 ok('one that was taken back stands in the report until then, for staff and not for who reported it', (await reports()).some((r) => r.text === 'Rude and taken back') && !(await bob.ask('social/reports')).some((r) => r.text === 'Rude and taken back'))
-await once.ask('more/account/close', h('bad'))
+await once.ask('more/account/close', h('bad'), true)
 ok('closed: the reports keep nothing of what they wrote', !/Rude (under|in a|review|note|and)|sd_bad/.test(JSON.stringify(await db(`SELECT was, words FROM reports WHERE by_id = (SELECT id FROM users WHERE handle = '${h('bob')}')`))))
 done()

@@ -5,3 +5,4 @@
 .on-bring { display: grid; gap: var(--s4); } .on-bring p { margin: 0; } .on-bring progress { width: 100%; accent-color: var(--flame); }
 .on-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); } .on-check { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); } .on-check input { accent-color: var(--flame); }
 .on-out { color: var(--err); font-size: 14px; } .on-out ul { margin: var(--s1) 0 0; padding-left: 20px; }
+.on-laps { width: 100%; max-height: 38vh; margin: 0; padding: 0; border: 0; overflow-y: auto; text-align: left; } .on-laps legend { padding: 0; font-size: 13px; line-height: 18px; color: var(--fg-2); }
