@@ -42,7 +42,7 @@ const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTi
 const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
 /** Whether something was lost by it. A corner was, though the two whole laps be level. */
 export const lost = (i: ActivityItem): boolean => i.kind === 'corner-lost' || !even(i)
-const said = (i: ActivityItem) => (i.text ? <q>{named(i.text)}</q> : null)
+const said = (i: ActivityItem) => (i.text ? <q>{named(i.text).replace(/\n+/g, ' · ')}</q> : null)
 /** The reader's own lap beside the one that beat it; one it is level with beat nothing (SRV-97.5). */
 const beat = (i: ActivityItem) => (i.lap && i.by ? { href: compareHref(i.by.id, i.lap.id), ...(even(i) ? { label: 'Compare' } : { label: 'Beat it', strong: true }) } : null)
 /** The comparison, open at the corner most was lost in. */

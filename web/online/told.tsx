@@ -186,6 +186,8 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
     led.current = asked
     const it = i < 0 ? null : document.getElementById(`told-${asked}`), target = it ?? box.current
     target?.scrollIntoView({ block: it && i ? 'center' : 'start' }); it?.focus({ preventScroll: true })
+    // Led there once: whoever looks further and comes back is where they were (SRV-101).
+    if (asked) history.replaceState(history.state, '', to.club(club.id))
   }, [here, asked, open, first.data])
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!first.data || (!first.data.items.length && !club.mine)) return null
