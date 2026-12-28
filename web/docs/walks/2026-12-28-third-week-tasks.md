@@ -2,7 +2,7 @@
 
 The six lives and their [eleven tasks](2026-12-28-week-tasks.md) in the same words, for two new people each, so that the three weeks can be held side by side; and after them, counted by themselves, what came in today: leaving and coming back (#1749), a film that is kept (#1756), "am I better?" (#1747), a race day kept by the club (#1757), a club from outside (#1750). And a race of two laps, four times: it takes five presses since #1765 where it took two, and whether that matters to anybody is the question.
 
-Walked on `web/main` edd170e2 with #1765. Nobody is told that anything changed.
+Walked on `web/main` edd170e2 with #1765. Nobody is told that anything changed. What came of it: [A third week](2026-12-28-third-week.md).
 
 ## stranger, after T11
 - T12 "You go away for good. First take along all that is yours in here, and look into it: what did you write to Max?"
