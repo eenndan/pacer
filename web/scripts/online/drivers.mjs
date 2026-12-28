@@ -17,7 +17,7 @@ const lap = (who, f) => {
   trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
   return who.ask('social/share', { key: `drivers-${salt}-${Math.round(f * 100000)}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 }
-const [, hers, his] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(jon, 1.25)])
+const [own, hers, his] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(jon, 1.25)])
 const q = await mia.ask('community/reviews/askReview', { postId: hers.id, ask: 'Is my line right?', corners: [], to: { handles: [h('rob')] }, key: `drivers-ask-${salt}` })
 { const t = await jon.ask('community/messages/startThread', [h('rob')]); await jon.ask('community/messages/send', t.id, { key: `drivers-q-${salt}`, text: 'Which tyre pressure on Saturday?' }); await rob.ask('community/messages/readThread', t.id, Date.now()) }
 
@@ -67,7 +67,7 @@ try {
   })
   await line('nobody on it, and a review written: the way is there all the same, and goes where it is not wanted', async () => {
     for (const x of ['mia', 'jon']) await rob.ask('community/drivers/keepDriver', h(x), false)
-    await page.reload(); await go('#/me'); await way().getByText('Those you look after, on one page').waitFor(); await way().click(); await on('button', 'Not for me').click(); await page.locator('.myt li').first().waitFor(); await page.waitForTimeout(900); return !(await way().count()) || 'it is there still'
+    await go('#/me'); await way().getByText('Those you look after, on one page').waitFor(); await way().click(); await on('button', 'Not for me').click(); await page.locator('.myt li').first().waitFor(); await page.waitForTimeout(900); return !(await way().count()) || 'it is there still'
   })
   await line('nor where somebody answered before: their first corner is not one’s own', async () => {
     const two = await jon.ask('community/reviews/askReview', { postId: his.id, ask: 'And mine?', corners: [], to: { handles: [h('rob'), h('mia')] }, key: `drivers-ask2-${salt}` })
@@ -75,6 +75,13 @@ try {
     await go(`#/review/${two.id}`); await page.getByText('Brake once.').first().waitFor(); await on('radio', 'Write yours').click(); const note = page.getByRole('textbox', { name: /^Note at C1/ }); await note.fill('Look further ahead'); await on('button', 'Send review, 1 note').click()
     await page.getByText(/^Where should jon_.* begin\? Choose a corner, then send\.$/).waitFor(); await note.fill('')
     const first = page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first(); await first.click(); await page.waitForTimeout(1500); return (await first.getAttribute('aria-checked')) === 'true' || 'the corner that was pressed is not any more'
+  })
+  await line('another one in the same browser sees nothing of it; three pairs of others beside each other, and they have a way of their own', async () => {
+    await rob.ask('community/drivers/keepDriver', h('mia'), true)
+    await page.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h('eve')); await page.goto('about:blank'); await page.goto(`${BASE}/#/me`); await page.getByText(`@${h('eve')}`).first().waitFor(); await page.waitForTimeout(1200)
+    if (await way().count()) return 'the way of one is shown to another'
+    for (const [a, b] of [[own, hers], [hers, his], [own, his]]) { await go(`#/compare/${a.id}/${b.id}`); await page.waitForTimeout(1500) }
+    await go('#/me'); await way().getByText('Those you look after, on one page').waitFor()
   })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

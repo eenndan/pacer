@@ -29,6 +29,8 @@ import '../drivers/drivers.css'
 import type { PageProps } from './index'
 
 const oops = (e: unknown): void => void toast(lineOf(e), { bad: true })
+/** Back to where the way stood; opened by a link there is nothing of Pacer's before it. */
+const leave = (): void => { if ((window as { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ?? (history.state as { at?: number } | null)?.at) history.back(); else location.replace('#/me') }
 /** Who is on it: chosen among everybody, taken off by the same press. */
 async function choose(): Promise<void> {
   // Asked for now: whoever signs in by this very press may have a list already.
@@ -50,7 +52,7 @@ export default function DriversPage({ q }: PageProps) {
   const list = useLive(myDrivers, [], [...DRIVERS, 'activity']), waits = useLive(openOf, [], ['threads', 'messages', 'reviews', 'review-asks', 'duels', ...STILL]), all = list.data
   const [at, go] = useState<string | null>(() => new URLSearchParams(q).get('at')), [two, pick] = useState<string[] | null>(null)
   const edit = (from: HTMLElement) => void asMe(from, () => choose().catch(oops))
-  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.way ?? null, name = (d: MyDriver) => d.user.name
+  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places.find((p) => p.key.split(' ')[0] === at?.split(' ')[0]) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.way ?? null, name = (d: MyDriver) => d.user.name
   // Nothing is said of who came how far before the lines of those laps are read: what is level in Compare is level here.
   const held = rows.flatMap(({ way }) => (way ? [...heldIn(way, 1), ...(first && way !== first ? [[first.top.best, way.top.best] as const] : [])] : [])), of = held.map(([a, b]) => `${a.id} ${b.id}`).join(), [read, done] = useState<string | null>(null)
   useEffect(() => { let on = true; void lined(held).then(() => { if (on) done(of) }); return () => { on = false } }, [of])
@@ -74,7 +76,7 @@ export default function DriversPage({ q }: PageProps) {
     <div class="k-page dvs">
       <header class="k-top"><Heading title="My drivers" class="k-title" />{all?.length ? <button type="button" class="k-btn" onClick={(e) => edit(e.currentTarget)}>Add or take off</button> : null}</header>
       {list.error ? <Empty title={list.error} icon="warning-circle" action={{ label: 'Try again', onClick: list.retry }} /> : !all ? <div aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={96} radius={18} />)}</div>
-        : !all.length ? <><Empty title="The drivers you look after, on one page" line="Who is how quick, who got quicker, and who waits for your answer. Only you see the list, and nobody is told." icon="users" action={{ label: 'Choose your drivers', onClick: (e) => edit(e.currentTarget as HTMLElement) }} /><p class="dv-none"><button type="button" class="k-btn small" onClick={() => void wantsNone().then(() => { history.back(); toast('Gone. A driver’s page has it behind the dots.', { action: { label: 'Undo', run: () => void wantsAgain() } }) }, oops)}>Not for me</button></p></> : <>
+        : !all.length ? <><Empty title="The drivers you look after, on one page" line="Who is how quick, who got quicker, and who waits for your answer. Only you see the list, and nobody is told." icon="users" action={{ label: 'Choose your drivers', onClick: (e) => edit(e.currentTarget as HTMLElement) }} /><p class="dv-none"><button type="button" class="k-btn small" onClick={() => void wantsNone().then(() => { leave(); toast('Gone. A driver’s page has it behind the dots.', { action: { label: 'Undo', run: () => void wantsAgain() } }) }, oops)}>Not for me</button></p></> : <>
           <p class="k-meta dv-only">Only you see this list.</p>
           {places.length > 1 ? <div class="k-chips" role="group" aria-label="Where">{places.map((p) => <Chip key={p.key} on={p === place} onClick={() => { go(p.key); pick(null) }}>{p.name}{places.some((x) => x !== p && x.name === p.name) ? ` · ${p.vehicleClass}` : ''}</Chip>)}</div> : null}
           {place ? <h2 class="k-head">{place.name} · {place.vehicleClass}</h2> : null}
