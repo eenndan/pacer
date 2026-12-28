@@ -28,6 +28,7 @@ export const MORE = {
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads' },
   clubs: { at: 'reads', page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes', posts: 'reads', who: 'reads', tell: 'writes', change: 'writes', remind: 'writes', answer: 'writes', dropPost: 'writes', setQuiet: 'writes' },
+  races: { of: 'reads', at: 'reads', put: 'writes', me: 'writes', drop: 'writes' },
   films: { keep: 'writes' },
   kept: { since: 'reads', put: 'writes' },
   laid: { of: 'reads', put: 'writes' },

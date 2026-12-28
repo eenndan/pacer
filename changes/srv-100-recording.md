@@ -33,3 +33,5 @@
 - Web: "Done" under Edit track no longer sets a start line that nobody has moved.
 - Web: "Save a video" sees the lap's video as soon as it is there, not "No video on this lap".
 - Web: the time a film still takes never goes up while it is made.
+- Web: a lap at a track where nobody else has one is marked as no record.
+- Web: on a phone the time at the head of a recording says that it is your best lap's.

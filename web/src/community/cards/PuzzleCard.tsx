@@ -1,6 +1,6 @@
 // "Where is the time?" on Home (WEB-330): two laps without names run half of the way, and one tap says which of them is quicker at the line.
 // The answer comes in the same place: they run it out, by how much, where, and who they were. The whole of it is pages/PuzzlePage.tsx.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { compareHref } from '../../compare/href'
 import { drawDots, toPx, viewOf, type MapAt } from '../../compare/mapDraw'
 import { still, useCanvas } from '../../compare/useCanvas'
@@ -62,7 +62,7 @@ function Race({ p }: { p: Puzzle }) {
 
 function Told({ p, leave }: { p: Puzzle; leave?: () => void }) {
   const a = p.answer!, right = p.mine!.quicker === a.quicker, q = a.quicker === 'a' ? 0 : 1, quick = a.laps[q]!, slow = a.laps[1 - q]!, g = p.guesses!, box = useRef<HTMLDivElement>(null)
-  useEffect(() => box.current?.focus({ preventScroll: true }), [])   // the button pressed is gone
+  useLayoutEffect(() => box.current?.focus({ preventScroll: true }), [])   // the button pressed is gone
   return (
     <div class="pzc-told" ref={box} tabIndex={-1} role="status">
       <h3 class={right ? 'right' : ''}><Icon name={right ? 'check' : 'x'} size={20} />{right ? 'Right' : 'Not this time'}: lap {q + 1}, by {(a.totalMs! / 1000).toFixed(3)} s</h3>

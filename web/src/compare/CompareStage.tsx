@@ -1,6 +1,6 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
 import { lapLevel, ownLevel } from './level'
-import { stretchLevel } from './say'
+import { stretchLevel } from './spread'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { carry } from '../analyses/compose'
 import type { LapPost } from '../social/contracts'
