@@ -46,6 +46,7 @@ export interface MapModel {
   focus: number; parts: readonly Part[]; mode: MapMode
   /** Index into parts. */ selected?: number | null
   /** Parts that tell only together (spread.ts), of two laps. */ runs?: readonly { from: number; to: number; ms: number }[]
+  /** Corners that are told with the way out of them (spread.ts outsOn): their figure is that of both. */ outs?: readonly { from: number; ms: number }[]
   window?: Span
 }
 const pathOf = (size: Size, v: MapAt, l: Line, a: number, b: number): Path2D => {
@@ -119,15 +120,16 @@ export function across(size: Size, v: MapAt, l: Line, f: number, d = 0.004): [nu
  *  (kit/beside.ts). Where the figure has no room, the name alone. */
 function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel, v: MapAt, ref: Line): void {
   const small = size.w < 520, room: Room = { ...size, line: thin((i) => toPx(size, v, ref.x[i]!, ref.y[i]!), ref.x.length, size.w, size.h), clear: WIDTH / 2 + 7, taken: [] }
-  const list = m.parts.filter((p) => p.corner !== undefined).map((p) => ({ p, d: lossIn(p, m.focus) })).sort((a, b) => Math.abs(b.d ?? 0) - Math.abs(a.d ?? 0))
+  const list = m.parts.filter((p) => p.corner !== undefined).map((p) => { const out = m.outs?.find((o) => m.parts[o.from] === p); return { p, out, d: out ? out.ms / 1000 : lossIn(p, m.focus) } }).sort((a, b) => Math.abs(b.d ?? 0) - Math.abs(a.d ?? 0))
   ctx.textBaseline = 'middle'
-  list.forEach(({ p, d }, rank) => {
+  list.forEach(({ p, d, out }, rank) => {
     const mid = (p.from + p.to) / 2, [x, y, nx, ny] = across(size, v, ref, mid), [ax, ay] = toPx(size, v, atFraction(ref.x, p.from), atFraction(ref.y, p.from)), [bx, by] = toPx(size, v, atFraction(ref.x, p.to), atFraction(ref.y, p.to))
     if (x < 0 || y < 0 || x > size.w || y > size.h) return
     const side = ((ax + bx) / 2 - x) * nx + ((ay + by) / 2 - y) * ny > 0 ? -1 : 1 // away from the chord: the outside
     ctx.font = BOLD
-    const name = `C${p.corner}`, h = 20 * TEXT, nw = ctx.measureText(name).width
     for (const text of d !== null && (!small || rank < 3) ? [`${d > 0 ? '+' : '−'}${hundredths(Math.round(1000 * d))}`, ''] : ['']) {
+      // "C6 and out": by itself the corner is another figure, on its card.
+      const name = `C${p.corner}${text && out ? ' and out' : ''}`, h = 20 * TEXT, nw = ctx.measureText(name).width
       const w = nw + (text ? 21 + ctx.measureText(text).width : 6), box = beside(room, [x, y], [side * nx, side * ny], w, h)
       if (!box) continue
       const at = box[0] + (text ? 7 : 3), cy = (box[1] + box[3]) / 2 + 0.5

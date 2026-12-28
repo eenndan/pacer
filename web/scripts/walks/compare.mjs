@@ -308,8 +308,9 @@ export default {
       await go(`#/compare/${a}/${b}`)
       // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
       await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
-      // Dan has eight laps here, so his list opens with what he usually loses, and that is C5; Mia's four are all alike.
+      // Dan has eight laps here, so what he usually loses can be asked for, and that is C5; Mia's four are all alike. The list opens on this lap (SRV-104.30).
       if (b === dan) {
+        await on('radio', 'Usual').click()
         await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
         await on('radio', 'This lap').click()
       }
@@ -342,6 +343,10 @@ export default {
   'compare-usual': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    // Two laps of one driver: what this one lost comes first, by its own name; what is usual is the driver's (SRV-104.29).
+    await page.getByText(/^Lap 7 loses most in C5$/).waitFor()
+    await on('button', /^C1: .*Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer/).or(page.getByText(/^Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer$/)).first().waitFor()
+    await on('radio', 'Usual').click()
     const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
     await usual.waitFor()
     const said = await usual.getAttribute('aria-label')

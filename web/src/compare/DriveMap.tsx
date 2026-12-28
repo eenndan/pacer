@@ -14,7 +14,7 @@ import './DriveMap.css'
 const COME_MS = 750
 export type Join = (move: (f: number, at?: readonly number[] | null) => void) => () => void
 export function DriveMap(props: {
-  laps: readonly LapTrace[]; slots?: readonly number[]; parts?: readonly Part[]; runs?: DriveAsk['runs']; corners?: readonly CornerCard[]; focus?: number; shows?: DriveShows
+  laps: readonly LapTrace[]; slots?: readonly number[]; parts?: readonly Part[]; runs?: DriveAsk['runs']; outs?: DriveAsk['outs']; corners?: readonly CornerCard[]; focus?: number; shows?: DriveShows
   /** Gets the way to move the karts, and answers with how to leave. */ join: Join
   /** The camera goes along; else the whole lap stays. */ follow?: boolean
   /** The camera is with the karts, wherever they stand: something is drawn on what it shows. */ hold?: { current: (on: boolean) => void }
@@ -31,7 +31,7 @@ export function DriveMap(props: {
   const under = () => (box.current?.closest('.cmp[data-full]') ? 130 : 0)
   const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
   const c = useCanvas(() => {}, (ctx, { w, h }, ink) => {
-    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, corners, focus: props.focus, shows: props.shows }) }
+    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, outs: props.outs, corners, focus: props.focus, shows: props.shows }) }
     s.seen = paintDrive(ctx, { x: 0, y: 0, w, h }, s.drive!, s.f, look(h, w))
   }, [make, head, foot, props.lit])
   // The way in and out of the drive takes a moment; while it is on, it paints by itself.

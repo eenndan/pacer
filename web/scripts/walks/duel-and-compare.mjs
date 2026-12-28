@@ -58,6 +58,8 @@ export default {
     })
     await go('?social-as=ada_afterburn#/compare/s178/s162')
     await page.locator('.cs-most').getByText(/^You lose most in C8 and out of it\s*0\.\d\d\ss, but win more elsewhere$/).waitFor()
+    // The films play on arrival, and the place goes on with them: here they stand.
+    await on('button', /^Pause/).first().click({ timeout: 6000 }).catch(() => {})
     const gap = page.locator('.cmp-stage > .cmp-delta'), bar = page.locator('.cmp-scrub input')
     const read = async () => flat(await gap.innerText())
     await bar.evaluate((e) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); set.call(e, '300'); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) })

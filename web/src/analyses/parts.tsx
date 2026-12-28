@@ -6,7 +6,8 @@ import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
-import { againstOf, nameOf } from '../compare/names'
+import { againstOf } from '../compare/names'
+import { nameBeside } from '../compare/whoQuicker'
 import { Result } from '../compare/Result'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
@@ -19,16 +20,16 @@ export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot
 
 /** Both drivers, each a way to their lap. */
 export function Drivers(props: { a: LapPost; b: LapPost }) {
-  const { a, b } = props, one = (p: LapPost, slot: 0 | 1) => (
+  const { a, b } = props, one = (p: LapPost, slot: 0 | 1, other: LapPost) => (
     <a class="an-driver" href={to.lap(p.id)} aria-label={`${p.author.name}'s lap`}>
-      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} /><span>{nameOf(p)}</span></b><LapTime s={p.lapTimeS} size="m" /></span>
+      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} /><span>{nameBeside(p, other)}</span></b><LapTime s={p.lapTimeS} size="m" /></span>
     </a>
   )
   const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)
   return (
     <><Result a={a} b={b} no={useNumbers()} all class="big" />
     <div class="an-drivers">
-      {one(b, 0)}{one(a, 1)}
+      {one(b, 0, a)}{one(a, 1, b)}
       {apart.map((s) => <span key={s} class="an-apart"><Icon name="warning-circle" size={18} />{s}</span>)}
     </div></>
   )
