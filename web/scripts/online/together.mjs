@@ -18,13 +18,16 @@ for name, seed, drift, habit in (('ann', 11, 4.0, None), ('ben', 12, 5.0, (H(1, 
     sg.generate(f'{sys.argv[2]}/{name}', seed=seed, laps=8, chapters=1, ffmpeg=sys.argv[3] or None, video=ml.picture_of(False), gps_drift=(drift, 30.0), line_wander_m=0.7, habit=habit)`
 let bad = 0, step = '', shot = 0
 const people = []
-const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}`}`) }, now = (s) => { step = s; console.log(`     ${s}`) }, errors = []
+const said = [], ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}${said.length ? `; the browser said: ${said.slice(-6).join(' | ')}` : ''}`}`) }, now = (s) => { step = s; console.log(`     ${s}`) }, errors = []
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
 setTimeout(() => { console.log(`FAIL stopped after 8 minutes: ${step}`); void browser.close().finally(() => process.exit(2)) }, 480_000).unref()
 async function person(name, viewport, touch) {
   const ctx = await browser.newContext({ locale: 'en-GB', viewport, hasTouch: touch, isMobile: touch, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage()
   page.setDefaultTimeout(30_000)
   page.on('pageerror', (e) => errors.push(`${name} ${e.stack}`.split('\n').slice(0, 3).join(' ')))
+  // What the matching of the films gives up over is said there and nowhere else (compare/filmed.ts).
+  page.on('console', (m) => { if (/^\[/.test(m.text())) said.push(`${name} ${m.text()}`.slice(0, 200)) })
+  page.on('requestfailed', (r) => { if (/\/media\//.test(r.url())) said.push(`${name} ${r.failure()?.errorText} ${r.url().split('/media/')[1].slice(0, 30)}`) })
   await page.goto(BASE)
   const ask = (path, ...args) => page.evaluate(async ([path, args]) => (await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json()).value, [path, args])
   await ask('more/account/local', name)
@@ -93,7 +96,7 @@ try {
   const at_it = async () => /films are being matched/i.test(await ben.text())
   for (let idle = 0; idle < 10 && Date.now() - from < 400_000 && !(await says()); idle = (await at_it()) ? 0 : idle + 1) await ben.wait(1500)
   ok('let go of, the laps are placed by their films', await says(), `not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
-  console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of)`)
+  console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of; ${await at_it() ? 'still at it' : 'not at it'}, ${await ben.on(/^Pause/).count() ? 'plays' : 'stands'})`)
 
   now('he posts a comparison, she answers with that very lap, by voice')
   await ben.go(`#/analysis/new?a=${b.id}&b=${a.id}`, 5000)
