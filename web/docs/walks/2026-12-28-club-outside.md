@@ -27,6 +27,9 @@ Every part of a club was asked for by somebody signed out, somebody not in it, a
 - A quicker lap for followers does not count in the result, and nothing said so (all four, dear). It says "public laps" there and over the ranking.
 - The invitation says "children's too" of the names (all four asked).
 
+- Whether everybody may know of a club's home was asked at each of 200 homes: the list read 1,201 to 1,300 rows where it had read 406 to 511. The track itself keeps how many drove there for all to see (0094), and the list
+  reads that with its name; `npm run most` holds it to what it was. Somebody who does not see as many people as drove at a track asks there: with very many shut out, small tracks are asked one by one again.
+
 ## Left
 - **A child's name.** All four would want to keep an eleven-year-old's name off, or be asked before somebody joins. The app knows nothing of who is a child, and anybody may join a club: that is the owner's to choose ([OWNER-CHOICES.md](../../../docs/OWNER-CHOICES.md), 5).
 - A club's id begins with eight letters of its maker's own id, as every id does that a page asked for: who reads ids can tell who made it. Its page tells nobody.

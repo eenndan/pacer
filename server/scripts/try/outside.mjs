@@ -42,7 +42,12 @@ ok('somebody outside sees such a club, without a home', (await far.ask(C('top'),
 const mill = await share(hana, 5, 'Lap-mill', 'public', { name: `Mill ${run}` }), third = await pat.ask(S('makeClub'), { name: `Mill club ${run}`, about: '', homeTrackId: mill.track.id }); await hana.ask(S('joinClub'), third.id); await pat.ask(S('joinClub'), third.id, false); await hana.ask(S('setVisibility'), mill.id, 'private')
 await pat.ask(S('editClub'), third.id, { about: 'New words' })
 ok('a club keeps its home when who runs it changes something else', (await hana.ask(S('club'), third.id)).homeTrack?.name === `Mill ${run}` && (await pat.ask(S('club'), third.id)).homeTrack === null)
-await share(pat, 4, 'Lap-shown', 'public', { id: yard.track.id })
+const shown = await share(pat, 4, 'Lap-shown', 'public', { id: yard.track.id })
 ok('once a lap there is for everybody, so is the track', (await far.ask(C('top'), home.id)).homeTrack?.name === `Yard ${run}` && (await far.ask(C('days'), club.id)).length === 2)
+// The list of clubs goes by how many drove at each track for all to see (`tracks.driven`): it says at every turn what the club itself says.
+const homeFor = async (w) => { const [one, list, page] = [await w.ask(S('club'), home.id), (await w.ask(S('clubs'))).find((k) => k.id === home.id), (await w.ask(C('page'), `Yard club ${run}`, null)).items.find((k) => k.id === home.id)].map((k) => k?.homeTrack?.name ?? null); return one === list && one === page ? one : `${one}, ${list}, ${page}` }
+const turns = [await homeFor(far)]; for (const v of ['private', 'public', 'followers', 'public']) { await pat.ask(S('setVisibility'), shown.id, v); turns.push(await homeFor(far)) }
+await far.ask(S('block'), h('pat'), true); turns.push(await homeFor(far)); await far.ask(S('block'), h('pat'), false); turns.push(await homeFor(far)); await pat.ask(S('remove'), shown.id); turns.push(await homeFor(far))
+ok('and in the lists: made private, for followers, blocked or taken back it is told no more', turns.map((t) => (t === `Yard ${run}` ? 'told' : t ?? 'no')).join() === 'told,no,told,no,told,no,told,no'); if (turns.some((t) => t?.includes(','))) console.log(turns)
 ok('looking changes nothing, and reads no news', (await (await pat.go(`/api/${C('posts')}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-As': 'anybody' }, body: JSON.stringify({ 0: club.id }) })).json()).error?.code === 'forbidden')
 done()

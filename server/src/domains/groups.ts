@@ -73,9 +73,9 @@ const knownAt = (c: Ctx, id: Sql): Sql => sql`(EXISTS (SELECT 1 FROM laps l WHER
 /** Which of these tracks the reader knows of: what only its driver drove is no more told by a club than by its page. */
 const tracksSeen = async (c: Ctx, ids: Iterable<string>): Promise<Set<string>> => { const all = new Set(ids); return new Set(all.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(all)} AND ${knownAt(c, of('t.id'))}`)).map((t) => t.id) : []) }
 /** Its people know where it is at home, as in what it is told; to anybody else a track that nobody drove for all to see is none (SRV-98): its name went to everybody, and the club's page asked for it and was not there. */
-async function homes<T extends { member: number; home_track_id: string | null; t_name: string | null }>(c: Ctx, rows: T[]): Promise<T[]> {
-  const asked = rows.flatMap((r) => (!r.member && r.home_track_id && r.t_name !== null ? [r.home_track_id] : [])), seen = await tracksSeen(c, asked)
-  return asked.length === 0 ? rows : rows.map((r) => (r.member || !r.home_track_id || seen.has(r.home_track_id) ? r : { ...r, untold: true as const }))
+async function homes<T extends { member: number; home_track_id: string | null; t_name: string | null }>(c: Ctx, rows: T[], sure: ReadonlySet<string> = new Set()): Promise<T[]> {
+  const asked = rows.flatMap((r) => (!r.member && r.home_track_id && r.t_name !== null && !sure.has(r.home_track_id) ? [r.home_track_id] : [])), seen = await tracksSeen(c, asked)
+  return asked.length === 0 ? rows : rows.map((r) => (r.member || !r.home_track_id || sure.has(r.home_track_id) || seen.has(r.home_track_id) ? r : { ...r, untold: true as const }))
 }
 const clubRows = async (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => homes(c, await c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
   ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`))
@@ -109,14 +109,17 @@ async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
 const theirs = (c: Ctx): Sql => sql`k.id IN (SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL)`
 /** `clubRows` of many: whom the reader does not see is asked once, by the clubs those are in, and not at each club. One is there while somebody is in it they may know of (`seesClub`). */
 async function manyFor(c: Ctx): Promise<ClubRow[]> {
-  type Kept = Omit<ClubRow, 'member' | 'hid'> & { hidden_at: number | null }
-  const rows = (more: Sql) => c.all<Kept>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, k.hidden_at, k.members, t.name AS t_name FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id ${more}`)
-  const [his, big, gone, put] = await Promise.all([
+  type Kept = Omit<ClubRow, 'member' | 'hid'> & { hidden_at: number | null; known: number; driven: number }
+  const rows = (more: Sql) => c.all<Kept>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, k.hidden_at, k.members, t.name AS t_name, COALESCE(t.sample = 1 OR t.added_by = ${c.who}, 0) AS known, COALESCE(t.driven, 0) AS driven FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id ${more}`)
+  const [his, big, out, put] = await Promise.all([
     c.who ? rows(sql`WHERE ${theirs(c)}`) : [], rows(sql`ORDER BY k.members DESC, k.name_key LIMIT 200`),
-    c.all<{ id: string; n: number }>(sql`SELECT m.club_id AS id, COUNT(*) AS n FROM club_members m WHERE m.user_id IN ${away(c)} AND m.left_at IS NULL GROUP BY m.club_id`),
+    c.all<{ id: string; n: number; club: number }>(sql`WITH o(id) AS MATERIALIZED ${away(c)} SELECT m.club_id AS id, COUNT(*) AS n, 1 AS club FROM club_members m WHERE m.user_id IN (SELECT id FROM o) AND m.left_at IS NULL GROUP BY m.club_id
+      UNION ALL SELECT '', COUNT(*), 0 FROM o`),
     c.who ? c.all<{ id: string }>(sql`SELECT id FROM hidden_groups WHERE user_id = ${c.who} AND kind = 'club'`) : []])
-  const in_ = new Set(his.map((k) => k.id)), less = new Map(gone.map((g) => [g.id, g.n])), off = new Set(put.map((h) => h.id))
-  return homes(c, [...his, ...big.filter((k) => !in_.has(k.id))].map((k) => ({ ...k, members: k.members - (less.get(k.id) ?? 0), member: +in_.has(k.id), hid: 0 })).filter((k) => k.members > 0 && !off.has(k.id) && (k.hidden_at === null || k.made_by === c.who)))
+  const in_ = new Set(his.map((k) => k.id)), less = new Map(out.flatMap((g) => (g.club ? [[g.id, g.n] as const] : []))), off = new Set(put.map((h) => h.id))
+  // More people drove there than the reader does not see: they know of it (0094_open_track.sql). The few others are asked at the track.
+  const unseen = out.find((g) => !g.club)?.n ?? 0, sure = new Set([...his, ...big].flatMap((k) => (k.home_track_id && (k.known || k.driven > unseen) ? [k.home_track_id] : [])))
+  return homes(c, [...his, ...big.filter((k) => !in_.has(k.id))].map((k) => ({ ...k, members: k.members - (less.get(k.id) ?? 0), member: +in_.has(k.id), hid: 0 })).filter((k) => k.members > 0 && !off.has(k.id) && (k.hidden_at === null || k.made_by === c.who)), sure)
 }
 /** All of the reader's, and (but for `own`) the largest of the others. One's own are few: there the clubs are asked, and not where everybody is that the reader does not see. */
 const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (own ? (await clubRows(c, theirs(c))).filter((r) => !r.hid) : await manyFor(c))
