@@ -173,7 +173,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const keepIt = async (): Promise<void> => {
     const m = await import('./keepNext').catch(lost)
     if (!m || !lead) return
-    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); setTimeout(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
+    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
       const { FULL } = await import('../store/card'), { toast } = await import('../kit/toast'), full = (e as Error).message === FULL
       if (!full) console.error(e)
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
