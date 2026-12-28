@@ -29,7 +29,7 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
     <div class="inv">
       {rows ? null : <Avatar user={me} size={88} />}
       <h3>{club ? club.name : 'Race your friends'}</h3>
-      <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it, and join. The link shows the club to anybody; who joins makes an account.' : 'Beside you? They point their camera at it, and follow you. The link shows your page to anybody.') : club ? 'The link shows the club to anybody; who joins makes an account.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
+      <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it. Anybody with the link sees the club, without an account. To join they make one.' : 'Beside you? They point their camera at it, and follow you. The link shows your page to anybody.') : club ? 'Anybody with the link sees the club, without an account. To join they make one.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
       {rows ? <Code rows={rows} of={club ? club.name : 'your page'} /> : null}
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
       {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}

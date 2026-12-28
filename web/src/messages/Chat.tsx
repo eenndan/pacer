@@ -34,7 +34,7 @@ export default function Chat(props: { id: string }) {
   const { id } = props, [pages, more] = useState(1), pagesNow = useRef(1)
   pagesNow.current = pages
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
-  const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
+  const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<ReadonlySet<string>>(new Set()), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
   const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
   useEffect(() => { if (pages > 1) live.retry() }, [pages])
   const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
@@ -97,7 +97,7 @@ export default function Chat(props: { id: string }) {
     const r = await withOwn(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
-    try { await send(id, { key, ...d }); setArrived(m.id); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+    try { await send(id, { key, ...d }); setArrived((was) => new Set(was).add(m.id)); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
       keys.back([id, d], key)
       setMine((a) => a.filter((x) => x !== m))
       // Back where it was written, the talk too: it waits in the store until it is sent.
@@ -141,7 +141,7 @@ export default function Chat(props: { id: string }) {
               ]
             })}
             {/* As under every messenger's last one: a bubble that was still on its way looked like one that had gone (SRV-101). */}
-            {last?.mine && !last.deleted && !t?.people.every(byFile) ? <li key="went" class="ms-went">{kept.has(last.id) || arrived === last.id ? <><Icon name="check" size={14} />Sent</> : 'Sending'}</li> : null}
+            {last?.mine && !last.deleted && !t?.people.every(byFile) ? <li key="went" class="ms-went">{kept.has(last.id) || arrived.has(last.id) ? <><Icon name="check" size={14} />Sent</> : 'Sending'}</li> : null}
           </ol>
           {who ? <div class="ms-typing" role="status"><span class="ms-dots" aria-hidden="true"><i /><i /><i /></span><span class="k-meta">{first(who)} is writing</span></div> : null}
         </div>

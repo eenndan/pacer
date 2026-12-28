@@ -145,8 +145,8 @@ export default function Comments(props: CommentsProps) {
   // ---- what is done ----
   /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */
   const due = useRef<{ text: string; to?: string } | null>(null)
-  /** Of what was just said: who has it in Activity. */
-  const [heard, hear] = useState<{ id: string; name: string } | null>(null)
+  /** What was just said here, to somebody else. */
+  const [fresh, setFresh] = useState<string | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
@@ -168,10 +168,10 @@ export default function Comments(props: CommentsProps) {
       const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top, place.drawing]), top)
       key.forget()
       wait(c)
-      const whose = was.answered?.author ?? post.author, asked = top ? all.find((x) => x.id === top) : undefined
-      hear(import.meta.env.VITE_ONLINE && !post.source && whose.id !== me?.id ? { id: c.id, name: whose.name } : null)
+      const asked = top ? all.find((x) => x.id === top) : undefined
+      setFresh(import.meta.env.VITE_ONLINE && !post.source && (post.author.id !== me?.id || (!!asked && asked.author.id !== me?.id)) ? c.id : null)
       // The driver's own answer is one: "Mark answered" under it was asked about by everybody (SRV-101).
-      if (asked && !asked.answered && isQuestion(asked) && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
+      if (asked && was.answered?.id === asked.id && !asked.answered && isQuestion(asked) && !words.includes('?') && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
       hold(false)
@@ -268,7 +268,7 @@ export default function Comments(props: CommentsProps) {
               {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
             </div>
           ) : null}
-          {heard?.id === c.id ? <p class="cm-told" role="status"><Icon name="check" size={12} />Posted. {heard.name} has it in Activity too, unless muted.</p> : null}
+          {fresh === c.id ? <p class="cm-told"><Icon name="check" size={12} />Posted. Drivers read of comments in Activity.</p> : null}
           {pending ? null : (
             <div class="cm-does">
               {post.commentsFor ? null : <button type="button" data-do="reply" aria-label={`Reply to ${c.author.name}`} onClick={() => reply(c)}>Reply</button>}
@@ -291,6 +291,7 @@ export default function Comments(props: CommentsProps) {
   const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
   return (
     <section class={`cm ${props.bare ? 'bare' : ''} ${props.class ?? ''}`} aria-label="Comments" ref={box}>
+      <p class="soc-sr" role="status">{fresh ? 'Posted.' : null}</p>
       {props.bare ? null : <h2 class="k-head">{count ? plural(count, 'comment') : 'Comments'}</h2>}
       {tops.length > 2 ? <div class="cm-order" role="radiogroup" aria-label="Order">{ORDERS.map(([v, label]) => <button key={v} type="button" role="radio" class="k-chip" aria-checked={order === v} aria-pressed={order === v} onClick={() => sort(v)}>{label}</button>)}{all.some((c) => c.sample) ? <span class="cm-tag" title="Sample drivers wrote these">Sample</span> : null}</div> : null}
       <ul class="cm-list" tabIndex={-1}>

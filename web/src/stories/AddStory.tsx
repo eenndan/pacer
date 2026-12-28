@@ -1,7 +1,7 @@
 // A new story (WEB-213): one lap, or two against each other as a comparison or as a question, and a line of words.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addStory } from '../community/api/stories'
-import { lapsOf, withLaps } from '../community/reader'
+import { lapsOf, widest, withLaps } from '../community/reader'
 import { resolve } from '../community/attach'
 import { CompareCard } from '../community/CompareCard'
 import type { Attach, Attached, StoryDraft } from '../community/types'
@@ -33,8 +33,8 @@ function Tile({ post, n, press }: { post: LapPost; n: number; press: () => void 
 }
 
 type Look = 'compare' | 'poll'
-/** Asked by everybody who made one, and guessed wrong: a story is for all, for as long as its lap is (SRV-101). */
-const WHO_SEES: Record<Visibility, string> = { public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it, as you do that lap' }
+/** Asked by everybody who made one, and guessed wrong: a story is for all, but for who may not see what it shows (SRV-101). `some`: of another's lap, a duel, a review: theirs to say. */
+const WHO_SEES: Record<Visibility | 'some', string> = { public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it, as you do that lap', some: 'Whoever may see what it shows can see it' }
 /** `what`: chosen already, where it was pressed. */
 function Body({ what, close }: { what?: Attach; close: () => void }) {
   const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), [seen, see] = useState<Attached | null>(null), [both, pair] = useState(false), key = useRef(requestKey()).current
@@ -49,7 +49,7 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
   // After the first lap: those of the same track, which it can be held against, its own class first.
   // At first one's own alone, where there are any (SRV-101): fourteen strangers' laps stood around the one. Another's goes there from its Send.
   const own = all?.some((p) => p.mine), shown = all?.filter((p) => (picked[0] ? (both ? p.track.id === picked[0].track.id : p === picked[0]) : !own || p.mine)).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
-  const laps = what ? (seen && !seen.gone ? seen.laps : []) : picked, narrow = laps.some((p) => p.mine && p.visibility === 'private') ? 'private' : laps.some((p) => p.mine && p.visibility === 'followers') ? 'followers' : 'public'
+  const laps = what ? (seen && !seen.gone ? seen.laps : []) : picked, wide = widest(laps), narrow = (what && !['lap', 'compare'].includes(what.kind)) || !laps.length || (wide === 'followers' && laps.some((p) => !p.mine && p.visibility !== 'public')) ? 'some' : wide
   const press = (p: LapPost) => { if (picked.length === 1 && picked[0] === p) pair(false); pick(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked.slice(0, 1), p]) }
   const share = async () => {
     const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
