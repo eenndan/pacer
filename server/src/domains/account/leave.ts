@@ -1,6 +1,7 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
+import { alike } from '../groups/names'
 import { COPIES_DAYS, LEAVES_DAYS } from '../../leaves'
 import { charge, limit } from '../../limit'
 import { tell } from '../../live'
@@ -184,7 +185,7 @@ export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c,
 async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
-  const its = new Set(me.user.name.toLowerCase().split(/\s+/)), theirs = (await c.all<{ r: string; id: string; name: string }>(sql`SELECT race_id AS r, id, name FROM race_drivers WHERE user_id = ${id}`)).filter((d) => d.name.toLowerCase().split(/\s+/).some((w) => its.has(w))).map((d) => [d.r, d.id])
+  const theirs = (await c.all<{ r: string; id: string; name: string; own: string }>(sql`SELECT d.race_id AS r, d.id, d.name, u.name AS own FROM race_drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ${id}`)).filter((d) => alike(d.name, d.own)).map((d) => [d.r, d.id])
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
   const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`,
     // Two questions: of more than five parts in one the database wants none.

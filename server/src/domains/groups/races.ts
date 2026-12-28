@@ -9,6 +9,7 @@ import { inSight } from '../../see'
 import { and, sql, Sql } from '../../sql'
 import { clubRow, membersOf } from '../groups'
 import type { Table } from '../table'
+import { alike } from './names'
 
 const of = (s: string): Sql => new Sql(s, []), PAGE = 6, HOUR = 36e5
 /** So many a club keeps. */
@@ -26,10 +27,10 @@ async function raceAt(c: Ctx, id: unknown): Promise<Row> {
 }
 async function whole(c: Ctx, r: Row): Promise<Race> {
   const [drivers, times] = await Promise.all([
-    c.all<{ id: string; kart: string; name: string; u: string | null }>(sql`SELECT d.id, d.kart, d.name, CASE WHEN ${inSight(c, of('d.user_id'))} THEN d.user_id END AS u FROM race_drivers d WHERE d.race_id = ${r.id}`),
+    c.all<{ id: string; kart: string; name: string; u: string | null; left: string | null }>(sql`SELECT d.id, d.kart, d.name, (SELECT name FROM users WHERE id = d.user_id AND leaves_at IS NOT NULL) AS left, CASE WHEN ${inSight(c, of('d.user_id'))} THEN d.user_id END AS u FROM race_drivers d WHERE d.race_id = ${r.id}`),
     c.all<{ driver_id: string; heat: number; ms: number; at: number; struck_at: number | null; why: string | null; back_at: number | null }>(sql`SELECT driver_id, heat, ms, at, struck_at, why, back_at FROM race_times WHERE race_id = ${r.id}`)])
   return { id: r.id, club: r.club_id, title: r.title, on: r.on_date, heats: JSON.parse(r.heats) as Conditions[], ...(r.final_at ? { final: r.final_at } : {}), ...(r.final_at && r.out_at ? { out: { n: r.out_n, at: r.out_at } } : {}), ...(r.by_id && r.name && r.sees ? { by: { id: r.by_id, name: r.name, handle: r.handle! } } : {}), ...(r.by_id === c.who ? { mine: true as const } : {}),
-    drivers: drivers.map((d) => ({ id: d.id, kart: d.kart, name: d.name, ...(d.u ? { user: d.u } : {}) })), times: times.map((t) => ({ driver: t.driver_id, heat: t.heat, ms: t.ms, at: t.at, ...(t.struck_at ? { struck: { at: t.struck_at, why: t.why ?? '' } } : {}), ...(t.back_at && !t.struck_at ? { back: t.back_at } : {}) })) }
+    drivers: drivers.map((d) => ({ id: d.id, kart: d.kart, name: d.left !== null && alike(d.name, d.left) ? '' : d.name, ...(d.u ? { user: d.u } : {}) })), times: times.map((t) => ({ driver: t.driver_id, heat: t.heat, ms: t.ms, at: t.at, ...(t.struck_at ? { struck: { at: t.struck_at, why: t.why ?? '' } } : {}), ...(t.back_at && !t.struck_at ? { back: t.back_at } : {}) })) }
 }
 
 /** What some steps of one kind come to in the database, all in one statement. */
@@ -79,7 +80,7 @@ export const races = {
     const named = steps.some((o) => o.k === 'driver' && o.name)
     await c.batch([...make, ...runs.flatMap((run, i) => laid(id, run[0]!.k, run, c.now + i)),
       // Who of the club has that very name, and no other in it has: that is them, unless they stand there already. They can say that it is not.
-      ...(named ? [sql`UPDATE OR IGNORE race_drivers SET user_id = (SELECT MIN(u.id) FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ${k.id} AND m.left_at IS NULL AND u.name = race_drivers.name COLLATE NOCASE HAVING COUNT(*) = 1)
+      ...(named ? [sql`UPDATE OR IGNORE race_drivers SET user_id = (SELECT MIN(u.id) FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ${k.id} AND m.left_at IS NULL AND u.banned_at IS NULL AND u.name = race_drivers.name COLLATE NOCASE HAVING COUNT(*) = 1)
         WHERE race_id = ${id} AND user_id IS NULL AND looked = 0 AND name <> ''`, sql`UPDATE race_drivers SET looked = 1 WHERE race_id = ${id} AND looked = 0`] : [])])
     const now = await rowAt(c, id)
     if (!now) throw no('This club has no room for more race days.')
