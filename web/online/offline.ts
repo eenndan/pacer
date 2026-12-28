@@ -70,7 +70,7 @@ document.getElementById('fell')?.remove()   // said before this file was here (i
 let gave = false
 export const gaveUp = (): void => { gave = true }
 addEventListener('hashchange', () => { gave = false })
-/** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/use.ts). */
+/** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
 const free = (): boolean => !document.querySelector('dialog[open], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {

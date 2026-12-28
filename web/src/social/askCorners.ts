@@ -27,7 +27,7 @@ export function askCorners(q: Ask | AskParts | AskWalk): Promise<Answer | Parts 
   return run(q).catch((e) => (e instanceof NotStarted ? new Promise((ok) => setTimeout(ok, 500)).then(() => run(q)) : Promise.reject(e)))
 }
 
-class NotStarted extends Error { code = 'unavailable' }   // its file did not come: to be asked again, as what has no answer
+class NotStarted extends Error {}
 
 function run(q: AskParts | AskWalk): Promise<Parts | Walk> {
   return new Promise((ok, no) => {
