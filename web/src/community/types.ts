@@ -179,7 +179,7 @@ export const COLLECTION_MAX = 100
 /** What the maker of a club says to everybody in it (SRV-99, with a server alone), and one answer of each. */
 export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
 /** `before`: what they said of another date, before it was changed. */
-export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; before?: { yes: boolean; on: string }; text: string }
+export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; before?: { yes: boolean; on: string }; /** Written before the day was moved, with no answer to the date it is on. */ old?: true; text: string }
 /** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see, and null none. */
 export interface ClubWas { yes: boolean; on: string; at?: string; track?: string | null }
 export interface ClubPost {

@@ -37,8 +37,8 @@ const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(
 /** The words of somebody the reader muted are left out; that they come is not. */
 const wordsOf = (c: Ctx): Sql => sql`CASE WHEN a.user_id IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}) THEN '' ELSE a.text END`
 /** `said`: whether they come, as they put it, to `on_date` at `at_time`. */
-interface Said { id: string; post_id: string; user_id: string; yes: number | null; text: string; at: number; said: number | null; on_date: string | null; at_time: string | null; t_id: string | null; t_name: string | null }
-const saidBy = (c: Ctx): Sql => sql`${COMES} AS yes, a.yes AS said, a.on_date, a.at_time, (SELECT id FROM tracks WHERE id = a.track_id) AS t_id, (SELECT t.name FROM tracks t WHERE t.id = a.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))) AS t_name`
+interface Said { id: string; post_id: string; user_id: string; yes: number | null; text: string; at: number; said: number | null; old: number | null; on_date: string | null; at_time: string | null; t_id: string | null; t_name: string | null }
+const saidBy = (c: Ctx): Sql => sql`${COMES} AS yes, a.yes AS said, (a.at < p.moved_at AND ${COMES} IS NULL) AS old, a.on_date, a.at_time, (SELECT id FROM tracks WHERE id = a.track_id) AS t_id, (SELECT t.name FROM tracks t WHERE t.id = a.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))) AS t_name`
 /** All of these the reader may know of, the last first. */
 const saidIn = (c: Ctx, posts: readonly string[], most: number): Promise<Said[]> => c.all<Said>(sql`SELECT a.id, a.post_id, a.user_id, ${saidBy(c)}, ${wordsOf(c)} AS text, a.at FROM club_posts p CROSS JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(posts)} AND ${readsAnswer(c)} ORDER BY a.at DESC, a.id LIMIT ${most}`)
 /** `before`: said that they come, and not yet to the date it is on now. */
@@ -58,7 +58,7 @@ async function fewIn(c: Ctx, posts: readonly string[]): Promise<Map<string, Few>
   if (ids.length) for (const a of await c.all<Said>(sql`SELECT a.id, a.post_id, a.user_id, ${saidBy(c)}, ${wordsOf(c)} AS text, a.at FROM club_answers a JOIN club_posts p ON p.id = a.post_id WHERE a.id IN ${list(ids)} ORDER BY a.at DESC, a.id`)) out.get(a.post_id)?.some.push(a)
   return out
 }
-const answersOf = (all: readonly Said[], people: ReadonlyMap<string, User>): ClubAnswer[] => all.flatMap((a) => { const user = people.get(a.user_id); return user ? [{ id: a.id, user, at: a.at, ...(a.yes === null ? {} : { yes: !!a.yes }), ...(a.yes === null && a.said !== null && a.on_date ? { before: { yes: !!a.said, on: a.on_date } } : {}), text: a.text }] : [] })
+const answersOf = (all: readonly Said[], people: ReadonlyMap<string, User>): ClubAnswer[] => all.flatMap((a) => { const user = people.get(a.user_id); return user ? [{ id: a.id, user, at: a.at, ...(a.yes === null ? {} : { yes: !!a.yes }), ...(a.yes === null && a.said !== null && a.on_date ? { before: { yes: !!a.said, on: a.on_date } } : {}), ...(a.old && a.text ? { old: true as const } : {}), text: a.text }] : [] })
 /** What is another now than when they said whether they come. */
 const since = (r: Pick<Row, 'on_date' | 'at_time' | 'track_id'>, a: Said): NonNullable<ClubPost['me']>['was'] => (a.said === null || !r.on_date || !a.on_date || (a.on_date === r.on_date && a.at_time === r.at_time && a.t_id === r.track_id) ? undefined : { yes: !!a.said, on: a.on_date, ...(a.at_time ? { at: a.at_time } : {}), ...(a.t_id !== r.track_id ? { track: a.t_id ? a.t_name ?? '' : null } : {}) })
 async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
@@ -151,7 +151,7 @@ export const posts = {
     const any = moved || words_ || laps
     if (any) {
       await limit(c, 'club-change', 10, HOUR)
-      const key = newsOf(p.id).changed, a = known(was), b = known(now), post = sql`UPDATE club_posts SET text = ${now.text}, on_date = ${now.on}, at_time = ${now.at}, track_id = ${now.track}, attach = ${now.attach}, changed_at = ${c.now} WHERE id = ${p.id} AND by_id = ${c.who}`
+      const key = newsOf(p.id).changed, a = known(was), b = known(now), post = sql`UPDATE club_posts SET text = ${now.text}, on_date = ${now.on}, at_time = ${now.at}, track_id = ${now.track}, attach = ${now.attach}, changed_at = ${c.now}, moved_at = ${dated ? c.now : sql`moved_at`} WHERE id = ${p.id} AND by_id = ${c.who}`
       // Of each who answered and hears of it: their row, if they have one, and what they know.
       const each = sql`(SELECT a.user_id, a.yes, n.at AS had, n.data, u.seen_at AS seen, CASE WHEN n.at <= u.seen_at THEN ${JSON.stringify(a)} ELSE COALESCE(n.data -> '$.knew', json_object('on', a.on_date, 'at', a.at_time, 'track', a.track_id, 'w', ${a.w}, 'l', ${a.l})) END AS knew
         FROM club_posts p JOIN club_answers a ON a.post_id = p.id JOIN users u ON u.id = a.user_id LEFT JOIN news n ON n.user_id = a.user_id AND n.key = ${key} WHERE p.id = ${p.id} AND a.yes IS NOT NULL AND ${hears(of('a.user_id'))})`
@@ -159,11 +159,11 @@ export const posts = {
       const lately = sql`(told IS NULL OR told <= ${c.now - DAY})`, rings = sql`((day AND (had IS NULL OR (yes = 1 AND ${+moved}) OR ${+dated})) OR ((${words_ ? of('words') : of('0')} OR ${laps ? of('laps') : of('0')}) AND ${lately}))`
       await c.batch([
         // An answer from before the dates of answers were kept is one to the day as it stood.
-        ...(moved ? [sql`UPDATE club_answers SET on_date = ${was.on}, at_time = ${was.at}, track_id = ${was.track} WHERE post_id = ${p.id} AND yes IS NOT NULL AND on_date IS NULL`] : []),
+        ...(was.on ? [sql`UPDATE club_answers SET on_date = ${was.on}, at_time = ${was.at}, track_id = ${was.track} WHERE post_id = ${p.id} AND yes IS NOT NULL AND on_date IS NULL`] : []),
         post,
-        ...(past(now.on, 1) ? [] : [
+        ...(past(now.on, 2) ? [] : [
           sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT user_id, 'club', ${c.who}, CASE WHEN NOT (day OR words OR laps) THEN MIN(had, seen) WHEN ${rings} THEN ${c.now} ELSE had END, ${key},
-              json_patch('{}', json_object('post', ${p.id}, 'changed', 1, 'words', CASE WHEN words THEN 1 END, 'laps', CASE WHEN laps THEN 1 END, 'told', CASE WHEN (words OR laps) AND ${rings} THEN ${c.now} ELSE told END, 'knew', json_patch(knew, json_object('seen', CASE WHEN had <= seen THEN 1 ELSE knew ->> '$.seen' END))))
+              json_patch('{}', json_object('post', ${p.id}, 'changed', 1, 'words', CASE WHEN words THEN 1 END, 'laps', CASE WHEN laps THEN 1 END, 'told', CASE WHEN (words OR laps) AND ${rings} THEN ${c.now} WHEN NOT (words OR laps) AND had > seen AND (data ->> '$.words' OR data ->> '$.laps') THEN NULL ELSE told END, 'knew', json_patch(knew, json_object('seen', CASE WHEN had <= seen THEN 1 ELSE knew ->> '$.seen' END))))
             FROM ${its} WHERE day OR words OR laps OR had <= seen OR knew ->> '$.seen' ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at, data = excluded.data`,
           // Never seen, and put back: gone. Seen before that: it is as they know it, and stands there as something they read.
           sql`DELETE FROM news WHERE key = ${key} AND user_id IN (SELECT user_id FROM ${its} WHERE had > seen AND data -> '$.knew' ->> '$.seen' IS NULL AND NOT (day OR words OR laps))`,
@@ -173,7 +173,7 @@ export const posts = {
       await heard(c, p.club_id, 'activity')
     }
     // Asked again because its answer was lost, it says what it said.
-    const told = !past(now.on, 1) && (any || c.now - (p.changed_at ?? 0) < HOUR / 6) && !!(await c.one(sql`SELECT 1 FROM club_posts p JOIN club_answers a ON a.post_id = p.id JOIN club_members m ON m.club_id = p.club_id AND m.user_id = a.user_id AND m.left_at IS NULL WHERE p.id = ${p.id} AND p.hidden_at IS NULL AND (a.yes = 1 OR (a.yes = 0 AND a.on_date IS NOT p.on_date)) AND a.user_id <> ${c.who} LIMIT 1`))
+    const told = !past(now.on, 2) && (any || c.now - (p.changed_at ?? 0) < HOUR / 6) && !!(await c.one(sql`SELECT 1 FROM club_posts p JOIN club_answers a ON a.post_id = p.id JOIN club_members m ON m.club_id = p.club_id AND m.user_id = a.user_id AND m.left_at IS NULL WHERE p.id = ${p.id} AND p.hidden_at IS NULL AND (a.yes = 1 OR (${+(dated || !any)} AND a.yes = 0 AND a.on_date IS NOT p.on_date)) AND a.user_id <> ${c.who} LIMIT 1`))
     return { post: (await dressed(c, [await postAt(c, p.id)]))[0]!, told }
   },
   /** Everybody who answered, for who asks. */
@@ -195,6 +195,8 @@ export const posts = {
         sql`INSERT INTO club_answers (id, post_id, user_id, yes, text, at, on_date, at_time, track_id) SELECT ${newId('ca')}, ${p.id}, ${c.who}, ${yes ?? null}, ${text ?? ''}, ${c.now}, ${yes == null ? null : p.on_date}, ${yes == null ? null : p.at_time}, ${yes == null ? null : p.track_id} WHERE ${there}
           ON CONFLICT (post_id, user_id) DO UPDATE SET yes = ${yes === undefined ? sql`yes` : sql`excluded.yes`}, text = ${text === undefined ? sql`text` : sql`excluded.text`}, at = excluded.at${yes === undefined ? sql`` : sql`, on_date = excluded.on_date, at_time = excluded.at_time, track_id = excluded.track_id`}`,
         sql`DELETE FROM club_answers WHERE ${theirs} AND yes IS NULL AND text = '' AND hidden_at IS NULL`,
+        // What they answered to is what they know from now on, though they never opened Activity; and who takes their answer back is somebody who has not answered.
+        ...(yes === undefined ? [] : [yes === null ? sql`DELETE FROM news WHERE user_id = ${c.who} AND key = ${newsOf(p.id).changed}` : sql`UPDATE news SET data = json_set(data, '$.knew', json(${JSON.stringify({ ...known(sayingOf(p)), seen: 1 })})) WHERE user_id = ${c.who} AND key = ${newsOf(p.id).changed}`]),
         // The row is the asker's own: which of those who answered it names is seen when it is read (`postsIn`).
         sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT p.by_id, 'club-answer', p.by_id, ${c.now}, ${newsOf(p.id).answer}, ${JSON.stringify({ post: p.id })} FROM club_posts p WHERE p.id = ${p.id} AND p.by_id <> ${c.who} AND ${there} AND EXISTS (SELECT 1 FROM club_answers WHERE ${theirs} AND hidden_at IS NULL)
           AND EXISTS (SELECT 1 FROM club_members WHERE club_id = p.club_id AND user_id = p.by_id AND left_at IS NULL AND quiet_at IS NULL) AND ${kept(of('p.club_id'), of('p.by_id'))}
@@ -230,8 +232,8 @@ export const posts = {
     need(c)
     const p = await c.one<{ id: string; club_id: string; on_date: string | null }>(sql`SELECT id, club_id, on_date FROM club_posts WHERE id = ${wordIn(id)} AND by_id = ${c.who}`)
     if (!p) return { told: false }
-    const told = !!p.on_date && Date.parse(p.on_date) > c.now - 864e5 && !!(await c.one(sql`SELECT 1 FROM club_answers WHERE post_id = ${p.id} AND yes = 1 AND user_id <> ${c.who} LIMIT 1`))
-    const off = p.on_date && Date.parse(p.on_date) > c.now - 864e5 ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT a.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).off}, json_patch(${JSON.stringify({ club: p.club_id, off: p.on_date })}, CASE WHEN a.on_date IS NOT p.on_date THEN json_object('had', a.on_date) ELSE '{}' END) FROM club_posts p JOIN club_answers a ON a.post_id = p.id AND a.yes = 1 WHERE p.id = ${p.id} AND ${hears(of('a.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`] : []
+    const told = !!p.on_date && Date.parse(p.on_date) >= c.now - 2 * DAY && !!(await c.one(sql`SELECT 1 FROM club_answers WHERE post_id = ${p.id} AND yes = 1 AND user_id <> ${c.who} LIMIT 1`))
+    const off = p.on_date && Date.parse(p.on_date) >= c.now - 2 * DAY ? [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT a.user_id, 'club', p.by_id, ${c.now}, ${newsOf(p.id).off}, json_patch(${JSON.stringify({ club: p.club_id, off: p.on_date })}, CASE WHEN a.on_date IS NOT p.on_date THEN json_object('had', a.on_date) ELSE '{}' END) FROM club_posts p JOIN club_answers a ON a.post_id = p.id AND a.yes = 1 WHERE p.id = ${p.id} AND ${hears(of('a.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`] : []
     await c.batch([...off, sql`DELETE FROM club_posts WHERE id = ${p.id} AND by_id = ${c.who}`, unsay(newsOf(p.id).post), unsay(newsOf(p.id).answer), unsay(newsOf(p.id).changed)])
     await heard(c, p.club_id, 'activity')
     return { told }

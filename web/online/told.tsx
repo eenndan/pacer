@@ -66,7 +66,7 @@ function Say({ club, close, words, link: brought, about, of: p }: { /** What was
     if (busy || same) return
     wait(true)
     wrong(null)
-    try { const { told } = await say<{ told: boolean }>('change', p!.id, other); close(); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who had answered is told, unless they muted club news' : 'Changed. Who said yes is told, unless they muted club news') }
+    try { const { told } = await say<{ told: boolean }>('change', p!.id, other); close(); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who said yes or no is told what is new to them, unless they muted club news' : 'Changed. Who said yes is told what is new to them, unless they muted club news') }
     catch (x) { wrong(failed(x)); wait(false) }
   }
   const send = async (e: SubmitEvent) => {
@@ -98,7 +98,7 @@ function Say({ club, close, words, link: brought, about, of: p }: { /** What was
       </> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
       {p ? <><button type="submit" class="k-btn primary big wide" disabled={busy || same || !(d.text.trim() || d.asks)}>{busy ? 'Changing' : 'Change it for everybody'}</button>
-        <p class="k-meta" role="status">{same ? 'Nothing is different yet.' : !come && !had && !('on' in other && day!.no) ? 'It changes where it stands, on the club’s page.' : 'on' in other ? had ? 'Whoever answered is told. An answer counts for the date it was given to alone.' : `${come ? `${plural(come, 'driver')} said yes to ${shortDay(day!.on)}. ` : ''}Whoever answered is told, and asked again for ${shortDay(d.on)}.` : had && come ? 'Whoever said yes, to this date or before it moved, is told what changed, once. No answer changes.' : had ? `${had === 1 ? 'The driver' : `The ${had}`} who said yes before it moved ${had === 1 ? 'is' : 'are'} told what changed, once, and still asked for ${shortDay(day!.on)}.` : `${come === 1 ? 'The driver who comes is' : `The ${come} who come are`} told what changed, once, and still counted as coming.`} No phone rings.</p></> : <>
+        <p class="k-meta" role="status">{same ? 'Nothing is different yet.' : past || !p.of || (!come && !had && !('on' in other)) ? 'It changes where it stands, on the club’s page.' : 'on' in other ? had ? 'Whoever answered is told. An answer counts for the date it was given to alone.' : `${come ? `${plural(come, 'driver')} said yes to ${shortDay(day!.on)}. ` : ''}Whoever said yes or no is told, and asked again for ${shortDay(d.on)}.` : had && come ? 'Whoever said yes, to this date or before it moved, is told what changed, once. No answer changes.' : had ? `${had === 1 ? 'The driver' : `The ${had}`} who said yes before it moved ${had === 1 ? 'is' : 'are'} told what changed, once, and still asked for ${shortDay(day!.on)}.` : `${come === 1 ? 'The driver who comes is' : `The ${come} who come are`} told what changed, once, and still counted as coming.`} No phone rings.</p></> : <>
       <button type="submit" class="k-btn primary big wide" disabled={busy || !(d.text.trim() || d.asks) || (d.asks && !d.on)}>{busy ? 'Sending' : others ? `Send to ${plural(others, 'driver')}` : 'Put it on the page'}</button>
       <p class="k-meta">{others ? 'They see it on the club’s page, and in their Activity unless they mute it. No phone rings. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on the club’s page.'}</p></>}
     </form>
@@ -141,7 +141,7 @@ function Who({ p, club }: { p: ClubPost; club: string }) {
 const Dots = ({ user, thing }: { user: User; thing: Said }) => <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`Mute, block or report: ${user.name}`} title="Mute, block or report" onClick={(e) => { const from = e.currentTarget; void import('../src/social/Moderate').then((m) => m.openModeration(from, { user, thing }, () => touch(LIST)), oops) }}><Icon name="dots-three" size={20} /></button>
 function Line({ a, own, old, change }: { a: ClubAnswer; own: boolean; /** Said of the date it was: "My sister marries that day" stood under another one. */ old: boolean; change: () => void }) {
   return (
-    <li><a href={to.user(a.user.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={a.user} size={32} /></a><div><p class="k-meta"><b>{own ? 'You' : <a href={to.user(a.user.handle)}>{a.user.name}</a>}</b> {ago(a.at)}{old ? ', before the change' : ''}</p><p>{linked(a.text)}</p></div>
+    <li><a href={to.user(a.user.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={a.user} size={32} /></a><div><p class="k-meta"><b>{own ? 'You' : <a href={to.user(a.user.handle)}>{a.user.name}</a>}</b> {ago(a.at)}{old ? ', before it moved' : ''}</p><p>{linked(a.text)}</p></div>
       {own ? <button type="button" class="k-icon-btn" aria-label="Change your answer" title="Change your answer" onClick={change}><Icon name="pencil-simple" size={18} /></button> : <Dots user={a.user} thing={{ kind: 'club-answer', id: a.id }} />}</li>
   )
 }
@@ -186,7 +186,7 @@ function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; pu
         </div>
       ) : null}
       {count ? <button type="button" class="to-count" onClick={() => void openSheet({ title: d ? over ? 'Who said they come' : 'Who comes' : 'Answers' }, () => <Who p={p} club={club.id} />)}><span class="bd-faces">{p.answers.filter((a) => !d || a.yes).slice(0, 5).map((a) => <Avatar key={a.id} user={a.user} size={28} />)}</span><span>{count}</span><Icon name="caret-right" size={16} /></button> : null}
-      {lines.length ? <ul class="to-lines">{lines.filter((a, i) => i < LINES || a.user.id === me).map((a) => <Line key={a.id} a={a} own={a.user.id === me} old={!!a.before && !!p.changed && a.at < p.changed} change={() => type(a.text)} />)}</ul> : null}
+      {lines.length ? <ul class="to-lines">{lines.filter((a, i) => i < LINES || a.user.id === me).map((a) => <Line key={a.id} a={a} own={a.user.id === me} old={!!a.old} change={() => type(a.text)} />)}</ul> : null}
       {p.mine || (p.me?.text && text === null) ? null : <form onSubmit={(e) => void send(e)}><input aria-label="Answer" placeholder="Answer, for all in the club" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
     </li>
   )
