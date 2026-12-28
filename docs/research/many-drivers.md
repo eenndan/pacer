@@ -407,6 +407,32 @@ each answer was told to all whose page was open, and each of them read all of it
 
 Now an answer is told to who gave it and who asked; the others look when they come back to the page. `npm run most` (server/) holds what each question may read, on a town of 3,100 drivers, and is red where one comes to read more.
 
+## An ordinary evening, counted again
+
+SRV-99, 2026-12-28, after conversations with what is between two people (#1708), laps' clocks in progress (#1705), and a club's day that can be changed (#1712). `web/scripts/online/spent.mjs`: Home scrolled down, laps, their drivers, a track, a comparison,
+Watch, Explore, records, challenges, clubs, Activity, a conversation, one's own page: some 380 questions. Two servers on equal stores of 20,000 drivers, web/main of that morning and this one.
+
+| who | rows read, before | after | a question | written, before | after |
+|---|---|---|---|---|---|
+| typical | 144,472 | 94,299 | 401 → 259 | 363 | 28 |
+| knows many | 213,783 | 107,734 | 543 → 272 | 397 | 46 |
+| follows hundreds | 319,377 | 167,614 | 836 → 443 | 385 | 45 |
+
+(Written as each answer says it, without what is counted after it, `charge` in limit.ts: some 15 to 30 rows more an evening, before and after.)
+
+**No question that was there before reads more than on 2026-12-27**, to the row. What is new reads little: `community/beside` 8 to 1,382 rows, a driver's progress 3,089. What stood out was in nearly all of them, and in none of the lists, for it was a little each time:
+
+- **Whoever was ever shut out was read by every question**, all of them, some twice a question, and as often again with whom one blocked. With 19 of 20,000 it did not show; they only become more. With 1,000 a question list as `cost.mjs` asks it read 2.56, 2.07 and
+  1.56 million rows, now 1.08, 0.81 and 0.73. They are looked up in an index that has them alone (`inSight` in see.ts): who is not in it is no row read. `npm run most` adds 1,000 and counts how often all of them are read by all its questions together: 782 times before, 197 now, 230 at most.
+- **"Neither has blocked the other"** as one condition with OR read two rows at each lap it was asked of, and `NOT IN` a list one. As two conditions: none.
+- **One's own best at a track** was looked for from the top of its leaderboard: 4,031 rows for whoever never drove at the largest. Now 1.
+- **The count of comments beside a lap**, for whoever has a block, went through all that is said there: 5,590 rows for a lap with 4,130. Of 50 and more they are found by who said them (0106).
+- **Laps and drivers at a track**: whom the reader does not see was counted off by all they ever drove anywhere, 816 rows each time; of three tracks and fewer now by those tracks, 152 at the largest.
+- **Each question wrote a row** to be counted, which costs as much as a thousand read: more than all that the questions read. Every tenth is written, for all ten (SRV-99.23).
+
+Asked most: laps' lines (`circle/telemetries`) and who one is (`social/me`), 26 to 33 times each; a lap, a track, its records and one's own best there, about 25 each, most of them in Watch, four or five for each lap that is swiped to. Read most now: a club's laps,
+11,000 to 14,000 rows once an evening, for 600 of them are sent.
+
 ## One lap of a well-known driver
 
 SRV-99, 2026-12-27. Since SRV-101 a lap looks at everybody who follows its driver: whoever has a best there that it is the first to beat is told. A driver's first lap at the largest track, two thousandths behind the second (`x-cost`):
@@ -427,7 +453,7 @@ The first figure of the time is with the rows in memory already. Each one told i
 
 ## What gives way next
 
-1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Activity's dot (`social/unread`) reads 700 rows for each page.
+1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Watch asks some 25 questions a lap.
 2. **A club's laps** (19,500 rows) are many because 600 are sent.
 3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their six indexes.
 4. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other

@@ -7,7 +7,7 @@ import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
-import { gapOf, lapMs, lossAt, lostCorners, partSays, summary } from '../compare/say'
+import { gapOf, elsewhere, lossAt, lostCorners, partSays, summary } from '../compare/say'
 import { rowsOf } from '../compare/walk'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
@@ -17,7 +17,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { day, failed } from '../social/ui'
+import { day, failed, plural } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import { compared } from './compared'
 import { LAP, REF, ago, stopOf } from './model'
@@ -54,7 +54,7 @@ export function useFinding(x: Analysis): string {
   useEffect(() => {
     let off = false
     compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; const more = top !== undefined && lossAt(cmp, top, LAP, REF) > Math.max(0, gapOf(cmp, LAP, REF)) + 5   // of more than the whole lap it is said why
-      if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ` s, ${gapOf(cmp, LAP, REF) >= lapMs(cmp, LAP, REF) ? 'partly ' : ''}won back elsewhere.` : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
+      if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ` s${elsewhere(lossAt(cmp, top, LAP, REF), gapOf(cmp, LAP, REF), !!x.a.mine)}.` : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding
@@ -96,6 +96,7 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
       {still ? null : <div class="an-card-acts">
         <button type="button" class={like.likedByMe ? 'liked' : ''} aria-pressed={like.likedByMe} aria-label="Like" onClick={press}><Icon name="heart" fill={like.likedByMe} />{like.likeCount || null}</button>
         <a href={to.analysis(x.id)} aria-label="Comments"><Icon name="chat-circle" />{x.commentCount || null}</a>
+        {x.answerCount ? <a href={to.analysis(x.id)}><Icon name="arrows-left-right" />{plural(x.answerCount, 'answer')}</a> : null}
         <button type="button" aria-label="Send" onClick={(e) => void openSend({ kind: 'analysis', id: x.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
       </div>}
     </article>

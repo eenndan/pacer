@@ -33,7 +33,8 @@ export const social = {
   myLaps: async (c, trackId, only = {}) => {
     if (!isObject(only) || (only.limit !== undefined && !(Number.isInteger(only.limit) && only.limit > 0))) throw no('That cannot be asked.')
     if (!c.me) return []
-    return laps(c, (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND l.track_id = ${wordIn(trackId)} AND ${only.ranked ? ranks() : TRUE}
+    // Those that rank by the index of one's own: left to itself the database looked for them from the top of the leaderboard, all of it for whoever never drove there (SRV-99).
+    return laps(c, (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l ${only.ranked ? sql`INDEXED BY laps_own` : sql``} WHERE l.author_id = ${c.who} AND l.kept_by IS NULL AND l.gone_at IS NULL AND l.track_id = ${wordIn(trackId)} AND ${only.ranked ? ranks() : TRUE}
       ORDER BY l.lap_time_s, l.created_at, l.id LIMIT ${Math.min(only.limit ?? 200, 200)}`)).map((r) => r.id))
   },
 } satisfies SocialPart

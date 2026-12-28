@@ -389,7 +389,7 @@ for (const t of w.tracks) {
         if (duoSeconds(d) !== at.length / 30) fail('the length told is another')
         for (const k of [0, live >> 1, live - 1, at.length - 1]) {
           const f = at[k]!, card = cardAt(k, live, 30), want = atFraction(studio, f), text = Math.round(want * 1000) ? gap(want) : '0.000', said = painted(d, f, card)
-          if (gapTold(x.lap.t, y.lap.t, f, 1).text !== text || said.split(text).length !== (card ? 3 : 2)) fail(`${t.id}: frame ${k} says ${said}, the studio ${text}`)
+          if (gapTold(x.lap.t, y.lap.t, f, 1).text !== text || said.split(`${text.slice(+/^[+−]/.test(text))} s`).length !== (card ? 3 : 2) || /[+−]\d/.test(said)) fail(`${t.id}: frame ${k} says ${said}, the studio ${text}`)
           // Both pictures are of one place: each film at its own lap's time there.
           if (Math.abs(filmAt(d.laps[1], f)! - atFraction(y.lap.t, f) - 3) > 1e-9) fail(`${t.id}: the second film is elsewhere`)
         }
@@ -401,7 +401,7 @@ for (const t of w.tracks) {
         if (![...holds[1]!.says, 'C9 · Apex'].every((x) => words.includes(x)) || painted(d, mid, 0).includes('Apex')) fail(`${t.id}: held it says ${words}`)
         // A corner's clip ends on the corner's own gap, not on the lap's so far (WEB-271).
         const own = painted({ ...d, last: { ...d.last, where: 'in C9', told: { d: 0.01, is: 'level', text: '+0.010', first: null } } }, to, 1)
-        if (!own.includes('Level in C9') || !own.includes('+0.010')) fail(`${t.id}: a corner's clip ends on ${own}`)
+        if (!own.includes('Level in C9') || !own.includes('0.010 s')) fail(`${t.id}: a corner's clip ends on ${own}`)
         if (to === 1 && Math.abs(atFraction(studio, 1) - gapOf(r, focus) / 1000) > 0.0011) fail(`${t.id}: the whole lap's gap is another`)
         if (stretchSays(r, [from, to], null, { names: ['Owl', 'Newt', 'Newt'], focus }).some((l) => /NaN|undefined|You/.test(l))) fail('a clip says nonsense')
         clips++

@@ -94,6 +94,9 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         </div>
         <h1 class="an-title" tabIndex={-1}>{x.title}</h1>
         {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
+        {/* At its very end they stood, and nothing here said so: five of five who had been answered went back and forth for it (SRV-104.25). */}
+        {answers.data?.length === 1 ? <a class="an-from" href={to.analysis(answers.data[0]!.id)}><Icon name="chat-circle" size={18} />{answers.data[0]!.mine ? 'You' : answers.data[0]!.author.name} answered: {answers.data[0]!.title}</a>
+          : answers.data?.length ? <button type="button" class="an-from" onClick={() => document.getElementById('an-answers')?.scrollIntoView({ block: 'center' })}><Icon name="chat-circle" size={18} />{plural(answers.data.length, 'answer')}</button> : null}
         <Drivers a={x.a} b={x.b} />
       </header>
       <div ref={stage} class="an-how">
@@ -111,7 +114,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       {x.text ? <p class="an-text">{x.text}</p> : null}
       <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
-      {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
+      {answers.data?.length ? <section class="an-list" id="an-answers" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
       {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
     </article>
   )

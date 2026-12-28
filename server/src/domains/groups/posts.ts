@@ -11,7 +11,7 @@ import { peopleOf } from '../../dress'
 import { giveBack, limit } from '../../limit'
 import { tell } from '../../live'
 import { unsay } from '../../news'
-import { cut } from '../../see'
+import { unblocked } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack, seesTrack } from '../../tracks'
 import { clubRow, isIn, membersOf } from '../groups'
@@ -25,9 +25,9 @@ const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, AHEAD = 3, HOUR = 36e5, DAY 
 /** What may go with it: what stands by itself to whoever is in the club. */
 const WITH: ReadonlySet<Attach['kind']> = new Set(['lap', 'compare', 'analysis'])
 /** Theirs to read, of `club_posts p`: in the club now, which staff did not hide, said by nobody who is shut out or with whom there is a block. */
-export const readsPost = (c: Ctx): Sql => and(isIn(of('p.club_id'), sql`${c.who}`), sql`(p.hidden_at IS NULL OR p.by_id = ${c.who})`, sql`p.by_id NOT IN ${cut(c)}`, sql`EXISTS (SELECT 1 FROM clubs WHERE id = p.club_id AND (hidden_at IS NULL OR made_by = ${c.who}))`)
+export const readsPost = (c: Ctx): Sql => and(isIn(of('p.club_id'), sql`${c.who}`), sql`(p.hidden_at IS NULL OR p.by_id = ${c.who})`, sql`${unblocked(c, of('p.by_id'))}`, sql`EXISTS (SELECT 1 FROM clubs WHERE id = p.club_id AND (hidden_at IS NULL OR made_by = ${c.who}))`)
 /** An answer `a` to it the reader may know of: of somebody who is in it still. */
-export const readsAnswer = (c: Ctx): Sql => and(sql`EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = p.club_id AND m.user_id = a.user_id AND m.left_at IS NULL)`, sql`(a.hidden_at IS NULL OR a.user_id = ${c.who})`, sql`(a.yes IS NOT NULL OR a.text <> '')`, sql`a.user_id NOT IN ${cut(c)}`)
+export const readsAnswer = (c: Ctx): Sql => and(sql`EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = p.club_id AND m.user_id = a.user_id AND m.left_at IS NULL)`, sql`(a.hidden_at IS NULL OR a.user_id = ${c.who})`, sql`(a.yes IS NOT NULL OR a.text <> '')`, sql`${unblocked(c, of('a.user_id'))}`)
 
 /** Whether they come to the day it asks for now: what somebody said of another date is no answer to this one (SRV-99.20). One without a date was written by a Worker that knew of none, and no day was moved since: `change` writes it down first. */
 const COMES = of('CASE WHEN a.on_date IS p.on_date OR a.on_date IS NULL THEN a.yes END')

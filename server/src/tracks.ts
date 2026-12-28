@@ -6,8 +6,8 @@ import { placeFor } from '../../web/src/compare/level'
 import { between } from './between'
 import type { Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf, trackOf, type TrackRow } from './dress'
-import { classes, goneFor, stepsOf, type Board, type Held } from './held'
-import { allApart, apartAt, apartFor, away, ranksFor } from './see'
+import { classes, FEW_BOARDS, goneFor, stepsHere, stepsOf, type Board, type Held } from './held'
+import { allApart, apartAt, apartFor, away, inSight, ranksFor } from './see'
 import { and, list, sql, Sql } from './sql'
 
 export const TRACK = sql`t.id, t.name, t.country, t.length_m, t.outline, t.added_by`
@@ -32,11 +32,11 @@ async function countsOf(c: Ctx, ids?: readonly string[]): Promise<Map<string, { 
   const at = ids && list(ids), some = (x: string) => at && sql`${new Sql(x, [])} IN ${at}`
   // How many laps for followers those have whom the reader follows, counted no further than it is worth: that few are gone through sooner than all there are at a page of tracks, and at a track or two there are no more than that.
   const few = !!at && (!c.me || (ids.length > 3 && (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ties f LEFT JOIN laps a INDEXED BY laps_apart_by ON a.author_id = f.to_id AND a.visibility = 'followers' AND a.visibility <> 'public' WHERE f.kind = 'follow' AND f.by_id = ${c.who} LIMIT ${FEW})`))!.n < FEW))
-  // Together: a lap made public between two of them would be in neither.
+  // Of a few tracks those are looked for there, of many among all that they drove. Together: a lap made public between two of them would be in neither.
   const [all, unseen, apart] = await Promise.all([
     c.all<{ track_id: string; cls: string; laps: number; drivers: number }>(sql`SELECT b.track_id, b.vehicle_class AS cls, b.laps, b.drivers FROM boards b WHERE ${and(some('b.track_id'), sql`b.laps > 0`)}`),
-    c.all<{ track_id: string; cls: string; who: string; n: number }>(sql`SELECT d.track_id, d.vehicle_class AS cls, d.author_id AS who, d.n FROM drove d WHERE ${and(sql`d.author_id IN ${away(c)}`, some('+d.track_id'))}`),
-    c.all<{ track_id: string; cls: string; who: string; n: number; ranked: number }>(sql`SELECT p.*, p.who NOT IN ${away(c)} AND EXISTS (SELECT 1 FROM drove d WHERE d.track_id = p.track_id AND d.author_id = p.who) AS ranked
+    c.all<{ track_id: string; cls: string; who: string; n: number }>(sql`SELECT d.track_id, d.vehicle_class AS cls, d.author_id AS who, d.n FROM drove d WHERE ${and(sql`d.author_id IN ${away(c)}`, some(ids && ids.length > 3 ? '+d.track_id' : 'd.track_id'))}`),
+    c.all<{ track_id: string; cls: string; who: string; n: number; ranked: number }>(sql`SELECT p.*, ${inSight(c, new Sql('p.who', []))} AND EXISTS (SELECT 1 FROM drove d WHERE d.track_id = p.track_id AND d.author_id = p.who) AS ranked
       FROM (SELECT l.track_id, l.vehicle_class AS cls, COALESCE(l.said_by ->> '$.id', l.author_id) AS who, COUNT(*) AS n FROM ${at ? apartAt(c, at, few) : allApart(c)} GROUP BY 1, 2, 3) p`),
   ])
   const out = new Map<string, { laps: number; drivers: number; classes: Map<string, number>; met: Set<string> }>()
@@ -76,8 +76,10 @@ interface Step { id: string; track_id: string; vehicle_class: VehicleClass; auth
 const facts = sql`l.id, l.track_id, l.vehicle_class, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms`
 /** Every lap that held a record, the oldest first, and of each board the quickest of anybody but the holder: as the store keeps them (held.ts), and worked out here where that does not hold for this reader. */
 async function heldNow(c: Ctx, of?: string | readonly BoardId[]): Promise<[steps: Step[], seconds: Step[]]> {
-  const [kept, gone] = await Promise.all([c.all<Board>(typeof of === 'object' ? sql`SELECT h.track_id, h.vehicle_class, h.steps, h.second FROM (${boardsIn(of)}) o CROSS JOIN held h ON h.track_id = o.track_id AND h.vehicle_class = o.vehicle_class`
-    : sql`SELECT track_id, vehicle_class, steps, second FROM held WHERE ${and(of !== undefined && sql`track_id = ${of}`)}`), goneFor(c)])
+  // Of a track, or of a few boards, the store says whether they hold for this reader; of the whole book all whom they do not see are read, once.
+  const few = typeof of === 'string' || (!!of && of.length <= FEW_BOARDS), what = few ? sql`h.track_id, h.vehicle_class, CASE WHEN h.second IS NULL OR ${inSight(c, new Sql('h.second ->> 1', []))} THEN ${stepsHere(c)} END AS steps, h.second` : new Sql('h.track_id, h.vehicle_class, h.steps, h.second', [])
+  const [kept, gone] = await Promise.all([c.all<Board>(typeof of === 'object' ? sql`SELECT ${what} FROM (${boardsIn(of)}) o CROSS JOIN held h ON h.track_id = o.track_id AND h.vehicle_class = o.vehicle_class`
+    : sql`SELECT ${what} FROM held h WHERE ${and(of !== undefined && sql`h.track_id = ${of}`)}`), few ? new Set<string>() : goneFor(c)])
   const steps: Step[] = [], seconds: Step[] = [], open: BoardId[] = []
   const step = (b: Board, [id, author_id, lap_time_s, created_at, level_s, open_ms]: Held): Step => ({ id, track_id: b.track_id, vehicle_class: b.vehicle_class as VehicleClass, author_id, lap_time_s, created_at, level_s, open_ms })
   for (const b of kept) {

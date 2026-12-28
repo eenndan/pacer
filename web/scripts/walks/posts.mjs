@@ -260,10 +260,10 @@ export default {
     await on('heading', 'Winter test').waitFor()
     await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
-    // Which day is the latest goes by the clock: of one where nobody was clearly quickest anywhere the times are folded away (red from 28 December, 8:00, on every branch).
-    const folded = page.getByText('Show the times'), c2 = on('button', /^C2: everybody/)
-    await folded.or(c2).first().waitFor()
-    if (await folded.count()) await folded.click()
+    // Which day stands first goes by the hour; one in which no corner had a quickest keeps its times folded.
+    const times = page.locator('.cd-even > summary'), c2 = on('button', /^C2: everybody/)
+    await times.or(c2).first().waitFor()
+    if (await times.count()) await times.click()
     await c2.click()
     await on('link', 'Watch C2 in Compare').click()
     await page.waitForURL(/#\/compare\/.+p=c2/)

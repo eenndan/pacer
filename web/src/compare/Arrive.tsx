@@ -7,7 +7,8 @@ import { hundredths } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
-import { gapOf, lapMs } from './say'
+import { nameIn } from './names'
+import { elsewhere, gapOf } from './say'
 import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
 import './Arrive.css'
@@ -18,9 +19,11 @@ interface Most extends Holds { most: string; says: string }
 function mostOf(st: Studio): Most | null {
   const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
   if (!x || !answer) return null
+  // Who, too: "Most lost: C8, 0.20 s, won back" was understood by none of five (SRV-104.23).
+  const me = nameIn(st.s.slots, st.s.slots[focus]!, st.s.slots[0])
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: x.ms > 0 ? 'Most lost' : 'Most won', says: told ? `${hundredths(usual ? own : x.ms)} s${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? `, ${gapOf(answer, focus) >= lapMs(answer, 0, focus) ? 'partly ' : ''}won back` : ''}` : `usually ${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500
@@ -58,7 +61,7 @@ export default function Arrive({ st }: { st: Studio }) {
         was = st.s
         st.set({ holds: m })
         stage.append(line)
-        render(<><span><b>{m.most}: {m.name}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
+        render(<><span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
