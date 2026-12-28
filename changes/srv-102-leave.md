@@ -8,3 +8,7 @@
 
 - Closing your account hides all of you at once, and for 14 days you can have it all back.
 - Deleting a lap says first whose words go with it.
+
+### Fixed
+
+- A conversation that is open stays there when the line goes and an old answer still comes.

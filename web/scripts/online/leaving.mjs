@@ -77,7 +77,8 @@ try {
   now('had back')
   await enter(p, mail('kim'))
   await p.page.getByText(`Until ${until} you can have it all back`).waitFor(); await p.shot('back')
-  await p.button('Bring my account back').click()
+  // The page of the closed one has her name too: this one's button goes when she is back.
+  await p.button('Bring my account back').click(); await p.page.getByRole('heading', { name: 'Your account is closed' }).waitFor({ state: 'detached' })
   await p.page.getByText(`@${h('kim')}`).first().waitFor()
   ok('all is there again', (await nora.ask('social/user', h('kim'))).user.name === 'Kim Rowe' && (await nora.ask('social/comments', filmed.id)).length === 1 && (await p.ask('social/me')).handle === h('kim'))
 
