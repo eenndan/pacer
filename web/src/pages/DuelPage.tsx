@@ -25,6 +25,7 @@ import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { Dots } from '../social/Dots'
 import { NotHere } from '../social/NotHere'
+import { useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -41,14 +42,14 @@ function useNow(until: number): number {
 interface Got { face: Face; cuts: Cut[]; laps: [LapPost, LapPost] }
 
 function Talk({ d }: { d: Duel }) {
-  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [told, tell] = useState(''), [text, type] = useState(''), [busy, set] = useState(false), key = useRef(requestKey()).current
+  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [told, tell] = useState(''), [text, type, sent] = useDraft(`duel ${d.id}`), [busy, set] = useState(false), [key] = useState(() => requestKey(`duel ${d.id}`))
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
     const form = e.currentTarget as HTMLFormElement
     set(true)
     tell('')
-    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
+    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (
