@@ -30,6 +30,12 @@ const inC2 = async ({ page, go, on }) => {
   await on('button', 'Apex').waitFor()
 }
 
+/** Where the story holds at the note of these words: note, "Held" and clock in one look, for on a slow machine it had gone on between two. */
+const heldAt = async (page, text) => (await page.waitForFunction((text) => {
+  const s = document.querySelector('.an-story'), m = /(\d+):(\d+\.\d+)/.exec(s?.querySelector('.cmp-chip .now')?.textContent ?? '')
+  return s?.dataset.phase === 'hold' && s.querySelector('.an-caption').textContent.includes(text) && s.querySelector('.an-reading') && m ? { at: 60 * m[1] + Number(m[2]) } : null
+}, text, { timeout: 40_000, polling: 'raf' }).then((h) => h.jsonValue())).at
+
 export default {
   // Stopped at the apex, then a little before it: the films stand there in the composer too, each note is of its own place, and the story holds at each and not at the corner's exit.
   ...Object.fromEntries([['compare-note-keeps-its-place'], ['compare-note-keeps-its-place-phone', PHONE]].map(([name, as]) => [name, { as, walk: async (hands) => {
@@ -68,9 +74,7 @@ export default {
     await page.getByRole('heading', { name: 'Two places in C2' }).waitFor()
     await on('button', 'Play the story').click()
     for (const [text, is] of [['Still on the brake', before], ['Slowest here', apex]]) {
-      await page.locator('.an-story[data-phase=hold]').filter({ hasText: text }).waitFor({ timeout: 30_000 })
-      await page.locator('.an-story[data-phase=hold] .an-reading').waitFor({ timeout: 5000 })
-      const at = await page.evaluate(() => { const m = /(\d+):(\d+\.\d+)/.exec(document.querySelector('.cmp-chip .now').textContent); return 60 * m[1] + Number(m[2]) }), was = Number(is.clock.split(':')[1])
+      const at = await heldAt(page, text), was = Number(is.clock.split(':')[1])
       expect(Math.abs(at - was) < 0.05, `the story holds at ${at.toFixed(3)} for a note at ${is.clock}`)
     }
     return `${before.clock} and ${apex.clock}`
@@ -83,6 +87,7 @@ export default {
     const at = Number(/(\d+\.\d+)/.exec(await page.locator('.an-note-place').first().innerText())[1])
     await on('button', 'Post').click()
     await page.getByRole('heading', { name: 'Held back' }).waitFor()
+    await on('button', 'Play the story').waitFor()
     await page.evaluate((at) => {
       const clock = () => Number(/:(\d+\.\d+)/.exec(document.querySelector('.cmp-chip .now')?.textContent ?? '')?.[1] ?? 0)
       window.__said = null; window.__most = 0
@@ -102,6 +107,32 @@ export default {
     expect(held && most > at + 0.02, `the page was not late: at the most ${most} for a note at ${at}`)
     expect(Math.abs(said - at) < 0.02, `"Held" is said at ${said}, the note is of ${at}; it had run to ${most}`)
     return `ran to ${most}, held at ${said}, the note at ${at}`
+  },
+  // A picture that takes longer to come than its words take to read: the note is held all the same, and its time runs from then.
+  'compare-story-waits-for-its-picture': async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=180')
+    await page.getByLabel('Title').fill('Late')
+    await page.locator('.an-notes textarea').first().fill('Here')
+    await on('button', 'Post').click()
+    await page.getByRole('heading', { name: 'Late' }).waitFor()
+    await on('button', 'Play the story').waitFor()
+    await page.evaluate(() => {
+      const w = window.__w = { hold: 0, held: 0, over: 0 }
+      window.addEventListener('seeked', (e) => { if (!e.isTrusted || document.querySelector('.an-story')?.dataset.phase !== 'hold') return; e.stopImmediatePropagation(); setTimeout(() => e.target.dispatchEvent(new Event('seeked')), 2000) }, true)
+      const look = () => {
+        const { phase } = document.querySelector('.an-story').dataset, t = performance.now()
+        if (phase === 'hold') { w.hold ||= t; if (document.querySelector('.an-reading')) w.held ||= t } else if (w.hold) w.over ||= t
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await on('button', 'Play the story').click()
+    await until(page, () => window.__w.over, 'it holds for ever', null, 40_000)
+    const { hold, held, over } = await page.evaluate(() => window.__w), s = (ms) => `${(ms / 1000).toFixed(1)} s`
+    expect(held, `it held for ${s(over - hold)} and went on before the picture was there`)
+    expect(held - hold > 3000, `the picture was not late: ${s(held - hold)}`)
+    expect(over - held > 2000, `once its picture was there the note stood for ${s(over - held)}`)
+    return `there after ${s(held - hold)}, held for ${s(over - held)}`
   },
   // Of two laps there is one draft: come to again from another place, that place is in it too, and once it was taken away a reload does not bring it back.
   'compare-note-in-a-draft': async (hands) => {

@@ -38,6 +38,8 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the pa
           {c.mine ? null : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
         </li>
       ))}</ul> : got.data ? <p class="k-meta">Nobody has said anything yet.</p> : null}
+      {/* Only under the comments: they came, moved the row down, and a press that was under way was lost (SRV-104). */}
+      {got.data || got.error ? <>
       <form onSubmit={send}>
         <input type="text" value={text} maxLength={500} aria-label="Your comment" placeholder="What do you see?" onInput={(e) => setText(e.currentTarget.value)} />
         <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
@@ -46,6 +48,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the pa
       {/* Where the films stand, and any corner instead: "At this place" became C1 with no way to C3, but by way of the films (dear for two of two, SRV-104.28). */}
       {stand === null ? <div class="k-chips"><Chip icon="map-pin" onClick={() => ask(noteAt(cmp, props.place()).atM)}>At a place</Chip></div>
         : <div class="k-chips an-where" role="group" aria-label="At which place">{places.map((p) => <Chip key={p.name} on={p.atM === at} {...(p.name === here ? { icon: 'map-pin' as const, label: `${p.name}, where the films stand` } : {})} onClick={() => setAt(p.atM === at ? null : p.atM)}>{p.name}</Chip>)}</div>}
+      </> : null}
       {error ? <p class="an-refused" role="alert">{error}</p> : null}
     </section>
   )
