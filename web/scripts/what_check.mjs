@@ -53,7 +53,9 @@ holds('every file of server/scripts/try is on exactly one machine', on.length > 
 holds('each has some that go alone and some that do not', dealt.every((d) => d.alone.length && d.beside.length), dealt)
 holds('without a part it is all of them', [...whole.alone, ...whole.beside].sort().join() === tries.join(), whole)
 holds('the job asks for its own part', job.includes('npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}'), job)
-const let_ = yml.split('\n').find((l) => l.includes('server=false; fi')) ?? ''
-holds('a merge is let off once every part was well', let_.trim() === `if ${on.map((n) => `grep -qx 'server (${n})' <<< "$did"`).join(' && ')}; then server=false; fi`, let_)
+const lets = (what, jobs) => { const l = yml.split('\n').find((x) => x.includes(`${what}=false; fi`)) ?? ''; holds(`a merge is let off \`${what}\` once all of it was well`, l.trim() === `if ${jobs.map((n) => `grep -qx ${/ /.test(n) ? `'${n}'` : n} <<< "$did"`).join(' && ')}; then ${what}=false; fi`, l) }
+lets('server', on.map((n) => `server (${n})`))
+// Every job that has its work by \`rest\`, whichever they are.
+lets('rest', [...yml.matchAll(/\n  ([\w-]+):\n    needs: what\n    if: \$\{\{ needs\.what\.outputs\.rest == 'true' \}\}/g)].map((m) => m[1]))
 if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; the walks that look at a change; ${tries.length} parts of the server on ${on.length} machines`)
 process.exit(bad ? 1 : 0)

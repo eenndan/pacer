@@ -60,7 +60,7 @@ jobs:
             did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
             if grep -qx build <<< "$did"; then web=false; fi
             if grep -qx core <<< "$did"; then core=false; fi
-            if grep -qx server-rest <<< "$did"; then rest=false; fi
+            if grep -qx server-rest <<< "$did" && grep -qx server-trouble <<< "$did"; then rest=false; fi
             if grep -qx 'server (1)' <<< "$did" && grep -qx 'server (2)' <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
@@ -149,10 +149,31 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
       # The owner's texts and the least age in signing in, with made-up ones (SRV-22).
       - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
-      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
-      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
+
+  # Of the same, what takes the longest, on a machine of its own (SRV-94): with it server-rest came to ten minutes on a usual one, where it has eight.
+  server-trouble:
+    needs: what
+    if: ${{ needs.what.outputs.rest == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: node online/build.mjs
+        working-directory: web
+      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
+      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
       - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
 
