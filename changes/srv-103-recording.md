@@ -14,6 +14,9 @@
   compare with a friend's lap, whose button is there. A day's advice says where it may be chance.
 - Where you are slow in a corner because you are longer on the brakes, the advice says that first,
   and what to do about it; the speed follows.
+- A lap's comments stand beside it on a tablet and on a phone held across, not over the film; a
+  second remark is about the same corner. The ranking says of how many, and the map which is fast.
+- Share in a recording offers your best lap, not the one you looked at last.
 
 ### Fixed
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
@@ -22,3 +25,4 @@
 - No room left in the browser: it is said that a recording is not kept, and where to make room.
 - A phone that locks while a recording opens: it is read again as you look, or says why not.
 - Your own page with large letters: the figures and a club's name no longer run off the screen.
+- Back from a lap laid over another leads to that other, and no longer out of the app.

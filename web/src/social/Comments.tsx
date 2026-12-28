@@ -78,12 +78,13 @@ export default function Comments(props: CommentsProps) {
   const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
-  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false)
+  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
   const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
   // Follows the playhead until one begins to write.
   useEffect(() => {
     if (!props.place) return
-    const look = () => { if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    // A second remark on the corner one just spoke of is about it too, until the lap is moved (SRV-103).
+    const look = () => { if (stood.current !== null && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
     look()
     const t = setInterval(look, 250)
     return () => clearInterval(t)
@@ -92,6 +93,7 @@ export default function Comments(props: CommentsProps) {
   useLayoutEffect(() => {
     if (!props.ask) return
     hold(true)
+    stood.current = props.place?.() ?? null
     answer(null)
     setAbout(props.ask.to !== undefined || props.ask.from > 0.002 ? 'here' : null)
     setHere({ f: props.ask.from, ...(props.ask.to === undefined ? {} : { to: props.ask.to }) })
@@ -175,8 +177,8 @@ export default function Comments(props: CommentsProps) {
       if (asked && was.answered?.id === asked.id && !asked.answered && isQuestion(asked) && !words.includes('?') && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
-      hold(false)
-      if (props.went) props.went.current = false
+      if (at && !drawn && props.place) stood.current = props.place()
+      else { hold(false); if (props.went) props.went.current = false }
       props.onSent?.()
     } catch (err) {
       // Nothing written is lost, and nothing goes by itself after one that did not.
@@ -317,7 +319,7 @@ export default function Comments(props: CommentsProps) {
             ) : null}
           {post.source ? <p class="k-meta cm-kept">Kept here. {post.author.name} won't see it: send them a file.</p> : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
-          <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
+          <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text && stood.current === null) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
             <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
             {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
@@ -335,6 +337,8 @@ function Chip(props: { post: LapPost; c: Comment; corners: readonly Corner[]; on
   return props.onPlace ? <button type="button" class="cm-chip" aria-label={`Go to ${m.text}`} onClick={() => props.onPlace!(m.from, m.to)}>{in_}</button> : <a class="cm-chip" href={`${to.lap(post.id)}?at=${Math.round(c.atM!)}`}>{in_}</a>
 }
 
+/** So much of the lap, and one has gone on to another place: a film that is stopped comes to rest some frames later. */
+const MOVED = 0.01
 const wide = matchMedia('(min-width: 768px)')
 /** The same over a page. With `onPlace`, a wide window keeps the page beside it in use: the video plays on, and can be paused. */
 export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: () => void }) {

@@ -1,0 +1,1 @@
+.k-heat { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-2); } .k-heat > i { width: 44px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--v0), var(--v1), var(--v2), var(--v3)); }

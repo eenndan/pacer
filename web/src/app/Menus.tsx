@@ -28,7 +28,7 @@ export function pickSmall(on: boolean): void {
 const lapNow = (): Lap | null => { const { session: s, selectedLapN: n } = store.get(); return s?.laps.find((l) => l.n === n && l.valid) ?? s?.laps.find((l) => l.n === s.summary.fastestN) ?? null }
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load — try again." }) }
 export const SHARE: readonly (readonly [IconName, () => string, (from: HTMLElement) => void, boolean?])[] = [
-  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from)).catch(failed)],
+  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, false, lapNow()?.n)).catch(failed)],
   ['race', () => 'Post the whole session', (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, true)).catch(failed), true],
   ['whole', () => `Picture of lap ${lapNow()?.n ?? ''}`, (from) => post(from, false)],
   ['frameFwd', () => `Vertical clip of lap ${lapNow()?.n ?? ''}`, (from) => post(from, true)],
