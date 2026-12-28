@@ -50,13 +50,13 @@ function New({ x }: { x: Between }) {
   )
 }
 export function Threads(props: { all: Thread[] | null; still: readonly Still[]; error: string | null; retry: () => void; /** Between the reader and somebody, besides words. */ two: readonly Between[]; /** There are older ones. */ more?: () => void; open: string | null; signedIn: boolean | null; onNew: (from: HTMLElement) => void; onJoin: () => void }) {
-  const [met, meet] = useState(false), all = met && props.all ? [...props.all].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)) : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
+  const [met, meet] = useState(false), { open } = props, all = met && props.all ? [...props.all].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)) : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
   // Of each the last, but for one that waits for the reader. Of the sample's own none but in their conversations: they ask everybody.
   const by = new Map<string, Between>()
   for (const x of props.two) if (!x.row.sample && (x.row.waits === 'me' || by.get(x.who.id)?.row.waits !== 'me')) by.set(x.who.id, x)
   const known = new Set((all ?? []).flatMap((t) => (t.group ? [] : t.people.map((u) => u.id)))), fresh = [...by.values()].filter((x) => !known.has(x.who.id))
   const [box, go] = useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest
-  const rows: { at: number; sample: number; node: JSX.Element }[] = shown.map((t) => { const x = t.group || !t.people[0] ? undefined : by.get(t.people[0].id); return { at: Math.max(t.last?.at ?? 0, x?.at ?? 0), sample: +!!t.sample, node: <Row key={t.id} t={t} on={t.id === props.open} x={x} still={props.still} two={props.two} /> } })
+  const rows: { at: number; sample: number; node: JSX.Element }[] = shown.map((t) => { const x = t.group || !t.people[0] ? undefined : by.get(t.people[0].id); return { at: Math.max(t.last?.at ?? 0, x?.at ?? 0), sample: +!!t.sample, node: <Row key={t.id} t={t} on={t.id === open} x={x} still={props.still} two={props.two} /> } })
   if (shown === rest && all) for (const x of fresh) rows.push({ at: x.at, sample: 0, node: <New key={x.who.id} x={x} /> })
   // One only opened, and nothing said, goes last: it stood on top of all with "Say hello", and was read as news.
   rows.sort((a, b) => a.sample - b.sample || b.at - a.at)
