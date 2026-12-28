@@ -1,0 +1,56 @@
+// A race day of a club (SRV-98): forty drivers, three heats, most of them without an account. Who keeps it, who reads it, what is struck out, that steps sent twice or in pieces come to the same, and what is left of whoever leaves.
+import { as, done, monthOld, ok } from '../../client.mjs'
+import { dayOf, heatOf, linesOf, opsOf, step, blank } from '../../../../web/src/clubs/race.ts'
+
+const run = Date.now().toString(36), h = (x) => `rc_${x}_${run}`, R = (m) => `more/races/${m}`, S = (m) => `social/${m}`, [ruth, hana, milo, twin, far] = await Promise.all(['ruth', 'hana', 'milo', 'twin', 'far'].map((x) => as(h(x)))), nobody = await as()
+await monthOld(ruth, hana, milo, twin, far)
+const called = { ruth: `Ruth ${run}`, hana: `Hana ${run}`, milo: `Milo ${run}`, twin: `Milo ${run}` }; await Promise.all(Object.entries({ ruth, hana, milo, twin }).map(([k, w]) => w.ask(S('updateMe'), { handle: h(k), name: called[k], bio: '' })))
+const club = await ruth.ask(S('makeClub'), { name: `Race club ${run}`, about: '' }); for (const w of [hana, milo]) await w.ask(S('joinClub'), club.id)
+const id = `rc-${run}-aaaaaaaaaa`, on = '2026-12-27', sheet = Array.from({ length: 40 }, (_, i) => ({ kart: String(i + 1), name: i === 11 ? called.hana.toUpperCase() : i === 7 ? called.milo : `Guest-${run} ${'abcdefgh'[i % 8]}${'klmnopqrst'[i >> 2]}` }))
+const list = (heat) => sheet.map((d, i) => `${d.kart}\t${d.name}\t${(43 + ((i * 7 + heat * 11) % 40) * .137 + (heat === 2 ? 6 : 0)).toFixed(3)}`).join('\n')
+
+const day = { k: 'day', title: 'Race day', on, heats: 3 }, bare = ({ drivers, times, heats, title }) => JSON.stringify([title, heats, [...drivers].map((d) => [d.id, d.kart, d.name]).sort(), [...times].map((t) => [t.driver, t.heat, t.ms, t.struck?.why ?? null]).sort()])
+let mine = blank(id, club.id); const all = [], add = (...ops) => { all.push(...ops); mine = ops.reduce((r, o) => step(r, o, 1), mine) }
+add(day, ...opsOf(mine, linesOf(sheet.map((d) => `${d.kart} ${d.name}`).join('\n')).rows, null))
+ok('a race day begins with its day', await ruth.fails('not-found', R('put'), club.id, id, all.slice(1)))
+let is = await ruth.ask(R('put'), club.id, id, all); ok('forty drivers in one go', is.drivers.length === 40 && is.heats.join() === 'Dry,Dry,Dry' && is.mine && bare(is) === bare(mine))
+ok('who of the club has that very name is known by it, and nobody else', is.drivers.filter((d) => d.user).length === 2 && !!is.drivers.find((d) => d.kart === '12').user && !!is.drivers.find((d) => d.kart === '8').user)
+const from = all.length; for (const heat of [1, 2, 3]) add(...opsOf(mine, linesOf(list(heat)).rows, heat)); add({ k: 'heat', heat: 2, is: 'Wet' })
+is = await ruth.ask(R('put'), club.id, id, all.slice(from)); ok('three heats, the second in the rain', is.times.length === 120 && is.heats[1] === 'Wet' && bare(is) === bare(mine))
+const lead = heatOf(is, 1)[0], next = lead.ms + 50, was = all.length
+add({ k: 'strike', driver: lead.d.id, heat: 1, ms: lead.ms, why: 'Cut the track' }, { k: 'time', driver: lead.d.id, heat: 1, ms: 47905 }, { k: 'driver', id: '17', kart: '17', name: 'John Smith' }, { k: 'final', on: true })
+await Promise.all([0, 1, 2].map(() => ruth.ask(R('put'), club.id, id, all.slice(was)))); is = await hana.ask(R('at'), id)
+ok('sent three times at once it is there once, as the page has it', bare(is) === bare(mine) && !!is.final && is.times.length === 121, `${is.times.length}`)
+ok('the lap that was struck out stays, with why, and counts for nothing', is.times.find((t) => t.struck)?.struck.why === 'Cut the track' && heatOf(is, 1).find((x) => x.d.id === lead.d.id).ms === 47905 && heatOf(is, 1)[0].d.id !== lead.d.id && next > lead.ms)
+ok('all of it once more from the start changes nothing', bare(await ruth.ask(R('put'), club.id, id, all)) === bare(mine))
+const kept = (await hana.ask(R('at'), id)).final; await ruth.ask(R('put'), club.id, id, [{ k: 'final', on: true }]); ok('it is final since the first time', (await hana.ask(R('at'), id)).final === kept)
+add({ k: 'out', id: '40' }, { k: 'driver', id: '40', kart: '40', name: 'Another' }, { k: 'heat', heat: 5, is: 'Damp' }, { k: 'strike', driver: lead.d.id, heat: 1, ms: lead.ms, why: null }); is = await ruth.ask(R('put'), club.id, id, all.slice(-4))
+ok('taken out with their times, a fifth heat, and a lap that counts again: as the page has it', bare(is) === bare(mine) && is.heats.join() === 'Dry,Wet,Dry,Dry,Damp' && dayOf(is).length === 39)
+
+// ---- who reads, who writes
+const outside = [[far, 'forbidden', 'not-found'], [nobody, 'signed-out', 'signed-out']]
+for (const [w, a, b] of outside) ok(`${w === far ? 'somebody outside' : 'somebody signed out'} reads none of it, and is not told that it is there`, await w.fails(a, R('of'), club.id) && await w.fails(b, R('at'), id) && await w.fails(b, R('me'), id, '1', true) && await w.fails(b, R('drop'), id))
+const open = JSON.stringify(await Promise.all([far, nobody].flatMap((w) => [[S('club'), club.id], ['more/clubs/top', club.id], ['more/clubs/people', club.id], ['more/clubs/days', club.id], [S('search'), `Guest-${run}`]].map(([q, a]) => w.raw(q, a)))))
+ok('nor any name of it anywhere else', !open.includes(`Guest-${run}`) && !open.includes(id))
+ok('a driver writes nothing in it', await hana.fails('forbidden', R('put'), club.id, id, [day]) && await hana.fails('forbidden', R('drop'), id))
+const own = await far.ask(S('makeClub'), { name: `Other club ${run}`, about: '' }); ok('nor does who runs another club, by its address', await far.fails('not-found', R('put'), own.id, id, [day]) && (await hana.ask(R('at'), id)).title === 'Race day')
+ok('what cannot be read is refused, and changes nothing', (await Promise.all([[], [{ k: 'x' }], [{ ...day, on: 'soon' }], [{ k: 'time', driver: '1', heat: 1, ms: 1.5 }], [{ k: 'time', driver: '1', heat: 99, ms: 43000 }], [{ k: 'driver', id: "1'", kart: '1', name: 'x' }], [{ k: 'driver', id: '1', kart: '1', name: 'x'.repeat(61) }], [{ k: 'strike', driver: '1', heat: 1, ms: 43000, why: '' }], 'x', Array(401).fill(day)].map((o) => ruth.fails('invalid', R('put'), club.id, id, o)))).every(Boolean) && bare(await ruth.ask(R('at'), id)) === bare(mine))
+
+// ---- "that is me"
+const me = (r, k) => r.drivers.find((d) => d.kart === k)?.user, hid = (await hana.ask(S('me'))).id, mid = (await milo.ask(S('me'))).id
+ok('one stands there once, and nobody takes the place of another', await hana.fails('taken', R('me'), id, '3', true) && await milo.fails('taken', R('me'), id, '12', true))
+is = await hana.ask(R('me'), id, '12', false); ok('one can say that it is somebody else', !me(is, '12')); is = await hana.ask(R('me'), id, '3', true); ok('and who it is instead', me(is, '3') === hid)
+is = await ruth.ask(R('me'), id, '3', false); ok('who keeps the race can say so too', !me(is, '3') && await milo.ask(R('me'), id, '8', false).then((r) => !me(r, '8'))); await hana.ask(R('me'), id, '12', true); await milo.ask(R('me'), id, '8', true)
+await twin.ask(S('joinClub'), club.id); is = await ruth.ask(R('put'), club.id, `${id}-2`, [day, { k: 'driver', id: '8', kart: '8', name: called.milo }]); ok('two of one name: neither is taken for the driver', !me(is, '8'))
+await ruth.ask(S('block'), h('milo'), true); ok('who is blocked is not named by it', !me(await ruth.ask(R('at'), id), '8')); await ruth.ask(S('block'), h('milo'), false); void mid
+
+// ---- the list, a page at a time; and what is left
+for (let i = 3; i <= 9; i++) await ruth.ask(R('put'), club.id, `${id}-${i}`, [{ ...day, on: `2026-11-0${i}` }])
+const one = await hana.ask(R('of'), club.id), two = await hana.ask(R('of'), club.id, one.next); ok('the last first, six at a time', one.items.length === 6 && two.items.length === 3 && !two.next && one.items[0].on === on && two.items.at(-1).on === '2026-11-03' && new Set([...one.items, ...two.items].map((x) => x.id)).size === 9)
+await hana.ask(S('joinClub'), club.id, false); ok('who left the club reads it no more', await hana.fails('not-found', R('at'), id) && await hana.fails('forbidden', R('of'), club.id)); await hana.ask(S('joinClub'), club.id)
+const out = JSON.stringify(await hana.ask('more/account/takeOut').catch(() => null)); if (out !== 'null') ok('taken out: where one stood, and no name of another', out.includes(called.hana.toUpperCase()) && !out.includes(`Guest-${run}`))
+await milo.ask('more/account/close', h('milo')).catch((e) => console.log(`     closing: ${e.message}`)); is = await ruth.ask(R('at'), id)
+ok('an account that is closed keeps its places and not its name', is.drivers.find((d) => d.kart === '8')?.name === '' && !me(is, '8') && is.times.some((t) => t.driver === '8'))
+await ruth.ask(R('drop'), id); ok('taken away with every name in it', await ruth.fails('not-found', R('at'), id))
+await ruth.ask(S('closeClub'), club.id); ok('and the others with their club', await ruth.fails('not-found', R('at'), `${id}-2`))
+done()

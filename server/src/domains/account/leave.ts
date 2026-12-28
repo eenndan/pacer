@@ -42,6 +42,10 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
     ['clubPosts', sql`SELECT * FROM club_posts WHERE by_id = ${me}`],
     ['clubAnswers', sql`SELECT * FROM club_answers WHERE user_id = ${me}`],
+    // Those they keep, whole, with who stands in them; and where they stand themselves.
+    ['races', sql`SELECT * FROM races WHERE by_id = ${me}`],
+    ['raceDrivers', sql`SELECT d.* FROM race_drivers d JOIN races r ON r.id = d.race_id WHERE r.by_id = ${me} OR d.user_id = ${me}`],
+    ['raceTimes', sql`SELECT t.* FROM race_times t JOIN race_drivers d ON d.race_id = t.race_id AND d.id = t.driver_id JOIN races r ON r.id = d.race_id WHERE r.by_id = ${me} OR d.user_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
     ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],
@@ -157,6 +161,8 @@ export async function close(c: Ctx, typed: unknown): Promise<void> {
     sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     // A conversation of several goes on without this person: what it was found by has their id in it.
     sql`UPDATE threads SET pair = NULL WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id})`,
+    // A race they drove in keeps its places, and not their name (SRV-98).
+    sql`UPDATE race_drivers SET name = '' WHERE user_id = ${id}`,
     // Looked at here, not before: staff may be shutting it at this moment.
     sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND banned_at IS NOT NULL AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,

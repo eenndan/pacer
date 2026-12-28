@@ -51,6 +51,7 @@ const CHECKS = {
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
   clubs: [tsx, 'src/clubs/check.ts'],
+  race: [tsx, 'src/clubs/race_check.ts'],
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],

@@ -42,6 +42,12 @@ INSERT INTO club_answers (id, post_id, user_id, yes, text, at) SELECT 'many-said
   FROM club_posts p CROSS JOIN club_members m ON m.club_id = p.club_id AND m.left_at IS NULL AND m.user_id <> p.by_id WHERE (${no} * 31 + p.rowid * 17) % 10 < 3;
 INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, 'club-post:' || p.id, json_object('post', p.id) FROM club_posts p CROSS JOIN club_members m ON m.club_id = p.club_id AND m.left_at IS NULL AND m.user_id <> p.by_id;
 INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT p.by_id, 'club-answer', p.by_id, (SELECT MAX(at) FROM club_answers WHERE post_id = p.id), 'club-answer:' || p.id, json_object('post', p.id) FROM club_posts p WHERE EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id);
+-- A club of 200 that races (SRV-98): thirty race days, each of forty drivers and three heats.
+INSERT INTO clubs (id, name, name_key, made_by, made_at) VALUES ('many-race', 'Racing', 'racing', 'many-7', ${now} - 4e9);
+${rows(200)} INSERT INTO club_members (club_id, user_id, joined_at) SELECT 'many-race', 'many-' || n, ${now} - 4e9 FROM r;
+${rows(30)} INSERT INTO races (id, club_id, by_id, at, title, on_date, heats, final_at) SELECT 'many-race-' || n, 'many-race', 'many-7', ${now} - n * 864e5, 'Race day', date(${now} / 1000 - n * 86400, 'unixepoch'), '["Dry","Wet","Dry"]', ${now} - n * 864e5 + 36e5 FROM r;
+INSERT INTO race_drivers (race_id, id, kart, name, user_id) SELECT r.id, n.n, n.n, 'Racer ' || n.n, CASE WHEN n.n < 9 THEN 'many-' || n.n END FROM races r, (${rows(40)} SELECT n FROM r) n;
+INSERT INTO race_times (race_id, driver_id, heat, ms, at) SELECT d.race_id, d.id, h.value, 43000 + (d.id * 977 + h.value * 331) % 4000, ${now} FROM race_drivers d, json_each('[1,2,3]') h;
 `
 /** What else people do: many follow the first, the seventh (whom cost.mjs asks as) follows many and is told much. Ids of a lap's other: the next to be shared on its track. */
 const user = (k) => `'many-' || (${wide(k)} % ${people} + 1)`, lap = (k) => `'many-' || (${low(k, laps)} + 1)`
