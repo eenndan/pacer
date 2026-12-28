@@ -19,7 +19,7 @@ export interface NewsData {
   rival: { lap: string; by: string }                       // rival:<by>
   goal: { lap: string; goal: string; targetS: number }     // goal:<goal>, who: the reader. Kept right by domains/laps/told.ts; dropping a goal: unsay(`goal:<id>`)
   /** Whoever rang the bell for the driver: one row for a day on which they share. By the first lap of it; those since then are counted when it is read. */
-  posted: Record<string, never>                            // posted:<lap>
+  posted: { again?: 1 }                                    // posted:<lap>. `again`: laid down for another lap once, the first having gone
   follow: Record<string, never>                            // follow:<who>
   reaction: { lap: string; atM: number; what: string }     // reaction:place:<lap>:<bin>:<who>
   analysis: { analysis: string }                           // analysis:<analysis>

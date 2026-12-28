@@ -34,7 +34,8 @@ const unanswered = (c: Ctx): Sql => sql`CASE n.kind
   WHEN 'review-asked' THEN n.at > ${c.now - WAITS} AND EXISTS (SELECT 1 FROM review_asks x WHERE x.id = json_extract(n.data, '$.ask') AND x.closed_at IS NULL) AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.ask_id = json_extract(n.data, '$.ask') AND v.by_id = ${c.who} AND v.gone_at IS NULL)
   WHEN 'duel' THEN json_extract(n.data, '$.text') IS NULL AND EXISTS (SELECT 1 FROM duels d WHERE d.id = json_extract(n.data, '$.duel') AND d.yes IS NULL AND d.ends_at > ${c.now})
   WHEN 'day' THEN n.at > ${c.now - WAITS} AND json_extract(n.data, '$.text') IS NULL AND EXISTS (SELECT 1 FROM day_people p WHERE p.day_id = json_extract(n.data, '$.day') AND p.user_id = ${c.who} AND p.in_at IS NULL AND p.no_at IS NULL)
-  ELSE EXISTS (SELECT 1 FROM club_posts p WHERE p.id = json_extract(n.data, '$.post') AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)}) END`
+  ELSE EXISTS (SELECT 1 FROM club_posts p WHERE p.id = json_extract(n.data, '$.post') AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)}
+    AND NOT EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = p.id AND a.user_id = ${c.who} AND a.yes IS NOT NULL AND COALESCE(a.on_date, p.on_date) = p.on_date)) END`
 const waits = (i: ActivityItem): boolean => (i.kind === 'review-asked' ? !i.done && !i.off : i.kind === 'club' ? !!i.asks : (i.kind === 'duel' || i.kind === 'day') && !i.text)
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)

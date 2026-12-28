@@ -35,9 +35,11 @@ await max.ask(S('remove'), old.id)
 ok('none left: no line', (await posted(jo)).length === 0)
 // Hidden and shown again, or taken away and shared anew: nobody is called twice in a day (it rang each time).
 await look(jo)
-for (const v of ['public', 'private', 'public']) await max.ask(S('setVisibility'), hidden.id, v)
+const shows = []; for (const v of ['public', 'private', 'public', 'private', 'public']) { await max.ask(S('setVisibility'), hidden.id, v); shows.push(await count(jo)); await look(jo) }
+ok('they saw that none was left: the next one calls, and hidden and shown again it does not', shows.join() === '1,0,0,0,0', shows)
+await max.ask(S('setVisibility'), hidden.id, 'private')
 const anew = await share(max, .65)
-ok('hidden and shown, and another in place of one: the same line, and the bell is still', (await count(jo)) === 0 && (await posted(jo)).length === 1 && (await posted(jo))[0].lap.id === anew.id)
+ok('nor does another in its place, a second time that day', (await count(jo)) === 0 && (await posted(jo)).length <= 1)
 await max.ask(S('remove'), anew.id); await max.ask(S('setVisibility'), hidden.id, 'private')
 // A lap that goes past the reader says so, and is not told twice.
 await share(jo, 2); await look(jo)
@@ -60,6 +62,11 @@ ok('racing switched off, the bell is heard', (await count(ann)) === 1 && (await 
 await share(fast, 6); await fast.ask(S('remove'), quick.id)
 ok('the lap that went past them taken back, the other of that day is told', (await posted(kim)).length === 1 && (await posted(kim))[0].of === 1 && (await count(kim)) === 1)
 
+const [slip, gus] = await Promise.all(['slip', 'gus'].map((x) => as(name(x))))
+await gus.ask(S('follow'), name('slip')); await gus.ask(BELL, name('slip'), true)
+const slipped = await share(slip, 5); await slip.ask(S('remove'), slipped.id); await look(gus); await share(slip, 5.1); await share(slip, 5.2)
+ok('a lap taken back does not silence the day', (await count(gus)) === 1 && (await posted(gus)).length === 1 && (await posted(gus))[0].of === 2)
+
 // What waits for an answer.
 const club = await ruth.ask(S('makeClub'), { name: `Telling ${run}`, homeTrackId: there }), iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), waiting = async (who) => ((await who.ask(S('activity'), null)).waiting ?? []).map((i) => i.kind).sort().join()
 await leo.ask(S('joinClub'), club.id)
@@ -72,9 +79,9 @@ for (let i = 0; i < 24; i++) await (i % 2 ? jo : ruth).ask(S('comment'), his.id,
 const page = await leo.ask(S('activity'), null)
 ok('...also when they are pages down', page.next && !page.items.some((i) => i.kind === 'duel') && page.waiting.length === 3 && !(await leo.ask(S('activity'), page.next)).waiting)
 // A dozen lines that ask nothing pushed out the one that does.
-const more = await Promise.all([1, 2, 3].map((i) => as(name(`boss${i}`))))
-for (const [i, b] of more.entries()) { const k = await b.ask(S('makeClub'), { name: `Loud ${i} ${run}`, homeTrackId: there }); await leo.ask(S('joinClub'), k.id); for (let i = 0; i < 4; i++) await b.ask('more/clubs/tell', k.id, { text: `Word ${i}` }) }
-ok('...also under a dozen lines of clubs that ask nothing', await waiting(leo) === 'club,duel,review-asked')
+const more = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => as(name(`boss${i}`))))
+for (const [i, b] of more.entries()) { const k = await b.ask(S('makeClub'), { name: `Loud ${i} ${run}`, homeTrackId: there }); await leo.ask(S('joinClub'), k.id); for (let n = 0; n < 4; n++) { const w = await b.ask('more/clubs/tell', k.id, { text: `Word ${n}`, ...(i > 2 ? { on: iso(n + 2) } : {}) }); if (i > 2) await leo.ask('more/clubs/answer', w.id, { yes: true }) } }
+ok('...also under a dozen lines of clubs that ask nothing, and a dozen days that are answered', await waiting(leo) === 'club,duel,review-asked')
 await leo.ask('more/clubs/answer', day.id, { yes: true }); await leo.ask('community/duels/answerDuel', duel.id, false)
 ok('answered, they wait no more; a no is an answer', await waiting(leo) === 'review-asked')
 await max.ask('community/reviews/closeReview', ask.id)

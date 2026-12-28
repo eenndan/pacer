@@ -24,7 +24,10 @@ export const POSTED_MS = 20 * 36e5
  *  laid down anew, a lap that is hidden and shown again rang each time; and no lap rings twice, for the line has its id. What is told is the lap itself, or, where one went or was put right, the last there is of that day, dated as it is: whoever looked since has seen the page without it. */
 function rung(c: Ctx, p: LapAt): Sql[] {
   if (!p.opens && p.at < c.now - POSTED_MS) return []   // a lap from before is no news, however it comes back into sight: a driver who is let in again has years of them
-  return [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${p.opens ? c.now : sql`p.created_at`}, 'posted:' || p.id, '{}'
+  // Shared by mistake, taken back, and shared anew: who looked in between saw nothing. The line is theirs for the new lap, and calls once more; once, or it could be done all day.
+  const again = p.opens ? [sql`UPDATE news SET at = ${c.now}, key = ${`posted:${p.id}`}, data = '{"again":1}' WHERE user_id IN (SELECT by_id FROM ties WHERE kind = 'bell' AND to_id = ${p.author}) AND at > ${c.now - POSTED_MS} AND who_id = ${p.author} AND kind = 'posted' AND data = '{}' AND key <> ${`posted:${p.id}`}
+      AND EXISTS (SELECT 1 FROM laps e WHERE e.id = ${p.id} AND ${shared('e')}) AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.id = substr(news.key, 8) AND ${shared('e')}) AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = ${p.author} AND e.created_at >= news.at AND e.id <> ${p.id} AND ${shared('e')})`] : []
+  return [...again, sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${p.opens ? c.now : sql`p.created_at`}, 'posted:' || p.id, '{}'
       FROM laps p JOIN ties t ON t.kind = 'bell' AND t.to_id = p.author_id AND ${p.opens ? sql`1` : sql`t.at <= p.created_at`}
       WHERE p.id = (SELECT e.id FROM laps e WHERE e.author_id = ${p.author} AND ${p.opens ? sql`e.id = ${p.id}` : sql`e.created_at > ${c.now - POSTED_MS}`} AND ${shared('e')} ORDER BY e.created_at DESC LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.at > ${c.now - POSTED_MS} AND n.who_id = p.author_id AND (n.kind = 'posted'
