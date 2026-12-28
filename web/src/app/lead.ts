@@ -24,6 +24,7 @@ export interface Lead {
   n: number; lostS: number
   /** What is lost there, to be read: "0.17 s". */ lost: string
   /** On the straight after it, not in it. */ exit: boolean
+  /** SRV-100: what is lost in that corner is in it too: it was driven right once, on the best lap. The one figure stood beside the other's, and neither was both. */ whole?: true
   /** Why, a sentence; '' where nothing is known. */ why: string
   /** Another reason than the coaching's own: what that says of the cause does not go with it. */ own: boolean
   /** The coaching's row, for what else the page says of it. */ row: Row | null
@@ -100,8 +101,10 @@ export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const [top = null] = rows.filter((r) => r[4] || (/^Not ranked: .* lap-to-lap spread here/.test(r[3]) && isUneven(secs(r[1]), spreadOf(r, tip(r[0]))))).map(inside).sort((x, y) => y.lostS - x.lostS)
   // The straight before the lead is lost by braking early for it, not by the corner behind.
   const out = exitOf(s, mph), most = out && out.lostS > (top?.lostS ?? 0) && !(top && out.next === top.n && top.lostS >= FLOOR_S && /^(?:You are off both pedals|Brake later)/.test(top.why)) ? out : top
+  // Lost in the corner as well as after it, and gained once: the coaching ranks no corner for one lap, and the way out alone is the smaller part.
+  const once = most && most === out ? rows.find((r) => r[0] === most.n && !r[4] && secs(r[1]) >= FLOOR_S && /^Not ranked: only your best lap/.test(r[3])) : undefined, both = once && most!.lostS + secs(once[1])
   const fades = s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
-  if (most && most.lostS >= FLOOR_S) return { lead: most, none: '', fades }
+  if (most && most.lostS >= FLOOR_S) return { lead: both ? { ...most, lostS: both, lost: `${both.toFixed(2)} s`, whole: true } : most, none: '', fades }
   // One it does not rank may have lost more than any that it does: it is said for what it is.
   const [left] = rows.filter((r) => !r[4] && secs(r[1]) >= FLOOR_S).sort((x, y) => secs(y[1]) - secs(x[1])), l = left?.[1].replace('+', '')
   return { lead: null, fades, none: left ? /^Not ranked: only your best lap/.test(left[3]) ? `${NONE} Once, on your best lap, you were ${l} quicker than usual in corner ${left[0]}; no other lap came near that. ${MORE}` : `You usually lose ${l} in corner ${left[0]}, but ${/could be matched/.test(left[3]) ? 'too few laps could be followed there' : 'your laps there differ too much'} to say why.`

@@ -103,7 +103,7 @@ export const widest = (laps: readonly LapPost[]): Visibility =>
 export function mayReach(r: Self & Pick<Reader, 'follows'>, whom: string, rule: Commenters | Messagers = 'everyone'): boolean {
   if (whom === r.id) return true
   if (r.blocked(whom)) return false
-  return rule === 'everyone' || (rule === 'followers' && r.follows(r.id, whom)) || (rule === 'following' && r.follows(whom, r.id))
+  return rule === 'everyone' || (rule === 'followers' && r.follows(r.id, whom)) || ((rule === 'following' || rule === 'only') && r.follows(whom, r.id))
 }
 
 /** For an act: who does it. Signed out it is refused; a page then opens the sign-in and does the act after it (actions.ts `asMe`). */

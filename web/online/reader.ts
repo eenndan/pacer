@@ -154,7 +154,7 @@ export const visible = (r: Slim, x: Seen, where: 'list' | 'page' = 'list'): bool
 /** As src/community/reader.ts has them. */
 export const widest = (laps: readonly LapPost[]): Visibility => (laps.some((p) => p.visibility === 'private' || p.source) ? 'private' : laps.some((p) => p.visibility === 'followers') ? 'followers' : 'public')
 export function mayReach(r: Slim & Pick<Reader, 'follows'>, whom: string, rule: Commenters | Messagers = 'everyone'): boolean {
-  return whom === r.id || (!r.blocked(whom) && (rule === 'everyone' || (rule === 'followers' && r.follows(r.id, whom)) || (rule === 'following' && r.follows(whom, r.id))))
+  return whom === r.id || (!r.blocked(whom) && (rule === 'everyone' || (rule === 'followers' && r.follows(r.id, whom)) || ((rule === 'following' || rule === 'only') && r.follows(whom, r.id))))
 }
 export function signedIn(r: Slim): User { if (!r.me) throw new SocialError('signed-out', 'Sign in first.'); return r.me }
 export const lost = (what = 'That'): SocialError => new SocialError('not-found', `${what} isn't here any more.`)
