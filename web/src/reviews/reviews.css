@@ -62,3 +62,4 @@
 .rs-fold > summary { min-height: 44px; display: flex; align-items: center; color: var(--fg-2); font-size: 14px; font-weight: 600; cursor: pointer; } .rs-fold > summary::before { content: "+"; flex: none; width: 1.2em; font-size: 18px; } .rs-fold[open] > summary::before { content: "−"; } .rs-fold.all > summary { display: none; }
 /* The narrowest phone, and any with large letters: the kinds without their signs, and what moves the note under its place. */
 @media (max-width: 340px) { .rw-new .k-seg svg { display: none; } .rw-place { flex-wrap: wrap; } }
+.rw-ask { margin: 0; color: var(--err); font-size: 15px; font-weight: 600; } .rw-new .rw-other { align-self: start; background: color-mix(in srgb, var(--flame) 18%, var(--sf2)); }

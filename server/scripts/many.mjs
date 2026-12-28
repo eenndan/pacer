@@ -50,6 +50,7 @@ ${rows(city ? 14000 : 3000)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at)
 ${rows(400)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', 'many-7', 'many-' || (n * 3), ${now} - n FROM r;
 INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'follow', to_id, by_id, at FROM ties WHERE kind = 'follow' AND by_id = 'many-7';
 ${rows(5)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'rival', 'many-7', 'many-' || n, ${now} - n FROM r;
+${rows(30)} INSERT OR IGNORE INTO ties (kind, by_id, to_id, at) SELECT 'mine', 'many-7', 'many-' || (n * 5), ${now} - n FROM r;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT l.author_id, 'like', m.by_id, m.at, 'like:' || l.id || ':' || m.by_id, json_object('lap', l.id) FROM marks m JOIN laps l ON l.id = m.of_id WHERE m.what = 'lap-like' AND m.by_id <> l.author_id;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT l.author_id, 'comment', m.author_id, m.created_at, 'comment:' || m.id, json_object('lap', l.id, 'comment', m.id) FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.author_id <> l.author_id;
 INSERT OR IGNORE INTO news (user_id, kind, who_id, at, key, data) SELECT to_id, 'follow', by_id, at, 'follow:' || by_id, '{}' FROM ties WHERE kind = 'follow';

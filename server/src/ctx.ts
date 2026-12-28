@@ -46,9 +46,11 @@ export class Ctx {
   shut: Ctx | null = null
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()
-  constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null) {}
-  /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it. */
-  as(me: Me | null): Ctx { return new Ctx(this.env, me, this.req, this.exec) }
+  constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null, private readonly laid: (q: Sql) => Sql = (q) => q) {}
+  /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it, but to one who looks at their own page as others see it: `laid` is what each statement is made into then (look.ts). */
+  as(me: Me | null, laid?: (q: Sql) => Sql): Ctx { return new Ctx(this.env, me, this.req, this.exec, null, laid) }
+  /** What somebody was asked as cost, to whoever asked. */
+  add(c: Ctx): void { this.read += c.read; this.wrote += c.wrote; this.size = Math.max(this.size, c.size); this.cost.push(...c.cost) }
   /** The reader's id; '' signed out, which is nobody's. */
   get who(): string { return this.me?.id ?? '' }
   /** What each statement read, wrote and took, with how it begins (never what was asked with); on a developer's machine alone (index.ts, scripts/cost.mjs). */
@@ -62,7 +64,7 @@ export class Ctx {
   /** Bytes the question came with, and what of them was counted before it was answered (limit.ts `layIn`). */
   came = 0
   taken = 0
-  private at = (q: Sql): D1PreparedStatement => this.env.DB.prepare(q.text).bind(...q.args)
+  private at = (was: Sql): D1PreparedStatement => { const q = this.laid(was); return this.env.DB.prepare(q.text).bind(...q.args) }
   private took<R extends D1Result>(q: Sql, r: R): R { this.read += r.meta.rows_read; this.wrote += r.meta.rows_written; this.size = r.meta.size_after; if (r.meta.changes && OWN.test(q.text)) this.stored += [...new Set(q.args)].reduce<number>((n, x) => n + (typeof x === 'string' ? x.length > 500 ? new TextEncoder().encode(x).length : x.length : 0), 0); if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
   async all<T>(q: Sql): Promise<T[]> { return this.took(q, await this.at(q).all<T>()).results }
   async one<T>(q: Sql): Promise<T | null> { return (await this.all<T>(q))[0] ?? null }

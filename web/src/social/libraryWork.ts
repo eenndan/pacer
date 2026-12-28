@@ -93,7 +93,7 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
       const at = (r.dir ?? c.handle!) as Asked
       if (at.queryPermission && (await at.queryPermission({ mode: 'read' })) !== 'granted') return 'ask'
       const f = await (r.dir ? await r.dir.getFileHandle(c.name) : c.handle!).getFile()
-      if (f.size !== c.size || f.lastModified !== c.lastModified) return 'changed'
+      if (f.size !== c.size || f.lastModified !== (c.fileDate ?? c.lastModified)) return 'changed'
     }
     return 'here'
   } catch {

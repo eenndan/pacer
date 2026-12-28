@@ -6,6 +6,8 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- one's own page as others see it: before any other module (look.ts, SRV-102)
+  ['main.ts', "import type { ChapterFile, Session } from './contracts'", "import '../online/look'\nimport type { ChapterFile, Session } from './contracts'"],
   // ---- the line: from the first file on, for each may be the one that does not come (offline.ts, SRV-94)
   ['social/nav.ts', "import { h, render } from 'preact'", "import '../../online/offline'\nimport { h, render } from 'preact'"],
   // ---- each person's own things on this device (home.ts)
@@ -123,7 +125,8 @@ export const WORDS = [
   ['social/Profile.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
   // "How do they get to my page?" (SRV-103): the code and the link stood in the menu alone.
   ['social/Profile.tsx', "Edit profile</button>{best", "Edit profile</button><button type=\"button\" class=\"k-btn small\" onClick={() => invite(undefined, 'Share your page')}>Share page</button>{best"],
-  ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { invite } from '../../online/first'"],
+  ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { Bell } from '../../online/bell'\nimport { invite } from '../../online/first'"],
+  ['social/Profile.tsx', '<Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}', '<><Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} /><Bell p={p.data} set={p.set} /></>}'],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],

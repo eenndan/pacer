@@ -1,0 +1,14 @@
+/* The bar of look.ts: above the page, in the place of the navigation, which is another person's then. */
+[data-as] { --as: 106px; }
+[data-as] :is(#nav, #topbar, .dock) { display: none !important; }
+[data-as] body { --bar-b: env(safe-area-inset-bottom) !important; --rail: 0px !important; --bar-t: calc(var(--as) + env(safe-area-inset-top)) !important; }
+#as { position: fixed; inset: 0 0 auto; z-index: 60; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 16px 6px; min-height: var(--as); box-sizing: border-box; background: var(--flame); color: var(--on-flame); font-size: var(--t-m); }
+#as p { margin: 0; display: flex; gap: 8px; align-items: center; font-weight: 600; grid-column: 1 / -1; min-width: 0; }
+#as p svg { flex: none; }
+#as button { font: inherit; border: 0; min-height: 40px; padding: 0 14px; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+#as .as-pick { display: inline-flex; justify-self: start; border-radius: 999px; background: #0000001f; }
+#as .as-pick [aria-pressed=true] { background: var(--on-flame); color: #fff; }
+#as .as-done { background: #fff; color: #111; font-weight: 600; }
+#as button:focus-visible { outline: 2px solid var(--on-flame); outline-offset: 2px; }
+@media (min-width: 768px) { [data-as] { --as: 60px; } #as { grid-template-columns: 1fr auto auto; } #as p { grid-column: auto; } }
+#as p small { display: block; font-weight: 400; font-size: var(--t-s); min-height: 1.3em; }

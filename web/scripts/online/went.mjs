@@ -86,7 +86,7 @@ try {
 
   await line('a review that was sent says so for as long as it stands', async () => {
     await go('#/activity'); await page.getByRole('link', { name: 'Review', exact: true }).first().click()
-    await page.locator('.rv-side textarea').first().fill('Later, and once'); await on('button', /^Send review/).click()
+    await page.locator('.rv-side textarea').first().fill('Later, and once'); await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await on('button', /^Send review/).click()
     await page.locator('.rv-went').getByText(`Sent to mia_${salt}`).waitFor(); await shot('review')
   })
   await line('and Activity asks for it no more', async () => { await go('#/activity'); await page.getByRole('link', { name: 'Answered', exact: true }).waitFor(); return !(await page.getByRole('link', { name: 'Review', exact: true }).count()) || 'it does' })

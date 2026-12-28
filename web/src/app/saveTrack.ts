@@ -28,7 +28,9 @@ export async function saveAsTrack(s: Session, from: HTMLElement, /** WEB-289: as
       console.error(e)
       return "That wasn't kept: this browser's store refused it. Try again."
     }
+    const was = await import('./keepNext').then((m) => m.nameOf(s)).catch(() => '')
     adopt(s, name, () => {
+      if (was) void import('./keepNext').then((m) => m.renamed(s, was)).catch((e) => console.warn('[track] what was kept for the next session has its old name:', e))
       say(`${did === 'replaced' ? 'Replaced' : 'Saved'} track “${name}” — future recordings here are timed by it.`)
       void saveTrack(s, files).then(async (rec) => {
         await where.then(({ start, sectors = [] }) => saveEarth(s, files, { start, sure: 1, sectors })).catch((e) => console.warn('[track] not kept for the whole recording:', e))

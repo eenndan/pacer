@@ -44,6 +44,30 @@ export default {
     await enter(page, on('button', /^Challenge /).last())
     await until(page, () => location.hash.startsWith('#/duel/') && !document.querySelector('dialog') && document.activeElement?.matches('main h1'), 'after the sheet closed the focus is not on the heading of the duel', undefined, 8000)
   },
+  // As WebKit has it, where those that capture are called first: a sheet that did ended before its page turned, and the focus went to the way back.
+  'duel-sent-by-phase': { as: { serviceWorkers: 'block' } /* the page's file is not there yet: that decides it */, walk: async ({ page, go, on }) => {
+    await page.route(/\/DuelPage[^/]*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 300)); await r.continue() })
+    await page.addInitScript(() => {
+      const all = [], add = window.addEventListener, off = window.removeEventListener, by = (o) => o === true || !!o?.capture
+      window.addEventListener = function (t, f, o) { if (t !== 'hashchange') return add.call(this, t, f, o); if (!all.some((x) => x.f === f && x.first === by(o))) all.push({ f, first: by(o) }) }
+      window.removeEventListener = function (t, f, o) { if (t !== 'hashchange') return off.call(this, t, f, o); const i = all.findIndex((x) => x.f === f && x.first === by(o)); if (i >= 0) all.splice(i, 1) }
+      add.call(window, 'hashchange', async (e) => { const now = [...all]; for (const first of [true, false]) for (const x of now) if (x.first === first && all.includes(x)) { typeof x.f === 'function' ? x.f.call(window, e) : x.f.handleEvent(e); await null } })
+    })
+    await go('?social-as=apex_otter#/duels')
+    const key = async (b) => { await page.keyboard.press('Shift'); await b.focus(); await page.keyboard.press('Enter') }, tracks = on('radiogroup', 'Track and class').getByRole('radio')
+    await key(on('button', 'New duel').first())
+    await key(on('dialog', 'New duel').locator('.du-people button').first())
+    await tracks.nth(1).waitFor()
+    await page.keyboard.press('Shift')
+    await tracks.first().focus()
+    await page.keyboard.press('ArrowRight')
+    const send = on('button', /^Challenge /).last()
+    await send.click({ trial: true })
+    // A slow machine: a fifth of a second to a frame. The rule that keeps one's place looks by the clock, the page's heading by the frame.
+    await page.evaluate(() => { const was = window.requestAnimationFrame; window.requestAnimationFrame = (f) => was(() => setTimeout(() => f(performance.now()), 200)) })
+    await key(send)
+    await until(page, () => location.hash.startsWith('#/duel/') && !document.querySelector('dialog') && document.activeElement?.matches('main h1'), 'the focus is not on the heading of the duel', undefined, 8000)
+  } },
   'day-by-keys': async ({ page, go, on, step }) => {
     await listens(page)
     await go('?social-as=apex_otter#/days')
@@ -113,6 +137,11 @@ export default {
     step('taken out')
     await enter(page, on('button', 'Take the note out').last())
     await says(page, 'Taken out: 1 note left')
+    step('asked where to begin')
+    await enter(page, on('button', /^Send review/))
+    await on('alert').getByText('Choose a corner, then send.').waitFor()
+    await until(page, () => document.activeElement?.getAttribute('role') === 'radio', 'asked where to begin, the focus is not on the corners')
+    await page.keyboard.press('Enter')
     step('sent')
     await enter(page, on('button', /^Send review/))
     await on('button', 'Delete your review').waitFor()

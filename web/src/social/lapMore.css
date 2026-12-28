@@ -8,3 +8,4 @@
 @media (hover: hover) { .lm-tiles a:hover { filter: brightness(1.15); } }
 @media (max-width: 1023px) { .lm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 767px) { .lm-tiles { gap: 2px; border-radius: 0; margin-inline: calc(-1 * var(--gutter)); } }
 @media (max-width: 340px) { .lm-ranks .who b { white-space: normal; } .lm-ranks li > a:first-child { gap: var(--s2); padding-inline: var(--s1); } }
+.lm-of { margin: 0 0 var(--s2); }

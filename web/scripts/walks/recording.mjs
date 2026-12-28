@@ -7,7 +7,7 @@ import { demo, expect, PHONE, plays, RECORDING, savedFile, web } from '../smoke-
 export default {
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')
-    await on('button', /^2 C\d/).click()   // its second corner, whichever the figures name
+    await on('button', /^B C\d/).click()   // its second corner, whichever the figures name
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },
@@ -124,7 +124,7 @@ export default {
     await go('#/compare/open-3/open-8')
     const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
     await line.waitFor()
-    expect((await line.count()) === 1 && (await page.getByText('Spread over the lap, each part within GPS error.').count()), 'not one line, or not beside level laps')
+    expect((await line.count()) === 1 && (await page.getByText(/^(Spread over the lap, each part within GPS error|0\.\d\d s shows .+, too little for GPS to be sure there)\.$/).count()), 'not one line, or not beside level laps')
     expect(await on('heading', 'No one corner stands out').count() && !(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
     const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
     step('one tap')
@@ -290,6 +290,13 @@ export default {
     await go('#/library')
     await page.addInitScript(() => { delete window.showOpenFilePicker })   // as in Safari and Firefox, which keep no link to a file
     await on('button', /^Open /).first().waitFor()
+    await page.reload()
+    // Its laps are kept here, so no file is asked for (SRV-100); once they are not, it is.
+    await on('button', /^Open /).first().click()
+    await on('grid', 'Laps').waitFor()
+    step('its laps are no longer kept')
+    await page.evaluate(() => new Promise((ok) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction('cache', 'readwrite'); t.objectStore('cache').clear(); t.oncomplete = () => { q.result.close(); ok() } } }))
+    await go('#/library')
     await page.reload()
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open /).first().click()])
     await asked.setFiles(RECORDING)
