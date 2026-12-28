@@ -124,8 +124,11 @@ export default {
     await go('#/compare/open-3/open-8')
     const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
     await line.waitFor()
-    expect((await line.count()) === 1 && (await page.getByText(/^(Spread over the lap, each part within GPS error|0\.\d\d s shows .+, too little for GPS to be sure there)\.$/).count()), 'not one line, or not beside level laps')
-    expect(await on('heading', /^(No one corner stands out|No corner GPS is sure of)$/).count() && !(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
+    // What stands beside it comes from another file: read in the moment the first was there, it was missing 7 times of 16.
+    await page.getByText(/^(Spread over the lap, each part within GPS error|0\.\d\d s shows .+, too little for GPS to be sure there)\.$/).waitFor()
+    expect((await line.count()) === 1, 'not one line')
+    await on('heading', /^(No one corner stands out|No corner GPS is sure of)$/).waitFor()
+    expect(!(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
     const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
     step('one tap')
     await line.click()
