@@ -48,7 +48,7 @@ import type { Corner } from './learn'
 import { stretchOf } from './lesson'
 import { arrived, cameBackDown } from './openLap'
 import { FromFile, OfLogger, Remove, mayShow } from './OwnPost'
-import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
+import { type Ref, type Refs, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
@@ -82,9 +82,11 @@ function useMarks(post: LapPost | undefined) {
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
-  const [soon, come] = useState<LapPost | null>(null)
-  const page = useAsync(() => { come(null); return loadRefs(props.id, come) }, [props.id]), d = page.data, post = d?.post ?? (soon?.id === props.id ? soon : undefined)
-  const { other, wait } = useOther(d, props.vs), pick = chosen(d, props.vs, other)
+  const [soon, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
+  const page = useAsync(() => { come((was) => (was?.id === props.id ? was : null)); mostly((was) => (was?.post.id === props.id ? was : null)); return loadRefs(props.id, come, mostly) }, [props.id]), whole = page.data
+  // All of it but the lap that holds the record, a round of questions sooner, is the page (SRV-99): what is pressed under the picture came more than a second after the lap on an old phone, behind the film. What is held to the record waits for `whole`, and so does an address with a lap to lay over it.
+  const d = whole ?? (most?.post.id === props.id && !props.vs ? most : null), post = d?.post ?? (soon?.id === props.id ? soon : undefined)
+  const { other, wait } = useOther(whole, props.vs), pick = chosen(whole, props.vs, other)
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
@@ -110,7 +112,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   // How good each corner was, against the quickest lap there or the one laid over it.
   const heldName = !vs ? null : pick.picked ? (d!.isMine ? 'your other lap' : 'you') : vs.post && vs.post.author.id === d!.me?.id ? 'you' : vs.post?.author.name ?? vs.label
-  const held = useAsync(async () => (d && rest && !wait ? heldTo(d, vs, heldName) : null), [d?.post.id, d?.post.vehicleClass, d?.post.conditions, vs?.id, heldName, rest, wait], 'still')
+  const held = useAsync(async () => (whole && rest && !wait ? heldTo(whole, vs, heldName) : null), [whole?.post.id, whole?.post.vehicleClass, whole?.post.conditions, vs?.id, heldName, rest, wait], 'still')
   const against = held.data?.by ? held.data : null, judged = against && loop ? judgedSaid(against.answer, loop.n, against.by!.name, against.second?.name) : '', rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
@@ -191,7 +193,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const sample = !import.meta.env.VITE_ONLINE && !isMine && !post.source && !post.demo, driver = (
     <div class="lp-driver">
       <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b>{/* On a phone the name is enough, and leads to the rest (SRV-101). */}{wide ? <span class="note"><Handle of={post} />{sample ? ' · Sample' : ''}</span> : null}{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{wide ? '' : post.author.byFile ? 'From a file · ' : sample ? 'Sample · ' : ''}{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
-      {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
+      {whole?.who ? <Follow lap profile={whole.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )
   const first = said.data?.items.find((c) => !c.replyTo)
