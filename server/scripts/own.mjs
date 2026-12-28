@@ -13,7 +13,7 @@ import { experimental_readRawConfig } from 'wrangler'
 const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.random() * 20_000); if (await new Promise((yes) => { const s = createServer(); s.once('error', () => yes(false)); s.listen(port, '127.0.0.1', () => s.close(() => yes(true))) })) return port } }
 /** Every process below this one. */
 const under = (pid) => spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number).flatMap((p) => [p, ...under(p)])
-/** How a process ended, and what room the machine had just then: one that is killed for want of memory says nothing itself. */
+/** How a process ended, and the memory free once it had: one that is killed for want of it says nothing itself. */
 export const ending = (code, sig) => `${sig ? `signal ${sig}` : `exit code ${code}`}, ${Math.round(freemem() / 2 ** 20)} MB of memory free`
 /** The last it wrote. */
 export const last = (text, n = 40) => text.trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n')

@@ -103,6 +103,9 @@ const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/
 const warned = (f) => [...new Set(readFileSync(f, 'utf8').split('\n').filter((l) => /wrangler:(warn|error)|\[ERROR\]/.test(l)))].slice(0, 8).map((l) => `      ! ${l.trim().slice(0, 400)}\n`).join('')
 
 let over = false
+const gone = (p) => p.exitCode !== null || p.signalCode !== null
+/** How it ended, and the memory free once it had: one that is killed for want of it says nothing itself. */
+const ending = (p) => `${p.signalCode ? `signal ${p.signalCode}` : `exit code ${p.exitCode}`}, ${Math.round(freemem() / 2 ** 20)} MB of memory free`
 /** A server on a state; answers once it does. Somebody else had its port first: another one, three times at most. Whatever else keeps a server from coming is a failure, and a walk that has begun is never begun again. */
 async function serve(state, log, extra = []) {
   const fresh = !existsSync(state)
@@ -114,13 +117,14 @@ async function serve(state, log, extra = []) {
     // Its own word first: whoever took the port meanwhile may answer too.
     const said = () => readFileSync(log).subarray(from).toString(), ready = new RegExp(`Ready on .*:${port}\\b`)
     for (let i = 0; i < 480; i++) {
-      if (p.exitCode !== null) break
+      if (gone(p)) break
       if (ready.test(said()) && await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return { url, p }
       await wait(250)
     }
+    const how = gone(p) ? `it ended: ${ending(p)}` : 'it does not answer in two minutes'
     await stop(p)
     const taken = p.exitCode !== null && /address already in use|EADDRINUSE/i.test(said())
-    if (!taken || n === 3 || over) throw new Error(`no server came${taken ? `: ${n} ports were taken` : ''}\n${tail(log, 12)}`)
+    if (!taken || n === 3 || over) throw new Error(`no server came: ${taken ? `${n} ports were taken` : how}\n${warned(log)}${tail(log, 40)}`)
     // A state that was being made may be half made.
     if (fresh) rmSync(state, { recursive: true, force: true })
     console.log(`      an address was taken before the server had it (port ${port}): once more with another (${state.slice(tmp.length + 1)})`)
@@ -145,8 +149,8 @@ async function run(name) {
     closeSync(out)
     // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
     let died = null
-    const gone = up && new Promise((ok) => { const end = () => { died = `its server ended by itself after ${s(Date.now() - from)}: ${up.p.signalCode ? `signal ${up.p.signalCode}` : `exit code ${up.p.exitCode}`}, ${Math.round(freemem() / 2 ** 20)} MB of memory free`; ok('server') }; if (up.p.exitCode !== null || up.p.signalCode) end(); else up.p.once('exit', end) })
-    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), ...(gone ? [gone] : []), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
+    const left = up && new Promise((ok) => { const end = () => { died = `its server ended by itself after ${s(Date.now() - from)}: ${ending(up.p)}`; ok('server') }; if (gone(up.p)) end(); else up.p.once('exit', end) })
+    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), ...(left ? [left] : []), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
     await stop(p)
     if (code !== 0) throw new Error(`${died ?? (code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`)}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
