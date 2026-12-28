@@ -15,6 +15,7 @@ import { clubTop, myClubs } from '../social/lists'
 import { matches } from '../social/maths'
 import { compared } from './compared'
 import { LapRow } from './LapRow'
+import './messages.css'
 
 type Tab = 'both' | 'mine' | 'club' | 'saved' | 'last' | 'all'
 const pairOf = (a: LapPost, b: LapPost, me: string): Attach => { const swap = b.author.id === me && a.author.id !== me ? true : a.author.id === me && b.author.id !== me ? false : a.lapTimeS < b.lapTimeS; const [p, q] = swap ? [b, a] : [a, b]; return { kind: 'compare', a: p.id, b: q.id } }

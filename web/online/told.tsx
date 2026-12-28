@@ -5,8 +5,10 @@ import { trackNames } from '../src/boards/names'
 import { onward } from '../src/boards/onward'
 import { Pick } from '../src/boards/Pick'
 import { touch } from '../src/community/store'
-import { CLUB_ANSWER_MAX, CLUB_POST_MAX, type ClubAnswer, type ClubPost, type ClubPostDraft, type ClubPosts } from '../src/community/types'
+import { CLUB_ANSWER_MAX, CLUB_POST_MAX, type Attach, type ClubAnswer, type ClubPost, type ClubPostDraft, type ClubPosts } from '../src/community/types'
 import { useLive } from '../src/community/use'
+import { resolve } from '../src/community/attach'
+import { CompareCard } from '../src/community/CompareCard'
 import { isoOf, over as isOver } from '../src/days/when'
 import { Avatar } from '../src/kit/Avatar'
 import { Chip, Skeleton } from '../src/kit/controls'
@@ -32,12 +34,13 @@ const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
 // ---- to say it --------------------------------------------------------------------------------------------
 
-type Draft = { text: string; asks: boolean; on: string; at: string; trackId: string }
+type Draft = { text: string; asks: boolean; on: string; at: string; trackId: string; ref?: Attach }
 /** What was written and not sent is there again, whatever became of the page. */
 const draftOf = (club: string) => {
   const name = `pacer.told.${club}`
-  return { read: (): Partial<Draft> => { try { return JSON.parse(localStorage.getItem(name) ?? '{}') as Partial<Draft> } catch { return {} } }, keep: (d: Draft | null) => { try { if (d?.text || d?.asks) localStorage.setItem(name, JSON.stringify(d)); else localStorage.removeItem(name) } catch { /* no storage: it is kept while the page is open */ } } }
+  return { read: (): Partial<Draft> => { try { return JSON.parse(localStorage.getItem(name) ?? '{}') as Partial<Draft> } catch { return {} } }, keep: (d: Draft | null) => { try { if (d && begun(d)) localStorage.setItem(name, JSON.stringify(d)); else localStorage.removeItem(name) } catch { /* no storage: it is kept while the page is open */ } } }
 }
+const begun = (d: Partial<Draft>): boolean => !!(d.text || d.asks || d.ref)
 /** The Saturday to come: most of them ask about that. */
 const saturday = (): string => { const d = new Date(); return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)).getTime()) }
 
@@ -45,13 +48,16 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
   const kept = useRef(draftOf(club.id)).current, key = useRef(requestKey(`told-${club.id}`)).current, today = isoOf(Date.now()), others = club.members - 1
   const [d, put] = useState<Draft>(() => { const was = kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : saturday() } })
   const [busy, wait] = useState(false), [error, wrong] = useState<string | null>(null), [choosing, choose] = useState(false), tracks = useAsync(async () => (d.asks ? trackNames() : null), [d.asks]), at = tracks.data?.find((t) => t.id === d.trackId)
-  const set = (more: Partial<Draft>) => { const now = { ...d, ...more }; put(now); kept.keep(now); wrong(null) }
+  // As it will be seen. What is gone meanwhile is said, by the server too once it is sent; with no line everything looks so, and then it can be sent all the same.
+  const shown = useAsync(async () => (d.ref ? resolve(d.ref) : null), [JSON.stringify(d.ref)]), closed = shown.data && !shown.data.gone && shown.data.laps.some((l) => l.visibility !== 'public' || l.source)
+  const add = () => void import('../src/messages/AttachPicker').then((m) => m.pickAttach([])).then((ref) => { if (ref) set({ ref }) }, oops)
+  const last = useRef(d), set = (more: Partial<Draft>) => { const now = last.current = { ...last.current, ...more }; put(now); kept.keep(now); wrong(null) }   // the sheet to pick from is open for a while
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy) return
     wait(true)
     wrong(null)
-    const what: ClubPostDraft = { text: d.text, ...(d.asks ? { on: d.on, ...(d.at ? { at: d.at } : {}), ...(d.trackId ? { trackId: d.trackId } : {}) } : {}) }
+    const what: ClubPostDraft = { text: d.text, ...(d.asks ? { on: d.on, ...(d.at ? { at: d.at } : {}), ...(d.trackId ? { trackId: d.trackId } : {}) } : {}), ...(d.ref ? { attach: d.ref } : {}) }
     try {
       await say<ClubPost>('tell', club.id, what, key.of(what))
       key.forget()
@@ -63,7 +69,9 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
   return (
     <form class="cb-form bd" onSubmit={(e) => void send(e)}>
       <label>What should everybody know?<textarea autofocus rows={4} maxLength={CLUB_POST_MAX} value={d.text} placeholder={d.asks ? 'What to bring, who can share a trailer' : 'New dates, a change of plan, a thank you'} onInput={(e) => set({ text: e.currentTarget.value })} /></label>
-      <div class="to-asks"><Chip icon={d.asks ? 'check' : 'calendar-blank'} on={d.asks} onClick={() => set({ asks: !d.asks })}>Ask who comes on a day</Chip></div>
+      <div class="to-asks"><Chip icon={d.asks ? 'check' : 'calendar-blank'} on={d.asks} onClick={() => set({ asks: !d.asks })}>Ask who comes on a day</Chip>{d.ref ? null : <Chip icon="square-split-horizontal" onClick={add}>Add laps to compare</Chip>}</div>
+      {d.ref ? <div class="to-with">{shown.data ? <span inert><CompareCard of={shown.data} look="row" /></span> : shown.error ? <p class="k-meta">{shown.error}</p> : <Skeleton h={104} radius={12} />}<button type="button" class="k-btn small" onClick={() => set({ ref: undefined })}>Leave it out</button></div> : null}
+      {closed ? <p class="k-meta">Not everybody may see a lap in it: to them it says that it isn't available.</p> : null}
       {d.asks ? <>
         <div class="cb-dates"><label>Day<input type="date" required min={today} value={d.on} onInput={(e) => set({ on: e.currentTarget.value })} /></label><label>Time, if you know it<input type="time" value={d.at} onInput={(e) => set({ at: e.currentTarget.value })} /></label></div>
         {!tracks.data?.length ? null : !choosing ? <div class="to-asks"><Chip icon="map-pin" onClick={() => choose(true)}>{at?.name ?? 'Add the track'}</Chip></div> : <Pick label="Track" value={d.trackId} onChange={(trackId) => { set({ trackId }); choose(false) }} options={[['', 'None'], ...tracks.data.map((t) => [t.id, t.name] as const)]} />}
@@ -74,10 +82,12 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
     </form>
   )
 }
+/** What it is about, however the table stood. */
+const idsOf = (r?: Attach): string => (!r ? '' : r.kind === 'compare' ? `${r.a} ${r.b}` : r.kind === 'lap' ? r.postId : r.id)
 /** `said`: what is there already. A draft that a closed page sent on its way and the next one finished (due.ts) is none any more. */
 const openSay = (club: ClubTop, said: readonly ClubPost[] = []): void => {
   const kept = draftOf(club.id), d = kept.read()
-  if (said.some((p) => p.mine && p.text === d.text?.trim() && (p.day?.on ?? '') === (d.asks ? d.on : ''))) kept.keep(null)
+  if (said.some((p) => p.mine && p.text === d.text?.trim() && (p.day?.on ?? '') === (d.asks ? d.on : '') && idsOf(p.attach?.ref) === idsOf(d.ref))) kept.keep(null)
   void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} />)
 }
 
@@ -123,13 +133,14 @@ function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; pu
   const send = async (e: SubmitEvent) => { e.preventDefault(); if (busy || text === null) return; wait(true); try { put(await answer({ text })); type(null) } catch (x) { oops(x) } wait(false) }
   const off = !!d && !over && d.yes > 0, mine = draftOf(club.id)
   // Not over what was begun meanwhile.
-  const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast(off ? 'Called off' : 'Taken back', mine.read().text ? {} : { ms: 8000, action: { label: 'Write it again', run: () => { mine.keep({ text: p.text, asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '' }); openSay(club) } } }), oops) }
+  const drop = () => { if (!sure) return ask_(true); say('dropPost', p.id).then(() => toast(off ? 'Called off' : 'Taken back', begun(mine.read()) ? {} : { ms: 8000, action: { label: 'Write it again', run: () => { mine.keep({ text: p.text, asks: !!d, on: d?.on ?? '', at: d?.at ?? '', trackId: d?.track?.id ?? '', ...(p.attach && !p.attach.gone ? { ref: p.attach.ref } : {}) }); openSay(club) } } }), oops) }
   const count = d ? [d.yes ? `${d.yes} ${over ? 'said they come' : 'coming'}` : '', d.no ? `${d.no} can't` : '', p.mine && left > 0 && !over ? `${left} no answer yet` : ''].filter(Boolean).join(' · ') || (p.of ? plural(p.of, 'answer') : '') : p.of ? plural(p.of, 'answer') : ''
   return (
     <li class="to-one" id={`told-${p.id}`} tabIndex={-1}>
       <header><Avatar user={p.by} size={40} /><p><b>{p.mine ? 'You' : p.by.name}</b><span class="k-meta">{ago(p.at)}</span></p>
         {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off? Who comes is told' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
       {p.text ? <p class="to-text">{linked(p.text)}</p> : null}
+      {p.attach ? <CompareCard of={p.attach} look="row" class="to-card" /> : null}
       {d ? (
         <div class="to-day">
           <p><b>{dayOf(d.on)}{d.at ? `, ${d.at}` : ''}</b>{d.track ? <a href={to.track(d.track.id)}>{d.track.name}</a> : null}</p>
