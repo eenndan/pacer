@@ -71,3 +71,6 @@
 - A story says who can see it and for how long; a duel says where the other one finds it.
 - Your own answer to a question under your lap ticks it off; Activity shows a review you gave.
 - What goes with a word to your club can be left out, and the day it asks for has its weekday.
+- A conversation shows what else is between you two: reviews asked for, answers, your duel.
+- In Messages you see who asks for your review or challenges you, though no word was written.
+- Challenge somebody from your conversation with them; write to who reviewed your lap.

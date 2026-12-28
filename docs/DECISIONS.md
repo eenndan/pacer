@@ -914,6 +914,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.30 | How sure it is said that somebody hears of it | where they find such things ("sees new comments in Activity"), not that they have it | default applied 2026-12-28 | They may have muted it, which nobody is told. Four of six stopped at "has it in Activity too, unless muted": muted by whom? |
 | SRV-101.31 | A question under one's own lap, answered by its driver | is ticked off by that; the button is left for what somebody else answered | default applied 2026-12-28 | "Mark answered" under the answer just given was read as a thing still to be done, in four rounds |
 | SRV-101.32 | Which button of the bar is lit on a duel | Me, under which duels are | default applied 2026-12-28 | It was Compare, where there are none: three of four coaches looked there for the one they had just sent |
+| SRV-101.33 | Where one finds again what one sent somebody | in the conversation with them: reviews asked for by name, answers and duels stand there among the words; no list of what was sent | default applied 2026-12-28 | Nobody looked for a list but where my task sent them; everybody looked in the conversation, and it was empty |
+| SRV-101.34 | Whether that begins a conversation, or rings | neither: it is read from where it is, the other sees no conversation of which no word was written, and Activity tells of it as before | default applied 2026-12-28 | Said in both places it would be counted twice |
+| SRV-101.35 | A conversation deleted | comes back into the list by what is newer than that, words or not; not by what was before | default applied 2026-12-28 | An old duel brought it back at once |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 
