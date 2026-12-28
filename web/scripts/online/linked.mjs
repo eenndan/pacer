@@ -35,10 +35,10 @@ try {
     if (viewport.width < 768) {
       await main.locator('.lp-acts').getByRole('button', { name: /comment/ }).click(); await dialog.locator('textarea').first().waitFor(); await shut()
       ok('...and one can write a comment', true)
-      const react = main.getByRole('button', { name: 'React', exact: true }); await react.click()
-      ok('...and React has its faces', await main.locator('#lp-react button').first().isVisible()); await react.click()
-      await main.getByRole('button', { name: 'More', exact: true }).first().click(); await dialog.getByText('Mute, block or report').waitFor(); await shut()
+      await main.getByRole('button', { name: 'More', exact: true }).first().click(); await dialog.getByText('Mute, block or report').waitFor()
       ok('...and More its sheet', true)
+      await dialog.getByText('React at a place on the lap').click(); await dialog.waitFor({ state: 'hidden' }); await main.locator('#lp-react button').first().waitFor()
+      ok('...and the faces to react with, from there', true)
     } else { await main.locator('.lp-acts').getByRole('button', { name: /comment/ }).click(); ok('...and one can write a comment', await v.page.locator('textarea:visible').count() > 0) }
     await v.page.evaluate(() => { document.querySelector('.ls').kept = document.querySelector('.lp-acts').kept = true })
     if (shots) await v.page.screenshot({ path: `${shots}/${name.slice(2)}-early.png` })

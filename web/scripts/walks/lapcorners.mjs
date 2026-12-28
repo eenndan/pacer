@@ -10,13 +10,15 @@ export default {
     step('each corner is held against the quickest lap there, and it is said which that is')
     expect(/^Against the quickest Senior lap here, \S.*, \d:\d\d\.\d{3}$/.test(await page.locator('.dr-head p').first().innerText()), await page.locator('.dr-head p').first().innerText())
     const all = await said.allInnerTexts()
-    expect(all.length > 4 && all.every((t) => /^(As quick as \S.*|\d\.\d\d\s+s (slower|quicker)|No GPS here)$/.test(t)), `a corner is not judged: ${all.join(' | ')}`)
+    expect(all.length > 4 && all.every((t) => /^(As quick as \S.*|\d\.\d\d\s+s (slower|quicker)(, won back on the way out)?|No GPS here)$/.test(t)), `a corner is not judged: ${all.join(' | ')}`)
     step('the last corner is called so, and the picture has its number')
     expect(/Last corner/.test(await rows.last().innerText()), 'the last corner has no name')
     expect(await page.locator('.ls-numbers b').count() === all.length || await page.locator('.ls video').count(), 'the corners have no number on the picture')
     step('all of it in a sentence, on the first screen')
     const sum = page.locator('.lp-sum')
-    expect((await sum.boundingBox()).y < 720 && /the last corner|every corner|slower than|quicker than/.test(await sum.innerText()), await sum.innerText())
+    // Under the driver's own words, of which this lap has two lines; and the whole of it over the corners (SRV-101).
+    expect((await sum.boundingBox()).y + 21 < (await page.locator('#nav').boundingBox()).y && /last corner|the last|every corner|nowhere slower/i.test(await sum.innerText()), await sum.innerText())
+    expect(/\ss slower than \S.*Lost in C/.test(await page.locator('.dr-sum').innerText()), await page.locator('.dr-sum').innerText())
     step('the figures are a press away, and the picture says how good it was')
     expect(!(await rows.last().locator('.dr-fig').isVisible()), 'the figures stand there unasked')
     await rows.last().locator('.dr-go').click()
@@ -79,6 +81,25 @@ export default {
     await page.locator('.ls-bar').getByRole('slider').fill('800')
     await page.waitForTimeout(800)
     await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor()
+  } },
+  // The comment on a corner lay on it each time it came round, and one written meanwhile was about the whole lap (SRV-101).
+  'corner-goes-round-in-sight': { as: { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/lap/s1')
+    await page.locator('#corners .dr-say').nth(1).click()
+    const field = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).first()
+    await field.fill('Later on the brakes here')
+    await page.locator('.cm-send').click()
+    await page.getByText('Later on the brakes here').first().waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#corners .dr-go').nth(1).click()
+    for (let i = 0; i < 24; i++) { await page.waitForTimeout(200); if (await page.locator('.pl-said').count()) throw new Error('what was said of the corner lies on it') }
+    await page.locator('.lp-acts').getByRole('button', { name: /comment/ }).click()
+    await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor({ timeout: 4000 }).catch(() => { throw new Error('a remark made while C2 goes round is not about C2') })
+    // Half written it stays with C2, though nothing goes round any more.
+    await field.fill('Later still')
+    await page.locator('.ls-chip.on').evaluate((e) => e.click())
+    await page.waitForTimeout(700)
+    await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor({ timeout: 2000 }).catch(() => { throw new Error('the half written remark lost its corner') })
   } },
   // The row's menu names a lap, and that one goes out: not the best (SRV-103).
   'share-this-lap-is-this-lap': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {

@@ -6,6 +6,7 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { lapLevel, ownLevel } from '../compare/level'
 import ComparePlayer, { type Pin } from '../compare/ComparePlayer'
 import { chartHands, drawCharts, drawCursor, layoutChart, type ChartLayout, type ChartModel } from '../compare/chartDraw'
+import { outsOn } from '../compare/spread'
 import { drawDots, drawQuickMap, partAt, viewOf, type MapAt, type MapModel } from '../compare/mapDraw'
 import { useCanvas } from '../compare/useCanvas'
 import type { CompareEngine, Span } from '../compare/types'
@@ -23,7 +24,8 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
   // The map says who is quicker, and at each corner what the lap reviewed loses: it is laid over the other one.
   const order = useMemo(() => (laps.vs ? [{ lap: answer.laps[1]!.lap, slot: 1 }, { lap: answer.laps[0]!.lap, slot: 0 }] : [{ lap: answer.laps[0]!.lap, slot: 0 }]), [answer])
   const parts = useMemo(() => answer.parts.map((p) => ({ ...p, ms: laps.vs ? [p.ms[1]!, p.ms[0]!] : p.ms })), [answer])
-  const map: MapModel = { laps: order, focus, parts, mode: laps.vs ? 'quicker' : 'speed', selected: chosen }
+  const outs = useMemo(() => (laps.vs ? outsOn(answer, 0, 1) : []), [answer])
+  const map: MapModel = { laps: order, focus, parts, mode: laps.vs ? 'quicker' : 'speed', selected: chosen, outs }
   const view = useRef<MapAt | null>(null)
   const m = useCanvas((ctx, size, ink) => { view.current = viewOf(size, order[0]!.lap, [0, 1], film && !half ? 40 : 34); drawQuickMap(ctx, size, ink, map, view.current) },
     (ctx, size, ink) => { if (view.current) drawDots(ctx, size, ink, view.current, order.map(({ lap, slot }) => ({ x: atFraction(lap.x, place.current), y: atFraction(lap.y, place.current), slot })), 9) }, [answer, lit])

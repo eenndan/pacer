@@ -3,7 +3,7 @@ import { answersOf } from '../../analyses/compose'
 import { readDrawing } from '../../compare/drawing'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type User, type Visibility } from '../../social/contracts'
-import { factsOf, say, voiceOf } from '../facts'
+import { factsOf } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, widest, type Reader } from '../reader'
 import { dice, play } from '../scenes'
@@ -132,6 +132,7 @@ export async function analysisComments(id: string): Promise<AnalysisComment[]> {
   const r = await reader(), [x] = await one(r, id), all = await comments(r, x), laps = await lapsOf([x.a, x.b], r)
   const f = all.some((c) => c.text === undefined) ? await factsOf(laps.get(x.a)!, laps.get(x.b)!) : null
   // Two of one voice do not say the same.
+  const { say, voiceOf } = f ? await import('../voices') : ({} as typeof import('../voices'))
   const said = new Set<string>(), one_ = (by: string, n = 0): string => { let t = say(voiceOf(by), f!, n); if (said.has(t)) t = say(voiceOf(by), f!, n + 1); return t }
   return all.flatMap((c) => { const text = c.text ?? one_(c.by, c.n), again = c.text === undefined && said.has(text); said.add(text); return again ? [] : [{ ...c, text }] }).map(({ n: _, ...c }) => ({ id: c.id, analysisId: id, author: r.person(c.by)!, at: c.at, text: c.text, ...(c.atM === undefined ? {} : { atM: c.atM }), ...(c.by === r.id ? { mine: true } : {}), ...(r.sample(c.by) ? { sample: true } : {}) }))
 }

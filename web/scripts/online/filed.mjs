@@ -40,6 +40,14 @@ try {
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.locator('dialog.k-sheet[open]').first().waitFor()
   ok('its keeper may delete it, and there is nobody to mute', (await page.locator('dialog.k-sheet[open]').getByText(/Delete|Remove/).count()) > 0 && !(await page.getByText('Mute, block or report').count()))
+  // Whoever drove it is somebody: "Sample" stood under every other driver's name for a day, as the word was taken off by a line that had changed (SRV-101).
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${BASE}/#/lap/${like.id}`)
+    await page.locator('.lp-driver time').waitFor()
+    ok(`another's lap is no sample, ${width} wide`, !/sample/i.test(await page.locator('.lp-driver').innerText()))
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
   await look('watching it', `#/watch/${post.id}`)
   await look('its track', `#/track/${track.id}`, undefined, false, false)
   await look('Compare', `#/compare/${post.id}/${like.id}`, undefined, false)

@@ -117,7 +117,7 @@ export default {
     await demo({ go, on })
     step('nothing of it where something is told already')
     await go('#/compare/open-4/open-7')
-    await on('heading', 'Where you usually lose time').waitFor()
+    await on('heading', 'Where Lap 7 loses time').waitFor()
     await page.waitForTimeout(1500)
     expect(!(await on('button', /quicker in C\d+ than/).count()), 'a second thing to do')
     step('one line')
@@ -125,7 +125,7 @@ export default {
     const line = on('button', /^Lap \d+ was 0\.\d\ss quicker in C\d+ than Lap 8$/)
     await line.waitFor()
     expect((await line.count()) === 1 && (await page.getByText(/^(Spread over the lap, each part within GPS error|0\.\d\d s shows .+, too little for GPS to be sure there)\.$/).count()), 'not one line, or not beside level laps')
-    expect(await on('heading', 'No one corner stands out').count() && !(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
+    expect(await on('heading', /^(No one corner stands out|No corner GPS is sure of)$/).count() && !(await on('heading', /loses time$/).count()), 'a list of what is lost, of laps that lose nowhere')
     const said = await line.innerText(), [, lap, s, corner] = /Lap (\d+) was ([\d.]+)\ss quicker in C(\d+)/.exec(said)
     step('one tap')
     await line.click()
@@ -250,7 +250,7 @@ export default {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.evaluate(() => { location.hash = '#/compare' })
     await on('link', 'Next session').first().waitFor()
-    await page.locator('.cv h1 .tag').waitFor()   // with it the heading has the least room
+    await page.locator('.cv h1').waitFor()
     const tall = (await page.locator('.cv h1').boundingBox()).height
     expect(tall < 50, `the phone's heading breaks: ${tall} px tall`)
     await page.setViewportSize(seen)
