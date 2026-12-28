@@ -29,7 +29,7 @@ Each sentence stands on the page and is held by a check in `server/scripts/try`.
 1. **What is taken along** is one file with everything that is in the server's tables of that person, and their films. It opens on a phone as something to read, and beside that has the same as data for a machine.
 2. **A lap taken back**: goes for everybody at once with what is written under it, from others too, and the page says so with their number before the last press.
 3. **Closing**: from that moment nobody else sees anything of the person, anywhere: page, laps, films, what they wrote, answered, posted in clubs, sent; leaderboards, duels, drivers' lists, bells, Activity, kept corners. For **14 days** the person, and nobody else, can sign in and have it all back. Then it is deleted, and in copies 30 days after that. Or at once, if they say so.
-4. **Coming back within the 14 days** brings back what was there: laps, films, words, likes, whom they follow and who follows them, club, duel. Not what others deleted or ended meanwhile.
+4. **Coming back within the 14 days** brings back what was there: laps, films, words, likes, whom they follow and who follows them, club, duel. Not what others deleted or ended meanwhile, and nobody who has blocked them since.
 5. **A new account** takes the laps of the file in: line, telemetry, times, words, setup, film, each once, for those the person chooses. Not what others wrote, nor likes and followers: those are other people's.
 6. **A lost phone**: the address signs in with a code; one press there signs the old phone out and takes its passkey away.
 
