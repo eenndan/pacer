@@ -41,3 +41,4 @@ export function RaceLadder(props: { st: Studio; below?: boolean }) {
     </div>
   )
 }
+export default RaceLadder
