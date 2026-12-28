@@ -3,7 +3,7 @@ import { lapLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { Apart, LapTime } from '../kit/marks'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -56,7 +56,7 @@ function One(props: { q: ReviewRequest; me: string }) {
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
-        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><DeltaPill s={q.lap.lapTimeS - vs.lapTimeS} level={lapLevel(q.lap, vs)} /></> : null}</div>
+        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><Apart s={q.lap.lapTimeS - vs.lapTimeS} level={lapLevel(q.lap, vs)} /></> : null}</div>
         <button type="button" class="k-icon-btn" aria-label="Send to" title="Send to" onClick={(e) => void openSend({ kind: 'review', id: q.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         {q.mine ? <button type="button" class="k-icon-btn" aria-label="More" onClick={() => void menu(q)}><Icon name="dots-three" /></button> : null}
       </header>

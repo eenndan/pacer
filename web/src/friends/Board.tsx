@@ -8,7 +8,7 @@ import { MAX_LAPS } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { Apart, LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { chooseLapFile } from '../social/openFile'
 import { to } from '../social/routes'
@@ -43,7 +43,7 @@ export default function Board(props: { trackId: string }) {
           <span class="fb-n tnum">{i + 1}</span><Avatar user={x.post.author} size={44} />
           <span class="fb-who"><b>{nameOf(x.post)}</b><small>{x.local ? x.post.caption : x.post.vehicleClass}{x.post.source ? `, ${theirs(x.post.author.id).length > 1 ? `best of ${theirs(x.post.author.id).length}` : 'from a file'}` : ''}</small></span>
           {held(i) ? <span class="fb-crown" title={`Quickest through ${held(i)}`}><Icon name="crown" size={18} fill />{held(i)}</span> : null}
-          <span class="fb-fig"><LapTime s={x.post.lapTimeS} />{i ? <DeltaPill s={x.post.lapTimeS - first.post.lapTimeS} level={lapLevel(x.post, first.post)} size="s" /> : null}</span></a></li>
+          <span class="fb-fig"><LapTime s={x.post.lapTimeS} />{i ? <Apart s={x.post.lapTimeS - first.post.lapTimeS} level={lapLevel(x.post, first.post)} size="s" /> : null}</span></a></li>
       ))}</ol>
       {people.length ? <section class="fb-sent"><h2 class="k-head">Who sent what</h2>{people.map((id) => <Person key={id} laps={theirs(id)} />)}</section> : null}
       {all.length > 1 ? <section><h2 class="k-head">Corner kings</h2>{!kings ? <Skeleton h={96} /> : <ul class="fb-kings">{kings.map((k) => (

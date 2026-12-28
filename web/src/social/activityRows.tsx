@@ -40,6 +40,8 @@ const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 /** Too near for GPS to say who is quicker. */
 const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
+/** "was 0.146 s quicker than"; and too near for that, how near, and why no more is said. */
+const than = (i: ActivityItem) => (even(i) ? <>was by the clock <b class="tnum">{by(i)}</b> quicker than</> : <>was <b class="tnum">{by(i)}</b> quicker than</>), near = (i: ActivityItem): string => (even(i) ? ', too close for GPS to be sure' : '')
 /** Whether something was lost by it. A corner was, though the two whole laps be level. */
 export const lost = (i: ActivityItem): boolean => i.kind === 'corner-lost' || !even(i)
 const said = (i: ActivityItem) => (i.text ? <q>{named(i.text).replace(/\n+/g, ' · ')}</q> : null)
@@ -62,10 +64,10 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   mention: { icon: 'at', tone: 'say', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
   message: { icon: 'paper-plane-tilt', tone: 'say', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
   follow: { icon: 'user-circle', tone: 'who', href: () => null, text: () => <>follows you</> },
-  beaten: { icon: 'flag-checkered', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
-  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
-  passed: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
-  rival: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>{i!.followed ? ' ' : ', your rival, '}is level with you at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>{i!.followed ? ' ' : ', your rival, '}is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
+  beaten: { icon: 'flag-checkered', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName} and took your {i!.lap!.vehicleClass} record{near(i!)}</> },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>was <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker than you in C{i!.corner!.n} at {i!.lap!.trackName} and took {i!.text}</> },
+  passed: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you in {i!.challenge!.title}{near(i!)}</> },
+  rival: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName}{near(i!)}</> },
   goal: { icon: 'star', tone: 'win', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },

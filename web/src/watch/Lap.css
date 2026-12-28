@@ -41,3 +41,4 @@
   .w-cap { max-width: 60ch !important; }
 }
 @media (prefers-reduced-motion: reduce) { .w-pic { transition: none; } .w-paused { animation: none; } }
+.w-who { margin: 0; font-size: 15px; line-height: 20px; font-weight: 650; text-wrap: balance; }

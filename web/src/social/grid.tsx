@@ -10,12 +10,13 @@ import { restood, without } from './kept'
 import { LapMap } from './plot'
 import { to } from './routes'
 import { Failed, WHO, day, lineOf, onMore, plural, whose } from './ui'
+import { secs } from './quicker'
 
 /** What the lap was when it was shared (contracts.ts Honour): a record, one since beaten, a personal best. */
 function Honours(props: { post: LapPost }) {
   const h = props.post.honour
   if (!h || (!h.stands && (h.kind === 'best' || h.byS === null))) return null
-  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : isLevel(h.byS, h.levelS) ? `Level with the one before, ${h.byS.toFixed(3)} s apart` : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
+  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : isLevel(h.byS, h.levelS) ? `${secs(h.byS)} from the one before, too close for GPS to be sure` : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
 }
 
 function Tags(props: { post: LapPost }) {

@@ -43,7 +43,7 @@ try {
 
   await go('#/activity')
   await page.locator('.ac-what').first().waitFor()
-  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} is` }).filter({ hasText: 'ahead of you' }).waitFor())
+  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} was` }).filter({ hasText: /quicker than you at/ }).waitFor())
   await line('a race that was driven asks nobody any more', async () => { await page.locator('.ac-what').filter({ hasText: 'asked who comes' }).filter({ hasText: 'Race day' }).waitFor() })
   await shot('activity')
   await line('what is told of a day leads to that day', async () => {
