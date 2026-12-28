@@ -1,6 +1,6 @@
 # A phone of five years ago (SRV-99, 2026-12-28)
 
-One person's way through the app, in one browser that was never here: `web/scripts/online/oldphone.mjs`. Chrome of a quick machine with the page's own threads six times slower, 390x780, behind a line of 4 or 1.6 Mbit/s with 150 ms there and back.
+One person's way through the app, in one browser that was never here: `web/scripts/online/oldphone.mjs`. Chrome of a quick machine with the page's own threads six times slower, 390x844, behind a line of 4 or 1.6 Mbit/s with 150 ms there and back.
 NOT a phone: films are decoded at the machine's speed, and nothing here has only 3 GB. The middle of three; milliseconds. Written down before anything was built.
 
 ## Before

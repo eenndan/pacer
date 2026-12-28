@@ -1,10 +1,12 @@
 // HTTP/2 before a local server (SRV-99), as Cloudflare speaks it and `wrangler dev` does not: a page of a hundred and fifty small files waited three seconds for them by six at a time, and that is of the
 // machine it was measured on. With a certificate of its own for a day, which Chrome is told not to look at (`FLAGS`). What a socket is opened for (live) goes through as it is.
+// Its end of the line is no socket of its own: a system holds megabytes on the way between two programs, and each press stood in line behind twelve seconds of film that no real line has in it.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import { createSecureServer } from 'node:http2'
 import { connect } from 'node:net'
+import { duplexPair } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,6 +31,5 @@ export async function front(target) {
     up.on('error', () => s.destroy()); s.on('error', () => up.destroy())
   })
   server.on('sessionError', () => {})
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
+  return { into: () => { const [ours, theirs] = duplexPair({ highWaterMark: 16 * 1024 }); server.emit('connection', theirs); return ours } }
 }

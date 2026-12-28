@@ -25,11 +25,11 @@ function watch() {
   o.ruler = () => { const t = performance.now(); let s = 0; const m = new Map(); for (let i = 0; i < 60_000; i++) { m.set(`k${i % 997}`, (s = (s * 31 + i) % 1_000_003)); s += Math.sqrt(i) } return performance.now() - t + (s < 0 ? 1 : 0) }
 }
 async function person(server, k) {
-  const h2 = await front(server.url), l = await line(h2.url, { down: mbit * 1e6, up: (mbit * 1e6) / 4, ms: 150 }), rows = {}
+  const h2 = await front(server.url), l = await line(server.url, { into: h2.into, down: mbit * 1e6, up: (mbit * 1e6) / 4, ms: 150 }), rows = {}
   l.url = l.url.replace('http:', 'https:')
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...FLAGS, '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] })
   try {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
     const ask = async (at, ...a) => (await (await ctx.request.post(`${server.url}/api/${at}`, { data: Object.fromEntries(a.map((v, i) => [i, v])), headers: { Origin: server.url } })).json()).value
     // Signed in, by the slow line's own address.
     await ctx.request.post(`${l.url}api/more/account/local`, { data: { 0: 'quick_me' }, headers: { Origin: l.url.slice(0, -1) } })
@@ -80,8 +80,10 @@ async function person(server, k) {
       await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length)
       const paint = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0].startTime)
       await page.locator('.ls-foot').waitFor(); const read = await now()
-      const liked = page.locator('main .lp-acts button[aria-pressed]').first(), was = await liked.getAttribute('aria-pressed')
-      await liked.tap(); await page.waitForFunction((was) => document.querySelector('main .lp-acts button[aria-pressed]').getAttribute('aria-pressed') !== was, was, { polling: 50 })
+      // As a finger does: where it is, as soon as it is there; the page may still grow.
+      const at = await (await page.waitForFunction(() => { const b = document.querySelector('main .lp-acts button[aria-pressed]'), q = b?.getBoundingClientRect(); if (!q?.width) return false; const x = q.x + q.width / 2, y = q.y + q.height / 2; __o.was = b.getAttribute('aria-pressed'); return y < innerHeight && b.contains(document.elementFromPoint(x, y)) && [x, y] }, undefined, { polling: 30 })).jsonValue()
+      await touch('touchStart', at); await wait(50); await touch('touchEnd')
+      await page.waitForFunction(() => document.querySelector('main .lp-acts button[aria-pressed]').getAttribute('aria-pressed') !== __o.was, undefined, { polling: 30 })
       return { paint: Math.round(paint), there: Math.round(read), pressed: Math.round(await now()) }
     }, true)
     await step('lap', async () => { await plays('.ls-pic video'); const there = Math.round(await now()); return { there, ...await films('.ls-pic video', 6) } })
@@ -121,7 +123,7 @@ async function person(server, k) {
     await step('ten', async () => { const all = []; for (const id of [a, b, ...feed.filter((x) => x !== a && x !== b)].slice(0, laps)) { const t = await now(); await page.evaluate((h) => { location.hash = h }, `#/lap/${id}`); await page.waitForFunction((id) => location.hash.includes(id) && !!document.querySelector('.ls-foot'), id)   /* never the element itself: Playwright holds what is answered, and with it the page that was closed */; await wait(300); await page.locator('.ls-foot').waitFor(); all.push((await now()) - t - 300); await wait(3000); await fling(); await wait(1200); if (all.length % 5 === 0) on.push(await held()) } return { there: Math.round(middle(all)) } })
     if (rows.ten) Object.assign(rows.ten, Object.fromEntries(Object.keys(was).map((k) => [k, [was, ...on].map((x) => x[k]).join('>')])))
     return rows
-  } catch (e) { if (of('--look')) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: of('--look') }).catch(() => {}); throw e } finally { l.close(); h2.close(); await browser.close() }
+  } catch (e) { if (of('--look')) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: of('--look') }).catch(() => {}); throw e } finally { l.close(); await browser.close() }
 }
 /** Something in the person's Activity: a lap of theirs that forty said something of. */
 async function fill(server) {
@@ -139,3 +141,4 @@ for (const n of Object.keys(Object.values(all)[0]?.[0] ?? {})) for (const s of s
   console.log(`${n.padEnd(9)}${servers.length > 1 ? s.name.padEnd(8) : ''}${keys.map((k) => `${k} ${typeof l[0][k] === 'number' ? middle(l.map((x) => x[k])) : l.map((x) => x[k])[l.length >> 1]}`).join('  ')}`)
 }
 if (of('--json')) writeFileSync(of('--json'), JSON.stringify(all))
+process.exit(0)
