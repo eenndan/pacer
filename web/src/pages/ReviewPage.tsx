@@ -33,14 +33,14 @@ import type { PageProps } from './index'
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
 const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
 
-export default function ReviewPage({ args }: PageProps) {
+export default function ReviewPage({ args, q: after }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
-  return live.data ? <One q={live.data.q} me={live.data.me} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
+  return live.data ? <One q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 
 const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
-function One(props: { q: ReviewRequest; me: string }) {
+function One(props: { q: ReviewRequest; me: string; /** One came for that note (SRV-104.32): pressed in Compare on C5, the page opened at "C6. Work on this first". */ note: string | null }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
   const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may || own ? undefined : null))   // and once it is answered: with that lap gone, what had been sent looked like another thing
@@ -48,7 +48,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
   const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [auto, itself] = useState(true) /* the lit corner is only where the page began: nobody chose it (SRV-97.10) */, [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
   // The newest is what one comes for, or one's own; the others are a press away.
-  const answers = [...q.reviews].reverse(), [picked, pick] = useState<string | null>(null), open = answers.find((v) => v.id === picked) ?? answers.find((v) => v.by.id === me) ?? answers[0]
+  const answers = [...q.reviews].reverse(), asked = answers.flatMap((v) => v.notes).find((n) => n.id === props.note), [picked, pick] = useState<string | null>(() => answers.find((v) => v.notes.some((n) => n === asked))?.id ?? null), open = answers.find((v) => v.id === picked) ?? answers.find((v) => v.by.id === me) ?? answers[0]
   // It stays the one that is read, whatever comes meanwhile; the films go along when it is another.
   useEffect(() => { if (open && picked !== open.id) pick(open.id); if (laps && open && !writing && lit !== null) show(open.first) }, [open?.id])
   // The only answer taken back: there is one to write again.
@@ -60,11 +60,11 @@ function One(props: { q: ReviewRequest; me: string }) {
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
   const show = (n: number | null) => { light(n); itself(false); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
-  useEffect(() => { if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
+  useEffect(() => { if (laps && asked && !writing) { const f = asked.atM / laps.lengthM, c = cornerAt(laps, f); if (c) show(c.n); play(c ? { corner: c.n } : { f, id: asked.id }, true) } else if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
-  const play = (at: { corner: number } | { f: number; id: string }) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
-  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.kind === 'try') ?? near[0]
+  const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
+  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}

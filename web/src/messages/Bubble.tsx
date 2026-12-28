@@ -25,7 +25,7 @@ function At(props: { m: Message }) {
   const [n, set] = useState<string | null>(null), { attach } = props.m, at = placeOf(attach)
   useEffect(() => {
     let on = true
-    if (at && attach && !attach.gone) void spotsOf(attach.laps).then((s) => { if (on) set(spotAt(s, at) ? `At C${spotAt(s, at)!.n}` : `At ${Math.round(at.atM)} m`) }, () => {})
+    if (at && attach && !attach.gone) void spotsOf(attach.laps, attach.ref.kind === 'compare').then((s) => { if (on) set(spotAt(s, at) ? `At C${spotAt(s, at)!.n}` : `At ${Math.round(at.atM)} m`) }, () => {})
     return () => { on = false }
   }, [at?.atM])
   return n ? <span class="ms-at"><Icon name="map-pin" size={16} fill />{n}</span> : null
