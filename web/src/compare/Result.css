@@ -1,4 +1,4 @@
 /* Who was quicker, and by how much: first, and in one size wherever two laps stand (SRV-104.17). */
 .cr { display: grid; gap: 2px; margin: 0; } .cr b { font-size: 17px; line-height: 22px; font-weight: 750; letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-wrap: balance; } .cr small { color: var(--fg-2); font-size: 13px; line-height: 18px; font-weight: 500; }
-.cr.big b { font-size: 22px; line-height: 27px; font-weight: 800; letter-spacing: -.02em; }
+.cr.big b { font-size: 20px; line-height: 25px; font-weight: 800; letter-spacing: -.02em; }
 .cc .cr b { font-size: 15px; line-height: 20px; }

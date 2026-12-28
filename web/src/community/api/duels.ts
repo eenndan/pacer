@@ -283,8 +283,8 @@ export async function grounds(handle: string): Promise<Ground[]> {
 function standsAt(d: Duel, name: (s: DuelSide) => string): string {
   const [x, y] = [d.from.score, d.to.score]
   if (x === null || y === null) return 'No two laps to hold together yet.'
-  if (ms(x) === ms(y)) return 'Level.'
-  if (d.winner ? d.winner === 'level' : isEven(d.format, x, y, d.levelS)) return `Level, ${Math.abs(x - y).toFixed(3)} s apart.`
+  if (ms(x) === ms(y)) return 'The same so far.'
+  if (d.winner ? d.winner === 'level' : isEven(d.format, x, y, d.levelS)) return `${Math.abs(x - y).toFixed(3)} s apart, too close for GPS to tell.`
   const ahead = (d.format === 'best' ? x < y : x > y) ? d.from : d.to, by = Math.abs(x - y)
   return d.format === 'corners' ? `${name(ahead)} has ${Math.max(x, y)} corners to ${Math.min(x, y)}.` : `${name(ahead)} is ${by.toFixed(3)} s up${d.format === 'improved' ? ' on gains' : ''}.`
 }

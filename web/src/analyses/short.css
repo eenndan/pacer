@@ -1,6 +1,6 @@
 /* What somebody was sent, on their phone (SRV-104): one screen, the films under the words, all else a press away. */
 .an-got { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; padding-bottom: var(--s5); } .an-got p { margin: 0; }
-.an-got-from { display: flex; align-items: center; gap: var(--s2); color: var(--fg-2); font-size: 14px; } .an-got-from > span { min-width: 0; } .an-got-from b { color: var(--fg); }
+.an-got-from { display: flex; align-items: center; gap: var(--s2); color: var(--fg-2); font-size: 14px; } .an-got-from > span { min-width: 0; } .an-got-from b { color: var(--fg); } .an-got-from.an-got-from b { font-size: 15px; line-height: 20px; }
 .an-got-say { display: flex; align-items: center; gap: var(--s3); } .an-got-say > div { flex: 1; min-width: 0; }
 .an-got-c { color: var(--fg-2); font-size: 14px; font-weight: 650; } .an-got h1 { margin: 2px 0 0; font-size: 24px; line-height: 29px; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
 .an-got-where { flex: none; width: 76px; height: 76px; border-radius: var(--r-m); background: var(--sf1); } .an-got-where polyline { fill: none; stroke: var(--fg-3); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .an-got-where .on { stroke: var(--loss); stroke-width: 10; } .an-got-where .won { stroke: var(--gain); }

@@ -7,6 +7,7 @@ import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf, wholeIn } from './spread'
 import { slotLevel } from './level'
+import { whoSaid } from '../social/quicker'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** Hundredths with their sign; none on nothing. */
@@ -29,7 +30,6 @@ const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s)
 const mid = (name: string) => (isYou(name) ? 'you' : name)
 const list = (a: readonly string[]) => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 const s2 = (ms: number) => `${hundredths(ms)} s`
-const s3 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(3)} s`
 
 /** Slower through the part than the reference, ms: below zero it is quicker. */
 export const lossAt = (a: Pick<CompareAnswer, 'parts'>, part: number, focus: number, ref = 0): number => a.parts[part]!.ms[focus]! - a.parts[part]!.ms[ref]!
@@ -165,9 +165,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
   const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lostCorners(a, focus, ref)   // not one whose time is back on the way out of it (SRV-104)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
-  if (!gap) out.push('The two laps are equally quick.')
-  else if (Math.abs(gap) < LEVEL) out.push(`The two laps are ${s3(gap)} apart, too close to tell.`)
-  else out.push(`${cap(me)} ${is(me)} ${s3(gap)} ${gap > 0 ? 'slower' : 'quicker'} than ${mid(them)}.`)
+  out.push(`${whoSaid(mid(me), mid(them), gap / 1000, LEVEL / 1000)}.`)
 
   // Several parts together, where none has it alone (WEB-290): said beside the corners, and a corner in one is not said twice.
   const runs = runsOf(a, focus, ref).filter((r) => r.ms > 0), trades = tradesOf(a, focus, ref), pairs = outsOf(a, focus, ref), outs = paired ? pairs : []

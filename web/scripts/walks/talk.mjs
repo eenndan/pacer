@@ -122,7 +122,7 @@ export default {
         await drawn()
         if (larger > 1) window.__stood.length = 0
         await drawn()
-        words.textContent = "Mika Marrow by the clock. GPS can't tell under 0.92\u00a0s."
+        words.textContent = "Too close for GPS to be sure: it can tell from 0.92\u00a0s."
         await drawn()
         await drawn()
         return window.__stood

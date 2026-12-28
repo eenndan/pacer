@@ -82,7 +82,7 @@ try {
   await ben.shot('no-picture')
   const there = await ben.page.locator('.cmp-bad').innerText().catch(() => 'nothing'), text = await ben.text()
   ok('in the place of the picture as well, with no second try of what is not there', /ann's film is gone/.test(there) && !/Try again/.test(there), there)
-  ok('the comparison of the two laps stands', / s quicker|Level: /.test(text), text.slice(0, 400))
+  ok('the comparison of the two laps stands', / s quicker|the same time/.test(text), text.slice(0, 400))
   ok('no page failed', !errors.length, errors.join('\n'))
 } catch (e) { bad++; console.log(`FAIL ${step}: ${String(e.stack ?? e).split('\n').slice(0, 6).join('\n')}`); for (const p of people) await p.shot('failed') }
 await browser.close()

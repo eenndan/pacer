@@ -206,7 +206,7 @@ export default {
   } },
   // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
   'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth is 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^Level: 0\.018\ss apart$/, /^Mika Marrow by the clock\. GPS can't tell under 0\.07\ss\.$/]]) {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure: it can tell from 0\.07\ss\.$/]]) {
       step(`from the ranking, ${name}`)
       await page.goto('about:blank')
       await go('?social-as=apex_otter#/track/cinder-point')
@@ -224,14 +224,14 @@ export default {
     await go('?social-as=apex_otter#/')
     const post = page.locator('article', { hasText: 'Comparison' }).filter({ hasText: 'Wet Line Wren' }).filter({ has: page.locator('.an-result') }).first()
     await post.locator('.an-result').scrollIntoViewIfNeeded()
-    expect(/^Wet Line Wren is 0\.114\ss quicker$/.test(await post.locator('.an-result b').innerText()) && !(await post.locator('.k-delta').count()), `the post says ${await post.innerText()}`)
+    expect(/^Wet Line Wren was 0\.114\ss quicker than you$/.test(await post.locator('.an-result b').innerText()) && !(await post.locator('.k-delta').count()), `the post says ${await post.innerText()}`)
     await post.locator('.an-live').waitFor()
     expect(!(await post.locator('.cmp-delta').isVisible()), 'while it plays a second gap stands on it')
     step('in a message')
     await page.goto('about:blank')
     await go('?social-as=apex_otter#/compare/s111/s187')
     await on('button', 'Send', { exact: true }).click()
-    await on('dialog', /^Send/).getByText(/^Chicane Moth is 0\.240\ss quicker$/).waitFor()
+    await on('dialog', /^Send/).getByText(/^Chicane Moth was 0\.240\ss quicker than Apex Otter$/).waitFor()
   } },
   // Nor is the line under a phone's film of the corner before it.
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {

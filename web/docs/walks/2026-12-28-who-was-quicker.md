@@ -27,3 +27,6 @@ As SRV-101.27 has it. Six tasks and their true answers were written down before 
 - "Mika Marrow by the clock" is read twice.
 - C5 is 0.32 s alone on a card, and 0.39 s with the way out in Compare. Both say so, and it still costs a thought.
 - For others: "+0.118, level with Pit Lane Pixel" in a ranking (SRV-101.26 takes it away); "Requests 1" that pushes the list of messages down (SRV-101); the throttle that Pacer does not see.
+
+## One wording with SRV-97
+SRV-97 did the same outside Compare ([quicker](2026-12-28-quicker.md)), with a sentence of its own. Theirs was understood better where two are too near, so it is said here as well, from one file (SRV-104.20): "By the clock Mika Marrow was 0.018 s quicker", and under it "Too close for GPS to be sure: it can tell from 0.07 s." The people above read "Level: 0.018 s apart / Mika Marrow by the clock" and "is 0.240 s quicker". **The two together were not walked by new people.**

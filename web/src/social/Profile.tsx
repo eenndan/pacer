@@ -31,6 +31,8 @@ import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareALap'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, useAsync } from './ui'
+import { whoSaid } from './quicker'
+import { lapLevel } from '../compare/level'
 
 const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), own2 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnLaps }))
 const myClubs = () => import('../clubs/MyClubs')
@@ -85,14 +87,17 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
 
 /** "You are 0.412 s quicker at Quillmere Park": the way into the comparison. */
 function Between(props: { apart: Apart }) {
-  const { apart: { track, vehicleClass, a, b, byS, level } } = props
+  const { apart: { track, vehicleClass, a, b, byS } } = props
   return (
+    <>
     <a class="pf-apart" href={to.compare(b.id, a.id)}>
       <span class="pf-apart-art"><TrackArt line={b.trace} /></span>
-      <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s ${byS < 0 ? 'quicker' : 'slower'}`} at {track.name}</b>
-        <span class="k-meta">{lapTime(a.lapTimeS)} to {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
+      <span class="pf-apart-what"><b>{whoSaid('you', b.author.name, byS, lapLevel(a, b), track.name)}</b>
+        <span class="k-meta">{lapTime(a.lapTimeS)} and {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
       <Icon name="caret-right" size={18} />
     </a>
+    <a class="soc-link pf-all" href={to.versus(a.author.handle, b.author.handle)}>All tracks you both drove</a>
+    </>
   )
 }
 

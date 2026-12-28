@@ -6,13 +6,13 @@ import { inOrder } from '../analyses/model'
 import { usePair } from '../analyses/usePair'
 import { lapsOf, withOwn } from '../community/reader'
 import { useLive } from '../community/use'
-import { isLevel, lapLevel } from '../compare/level'
+import { lapLevel } from '../compare/level'
 import { fromPost, myBestBeside } from '../compare/storeLaps'
 import type { Slot } from '../compare/store'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { NotHere } from '../social/NotHere'
@@ -28,6 +28,7 @@ import { FRIENDS, sentLaps, type FriendLap } from './letters'
 import { and } from './names'
 import { TALKS, isMe, othersIn, talk, turnSound, type KeptSaid, type KeptTalk, type KeptTurn } from './talks'
 import { saySent, wentWords } from './went'
+import { besideSaid } from '../social/quicker'
 import './friendTalk.css'
 
 interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null; /** What is known of their lap: whether they are who they seem. */ f?: FriendLap }
@@ -66,7 +67,7 @@ function Turn({ s }: { s: Step }) {
       {s.f?.doubt ? <Doubtful of={s.f} /> : null}
       {t.note ? <p class="ft-note">{t.note}</p> : null}
       {x ? <Over id={t.id} x={x} theirs={!s.me} /> : lap ? (
-        <div class="ft-lap" data-theme="dark"><TrackArt line={lap.trace} foot={0.3} /><div><LapTime s={lap.lapTimeS} size="l" />{before ? <span class="ft-gap"><DeltaPill s={lap.lapTimeS - before.lapTimeS} level={lapLevel(lap, before)} size="s" /> {isLevel(lap.lapTimeS - before.lapTimeS, lapLevel(lap, before)) ? 'with' : 'to'} {before.mine ? 'your lap' : before.author.name}</span> : null}<span class="k-meta">{lap.track.name}</span></div></div>
+        <div class="ft-lap" data-theme="dark"><TrackArt line={lap.trace} foot={0.3} /><div><LapTime s={lap.lapTimeS} size="l" />{before ? <span class="ft-gap">{besideSaid(lap.lapTimeS - before.lapTimeS, lapLevel(lap, before), before.mine ? 'your lap' : before.author.name)}</span> : null}<span class="k-meta">{lap.track.name}</span></div></div>
       ) : t.lap || t.note ? null : <p class="k-meta">This lap isn't here any more.</p>}
       {x?.text ? <p class="ft-text">{x.text}</p> : null}
       {t.more ? <p class="k-meta">A newer Pacer wrote more here. It goes along in your answer.</p> : null}

@@ -36,8 +36,10 @@ export function leadOf(d: Duel): Lead | null {
   const even = by === 0 || (d.winner ? d.winner === 'level' : d.format !== 'corners' && isLevel(by, d.levelS ?? 0))
   return { who: even ? null : (d.format === 'best' ? x < y : x > y) ? 'from' : 'to', by }
 }
-export const amount = (d: Duel, by: number): string => (d.format === 'corners' ? `${by} ${by === 1 ? 'corner' : 'corners'}` : by.toFixed(3))
-/** "You lead by 0.214", "Apex Otter won by 2 corners". */
+export const amount = (d: Duel, by: number): string => (d.format === 'corners' ? `${by} ${by === 1 ? 'corner' : 'corners'}` : `${by.toFixed(3)} s`)
+/** Too near for a lead: who is ahead by the clock all the same. That it is not sure goes with it: this line stands in lists, on a picture and in what is sent. */
+const byClock = (d: Duel, by: number): string => { const w = (d.format === 'best' ? d.from.score! < d.to.score! : d.from.score! > d.to.score!) ? 'from' : 'to'; return `By the clock ${d.me === w ? 'you lead' : `${d[w].user.name} leads`} by ${amount(d, by)}, too close to be sure` }
+/** "You lead by 0.214 s", "Apex Otter won by 2 corners". */
 export function headline(d: Duel): string {
   const l = leadOf(d), me = d.me ? nameIn(d, d.me) : ''
   if (d.state === 'declined') return 'Declined'
@@ -45,8 +47,8 @@ export function headline(d: Duel): string {
   if (d.state === 'asked') return d.me === 'to' ? `${d.from.user.name} challenges you` : d.me === 'from' ? `Waiting for ${d.to.user.name}` : `${d.from.user.name} asked ${d.to.user.name}`
   // Not "yet": it may have been there, and be deleted or no longer public. Which of these is its driver's business (SRV-64).
   if (!l) { const none = (['from', 'to'] as const).filter((w) => !d[w].lap); return none.length === 1 ? `${nameIn(d, none[0]!)} ${none[0] === d.me ? 'have' : 'has'} no lap in it` : 'No laps in it' }
-  if (!l.who && l.by) return d.state === 'finished' ? `A draw, ${amount(d, l.by)} s apart` : `Level, ${amount(d, l.by)} s apart`
-  if (!l.who) return d.state === 'finished' ? 'A draw' : 'Level'
+  if (!l.who && l.by) return d.state === 'finished' ? `A draw: ${amount(d, l.by)} apart` : byClock(d, l.by)
+  if (!l.who) return d.state === 'finished' ? 'A draw' : d.format === 'corners' ? 'As many corners each' : 'The same time'
   const n = nameIn(d, l.who), you = n === me && !!me
   return d.state === 'finished' ? `${n} won by ${amount(d, l.by)}` : `${n} ${you ? 'lead' : 'leads'} by ${amount(d, l.by)}`
 }

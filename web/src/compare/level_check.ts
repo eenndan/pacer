@@ -53,7 +53,7 @@ const PLACES: Record<string, Asks> = {
   'Two drivers: the score': (a, b) => score([{ a, b }]).join() === '0,0',
   'Two drivers: the one line': (a, b) => nearest(sharedTracks([a, b], anna.id, bo.id))!.level,
   'whose lap to learn from': (a, b) => { const l = learnFromOf(anna.id, [a, b], [], () => false)!; return isLevel(l.laps[0]!.byS, lapLevel(l.laps[0]!.post, l.mine)) },
-  'what is said as a lap is posted': (a, _, o) => /[Ll]evel|less than GPS/.test(toldOf(o, { ...standingOf(o, [a, o]), goals: [] }).text),
+  'what is said as a lap is posted': (a, _, o) => /too close|less than GPS/.test(toldOf(o, { ...standingOf(o, [a, o]), goals: [] }).text),
   'a duel on the best lap': (a, b) => isLevel(a.lapTimeS - b.lapTimeS, levelIn('best', [a, b], [null, null], linesOf)),
   'the picture of a day': (a, b) => /LEVEL/.test(written((c) => paintDay(c, 1350, { track, date: '2026-12-01', people: nobody } as unknown as DayPage, [b, a], null))),
 }
@@ -85,6 +85,7 @@ holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks
 // ---- every place there is
 /** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
 const LET: Record<string, string> = {
+  'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
   'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
   'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
   'community/scenes/messages.scene.ts': 'the sample’s drivers', 'community/scenes/reviews.scene.ts': 'the sample’s drivers', 'community/scenes/threads.ts': 'the sample’s drivers', 'compare/CompareStart.tsx': 'which lap goes first', 'compare/Picker.tsx': 'finds the next one to offer', 'compare/RaceLadder.tsx': 'the figure alone, in Compare',
@@ -101,31 +102,39 @@ for (const f of Object.keys(LET)) holds(two.includes(f), `${f} is let off in lev
 // A gap is coloured by its sign unless it is told under what it is level.
 for (const f of files) for (const [tag] of readFileSync(src + f, 'utf8').matchAll(/<DeltaPill\b[^\n]*?\/>/g)) if (TWO.test(tag)) holds(/\blevel=/.test(tag), `${f}: a gap of two laps without \`level\`: ${tag.slice(0, 90)}`)
 // And whatever says so in words says close by when they are level: a claim may rest on a figure that came from elsewhere (`byS`, `leader`).
-const CLAIM = /\bleads\b(?! to)|\bs (quicker|slower|ahead|behind)\b|ahead of you|\bis quicker\b|Won by/, OR = /level|\beven\b|less than GPS/i
+const CLAIM = /\bleads\b(?! to)|\bs (quicker|slower|ahead|behind)\b|ahead of you|\bis quicker\b|Won by/, OR = /level|\beven\b|less than GPS|too close|UNSURE|whoSaid|besideSaid|lost\(i\)|'A draw|= leadOf|chase\b/i
 /** Said of something else: file, and words of the line. */
 const SAID: [string, string][] = [['social/Goals.tsx', 'Reached on'], ['recap/words.ts', 'than on lap'], ['stories/StoryScene.tsx', 'of the votes'],
   ['pages/PuzzlePage.tsx', 'a.totalMs'], ['recap/picture.ts', 'quicker there'], ['social/Challenges.tsx', 'won.length > 1'], ['social/Challenges.tsx', '<Board rows'], ['social/Goals.tsx', 'none to look for'], ['social/Goals.tsx', 'than that already'], ['social/Versus.tsx', 'd.won[0]'], ['social/localApi.ts', 'is quicker already']]
 const words = files.filter((f) => !/^(analysis|app|compare|video|export)\//.test(f)).flatMap((f) => { const l = readFileSync(src + f, 'utf8').split('\n'); return l.flatMap((x, i) => (!/^\s*(\/?\*|\/\/)/.test(x) && CLAIM.test(x.replace(/\/\/ .*|\/\*.*?\*\/|(who|which lap) is quicker/gi, '')) && !OR.test(l.slice(Math.max(0, i - 4), i + 1).join('\n')) ? [[f, x.trim()] as const] : [])) })
 for (const [f, x] of words) holds(SAID.some(([g, w]) => g === f && x.includes(w)), `${f} says who is quicker, and nothing close by of when they are level: ${x.slice(0, 160)}`)
 for (const [g, w] of SAID) holds(words.some(([f, x]) => f === g && x.includes(w)), `${g} ("${w}") is let off in level_check.ts and says no such thing any more`)
-// Level is said once, and nothing beside it says otherwise (SRV-97.5). The words of Activity, drawn: no call to beat, no sign.
+// Who was quicker is one sentence with a name and a figure, and of two too near it says "by the clock" and that it is not sure; nothing beside it says otherwise (SRV-97.5, .6). The words of Activity, drawn: no call to beat, no sign.
 // A page's styles are nothing here, and a build's settings are none.
 registerHooks({ resolve: (spec, c, next) => (spec.endsWith('.css') ? { url: 'data:text/javascript,', shortCircuit: true } : next(spec, c)), load: (url, c, next) => { const r = next(url, c); return url.includes('/src/social/activityRows') ? { ...r, source: String(r.source).replace(/import\.meta\.env/g, '({})') } : r } })
 Object.assign(globalThis, { location: { search: '', hash: '', pathname: '/', href: 'http://pacer.test/' }, addEventListener: () => {} })
 const { LOOKS, lost } = await import('../social/activityRows'), flat = (v: unknown): string => (v == null || typeof v === 'boolean' ? '' : Array.isArray(v) ? v.map(flat).join('') : typeof v === 'object' ? flat((v as { props?: { children?: unknown } }).props?.children) : String(v))
-for (const kind of ['beaten', 'rival', 'passed'] as const) for (const [byS, level] of [[0.016, true], [0.9, false]] as const) {
-  const lap = { id: 'a', trackName: 'T', vehicleClass: 'Senior' as const, lapTimeS: 50 + byS }, i: ActivityItem = { id: kind, kind, at: 0, who: bo, lap, by: { id: 'b', lapTimeS: 50 }, challenge: { id: 'x', title: 'X' }, levelS: 0.2 }, look = LOOKS[kind]!, act = look.act!(i)!, said = `${flat(look.text({ key: '', kind, items: [i], at: 0 }))} [${act.label}]`
-  holds(/\blevel\b/i.test(said) === level && /beat/i.test(act.label) !== level && !!act.strong !== level, `Activity, ${kind} by ${byS} s: ${said}`)
+const { whoSaid, besideSaid, thanSaid } = await import('../social/quicker')
+const SAYS: [string, string][] = [[whoSaid('Ivo', 'you', -0.146, 0.07), 'Ivo was 0.146 s quicker than you'], [whoSaid('Ivo', 'you', 0.146, 0.07), 'You were 0.146 s quicker than Ivo'], [whoSaid('you', 'Ivo', -0.146, 0.07), 'You were 0.146 s quicker than Ivo'], [whoSaid('Ivo', 'Hana', 0.162), 'Hana was 0.162 s quicker than Ivo'],
+  [whoSaid('Hana', 'you', 0.016), 'By the clock you were 0.016 s quicker than Hana, too close for GPS to be sure'], [whoSaid('Ivo', 'Hana', -0.016), 'By the clock Ivo was 0.016 s quicker than Hana, too close for GPS to be sure'], [whoSaid('Ivo', 'Hana', -0.5, 0.07, 'T'), 'Ivo was 0.500 s quicker than Hana at T'], [whoSaid('Ivo', 'you', 0), 'You and Ivo: the same time'], [besideSaid(-0.146, 0.07, 'you'), '0.146 s quicker than you'], [besideSaid(0.3, 0.07, 'you'), '0.300 s slower than you'], [besideSaid(-0.016, 0.07, 'you'), '0.016 s quicker than you, too close for GPS to be sure'], [besideSaid(0.3, 0.07, 'you', 'T'), '0.300 s slower than you at T'],
+  [thanSaid(0.146, 0.07), '0.146 s slower'], [thanSaid(-0.016), '0.016 s quicker, not sure'], [thanSaid(0), 'Same time']]
+for (const [is, was] of SAYS) holds(is.replace(/\u00a0/g, ' ') === was, `"${is}", not "${was}"`)
+for (const kind of ['beaten', 'rival', 'passed'] as const) for (const [byS, near] of [[0.016, true], [0.9, false]] as const) {
+  const lap = { id: 'a', trackName: 'T', vehicleClass: 'Senior' as const, lapTimeS: 50 + byS }, i: ActivityItem = { id: kind, kind, at: 0, who: bo, lap, by: { id: 'b', lapTimeS: 50 }, challenge: { id: 'x', title: 'X' }, levelS: 0.2 }, look = LOOKS[kind]!, act = look.act!(i)!, said = `${flat(look.text({ key: '', kind, items: [i], at: 0 }))} [${act.label}]`.replace(/\u00a0/g, ' ')
+  holds(/too close for GPS/i.test(said) === near && /was 0\.900 s quicker than/.test(said) !== near && said.includes(`${byS.toFixed(3)} s`) && /beat/i.test(act.label) !== near && !!act.strong !== near, `Activity, ${kind} by ${byS} s: ${said}`)
 }
-/** What calls to beat somebody, or gives a figure its sign, says close by what it is when they are level. */
-const BEAT = /['">]Beat (it|this week)\b|gap\(-byS\)/, CLEAR = ["'corner-lost':", '{chase ?'], OF = /\beven\b|level\b[^`'"]*\?/i
-for (const f of files) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (BEAT.test(x) && !CLEAR.some((w) => x.includes(w))) holds(OF.test(x) && !/`\$\{gap\(-byS\)\}\$/.test(x), `${f} calls to beat somebody it may be level with, or signs a level gap: ${x.trim().slice(0, 140)}`)
 holds(!lost({ kind: 'beaten', lap: { lapTimeS: 50.016 }, by: { lapTimeS: 50 }, levelS: 0.2 } as ActivityItem) && lost({ kind: 'corner-lost', lap: { lapTimeS: 50.016 }, by: { lapTimeS: 50 }, levelS: 0.2 } as ActivityItem) && (readFileSync(src + 'social/Activity.tsx', 'utf8').match(/&& lost\(i\)/g) ?? []).length === 2, 'the head of Activity: a place is lost, or somebody to be beaten, though they are level; or a corner lost is not')
-for (const [f, w] of [['social/LearnLap.tsx', '<GoalButton post={post} level='], ['pages/RecapPage.tsx', "n.level ? 'Aim for under'"], ['community/cards/home.tsx', '`Level with the record of'], ['friends/FriendTalk.tsx', "? 'with' : 'to'"], ['friends/SendFriend.tsx', "? 'with' : 'to'"]] as const) holds(readFileSync(src + f, 'utf8').includes(w), `${f} says something else beside "level" (looked for: ${w})`)
-/** The sentence over it says "Level" (compare/result.ts): the line beside it does not say so again. */
-for (const f of ['community/CompareCard.tsx', 'community/cards/PairCard.tsx']) { const t = readFileSync(src + f, 'utf8'); holds(/<Result\b/.test(t) && !/['"`>]Level\b/.test(t), `${f} says "Level" beside a sentence that does`) }
-/** One reason, in the same words. */
-for (const f of files.filter((x) => !/^(compare|app|analysis)\//.test(x))) for (const [w] of readFileSync(src + f, 'utf8').matchAll(/Dead level|dead heat|[Tt]oo close (?!for GPS to tell)(to|for)[^`'"<]{0,24}/g)) holds(false, `${f}: "${w}": Level, or a draw, is the word, and "too close for GPS to tell" the reason`)
+const people = files.filter((f) => !/^(compare|app|analysis|analyses|export|clubs|days|reviews|talk|store|recap|video)\//.test(f)), signs = (f: string): boolean => /<DeltaPill\b|\bgap\((?!\))[^)]/.test(readFileSync(src + f, 'utf8').replace(/^import .*$/gm, ''))
+/** What calls to beat somebody says close by what it is when they are too near. */
+for (const f of files) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (/['">]Beat (it|this week)\b/.test(x) && !["'corner-lost':", '{chase ?'].some((w) => x.includes(w))) holds(/\beven\b|level\b[^`'"]*\?/i.test(x), `${f} calls to beat somebody who may be too near to say: ${x.trim().slice(0, 140)}`)
+/** A figure beside two people that is said by hand has its doubt on the same line. Not the clock while they drive (watchHud): the page says of the whole lap how sure it is. */
+for (const f of people.filter((f) => !/^(social\/quicker|kit\/marks|watch\/|social\/watchHud)/.test(f)).concat('recap/picture.ts', 'pages/RecapPage.tsx')) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (/(\bsecs\(|byS\.toFixed\(3\)).*(ahead|behind|quicker than|\bapart\b|\bfrom\b)/.test(x)) holds(/to be sure|to tell|lost\(i\)|\{chase \?|slower than the record|own \?|from lap /.test(x), `${f} gives a gap of two and no doubt: ${x.trim().slice(0, 140)}`)
+/** Outside Compare and what is worked out of one's own recording: no sign, no arrow, and no "level" beside two people. A column keeps its +; tables of corners are Compare's. */
+const SIGNED: Record<string, string> = { 'boards/Board.tsx': 'the column of a list in order of time', 'social/LapMore.tsx': 'the same', 'social/BestOf.tsx': 'a table of parts', 'social/Corners.tsx': 'a table of corners', 'social/Driven.tsx': 'a table of corners', 'social/Versus.tsx': '', 'social/Progress.tsx': 'one driver’s own', 'social/Library.tsx': 'one’s own recordings', 'social/SessionPage.tsx': 'laps of one session', 'social/MineCompare.tsx': 'one’s own two laps', 'social/draw.ts': 'under a chart', 'watch/begin.ts': 'what a corner costs', 'watch/Two.tsx': 'what a corner costs', 'pages/RecapPage.tsx': 'one’s own gain', 'pages/CardPage.tsx': 'one corner', 'stories/StoryScene.tsx': 'the votes of a poll', 'cards/DuoClip.tsx': 'under a film', 'cards/paint.ts': 'a picture’s table', 'pages/PuzzlePage.tsx': 'one corner', 'social/Goals.tsx': 'what is left to a goal', 'social/Logbook.tsx': 'one’s own', 'kit/marks.tsx': 'draws it', 'kit/dev.tsx': 'shows it' }
+delete SIGNED['social/Versus.tsx']
+for (const f of people) if (signs(f)) holds(f in SIGNED, `${f} gives how far apart two are with a sign or an arrow: say it with social/quicker.ts, or why not in level_check.ts`)
+for (const f of Object.keys(SIGNED)) holds(signs(f), `${f} is let off in level_check.ts and signs nothing any more`)
+for (const f of people) for (const [w] of readFileSync(src + f, 'utf8').replace(/\/\/ .*|\/\*.*?\*\//g, '').matchAll(/Dead level|dead heat|[Tt]oo close (?!for GPS to (tell|be sure)|to be sure)(to|for)[^`'"<]{0,24}|(?<=['"`>])(is |are )?[Ll]evel (with|at) [^'"`<]{0,20}/g)) holds(/^social\/(Goals|lesson)/.test(f), `${f}: "${w}": how near two are is said by social/quicker.ts`)
 console.log(`level: ${two.length} files hold two lap times against each other, ${two.length - quiet.length} of them ask how level they are, ${quiet.length} say of nobody that they are quicker`)
 console.log(failed ? `level: ${failed} of ${held} failed` : `level: ${held} hold`)
 process.exit(failed ? 1 : 0)

@@ -5,7 +5,7 @@ import { type Named, trackNames } from '../boards/names'
 import { isLevel, placeLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import './groups.css'
-import { gap, lapTime } from '../app/format'
+import { lapTime } from '../app/format'
 import { Board } from '../boards/Board'
 import { useArt } from '../boards/lines'
 import { Pick } from '../boards/Pick'
@@ -24,6 +24,7 @@ import { Rest, usePages } from './pages'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
+import { secs } from './quicker'
 
 const AT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** By the reader's clock. */
@@ -38,7 +39,7 @@ function standing(c: ChallengePage, state: string, me: User | null): string {
   const top = state === 'finished' ? front(c) : []
   if (top.length > 1 && top.includes(mine)) return `You share first place, ${plural(c.drivers, 'driver')}: too close for GPS to tell.`
   const ahead = c.standings.filter((r) => r.rank < mine.rank).at(-1), of = `You ${state === 'finished' ? 'finished' : 'are'} ${nth(mine.rank)} of ${c.drivers}`
-  return ahead ? `${of}, ${gap((Math.round(mine.post.lapTimeS * 1000) - Math.round(ahead.post.lapTimeS * 1000)) / 1000)} s to ${ahead.post.author.name}.` : `${of}.`
+  return ahead ? `${of}, ${secs(mine.post.lapTimeS - ahead.post.lapTimeS)} behind ${ahead.post.author.name}${isLevel(mine.post.lapTimeS - ahead.post.lapTimeS, placeLevel(ahead.post, mine.post, mine.lined?.[1] ?? 0)) ? ', too close for GPS to be sure' : ''}.` : `${of}.`
 }
 
 function OneChallenge(props: { id: string }) {
