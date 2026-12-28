@@ -13,12 +13,11 @@ import { api } from '../social/api'
 import { Dots } from '../social/Dots'
 import { to } from '../social/routes'
 import { Later, lineOf } from '../social/ui'
-import { Voice } from '../talk/Voice'
 import { ago, full } from '../messages/when'
 import { Facts, Kind, placed } from './Notes'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
-const oops = (e: unknown) => void toast(lineOf(e), { bad: true }), keep = () => import('./Keep')
+const oops = (e: unknown) => void toast(lineOf(e), { bad: true }), keep = () => import('./Keep'), voice = () => import('../talk/Voice').then((m) => ({ default: m.Voice }))
 export interface AnswerProps { q: ReviewRequest; v: Review; laps: Laps; lit: number | null; /** A corner on the films, or a place on the lap that is in none. */ onPlay: (at: { corner: number } | { f: number; id: string }) => void; /** One's own: it can be taken back. */ own?: boolean }
 const cornerOf = (n: ReviewNote, laps: Laps) => cornerAt(laps, n.atM / laps.lengthM)
 /** What to do at the corner to begin with stands with it; a question asked there, or a word of praise, does not. */
@@ -46,7 +45,7 @@ export function First(props: AnswerProps) {
       {/* What became of it, for whoever wrote it: looked for right here, and found at the very end or nowhere. */}
       {props.own && became(q, v) ? <p class="k-meta ra-became">{became(q, v)}</p> : v.helped && !q.mine ? <p class="ra-helped"><Icon name="heart" size={16} fill />{q.lap.author.name} says it helped</p> : null}
       {v.summary ? <p class="ra-sum">{v.summary}</p> : null}
-      {v.spoken ? <Voice id={v.id} {...v.spoken} /> : null}
+      {v.spoken ? <Later load={voice} with={{ id: v.id, ...v.spoken }} /> : null}
       <div class="ra-first">
         <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} laps={laps} own={props.own} /></div>)}
