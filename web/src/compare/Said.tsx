@@ -1,6 +1,6 @@
 // Where it went, in the headline: a sentence or two from the figures the page prints. Apart from Losses.tsx, which the page has from the start.
 import { nameIn } from './names'
-import { tryable } from './PickCorner'
+import { tryable } from './sides'
 import { type Studio, useStudio } from './store'
 import { answerAt } from './toTry'
 import { headSays } from './walk'
