@@ -96,12 +96,12 @@ export const social = {
   },
   async progress(c, handle) {
     const id = await person(c, handle)
-    const rows = await c.all<{ id: string; track_id: string; vehicle_class: VehicleClass; lap_time_s: number; created_at: number; conditions: LapPost['conditions']; timed: number | null; level_s: number | null; open_ms: number | null; name: string; country: string; length_m: number }>(sql`SELECT l.id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, l.conditions, l.level_s, l.open_ms,
+    const rows = await c.all<{ id: string; track_id: string; vehicle_class: VehicleClass; lap_time_s: number; created_at: number; conditions: LapPost['conditions']; timed: number | null; level_s: number | null; open_ms: number | null; drove_on: string | null; name: string; country: string; length_m: number }>(sql`SELECT l.id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, l.drove_on, l.conditions, l.level_s, l.open_ms,
       json_array_length(l.session, '$.laps') AS timed, t.name, t.country, t.length_m FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.author_id = ${id} AND l.kept_by IS NULL AND l.demo = 0 AND ${seesLap(c)} ORDER BY l.created_at, l.id`)
     const by = new Map<string, TrackProgress>()
     for (const r of rows) {
       const key = `${r.track_id}|${r.vehicle_class}`, t = by.get(key) ?? { track: { id: r.track_id, name: r.name, country: r.country, lengthM: r.length_m }, vehicleClass: r.vehicle_class, laps: [] }
-      t.laps.push({ id: r.id, lapTimeS: r.lap_time_s, createdAt: r.created_at, conditions: r.conditions, timed: r.timed ?? 1, ...keptIn(r) })
+      t.laps.push({ id: r.id, lapTimeS: r.lap_time_s, createdAt: r.created_at, conditions: r.conditions, timed: r.timed ?? 1, ...keptIn(r), ...(id === c.who && r.drove_on ? { droveOn: r.drove_on } : {}) })
       by.delete(key)         // the last shared is the last put
       by.set(key, t)
     }

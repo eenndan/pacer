@@ -38,10 +38,10 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
     </div>
   )
 }
-export async function openInvite(club?: { id: string; name: string }): Promise<void> {
+export async function openInvite(club?: { id: string; name: string }, title = 'Invite a friend'): Promise<void> {
   try {
     if (!(await signInFirst())) return
     const { me } = await state()
-    if (me) await openSheet({ title: club ? 'Invite a friend' : 'Share your page' }, (close) => <Sheet me={me} club={club} close={close} />)
+    if (me) await openSheet({ title }, (close) => <Sheet me={me} club={club} close={close} />)
   } catch (e) { toast(lineOf(e), { bad: true }) }
 }

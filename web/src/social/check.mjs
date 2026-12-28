@@ -207,6 +207,11 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     const SH = await import('../social/shelves.ts')
     eq('what clubs say is on the shelf of talk, and what has no part is always shown', [SH.shelfOf('club'), SH.shelfOf('like'), SH.shelfOf('notice'), SH.isQuiet('notice', new Set(SH.PARTS)), SH.isQuiet('club', new Set(['talk'])), SH.isQuiet('like', new Set(['laps']))], ['talk', 'laps', 'who', false, false, true])
     eq('the steps of a driver', [c.steps.map((s) => s.id), c.gainedMs, c.days, c.timed], [['a', 'c', 'e'], 1500, 4, 15])
+    // One's own page (SRV-103): against the first lap in the same conditions, by the day it was driven where that is told, and never a day of posting called one of driving.
+    const D = 864e5, own = (id, lapTimeS, at, conditions = 'Dry', droveOn) => ({ id, lapTimeS, createdAt: D * (20000 + at), conditions, timed: 1, ...(droveOn ? { droveOn } : {}) }), alike = (...x) => ST.firstAlike(x)?.id ?? null
+    eq('the first in the same conditions, on another day', [alike(own('w', 70, 1, 'Wet'), own('a', 62, 2), own('b', 60, 3)), alike(own('w', 70, 1, 'Wet'), own('b', 60, 3)), alike(own('a', 62, 3), own('b', 60, 3)), alike(own('b', 60, 1), own('a', 62, 3))], ['a', null, null, null])
+    eq('...by the day of driving', [alike(own('b', 61, 1, 'Dry', '2024-09-20'), own('a', 62, 8, 'Dry', '2024-08-02')), alike(own('a', 62, 8, 'Dry', '2024-08-02'), own('b', 61, 8, 'Dry', '2024-09-20'))], ['a', 'a'])
+    eq('a day of posting is called so', [/^Shared /.test(ST.dayOf(own('a', 62, 1)).said), /Shared/.test(ST.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
     eq('a slower lap is no step', [ST.climbOf(l.slice(0, 2)).best.id, ST.climbOf(l.slice(0, 2)).gainedMs], ['a', 0])
     eq('the best when each lap was shared', [...ST.bestThen(l, c)].map((r) => r.map((x) => x.id)), [['e', 'e'], ['d', 'c'], ['c', 'c'], ['b', 'a'], ['a', 'a']])
     // WEB-134: once over the laps, however many: each is looked at a fixed number of times.

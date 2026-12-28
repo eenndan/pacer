@@ -42,6 +42,17 @@ export function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Gener
   }
 }
 
+/** The day a lap of one's own is told with: the one it was driven where the driver said so, else the one it was shared, and called that. The year only where it is another than this one. */
+export function dayOf(l: { createdAt: number; droveOn?: string }): { at: number; on: string; said: string } {
+  const d = new Date(l.droveOn ? `${l.droveOn}T12:00` : l.createdAt), on = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+  return { at: d.getTime(), on, said: l.droveOn ? on : `Shared ${on}` }
+}
+/** The lap the best is told against: the first there in the same conditions, on another day; nothing where that one was no slower. */
+export function firstAlike(laps: readonly ProgressLap[]): ProgressLap | null {
+  const { best } = climbOf(laps), first = laps.filter((l) => l.conditions === best.conditions).sort((a, b) => dayOf(a).at - dayOf(b).at)[0]!
+  return dayOf(first).on !== dayOf(best).on && first.lapTimeS > best.lapTimeS ? first : null
+}
+
 /** Which track's chart was pressed for in the first part of one's page: Progress opens at it (SRV-103). */
 export const chartOf = { key: '' }
 /** The step under which the app calls two lap times level (refused-2026-09.md §38, studio's timing step). */

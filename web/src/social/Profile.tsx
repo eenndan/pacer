@@ -30,7 +30,8 @@ import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareALap'
 import { Grid, Pic, Tile, Waiting } from './Tile'
-import { day, Failed, Heading, Later, failed, useAsync } from './ui'
+import { dayOf } from './strive'
+import { Failed, Heading, Later, failed, useAsync } from './ui'
 
 const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), mine = () => import('./MyTracks')
 const myClubs = () => import('../clubs/MyClubs')
@@ -105,7 +106,7 @@ function Laps(props: { handle: string; front: UserFront | null; turn: number; ow
   return (
     <>
       {tracks.length > 1 || only ? <div class={`k-chips pf-by ${own ? 'all' : ''}`} role="group" aria-label="Tracks">{only ? <Chip icon="video-camera" on={film} onClick={() => { pick(null); location.hash = film ? '#/me?laps' : '#/me?videos' }}>With video</Chip> : null}<Chip on={!track && !(only && film)} onClick={() => { pick(null); if (only && film) location.hash = '#/me?laps' }}>All</Chip>{tracks.map(({ id, name }) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
-      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} {...(own ? { under: day(p.createdAt) } : {})} />)}</Grid>
+      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} {...(own ? { under: dayOf(p).said } : {})} />)}</Grid>
         : own && !film && !front.best && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
         : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Nothing shared yet'} action={{ label: 'Post a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}
@@ -170,10 +171,10 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
               <Later quiet key="analyses" load={analyses} with={{ handle: user.handle, title: 'Your comparisons', most: 3 }} />
               <Later quiet key="own" load={own1} with={{}} />
               <Later quiet load={friends} with={{}} />
-              {front.data && (!best || best.demo) ? <Laps handle={user.handle} front={front.data} turn={turn} own name={user.name} /> : null}
+              {front.error ? <Failed line={front.error} retry={front.retry} /> : front.data && (!best || best.demo) ? <Laps handle={user.handle} front={front.data} turn={turn} own name={user.name} /> : null}
               <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} /></div>
             </>
-            : front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={`${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}
+            : front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={own ? 'laps' : `${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}
         </section>
         {own && tab === 'progress' && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {own || tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
