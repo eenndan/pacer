@@ -1,5 +1,6 @@
 // What a recap tells (WEB-221): the facts of these laps and no others. No trend, no forecast, no score (refusals §10, §24, §38). A shared session says its
 // best lap and its lap times; where the recording is in this browser too, or was never shared, the first clean lap is there as well, corner by corner.
+import { LANG } from '../kit/lang'
 import { isLevel, lapLevel } from '../compare/level'
 import { store } from '../app/store'
 import { duels, recordOf } from '../community/api/duels'
@@ -118,7 +119,7 @@ const YEAR = 300 * 864e5
 export async function taleOfTime(from: number, to: number, handle?: string): Promise<Tale> {
   const r = import.meta.env.VITE_ONLINE ? await reader({ handle: handle ?? (await whoReads()).me?.handle }) : await reader(), who = handle === undefined ? r.me : r.byHandle(handle)
   if (!who) throw lost(handle === undefined ? 'Your profile' : 'That driver')
-  const all = r.posts.filter((p) => p.author.id === who.id && driven(p) && p.createdAt < to), laps = all.filter((p) => p.createdAt >= from), title = new Date((from + to) / 2).toLocaleDateString(undefined, to - from > YEAR ? { year: 'numeric' } : { month: 'long' })
+  const all = r.posts.filter((p) => p.author.id === who.id && driven(p) && p.createdAt < to), laps = all.filter((p) => p.createdAt >= from), title = new Date((from + to) / 2).toLocaleDateString(LANG, to - from > YEAR ? { year: 'numeric' } : { month: 'long' })
   const by = new Map<string, LapPost[]>()
   for (const p of laps) { const k = `${p.track.id}|${p.vehicleClass}`; by.set(k, [...by.get(k) ?? [], p]) }
   const quick = (l: readonly LapPost[]): LapPost => [...l].sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)[0]!

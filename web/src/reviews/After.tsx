@@ -1,4 +1,5 @@
 // What became of it (WEB-220): the asker's quickest lap since, against the one it was about, over the lap and in the corners that were named (SRV-97.8).
+import { LANG } from '../kit/lang'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { send, startThread } from '../community/api/messages'
 import { factsOf, type Facts as Pair } from '../community/facts'
@@ -31,7 +32,7 @@ export default function After(props: { q: ReviewRequest }) {
   return (
     <section class="rb" aria-label="Did it work?">
       <h2 class="k-head">Did it work?</h2>
-      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {new Date(is.droveOn ? `${is.droveOn}T12:00` : is.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap.</p>
+      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {new Date(is.droveOn ? `${is.droveOn}T12:00` : is.createdAt).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap.</p>
       <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Too close for GPS to tell' : `${(Math.abs(r.dMs) / 1000).toFixed(2)} s ${r.dMs < 0 ? 'quicker' : 'slower'}`}</span></li> })}</ul>
       {/* A lap a third of a second quicker over "C8: too close to tell" left three of three not knowing what that says of the advice. */}
       {rows.length && rows.every((r) => Math.abs(r.dMs) < r.levelMs) && was.lapTimeS - is.lapTimeS >= lapLevel(is, was) ? <p class="k-meta">So the time came from elsewhere on the lap, as far as GPS can tell.</p> : null}

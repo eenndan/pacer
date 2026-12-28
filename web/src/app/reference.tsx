@@ -12,6 +12,7 @@
 //     picture has it. Another pair picked, a pass played, Clear or a moved line ends it; the reference stays through a
 //     moved line, laid over the new laps (CentralView._retime ends any compare and keeps the reference).
 
+import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
 import { type CrossRef, crossPlace, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
@@ -382,7 +383,7 @@ function chosen(): void {
 }
 
 // ---- the panel -------------------------------------------------------------------------------------------------------
-const dateOf = (r: SessionRecord): string => new Date(r.wall || r.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const dateOf = (r: SessionRecord): string => new Date(r.wall || r.date).toLocaleDateString(LANG, { day: 'numeric', month: 'short', year: 'numeric' })
 
 function Rows({ list }: { list: SessionRecord[] }) {
   const [all, setAll] = useState(false)

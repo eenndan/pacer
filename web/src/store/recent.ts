@@ -3,6 +3,7 @@
 // reopens an entry through its stored handles — at most one permission prompt, asked inside the
 // click — and, when the files are unchanged, the cached Session shows before they are re-read.
 
+import { LANG } from '../kit/lang'
 import './recent.css'
 import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
@@ -61,7 +62,7 @@ export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
 }
 
 const dateOf = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short', year: 'numeric' })
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag)

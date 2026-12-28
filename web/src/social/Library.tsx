@@ -1,6 +1,7 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
+import { LANG } from '../kit/lang'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './library.css'
@@ -52,7 +53,7 @@ export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} 
 const ROWS = 40
 /** Of more than so many a heading is a month, not a day. */
 const MANY = 12
-const month = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), short = (ms: number): string => (new Date(ms).getFullYear() === new Date().getFullYear() ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : day(ms))
+const month = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { month: 'long', year: 'numeric' }), short = (ms: number): string => (new Date(ms).getFullYear() === new Date().getFullYear() ? new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' }) : day(ms))
 type Tab = 'recordings' | 'tracks' | 'friends'
 const view: { text: string; track: string; sky: string; order: Order; rows: number; tab: Tab } = { text: '', track: '', sky: '', order: 'newest', rows: ROWS, tab: 'recordings' }
 /** WEB-172: the conditions filter's last (library_dialog._NO_RECORD). */

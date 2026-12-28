@@ -1,5 +1,6 @@
 // One thing that happened, as Activity says it (WEB-219): its badge, its words, where it leads and what can be done at once. A new kind is a row
 // here, and its items come from community/news/<name>.news.ts; a kind without a row is left out.
+import { LANG } from '../kit/lang'
 import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
@@ -53,7 +54,7 @@ const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id
 const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you drew your duel', lapsed: 'and you let the duel lapse' }
 
 /** A day somebody is asked about, with its weekday; and whether it is still to come where the reader is. */
-const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'short' })
 const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
 /** A club's day that is another than the reader said yes or no to: from what to what, and whether they are asked anew (SRV-99). */

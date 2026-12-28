@@ -2,6 +2,7 @@
 // Facts of the laps alone: no forecast, no score, no trend (studio/docs/refused-2026-09.md §8, §10, §38). Pure, no DOM;
 // check.mjs holds it. The reference for a backend, in a chunk fetched only for a reader who has or opens any of it.
 
+import { digits, LANG } from '../kit/lang'
 import { linesOf } from '../compare/apart'
 import { keptOf, placeFor } from '../compare/level'
 import type { ActivityItem, Goal, LapPost, ProgressLap, Track, TrackProgress, User } from './contracts'
@@ -44,7 +45,7 @@ export function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Gener
 
 /** The day a lap of one's own is told with: the one it was driven where the driver said so, else the one it was shared, and called that. The year only where it is another than this one. */
 export function dayOf(l: { createdAt: number; droveOn?: string }): { at: number; on: string; said: string } {
-  const d = new Date(l.droveOn ? `${l.droveOn}T12:00` : l.createdAt), on = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+  const d = new Date(l.droveOn ? `${l.droveOn}T12:00` : l.createdAt), on = d.toLocaleDateString(LANG, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
   return { at: d.getTime(), on, said: l.droveOn ? on : `Shared ${on}` }
 }
 /** The lap the best is told against: the first there in the same conditions, on another day; nothing where that one was no slower. */
@@ -115,7 +116,7 @@ export function withOwn(items: readonly ActivityItem[], me: User, posts: readonl
 
 /** A lap time as it is typed: 47.2, 47,2 or 1:02.345. Null: none. */
 export function readTime(text: string): number | null {
-  const m = /^(?:(\d{1,2}):(?=\d\d(?:\D|$)))?(\d{1,3})(?:[.,](\d{1,3}))?$/.exec(text.trim())
+  const m = /^(?:(\d{1,2}):(?=\d\d(?:\D|$)))?(\d{1,3})(?:[.,](\d{1,3}))?$/.exec(digits(text).trim())
   if (!m || (m[1] && +m[2]! > 59)) return null
   const t = Number(m[1] ?? 0) * 60 + Number(m[2]) + Number(`0.${m[3] ?? 0}`)
   return t > 0 ? ms(t) / 1000 : null

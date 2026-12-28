@@ -39,7 +39,7 @@ export function Bubble(props: BubbleProps) {
       {m.mine ? null : props.tail ? <a class="ms-face" href={to.user(m.from.handle)} aria-label={m.from.name}><Avatar user={m.from} size={28} /></a> : <span class="ms-face" />}
       <div class="ms-col">
         {props.group && props.head && !m.mine ? <span class="ms-by">{first(m.from)}</span> : null}
-        {of ? <button type="button" class="ms-quote" onClick={() => props.onGo(of.id)}><Icon name="arrow-counter-clockwise" size={14} /><span>{of.mine ? 'You' : first(of.from)}: {of.text || (of.talk ? 'a talk' : 'a comparison')}</span></button> : null}
+        {of ? <button type="button" class="ms-quote" onClick={() => props.onGo(of.id)}><Icon name="arrow-counter-clockwise" size={14} /><span>{of.mine ? 'You' : <bdi>{first(of.from)}</bdi>}: {of.text || (of.talk ? 'a talk' : 'a comparison')}</span></button> : null}
         <div class="ms-line">
           <div class="ms-body" title={full(m.at)}>
             {m.talk && m.attach?.ref.kind === 'compare' ? <Voice id={m.id} a={m.attach.ref.a} b={m.attach.ref.b} seat={m.attach.ref.seat} talk={m.talk}><CompareCard of={m.attach} from={m.id} sent={m.mine} class="ms-card" /></Voice> : m.attach ? <CompareCard of={m.attach} from={m.id} sent={m.mine} class="ms-card" /> : null}

@@ -10,6 +10,8 @@ import { textPlugin } from './scripts/text-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { hoverPlugin } from './scripts/hover-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
+import { cutPlugin } from './scripts/cut-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
 import { iconPlugin } from './scripts/icon-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
@@ -31,7 +33,7 @@ export default defineConfig({
   // Text sizes in rem, from the px of the sources (WEB-278).
   // A :hover only where there is a mouse (SRV-76).
   // The icons the first screen does not name come with what names them (SRV-96).
-  plugins: [iconPlugin(), textPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
+  plugins: [iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',

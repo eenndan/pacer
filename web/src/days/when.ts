@@ -1,4 +1,5 @@
 // A day's dates and words (SRV-46). A made day is called what its maker's calendar called it; one that is only found goes by the reader's own.
+import { LANG } from '../kit/lang'
 import type { DayCard } from '../community/types'
 import type { User } from '../social/contracts'
 
@@ -11,7 +12,7 @@ export const endOf = (from: number): number => (midnight(from) === from ? midnig
 /** The last thirty midnights and the one to come, the first first: noon less so many days, so that a day of 23 or 25 hours is one day. */
 export const starts = (now = Date.now()): number[] => { const noon = midnight(now) + DAY / 2; return Array.from({ length: LOOK + 1 }, (_, i) => midnight(noon - (LOOK - 1 - i) * DAY)) }
 
-const short = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), long = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const short = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), long = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'long', year: 'numeric' })
 export function dayText(iso: string): string {
   const at = new Date(`${iso}T12:00:00`)
   return iso === isoOf(Date.now()) ? 'Today' : iso === isoOf(midnight(Date.now()) - DAY / 2) ? 'Yesterday' : (at.getFullYear() === new Date().getFullYear() ? short : long).format(at)
