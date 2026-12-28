@@ -22,7 +22,7 @@ import { type Cursor, LineClip, onSeen, write } from './lapCursor'
 import type { Corner } from './learn'
 import { Waiting } from './LapVideo'
 import './lapStage.css'
-import { atFraction, fractionAt } from './maths'
+import { atFraction, fractionAt, markOf } from './maths'
 import { to } from './routes'
 import { Later, useMedia } from './ui'
 import { secs } from './quicker'
@@ -165,7 +165,7 @@ export function LapStage(props: Props) {
     l.t = e.timeStamp
     l.timer = window.setTimeout(toggle, 240)
   }
-  const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
+  const honour = post.honour?.stands ? markOf(post) : null
   const making = media && !film
   return (
     <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''} ${props.drawing ? 'pen' : near ? 'drawn' : ''}`} data-theme="dark">

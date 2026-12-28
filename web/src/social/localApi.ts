@@ -469,7 +469,8 @@ export class LocalApi implements SocialApi {
     full.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
     yield
     const posts = full.filter((p) => { const c = copies.get(p.id); return c ? shown(c) : sees(p.author.id, p.visibility) })
-    const { honours, book } = honoursOf(posts)
+    const { honours, book } = honoursOf(posts), who = new Map<string, Set<string>>(), at = (p: LapPost): string => `${p.track.id}|${p.vehicleClass}`
+    for (const p of posts) if (ranked(p)) who.set(at(p), (who.get(at(p)) ?? new Set<string>()).add(p.author.id))
     yield
     for (const p of posts) {
       if (long()) yield
@@ -478,6 +479,7 @@ export class LocalApi implements SocialApi {
       // A lap that ranks nowhere is told how far behind it is, and nothing once it is not: the record is not its.
       const held = book.get(`${p.track.id}|${p.vehicleClass}`)?.[0], off = held && (ms(p.lapTimeS) - ms(held.lap.lapTimeS)) / 1000
       if (off !== undefined && (off > 0 || ranked(p))) p.toRecordS = off
+      if (p.toRecordS === 0 && who.get(at(p))?.size === 1) p.alone = true
     }
     const s: State = { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
       own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, buried: new Set(voices.filter((c) => graves.has(c.id) && there(c)).map((c) => c.id)), named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs, rev,

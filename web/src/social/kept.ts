@@ -84,10 +84,10 @@ async function again(k: Pick<Kept, 'items'>): Promise<boolean> {
   let moved = false
   k.items = k.items.map((p) => {
     if (!some.some((q) => q.id === p.id)) return p
-    const { honour, toRecordS, ...rest } = p, q = now.get(p.id)
-    if (q === null || (q && q.toRecordS === toRecordS && JSON.stringify(q.honour) === JSON.stringify(honour))) return p
+    const { honour, toRecordS, alone, ...rest } = p, q = now.get(p.id)
+    if (q === null || (q && q.toRecordS === toRecordS && q.alone === alone && JSON.stringify(q.honour) === JSON.stringify(honour))) return p
     moved = true
-    return { ...rest, ...(q?.honour ? { honour: q.honour } : {}), ...(q?.toRecordS === undefined ? {} : { toRecordS: q.toRecordS }) }
+    return { ...rest, ...(q?.honour ? { honour: q.honour } : {}), ...(q?.toRecordS === undefined ? {} : { toRecordS: q.toRecordS }), ...(q?.alone ? { alone: q.alone } : {}) }
   })
   return moved
 }
