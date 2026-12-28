@@ -72,6 +72,6 @@ const long = spawnSync(new URL('../../../web/node_modules/.bin/tsx', import.meta
 ok('however many wait to be folded, and however long: no value D1 would refuse', long.status === 0)
 if (long.status) console.log(`     ${long.stdout}${long.stderr}`)
 await db(`DELETE FROM laps WHERE track_id IN ('${TRACKS.join("','")}'); DELETE FROM tracks WHERE id IN ('${TRACKS.join("','")}')`)
-await Promise.all(people.map((p, i) => p.ask('more/account/close', `lately_${'abcd'[i]}${run}`)))
+await Promise.all(people.map((p, i) => p.ask('more/account/close', `lately_${'abcd'[i]}${run}`, true)))
 ok('and nothing is left when they are gone', !(await wrong()).length && !(await db(`SELECT 1 FROM parts WHERE id = '${b.me.id}' UNION ALL SELECT 1 FROM lately WHERE track_id LIKE 'lately-${run}%'`)).length)
 done()

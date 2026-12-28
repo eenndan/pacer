@@ -85,6 +85,13 @@ function anew(): void {
   for (const e of ['wheel', 'touchstart', 'keydown', 'hashchange']) addEventListener(e, stop, { once: true, passive: true })
   requestAnimationFrame(back)
 }
+/** The page is made anew when a question asked now is answered. What was on its way as the line went may still come, and was taken for its return: a conversation was made anew, did not load, and stood there without
+ *  its words and the field for the next ones (SRV-102). */
+async function sure(): Promise<void> {
+  if (!(await there())) { gave = true; return reached(false) }
+  if (!out && free()) anew()
+}
+const there = (): Promise<boolean> => fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
 function draw(): void {
   if (!out && !slow && !going) return void bar?.remove()
   bar ??= Object.assign(document.createElement('button'), { type: 'button', className: 'off-line', title: 'Hide this line' })
@@ -107,7 +114,7 @@ function fetchAgain(): void {
     ran = Date.now()
     pause = Math.min(pause * 2 || 2000, 6e4)
     for (const f of run) f()
-    if (all) anew()
+    if (all) void sure()
   }
   if (Date.now() - ran > pause * 2 + 1e4) pause = 0
   if (pause) next = window.setTimeout(go, pause); else go()
@@ -132,8 +139,8 @@ let looking: Promise<void> | null = null
 const probe = (): Promise<void> => (looking ??= looks().finally(() => { looking = null }))
 async function looks(): Promise<void> {
   if (!out) return
-  const there = navigator.onLine && await fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
-  if (there) reached(true)
+  const is = navigator.onLine && await there()
+  if (is) reached(true)
   else if (out) { if (bar?.isConnected) bar.textContent = words(); look() }
 }
 addEventListener('online', () => { if (out) { clearTimeout(timer); timer = 0; wait = 1000; looking = null; void probe() } })   // one that hangs from before does not stand in its way
