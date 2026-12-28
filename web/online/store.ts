@@ -6,7 +6,7 @@ import * as own from '../src/community/store'
 import { SocialError } from '../src/social/contracts'
 import { BATCH, BATCH_BYTES, RECORD_MOST, isKept, type KeptRecord } from '../../server/src/keeps'
 import { fits } from '../../server/src/follows'
-import { onWho, who } from './seen'
+import { mine, missed, onWho, who } from './seen'
 import { ask } from './wire'
 
 export { newId } from '../src/community/store'
@@ -19,7 +19,7 @@ const REVIEWS = 'my-reviews', AS: Record<string, string> = { '~review-drafts': R
 /** `~name` stays with the browser, whoever it is; so the sign stands first here too. */
 const shelfOf = (name: string, id: string): string => (name.startsWith('~') ? `~${id}|${name.slice(1)}` : `${id}|${name}`)
 /** The name as the pages know it; null: another person's, or this file's own. */
-function nameOf(shelf: string, id = who()): string | null {
+function nameOf(shelf: string, id = mine()): string | null {
   const m = /^(~?)([^|]*)\|(.+)$/.exec(shelf)
   return !m || m[2] !== id || m[3]!.startsWith('%') ? null : m[1]! + m[3]!
 }
@@ -43,19 +43,20 @@ const dueWith = (id: string): own.Beside => (shelf, ids) => {
 export function collection<T extends Kept>(called: string): Collection<T> {
   const name = AS[called] ?? called
   names.add(name)
-  const on = (id = who()): Collection<T> => own.collection<T>(shelfOf(name, id), dueWith(id)), go = () => { if (who() && isKept(name)) soon() }
+  const on = (id = mine()): Collection<T> => own.collection<T>(shelfOf(name, id), dueWith(id)), go = () => { if (who() && isKept(name)) soon() }
   return {
     name: called,
     get: (id) => on().get(id), list: () => on().list(),
-    async put(...them) { await on().put(...them); go() },
-    async change(rid, f) { const is = await on().change(rid, f); go(); return is },
-    async remove(...ids) { await on().remove(...ids); go() },
+    // Signing out ends what is not sent: a page that still writes as it goes keeps it for nobody (SRV-102).
+    async put(...them) { if (missed()) return; await on().put(...them); go() },
+    async change(rid, f) { if (missed()) return; const is = await on().change(rid, f); go(); return is },
+    async remove(...ids) { if (missed()) return; await on().remove(...ids); go() },
   }
 }
 
 export const dump = async (): Promise<Dump> => (await own.dump()).flatMap(({ c, v }) => { const name = nameOf(c); return name === null ? [] : [{ c: name, v }] })
 export async function restore(all: Dump): Promise<Dump> {
-  const id = who(), fresh = (await own.restore(all.map(({ c, v }) => ({ c: shelfOf(c, id), v })), dueWith(id))).map(({ c, v }) => ({ c: nameOf(c)!, v }))
+  const id = mine(), fresh = (await own.restore(all.map(({ c, v }) => ({ c: shelfOf(c, id), v })), dueWith(id))).map(({ c, v }) => ({ c: nameOf(c, id)!, v }))
   if (id && fresh.length) soon()
   return fresh
 }
@@ -130,6 +131,7 @@ async function down(id: string): Promise<void> {
     if (who() !== id) return
     const due = new Map((await dueOf(id).list()).map((d) => [d.id, d.at]))
     for (const r of got.records) {
+      if (who() !== id || missed()) return
       if (!isKept(r.c) || (due.get(`${r.c}|${r.id}`) ?? -1) >= r.at) continue
       const on = own.collection(shelfOf(r.c, id)), was = await on.get(r.id)
       if (r.v === null ? !was : JSON.stringify(bare(r.c, was ?? null)) === JSON.stringify(r.v)) continue

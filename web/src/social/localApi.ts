@@ -27,6 +27,7 @@ import {
 import { type Gone, type Where, tellGone } from './gone'
 import { trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { driven, feedOf, finest, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
+import { isQuiet, quiet } from './shelves'
 import { FIRST, holdEpoch, isLater, sampleClock, sampleNow, type Clock } from './sampleEpoch'
 import type { Later } from './later'
 import type { answersTo } from '../community/scenes/answers'
@@ -705,7 +706,8 @@ export class LocalApi implements SocialApi {
   private async happened(s: State): Promise<ActivityItem[]> {
     if (!s.me) return []
     const { itemsOf } = await import('./items'), sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
-    const own = s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
+    const loud = (all: Iterable<[string, number]>) => new Map([...all].filter(([id]) => !has(s.acts.mute, s.me!.id, id) && !has(s.acts.block, id, s.me!.id))), follows = loud(s.acts.follow.get(s.me.id) ?? [])
+    const own = s.goals.length || rivals.size || follows.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, loud(rivals), sample, follows) : items
     if (!s.own.some(ranked)) return own
     // Corners lost (WEB-217): as noted by community/api/corners.ts, which works them out when the page is idle.
     const [all, lost] = await Promise.all([groups().then((g) => g.withChallenges(s, own)), import('../community/api/corners').then((m) => m.cornersLost()).catch(() => [])])
@@ -717,7 +719,8 @@ export class LocalApi implements SocialApi {
   }
   async unread(): Promise<number> {
     const s = await this.state()
-    return (await this.happened(s)).filter((i) => i.at > s.seenAt && !isLater(i.by?.id)).length
+    const off = quiet()
+    return (await this.happened(s)).filter((i) => i.at > s.seenAt && !isLater(i.by?.id) && !isQuiet(i.kind, off)).length
   }
   async seen(at: number): Promise<void> {
     const s = await this.state()

@@ -3,6 +3,7 @@
 import type { Ctx } from '../../ctx'
 import { rework } from '../../held'
 import { ranks } from '../../see'
+import { LEVEL_S } from '../../../../web/src/compare/types'
 import { sql, Sql } from '../../sql'
 import { moved } from '../moved'
 
@@ -28,12 +29,13 @@ export function told(c: Ctx, p: LapAt): Sql[] {
       steps AS (SELECT *, LAG(id) OVER w AS prev, LAG(author_id) OVER w AS whose FROM run WHERE was IS NULL OR lap_time_s < was WINDOW w AS (ORDER BY created_at, id))
       INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT whose, 'beaten', author_id, created_at, 'beaten:' || prev, json_object('lap', prev, 'by', id) FROM steps
       WHERE prev IS NOT NULL AND whose <> author_id AND ${free('whose', 'author_id')} ON CONFLICT (user_id, key) DO UPDATE SET who_id = excluded.who_id, at = excluded.at, data = excluded.data`,
-    // Whoever pinned its author, once this one is the first ahead of their best; not where it took their record, which is told already.
-    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'rival', p.author_id, p.created_at, 'rival:' || p.id, json_object('lap', m.id, 'by', p.id)
-      FROM laps p JOIN ties t ON t.kind = 'rival' AND t.to_id = p.author_id AND t.at <= p.created_at
+    // Whoever pinned its author, or follows them (SRV-101: somebody back after three weeks was told of likes, and not who had gone past them), once this one is the first ahead of their best; not where it took their record, which is told already. A lap that was level with it was not ahead: the next that is, is told.
+    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'rival', p.author_id, p.created_at, 'rival:' || p.id, CASE t.kind WHEN 'rival' THEN json_object('lap', m.id, 'by', p.id) ELSE json_object('lap', m.id, 'by', p.id, 'followed', 1) END
+      FROM laps p JOIN ties t ON t.kind IN ('rival', 'follow') AND t.to_id = p.author_id AND t.at <= p.created_at
       JOIN laps m ON m.id = (SELECT e.id FROM laps e WHERE e.author_id = t.by_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)
       WHERE p.id = ${p.id} AND ${there('p')} AND p.lap_time_s < m.lap_time_s
-      AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = p.author_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) AND e.lap_time_s < m.lap_time_s)
+      AND (t.kind = 'rival' OR NOT EXISTS (SELECT 1 FROM ties r WHERE r.kind = 'rival' AND r.by_id = t.by_id AND r.to_id = t.to_id AND r.at <= p.created_at))
+      AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = p.author_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) AND e.lap_time_s < m.lap_time_s - CASE WHEN p.lap_time_s < m.lap_time_s - ${LEVEL_S} THEN ${LEVEL_S} ELSE 0 END)
       AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
       AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.key = 'beaten:' || m.id AND json_extract(n.data, '$.by') = p.id) ON CONFLICT (user_id, key) DO NOTHING`,
     // The author's goals there, each with the first lap that reached it; whoever may see that lap.
@@ -48,5 +50,5 @@ export function told(c: Ctx, p: LapAt): Sql[] {
 /** Of each class at each track where this person has a lap their first one: when all of them come or go at once, the records' histories are told anew from there on. */
 export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await c.all<{ id: string; track_id: string; vehicle_class: string; at: number }>(sql`SELECT id, track_id, vehicle_class, MIN(created_at) AS at FROM laps WHERE author_id = ${author} AND kept_by IS NULL GROUP BY track_id, vehicle_class`))
   .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
-/** Who has something about this lap in their Activity. */
-export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT DISTINCT user_id FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} LIMIT 200`)).map((r) => r.user_id)
+/** Who has something about this lap in their Activity; whom it is about before those who only follow its driver. */
+export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id ORDER BY MIN(json_extract(data, '$.followed') IS NOT NULL) LIMIT 200`)).map((r) => r.user_id)

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import type { Cell } from '../app/day'
-import { clockOf, type DayPage as Data, dayAt, type Rec } from '../app/dayWork'
+import { type DayPage as Data, dayAt, type Rec } from '../app/dayWork'
+import { clockOf } from '../app/SinceRun'
 import { dayText } from '../days/when'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -54,8 +55,8 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
               : <button type="button" class="k-btn" onClick={() => open(recs[next.said.at(-1)!]!)}><Icon name="play" size={20} />Open your run at {runs[next.said.at(-1)!]!.at}</button> : null}
           </section>
           <div class="md-two">
-            <Points title="What got better" of={says.better} none={says.told ? 'No change that GPS can tell.' : 'Not told: see below.'} />
-            <Points title="What did not" of={says.not} none={says.told ? 'Nothing was slower at the end that GPS can tell.' : 'Not told: see below.'} />
+            <Points title="What got better" of={says.better} none={says.told ? 'Nothing for certain.' : 'Not told: see below.'} />
+            <Points title="What did not" of={says.not} none={says.told ? 'Nothing for certain.' : 'Not told: see below.'} />
           </div>
           {says.note ? <p class="k-meta">{says.note}</p> : null}
         </>
@@ -74,17 +75,17 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
         </ul>
         {runs.length > 1 ? <p class="k-meta"><button type="button" class="md-back" aria-expanded={some} onClick={() => choose(!some)}>{some ? 'Done' : 'Not all yours? Leave a run out'}</button>{some ? ' It is left out of this page alone, and stays in your library.' : ''}</p> : null}
         {d.out.length ? <p class="k-meta">Left out: {d.out.map((r) => <button key={r.id} type="button" class="md-back" onClick={() => without(not.filter((t) => t !== tokenOf(r)))}>{clockOf(r.wall)}, put back</button>)}</p> : null}
-        {d.other ? <p class="k-meta">{plural(d.other, 'more recording')} of this day cannot be laid beside these: another track or layout, another kart at the same time, or the next file of one of these runs.</p> : null}
-        {d.bare ? <p class="k-meta">{plural(d.bare, 'more recording')} of this day {d.bare > 1 ? 'are' : 'is'} here without laps. Open {d.bare > 1 ? 'their files' : 'its file'} again to have {d.bare > 1 ? 'them' : 'it'} in.</p> : null}
+        {d.other ? <p class="k-meta">{plural(d.other, 'more recording')} of this day left out: of another track or kart, the next file of one of these, or kept without laps (open the file again).</p> : null}
       </section>
       {runs.length > 1 && full ? (
         <section>
           <h2 class="k-head">Corner by corner</h2>
+          {[day.lap, ...day.corners.map((c) => c.cells)].every((v) => v.every((c) => !c || c.top)) ? <p class="k-meta">From run to run no corner changed for certain.</p> : <>
           <p class="k-meta">How many seconds slower than your quickest run there. ✓: the quickest, or too near for GPS to tell. The straight after a corner counts with it.</p>
           <div class="md-wide" tabIndex={0} role="region" aria-label="Corner by corner"><table class="md-grid" aria-label="Seconds slower than your quickest run in each corner">
             <thead><tr><td />{runs.map((r, k) => <th key={recs[k]!.id} scope="col">{r.at}</th>)}</tr></thead>
             <tbody>{day.corners.filter((c) => c.cells.filter((x) => x).length > 1).map((c) => <Cells key={c.n} name={`Corner ${c.n}`} of={c.cells} />)}<Cells name="Usual lap" of={day.lap} /></tbody>
-          </table></div>
+          </table></div></>}
         </section>
       ) : null}
     </div>

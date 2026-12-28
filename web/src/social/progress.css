@@ -10,3 +10,4 @@
 .soc-progress details a { display: inline-flex; align-items: center; min-height: var(--tap); }
 @media (max-width: 700px) { .soc-progress { padding: var(--s3); } .soc-progress-in { grid-template-columns: minmax(0, 1fr); } .soc-climb { height: 190px; } .soc-between[aria-busy=true] { min-height: 320px; } }
 .soc-progress.soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .soc-progress + .soc-progress { margin-top: var(--s5); }
+.soc-two { display: flex; flex-wrap: wrap; gap: var(--s2); }

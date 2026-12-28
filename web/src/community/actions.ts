@@ -12,8 +12,8 @@ export interface Action {
   order: number
   /** Whether it is offered for this. `laps`: those of it that are there, for a comparison the learner's first. */
   when: (what: Attach, laps: readonly LapPost[]) => boolean
-  /** `from`: the button that asked. It may open a sheet of its own or go to a page. */
-  run: (what: Attach, from: HTMLElement) => void | Promise<void>
+  /** `from`: the button that asked. It may open a sheet of its own or go to a page. `words`: what a message begins with. */
+  run: (what: Attach, from: HTMLElement, words?: string) => void | Promise<void>
 }
 const all = Object.values(import.meta.glob<Action>('./actions/*.action.ts', { eager: true, import: 'default' })).sort((a, b) => a.order - b.order)
 export const actionsFor = (what: Attach, laps: readonly LapPost[]): Action[] => all.filter((a) => a.when(what, laps))

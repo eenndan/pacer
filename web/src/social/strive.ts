@@ -79,9 +79,9 @@ export function goalsOf(goals: readonly KeptGoal[], me: string, posts: readonly 
   return [...out.filter((g) => !g.reached).sort((a, b) => last(a.setAt, b.setAt, a, b)), ...out.filter((g) => g.reached).sort((a, b) => last(a.reached!.createdAt, b.reached!.createdAt, a, b))]
 }
 
-/** The activity with the reader's reached goals and the laps their rivals (`rivals`: since when) got ahead with. Public laps, as the
+/** The activity with the reader's reached goals and the laps their rivals (`rivals`: since when) and those they follow got ahead with. Public laps, as the
  *  head-to-head has them; a rival's lap that took a record of the reader's is told as that alone. */
-export function withOwn(items: readonly ActivityItem[], me: User, posts: readonly LapPost[], goals: readonly KeptGoal[], rivals: ReadonlyMap<string, number>, sample: (u: User) => boolean): ActivityItem[] {
+export function withOwn(items: readonly ActivityItem[], me: User, posts: readonly LapPost[], goals: readonly KeptGoal[], rivals: ReadonlyMap<string, number>, sample: (u: User) => boolean, follows: ReadonlyMap<string, number> = new Map()): ActivityItem[] {
   const out = [...items], told = new Set(items.flatMap((i) => (i.kind === 'beaten' ? [i.by!.id] : [])))
   const lap = (p: LapPost) => ({ id: p.id, trackName: p.track.name, vehicleClass: p.vehicleClass, lapTimeS: p.lapTimeS }), order = [...posts].sort(inTime)
   for (const g of goals) {
@@ -89,12 +89,13 @@ export function withOwn(items: readonly ActivityItem[], me: User, posts: readonl
     if (p) out.push({ id: `goal:${g.id}`, kind: 'goal', at: p.createdAt, who: me, lap: lap(p), targetS: g.targetS })
   }
   const best = new Map<string, LapPost>()      // of the reader and of each rival, per track and class, as the laps came
-  for (const p of order) if (ranked(p) && (p.author.id === me.id || rivals.has(p.author.id))) {
-    const key = (id: string) => `${p.track.id}|${p.vehicleClass}|${id}`, was = best.get(key(p.author.id)), mine = best.get(key(me.id))
+  for (const p of order) if (ranked(p) && (p.author.id === me.id || rivals.has(p.author.id) || follows.has(p.author.id))) {
+    const key = (id: string) => `${p.track.id}|${p.vehicleClass}|${id}`, was = best.get(key(p.author.id)), mine = best.get(key(me.id)), pinned = p.createdAt >= (rivals.get(p.author.id) ?? Infinity)
     if (was && was.lapTimeS <= p.lapTimeS) continue
     best.set(key(p.author.id), p)
-    if (p.author.id === me.id || !mine || p.createdAt < rivals.get(p.author.id)! || told.has(p.id)) continue
-    if (p.lapTimeS < mine.lapTimeS && !(was && was.lapTimeS < mine.lapTimeS)) out.push({ id: `rival:${p.id}`, kind: 'rival', at: p.createdAt, who: p.author, lap: lap(mine), by: { id: p.id, lapTimeS: p.lapTimeS }, ...placeFor(p, mine, linesOf(p, mine)), sample: sample(p.author) })
+    if (p.author.id === me.id || !mine || !(pinned || p.createdAt >= (follows.get(p.author.id) ?? Infinity)) || told.has(p.id)) continue
+    // A lap that was level with it was not ahead: the next that is, is told.
+    if (p.lapTimeS < mine.lapTimeS && !(was && ms(was.lapTimeS) < ms(mine.lapTimeS) - (ms(p.lapTimeS) < ms(mine.lapTimeS) - LEVEL_MS ? LEVEL_MS : 0))) out.push({ id: `rival:${p.id}`, kind: 'rival', at: p.createdAt, who: p.author, lap: lap(mine), by: { id: p.id, lapTimeS: p.lapTimeS }, ...placeFor(p, mine, linesOf(p, mine)), ...(pinned ? {} : { followed: true as const }), sample: sample(p.author) })
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
 }

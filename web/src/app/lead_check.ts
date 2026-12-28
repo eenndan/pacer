@@ -5,7 +5,7 @@
 // before the worker's late message brings them.
 import { readFileSync } from 'node:fs'
 import type { Session } from '../contracts'
-import { firstOf, type Row, startsOf, straightsSays, whyOf } from './lead'
+import { firstOf, type Row, startsOf, straightsSays, whyOf, MORE, NONE } from './lead'
 
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`lead: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
@@ -66,7 +66,7 @@ const early = 'Brake later, or for less long: you are on the brakes ~0.60 s long
 is([whyOf(carry, [0.17, 0.05, 0.02], 0.1, [9.4, 0.6, 0]), whyOf(row(`${carry[3]}\nBraking earlier went with quicker passes here (12 laps)`), [0.17, 0.05, 0.02], 0.1, [9.4, 0.6, 0]), whyOf(carry, [0, 0.1, 0.2], 0.1, [9.4, 0.6, 0.6])], [early, `${only} Carry more speed there.`, `${only} Carry more speed there.`], 'lost on the way in; against what the laps say; and off both pedals as long')
 is([whyOf(carry, null, 0.1, [9.4, 0.6, 0]), whyOf(row(`${carry[3]}, and it carries to exit`), null, 0.1, [9.4, 0.6, 0]).slice(0, 27)], [only, 'You are still on the brakes'], 'before the thirds are there nothing is told that they turn round')
 is(whyOf(row('carry more apex speed (−5.0 km/h)', '+0.49 s'), [0.1, 0.3, 0.2], 0.73).slice(0, 88), 'Your passes here differ a lot: the middle half of them are spread over 0.73 s. Get the g', 'an uneven corner')
-is(firstOf(page(none), [row('carry more apex speed (−1.6 km/h)', '+0.08 s')]).none, 'No corner stands out. The most you lose is 0.08 s, in corner 5: one lucky lap makes as much.', 'too small to start with, and said')
+is(firstOf(page(none), [row('carry more apex speed (−1.6 km/h)', '+0.08 s')]).none, `${NONE} The most you lose is 0.08 s, in corner 5: one lucky lap makes as much. ${MORE}`, 'too small to start with, and said')
 is(firstOf(page(none), []), { lead: null, fades: '', none: '' }, 'nothing known of corners, nothing said')
 const note = "Slow exit costing the most: C4. Your usual exit is 7.0 km/h under your best lap's, and the C4 → C5 straight after it takes 0.31 s longer than its best."
 is([firstOf(page({ ...none, exit: note }), [row('x')]).lead?.n, firstOf(page({ ...none, exit: note }), [row('x', '+0.40 s')]).lead?.n], [4, 5], 'a slow way out leads where it costs more, and not where it does not')
@@ -75,7 +75,7 @@ is(firstOf(page({ ...none, trend: ['trend · fading', '+0.05 s/lap'] }), []).fad
 // what the second reader of this found
 const off = (n: number, lost: string, why: string): Row => [n, lost, '1 of 12 laps', why, 0], says = (rows: Row[], c: Parameters<typeof page>[0] = none) => { const f = firstOf(page(c), rows); return f.lead ? [f.lead.n, f.lead.why.slice(0, 27)] : f.none }
 const once = off(1, '+0.35 s', 'Not ranked: only your best lap has been this quick here, and your typical pass is within 0.07 s of your next-quickest, so there is no repeatable target to aim at.')
-is(says([[2, '+0.09 s', '', 'carry more apex speed (−1.6 km/h)', 1], once]), 'No corner stands out. Once, on your best lap, you were 0.35 s quicker than usual in corner 1; no other lap came near that.', 'a corner it does not rank lost the most')
+is(says([[2, '+0.09 s', '', 'carry more apex speed (−1.6 km/h)', 1], once]), `${NONE} Once, on your best lap, you were 0.35 s quicker than usual in corner 1; no other lap came near that. ${MORE}`, 'a corner it does not rank lost the most')
 is(says([off(1, '+0.30 s', 'Not ranked: the 0.30 s on offer is inside your own lap-to-lap spread here — the middle half of your laps spans 0.83 s.')]), [1, 'Your passes here differ a lo'.slice(0, 27)], 'one left out for its spread is the uneven one')
 is(says([off(1, '+0.30 s', 'Not ranked: only 2 clean laps could be matched on track through this corner — too few to call.')]), 'You usually lose 0.30 s in corner 1, but too few laps could be followed there to say why.', 'too few laps')
 const brakes = 'brake later / shorter (~0.42 s longer on the brakes)', on = 'You are on the brakes here ~0.42 s longer than on your best lap.'

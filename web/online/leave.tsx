@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { SocialError, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
 import { close as closeIt, object, takeOut } from './account'
-import { clean } from './api'
+import { begin } from './api'
 import { forget } from './home'
+import { left } from './seen'
 import './signin.css'
 
 /** The button that was pressed has gone with all of its form: the focus goes to what there is now, at once (SRV-94). */
@@ -20,16 +21,20 @@ export async function save(handle: string): Promise<string> {
 
 export function Close(props: { me: User; shut: () => void; /** Staff had shut it. */ banned?: boolean }) {
   const [typed, write] = useState(''), [busy, set] = useState(false), [error, say] = useState<string | null>(null), [closed, over] = useState(false), { handle } = props.me
-  const gone = useRef(false)
-  gone.current = closed
-  // However the sheet is left then, the page begins anew.
-  useEffect(() => { const id = props.me.id; return () => { if (gone.current) void clean('#/', () => forget(id)) } }, [])
+  /** What was kept of them here goes; the page begins anew then, however the sheet is left, and whenever. */
+  const went = useRef<Promise<void> | null>(null), there = useRef(true)
+  useEffect(() => () => { there.current = false; if (went.current) void begin('#/', () => went.current!) }, [])
   const go = async (e: Event) => {
     e.preventDefault()
     set(true)
     try {
       await closeIt(typed)
-      void import('./send').then((m) => m.gone(null))   // what was still to be sent
+      // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-102). First what was still to be sent: it goes by who is signed in.
+      await import('./send').then((m) => m.gone(null)).catch((err: unknown) => console.warn('[close]', err))
+      left()
+      went.current = forget(props.me.id).catch((err: unknown) => console.warn('[close]', err))
+      if (!there.current) return void begin('#/', () => went.current!)
+      await went.current
       over(true)
     } catch (err) { say(lineOf(err)); set(false) }
   }
@@ -51,7 +56,7 @@ export function Shut(props: { user: User; objected?: true; again?: (() => Promis
   const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [said, say] = useState<string | null>(null), [error, wrong] = useState<string | null>(null)
   const [writing, write] = useState(false), [text, put] = useState(''), [objected, did] = useState(!!props.objected)
   const send = async (e: Event) => { e.preventDefault(); set(true); wrong(null); try { await object(text); did(true); write(false) } catch (x) { wrong(x instanceof SocialError && x.code === 'signed-out' ? 'That took more than ten minutes. Copy your words, then sign in again with a new code.' : lineOf(x)) } finally { set(false) } }
-  if (closing) return <Close me={user} banned={!again} shut={() => void clean('#/')} />
+  if (closing) return <Close me={user} banned={!again} shut={() => void begin('#/')} />
   const take = async () => { set(true); wrong(null); try { say(await save(user.handle)) } catch (e) { wrong(lineOf(e)) } finally { set(false) } }
   return (
     <div class="si">

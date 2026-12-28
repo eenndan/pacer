@@ -166,8 +166,8 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
 }
 
 // ---- in words -----------------------------------------------------------------------------------------------------------
-const s2 = (v: number): string => `${Math.abs(v).toFixed(2)} s`, way = (v: number): string => (v < 0 ? 'quicker' : 'slower')
-const list = (v: readonly string[]): string => (v.length > 1 ? `${v.slice(0, -1).join(', ')} and ${v.at(-1)}` : v[0] ?? '')
+export const s2 = (v: number): string => `${Math.abs(v).toFixed(2)} s`, way = (v: number): string => (v < 0 ? 'quicker' : 'slower')
+export const list = (v: readonly string[]): string => (v.length > 1 ? `${v.slice(0, -1).join(', ')} and ${v.at(-1)}` : v[0] ?? '')
 const MOST = 3
 /** What became of the advice. `gain`: s a lap that it brought, by the driver's doing; null: not known, or nothing. */
 export type Came = 'gain' | 'day' | 'same' | 'worse' | 'unknown'
@@ -213,7 +213,7 @@ export function saysOf(x: Since, at: string, told: boolean): Says {
   const unknown = a.s === null ? ' What came of it can’t be told: too few laps can be compared there.' : '', to = a.to === TO.exit ? `${a.to} of` : `${a.to} in`
   return { lap, where, advice: a.to && told ? `Last time Pacer said: ${to} corner ${a.n}.` : `In the run before, ${a.kind === 'exit' ? `the way out of corner ${a.n}` : `corner ${a.n}`} cost you most.`, came: told || !what ? cap(`${what.trim()}${unknown}`.trim()) : `This time ${what[0]!.toLowerCase()}${what.slice(1).trim()}${unknown}`, tone }
 }
-const cap = (t: string): string => t && t[0]!.toUpperCase() + t.slice(1)
+export const cap = (t: string): string => t && t[0]!.toUpperCase() + t.slice(1)
 /** A break shorter than this is a camera's next file, or another kart's camera beside this one. */
 export const BREAK_MS = 120_000
 /** Of what is kept here the runs of `from`'s day that had ended before it, the last first. `day`: the local day of a moment. */

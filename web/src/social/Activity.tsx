@@ -18,7 +18,9 @@ import { Icon } from '../kit/Icon'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { byFile } from '../friends/names'
-import { LOOKS, hrefFor, rowsOf, type Row, type Shelf } from './activityRows'
+import { lost, LOOKS, hrefFor, rowsOf, type Row } from './activityRows'
+import { isQuiet, partsOf, quiet, shelfOf, type Shelf } from './shelves'
+import { HEARD, openQuiet } from './Quiet'
 import './activity.css'
 import { api } from './api'
 import type { ActivityItem, LapPost } from './contracts'
@@ -28,14 +30,14 @@ import { to } from './routes'
 import { Failed, Heading, failed, lineOf, plural } from './ui'
 import { showUnread } from './unread'
 
-const DAY = 864e5
+const DAY = 864e5, /** Rows that fill a page; pages turned for them. */ FEW = 8, TURNS = 6
 const SHELVES: [Shelf | 'all', string][] = [['all', 'All'], ['race', 'Racing'], ['talk', 'Talk'], ['laps', 'Likes'], ['who', 'Followers']]
 const newest = (a: ActivityItem, b: ActivityItem) => b.at - a.at || (a.id < b.id ? 1 : -1)
 
 export default function Activity() {
   const [items, set] = useState<ActivityItem[] | null>(null), [extra, setExtra] = useState<ActivityItem[]>([]), [next, setNext] = useState<string | null>(null)
   const [error, say] = useState<string | null>(null), [shelf, pick] = useState<Shelf | 'all'>('all'), [laps, setLaps] = useState<ReadonlyMap<string, LapPost>>(new Map()), [pressed, press] = useState<ReadonlyMap<string, boolean>>(new Map()), [r, meet] = useState<Awaited<ReturnType<typeof withTies>> | null>(null)
-  const since = useRef<number | null>(null), [near, setNear] = useState<Suggested[]>([])
+  const since = useRef<number | null>(null), [near, setNear] = useState<Suggested[]>([]), [off, put] = useState(quiet)
   const read = (at: number) => api.seen(at).then(() => showUnread(0), () => {})   // not kept: the count stays, nothing else
   const more = (cursor: string | null) => standing(() => api.activity(cursor)).then((p) => {
     since.current ??= p.seenAt
@@ -66,18 +68,27 @@ export default function Activity() {
   const known = !!r   // until then nothing is said of whom one follows: a "Follow" stood there and went
   const follows = (id: string): boolean => pressed.get(id) ?? !!r?.follows(r.id, id)
   const made = (i: ActivityItem): boolean => !import.meta.env.VITE_ONLINE && (!!i.sample || (!byFile(i.who) && !!r?.sample(i.who.id))), real = (i: ActivityItem): boolean => byFile(i.who)
+  const loud = useMemo(() => (all ?? []).filter((i) => !isQuiet(i.kind, off)), [all, off])
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
   const groups = useMemo(() => {
-    const shown = (all ?? []).filter((i) => LOOKS[i.kind] && (shelf === 'all' || LOOKS[i.kind]!.shelf === shelf)), friends = shown.filter(real), rest = shown.filter((i) => !real(i))
+    const shown = loud.filter((i) => LOOKS[i.kind] && (shelf === 'all' || shelfOf(i.kind) === shelf)), friends = shown.filter(real), rest = shown.filter((i) => !real(i))
     const today = rest.filter((i) => i.at >= midnight), week = rest.filter((i) => i.at < midnight && i.at >= midnight - 6 * DAY), old = rest.filter((i) => i.at < midnight - 6 * DAY)
     return ([['From friends', friends], ['Today', today], ['This week', week], ['Earlier', old]] as const).flatMap(([name, l]) => (l.length ? [[name, rowsOf(l)] as const] : []))
-  }, [all, shelf, midnight])
+  }, [loud, shelf, midnight])
+  // What was asked for may stand further back than what is here: a shelf said "Nothing here yet" of what was one press of "Show more" away (SRV-101). A few pages, and then the reader may ask.
+  const shut = off.size > 0 && partsOf(shelf).every((p) => off.has(p) || (p === 'club' && !import.meta.env.VITE_ONLINE)), turned = useRef(''), turns = useRef(0), few = groups.reduce((n, [, rows]) => n + rows.length, 0) < FEW
+  useEffect(() => {
+    const what = `${shelf} ${[...off].join()}`
+    if (turned.current !== what) { turned.current = what; turns.current = 0 }
+    if (few && next && !error && !shut && (shelf !== 'all' || off.size) && turns.current < TURNS) { turns.current++; void more(next) }
+  }, [few, next, shelf, off, error, shut])
+  useEffect(() => { const read = () => put(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
   return (
     <div class="ac">
-      <header class="k-top"><Heading title="Activity" class="k-title" /></header>
+      <header class="k-top"><Heading title="Activity" class="k-title" /><button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label="What shows in Activity" title="What shows in Activity" onClick={() => void openQuiet()}><Icon name="sliders-horizontal" size={22} /></button></header>
       {error ? <Failed line={error} retry={() => void more(null)} /> : null}
       {all?.length ? <>
-        <Week items={all} now={now} laps={laps} made={made} />
+        <Week items={loud} now={now} laps={laps} made={made} />
         <div class="k-chips ac-shelves" role="group" aria-label="Show">{SHELVES.map(([v, label]) => <Chip key={v} on={shelf === v} onClick={() => pick(v)}>{label}</Chip>)}</div>
         {groups.map(([name, rows]) => (
           <section key={name} aria-labelledby={`ac-${name.replace(/ /g, '-')}`}>
@@ -85,7 +96,7 @@ export default function Activity() {
             <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />)}</ol>
           </section>
         ))}
-        {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
+        {groups.length ? null : <p class="ac-none k-meta">{shut ? 'You have switched this off' : error ? 'Nothing here so far' : next && turns.current < TURNS && (shelf !== 'all' || off.size) ? 'Looking further back' : next ? 'Nothing in what is here so far' : 'Nothing here yet'}</p>}
         {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
       </> : all ? <Empty icon="bell" title="Nothing yet" line="Post a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
@@ -134,8 +145,8 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
     }, () => {})
     return () => void (on = false)
   }, [key, said.length])
-  const chase = week.find((i) => i.lap && i.by && ['beaten', 'rival', 'passed', 'corner-lost'].includes(i.kind))
-  const facts: [number, string][] = ([[count('like', 'reaction'), 'reactions'], [count('comment', 'reply', 'mention'), 'comments'], [count('follow'), 'new followers'], [count('beaten', 'corner-lost', 'passed'), 'places lost']] as [number, string][]).filter(([n]) => n)
+  const chase = week.find((i) => i.lap && i.by && ['beaten', 'rival', 'passed', 'corner-lost'].includes(i.kind) && lost(i))
+  const facts: [number, string][] = ([[count('like', 'reaction'), 'reactions'], [count('comment', 'reply', 'mention'), 'comments'], [count('follow'), 'new followers'], [week.filter((i) => ['beaten', 'corner-lost', 'passed'].includes(i.kind) && lost(i)).length, 'places lost']] as [number, string][]).filter(([n]) => n)
   if (week.length < 3 || facts.length < 2) return null
   return (
     <section class="ac-week" aria-label="Your week">

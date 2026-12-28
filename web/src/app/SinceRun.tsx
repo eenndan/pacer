@@ -13,7 +13,7 @@ import { rowsOf } from './WhereBody'
 
 /** Looked into, of a day's runs: the others are of another track, or another's. */
 const LOOKED = 4
-const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const rest = (): Promise<unknown> => new Promise((ok) => setTimeout(ok))
 export interface Before { says: Says; /** Its record. */ id: string; at: string }
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {

@@ -5,7 +5,7 @@ import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
-import { keep, keeps, last, setWho, who } from './seen'
+import { keep, keeps, last, missed as isLeft, says, turn, turnOver, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
@@ -60,23 +60,25 @@ function acts(path: string): boolean {
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
   const was = who()
   try { return await once<T>(path, args) } catch (e) {
-    if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path)) throw e
+    if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path) || isLeft()) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     // The one who types a code from a mail may lose this page to it.
-    if (!(await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).signInFirst(!!was), was))) throw new SocialError('forbidden', 'Sign in to do that.')
+    const there = await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).enters(!!was), was)
     // What one person meant to do is not done in the name of another who signed in instead.
-    if (was && who() !== was) throw new SocialError('forbidden', 'Somebody else is signed in now: nothing was done.')
+    if (there === null) return new Promise(() => {})
+    if (was && who() && who() !== was) { turnOver(); return new Promise(() => {}) }
+    if (!there) throw new SocialError('forbidden', 'Sign in to do that.')
     const done = await once<T>(path, args)
     // The pages were read for this person before the act was finished.
     void import('./account').then((m) => m.reread())
     return done
   }
 }
-/** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write. */
+/** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write, nor across a signing in or out. */
 const going = new Map<string, Promise<string | null>>()
 const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
-async function send(path: string, body: string): Promise<Answer | null> {
-  const read = isRead(path), key = `${path} ${body}`
+async function send(path: string, body: string, then = turn()): Promise<Answer | null> {
+  const read = isRead(path), key = `${then} ${path} ${body}`
   let is = read ? going.get(key) : undefined
   if (!is) {
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
@@ -90,7 +92,7 @@ async function send(path: string, body: string): Promise<Answer | null> {
 }
 const bodyOf = async (args: readonly unknown[]): Promise<string> => JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
 const files = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === 'object' && Object.values(v).some(files))
-async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
+async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise<T> {
   const body = await bodyOf(args), by = who()
   if (!isRead(path) && again(path)) {
     try {
@@ -103,16 +105,20 @@ async function once<T>(path: string, args: readonly unknown[]): Promise<T> {
     }
   }
   await left
+  let then = ''
   const v = await tries(async () => {
-    const a = await send(path, body)
+    const a = await send(path, body, (then = turn()))
     if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v } }
     return told(a)
   }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
   // Three answers say who reads; signing out is api.ts `clean`.
-  const says = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
-  if (says) setWho((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '')
+  const tells = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
+  if (tells && !says((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '', then)) {
+    if (nth > 4) throw new NoAnswer()
+    return once<T>(path, args, nth + 1)
+  }
   // Of the reader only what is another now comes: reader.ts puts it with the rest, and keeps that.
-  if (keeps(path) && path !== 'more/circle/known') void keep(path, body, v, says ? who() : by)
+  if (keeps(path) && path !== 'more/circle/known') void keep(path, body, v, tells ? who() : by)
   for (const f of asked) f(path)
   return v
 }
@@ -139,9 +145,9 @@ async function finishes(): Promise<void> {
   const later = (e: unknown): boolean => missed(e) || (e instanceof SocialError && /^(signed-out|unavailable)$/.test(e.code))
   const all = (async () => {
     // By the server's word, not by this browser's: somebody else may have signed in as the last page closed.
-    const now = await send('social/me', '{}'), is = (now?.value as { id: string } | null | undefined)?.id
+    const then = turn(), now = await send('social/me', '{}', then), is = (now?.value as { id: string } | null | undefined)?.id
     reached(!!now)
-    if (now && !now.error && (is ?? '') !== who()) { setWho(is ?? ''); return isDue() }
+    if (now && !now.error && (is ?? '') !== who()) { says(is ?? '', then); return isDue() }   // not known by it: at the next round
     return !now || (is ? finish((path, body) => written(path, body, true), later, (path, v, refused) => {
       if (refused) return void import('../src/kit/toast').then((m) => m.toast(`What you sent before is not there: ${refused.message}`, { bad: true, ms: 10_000 }))
       sent = true
