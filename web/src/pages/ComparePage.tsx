@@ -67,6 +67,7 @@ export default function ComparePage({ args, q }: PageProps) {
       st.posted = l
       st.set({ outline })
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
+      st.base = p.get('on') ?? ''   // it asks once this is done
       restore(st, p)
       say('ready')
     })()

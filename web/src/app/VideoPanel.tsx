@@ -23,6 +23,7 @@ import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../
 import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { FilmAgain } from './FilmAgain'
+import { KeepSlot } from './KeepSlot'
 import { setPlayer } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, shown, store, useStore } from './store'
@@ -305,7 +306,7 @@ export default function VideoPanel() {
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
-  const beside = gone ? <FilmAgain session={session} /> : logger ? <FilmChip session={session} files={files} /> : null
+  const beside = gone ? <FilmAgain session={session} /> : logger ? <FilmChip session={session} files={files} /> : !session.videoOnly ? <KeepSlot files={files} /> : null
   if (drawn) return <><DemoSlot key="drawn" there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i, t) => { setMarker(i, t); idle() }} />{beside}</>
   return (
     <>

@@ -8,7 +8,7 @@ import type { Drawing } from '../compare/drawing'
 import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { cornerAt, placeName, spanOf, standOf, stopOf, letterOf } from './model'
+import { cornerAt, lengthOf, placeName, spanOf, standOf, stopOf, letterOf } from './model'
 import { gently } from '../kit/theme'
 import { Facts, NoteWords } from './parts'
 import { useNumbers } from './seat'
@@ -162,7 +162,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
       </div>
       <div class={notes.length ? 'an-under' : 'an-under alone'}>
         {notes.length ? <div class="an-caption" aria-live="polite">
-          {bare ? <div key={bare.n} class="an-say"><p class="an-place"><span class="k-head">C{bare.n}</span></p><Facts cmp={cmp} note={{ atM: bare.enter * b.trace.lengthM, toM: bare.exit * b.trace.lengthM }} laps={[b, a]} /></div> : note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={of + 1} laps={[b, a]} /></div> : null}
+          {bare ? <div key={bare.n} class="an-say"><p class="an-place"><span class="k-head">C{bare.n}</span></p><Facts cmp={cmp} note={{ atM: bare.enter * lengthOf(cmp), toM: bare.exit * lengthOf(cmp) }} laps={[b, a]} /></div> : note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={of + 1} laps={[b, a]} /></div> : null}
           {phase === 'done' ? props.after : null}
         </div> : null}
         {map}

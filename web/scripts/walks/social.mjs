@@ -187,7 +187,7 @@ export default {
   // Another's lap: its link is at hand, its picture has its driver on it, and a story is looked at before it is up, and says who drove (SRV-101).
   'anothers-lap-passed-on': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/lap/s3')
-    const who = (await page.getByRole('main').getByRole('link', { name: /@/ }).first().innerText()).split('\n')[0].trim(), send = on('dialog', 'Send')
+    const who = (await page.locator('.lp-driver > a').innerText()).split('\n')[0].trim(), send = on('dialog', 'Send')
     await on('button', 'Send').first().click()
     await send.getByText('Copy link').waitFor()
     const rows = await send.locator('.sd-acts').innerText(), at = (x) => rows.indexOf(x)

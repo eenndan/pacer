@@ -16,13 +16,13 @@ export interface Pair { a: LapPost; b: LapPost; cmp: CompareAnswer; /** b, then 
 const NOBODY = { id: '' } as LapPost
 
 /** `of`: the post they are of. `given`: laps that are in no post yet, in the studio's hands (WEB-268). */
-export function usePair(aId: string | null, bId: string | null, given?: () => Promise<Omit<Pair, 'sides'>>, of?: string): { pair: Pair | null; error: string | null; retry: () => void } {
+export function usePair(aId: string | null, bId: string | null, given?: () => Promise<Omit<Pair, 'sides'>>, of?: string, base: 0 | 1 = 0): { pair: Pair | null; error: string | null; retry: () => void } {
   const got = useAsync(async () => {
     if (given) return given()
     if (!aId || !bId) return null
     const [a, b] = await Promise.all([api.post(aId), api.post(bId)])
-    return { a, b, ...(await compared(a, b, of)) }
-  }, [aId, bId])
+    return { a, b, ...(await compared(a, b, of, base)) }
+  }, [aId, bId, base])
   const { data } = got, ma = useMedia(data?.a ?? NOBODY), mb = useMedia(data?.b ?? NOBODY)
   const va = ma.media?.video, vb = mb.media?.video
   const pair = useMemo((): Pair | null => {

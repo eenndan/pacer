@@ -60,11 +60,15 @@ function Numbers(props: { of: LapTrace; corners: readonly Corner[]; rival: Rival
   return (
     <div ref={box} class="ls-numbers" aria-hidden="true">{n > 0 ? props.corners.map((c) => {
       const f = Math.round(((c.enter + c.exit) / 2) * n), a = Math.max(0, f - 2), b = Math.min(n, f + 2), dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, out = c.left ? OFF : -OFF
-      return <b key={c.n} style={{ left: `${Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out))}px`, top: `${Math.max(10, py[f]! + (dx / l) * out)}px` }}>C{c.n}</b>
+      // Clear of what says which end of the colours is slow: "C4slow" (seen by seven of ten, SRV-101).
+      const x = Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out)), y = Math.max(10, py[f]! + (dx / l) * out), clear = Math.abs(y - KEY.y) < 16 && x > size.w - KEY.w ? size.w - KEY.w : x
+      return <b key={c.n} style={{ left: `${clear}px`, top: `${y}px` }}>C{c.n}</b>
     }) : null}{n > 0 && props.rival ? <Other of={props.of} it={props.rival} from={props.from} cursor={props.cursor} w={size.w} h={size.h} /> : null}</div>
   )
 }
 const OFF = 24
+/** Where the key of the colours stands (lapStage.css .ls-heat): its middle from the top, and how far it reaches from the right. */
+const KEY = { y: 84, w: 146 }
 
 interface Props {
   post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]
@@ -121,7 +125,10 @@ export function LapStage(props: Props) {
   useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])
   useEffect(() => { if (el.current) el.current.muted = muted }, [muted, film?.url])
   useLayoutEffect(() => {
+    // A speed that nobody asked for, at the line, and a clock at nought: they come with the first metre (SRV-101).
+    box.current!.toggleAttribute('data-first', true)
     const paint = (f: number) => {
+      if (f > 0) box.current?.removeAttribute('data-first')
       write(speed.current, kmh(atFraction(trace.speed, f)))
       write(clock.current, lapTime(atFraction(trace.t, f)))
       const b = bar.current
@@ -163,7 +170,9 @@ export function LapStage(props: Props) {
     clearTimeout(l.timer)
     if (e.timeStamp - l.t < 280) { l.t = 0; props.onLike(); return burst(box.current!, e.clientX, e.clientY) }
     l.t = e.timeStamp
-    l.timer = window.setTimeout(toggle, 240)
+    // On the name of a corner: that corner. Four of six pressed it to see it, and had the lap from its beginning (SRV-101).
+    const c = [...box.current!.querySelectorAll('.ls-numbers > b')].findIndex((b) => { const r = b.getBoundingClientRect(); return Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY) < 24 }), on = props.corners[c]
+    l.timer = window.setTimeout(on && on.n !== looping?.n ? () => props.onLoop(on) : toggle, 240)
   }
   const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
   const making = media && !film
@@ -188,7 +197,7 @@ export function LapStage(props: Props) {
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`} · top {kmh(trace.maxSpeed)} {U.speed}</span>
         {looping && props.judged ? <span class="ls-stand"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}{props.rival && !film ? <i class="ls-key">, the blue dot</i> : null}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
-      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} round={looping} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>

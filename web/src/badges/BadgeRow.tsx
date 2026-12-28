@@ -19,6 +19,7 @@ function All(props: { handle: string; close: () => void }) {
   return (
     <>
       <p class="bg-months"><b>{d.months}</b><span><span class="k-head">{d.months === 1 ? 'Month driven' : 'Months driven'}</span><span class="k-meta">Months with a shared lap. It only counts up.</span></span></p>
+      {d.all.some((b) => b.got) ? null : <p class="k-meta">{d.mine ? 'No badge yet. This is how each is got:' : 'No badge yet'}</p>}
       <ul class="bg-all">
         {[...d.all].sort((a, b) => Number(b.got) - Number(a.got)).map((b) => (
           <li key={b.kind} class={b.got ? 'got' : ''}>
@@ -43,8 +44,8 @@ export function BadgeRow(props: { handle: string; name: string }) {
   const months = d.months > 1 ? d.months : 0
   if (!months && !d.shown.length && !(d.mine && d.months)) return null
   return (
-    <button type="button" class="bg-row" aria-haspopup="dialog" aria-label={`Badges: ${[...(months ? [`${months} months driven`] : []), ...d.shown.map((b) => b.title)].join(', ')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bg-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
-      <span class="bg-n">{months ? <><b>{months}</b><span>months driven</span></> : 'Badges'}</span>
+    <button type="button" class="bg-row" aria-haspopup="dialog" aria-label={`Badges: ${[...(months ? [`${months} months driven`] : []), ...d.shown.map((b) => b.title)].join(', ') || (d.all.some((b) => b.got) ? 'not shown' : 'none yet')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bg-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
+      <span class="bg-n">{months ? <><b>{months}</b><span>months driven</span></> : d.all.some((b) => b.got) ? 'Badges' : 'Badges: none yet'}</span>
       {d.shown.map((b) => <span key={b.kind} title={b.title}><Medal b={b} /></span>)}
       <Icon name="caret-right" size={16} />
     </button>

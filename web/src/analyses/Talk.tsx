@@ -12,9 +12,8 @@ import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
 import { ago, noteAt, placeName, spanOf } from './model'
-import type { Places } from './turned'
 
-export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the page's metres and the post's. */ at: Places; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
+export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
   const [text, setText, sent] = useDraft(`analysis ${props.id}`), [key] = useState(() => requestKey(`analysis ${props.id}`)), [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   // Where the films stand is offered as it is, to the metre, and nothing is chosen by itself: "C1" was on, though nobody had pressed it (three of three).
@@ -24,7 +23,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the pa
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
-    try { await commentAnalysis(props.id, text, at === null ? undefined : props.at.out(at), key.of([props.id, text, at])); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
+    try { await commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at])); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
   return (
@@ -35,7 +34,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the pa
           <Avatar user={c.author} size={36} />
           <div><p class="an-by"><a href={to.user(c.author.handle)}>{c.author.name}</a><span class="k-meta" title={day(c.at)}>{ago(c.at)}</span></p>
             <p class="k-body">{c.text}</p>
-            {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: props.at.in(c.atM!) })[0])}>{placeName(cmp, { atM: props.at.in(c.atM) })}</Chip>}</div>
+            {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: c.atM! })[0])}>{placeName(cmp, { atM: c.atM })}</Chip>}</div>
           {c.mine ? null : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
         </li>
       ))}</ul> : got.data ? <p class="k-meta">Nobody has said anything yet.</p> : null}

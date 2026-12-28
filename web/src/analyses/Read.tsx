@@ -26,7 +26,7 @@ import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
-import { lookAt, notesAt, placesOf, turned } from './turned'
+import { baseOf, notesAt, turned } from './turned'
 import { usePair } from './usePair'
 import './composer.css'
 import './read.css'
@@ -46,7 +46,7 @@ const phone = (): boolean => matchMedia('(max-width: 767px)').matches
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
-  const kept = props.x, x = useMemo(() => turned(kept), [kept]), { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id), places = useMemo(() => (pair ? placesOf(kept, pair.cmp) : null), [pair, kept.id]), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
+  const kept = props.x, x = useMemo(() => turned(kept), [kept]), { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id, baseOf(kept)), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
   const notes = useNotes(useMemo(() => (pair ? notesAt(kept, pair.cmp) : x.notes), [pair, x.notes])), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
   const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
@@ -77,7 +77,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
   // As its author had it, until the reader has gone somewhere here.
-  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: pair ? lookAt(x.look, kept, pair.cmp) : x.look }, table = compareHref({ ...on, standsM: x.standsM && places ? places.in(x.standsM) : x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
+  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, base = baseOf(kept) ? `&on=${x.a.id}` : '', table = compareHref({ ...on, standsM: x.standsM }, x.id) + base, openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}${base}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
@@ -107,7 +107,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         <button type="button" class={`k-btn an-act ${x.likedByMe ? 'liked' : ''}`} aria-pressed={x.likedByMe} aria-label="Like" onClick={like}><Icon name="heart" fill={x.likedByMe} />{x.likeCount || null}</button>
         <button type="button" class="k-btn an-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'analysis', id: x.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <button type="button" class="k-btn an-act" aria-pressed={!!saved.data} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={!!saved.data} /></button>
-        <button type="button" class="k-btn an-act" aria-label="Save a clip" title="Save a clip" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, x.b.id, x.a.id)).catch((err) => toast(lineOf(err), { bad: true })) }}><Icon name="film-slate" /></button>
+        <button type="button" class="k-btn an-act" aria-label="Save a clip" title="Save a clip" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, x.b.id, x.a.id, baseOf(kept))).catch((err) => toast(lineOf(err), { bad: true })) }}><Icon name="film-slate" /></button>
         <span class="an-gap" />
         {x.mine ? null : <Answer />}<Open />
       </div>
@@ -115,7 +115,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
       {answers.data?.length ? <section class="an-list" id="an-answers" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2><Later load={below} with={{ all: answers.data }} quiet hold={<Skeleton h={88 * answers.data.length} radius={18} />} /></section> : null}
-      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, at: places!, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
+      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
     </article>
   )
 }
