@@ -27,7 +27,7 @@ const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decode
 const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
 export const EVEN_MAX = 2   // times A's speed: past it, A is slowed if that was asked for
 const DRY_MS = 120         // a film without its next picture for longer stands, and the other with it: a seek inside what is there takes less
-const FIRST_S = 1.5, MORE_S = 4   // seconds that are to be there before both start, and before they go on
+const FIRST_S = 1.5, MORE_S = 4   // seconds they are to play for before both start, also from another place, and before they go on where the line did not keep up
 const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
 /** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
@@ -128,26 +128,28 @@ export class PairSync implements Clip {
     }
   }
 
-  /** The seconds `s` from where each of them is, but no further than the stretch goes. */
-  private both(s: number): boolean {
-    const to = this.part?.[1] ?? 1
+  /** Enough of each, from where it is, to play for `s` seconds at this speed, but no further than the stretch goes: at half of it half as much. */
+  private both(play: number): boolean {
+    const to = this.part?.[1] ?? 1, s = play * Math.min(1, this.speed)
     return stocked(this.va, s, atFraction(this.ta, to)) && stocked(this.vb, s, this.how === 'place' ? atFraction(this.tb, to) : Infinity)
   }
   /** SRV-92: the line is slower than the two films. One ran on alone, the other was sent after it again and again, each time to where nothing was yet. Both stand on one
-   *  place until each has some seconds, then go on. */
+   *  place until each has some seconds, then go on. Sent to another place, they go on as soon as they would start there (SRV-102): four seconds of each were waited for before every corner, though both pictures stood there. */
   private async dry(v: Film): Promise<void> {
     const { va, vb } = this, stands = () => !va.paused && !this.starting && !this.off.signal.aborted
     if (this.looks) return
     this.looks = true
+    const sent = v.seeking
     await nap(DRY_MS)
     this.looks = false
-    if (!stands() || this.waits || (v.readyState >= 3 && !v.seeking)) return
+    // Either: the second of the two to say so was not heard, and one ran on alone.
+    if (!stands() || this.waits || [va, vb].every((x) => x.readyState >= 3 && !x.seeking)) return
     this.waits = true
     va.playbackRate = vb.playbackRate = 0
     this.a = this.b = null
     const f = this.other(fractionAt(this.ta, va.currentTime))
     if (Math.abs(atFraction(this.tb, f) - vb.currentTime) > LOST_S) this.cb.seek(f)
-    while (this.waits && stands() && !this.both(MORE_S)) await nap(50)
+    while (this.waits && stands() && !this.both(sent ? FIRST_S : MORE_S)) await nap(50)
     if (!this.waits) return
     this.waits = false
     va.playbackRate = this.base(this.place)
