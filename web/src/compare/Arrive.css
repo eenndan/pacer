@@ -4,7 +4,7 @@
 .cs-most button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 0; margin-left: 4px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: #ffffff2e; color: #fff; font: inherit; font-size: 13px; font-weight: 650; line-height: 1; } .cs-most button::after { content: ""; position: absolute; inset: -6px; } @media (hover: hover) { .cs-most button:hover { background: #ffffff47; } }
 /* The small picture lies beside it on a phone: the figure goes under the name, and the way to the whole lap is its sign alone. */
 .cmp[data-phone]:not([data-full]) .cs-most { left: 8px; bottom: 9px; translate: 0 0; max-width: calc(64% - 30px); padding: 5px 5px 5px 12px; border-radius: 14px; line-height: 18px; white-space: normal; }
-.cmp[data-phone]:not([data-full]) .cs-most > span { display: grid; min-width: 0; } .cmp[data-phone]:not([data-full]) .cs-most b { font-size: 13px; line-height: 16px; }
+.cmp[data-phone]:not([data-full]) .cs-most > span { display: grid; min-width: 0; } .cmp[data-phone]:not([data-full]) .cs-most b { font-size: 13px; line-height: 16px; } .cmp[data-phone]:not([data-full]) .cs-most .tnum { font-size: 13px; line-height: 17px; }
 .cmp[data-phone]:not([data-full]) .cs-most button { flex: none; margin-left: 0; padding: 0 8px; } .cmp[data-phone]:not([data-full]) .cs-most button span { display: none; }
 .cmp[data-phone]:not([data-full]) [data-view=pip][data-corner=bl] .cs-most { left: auto; right: 8px; }
 .cmp-stage:has(> .cs-most) > .cmp-note { display: none; }   /* they stood on each other */

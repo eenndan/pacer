@@ -180,10 +180,16 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   const rest = behind && runs.length && ms < 0.7 * gap && !line && top.length === all.length ? ', the rest spread over the lap' : ''
   let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
+  let best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (behind && ways > inCorners && ways >= together) {
     out.push(a.corners.length ? straights(ways, gap) : '')
     named = []
-  } else if (top.length && behind) out.push(ms <= gap ? `${s2(ms)} of it is in ${where}${rest}.` : `${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${s2(ms - gap)} back elsewhere.`)
+  } else if (top.length && behind && ms > gap) {
+    // One place may have given more back than all the rest together, where something else was lost: then it is named with its own figure, the list's. "Win 0.54 s back elsewhere", and 0.56 s of it in C6, was read three times (SRV-104.18).
+    const [one] = best, by = one ? -one.lossMs : 0, back = ms - gap
+    out.push(`${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${by > back ? `${s2(by)} back in ${one!.name}` : `${s2(back)} back over the rest of the lap${by > back / 2 ? `, ${s2(by)} of it in ${one!.name}` : ''}`}.`)
+    best = []
+  } else if (top.length && behind) out.push(`${s2(ms)} of it is in ${where}${rest}.`)
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
@@ -192,7 +198,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
       : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
   }
 
-  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
+  const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them)
   if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)

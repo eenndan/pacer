@@ -34,7 +34,7 @@
 .fd-media .k-media { height: min(700px, 100dvh - 340px); min-height: 440px; view-transition-class: lap; }
 .fd-post { min-width: 0; }
 @media (max-width: 767px) {
-  .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said), .fd-post > .fd-acts { margin-inline: var(--s4); }
+  .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said, .an-result), .fd-post > .fd-acts { margin-inline: var(--s4); }
   .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 5 / 6; max-height: calc(100dvh - 150px); }   /* what can be done with it is on the first screen (SRV-54) */
 }
 
@@ -48,7 +48,7 @@
 .fd-speed path { fill: none; stroke: #fff; stroke-opacity: .72; stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 
 /* What to do about it. */
-.fd-acts { display: flex; align-items: center; min-height: 48px; }
+.fd-acts { display: flex; align-items: center; min-height: 48px; } .an-result { padding: var(--s3) 0 0; }
 .fd-act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0 7px; border: 0; border-radius: var(--r-m); background: none; color: var(--fg); font-size: 14px; font-weight: 650; transition: transform var(--d-2) var(--out); }
 .fd-act:first-child { margin-left: -7px; } .fd-act:active { transform: scale(.92); transition-duration: var(--d-1); }
 .fd-like.on { color: var(--like); } .fd-like.on > span { color: var(--fg); } .fd-like > span { display: inline-block; animation: fd-roll var(--d-2) var(--out); }
@@ -79,9 +79,9 @@
 /* ---- two laps ---- */
 .fd-race { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .fd-two { display: inline-flex; flex: none; } .fd-two > * + * { margin-left: -10px; } .fd-two > * { box-shadow: 0 0 0 2px var(--bg); }
-.fd-foot.pair { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+.fd-foot.pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 .fd-side { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding-left: 10px; border-left: 3px solid var(--me); } .fd-side.rival { align-items: flex-end; padding: 0 10px 0 0; border-left: 0; border-right: 3px solid var(--rival); }
-.fd-side-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; font-size: 14px; font-weight: 600; } .fd-side-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-foot.pair { gap: var(--s2); } .fd-pair-delta { background: #0b0b0dbf; }
+.fd-side-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; font-size: 14px; font-weight: 600; } .fd-side-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-foot.pair { gap: var(--s2); }
 
 /* ---- new laps, pull to refresh, the end ---- */
 .fd-line { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); color: var(--fg-2); font-size: 14px; font-weight: 600; } .fd-line::before, .fd-line::after { content: ""; flex: 1; height: 1px; background: var(--hair-2); }

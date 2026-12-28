@@ -3,15 +3,16 @@
 // it, another part or "Whole lap" ends the hold, and the films go on through the lap. An address that names a place has none of this.
 import { render } from 'preact'
 import { useEffect } from 'preact/hooks'
-import { gap } from '../app/format'
+import { hundredths } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
+import { gapOf } from './say'
 import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
 import './Arrive.css'
 
-interface Most extends Holds { says: string }
+interface Most extends Holds { most: string; says: string }
 /** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
  *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
@@ -19,7 +20,7 @@ function mostOf(st: Studio): Most | null {
   if (!x || !answer) return null
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), says: told ? gap((usual ? own : x.ms) / 1000) : `usually ${gap(x.ms / 1000)}`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: x.ms > 0 ? 'Most lost' : 'Most won', says: told ? `${hundredths(usual ? own : x.ms)} s${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? ', partly won back' : ''}` : `usually ${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500
@@ -57,7 +58,7 @@ export default function Arrive({ st }: { st: Studio }) {
         was = st.s
         st.set({ holds: m })
         stage.append(line)
-        render(<><span><b>{m.name}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
+        render(<><span><b>{m.most}: {m.name}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return

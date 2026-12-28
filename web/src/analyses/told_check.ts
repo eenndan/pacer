@@ -7,13 +7,15 @@ import type { LapTelemetry } from '../social/contracts'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { LAP, REF } from './model'
 import { cornersFor, holdOf, saysOf } from './told'
+import { resultOf } from '../compare/result'
+import { isLevel, lapLevel } from '../compare/level'
 
 const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
 let step = steps.next()
 while (!step.done) step = steps.next()
 const w = step.value
 let bad = 0
-const fail = (t: string): void => { if (bad++ < 12) console.log(`FAIL told ${t}`) }, seen = { pairs: 0, told: 0, whole: 0, trades: 0, turned: 0, level: 0, won: 0, blind: 0 }
+const fail = (t: string): void => { if (bad++ < 12) console.log(`FAIL told ${t}`) }, seen = { apart: 0, even: 0, pairs: 0, told: 0, whole: 0, trades: 0, turned: 0, level: 0, won: 0, blind: 0 }
 for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => ({ id: p.id, lap: full.get(p.id)!() })); for (let i = 0; i < laps.length; i++) for (const j of [i + 1, i + 5, i + 11]) for (const [p, q] of [[i, j], [j, i]] as const) {
   const b = laps[p], a = laps[q]
   if (!a || !b) continue
@@ -42,6 +44,14 @@ for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.
   const c = all[0]!.c, whole = holdOf(cmp, { id: 'x', atM: c.enter * m, toM: c.exit * m, text: 'Look' })
   if (Math.abs(whole - c.exit) > 0.002) fail(`${id}: of a whole corner it holds at ${whole}, its story at ${c.exit}`)
 } }
+// Who was quicker over the whole lap (compare/result.ts): the same two, the same quick one and the same figure from either side; nobody is said to be quicker where GPS can't tell.
+for (const p of w.posts) for (const q of w.posts) {
+  if (p === q || p.track.id !== q.track.id || p.author.id === q.author.id) continue
+  const r = resultOf(p, q), back = resultOf(q, p), quick = p.lapTimeS < q.lapTimeS ? p : q, by = `${Math.abs(p.lapTimeS - q.lapTimeS).toFixed(3)}\u00a0s`, even = isLevel(p.lapTimeS - q.lapTimeS, lapLevel(p, q)), name = quick.mine ? 'You' : quick.author.name, same = p.lapTimeS === q.lapTimeS
+  seen[even ? 'even' : 'apart']++
+  if (r.says !== back.says || r.sure !== back.sure || r.level !== even || (!same && !r.says.includes(by)) || (!same && !(even ? r.sure : r.says).startsWith(name)) || /quicker/.test(r.says) === even) fail(`${p.id} ${q.id}: "${r.says}. ${r.sure}", and from the other side "${back.says}. ${back.sure}"`)
+}
+{ const [p] = w.posts, q = { ...p!, id: 'x', lapTimeS: p!.lapTimeS + 0.2 }, r = resultOf(p!, q); if (!/^Lap 1 is 0\.200\u00a0s quicker$/.test(r.says)) fail(`two laps of one driver: "${r.says}"`) }
 console.log(`told: ${JSON.stringify(seen)}`)
-for (const [k, least] of [['told', 500], ['trades', 5], ['turned', 1], ['level', 20], ['won', 100], ['blind', 10], ['whole', 5]] as const) if (seen[k] < least) fail(`only ${seen[k]} ${k}: this check looks at too little`)
+for (const [k, least] of [['apart', 1000], ['even', 50], ['told', 500], ['trades', 5], ['turned', 1], ['level', 20], ['won', 100], ['blind', 10], ['whole', 5]] as const) if (seen[k] < least) fail(`only ${seen[k]} ${k}: this check looks at too little`)
 if (bad) { console.log(`told: ${bad} wrong`); process.exit(1) }

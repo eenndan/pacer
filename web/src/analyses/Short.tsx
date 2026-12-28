@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
+import { resultOf } from '../compare/result'
 import { signed } from '../compare/say'
 import type { CompareAnswer, CompareEngine, CornerCard, Span } from '../compare/types'
 import { friendsIn } from '../friends/names'
@@ -73,7 +74,7 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length
   return (
     <article class="an-page an-got" data-seat={x.seat}>
-      <p class="an-got-from"><Avatar user={x.author} size={28} /><span><b>{x.author.name}</b> on your lap at {b.track.name}</span></p>
+      <p class="an-got-from"><Avatar user={x.author} size={36} /><span class="cr"><b>{resultOf(b, a).says}</b><small>{b.author.id === x.author.id ? '' : `${who} on this: `}over the whole lap at {b.track.name}</small></span></p>
       {all.length > 1 ? <div class="an-got-others" role="group" aria-label="Corners">{all.map((o, i) => <button key={o.c.n} type="button" class="k-chip" aria-pressed={o === told} onClick={() => show(i)}><b>C{o.c.n}</b><span class={o.none ? '' : o.ms < 0 ? 'gain' : 'loss'}>{o.none ? (/nothing certain/.test(o.none) ? '–' : 'level') : signed(o.ms)}</span></button>)}</div> : null}
       <div class="an-got-say" aria-live="polite">
         <Where cmp={cmp} c={c} won={told.ms < 0} />

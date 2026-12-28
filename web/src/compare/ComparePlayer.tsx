@@ -230,7 +230,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       p.toggleAttribute('data-part', all !== null)
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       say(p.querySelector('b'), all === null ? text : gap(all))
-      say(p.querySelector('small'), all !== null ? `${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'level' : 'too close to tell') : `${first ? b.name : a.name} ahead`)
+      say(p.querySelector('small'), all !== null ? `${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? 'so far' : `${first ? b.name : a.name} ahead so far`)   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)

@@ -98,7 +98,7 @@ try {
     ok('and without a workshop', !/third by third|middle half|level with each other|New recordings open here/.test(said), said)
     step('compares with a quicker driver')
     await press(rival)
-    await page.getByText(/behind quick/).first().waitFor()
+    await page.getByText(/^quick is \S+\s+s quicker$/).first().waitFor()
     const promised = /See quick\S* in (C\d+) (0\.\d\d) s quicker/.exec(said), told = page.locator('.cmp-delta[data-part]'), stands = () => page.evaluate(() => { const [, part] = /[?&]p=(c\d+)/.exec(location.hash) ?? []; return { part, still: [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused && v.readyState > 1) } })
     const pair = new URL(page.url()).hash.split('?')[0]
     await told.waitFor()

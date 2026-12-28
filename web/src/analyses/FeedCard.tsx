@@ -1,18 +1,18 @@
 // A comparison in the feed (WEB-222): the two laps over each other with the live gap, and the first thing found, in one sentence. Its
 // videos are there while it is in sight, and play the first note's corner round and round.
-import { lapLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
 import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
-import { lostCorners, partSays, summary } from '../compare/say'
+import { Result } from '../compare/Result'
+import { gapOf, lossAt, lostCorners, partSays, summary } from '../compare/say'
 import { rowsOf } from '../compare/walk'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
@@ -53,7 +53,8 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top !== undefined ? partSays(cmp, top, who) : summary(cmp, who)[1] ?? '') }, console.error)
+    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; const more = top !== undefined && lossAt(cmp, top, LAP, REF) > Math.max(0, gapOf(cmp, LAP, REF)) + 5   // of more than the whole lap it is said why
+      if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ' s, partly won back elsewhere.' : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding
@@ -71,7 +72,6 @@ export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => v
   return (
     <Seat.Provider value={x.seat ?? 1}><a ref={box} data-seat={x.seat} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
       <Half p={x.b} slot={0} still={still} /><Half p={x.a} slot={1} still={still} />
-      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={lapLevel(x.a, x.b)} size="l" />
       {seen ? <Awake x={x} /> : null}
       <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
     </a></Seat.Provider>
@@ -91,6 +91,7 @@ export function AnalysisCard(props: { of: Analysis; still?: boolean; i?: number;
         <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={36} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b><span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span> · {x.b.track.name}</span></span></a>
       </header>
       <LivePair of={x} still={still} />
+      <Result a={x.a} b={x.b} />
       <div class="an-card-what"><h2><a href={to.analysis(x.id)}>{x.title}</a></h2><p>{finding}</p></div>
       {still ? null : <div class="an-card-acts">
         <button type="button" class={like.likedByMe ? 'liked' : ''} aria-pressed={like.likedByMe} aria-label="Like" onClick={press}><Icon name="heart" fill={like.likedByMe} />{like.likeCount || null}</button>

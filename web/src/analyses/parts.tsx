@@ -1,13 +1,13 @@
 // Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
-import { lapLevel } from '../compare/level'
 import { backAt, levelSays } from '../compare/say'
 import { U, hundredths } from '../app/format'
 import type { AnalysisNote } from '../community/types'
 import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import { againstOf, nameOf } from '../compare/names'
+import { Result } from '../compare/Result'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { LAP, REF, clockAt, cornerAt, cornerFacts, cornersIn, factsAt, placeName, spanOf, speedHere, type Fact } from './model'
@@ -26,10 +26,11 @@ export function Drivers(props: { a: LapPost; b: LapPost }) {
   )
   const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)
   return (
+    <><Result a={a} b={b} all class="big" />
     <div class="an-drivers">
-      {one(b, 0)}<DeltaPill s={a.lapTimeS - b.lapTimeS} level={lapLevel(a, b)} size="l" title={`${a.author.name} against ${b.author.name}`} />{one(a, 1)}
+      {one(b, 0)}{one(a, 1)}
       {apart.map((s) => <span key={s} class="an-apart"><Icon name="warning-circle" size={18} />{s}</span>)}
-    </div>
+    </div></>
   )
 }
 

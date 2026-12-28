@@ -77,7 +77,7 @@ export function titleOf(cmp: CompareAnswer, track: string): string {
   if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `Level, with ${s2(one.ms)} lost ${name(one)}` : `Level at ${track}`
   if (gap < 0) return `${s2(gap)} ahead${one ? `, ${s2(one.ms)} lost ${name(one)}` : ` at ${track}`}`
   if (!one) return `${s2(gap)} at ${track}`
-  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} ${name(one)} and ${name(two).slice(3)}` : one.ms <= gap ? `${s2(one.ms)} ${name(one)}` : `${s2(gap)} behind, most lost ${name(one)}`
+  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} ${name(one)} and ${name(two).slice(3)}` : one.ms <= gap ? `${s2(one.ms)} ${name(one)}` : `Most lost ${name(one)}`
 }
 
 /** Where the story goes for one note: it comes in at `lead`, slows at `slow`, and holds at `at`. */

@@ -76,7 +76,7 @@ try {
   at = 'compare'
   for (const p of [ben, ann]) {
     await p.go(`#/compare/${two.id}/${one.id}`)
-    await p.page.getByText(/quicker in C\d|ahead of/).first().waitFor()
+    await p.page.getByText(/quicker in C\d| s quicker/).first().waitFor()
     ok('no figure that is none', !/NaN|undefined|Infinity/.test(await p.main.innerText()))
     await p.page.waitForTimeout(4000)
     ok('both films run', (await p.page.evaluate(() => [...document.querySelectorAll('video')].filter((v) => v.videoWidth && v.currentTime > 0.3).length)) >= 2)

@@ -116,9 +116,9 @@ export default {
       await page.waitForTimeout(500)
       await page.waitForFunction(() => window.__stood.length > 5)
       const at = await page.evaluate(async (larger) => {
-        const words = document.querySelector('.cs-gap > span')
-        words.innerHTML = 'Too close to tell<small>GPS: ±0.92\u00a0s</small>'
-        if (larger > 1) for (const e of [words, words.querySelector('small')]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
+        const words = document.querySelector('.cs-first small')
+        words.textContent = "Mika Marrow by the clock. GPS can't tell under 0.92\u00a0s."
+        if (larger > 1) for (const e of [words, words.previousElementSibling]) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * larger}px`
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return window.__stood
       }, larger)
