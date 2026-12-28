@@ -83,7 +83,7 @@ function OneChallenge(props: { id: string }) {
         </div>
         <div class="bd-acts">
           {c.club && !c.club.member && state !== 'finished' ? <button type="button" class="k-btn primary" onClick={() => api.joinClub(c.club!.id).then(again, (e) => say(failed(e)))}>Join {c.club.name}</button> : state === 'running' ? <button type="button" class="k-btn primary" onClick={shareALap}>Post a lap</button> : null}
-          {c.club && c.mine && state !== 'finished' && mayTell({ mine: tells, member: c.club.member }) ? <button type="button" class="k-btn" onClick={() => void tellClub(c.club!.id, `${c.title}: the best lap at ${c.track.name}, ${c.vehicleClass}. ${state === 'upcoming' ? `From ${LONG.format(c.startsAt)} to` : 'Until'} the end of ${LONG.format(c.endsAt - 1)}`, new URL(to.challenge(c.id), location.href).href).catch((e) => say(failed(e)))}><Icon name="paper-plane-tilt" size={18} />Tell the club</button> : null}
+          {c.club && c.mine && state !== 'finished' && mayTell({ mine: tells, member: c.club.member }) ? <button type="button" class="k-btn" onClick={() => void tellClub(c.club!.id, `${c.title}: the best lap at ${c.track.name}, ${c.vehicleClass}. ${state === 'upcoming' ? `From ${LONG.format(c.startsAt)} to` : 'Until'} ${lastOf(c.endsAt)}`, new URL(to.challenge(c.id), location.href).href).catch((e) => say(failed(e)))}><Icon name="paper-plane-tilt" size={18} />Tell the club</button> : null}
           {!c.mine ? <GroupMore of={{ kind: 'challenge', id: c.id, name: c.title, hidden: c.hidden }} onHidden={again} /> : state === 'finished' ? null : (
             <>
               <button type="button" class="k-btn" onClick={() => { say(null); edit(true) }}>Edit</button>

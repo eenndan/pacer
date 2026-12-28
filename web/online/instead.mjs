@@ -182,7 +182,10 @@ export const WORDS = [
   ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'\nimport { Races } from '../../online/races'"],
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
   ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member ? <Races club={club} me={me?.id ?? ""} is={is ?? null} now /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
-  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' && !club.member ? is"],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' && !club.member ? is"],
+  // A race that day had a winner of its own: said here too, to who is in the club (SRV-98).
+  ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member ? <RaceOf club={h.club.id} from={day.from} to={day.to} /> : null}\n      {laps.length > 1 && times?.ms.length ?"],
+  ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
   // Who is in it has the last result and what is to come with its days: here it is for who is not.
   ['social/Clubs.tsx', ': fresh ? <Result {...is} /> : null}', ': fresh && !club.member ? <Result {...is} /> : null}'],
   ['social/Clubs.tsx', '{is && !is.days.some((x) => x.laps.length > 1) ?', '{club.member ? null : is && !is.days.some((x) => x.laps.length > 1) ?'],

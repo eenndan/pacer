@@ -2,7 +2,7 @@
 // what a timekeeper said, and counts for no board or record.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
+import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
 import { tellClub } from '../src/clubs/tell'
 import { daysOf, hereOf } from '../src/clubs/data'
 import { isoOf } from '../src/clubs/rules'
@@ -27,6 +27,8 @@ import '../src/boards/board.css'
 import '../src/clubs/clubs.css'
 import './race.css'
 
+/** "1 + (3)": in brackets what a heat without a time counts for. A dash there added up to nothing anybody could follow. */
+const sumText = (x: DayRow): string => x.places.map((p, i) => p ?? `(${x.counts[i]})`).join(' + ')
 const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const named = (d: RaceDriver): string => d.name || `Kart ${d.kart}`
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
@@ -197,13 +199,13 @@ function List({ r, heat, act, start = '', close }: { r: Race; heat: number | nul
 
 // ---- the day ------------------------------------------------------------------------------------------------
 
-const RULE = 'The places of all heats added up, the fewest first. Level: the better single place, then the better last heat. No time in a heat counts one place after its last.'
+const RULE = 'The places of all heats added up, the fewest first. Level: the better single place, then the better last heat. No time in a heat counts one place after its last, and stands in brackets.'
 /** "12", or "12, from heat 3 on 41". */
 const kartsOf = (r: Race, d: RaceDriver): string => [d.kart, ...r.karts.filter((x) => x.driver === d.id).sort((a, b) => a.heat - b.heat).filter((x) => x.kart !== kartAt(r, d, x.heat - 1)).map((x) => `from heat ${x.heat} on ${x.kart}`)].join(', ')
 /** Everybody and every heat, for those who have no account: it leaves the app by the hand of who sends it. */
 export function wholeText(r: Race): string {
   const heats = heatsIn(r), day = dayOf(r)
-  return [`${r.title}, ${daysText(r.on, r.on)}${r.final ? '' : ' (not final yet)'}`, ...(heats.length > 1 ? ['', `The day (places in heat ${heats.join(', ')} added up)`, ...day.map((x) => `${x.place}. ${named(x.d)}, kart ${kartsOf(r, x.d)}: ${x.places.map((p) => p ?? '-').join(' + ')} = ${x.sum}`)] : []),
+  return [`${r.title}, ${daysText(r.on, r.on)}${r.final ? '' : ' (not final yet)'}`, ...(heats.length > 1 ? ['', `The day (places in heat ${heats.join(', ')} added up)`, ...day.map((x) => `${x.place}. ${named(x.d)}, kart ${kartsOf(r, x.d)}: ${sumText(x)} = ${x.sum}`)] : []),
     ...heats.flatMap((h) => ['', `Heat ${h}${r.heats[h - 1] === 'Dry' ? '' : `, ${r.heats[h - 1]!.toLowerCase()}`}`, ...heatOf(r, h).map((x) => `${x.place}. ${named(x.d)}, kart ${kartAt(r, x.d, h)}: ${timeText(x.ms)}`), ...r.times.filter((t) => t.heat === h && t.struck && t.struck.why !== 'Typed wrong').map((t) => { const d = r.drivers.find((y) => y.id === t.driver)!; return `Struck out: ${named(d)}, kart ${kartAt(r, d, h)}, ${timeText(t.ms)}: ${t.struck!.why}` })]), '', `Drove too, and want your own places in the app? Make an account, join the club and say which one is you: ${new URL(to.club(r.club), location.href).href}`].join('\n')
 }
 /** For the club's page: who won, and the way to all of it. */
@@ -229,12 +231,12 @@ function Out({ r, close }: { r: Race; close: () => void }) {
 const Took = ({ all, id }: { all: readonly { d: RaceDriver; ms: number }[]; id: string }) => { const x = all.find((y) => y.d.id === id); return x ? <><b class="tnum">{timeText(x.ms)}</b><span class="k-meta tnum">{x.ms > all[0]!.ms ? `+${timeText(x.ms - all[0]!.ms)}` : ''}</span></> : null }
 /** What was posted from cameras that day: the other measure of it, which counts for no place here. */
 function Beside({ r }: { r: Race }) {
-  const days = useAsync(async () => (await daysOf(await hereOf(r.club))).filter((d) => d.from <= r.on && d.to >= r.on && d.laps.length), [r.club, r.on]).data
+  const days = useAsync(async () => (await daysOf(await hereOf(r.club))).filter((d) => d.laps.some((l) => l.on === r.on)), [r.club, r.on]).data
   return days?.length ? <ul class="rd-old">{days.map((d) => <li key={d.key}><a class="rd-posted" href={to.clubDay(r.club, d.key)}><Icon name="video-camera" size={18} /><span><b>Laps posted that day</b><span class="k-meta">{d.trackName} · {plural(d.laps.length, 'driver')} · they do not count here</span></span><Icon name="caret-right" size={18} /></a></li>)}</ul> : null
 }
 function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) => void; go: (h: number) => void }) {
   const rows = dayOf(r), me = who(), heats = heatsIn(r), alone = heats.length === 1 ? heatOf(r, heats[0]!) : null, ahead = r.on >= isoOf(Date.now()), since = sinceFinal(r), own = r.drivers.find((d) => d.user === me), [said, say] = useState(''), mine = own && rows.find((x) => x.d.id === own.id)
-  if (!r.drivers.length) return r.may ? <section aria-labelledby="rd-d"><h2 id="rd-d">Who drives?</h2><List r={r} heat={null} act={act} /><p class="k-meta">You can begin without it: a kart that is typed with a time is added by itself.</p>{r.mine && ahead ? <div class="rd-tell"><p class="k-meta">Nobody is told of it by itself: it stands on the club’s page.</p><button type="button" class="k-btn" onClick={() => void tellClub(r.club, `${r.title}: ${daysText(r.on, r.on)}`, url(r.id), r.on).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club when it is</button></div> : null}<button type="button" class="k-btn" onClick={() => go(1)}>Go to heat 1</button></section> : <p class="k-meta">{ahead ? `It is on ${daysText(r.on, r.on)}. Who drives and in which kart is written down then; its places stand here afterwards.` : 'Nobody is in it yet.'}</p>
+  if (!r.drivers.length) return r.may ? <section aria-labelledby="rd-d"><h2 id="rd-d">Who drives?</h2><List r={r} heat={null} act={act} /><p class="k-meta">You can begin without it: a kart that is typed with a time is added by itself.</p>{r.mine && ahead ? <div class="rd-tell"><p class="k-meta">Nobody is told of it by itself: it stands on the club’s page.</p><button type="button" class="k-btn" onClick={() => void tellClub(r.club, `${r.title}: ${daysText(r.on, r.on)}`, url(r.id), { on: r.on }).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club when it is</button></div> : null}<button type="button" class="k-btn" onClick={() => go(1)}>Go to heat 1</button></section> : <p class="k-meta">{ahead ? `It is on ${daysText(r.on, r.on)}. Who drives and in which kart is written down then; its places stand here afterwards.` : 'Nobody is in it yet.'}</p>
   return (
     <>
       {r.may && rows.length ? <section class="rd-out" aria-label="Give out the results">
@@ -248,7 +250,7 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
       {!own && !r.may ? <Which r={r} done={say} /> : null}
       {rows.length ? <section aria-labelledby="rd-r">
         <div class="bd-top"><h2 id="rd-r">{alone ? (r.final ? 'Result' : 'Result so far') : r.final ? 'The day' : 'The day so far'}</h2><span class="k-meta">{alone ? (r.heats.length > 1 ? `Heat ${heats[0]} alone` : 'By the quickest lap') : `Places in heat ${heats.join(' + ')}, added up`}</span></div>
-        <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} me={me} place={x.place} open={open} also={kartsOf(r, x.d) === x.d.kart ? [] : [`kart ${kartsOf(r, x.d)}`]}>{alone ? <Took all={alone} id={x.d.id} /> : <><b class="tnum">{x.sum}</b><span class="k-meta tnum">{x.places.map((p) => p ?? '–').join(' + ')}</span></>}</Row>)}</ol>
+        <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} me={me} place={x.place} open={open} also={kartsOf(r, x.d) === x.d.kart ? [] : [`kart ${kartsOf(r, x.d)}`]}>{alone ? <Took all={alone} id={x.d.id} /> : <><b class="tnum">{x.sum}</b><span class="k-meta tnum">{sumText(x)}</span></>}</Row>)}</ol>
         {alone ? null : <details class="rd-rule"><summary>How the day is counted</summary><p class="k-meta">{RULE}</p></details>}
         <Beside r={r} />
       </section> : <section aria-labelledby="rd-n"><div class="bd-top"><h2 id="rd-n">Who drives</h2></div>{r.may ? <button type="button" class="k-btn primary" onClick={() => go(1)}>Type the times of heat 1</button> : null}<ul class="rd-rows">{[...r.drivers].sort((a, b) => parseInt(a.kart, 10) - parseInt(b.kart, 10)).map((d) => <Row key={d.id} d={d} me={me} open={open} />)}</ul></section>}

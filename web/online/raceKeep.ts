@@ -1,8 +1,9 @@
 // A race day on this device (SRV-98). What is typed in a paddock is written down here before anything else, and goes to the server when there is a line: the page shows what the server said last with every step laid over it that
 // is not there yet, by the server's own rules (src/clubs/race.ts). Steps are done twice without harm, so an answer that is lost on its way back costs nothing. Under the names that swap.js turns over from one person to the next.
-import { blank, goodOp, RACE, step, tidy, type Race, type RaceHead, type RaceOp } from '../src/clubs/race'
+import { blank, goodOp, RACE, step, tidy, type Race, type RaceHead, type RaceHeads, type RaceOp } from '../src/clubs/race'
+import { isoOf } from '../src/clubs/rules'
 import { touch } from '../src/community/store'
-import { SocialError, type Page } from '../src/social/contracts'
+import { SocialError } from '../src/social/contracts'
 import { AS } from './look'
 import { isOut, whenBack } from './offline'
 import { onWho, who } from './seen'
@@ -123,13 +124,14 @@ addEventListener('online', () => void sends())
 onWho(() => void sends())
 
 /** Those of a club: what the server has, and what only this device knows of yet. Without a line, what was looked at here. */
-export async function racesOf(club: string, cursor?: string | null): Promise<Page<RaceHead>> {
+export async function racesOf(club: string, cursor?: string | null): Promise<RaceHeads> {
+  const today = isoOf(Date.now())
   const own = ids().flatMap((id): RaceHead[] => { const k = read(id), s = k?.club === club ? seen(id) : null; return s ? [{ id, title: s.race.title, on: s.race.on, ...(s.race.final ? { final: s.race.final } : {}) }] : [] })
-  let page: Page<RaceHead>
-  try { page = await ask<Page<RaceHead>>('more/races/of', [club, cursor ?? null]) } catch (e) { if (!own.length || cursor || !(e instanceof NoAnswer)) throw e; page = { items: own, next: null } }
+  let page: RaceHeads
+  try { page = await ask<RaceHeads>('more/races/of', [club, cursor ?? null, today]) } catch (e) { if (!own.length || cursor || !(e instanceof NoAnswer)) throw e; page = { items: own.filter((r) => r.on <= today), ahead: own.filter((r) => r.on > today), next: null } }
   if (cursor) return page
-  const fresh = own.filter((r) => !read(r.id)?.race && !page.items.some((x) => x.id === r.id))
-  return { ...page, items: [...fresh, ...page.items].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0)) }
+  const fresh = own.filter((r) => !read(r.id)?.race && ![...page.items, ...(page.ahead ?? [])].some((x) => x.id === r.id)), by = (a: RaceHead, b: RaceHead): number => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0)
+  return { ...page, items: [...fresh.filter((r) => r.on <= today), ...page.items].sort(by), ahead: [...fresh.filter((r) => r.on > today), ...(page.ahead ?? [])].sort((a, b) => by(b, a)) }
 }
 export async function dropRace(id: string): Promise<void> {
   // Asked of the server in any case: the answer to its first steps may be all that was lost.
