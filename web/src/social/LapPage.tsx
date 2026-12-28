@@ -86,7 +86,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
-  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass])
+  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
   const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
@@ -167,7 +167,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
   // over it that is a step too; from one to another it is the same step.

@@ -19,18 +19,21 @@ export const Section = (props: { title: string; end?: ComponentChildren; id?: st
 )
 
 /** Each driver stands there with their best: where that is another lap than this one it is said, and among how many (SRV-101). */
-export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; total: number; me: User | null }) {
-  const { post, board, me, total } = props, its = board.find((e) => e.post.author.id === post.author.id), own = !post.source && !post.demo, out = own && post.visibility !== 'public', other = own && !out && !!its && its.post.id !== post.id, whose = post.author.id === me?.id ? 'Your' : `${post.author.name}'s`, at = board.findIndex((e) => e.post.author.id === post.author.id)
+export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; total: number; me: User | null; isMine: boolean }) {
+  const { post, board, me, total, isMine } = props, at = board.findIndex((e) => e.post.author.id === post.author.id), its = board[at], own = !post.source && !post.demo, few = own && post.visibility !== 'public', other = own && !few && its && its.post.id !== post.id
+  // One's own for few ranks nowhere; under the time others know of, it said "Their best here" and nobody knew why (SRV-102).
+  const apart = isMine && few ? post.visibility === 'private' ? 'only you see it' : 'only your followers see it' : null
   if (board.length < 2) return null
   const from = Math.max(0, Math.min(at - 2, board.length - 5)), near = board.slice(from, from + 5), rows = from > 0 ? [board[0]!, ...near.slice(from > 1 ? 1 : 0)] : near
   return (
     <Section title="Where it ranks" end={<a class="k-btn small" href={to.track(post.track.id, `class=${post.vehicleClass}`)}>Full table</a>}>
-      <p class="k-meta lm-of">Each driver's best {post.vehicleClass} lap here, {plural(total, 'driver')}.{out ? <> This lap is not in it: it is not public.</> : other ? <> {whose} best is not this lap but <a href={to.lap(its.post.id)}>{lapTime(its.post.lapTimeS)}</a>.</> : null}</p>
+      <p class="k-meta lm-of">Each driver's best {post.vehicleClass} lap here, {plural(total, 'driver')}.{few && !isMine ? ' This lap is not in it: it is not public.' : other ? <> {isMine ? 'Your' : `${post.author.name}'s`} best is not this lap but <a href={to.lap(its.post.id)}>{lapTime(its.post.lapTimeS)}</a>.</> : null}</p>
+      {apart ? <p class="k-meta lm-of">Not this lap: {apart}{its ? `. For others your best here is ${lapTime(its.post.lapTimeS)}` : ''}</p> : null}
       <ul class="lm-ranks">
         {rows.map((e) => (
           <li key={e.post.id} class={e.post.author.id === post.author.id ? 'on' : ''}>
             <a href={to.lap(e.post.id)}><span class="n">{e.rank}</span><Avatar user={e.post.author} size={40} />
-              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? other ? `${whose === 'Your' ? 'Your' : 'Their'} best here` : 'Another lap' : e.post.conditions}</span></span>
+              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? e.post.author.id === me?.id ? 'Your best public lap' : 'Their best here' : e.post.conditions}</span></span>
               <span class="t"><LapTime s={e.post.lapTimeS} size="m" /><span>{e.gapS ? gap(e.gapS) : 'Record'}</span></span></a>
             {e.post.id === post.id ? <span class="k-icon-btn" /> : <CompareButton post={e.post} vs={post.id} look="icon" />}
           </li>
@@ -63,7 +66,7 @@ export default function LapMore(props: { post: LapPost; board: readonly Leaderbo
   return (
     <>
       {more.data?.from ? <Teachers found={more.data.from} /> : null}
-      <Ranks post={post} board={board} total={props.total} me={me} />
+      <Ranks post={post} board={board} total={props.total} me={me} isMine={props.isMine} />
       {more.data?.laps.length ? <Section title={props.isMine ? 'More of your laps' : `More from ${post.author.name}`} end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}><Tiles posts={more.data.laps} /></Section> : null}
     </>
   )
