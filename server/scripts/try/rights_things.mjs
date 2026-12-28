@@ -97,7 +97,7 @@ const ways = {
   days: [['day'], ['day', 'x'.repeat(24)], ['joinDay', true], ['joinDay', true, 'x'.repeat(24)], ['joinDay', false], ['askToDay', [name('other')]], ['dayLink'], ['putInDay', his.id, true], ['dayTalk'], ['sayInDay', 'x'], ['unsayInDay']],
   reviews: [['reviewRequest'], ['closeReview'], ['sendReview', { notes: [{ atM: 10, kind: 'try', text: 'x' }], first: 1, summary: 'x' }], ['noteDone', 0, true], ['markHelped', name('other')]],
   duels: [['duel'], ['duelTalk'], ['sayInDuel', 'x'], ['answerDuel', true], ['dropDuel']],
-  clubs: [['answer', { text: 'x' }], ['answer', { yes: null }], ['dropPost']],
+  clubs: [['answer', { text: 'x' }], ['answer', { yes: null }], ['change', { text: 'x' }], ['dropPost']],
 }, odd = []
 /** Their own mark on a group they were in is theirs to set, and says nothing. Whoever left a day may come back while the one who asked them is in it, and is told no word of it (day.mjs). */
 const own = (who, t, m) => (['left', 'shut'].includes(who) && t.id === group.id && ['readThread', 'muteThread', 'leaveThread', 'answerRequest'].includes(m)) || (who === 'left' && t.id === day.id)
