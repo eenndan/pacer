@@ -21,11 +21,11 @@ What the page holds, swept, at the start and after each five of those laps:
 
 | laps | 0 | 5 | 10 | 15 | 20 |
 |---|---|---|---|---|---|
-| memory of its process, MB | 516 | 533 | 577 | 671 | 770 |
-| elements | 5,249 | 6,828 | 10,363 | 14,366 | 18,199 |
-| listeners | 805 | 955 | 1,143 | 1,333 | 1,529 |
+| memory of its process, MB | 496 | 494 | 522 | 518 | 514 |
+| elements | 5,151 | 4,463 | 4,651 | 4,598 | 4,532 |
+| listeners | 808 | 836 | 830 | 830 | 828 |
+
+(First this said 516 to 770 MB and 13 MB lost with every lap. That was the measuring: Playwright holds an element it is answered with, and with it the page that was closed. The app gives back what it closes.)
 
 ## The three dearest
-1. **What was closed stays.** Each lap leaves some 650 elements, 36 listeners and 13 MB, without end. On 3 GB the browser throws such a page away, and what one was at with it.
-2. **Compare, Home and Activity stand still for a quarter of a second** after the press that opens them, or as they are scrolled: three pages, 230 to 280 ms each.
-3. **Questions and bytes**: a lap that is opened asks 26 questions; a minute of Home brings 11 MB, 4.5 of them the app itself put by for later.
+To be written once each is traced to its cause.
