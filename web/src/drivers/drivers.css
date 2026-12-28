@@ -10,3 +10,4 @@
 @media (max-width: 767px) { .dv-foot { bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); margin: var(--s3) calc(-1 * var(--s4)) calc(-1 * var(--s4) - env(safe-area-inset-bottom)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); } }
 /* With large letters what stays at the foot covered the list it belongs to. */
 @media (max-height: 560px) { .dv-foot { position: static; } }
+.dv-none { display: flex; justify-content: center; margin: 0; }
