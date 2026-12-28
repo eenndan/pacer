@@ -1,0 +1,7 @@
+### Changed
+
+- In a comparison, a corner's name under the films plays that corner, from before it to after it.
+
+### Fixed
+
+- On a phone the second film lies on the first again; it had gone out of sight.

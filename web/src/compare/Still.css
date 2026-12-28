@@ -1,1 +1,4 @@
 .cmp-still { position: absolute; z-index: 3; left: 50%; top: calc(50% + 24px); translate: -50% 0; margin: 0; padding: 6px 12px; border-radius: 999px; background: #0b0b0dcc; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+/* One over the other: above the seam, off the second one's clock. */
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] > .cmp-still { left: 31%; }
+.cmp-stage[data-view=stack] > .cmp-still { top: auto; bottom: calc(50% + 10px); }

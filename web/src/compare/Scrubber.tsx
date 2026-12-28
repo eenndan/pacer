@@ -17,6 +17,8 @@ interface Props {
   /** Both laps' seconds at each sample of the reference; tb null: nothing to compare with. */
   ta: readonly number[]; tb: readonly number[] | null; level: number
   disabled: boolean; label: string; onAt: (f: number) => void; onPin: (p: Pin) => void
+  /** A corner's name was pressed: the corner is meant, from before it until out of it, and not the place on the lap where the name stands (SRV-102). */
+  onMark?: ((m: Mark) => void) | false
   /** Both laps' films, for the small pictures under the pointer (WEB-255); null: none are shown. `focus`: whose gap is told. */
   films?: readonly [CompareClip | null, CompareClip | null] | null
 }
@@ -80,7 +82,7 @@ export function Scrubber(props: Props) {
     <div ref={props.root} class="cmp-scrub" onPointerMove={hover} onPointerLeave={leave}>
       {near && Small && films ? <Small.Thumbs key={`${films[0]?.url} ${films[1]?.url}`} a={films[0]} b={films[1]} api={peek} /> : null}
       <canvas ref={canvas} aria-hidden="true" />
-      {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class="cmp-tick" style={{ left: x(m.at) }} aria-hidden="true"><span>{m.name}</span></i>)}
+      {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class={`cmp-tick ${props.onMark ? 'go' : ''}`} style={{ left: x(m.at) }} aria-hidden="true"><span onClick={props.onMark ? () => (props.onMark as (m: Mark) => void)(m) : undefined}>{m.name}</span></i>)}
       <i class="cmp-head-at" aria-hidden="true" />
       <input ref={props.input} type="range" class="soc-scrub" min={Math.round(from * FINE)} max={Math.round(to * FINE)} step="any" disabled={props.disabled} aria-label={props.label}
         onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />

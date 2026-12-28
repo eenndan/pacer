@@ -111,13 +111,20 @@ export default {
   } }])),
   // What is moved by a drag is moved by single presses too (WCAG 2.5.7), on a phone and with a mouse.
   ...Object.fromEntries([['compare-no-drag'], ['compare-no-drag-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {
-    const small = page.locator('.cmp-stage .cmp-pic.b'), at = async () => { await page.waitForTimeout(450); const [s, b] = [await page.locator('.cmp-stage').boundingBox(), await small.boundingBox()]; return `${Math.round(b.x - s.x)},${Math.round(b.y - s.y)}` }
+    const small = page.locator('.cmp-stage .cmp-pic.b'), at = async () => { await page.waitForTimeout(450); const [s, b] = [await page.locator('.cmp-stage').boundingBox(), await small.boundingBox()]; expect(b.x >= s.x && b.y >= s.y && b.x + b.width <= s.x + s.width && b.y + b.height <= s.y + s.height, `the small picture is not on the large one: at ${Math.round(b.x - s.x)},${Math.round(b.y - s.y)}`); return `${Math.round(b.x - s.x)},${Math.round(b.y - s.y)}` }
     step('the small picture')
     await go('#/compare/s156/s1?p=c2&v=pip')
     await page.locator('.cs-loss li').first().waitFor()
     const seen = [await at()]
     for (let i = 0; i < 4; i++) { if (as) await on('button', /^View and options/).tap(); await on('button', 'Move the small picture').click(); seen.push(await at()) }
     expect(new Set(seen).size === 4 && seen[4] === seen[0], `it stood at ${seen.join(' ')}`)
+    // The name is the corner; the line over it is the place (SRV-102).
+    step('a corner by its name')
+    await go('#/compare/s156/s1')
+    await page.locator('.cs-loss li').first().waitFor()
+    await page.locator('.cmp-tick span', { hasText: /^C2$/ }).click()
+    await on('button', 'C2; back to the whole lap').waitFor()
+    expect(await page.locator('.cmp-tick').count() === 1, 'the line shows more than the corner')
     step('the seam')
     await page.goto('about:blank')
     await go('#/compare/s156/s1?p=c2&v=wipe')
