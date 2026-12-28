@@ -23,7 +23,7 @@ const COUNTED = 100, FEW = 10
 const AMONG = 3000
 interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
 /** What may stand in a row's data; which of it does depends on the kind. */
-type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; text: string; targetS: number; atM: number; what: string; followed: 1 }>
+type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; had: string; changed: 1; words: 1; laps: 1; text: string; targetS: number; atM: number; what: string; followed: 1 }>
 const of = (s: string): Sql => new Sql(s, [])
 
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
@@ -61,7 +61,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
     ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
     countedIn(c, all.flatMap(({ r, d }) => (r.kind === 'passed' && d.challenge && d.by ? [[d.challenge, d.by] as const] : []))),
     some<{ id: string; t: string; there: number | null; no: number | null }>(ids('day'), (l) => sql`SELECT d.id, t.name AS t, p.in_at AS there, p.no_at AS no FROM days d JOIN tracks t ON t.id = d.track_id JOIN day_people p ON p.day_id = d.id AND p.user_id = ${c.who} WHERE d.id IN ${l}`),
-    postsIn(c, ids('post'), all.flatMap(({ r, d }) => (r.kind === 'club-answer' && d.post ? [d.post] : []))),
+    postsIn(c, ids('post'), all.flatMap(({ r, d }) => (r.kind === 'club-answer' && d.post ? [d.post] : [])), all.flatMap(({ d }) => (d.changed && d.post ? [d.post] : []))),
     clubsIn(c, ids('club')),
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
@@ -90,7 +90,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'day': { const x = days.get(d.day ?? ''), text = d.text ?? (x?.there || x?.no ? 'answered' : undefined); return x && (!d.text || x.there) ? { trackName: x.t, href: `#/day/${x.id}`, ...(text ? { text } : {}) } : null }
-      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && !x.mine ? { asks: true } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
+      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, ...(d.had ? { had: d.had } : {}), href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && (d.changed ? x.anew : !x.mine) ? { asks: true } : {}), ...(d.changed ? { changed: { ...(x.was ? { was: x.was } : {}), ...(d.words ? { words: true as const } : {}), ...(d.laps ? { laps: true as const } : {}) }, ...(x.track ? { trackName: x.track } : {}) } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
       case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}), yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
       case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null

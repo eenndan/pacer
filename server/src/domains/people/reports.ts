@@ -77,7 +77,7 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
 /** The same of what was reported once: a driver is kept by their id there, and looked up by their name. */
 const stored = async (c: Ctx, r: Pick<Row, 'kind' | 'about_id'>): Promise<{ was: Was }> => thing(c, r.kind, r.kind === 'driver' ? (await c.one<{ handle: string }>(sql`SELECT handle FROM users WHERE id = ${r.about_id}`))?.handle ?? '' : r.about_id)
 /** Changed since it was settled, also in what a report does not say: its notes, its film. `reports`: the row. */
-const changed = (kind: Report['kind']): Sql => new Sql(kind === 'lap' ? 'EXISTS (SELECT 1 FROM laps WHERE id = about_id AND (edited_at > done_at OR media_at > done_at))' : kind === 'comment' || kind === 'analysis' ? `EXISTS (SELECT 1 FROM ${kind === 'comment' ? 'comments' : 'analyses'} WHERE id = about_id AND edited_at > done_at)` : '0', [])
+const changed = (kind: Report['kind']): Sql => new Sql(kind === 'lap' ? 'EXISTS (SELECT 1 FROM laps WHERE id = about_id AND (edited_at > done_at OR media_at > done_at))' : kind === 'comment' || kind === 'analysis' ? `EXISTS (SELECT 1 FROM ${kind === 'comment' ? 'comments' : 'analyses'} WHERE id = about_id AND edited_at > done_at)` : kind === 'club-post' ? 'EXISTS (SELECT 1 FROM club_posts WHERE id = about_id AND changed_at > done_at)' : '0', [])
 export const social = {
   report: async (c, kind, id, reason) => {
     const me = need(c).id

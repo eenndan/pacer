@@ -189,15 +189,18 @@ export const COLLECTION_MAX = 100
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
 /** What the maker of a club says to everybody in it (SRV-99, with a server alone), and one answer of each. */
 export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
-export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; text: string }
+/** `before`: what they said of another date, before it was changed. */
+export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; before?: { yes: boolean; on: string }; /** Written before the day was moved, with no answer to the date it is on. */ old?: true; text: string }
+/** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see, and null none. */
+export interface ClubWas { yes: boolean; on: string; at?: string; track?: string | null }
 export interface ClubPost {
-  id: string; by: User; at: number; text: string
+  id: string; by: User; at: number; /** When it was changed last. */ changed?: number; text: string
   /** Two laps compared, one, or a posted comparison, as this reader may see it. */
   attach?: Attached
   /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
-  day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number }
+  day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number; /** Said that they come to another date, and nothing of this one yet. */ before?: number }
   /** How many answered; `answers` are the reader's own and the last few of them. */
-  of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; text: string }
+  of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; /** What it was, where it is another now. */ was?: ClubWas; text: string }
 }
 /** `ahead`, with the first page: the days to come that are further down, the next first. */
 export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true; ahead?: ClubPost[] }
