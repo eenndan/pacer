@@ -40,3 +40,5 @@
 @media (min-width: 768px) { .ls.drawn .pl-said { display: none; } }
 
 @media (max-width: 767px) { .ls-scrim { background: linear-gradient(to top, #000000e6 0, #000000b8 30%, #0000 56%); } }
+
+.ls-numbers { position: absolute; inset: 0; pointer-events: none; } .ls-numbers > b { position: absolute; transform: translate(-50%, -50%); color: #ffffffd9; font-size: 12px; line-height: 14px; font-weight: 700; }

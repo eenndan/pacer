@@ -1,64 +1,64 @@
-// "How it was driven" (WEB-215): the lap corner by corner, each one a tap away from playing round and round. Beside another lap, what
-// that one wins or loses there as well: signed as on the chart, the other lap minus this one.
+// A lap corner by corner (WEB-215, SRV-103): how good each was, held against the quickest lap there without a press, and one tap from playing round and round. Its speeds are a press away:
+// "85, 93 in, 88 out, 2.87 s" stood in every row and told eight of eight nothing.
 
 import { useMemo, useState } from 'preact/hooks'
-import { U, kmh, metres } from '../app/format'
-import type { CompareAnswer } from '../compare/types'
-import { Segmented } from '../kit/controls'
+import { U, kmh, lapTime, metres } from '../app/format'
+import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { DeltaPill } from '../kit/marks'
-import type { LapTelemetry } from './contracts'
+import { equalSaid, lapSaid, sinceSaid, verdictSaid, verdicts, type Verdict } from './cornerSays'
 import './driven.css'
-import { type Corner, type CornerRow, type Learner, comparedOf, takeaway } from './learn'
-import { stretchOf } from './lesson'
+import type { Held } from './heldTo'
+import { type Corner, type CornerRow, type Pass, comparedOf } from './learn'
 import { atFraction } from './maths'
+import type { LapPost } from './contracts'
+import { to } from './routes'
+import { Failed, type Loaded } from './ui'
 
-const FIRST = 6, W = 112, H = 36
-/** The speeds through it, from before the braking to past the exit. */
-function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; row: CornerRow }) {
-  const { a, b, row } = props, [from, till] = stretchOf(row, a.lengthM)
-  const all = [a, ...(b ? [b] : [])].flatMap((l) => Array.from({ length: 29 }, (_, i) => atFraction(l.speed, from + ((till - from) * i) / 28))), lo = Math.min(...all), hi = Math.max(...all, lo + 4)
-  const path = (l: LapTelemetry) => Array.from({ length: 29 }, (_, i) => `${i ? 'L' : 'M'}${((i / 28) * W).toFixed(1)} ${(H - 3 - ((atFraction(l.speed, from + ((till - from) * i) / 28) - lo) / (hi - lo || 1)) * (H - 6)).toFixed(1)}`).join('')
-  return <svg class="dr-line" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{b ? <path class="b" d={path(b)} /> : null}<path class="a" d={path(a)} /></svg>
-}
+const MANY = 10, SHOWN = 7
+const speeds = (p: Pass): string => `${kmh(p.entry)} in · ${kmh(p.min)} slowest · ${kmh(p.exit)} out`
+const brakes = (p: Pass): string => (p.brakeM === null ? 'no braking' : `brakes ${metres(p.brakeM)} before the apex`)
 
 export function Driven(props: {
-  answer: CompareAnswer; /** How the lap beside is called: "My lap"; null: alone. */ other: string | null; /** The one who is to learn. */ who: Learner
+  post: LapPost; /** What it is held against (heldTo.ts). */ got: Loaded<Held | null>; /** Say it all in a sentence too: on a phone that stands higher up. */ sum: boolean
   /** The corner that goes round. */ looping: number | null; now: number | null
-  onLoop: (c: Corner) => void; onComment: (c: Corner) => void
+  /** `says`: how good it was. */
+  onLoop: (c: Corner, says: string) => void; onComment: (c: Corner) => void
 }) {
-  const { answer, other } = props, a = answer.laps[0]!.lap, b = other ? answer.laps[1]?.lap ?? null : null
-  const [lost, setLost] = useState(false), [all, setAll] = useState(false)
-  const { compared: c } = useMemo(() => comparedOf(answer, b ? 1 : 0), [answer, !!b])
-  const own = (r: CornerRow) => Math.abs(r.dMs), order = lost && b ? [...c.rows].sort((p, q) => own(q) - own(p)) : c.rows
-  const rows = all || order.length <= FIRST + 2 ? order : order.slice(0, FIRST)
-  const timeOf = (r: Corner) => atFraction(a.t, r.exit) - atFraction(a.t, r.enter)
-  const said = (r: CornerRow) => (Math.abs(r.dMs) < r.levelMs ? `${other} level` : `${other} ${(Math.abs(r.dMs) / 1000).toFixed(2)} s ${r.dMs > 0 ? 'quicker' : 'slower'}`)
-  if (!c.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
+  const { post, got } = props, [all, setAll] = useState(false), h = got.data
+  const told = useMemo(() => {
+    if (!h) return null
+    const { compared: { rows } } = comparedOf(h.answer, h.by ? 1 : 0)
+    return { rows, says: h.by ? verdicts(h.answer) : null }
+  }, [h])
+  if (got.error) return <Failed line={got.error} retry={got.retry} />
+  if (!h || !told) return <Skeleton h={560} radius="var(--r-m)" />
+  if (!told.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
+  const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
+  const cls = `${post.vehicleClass} lap here${post.conditions === 'Dry' ? '' : ` in the ${post.conditions.toLowerCase()}`}`
+  const timeOf = (r: Corner) => `${(atFraction(a.t, r.exit) - atFraction(a.t, r.enter)).toFixed(2)} s`
   return (
     <div class="dr">
-      {b ? <div class="dr-head"><p>{takeaway(c, props.who)}</p>
-        <Segmented label="Order" options={[{ value: 'track', label: 'Track order' }, { value: 'lost', label: 'Biggest first' }] as const} value={lost ? 'lost' : 'track'} onChange={(v) => setLost(v === 'lost')} /></div> : null}
+      {by ? <div class="dr-head"><p>{by.is === 'next' ? <>This is the quickest {cls}. Against the next, </> : by.is === 'first' ? <>Against the quickest {cls}, </> : 'Against '}<a href={to.compare(by.id, post.id)}>{by.name === 'you' ? 'yours' : by.name}, {lapTime(by.lapTimeS)}</a></p>
+        {h.second ? <p>In small, where it differs: against {h.second.name}, {lapTime(h.second.lapTimeS)}{h.second.on ? `, ${h.second.on}` : ''}</p> : null}
+        {props.sum ? <p><b>{lapSaid(answer, by.name)}</b></p> : null}</div> : <p class="dr-head">Nobody else has driven a {post.vehicleClass} here{post.conditions === 'Dry' ? '' : ` in the ${post.conditions.toLowerCase()}`} yet: there is nothing to hold it against.</p>}
       <ul>
-        {rows.map((r) => {
-          const loop = props.looping === r.n
+        {rows.map((r: CornerRow) => {
+          const loop = props.looping === r.n, v: Verdict | undefined = says?.find((x) => x.n === r.n), since = v && h.second ? sinceSaid(v, h.second.name) : '', good = v ? verdictSaid(v, by!.name) : `${kmh(r.a.min)} ${U.speed} at the slowest point`, last = r === told.rows.at(-1)
           return (
             <li key={r.n} class={`${loop ? 'loop' : ''} ${props.now === r.n ? 'now' : ''}`}>
-              <button type="button" class="dr-go" aria-pressed={loop} aria-label={`C${r.n} ${r.left ? 'left' : 'right'}: ${timeOf(r).toFixed(2)} s${b ? `, ${said(r)}` : ''}. ${kmh(r.a.entry)} in, slowest ${kmh(r.a.min)}, ${kmh(r.a.exit)} out ${U.speed}, ${r.a.brakeM === null ? 'no braking' : `brakes ${metres(r.a.brakeM)} before apex`}. ${loop ? 'Stop' : 'Loop'} it`} onClick={() => props.onLoop(r)}>
-                <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /></span>
-                <span class="dr-name"><b>C{r.n}</b><span>{r.left ? 'Left' : 'Right'}</span></span>
-                <Speeds a={a} b={b} row={r} />
-                <span class="dr-kmh"><b>{kmh(r.a.min)}</b><span>{kmh(r.a.entry)}&nbsp;in · {kmh(r.a.exit)}&nbsp;out</span></span>
-                <span class="dr-brake"><b>{r.a.brakeM === null ? '—' : metres(r.a.brakeM)}</b><span>{r.a.brakeM === null ? 'no braking' : 'brakes before apex'}</span></span>
-                <span class="dr-t"><b>{timeOf(r).toFixed(2)} s</b>{b ? <DeltaPill s={-r.dMs / 1000} level={r.levelMs / 1000} size="s" /> : null}</span>
+              <button type="button" class="dr-go" aria-pressed={loop} onClick={() => props.onLoop(r, v ? [v.is === 'lose' || v.is === 'gain' ? `${good} than ${by!.name}` : good, since].filter(Boolean).join(', ') : '')}>
+                <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /><span class="soc-sr">{loop ? 'Stop' : 'Play'} </span></span>
+                <span class="dr-name"><b>C{r.n}</b><span>{last ? 'Last corner' : r.left ? 'Left' : 'Right'}</span></span>
+                <span class={`dr-says ${v?.is ?? ''}`}><b>{good}</b>{v?.why ? <span>{v.why}</span> : null}{since ? <span>{since}</span> : null}</span>
+                <span class="dr-fig"><span>This lap: {speeds(r.a)} {U.speed}</span>{by ? <span>{by.name === 'you' ? 'You' : by.name}: {speeds(r.b)}</span> : null}<span>{timeOf(r)}, {brakes(r.a)}{by ? `; ${by.name === 'you' ? 'you' : by.name}: ${r.b.brakeM === null ? 'none' : metres(r.b.brakeM)}` : ''}</span></span>
               </button>
-              <button type="button" class="k-icon-btn dr-say" aria-label={`Comment on C${r.n}`} title="Comment here" onClick={() => props.onComment(r)}><Icon name="chat-circle" size={20} /></button>
+              <button type="button" class="k-icon-btn dr-say" aria-label={`Comment on C${r.n}`} title="Comment on this corner" onClick={() => props.onComment(r)}><Icon name="chat-circle" size={20} /></button>
             </li>
           )
         })}
       </ul>
-      {rows.length < order.length ? <button type="button" class="k-btn small dr-more" onClick={() => setAll(true)}>All {order.length} corners</button> : null}
-      <p class="k-meta dr-foot">Slowest point in {U.speed}.{b ? <> {other} against this lap; ▲ is quicker. Straights <DeltaPill bare size="s" s={-c.straightsMs / 1000} level={c.straightsLevelMs / 1000} />, lap <DeltaPill bare size="s" s={-c.lapMs / 1000} level={c.lapLevelMs / 1000} />.</> : null}</p>
+      {rows.length < told.rows.length ? <button type="button" class="k-btn small dr-more" onClick={() => setAll(true)}>All {told.rows.length} corners</button> : null}
+      {by ? <p class="k-meta dr-foot">{equalSaid(answer)}</p> : null}
     </div>
   )
 }

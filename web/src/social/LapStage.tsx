@@ -13,7 +13,7 @@ import { PlaceLayer } from '../place/PlaceLayer'
 import { LapTime, RankChip } from '../kit/marks'
 import { burst } from '../kit/Media'
 import { reducedMotion } from '../kit/theme'
-import { TrackArt } from '../kit/TrackArt'
+import { TrackArt, placeOf } from '../kit/TrackArt'
 import { ClipSync, type Clip } from './clipSync'
 import type { ClipVideo, Comment, LapPost, LapTrace } from './contracts'
 import { shouldPlay } from './kept'
@@ -35,12 +35,25 @@ function Art(props: { trace: LapTrace; cursor: Cursor }) {
   useEffect(() => onSeen(props.cursor, box.current!, set), [props.cursor])
   return <div ref={box} class="k-art"><TrackArt line={props.trace} at={at} foot={0.3} /></div>
 }
+/** The corners' numbers beside the line, on the outside of each bend: "which one is C2, which one the last?" was asked by seven of eight (SRV-103). */
+function Numbers(props: { of: LapTrace; corners: readonly Corner[] }) {
+  const box = useRef<HTMLDivElement>(null), [size, set] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => { const ro = new ResizeObserver(([e]) => set({ w: e!.contentRect.width, h: e!.contentRect.height })); ro.observe(box.current!); return () => ro.disconnect() }, [])
+  const { px, py } = size.w ? placeOf({ line: props.of, foot: 0.3 }, size.w, size.h) : { px: [], py: [] }, n = px.length - 1
+  return (
+    <div ref={box} class="ls-numbers" aria-hidden="true">{n > 0 ? props.corners.map((c) => {
+      const f = Math.round(((c.enter + c.exit) / 2) * n), a = Math.max(0, f - 2), b = Math.min(n, f + 2), dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, out = c.left ? OFF : -OFF
+      return <b key={c.n} style={{ left: `${Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out))}px`, top: `${Math.max(10, py[f]! + (dx / l) * out)}px` }}>C{c.n}</b>
+    }) : null}</div>
+  )
+}
+const OFF = 24
 
 interface Props {
   post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]
   /** "3rd of 12"; null: it ranks nowhere, or not known yet. */
   place: string | null
-  looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
+  looping: Corner | null; /** How good the corner is that goes round (cornerSays.ts). */ judged: string; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
   /** What was said at a place was pressed (WEB-219). */
   onSaid: (c: Comment) => void
   /** It does not begin by itself: the reader has come to one place. */
@@ -134,6 +147,7 @@ export function LapStage(props: Props) {
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
+      {film || (making && (media.posterUrl ?? first)) ? null : <Numbers of={trace} corners={corners} />}
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
         {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `${secs(post.honour!.byS)} from the one before, too close for GPS to be sure` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
@@ -144,7 +158,7 @@ export function LapStage(props: Props) {
       <div class="ls-foot">
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</span>
-        {post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
+        {looping && props.judged ? <span class="ls-stand" role="status"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}

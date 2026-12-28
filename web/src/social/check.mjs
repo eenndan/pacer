@@ -212,6 +212,17 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     eq('the first in the same conditions, on another day', [alike(own('w', 70, 1, 'Wet'), own('a', 62, 2), own('b', 60, 3)), alike(own('w', 70, 1, 'Wet'), own('b', 60, 3)), alike(own('a', 62, 3), own('b', 60, 3)), alike(own('b', 60, 1), own('a', 62, 3))], ['a', null, null, null])
     eq('...by the day of driving', [alike(own('b', 61, 1, 'Dry', '2024-09-20'), own('a', 62, 8, 'Dry', '2024-08-02')), alike(own('a', 62, 8, 'Dry', '2024-08-02'), own('b', 61, 8, 'Dry', '2024-09-20'))], ['a', 'a'])
     eq('a day of posting is called so', [/^Shared /.test(ST.dayOf(own('a', 62, 1)).said), /Shared/.test(ST.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
+    // A lap's corners held against another's (SRV-103): slower, as quick, quicker, unknown; the last corner by name; what is won back on the way out is no loss to mend.
+    {
+      const CS = await import('../social/cornerSays.ts'), part = (corner, a, b, c, k) => ({ name: corner ? `C${corner}` : 'way', ...(corner ? { corner } : {}), from: k / 9, to: (k + 1) / 9, ms: [a, b, c], level: corner ? [100, 100, 100] : [70, 70, 70] })
+      const at = (n, k) => ({ n, left: true, turnDeg: 90, enter: k / 9, apex: (k + 0.5) / 9, exit: (k + 1) / 9, part: k, laps: Array.from({ length: 3 }, () => ({ entry: 20, min: 15, exit: 18, brakeM: 20, offM: null })) }), lap = { lap: { lengthM: 900, t: [0, 30], speed: [25, 25], x: [0, 900], y: [0, 0] }, warp: [0, 1], real: true }
+      const of = (rows, holes = []) => { const parts = []; rows.forEach(([d, e], i) => { parts.push(part(0, 1000, 1000, 1000, 2 * i)); parts.push(part(i + 1, 2000, 2000 - d, 2000 - e, 2 * i + 1)) }); return { laps: [lap, lap, lap], parts, corners: rows.map((_, i) => at(i + 1, 2 * i + 1)), spans: [{ brake: [], coast: [], holes }, { brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [] }], unsteady: [0, 0, 0] } }
+      const w = of([[270, 0], [-150, 40], [20, -210]]), v = CS.verdicts(w)
+      eq('each corner against the quickest lap', v.map((x) => [x.is, CS.verdictSaid(x, 'Mika').replace('\u00a0', ' '), CS.sinceSaid(x, 'your lap before').replace('\u00a0', ' ')]), [['lose', '0.27 s slower', ''], ['gain', '0.15 s quicker', ''], ['level', 'As quick as Mika', '0.21 s quicker than your lap before']])
+      eq('...all of it in words', CS.lapSaid(w, 'Mika').replaceAll('\u00a0', ' '), 'Time lost to Mika in C1 (0.27 s). Time won in C2 (0.15 s). The other 0.02 s is spread over the lap. As quick in C3, the last corner.')
+      eq('...of two that are level everywhere', CS.lapSaid(of([[20, 0], [-30, 0]]), 'you'), 'As quick as you in every corner.')
+      eq('...where a lap has no GPS nothing is said', CS.verdicts(of([[270, 0], [0, 0], [300, 0]], [[0.1, 0.2]])).map((x) => x.is), ['blind', 'level', 'lose'])
+    }
     eq('a slower lap is no step', [ST.climbOf(l.slice(0, 2)).best.id, ST.climbOf(l.slice(0, 2)).gainedMs], ['a', 0])
     eq('the best when each lap was shared', [...ST.bestThen(l, c)].map((r) => r.map((x) => x.id)), [['e', 'e'], ['d', 'c'], ['c', 'c'], ['b', 'a'], ['a', 'a']])
     // WEB-134: once over the laps, however many: each is looked at a fixed number of times.
