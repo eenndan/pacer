@@ -1,13 +1,14 @@
 // A race day as who runs the club writes it down (SRV-98): karts and names, times by heat, what is struck out and why. Pure, and one for both sides: the server keeps what these steps make, and the page lays
 // those that were not sent yet over what the server said last. So each step can be done twice, and in the order it was done in: a time is its driver, its heat and itself, and pasted again it is the same.
 import { CONDITIONS, type Conditions, type User } from '../social/contracts'
+import { plainText } from '../social/outside'
 import { isDay } from './rules'
 
 export const RACE = { title: 60, name: 60, why: 80, heats: 12, drivers: 300, times: 4000, ops: 400 } as const
 export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string }
-export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string } }
+export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string }; /** When it was let count again. */ back?: number }
 export interface Race {
-  id: string; club: string; title: string; /** 2026-12-28 */ on: string; heats: Conditions[]; /** When it was said to be final. */ final?: number
+  id: string; club: string; title: string; /** 2026-12-28 */ on: string; heats: Conditions[]; /** When it was said to be final. */ final?: number; /** So many were taken out of it since, the last one `at`. */ out?: { n: number; at: number }
   drivers: RaceDriver[]; times: RaceTime[]
   /** Who keeps it; absent: they left. */ by?: Pick<User, 'id' | 'name' | 'handle'>; mine?: true
 }
@@ -25,6 +26,12 @@ export type RaceOp =
 export const KART = /^[0-9A-Z]{1,6}$/, DRIVER = /^[0-9A-Za-z-]{1,12}$/, RACE_ID = /^rc-[0-9a-z-]{10,40}$/
 const int = (v: unknown, from: number, to: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= from && v <= to
 const text = (v: unknown, most: number, empty = false): v is string => typeof v === 'string' && v === v.trim() && v.length <= most && (empty || v.length > 0)
+const tidied = (v: unknown): unknown => (typeof v === 'string' ? plainText(v).replace(/\s+/g, ' ').trim() : v)
+/** What is typed, as it is kept: here before it is written down and there before it is read, so that neither has a name the other would not. */
+export function tidy(o: unknown): unknown {
+  const x = o as Record<string, unknown> | null
+  return x?.k === 'day' ? { ...x, title: tidied(x.title) } : x?.k === 'driver' ? { ...x, name: tidied(x.name) } : x?.k === 'strike' ? { ...x, why: tidied(x.why) } : o
+}
 /** Whether it can be read: the same question here and there, so that nothing is typed that will be refused later. */
 export function goodOp(o: unknown): o is RaceOp {
   const x = o as Record<string, unknown> | null
@@ -49,13 +56,16 @@ export function step(r: Race, o: RaceOp, now: number): Race {
     case 'day': return { ...r, title: o.title, on: o.on, heats: [...r.heats, ...Array<Conditions>(Math.max(0, o.heats - r.heats.length)).fill('Dry')] }
     case 'heat': return { ...r, heats: Array.from({ length: Math.max(r.heats.length, o.heat) }, (_, i) => (i === o.heat - 1 ? o.is : r.heats[i] ?? 'Dry')) }
     case 'driver': {
-      const was = r.drivers.find((d) => d.id === o.id), is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(was?.user && was.name === o.name ? { user: was.user } : {}) }
+      // Without a name it only says that there is such a kart: another phone that was not told the names wiped one.
+      const was = r.drivers.find((d) => d.id === o.id)
+      if (was && !o.name) return r
+      const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(was?.user && was.name === o.name ? { user: was.user } : {}) }
       return { ...r, drivers: was ? r.drivers.map((d) => (d === was ? is : d)) : [...r.drivers, is] }
     }
-    case 'out': return { ...r, drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id) }
+    case 'out': return !r.drivers.some((d) => d.id === o.id) ? r : { ...r, ...(r.final ? { out: { n: (r.out?.n ?? 0) + 1, at: now } } : {}), drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id) }
     case 'time': return !r.drivers.some((d) => d.id === o.driver) || r.times.some((t) => isLap(t, o)) ? r : { ...r, times: [...r.times, { driver: o.driver, heat: o.heat, ms: o.ms, at: now }] }
-    case 'strike': return { ...r, times: r.times.map((t) => { if (!isLap(t, o)) return t; const { struck, ...is } = t; return o.why === null ? is : { ...is, struck: { at: struck?.at ?? now, why: o.why } } }) }
-    case 'final': { const { final, ...is } = r; return o.on ? { ...is, final: final ?? now } : is }
+    case 'strike': return { ...r, times: r.times.map((t) => { if (!isLap(t, o)) return t; const { struck, back, ...is } = t; if (o.why === null) return struck ? { ...is, back: now } : t; return { ...is, struck: { at: struck?.at ?? now, why: o.why } } }) }
+    case 'final': { const { final, out, ...is } = r; if (final && o.on) return r; return o.on ? { ...is, final: final ?? now } : is }
   }
 }
 export const blank = (id: string, club: string): Race => ({ id, club, title: '', on: '', heats: [], drivers: [], times: [], mine: true })
@@ -84,8 +94,10 @@ export function dayOf(r: Race): DayRow[] {
   rows.sort((a, b) => apart(a, b) || byKart(a.d, b.d))
   return rows.map(({ d, places, sum }, i) => ({ d, places, sum, place: 1 + rows.findIndex((y) => apart(y, rows[i]!) === 0) }))
 }
-/** What was put in or struck out since it was final. */
-export const sinceFinal = (r: Race): RaceTime[] => (r.final ? r.times.filter((t) => t.at > r.final! || (t.struck && t.struck.at > r.final!)) : [])
+/** What was put in, struck out or let count again since it was final. */
+export const sinceFinal = (r: Race): RaceTime[] => (r.final ? r.times.filter((t) => changedAt(t) > r.final!) : [])
+/** When a time was touched last. */
+export const changedAt = (t: RaceTime): number => Math.max(t.at, t.struck?.at ?? 0, t.back ?? 0)
 
 // ---- what somebody types or pastes -------------------------------------------------------------------------
 
@@ -98,17 +110,24 @@ export function msOf(s: string): number | null {
 }
 export const kartOf = (s: string): string | null => { const k = s.trim().replace(/^#/, '').toUpperCase().replace(/^0+(?=.)/, ''); return KART.test(k) ? k : null }
 export interface Line { kart: string; name: string; ms?: number }
-/** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. `bad`: what could not be read, as it stood. */
+const TIME = /(?:^|[\s;,|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/
+/** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. A place in front of the kart is known by its counting 1, 2, 3 down the list; how far behind somebody was, at the end, is left
+ *  out. `bad`: what could be read in two ways or in none, as it stood: a time that is taken for another wins a heat. */
 export function linesOf(s: string): { rows: Line[]; bad: string[] } {
-  const rows: Line[] = [], bad: string[] = []
-  for (const line of s.split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
-    const k = /^#?(\d{1,4}[A-Za-z]?)(?![\w])[\s,;:.)\-–|]*(.*)$/.exec(line), t = k && /(?:^|[\s,;|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/.exec(k[2]!), ms = t ? msOf(t[1]!) : null
+  const all = s.split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
+  const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l)![1]) === i + 1)
+  for (const line of all) {
+    const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(/[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/, '')
+    // "1:03.250" is a time on a line of its own, and no kart 1; "12,43.512" is a table's.
+    const k = /^\d+(?:[:.]\d|,\d+$)/.test(l) ? null : /^#?(\d{1,4}[A-Za-z]?)(?!\w)[\s,;:.)\-–|]*(.*)$/.exec(l), t = k && TIME.exec(k[2]!), ms = t ? msOf(t[1]!) : null
     const name = k ? (t ? k[2]!.slice(0, t.index) : k[2]!).replace(/^[\s,;|]+|[\s,;|]+$/g, '').slice(0, RACE.name).trim() : ''
-    if (!k || (t && ms === null) || (name && !/\p{L}/u.test(name)) || (!name && ms === null)) { bad.push(line); continue }
+    if (!k || (t && ms === null) || (name && (!/^\P{N}*\p{L}/u.test(name) || /\d[.,:]\d|\+\s?\d/.test(name))) || (!name && ms === null)) { bad.push(line); continue }
     rows.push({ kart: kartOf(k[1]!)!, name, ...(ms === null ? {} : { ms }) })
   }
   return { rows, bad }
 }
+/** Karts whose driver has another name in the list than here: the time goes to the kart all the same, and it is said. */
+export const otherNames = (r: Pick<Race, 'drivers'>, rows: readonly Line[]): { kart: string; here: string; list: string }[] => rows.flatMap((x) => { const d = r.drivers.find((y) => y.kart === x.kart); return d?.name && x.name && plainText(x.name).toLowerCase() !== d.name.toLowerCase() ? [{ kart: x.kart, here: d.name, list: x.name }] : [] })
 /** Named by the kart, so that two phones of the same person mean the same driver by it; one who took over a number is another. */
 export function driverId(r: Pick<Race, 'drivers'>, kart: string): string {
   for (let n = 1; ; n++) { const id = n === 1 ? kart : `${kart}-${n}`; if (!r.drivers.some((d) => d.id === id)) return id }

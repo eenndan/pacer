@@ -39,12 +39,13 @@ export default function Races({ club, me }: { club: ClubTop; me: string }) {
   const list = useLive(() => racesOf(club.id), [club.id], ['races']), [more, add] = useState<{ items: { id: string; title: string; on: string; final?: number }[]; next: string | null } | null>(null)
   const all = [...(list.data?.items ?? []), ...(more?.items ?? [])], first = all[0], next = more ? more.next : list.data?.next ?? null
   const last = useAsync(async () => { if (first) await fetchRace(first.id).catch(() => {}); return first ? seen(first.id)?.race ?? null : null }, [first?.id, list.data], 'still').data
-  if (!list.data || (!first && !club.mine)) return null
+  // Its button stands there before anything is asked: who came to begin a race day saw an empty page, and looked for it elsewhere.
+  if (!first && !club.mine) return null
   const top = last ? dayOf(last).slice(0, 3) : [], own = last?.drivers.find((d) => d.user === me), mine = own && last ? dayOf(last).find((x) => x.d.id === own.id) : undefined
   return (
     <section class="rd-on" aria-labelledby="rd-on">
       <div class="bd-top"><h2 id="rd-on">Race days</h2>{club.mine ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Keep a race day' }, (close) => <Begin club={club.id} close={close} />)}><Icon name="plus" size={18} />New race day</button> : null}</div>
-      {!first ? <p class="k-meta">Karts, times and results of a day with heats, typed or pasted, without a line too.</p> : <a class="rd-card" href={toRace(first.id)}>
+      {!first ? !list.data ? null : <p class="k-meta">Karts, times and results of a day with heats, typed or pasted, without a line too.</p> : <a class="rd-card" href={toRace(first.id)}>
         <span><b>{first.title}</b><span class="k-meta">{daysText(first.on, first.on)}{last ? ` · ${plural(last.drivers.length, 'driver')} · ${plural(last.heats.length, 'heat')}` : ''} · {first.final ? 'Final' : 'Not final yet'}</span></span>
         {top.length ? <ol>{top.map((x) => <li key={x.d.id}><span>{x.place}</span><b>{x.d.name || `Kart ${x.d.kart}`}</b></li>)}{mine && mine.place > 3 ? <li class="me"><span>{mine.place}</span><b>You</b></li> : null}</ol> : null}
         <Icon name="caret-right" size={20} />

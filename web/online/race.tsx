@@ -2,7 +2,7 @@
 // what a timekeeper said, and counts for no board or record.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { heatOf, heatsIn, dayOf, driverId, KART, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, type Race, type RaceDriver, type RaceOp, type RaceTime } from '../src/clubs/race'
+import { changedAt, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type Race, type RaceDriver, type RaceOp, type RaceTime } from '../src/clubs/race'
 import { tellClub } from '../src/clubs/tell'
 import { daysText } from '../src/clubs/words'
 import { send, startThread } from '../src/community/api/messages'
@@ -27,6 +27,8 @@ const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : 
 const named = (d: RaceDriver): string => d.name || `Kart ${d.kart}`
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 const whenText = (ms: number): string => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms)
+/** What was just opened to be written in has the cursor, after what stands there: `autofocus` is heard only as a page loads, and the first words went nowhere. */
+const begins = (el: HTMLTextAreaElement | null): void => { if (el && !el.dataset.at) { el.dataset.at = '1'; el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }
 const url = (id: string): string => new URL(`#/race/${encodeURIComponent(id)}`, location.href).href
 
 export default function RacePage({ args, q }: PageProps) {
@@ -66,6 +68,7 @@ function Sheet_({ s, tab }: { s: Seen; tab: string }) {
 function Going({ s }: { s: Seen }) {
   const r = s.race
   if (s.wrong) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>The server did not take the last {plural(s.due, 'entry', 'entries')}</b><span class="k-meta">{s.wrong}</span></span><button type="button" class="k-btn small" onClick={() => void sends(true)}>Try again</button><button type="button" class="k-btn small" onClick={() => forget(r.id)}>Throw them away</button></div>
+  if (s.out) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>You are signed out</b><span class="k-meta">{plural(s.due, 'entry', 'entries')} kept on this phone until you sign in again.</span></span><button type="button" class="k-btn small primary" onClick={() => void import('./signin').then((m) => m.enters(true)).then((there) => { if (there) void sends(true) }, oops)}>Sign in</button></div>
   if (unwritten(r.id)) return <p class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span>This browser keeps nothing: leave this page open until all is sent.</span></p>
   return <p class="rd-line" role="status"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when there is a line` : 'All of it is sent'}</span></p>
 }
@@ -136,13 +139,15 @@ function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
 }
 /** A list out of a mail or a table, and what was read in it before it goes in. `heat` null: the drivers alone. */
 function List({ r, heat, act, start = '', close }: { r: Race; heat: number | null; act: Act; start?: string; close?: () => void }) {
-  const [text, write] = useState(start), { rows, bad } = useMemo(() => linesOf(text), [text]), ops = useMemo(() => opsOf(r, rows, heat), [r, rows, heat]), times = ops.filter((o) => o.k === 'time').length, news = ops.filter((o) => o.k === 'driver').length, n = heat ? times || news : news
+  const [text, write] = useState(start), { rows, bad } = useMemo(() => linesOf(text), [text]), ops = useMemo(() => opsOf(r, rows, heat), [r, rows, heat]), other = useMemo(() => otherNames(r, rows), [r, rows]), times = ops.filter((o) => o.k === 'time').length, news = ops.filter((o) => o.k === 'driver').length, n = heat ? times || news : news
+  const after = useMemo(() => ops.reduce((x, o) => step(x, o, 0), r), [r, ops]), none = heat && times ? after.drivers.filter((d) => !after.times.some((t) => t.driver === d.id && t.heat === heat && !t.struck)).map((d) => d.kart).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : []
   const go = (e: Event) => { e.preventDefault(); for (let i = 0; i < ops.length; i += RACE.ops) act(...ops.slice(i, i + RACE.ops)); toast(heat && times ? `${plural(times, 'time')} in heat ${heat}` : `${plural(news, 'driver')} in it`); write(''); close?.() }
   return (
     <form class="cb-form rd-list" onSubmit={go}>
-      <textarea autofocus rows={6} aria-label={heat ? `The list of heat ${heat}` : 'The drivers'} placeholder={heat ? '12 Hana Ito 43.512\n8 44.105' : '12 Hana Ito\n8 Milo Hart'} value={text} onInput={(e) => write(e.currentTarget.value)} />
-      <p class="k-meta" role="status">{!text.trim() ? `One a line: the kart, ${heat ? 'the time, with or without the name between' : 'then the name'}.` : `Read: ${heat ? `${plural(times, 'new time')}${news ? `, ${plural(news, 'new driver')}` : ''}` : plural(news, 'new driver')}${!ops.length && rows.length ? '. All of it is there already' : ''}.`}</p>
-      {bad.length ? <div class="rd-bad" role="alert"><b>{plural(bad.length, 'line')} could not be read, and {bad.length === 1 ? 'is' : 'are'} left out:</b>{bad.slice(0, 5).map((l, i) => <span key={i}>{l}</span>)}{bad.length > 5 ? <span>and {bad.length - 5} more</span> : null}</div> : null}
+      <textarea ref={begins} rows={6} aria-label={heat ? `The list of heat ${heat}` : 'The drivers'} placeholder={heat ? '12 Hana Ito 43.512\n8 44.105' : '12 Hana Ito\n8 Milo Hart'} value={text} onInput={(e) => write(e.currentTarget.value)} />
+      <p class="k-meta" role="status">{!text.trim() ? `One a line: the kart, ${heat ? 'the time, with or without the name between' : 'then the name'}.` : `Read: ${heat ? `${plural(times, 'new time')}${news ? `, ${plural(news, 'new driver')}` : ''}` : plural(news, 'new driver')}${!ops.length && rows.length ? '. All of it is there already' : ''}.${none.length ? ` No time yet for kart ${none.slice(0, 12).join(', ')}${none.length > 12 ? ` and ${none.length - 12} more` : ''}.` : ''}`}</p>
+      {other.length ? <div class="rd-bad" role="alert"><b>{plural(other.length, 'kart')} {other.length === 1 ? 'has' : 'have'} another name in the list. {heat ? 'The time goes to the kart' : 'The name here stays'}:</b>{other.slice(0, 5).map((x) => <span key={x.kart}>{x.kart}: {x.here} here, {x.list} in the list</span>)}{other.length > 5 ? <span>and {other.length - 5} more</span> : null}</div> : null}
+      {bad.length ? <div class="rd-bad" role="alert"><b>{plural(bad.length, 'line')} could not be read for certain, and {bad.length === 1 ? 'is' : 'are'} left out:</b>{bad.slice(0, 5).map((l, i) => <span key={i}>{l}</span>)}{bad.length > 5 ? <span>and {bad.length - 5} more</span> : null}</div> : null}
       <div class="bd-acts"><button type="submit" class="k-btn primary" disabled={!n}>{heat ? (times ? `Put in ${plural(times, 'time')}` : `Put in ${plural(news, 'driver')}`) : `Put in ${plural(news, 'driver')}`}</button>{close ? <button type="button" class="k-btn" onClick={close}>Cancel</button> : null}</div>
     </form>
   )
@@ -162,11 +167,17 @@ export function shortText(r: Race): string {
   const top = dayOf(r).slice(0, 3)
   return [`${r.title}, ${daysText(r.on, r.on)}`, ...top.map((x) => `${x.place}. ${named(x.d)}`), ...heatsIn(r).map((h) => { const w = heatOf(r, h).filter((x) => x.place === 1); return `Heat ${h}: ${w.map((x) => named(x.d)).join(' and ')} ${timeText(w[0]!.ms)}` })].join('\n')
 }
-async function sendAll(r: Race): Promise<void> {
-  const text = wholeText(r)
-  if (navigator.share) return navigator.share({ text }).catch((e: Error) => { if (e.name !== 'AbortError') throw e })
-  await navigator.clipboard.writeText(text)
-  toast('Copied: put it into a mail or a chat')
+const shares = 'share' in navigator
+/** What goes out is seen before it does. */
+function Out({ r, close }: { r: Race; close: () => void }) {
+  const text = wholeText(r), copy = () => navigator.clipboard.writeText(text).then(() => { close(); toast('Copied: put it into a mail or a chat') }, oops)
+  return (
+    <div class="rd-text">
+      <p class="k-meta">Whoever has it can read every name in it and pass it on. What you change later is not in it: send it again then.</p>
+      <pre tabIndex={0} aria-label="What goes out">{text}</pre>
+      <div class="bd-acts">{shares ? <button type="button" class="k-btn primary" onClick={() => void navigator.share({ text }).then(close, (e: Error) => { if (e.name !== 'AbortError') oops(e) })}>Send it</button> : null}<button type="button" class={shares ? 'k-btn' : 'k-btn primary'} onClick={() => void copy()}>Copy it</button></div>
+    </div>
+  )
 }
 
 function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) => void; go: (h: number) => void }) {
@@ -175,11 +186,11 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
   return (
     <>
       {r.mine && rows.length ? <section class="rd-out" aria-label="Give out the results">
-        {r.final ? <p><b>Final since {whenText(r.final)}</b></p> : <button type="button" class="k-btn primary big wide" onClick={() => act({ k: 'final', on: true })}><Icon name="flag-checkered" size={20} />These results are final</button>}
-        <div class="bd-acts"><button type="button" class="k-btn" onClick={() => void tellClub(r.club, shortText(r), url(r.id)).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club</button><button type="button" class="k-btn" onClick={() => void sendAll(r).catch(oops)}><Icon name="share-network" size={18} />Send to those without an account</button></div>
+        {r.final ? <p><b>Final since {whenText(r.final)}</b></p> : <button type="button" class="k-btn primary big wide" onClick={() => act({ k: 'final', on: true })}><Icon name="flag-checkered" size={20} />Make these results final</button>}
+        <div class="bd-acts"><button type="button" class="k-btn" onClick={() => void tellClub(r.club, shortText(r), url(r.id)).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club</button><button type="button" class="k-btn" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'For those without an account' }, (close) => <Out r={r} close={close} />)}><Icon name="share-network" size={18} />For those without an account</button></div>
         <p class="k-meta">The club reads it here. To anybody else it goes as text, with every name, place and time: you choose whom you send it to.</p>
       </section> : null}
-      {since.length ? <section class="rd-since" aria-labelledby="rd-s"><h2 id="rd-s">Changed since it was final</h2><ul>{since.map((t) => { const d = r.drivers.find((x) => x.id === t.driver)!; return <li key={`${t.driver} ${t.heat} ${t.ms}`}>Heat {t.heat}, kart {d.kart}, {named(d)}: {t.struck && t.struck.at > r.final! ? <><s class="tnum">{timeText(t.ms)}</s> struck out, {t.struck.why}</> : <><b class="tnum">{timeText(t.ms)}</b> put in</>} <span class="k-meta">{whenText(t.struck && t.struck.at > r.final! ? t.struck.at : t.at)}</span></li> })}</ul></section> : null}
+      {since.length || r.out ? <section class="rd-since" aria-labelledby="rd-s"><h2 id="rd-s">Changed since it was final</h2><ul>{since.map((t) => { const d = r.drivers.find((x) => x.id === t.driver)!; const cut = !!t.struck && t.struck.at > r.final!; return <li key={`${t.driver} ${t.heat} ${t.ms}`}>Heat {t.heat}, kart {d.kart}, {named(d)}: {cut ? <><s class="tnum">{timeText(t.ms)}</s> struck out, {t.struck!.why}</> : <><b class="tnum">{timeText(t.ms)}</b> {t.back ? 'counts again' : 'put in'}</>} <span class="k-meta">{r.by ? `${r.mine ? 'You' : r.by.name}, ` : ''}{whenText(changedAt(t))}</span></li> })}{r.out ? <li>{plural(r.out.n, 'driver')} taken out <span class="k-meta">{whenText(r.out.at)}</span></li> : null}</ul></section> : null}
       {mine ? <p class="rd-own"><b>You: {nth(mine.place)} of {rows.length}</b><span>{heats.map((h, i) => `Heat ${h}: ${mine.places[i] ? nth(mine.places[i]!) : 'no time'}`).join(' · ')}</span></p> : null}
       {rows.length ? <section aria-labelledby="rd-r">
         <div class="bd-top"><h2 id="rd-r">{r.final ? 'The day' : 'The day so far'}</h2><span class="k-meta">{heats.length > 1 ? `Places in heat ${heats.join(' + ')}, added up` : `Heat ${heats[0]} alone`}</span></div>
@@ -212,7 +223,7 @@ function Driver({ id, driver, act, close }: { id: string; driver: string; act: A
       {r.mine ? <form class="cb-form" onSubmit={save}>
         <div class="rd-names"><label>Kart<input value={kart} inputMode="numeric" maxLength={6} onInput={(e) => setKart(e.currentTarget.value)} /></label><label>Name<input value={name} maxLength={RACE.name} autocomplete="off" onInput={(e) => setName(e.currentTarget.value)} /></label></div>
         {taken ? <p class="bd-err" role="alert">Another driver has kart {k}.</p> : null}
-        {name.trim() !== d.name || k !== d.kart ? <button type="submit" class="k-btn primary" disabled={!k || taken}>Save the change</button> : null}
+        {name.trim() !== d.name || k !== d.kart ? <button type="submit" class="k-btn primary" disabled={!k || taken || !name.trim()}>Save the change</button> : null}
       </form> : <p class="rd-name"><b>{named(d)}</b></p>}
       {heats.map((h) => {
         const all = times.filter((t) => t.heat === h).sort((a, b) => a.ms - b.ms), x = heatOf(r, h).find((y) => y.d.id === d.id)
@@ -242,7 +253,7 @@ function Wrong({ r, d, close }: { r: Race; d: RaceDriver; close: () => void }) {
   const [text, write] = useState<string | null>(null), [busy, wait] = useState(false), by = r.by!, key = useRef(crypto.randomUUID()).current
   if (text === null) return <div class="rd-end"><p class="k-meta">Only {by.name}, who runs the club, can change this.</p><button type="button" class="k-btn wide" onClick={() => write(`${r.title}, kart ${d.kart}: `)}><Icon name="chat-circle" size={18} />Something is wrong: tell {by.name}</button></div>
   const go = async (e: Event) => { e.preventDefault(); wait(true); try { const t = await startThread([by.handle]); await send(t.id, { key, text: text.trim() }); close(); toast(`Sent to ${by.name}`, { action: { label: 'Open', run: () => { location.hash = to.messages(t.id) } } }) } catch (x) { oops(x); wait(false) } }
-  return <form class="cb-form rd-end" onSubmit={(e) => void go(e)}><label>What is wrong?<textarea autofocus rows={3} maxLength={500} value={text} onInput={(e) => write(e.currentTarget.value)} /></label><button type="submit" class="k-btn primary" disabled={busy || !text.trim()}>{busy ? 'Sending' : `Send to ${by.name}`}</button><p class="k-meta">A message to {by.name} alone.</p></form>
+  return <form class="cb-form rd-end" onSubmit={(e) => void go(e)}><label>What is wrong?<textarea ref={begins} rows={3} maxLength={500} value={text} onInput={(e) => write(e.currentTarget.value)} /></label><button type="submit" class="k-btn primary" disabled={busy || !text.trim()}>{busy ? 'Sending' : `Send to ${by.name}`}</button><p class="k-meta">A message to {by.name} alone.</p></form>
 }
 
 // ---- the day itself -----------------------------------------------------------------------------------------

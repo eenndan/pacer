@@ -1,6 +1,6 @@
 // tsx src/clubs/race_check.ts: who came where on a race day, and what is read out of a list (SRV-98).
 import assert from 'node:assert/strict'
-import { blank, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, sinceFinal, step, type Race, type RaceOp } from './race'
+import { blank, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, type Race, type RaceOp } from './race'
 
 assert.deepEqual(['43.512', '43,5', '1:03.250', '1.03.25', '61.2', '43', '1:73.2', '0.4', '12:3', 'x'].map(msOf), [43512, 43500, 63250, 63250, 61200, null, null, null, null, null])
 assert.deepEqual(['7', '#07', '12a', '0', '', 'a b', '1234567'].map(kartOf), ['7', '7', '12A', '0', null, null, null])
@@ -8,6 +8,11 @@ const read = linesOf('Kart  Driver  Time\n12 Jon Smyth\n#7, Ada, 43,512\n8;Milo 
 assert.deepEqual(read.rows, [{ kart: '12', name: 'Jon Smyth' }, { kart: '7', name: 'Ada', ms: 43512 }, { kart: '8', name: 'Milo Hart', ms: 63250 }, { kart: '9', name: '', ms: 44100 }, { kart: '10', name: 'Bo Brandt', ms: 44300 }, { kart: '13', name: 'O’Neil-Ito Jr. 3rd', ms: 45001 }, { kart: '5', name: 'Kim' }])
 assert.deepEqual(read.bad, ['Kart Driver Time', '11', '43.512', '14 1:99.000'])   // never dropped without a word
 
+// What the second reader found misread without a word: a time that is taken for another wins a heat.
+const one = (s: string) => { const { rows, bad } = linesOf(s); return bad.length ? 'bad' : rows.map((x) => [x.kart, x.name, x.ms ?? 0].join('|')).join(' ') }
+assert.deepEqual(['1:03.250', '1:43.512', '12,43', '12,43.512', '12 Hana Ito 43.512 44.105', '12 Hana Ito 43.512 +0.345', '1 12 Hana Ito 43.512', '12 Hana Ito 43,512 + 1,2 s', '7 8 9'].map(one), ['bad', 'bad', 'bad', '12||43512', 'bad', '12|Hana Ito|43512', 'bad', '12|Hana Ito|43512', 'bad'])
+assert.equal(one('1 12 Hana Ito 43.512\n2 8 Milo Hart 43.900 +0.388\n3 31 Sven 44.1'), '12|Hana Ito|43512 8|Milo Hart|43900 31|Sven|44100')   // places in front, counted down the list
+assert.deepEqual(otherNames({ drivers: [{ id: '12', kart: '12', name: 'Hana Ito' }, { id: '8', kart: '8', name: '' }] }, linesOf('12 Milo Hart 44.1\n8 Bo 44\n8 Bo 44.0').rows), [{ kart: '12', here: 'Hana Ito', list: 'Milo Hart' }])
 const day: RaceOp = { k: 'day', title: 'Race', on: '2026-12-27', heats: 3 }, all = (r: Race, ops: readonly RaceOp[], now = 1): Race => ops.reduce((x, o) => step(x, o, now), r)
 let r = all(blank('rc-1234567890', 'c'), [day]); r = all(r, opsOf(r, linesOf('1 Ada\n2 Bo\n3 Cleo\n4 Dan').rows, null))
 const heat = (n: number, s: string): void => { r = all(r, opsOf(r, linesOf(s).rows, n)) }

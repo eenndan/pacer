@@ -1,6 +1,6 @@
 // A race day on this device (SRV-98). What is typed in a paddock is written down here before anything else, and goes to the server when there is a line: the page shows what the server said last with every step laid over it that
 // is not there yet, by the server's own rules (src/clubs/race.ts). Steps are done twice without harm, so an answer that is lost on its way back costs nothing. Under the names that swap.js turns over from one person to the next.
-import { blank, goodOp, step, type Race, type RaceHead, type RaceOp } from '../src/clubs/race'
+import { blank, goodOp, RACE, step, tidy, type Race, type RaceHead, type RaceOp } from '../src/clubs/race'
 import { touch } from '../src/community/store'
 import { SocialError, type Page } from '../src/social/contracts'
 import { AS } from './look'
@@ -13,12 +13,22 @@ interface Kept { club: string; race: Race | null; due: RaceOp[]; wrong?: string;
 const KEY = 'pacer.race.', LIST = 'races', MOST = 8
 /** Those that could not be written down (storage off or full): this page alone knows of them. */
 const loose = new Map<string, Kept>()
-export const unwritten = (id: string): boolean => loose.has(id)
+/** Of these not even what is still to be sent. */
+const lost = new Set<string>()
+export const unwritten = (id: string): boolean => lost.has(id)
 const read = (id: string): Kept | null => { const l = loose.get(id); if (l) return l; try { return JSON.parse(localStorage.getItem(KEY + id) ?? 'null') as Kept | null } catch { return null } }
 const ids = (): string[] => { try { return [...new Set([...loose.keys(), ...Object.keys(localStorage).filter((k) => k.startsWith(KEY)).map((k) => k.slice(KEY.length))])] } catch { return [...loose.keys()] } }
 function write(id: string, k: Kept | null): void {
-  loose.delete(id)
-  try { if (k) localStorage.setItem(KEY + id, JSON.stringify(k)); else localStorage.removeItem(KEY + id) } catch { if (k) loose.set(id, k) }
+  loose.delete(id); lost.delete(id)
+  if (!k) { try { localStorage.removeItem(KEY + id) } catch { /* storage off: there is none */ } return }
+  const set = (v: Kept): boolean => { try { localStorage.setItem(KEY + id, JSON.stringify(v)); return true } catch { return false } }
+  if (set(k)) return
+  // Full: what the server has too makes room for what it was not told. What was written before must not stand there as if it were still to be sent: it would be laid over what was put right since.
+  for (const x of ids()) if (x !== id && !read(x)?.due.length) try { localStorage.removeItem(KEY + x) } catch { /* storage off */ }
+  if (set(k) || set({ ...k, race: null })) { if (k.race) loose.set(id, k); return }
+  if (!k.due.length) try { localStorage.removeItem(KEY + id) } catch { /* storage off */ }
+  loose.set(id, k)
+  lost.add(id)
 }
 /** The last few that were looked at stay, for a paddock without a line; one that owes something always. */
 function thin(): void { for (const id of ids().filter((x) => !read(x)?.due.length).sort((a, b) => (read(b)?.at ?? 0) - (read(a)?.at ?? 0)).slice(MOST)) write(id, null) }
@@ -29,11 +39,13 @@ const say = (): void => { for (const f of [...heard]) f() }
 // Another tab typed something, or had an answer.
 addEventListener('storage', (e) => { if (e.key?.startsWith(KEY)) say() })
 
-export interface Seen { race: Race; due: number; wrong?: string }
+/** The server knows of nobody here any more: what is due waits for them to sign in. */
+let out = false
+export interface Seen { race: Race; due: number; wrong?: string; out?: true }
 export function seen(id: string): Seen | null {
   const k = read(id)
   if (!k || (!k.race && !k.due.length)) return null
-  return { race: k.due.reduce((r, o) => step(r, o, Date.now()), k.race ?? blank(id, k.club)), due: k.due.length, ...(k.wrong ? { wrong: k.wrong } : {}) }
+  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i), k.race ?? blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
 }
 export const newRace = (): string => `rc-${crypto.randomUUID()}`
 
@@ -51,9 +63,12 @@ export async function fetchRace(id: string): Promise<void> {
   say()
 }
 /** What was done. It is there at once, and goes as soon as it can. */
-export function put(club: string, id: string, ops: readonly RaceOp[]): void {
+export function put(club: string, id: string, asked: readonly RaceOp[]): void {
+  const ops = asked.map(tidy)
   if (AS || !ops.length) return
   if (!ops.every(goodOp)) throw new SocialError('invalid', 'That could not be read.')
+  const is = ops.reduce<Race>((r, o) => step(r, o, 0), seen(id)?.race ?? blank(id, club))
+  if (is.drivers.length > RACE.drivers || is.times.length > RACE.times) throw new SocialError('invalid', `A race day holds ${RACE.drivers} drivers.`)
   const k = read(id) ?? { club, race: null, due: [], at: Date.now() }
   write(id, { ...k, due: [...k.due, ...ops], at: Date.now() })
   say()
@@ -77,7 +92,8 @@ export async function sends(again = false): Promise<void> {
           const k = read(id), some = k?.due.slice(0, 400) ?? [], me = who()
           if (!k || !some.length || k.wrong || !me) break
           let race: Race | null = null, wrong = ''
-          try { race = await ask<Race>('more/races/put', [k.club, id, some]) } catch (e) {
+          try { race = await ask<Race>('more/races/put', [k.club, id, some]); out = false } catch (e) {
+            if (e instanceof SocialError && e.code === 'signed-out') out = true
             // No line, no time, too much at once, signed out: later, by itself.
             if (e instanceof NoAnswer || !(e instanceof SocialError) || !/^(invalid|forbidden|not-found|taken)$/.test(e.code)) { stays = true; break }
             wrong = e.message
@@ -111,8 +127,8 @@ export async function racesOf(club: string, cursor?: string | null): Promise<Pag
   return { ...page, items: [...fresh, ...page.items].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0)) }
 }
 export async function dropRace(id: string): Promise<void> {
-  const k = read(id)
-  if (k?.race) await ask('more/races/drop', [id])
+  // Asked of the server in any case: the answer to its first steps may be all that was lost.
+  await ask('more/races/drop', [id]).catch((e: unknown) => { if (!(e instanceof SocialError) || e.code !== 'not-found') throw e })
   write(id, null)
   say()
   touch(LIST)
