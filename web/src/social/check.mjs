@@ -208,10 +208,10 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     eq('what clubs say is on the shelf of talk, and what has no part is always shown', [SH.shelfOf('club'), SH.shelfOf('like'), SH.shelfOf('notice'), SH.isQuiet('notice', new Set(SH.PARTS)), SH.isQuiet('club', new Set(['talk'])), SH.isQuiet('like', new Set(['laps']))], ['talk', 'laps', 'who', false, false, true])
     eq('the steps of a driver', [c.steps.map((s) => s.id), c.gainedMs, c.days, c.timed], [['a', 'c', 'e'], 1500, 4, 15])
     // One's own page (SRV-103): against the first lap in the same conditions, by the day it was driven where that is told, and never a day of posting called one of driving.
-    const D = 864e5, own = (id, lapTimeS, at, conditions = 'Dry', droveOn) => ({ id, lapTimeS, createdAt: D * (20000 + at), conditions, timed: 1, ...(droveOn ? { droveOn } : {}) }), alike = (...x) => ST.firstAlike(x)?.id ?? null
+    const CM = await import('../social/came.ts'), DO = await import('../social/dayOf.ts'), D = 864e5, own = (id, lapTimeS, at, conditions = 'Dry', droveOn) => ({ id, lapTimeS, createdAt: D * (20000 + at), conditions, timed: 1, ...(droveOn ? { droveOn } : {}) }), alike = (...x) => CM.firstAlike(x)?.id ?? null
     eq('the first in the same conditions, on another day', [alike(own('w', 70, 1, 'Wet'), own('a', 62, 2), own('b', 60, 3)), alike(own('w', 70, 1, 'Wet'), own('b', 60, 3)), alike(own('a', 62, 3), own('b', 60, 3)), alike(own('b', 60, 1), own('a', 62, 3))], ['a', null, null, null])
     eq('...by the day of driving', [alike(own('b', 61, 1, 'Dry', '2024-09-20'), own('a', 62, 8, 'Dry', '2024-08-02')), alike(own('a', 62, 8, 'Dry', '2024-08-02'), own('b', 61, 8, 'Dry', '2024-09-20'))], ['a', 'a'])
-    eq('a day of posting is called so', [/^Shared /.test(ST.dayOf(own('a', 62, 1)).said), /Shared/.test(ST.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
+    eq('a day of posting is called so', [/^Shared /.test(DO.dayOf(own('a', 62, 1)).said), /Shared/.test(DO.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
     // A lap's corners held against another's (SRV-103): slower, as quick, quicker, unknown; the last corner by name; what is won back on the way out is no loss to mend.
     {
       const CS = await import('../social/cornerSays.ts'), part = (corner, a, b, c, k, n) => ({ name: corner ? `C${corner}` : 'way', ...(corner ? { corner } : {}), from: k / n, to: (k + 1) / n, ms: [a, b, c], level: corner ? [100, 100, 100] : [70, 70, 70] })

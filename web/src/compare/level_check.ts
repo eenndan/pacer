@@ -15,6 +15,7 @@ import type { LocalApi, State } from '../social/localApi'
 import { honoursOf, rankLaps, recordBook } from '../social/maths'
 import { score } from '../social/score'
 import { learnFromOf, standingOf } from '../social/standing'
+import { sinceSaid, wayOf } from '../social/came'
 import { withOwn } from '../social/strive'
 import { toldOf } from '../social/win'
 import * as lines from './apart'
@@ -53,6 +54,8 @@ const PLACES: Record<string, Asks> = {
   'Two drivers: the score': (a, b) => score([{ a, b }]).join() === '0,0',
   'Two drivers: the one line': (a, b) => nearest(sharedTracks([a, b], anna.id, bo.id))!.level,
   'whose lap to learn from': (a, b) => { const l = learnFromOf(anna.id, [a, b], [], () => false)!; return isLevel(l.laps[0]!.byS, lapLevel(l.laps[0]!.post, l.mine)) },
+  // The slower on the first day, the quicker on the next: both are one driver's.
+  'how far somebody came: Progress, My drivers, a review': (a, _, o) => { for (const p of [a, o]) lines.showLine(p.id, p.trace); return !sinceSaid(wayOf([a, o])!).moved },
   'what is said as a lap is posted': (a, _, o) => /too close|less than GPS/.test(toldOf(o, { ...standingOf(o, [a, o]), goals: [] }).text),
   'a duel on the best lap': (a, b) => isLevel(a.lapTimeS - b.lapTimeS, levelIn('best', [a, b], [null, null], linesOf)),
   'the picture of a day': (a, b) => /LEVEL/.test(written((c) => paintDay(c, 1350, { track, date: '2026-12-01', people: nobody } as unknown as DayPage, [b, a], null))),
@@ -85,6 +88,7 @@ holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks
 // ---- every place there is
 /** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
 const LET: Record<string, string> = {
+  'drivers/words.ts': 'whom it says is behind, and how sure, is social/came.ts’s', 'social/MyTracks.tsx': 'the same', 'social/cameLines.ts': 'finds which pairs are to be read',
   'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
   'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
   'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
