@@ -29,6 +29,7 @@ import { requestKey } from './kept'
 import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
 import { to } from './routes'
+import { asAnybody } from './asOthers'
 import { shareALap } from './shareALap'
 import { LapList } from './grid'
 import { Failed, Heading, failed, plural, useAsync } from './ui'
@@ -54,7 +55,7 @@ function Board(props: { club: ClubTop; me: User | null; q?: string }) {
 }
 
 /** What is done once: each that cannot be taken back is asked twice, in its place. The sheet leaves first. */
-function More(props: { club: Club; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
+function More(props: { club: Club; q?: string; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
   const { club, last } = props, [sure, ask] = useState<'leave' | 'close' | null>(null), gone = useRef(false), since = useRef(0)
   const then = (f: () => void) => { if (gone.current) return; gone.current = true; props.close(); setTimeout(f, 220) }
   // A second tap on its heels is no answer to what has only just been asked.
@@ -62,6 +63,7 @@ function More(props: { club: Club; last: boolean; close: () => void; edit: () =>
   return (
     <>
       {club.mine ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={() => then(props.edit)} /> : <SheetRow icon={<Icon name="eye-slash" />} title="Hide or report" onClick={() => then(props.hide)} />}
+      {import.meta.env.VITE_ONLINE ? <SheetRow icon={<Icon name="eye" />} title="See it as others do" line="As who is not in it, signed in or not" href={asAnybody(club.id, to.club(club.id, props.q))} /> : null}
       {club.member ? <SheetRow icon={<Icon name="x" />} title={sure !== 'leave' ? 'Leave the club' : last ? 'Leave, and close the club?' : 'Leave it now?'} line={last ? 'You are the only one in it, so it goes with its challenges' : undefined} onClick={() => twice('leave', props.leave)} /> : null}
       {club.mine && !last ? <SheetRow icon={<Icon name="trash" />} title={sure === 'close' ? 'Close it for everyone, for good?' : 'Close the club'} line="The club and its challenges go. Its drivers keep their laps" onClick={() => twice('close', props.shut)} /> : null}
     </>
@@ -75,10 +77,12 @@ const TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Result
 type Tab = (typeof TABS)[number]['value']
 /** An address from before the parts had names: a leaderboard of a track is the ranking. */
 const tabOf = (q?: string): Tab => { const p = new URLSearchParams(q), t = p.get('tab'); return TABS.find((x) => x.value === t)?.value ?? (p.has('track') ? 'ranking' : 'now') }
+/** Where it is at home, with its line. A track that nobody shared a lap of for all to see is its driver's alone: the club is there all the same, and the page was not (SRV-98). */
+const homeOf = async (club: ClubTop) => (club.homeTrack ? (await api.track(club.homeTrack.id).catch((e: unknown) => { if ((e as { code?: string }).code !== 'not-found') throw e; return null }))?.track ?? null : null)
 function OneClub(props: { id: string; q?: string }) {
   const d = useAsync(async () => {
     const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])
-    return { club, challenges, me, home: club.homeTrack ? (await api.track(club.homeTrack.id)).track : null }
+    return { club, challenges, me, home: await homeOf(club) }
   }, [props.id])
   const [error, say] = useState<string | null>(null), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false)
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
@@ -88,7 +92,7 @@ function OneClub(props: { id: string; q?: string }) {
   const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
     const [now, theirs, everybody] = await standing(() => Promise.all([clubTop(club.id), api.challenges(club.id), all && clubPeople(club.id)]))
-    const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : (await api.track(now.homeTrack.id)).track
+    const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : await homeOf(now)
     d.set((was) => ({ ...was, club: now, challenges: theirs, home: track }))
     showAll(everybody)
     more?.()
@@ -124,7 +128,7 @@ function OneClub(props: { id: string; q?: string }) {
         <div class="cb-id">
           <Heading title={club.name} />
           {club.about ? <p>{club.about}</p> : null}
-          <p class="gr-line"><a href={to.club(club.id, 'tab=drivers')} aria-label={`${plural(club.members, 'driver')}: who they are`}><Faces of={club.people} n={club.members} /></a>{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
+          <p class="gr-line"><a href={to.club(club.id, 'tab=drivers')} aria-label={`${plural(club.members, 'driver')}: who they are`}><Faces of={club.people} n={club.members} /></a>{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : club.homeTrack ? <Chip icon="map-pin">{club.homeTrack.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
         </div>
         {club.mine ? <button type="button" class="k-icon-btn on-media cb-pic" aria-label="Change the cover" title="Change the cover" onClick={() => void openCover(club.id, cover.data ?? home?.id ?? null)}><Icon name="images" size={20} /></button> : null}
       </header>
@@ -132,7 +136,7 @@ function OneClub(props: { id: string; q?: string }) {
       <div class="bd-acts">
         {club.member ? <button type="button" class="k-btn primary" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button>
           : <button type="button" class="k-btn primary" onClick={() => void set()}>Join the club</button>}
-        {club.member || club.mine ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
+        {club.member || club.mine ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} q={props.q} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
@@ -145,7 +149,7 @@ function OneClub(props: { id: string; q?: string }) {
         {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
-      {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2></div><Board club={club} me={me} q={props.q} /></section> : null}
+      {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2>{import.meta.env.VITE_ONLINE ? <span class="k-meta">public laps</span> : null}</div><Board club={club} me={me} q={props.q} /></section> : null}
       {tab === 'drivers' ? (
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2></div>
@@ -196,7 +200,8 @@ function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) =
     wait(true)
     say(null)
     const f = new FormData(e.currentTarget as HTMLFormElement), draft = { name: String(f.get('name')), about: String(f.get('about')), homeTrackId: String(f.get('home')) || null }
-    if (club) await api.editClub(club.id, draft).then(() => onDone!(true), (err) => say(failed(err)))
+    // What was not touched is not sent: a home the reader does not know of stands there as none, and was taken away.
+    if (club) await api.editClub(club.id, (draft.homeTrackId ?? '') === (was?.homeTrackId ?? '') ? { name: draft.name, about: draft.about } : draft).then(() => onDone!(true), (err) => say(failed(err)))
     else unmade = draft, await api.makeClub({ ...draft, key: key.of(draft) }).then((c) => { unmade = null; location.replace(to.club(c.id)) }, (err) => say(failed(err)))
     wait(false)
   }
