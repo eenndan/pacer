@@ -20,7 +20,8 @@ export const CONDITIONS = ['Dry', 'Damp', 'Wet'] as const
 export type Conditions = (typeof CONDITIONS)[number]
 /** Who may see a post (WEB-111: enforced). Its author always may; 'followers': whoever follows the author; 'private':
  *  nobody else. For any other reader the lap is not there: in no list, count, search or activity, and `post(id)` is
- *  'not-found'. Only public laps are ranked: records, honours and leaderboards leave the others out, for their author too. */
+ *  'not-found'. Only public laps are ranked: records and leaderboards leave the others out, for their author too. What is only
+ *  the author's own (their best, whom they are ahead of) counts all they drove where there is a server (SRV-102). */
 export const VISIBILITIES = ['public', 'followers', 'private'] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 
@@ -93,10 +94,10 @@ export interface Privacy {
   comments: Commenters
   /** Who may publish comparisons with one's laps (WEB-204); absent: everyone. */
   compare?: Commenters
-  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request. */
+  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request; with 'only' there is none, they cannot ask (SRV-102). */
   messages?: Messagers
 }
-export const MESSAGERS = ['everyone', 'following', 'nobody'] as const
+export const MESSAGERS = ['everyone', 'following', 'only', 'nobody'] as const
 export type Messagers = (typeof MESSAGERS)[number]
 export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */

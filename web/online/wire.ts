@@ -4,6 +4,7 @@ import { ASKS_LINES, READS_WHOLE, answerIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
+import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
 import { keep, keeps, last, missed as isLeft, says, turn, turnOver, who } from './seen'
 
@@ -18,6 +19,7 @@ function told(a: Answer | null): unknown {
 }
 /** Bytes go up first, by themselves, and are then named in the question. `XMLHttpRequest`: fetch does not say how far it is. */
 export function putBytes(b: Blob, onPart?: (f: number) => void, signal?: AbortSignal): Promise<string> {
+  if (AS) return Promise.reject(new SocialError('forbidden', ONLY))
   return new Promise<Answer | null>((ok, no) => {
     const x = new XMLHttpRequest(), stop = () => { x.abort(); no(signal!.reason) }
     if (signal?.aborted) return no(signal.reason)
@@ -58,8 +60,11 @@ function acts(path: string): boolean {
 /** `path`: `social/feed`, `community/messages/send`, `more/account/state`. Arguments by their place: JSON has no `undefined`. Somebody signed out who
  *  does something signs in first (signin.tsx), and it is done then. */
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
+  if (AS && !isRead(path)) throw new SocialError('forbidden', ONLY)
   const was = who()
   try { return await once<T>(path, args) } catch (e) {
+    // Signed out meanwhile: there is nobody whose page this is.
+    if (AS && e instanceof SocialError && e.code === 'signed-out') location.replace(`${location.pathname}#/me`)
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path) || isLeft()) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     // The one who types a code from a mail may lose this page to it.
@@ -85,7 +90,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   if (!is) {
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
   }
   const text = await is

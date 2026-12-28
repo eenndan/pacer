@@ -32,11 +32,13 @@ ok('twelve at first, all in the end, the score of all from the start', first.ite
 await a.ask('social/setVisibility', laps.a00.id, 'private')
 await a.ask('social/setVisibility', laps.a01.id, 'followers')
 await fan.ask('social/follow', name('a'), true)
-for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['the other', b], ['their own', a]]) {
+for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['the other', b]]) {
   await versus(`${who}, two laps that do not rank`, p)
   const is = await walk(p, 'more/boards/versus', name('a'), name('b')), text = JSON.stringify(is)
   ok(`${who}: neither is on a page or in the count`, is.total === 16 && !text.includes(laps.a00.id) && !text.includes(laps.a01.id) && is.won[0] + is.won[1] <= 12)
 }
+await versus('their own, two laps that do not rank', a)
+const whole = await walk(a, 'more/boards/versus', name('a'), name('b')); ok('for whose they are they count as before (SRV-102)', whole.items.length === 18 && [laps.a00.id, laps.a01.id].every((id) => JSON.stringify(whole).includes(id)))
 
 // ---- rivals, as a table and the first of it
 for (const x of ['b', 'fan']) await a.ask('social/rival', name(x), true)

@@ -6,6 +6,8 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- one's own page as others see it: before any other module (look.ts, SRV-102)
+  ['main.ts', "import type { ChapterFile, Session } from './contracts'", "import '../online/look'\nimport type { ChapterFile, Session } from './contracts'"],
   // ---- the line: from the first file on, for each may be the one that does not come (offline.ts, SRV-94)
   ['social/nav.ts', "import { h, render } from 'preact'", "import '../../online/offline'\nimport { h, render } from 'preact'"],
   // ---- each person's own things on this device (home.ts)
