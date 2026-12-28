@@ -24,7 +24,7 @@ export function weekSaid(b: MyBest): { says: string; news: boolean } {
   return { says: `${secs(by)} quicker than a week ago${near ? ', too close for GPS to be sure' : ''}`, news: !near }
 }
 /** How old the lap is, with the word for it: a bare "2 d" said nothing to anybody. */
-export const sharedSaid = (ago: string): string => (ago === 'now' ? 'shared just now' : `shared ${ago} ago`).replaceAll(' ', '\u00a0')
+export const sharedSaid = (ago: string): string => ago === 'now' ? 'shared just now' : `shared ${ago} ago`
 /** How far behind the quickest of them, with a name; none for the first. */
 export function behindSaid(b: MyBest, first: MyBest, name: string): string {
   const by = b.lap.lapTimeS - first.lap.lapTimeS, level = levelOf(b.lap, first.lap)

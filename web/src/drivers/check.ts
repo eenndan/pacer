@@ -21,7 +21,7 @@ same(weekSaid(best('X', lap('n', 50), lap('o', 50.4))), { says: '0.400\u00a0s qu
 same(weekSaid(best('X', lap('n', 50), lap('o', 50.01))).news, false, 'too close for GPS is no news')
 same(/too close for GPS/.test(behindSaid(best('X', lap('n', 50.01)), best('X', lap('o', 50)), 'Mia')), true, 'nor a distance')
 same(behindSaid(best('X', lap('n', 50.5)), best('X', lap('o', 50)), 'Mia'), '0.500\u00a0s behind Mia', 'how far behind')
-same([sharedSaid('now'), sharedSaid('2 d')], ['shared\u00a0just\u00a0now', 'shared\u00a02\u00a0d\u00a0ago'], 'an age has its word')
+same([sharedSaid('now'), sharedSaid('2 d')], ['shared just now', 'shared 2 d ago'], 'an age has its word')
 
 const t = (text: string, more: object = {}, last: object = {}): Thread => ({ id: 't', people: [{ id: 'a' }], unread: 0, last: { text, at: 10, mine: false, ...last }, ...more }) as unknown as Thread
 same([t('When?'), t('When.'), t('When?', {}, { mine: true }), t('When?', { group: true }), t('When?', { request: true }), t('When?', {}, { deleted: true }), t('When?', {}, { reacted: { mine: 'yes' } })].map(asked), [true, false, false, false, false, false, false], 'what waits for an answer')

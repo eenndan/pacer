@@ -17,6 +17,7 @@ import { toast } from '../kit/toast'
 import { ago } from '../messages/when'
 import { to } from '../social/routes'
 import { Heading, lineOf } from '../social/ui'
+import '../messages/people.css'
 import '../drivers/drivers.css'
 
 const oops = (e: unknown): void => void toast(lineOf(e), { bad: true })
@@ -50,7 +51,7 @@ export default function DriversPage() {
         {two ? <button type="button" class="dv-who" aria-pressed={!!best && two.includes(d.user.id)} disabled={!best} onClick={() => tick(d.user.id)}><Face d={d} /><span class="pp-tick" aria-hidden="true">{best && two.includes(d.user.id) ? <Icon name="check" size={16} /> : null}</span></button>
           : <a class="dv-who" href={to.user(d.user.handle)}><Face d={d} />{best ? <LapTime s={best.lap.lapTimeS} size="m" /> : null}</a>}
         {!best ? <p class="k-meta">{d.bests.length ? 'No lap you can see here' : 'No lap you can see yet'}</p> : <>
-          <p class={week!.news ? 'dv-news' : 'k-meta'}>{week!.says}<span class="k-meta"> · {sharedSaid(ago(best.lap.createdAt))}</span></p>
+          <p class={week!.news ? 'dv-news' : 'k-meta'}>{week!.says} <span class="k-meta dv-age">· {sharedSaid(ago(best.lap.createdAt))}</span></p>
           {first && best !== first && !two ? <a class="dv-gap" href={to.compare(first.lap.id, best.lap.id)}><Icon name="square-split-horizontal" size={18} />{behindSaid(best, first, name(rows[0]!.d))}<Icon name="caret-right" size={16} /></a> : null}</>}
         {two ? null : open.map((w) => <a key={w.href} class="dv-waits" href={w.href}><b>{w.says}</b> “{w.text}”<Icon name="caret-right" size={16} /></a>)}
       </li>
