@@ -9,6 +9,7 @@ import { collection } from '../community/store'
 import { useLive } from '../community/use'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import type { Card } from '../store/card'
 import { api } from './api'
 import type { FeedScope } from './contracts'
 import './feed.css'
@@ -26,6 +27,7 @@ const wide = matchMedia('(min-width: 1264px)')
 const aside = () => import('./Aside'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** A friend's lap that waits. Without a letter of theirs none does, and most have none: what it takes to say so is not fetched then (SRV-38). */
+const CARDS = 'session-cards'   // store/card.ts, which the first screen does not fetch for its name
 const LETTERS = 'friend-letters'   // friends/letters.ts, which is part of that
 function Waits() {
   const any = useLive(() => collection(LETTERS).list(), [], [LETTERS]).data?.length
@@ -36,6 +38,12 @@ function Waits() {
 function Open() {
   const s = useStore((x) => x.session)
   return s ? <a class="fd-open" href="#/analyse"><Icon name="gauge" size={20} /><span><b>{s.track.name ?? s.name}</b> is open</span><Icon name="caret-right" size={16} /></a> : null
+}
+
+/** What is kept for the next session: every pupil kept a corner and looked for it here in vain (SRV-104). Not what the app itself suggested on opening a recording. Online a card is the person's by its shelf (online/card.ts). */
+function Kept({ me }: { me: string }) {
+  const by = import.meta.env.VITE_ONLINE ? 'me' : me, c = useLive(() => collection<Card>(CARDS).list(), [], [CARDS]).data?.map((k) => ({ ...k, corners: k.corners.filter((n) => !n.auto) })).filter((k) => k.by === by && k.corners.length).sort((a, b) => b.at - a.at)[0]
+  return c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span><Icon name="caret-right" size={16} /></a> : null
 }
 
 /** The filters in use, each taken away by a tap. */
@@ -73,6 +81,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
         <Waits />
+        {who?.me ? <Kept me={who.me} /> : null}
         {who?.me ? <Later quiet load={aDay} with={{ home: true }} /> : null}
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[

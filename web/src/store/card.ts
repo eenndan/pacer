@@ -13,7 +13,7 @@ export interface Corner {
   at: number
   /** The app's own suggestion of a first opening: it makes room for a corner that is picked. */
   auto?: true
-  words?: string; pair?: Pair
+  words?: string; /** They are of whoever sent the comparison, not the driver's own. */ theirs?: true; pair?: Pair
   /** What to try there, as it was measured when the corner was picked (compare/toTry.ts): the card has it where there is no line, at the track. */
   tip?: string
   /** What it measured over the laps of one recording (analysis/focus.ts). */
@@ -69,11 +69,11 @@ const named = ({ id, by, name, trackId }: Card) => ({ id, by, name, ...(trackId 
 export const drop = (c: Card, id: string): Promise<void> => edit(named(c), (was) => was.filter((x) => x.id !== id))
 /** At its place among the others again. */
 export const putBack = (c: Card, x: Corner): Promise<void> => edit(named(c), (was) => (was.length >= MAX_ITEMS || was.some((o) => o.id === x.id) ? null : [...was.slice(0, c.corners.indexOf(x)), x, ...was.slice(c.corners.indexOf(x))]))
-export const write = (c: Card, id: string, words: string): Promise<void> => edit(named(c), (was) => was.map((x) => { const { words: _, ...rest } = x; return x.id !== id ? x : { ...rest, ...(words.trim() ? { words: words.trim().slice(0, WORDS) } : {}) } }))
-/** With a corner that was just picked: over the same corner, else in a free place, else in that of a suggestion. Throws FULL. */
+export const write = (c: Card, id: string, words: string): Promise<void> => edit(named(c), (was) => was.map((x) => { const { words: _, theirs: __, ...rest } = x; return x.id !== id ? x : { ...rest, ...(words.trim() ? { words: words.trim().slice(0, WORDS) } : {}) } }))
+/** With a corner that was just picked (the driver's own words stay): over the same corner, else in a free place, else in that of a suggestion. Throws FULL. */
 export function joined(was: Corner[], c: Corner, same: (x: Corner) => boolean): Corner[] {
   const old = was.find(same)
-  if (old) return was.map((x) => { const { auto: _, ...rest } = x; return x === old ? { ...rest, ...c, id: old.id } : x })
+  if (old) return was.map((x) => { const { auto: _, ...rest } = x; return x !== old ? x : { ...rest, ...c, ...(x.words && !x.theirs ? { words: x.words, theirs: undefined } : {}), id: old.id } })
   if (was.length < MAX_ITEMS) return [...was, c]
   const free = was.filter((x) => x.auto && !x.words).pop()
   if (!free) throw new Error(FULL)

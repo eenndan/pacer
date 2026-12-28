@@ -34,7 +34,7 @@ export function Drivers(props: { a: LapPost; b: LapPost }) {
 }
 
 const MARK = { gain: '▲', loss: '▼', level: '' } as const
-const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on exit', Speed: '' }
+const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on the way out', Speed: '' }
 type Laps = readonly [ref: LapPost, lap: LapPost]
 /** Only one of the two has a brake point there: that stood in the table and was missing beside the note (SRV-104). */
 export const brakesAt = (t: string): string => (t === 'brief' ? 'brakes only briefly' : t === 'after it' ? 'brakes only past the apex' : t === '–' ? 'no braking found' : `brakes ${t} ${U.dist} before the apex`)
