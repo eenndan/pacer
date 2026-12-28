@@ -98,3 +98,12 @@
 .db-find .db-do { color: #e4e4ea; font-size: 17px; }
 .debrief .db-keep-it { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: #ffffff1c; color: #fff; font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; } .db-keep-it:hover { background: #ffffff2b; }
 .db-kept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 48px; color: #e4e4ea; } .db-kept svg { color: #4ade80; } .db-kept a { color: #ff9a57; font-weight: 650; min-height: 44px; display: inline-flex; align-items: center; }
+/* SRV-100: the straights a lap could begin on. */
+.db-art:has(.db-ask) { margin-bottom: 116px; } .db-ask { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(100% + 8px); max-width: 440px; margin: 0 auto; padding: 12px 14px; border-radius: 14px; background: #1d1d22f2; color: #fff; font-size: 15px; line-height: 1.45; } .debrief .db-ask button { display: inline; min-height: 0; height: auto; padding: 0; border: 0; background: none; color: #ff9a57; font: inherit; font-weight: 650; cursor: pointer; position: relative; } .db-ask button::after { content: ""; position: absolute; inset: -12px -6px; }
+.db-rings .db-flag > i { inset: 2px; display: grid; place-items: center; border-width: 2px; background: #16161a; color: #fff; box-shadow: 0 0 0 1px #0008; animation: none; } .db-rings .db-flag[aria-pressed="true"] > i { background: #ff5a1f; } .db-flag:disabled { opacity: .5; }
+.db-kept[hidden] { display: none; }
+.db-rings .db-flag > span { animation: none; }
+@media (max-width: 767px) { .db-art:has(.db-ask) { margin-bottom: 0; } .debrief:not(:has(.db-film)) .db-art:has(.db-ask) ~ .db-lead, .debrief:has(.db-film) .db-art:has(.db-ask) ~ .db-laps { margin-top: 116px; } }
+.debrief:has(.db-ask) .db-film { visibility: hidden; height: 0; margin: 0; } .db-cn { position: absolute; width: 30px; margin: -9px 0 0 -15px; text-align: center; font-size: 13px; line-height: 18px; font-weight: 700; color: #d6d6dd; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
+.db-said { gap: 0 14px; } .db-said span { flex: 1 0 100%; }
+.debrief:has(.db-ask) .db-laps { position: static; } .db-ask { scroll-margin: 12px; }

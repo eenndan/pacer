@@ -23,10 +23,11 @@ export default {
     return first
   } },
   // The gap in words is longer than the figure was: a review was 12 px wider than the phone in Firefox and in Safari's engine, whose letters are wider. Here narrower phones show it.
+  // Until a driver's name is there the handle is, one long word: 20 px too wide where the page was slow. Of one who is gone it stays.
   'quicker-has-room': { as: { ...PHONE, viewport: { width: 360, height: 780 } }, walk: async ({ page, go }) => {
     for (const width of [360, 340, 320]) {
       await page.setViewportSize({ width, height: 780 })
-      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/activity', '#/']) {
+      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/vs/apex_otter/mika_marrow_gone', '#/activity', '#/']) {
         await go(`?social-as=apex_otter${at}`)
         await page.waitForTimeout(700)
         const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width)

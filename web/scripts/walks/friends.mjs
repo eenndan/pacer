@@ -197,7 +197,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
