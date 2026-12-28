@@ -59,7 +59,8 @@ const WALKS = {
   looks: { s: 40 },
   midway: { s: 15 },
   moved: { s: 10 },
-  newcomer: { s: 94 },
+  newcomer: { s: 75 },
+  'newcomer-wide': { s: 75, of: 'newcomer', args: ['--wide'] },
   nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
@@ -99,7 +100,7 @@ const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith(
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
 for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
 for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
-const found = diff ? reads(byFile(readFileSync(diff, 'utf8')), Object.fromEntries(Object.entries(WALKS).filter(([, w]) => w.s > QUICK_S).map(([n, w]) => [n, `web/scripts/online/${w.of ?? n}.mjs`]))) : [], more = within(found.filter((f) => f.own || !WALKS[f.name].of), MORE_S, (n) => WALKS[n].s)
+const found = diff ? reads(byFile(readFileSync(diff, 'utf8')), Object.fromEntries(Object.entries(WALKS).filter(([, w]) => w.s > QUICK_S).map(([n, w]) => [n, `web/scripts/online/${w.of ?? n}.mjs`]))) : [], more = within(found.filter((f) => f.own || !WALKS[f.name].args?.includes('--all')), MORE_S, (n) => WALKS[n].s)
 for (const f of found) console.log(`${more.includes(f) ? 'with ' : 'after a merge alone, though it looks at this too:'} ${f.name}, ${WALKS[f.name].s} s: ${f.why.slice(0, 3).join('; ')}${f.why.length > 3 ? `; ${f.why.length - 3} more` : ''}`)
 const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S || more.some((f) => f.name === n))), parts, (n) => WALKS[n].s)[part - 1]
 if (!names.length && parts === 1) wrong('none of these is quick')
@@ -165,7 +166,7 @@ async function run(name) {
     if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics, ...more])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
     let died = null

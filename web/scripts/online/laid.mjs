@@ -23,9 +23,6 @@ const BY = /Placed by the two films[.,]/, GPS = /GPS drift taken out|go by GPS, 
 const corners = (p) => p.page.locator('main table').first().evaluate((t) => [...t.querySelectorAll('tbody td')].map((d) => [...[...d.querySelectorAll('.an-two > span')].map((x) => x.textContent), d.className]))
 /** The same, read by the driver of the other lap: theirs is always the second (SRV-104.28). */
 const TURNED = { gain: 'loss', loss: 'gain' }, turned = (all) => all.map((c) => (c.length === 3 ? [c[1], c[0], TURNED[c[2]] ?? c[2]] : c))
-/** One figure of a corner told to both: the same gap and the same verdict, and the same speeds. A corner is cut where the other's lap bends, and GPS had these two metres
- *  apart: its own time and where the brake point lies before it are up to 0.1 s and 4 m others, the gap is not. */
-const same = (a, b, what) => { const n = (c) => c.slice(0, 2).map((x) => Number(x.replace(/[^\d.]/g, ''))), [p, q] = [n(a), n(b)], by = what === 0 ? 0.03 : 1.01; return a.length === b.length && a[2] === b[2] && Math.abs(p[1] - p[0] - (q[1] - q[0])) < by && (what === 0 || what === 2 || String(p) === String(q)) && Math.abs(p[0] - q[0]) < (what === 0 ? 0.15 : 6) }
 try {
   const [amy, bob] = await Promise.all([person('amy', { width: 1440, height: 900 }), person('bob', { width: 390, height: 844 })])
   const a = await share(amy.page, amy.ask, lap(1, 4), 'one', { name: `Laid Ring ${salt}` }, `one ${salt}`), b = await share(bob.page, bob.ask, lap(1.03, -3), 'two', { id: a.track.id }, `two ${salt}`)
@@ -50,8 +47,8 @@ try {
   await Promise.all([amy, bob].map((p) => p.page.getByText(BY).waitFor()))
   const [hers, his] = [await corners(amy), await corners(bob)]
   ok('then both go by the films, his at once', String(his) !== String(plain))
-  const his2 = turned(his), at = hers.findIndex((c, i) => !his2[i] || !same(c, his2[i], i % 4))
-  ok(`and every corner has the same gap to both, each with their own lap second${at < 0 ? '' : `: figure ${at} is ${hers[at]} to her, ${his[at]} to him`}`, hers.length > 8 && hers.length === his.length && at < 0)
+  const at = turned(his).findIndex((c, i) => String(c) !== String(hers[i]))
+  ok(`and every figure of every corner is the same to both, each with their own lap second${at < 0 ? '' : `: figure ${at} is ${hers[at]} to her, ${his[at]} to him`}`, hers.length > 8 && hers.length === his.length && at < 0)
   await amy.shot('2-films'); await bob.shot('2-films')
   const kept = await bob.page.evaluate(() => new Promise((yes) => { const r = indexedDB.open('pacer'); r.onsuccess = () => { try { const q = r.result.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => yes(q.result.filter((k) => String(k).startsWith('~place:')).length) } catch { yes(0) } } }))
   ok('nothing was worked out in his browser', kept === 0)
@@ -59,6 +56,12 @@ try {
   await bob.page.locator('.cs-say').waitFor()
   await bob.page.getByText(BY).first().waitFor()
   ok('Compare, opened from the post, has it too, and keeps it in its address', bob.page.url().includes(`of=${x.id}`))
+  // And its corners are the post's: laid anew on the other lap they took up to 0.1 s more or less (SRV-104.31).
+  await bob.page.waitForURL(/[?&]on=/)
+  await bob.page.getByRole('radio', { name: 'Corners' }).or(bob.page.getByRole('tab', { name: 'Corners' })).first().click()
+  await bob.page.locator('.cs-all tbody tr').first().waitFor()
+  const list = await bob.page.locator('.cs-all tbody tr[data-corner]').evaluateAll((all) => all.map((r) => [...r.querySelectorAll('td')].slice(0, 2).map((d) => d.textContent).join())), post = his.filter((_, i) => i % 4 === 0).map((c) => c.slice(0, 2).join())
+  ok(`its corners take what they take in the post (${list[0]})`, list.length > 1 && list.join(' ') === post.join(' '))
   await bob.shot('3-compare')
   await bob.ask('social/setMedia', b.id, { state: 'preparing' })
   await bob.go(`#/analysis/${x.id}`); await bob.page.reload()
