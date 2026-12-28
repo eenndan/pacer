@@ -260,9 +260,14 @@ export default {
     await on('heading', 'Winter test').waitFor()
     await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
-    await on('button', /^C2: everybody/).click()
-    await on('link', 'Watch C2 in Compare').click()
-    await page.waitForURL(/#\/compare\/.+p=c2/)
+    // Which day comes first goes by the clock, and where nobody is clearly quickest in any corner their rows are folded away: with C2 looked for at once, this was red from 8:00 on the 28th of December (SRV-94).
+    const time = on('button', /^C\d+: everybody/), them = page.locator('.cd-even summary')
+    await time.or(them).first().waitFor()
+    if (!(await time.count())) await them.click()
+    const n = /^C(\d+)/.exec(await time.first().getAttribute('aria-label'))[1]
+    await time.first().click()
+    await on('link', `Watch C${n} in Compare`).click()
+    await page.waitForURL(new RegExp(`#/compare/.+p=c${n}$`))
   },
   'profile-follow': async ({ page, go, on, step }) => {
     const driver = page.locator('main.soc').getByRole('button', { name: /^Follow(ing)?$/ })
