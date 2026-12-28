@@ -23,7 +23,7 @@ As SRV-101.27 has it: new people each time, a phone, a new world for each, nobod
 | after | 4 | 24, 0 | 19 | **0** | 47 | 29 |
 | after its words were mended | 2 | 12, 0 | 8 | **0** | 18 | 12 |
 
-The coaches had a seventh task after, "Mia asks again: am I better now?", which is in their presses; all three gave the true answer, with the corner that worked and the one that is left. Four and two people are few, the cost is their own word, and I wrote the tasks and built the pages. **What the second reader found was mended after these walks, and was not walked**, nor was "quicker on Dec 14 than on Dec 3" for "quicker than on Dec 3".
+The coaches had a seventh task after, "Mia asks again: am I better now?", which is in their presses; all three gave the true answer, with the corner that worked and the one that is left. Four and two people are few, the cost is their own word, and I wrote the tasks and built the pages. **What the second reader found was mended after these walks, and was not walked**. Nor was "quicker on Dec 14 than on Dec 3" for "quicker than on Dec 3", nor the place of the driver's month beside a review: on a phone it is under the films now, for over them it pushed them out of sight as it came.
 
 ## What stopped them before, and is gone
 - "I wanted a month and the list knows only a week": about ten presses, for both coaches. Jon, who gained the most and drove two days ago, looked stuck and absent.
@@ -44,7 +44,7 @@ Twelve things, all mended. The worst: in Berlin a lap at ten in the evening and 
 - A day is that of sharing. Whoever tells the day of driving sees that one, and the coach the other: it is private.
 - "No quicker there yet, as far as GPS can tell": is it no, or not known? (three of six pupils' and coaches' notes.) It is both, and stays so.
 - "Send the two": which two? (two of three). They are named on the button beside it.
-- The pages of a review, of Compare and of what one reads are within 0.2 to 1 KB of their size.
+- The pages of a review, of Compare and of what one reads are at their size: 0.1 KB is left under a review being written.
 
 ## For other streams
 - SRV-104: Robin says "turn in later", Compare's own tip for the same corner "carry 5 km/h more", and nothing joins the two. "Brakes Level" is asked. On a phone the films keep the upper part of the window, and the words are read through what is left.
