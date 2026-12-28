@@ -158,7 +158,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = wrote.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
   const rough = wrote.map((l, i) => (roams[i] ? 3 : roughOf(l))), by = wrote.map(beyond), asks = wrote.map((l, i) => Math.max(asksOf(l), offs[i]?.lapS ?? 0))
-  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r, i) => Math.round(by[i]! * levelOf(undefined, r))) }], corners: [], spans, unsteady: rough, asks }
+  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r, i) => Math.round(by[i]! * levelOf(undefined, r))) }], corners: [], spans, unsteady: rough, asks, ...(ref ? { base: ref } : {}) }
 
   const ids = laps.map((_, i) => i)
   const ca: CornerAnalysis = { totalRef: f.total, list: f.list, apexXY: [], stats: new Map(), warps: new Map(), segs: new Map(), aligns: new Map(f.on.map((w, i) => [i, w])) }
@@ -234,5 +234,5 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     for (let a = 0; a <= last; a++) if (c.on[a]) { const from = a; while (c.on[a + 1]) a++; spans[i]!.brake.push(run(from, a)) }
     spans[i]!.coast = c.coasts.map((s) => run(s.i0, s.i1))
   })
-  return { laps: aligned, parts, corners, spans, unsteady: rough, asks }
+  return { laps: aligned, parts, corners, spans, unsteady: rough, asks, ...(ref ? { base: ref } : {}) }
 }

@@ -26,8 +26,9 @@ export interface Table { slots: readonly Slot[]; answer: CompareAnswer; outline:
 export interface Further { post: LapPost; key?: string; tele?: () => LapTelemetry | null }
 const kept = new Map<string, Promise<Laid>>()
 /** `head`: the slots every question has in it: the reference first. `own`: the one of them the laps are asked about. */
-async function laid(t: Table, head: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
-  const on = head.map((i) => t.slots[i]!), key = [own, on.map((x) => x.key), posts.map((p) => p.post.id)].join('|')
+async function laid(t: Table, first: readonly number[], own: number, posts: readonly Further[], there: number): Promise<Laid> {
+  // On the lap the table is laid on, or no corner is cut where it has it (an answer turned for its reader, SRV-104.31).
+  const base = t.answer.base ?? 0, head = first.includes(base) ? first : [...first, base], on = head.map((i) => t.slots[i]!), key = [own, base, on.map((x) => x.key), posts.map((p) => p.post.id)].join('|')
   let had = kept.get(key)
   if (!had) {
     had = work(t, head, own, posts, there)
@@ -41,7 +42,7 @@ async function work(t: Table, head: readonly number[], own: number, posts: reado
   const on = head.map((i) => t.slots[i]!.tele!), got: { post: LapPost; key: string; a: CompareAnswer; i: number; tele: LapTelemetry }[] = []
   const ask = async (some: { post: LapPost; key: string; tele: LapTelemetry }[]): Promise<void> => {
     await breath()
-    const a = await askCompare({ laps: [...on, ...some.map((x) => x.tele)], ref: 0, outline: t.outline })
+    const a = await askCompare({ laps: [...on, ...some.map((x) => x.tele)], ref: Math.max(0, head.indexOf(t.answer.base ?? 0)), outline: t.outline })
     // One lap that does not lie on the track's line moves the corners of all that are asked with it: then each by itself.
     if (some.length > 1 && !sameCorners(a, t.answer, head)) { for (const x of some) await ask([x]); return }
     some.forEach((x, k) => got.push({ post: x.post, key: x.key, a, i: on.length + k, tele: x.tele }))
@@ -55,7 +56,7 @@ async function work(t: Table, head: readonly number[], own: number, posts: reado
 }
 /** Lap `i` of answer `a` through every part as the table `on` has them cut, seen by the laps that are in both. */
 function wholeOf(on: CompareAnswer, a: CompareAnswer, i: number, head: readonly number[], timeS: number, tele: LapTelemetry | null): LapIn | null {
-  if (!a.laps[i]!.real || a.parts.length !== on.parts.length) return null
+  if (!a.laps[i]!.real || !on.laps[0]!.real || a.parts.length !== on.parts.length) return null
   return { timeS, unsteady: a.unsteady[i]!, parts: a.parts.map((p, k) => (head.some((slot, j) => Math.abs(p.ms[j]! - on.parts[k]!.ms[slot]!) > SAME_MS) || a.spans[i]!.holes.some(([f, to]) => f < p.to && to > p.from) ? null : { ms: p.ms[i]!, level: p.level[i]!, ...(tele?.drift ? { less: lessAt(a, i, k, tele) } : {}) })) }
 }
 export const wholeOn = (t: Table, i: number): LapIn | null => wholeOf(t.answer, t.answer, i, [], t.slots[i]!.post.lapTimeS, t.slots[i]!.tele)
