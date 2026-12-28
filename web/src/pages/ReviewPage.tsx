@@ -68,7 +68,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
-    {!q.mine && may ? <Later load={way} with={{ q, me }} quiet /> : null}
+    {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
     {q.reviews.length ? <Later load={next} with={{ q }} quiet /> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
     {with_ ? <First key={open!.id} {...with_} /> : null}
@@ -91,7 +91,7 @@ function One(props: { q: ReviewRequest; me: string }) {
           {laps ? <>
             {phone ? null : tabs}
             {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
-            {writing ? <Later load={way} with={{ q, me }} quiet /> : null}
+            {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
             {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
