@@ -32,6 +32,7 @@ const WALKS = {
   calls: { s: 30 },
   better: { s: 30 },
   club: { s: 30 },
+  spared: { s: 60 },
   watchline: { s: 45 },
   went: { s: 35 },
   beside: { s: 30 },

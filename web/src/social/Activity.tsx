@@ -23,6 +23,7 @@ import { isQuiet, partsOf, quiet, shelfOf, type Shelf } from './shelves'
 import { AwayLine, HEARD, openQuiet } from './Quiet'
 import './activity.css'
 import { api } from './api'
+import { breath } from './localApi'
 import type { ActivityItem, LapPost } from './contracts'
 import { follow } from './kept'
 import { onGone, spared, standing } from './gone'
@@ -88,9 +89,9 @@ export default function Activity() {
     if (few && next && !error && !shut && (shelf !== 'all' || off.size) && turns.current < TURNS) { turns.current++; void more(next) }
   }, [few, next, shelf, off, error, shut])
   useEffect(() => { const read = () => put(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
-  // Those in sight first, the others right after them: twenty at once, a drawn helmet each, stood still for 0.15 s on a phone of five years ago (SRV-99).
-  const [every, drawAll] = useState(false), some = !!all?.length
-  useEffect(() => { if (!some) return; const t = setTimeout(() => drawAll(true), 60); return () => clearTimeout(t) }, [some])
+  // On a phone those in sight first, the others in the next task: twenty at once, a drawn helmet each, stood still for 0.15 s on one of five years ago (SRV-99).
+  const [every, drawAll] = useState(() => !matchMedia('(max-width: 767px)').matches), some = !!all?.length
+  useEffect(() => { if (!some) return; const t = requestAnimationFrame(() => void breath().then(() => drawAll(true))); return () => cancelAnimationFrame(t) }, [some])
   let left = every ? Infinity : FEW
   const cut = (rows: readonly Row[]): readonly Row[] => { const is = rows.slice(0, left); left -= is.length; return is }
   const row = (r: Row) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />
