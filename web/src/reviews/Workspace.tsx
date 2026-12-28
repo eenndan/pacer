@@ -1,7 +1,6 @@
 // Who reviews (WEB-220): the corners with what each costs, notes at places, what to work on first; sent as a whole, once.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
-import { lapTime } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
@@ -9,12 +8,10 @@ import { went } from '../social/went'
 import { asMe } from '../community/asMe'
 import { sendReview } from '../community/api/reviews'
 import type { NoteKind, ReviewRequest } from '../community/types'
-import { SheetRow, openSheet } from '../kit/Sheet'
 import type { LapPost } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { Later, lineOf, plural } from '../social/ui'
 import { NoRoom, dropDraft } from '../talk/keep'
-import { talkHref } from '../talk/live'
 import { useWaiting } from '../talk/useWaiting'
 import { forget, useDraft, type Draft } from './drafts'
 import { beginsAt, namedAll, starters } from './facts'
@@ -32,12 +29,7 @@ export default function Workspace(props: WorkspaceProps) {
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
   // The answerer's own quickest lap there that others may see, of the class asked about first.
   useEffect(() => { void myBest(q.lap).then(own, () => {}) }, [])
-  const talk = () => {
-    // Neither a lap that was asked about beside it nor one of one's own: the studio finds one.
-    const go = (vs?: string) => { location.hash = talkHref([...(vs ? [vs] : []), q.lap.id], { to: 'review', id: q.id, lap: q.lap.id }) }
-    if (!q.vs || !mine || mine.id === q.vs.id) return go(q.vs?.id ?? mine?.id)
-    void openSheet({ title: 'Talk over their lap' }, (close) => <>{([[q.vs!, `Against ${q.vs!.author.name}`], [mine, 'Against your lap']] as const).map(([p, title]) => <SheetRow key={p.id} icon={<Icon name="square-split-horizontal" />} title={title} line={lapTime(p.lapTimeS)} onClick={() => { close(); go(p.id) }} />)}</>)
-  }
+  const talk = () => void import('./voice').then((m) => m.talkOver(q, mine), (e) => toast(lineOf(e), { bad: true }))
   const text = d.writing ?? '', row = here !== null ? cornerAt(laps, here) : laps.rows.find((r) => r.n === lit), corner = row?.n ?? null
   const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}${here !== null ? `, ${Math.round(place * laps.lengthM)} m` : ''}` : `${Math.round(place * laps.lengthM)} m`
   /** The corner the words are about, where that is another one than they stand at. */
