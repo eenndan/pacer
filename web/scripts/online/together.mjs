@@ -78,6 +78,10 @@ try {
   await ben.shot('compare')
 
   now('a finger on the lap while the films are matched')
+  // A comparison opened before both films are there matches nothing, then or later: on a busy machine the second was still made as the finger came down, and the walk waited for what had not begun (SRV-102).
+  const ready = async () => (await Promise.all([a, b].map((l) => ben.ask('social/post', l.id)))).every((p) => p?.media?.state === 'ready')
+  for (let i = 0; i < 240 && !(await ready()); i++) await ben.wait(500)
+  ok('both films are there', await ready())
   const says = async () => /Placed by the two films/.test(await ben.text())
   await ben.on(/^Pause/).click({ timeout: 1500 }).catch(() => {})
   await ben.page.evaluate(async () => { const d = (await indexedDB.databases()).map((x) => x.name).find((x) => x.startsWith('pacer@')), db = await new Promise((r) => { const q = indexedDB.open(d); q.onsuccess = () => r(q.result) }); await new Promise((r) => { const t = db.transaction('social', 'readwrite'), s = t.objectStore('social'), q = s.getAllKeys(); q.onsuccess = () => { for (const k of q.result) if (String(k).startsWith('~place:')) s.delete(k) }; t.oncomplete = r }); db.close() })

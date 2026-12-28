@@ -59,7 +59,7 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   if (!closes) { await limit(c, 'open-lap', 12, 36e5, r.id); await limit(c, 'open', 400, 36e5) }
   await c.batch([
     sql`UPDATE laps SET open_at = ${visibility === 'public' ? sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END, ${c.now})` : sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END)`}, visibility = ${visibility} WHERE id = ${r.id}`,
-    ...told(c, atOf(r)),
+    ...told(c, { ...atOf(r), opens: r.visibility === 'private' }),
   ])
   if (closes) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
   else tell(c, await hears(c, r.id), { names: ['activity'] })
