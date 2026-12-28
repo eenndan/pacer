@@ -86,11 +86,12 @@ const going = new Map<string, Promise<string | null>>()
 const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeReactions))$/, AGAIN_MS = 3000
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
 export const changed = (): void => going.clear()
+addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back
 /** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
 const keptAt = new Map<string, number>()
 let turns = 0
 const newest = (key: string, nth: number): boolean => { if ((keptAt.get(key) ?? 0) > nth) return false; keptAt.set(key, nth); return true }
-const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
+export const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
 async function send(path: string, body: string, then = turn()): Promise<Answer | null> {
   const read = isRead(path), key = `${then} ${path} ${body}`
   let is = read ? going.get(key) : undefined

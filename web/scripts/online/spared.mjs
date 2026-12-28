@@ -7,6 +7,8 @@ let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const until = async (f, ms = 30_000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await f()) return true; return false }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(BASE).hostname}`, '--autoplay-policy=no-user-gesture-required'] }), errors = [], PHONE = { width: 390, height: 844 }, phone = { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+/** A slow machine: here it stands still for 0.15 s as the page begins, whatever machine this is; a quick one: the browser says nothing of long tasks. */
+const SLOW = () => { const end = performance.now() + 150; setTimeout(() => { const e = performance.now() + 150; while (performance.now() < e); }, 300); while (performance.now() < end); }, QUICK = () => { const P = PerformanceObserver, was = P.prototype.observe; P.prototype.observe = function (o) { if (o?.type !== 'longtask') return was.call(this, o) } }
 async function visitor(more, init, arg) {
   const ctx = await browser.newContext({ ...phone, serviceWorkers: 'block', ...more }), page = await ctx.newPage(), asked = []
   page.setDefaultTimeout(30_000)
@@ -19,7 +21,7 @@ async function visitor(more, init, arg) {
 }
 try {
   // ---- What is put by for later. The browser's word for its line is made up; whether the worker was asked for is noted and it is not begun.
-  const LATER = /\/assets\/(scan\.worker|core|demo)[\w.-]*/, line = ({ is, app }) => {
+  const LATER = /\/(assets\/(scan\.worker|demo)[\w.-]*|core[\w.-]*\.wasm)$/, line = ({ is, app }) => {
     const c = Object.assign(new EventTarget(), is)
     Object.defineProperty(navigator, 'connection', { configurable: true, value: c })
     window.__line = (now) => { Object.assign(c, now); c.dispatchEvent(new Event('change')) }
@@ -33,7 +35,7 @@ try {
   for (const [name, is] of slow) held.push([name, await of(is)])
   // Opened after them: once these have it, the others would have had it long ago.
   const wide = await of({}), home = await of({ saveData: true }, true)
-  ok('on a good line the app is put by for later', await until(() => put(wide)))
+  ok('on a good line the app is put by for later', await until(() => put(wide)) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
   ok('and for an app on the home screen on any', await until(() => put(home)))
   await wait(1500)
   for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.n(LATER) === 0)
@@ -43,7 +45,9 @@ try {
   ok('on a good one it comes, once', await until(() => put(held[1][1])) && (await wait(1500), await put(held[1][1])) === 1)
   const own = await visitor({ serviceWorkers: 'allow' }, line, { is: { ...good, saveData: true } })
   await own.page.goto(`${BASE}/#/analyse`)
-  ok('where a recording is opened its reader comes on any line, and nothing else', await until(() => own.n(/scan\.worker/)) && (await wait(1500), await put(own)) === 0)
+  ok('where a recording is opened its reader comes on any line, and nothing else', await until(() => own.n(/scan\.worker/)) && (await wait(1500), await put(own)) === 0 && !own.n(/\/demo[\w.-]*\.bin/))
+  await held[0][1].go('#/analyse')
+  ok('from another page of the app too', await until(() => held[0][1].n(/scan\.worker/)) && await put(held[0][1]) === 0)
   for (const v of [wide, home, own, ...held.map(([, x]) => x)]) await v.ctx.close()
 
   // ---- What a lap asks.
@@ -73,26 +77,31 @@ try {
 
   // ---- What came in one piece. Each page is noted as it was when its first piece was put in: what is under it is not there yet, and comes by itself.
   const noted = ({ first, then }) => { window.__first = null; new MutationObserver(() => { if (window.__first === null && document.querySelector(first)) window.__first = document.querySelectorAll(then).length }).observe(document, { childList: true, subtree: true }) }
-  const c = await visitor({}, noted, { first: '.cs-pin > *', then: 'main [aria-label=Show]' })
-  await c.page.goto(`${BASE}/#/tracks`); await wait(1000); const [x, y] = feed.flatMap((p) => { const q = feed.find((o) => o.id !== p.id && o.track.id === p.track.id); return q ? [[p.id, q.id]] : [] })[0]; await c.go(`#/compare/${x}/${y}`)
-  await until(() => c.page.evaluate(() => window.__first !== null && !!document.querySelector('main [aria-label=Show]')))
-  ok('Compare on a phone: the laps first, what is under them after', await c.page.evaluate(() => window.__first === 0 && !!document.querySelector('main [aria-label=Show]')))
-  await c.ctx.close()
-  const busy = await visitor({}, noted, { first: '.ac ol > li', then: '.ac ol > li' })
-  const mine = await busy.ask('social/me')
-  for (let i = 0; i < 12; i++) { const x = await browser.newContext(); await x.request.post(`${BASE}/api/more/account/local`, { headers: { Origin: BASE }, data: { 0: `spared_${i}_${Math.random().toString(36).slice(2, 8)}` } }); await x.request.post(`${BASE}/api/social/follow`, { headers: { Origin: BASE }, data: { 0: mine.handle, 1: true } }); await x.close() }
-  await busy.page.goto(`${BASE}/#/activity`); await until(() => busy.page.evaluate(() => document.querySelectorAll('.ac ol > li').length >= 1)); await wait(1500)
-  const [one, all] = await busy.page.evaluate(() => [window.__first, document.querySelectorAll('.ac ol > li').length])
-  ok(`Activity: the first rows, then the rest (${one}, ${all})`, one <= 8 && all >= one)
-  await busy.ctx.close()
-  // A machine that has just stood still for 0.1 s: here it is made to, whatever machine this is. The first track in sight is then the worker's.
+  const pair = feed.flatMap((p) => { const q = feed.find((o) => o.id !== p.id && o.track.id === p.track.id); return q ? [`#/compare/${p.id}/${q.id}`] : [] })[0], much = await visitor()
+  const { handle } = await much.ask('social/me')
+  for (let i = 0; i < 12; i++) { const x = await browser.newContext(), says = (path, data) => x.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data }); await says('more/account/local', { 0: `spared_${i}_${Math.random().toString(36).slice(2, 8)}` }); await says('social/follow', { 0: handle, 1: true }); await x.close() }
+  for (const [name, make] of [['slow', SLOW], ['quick', QUICK]]) {
+    const whole = name === 'quick', c = await visitor({}, noted, { first: '.cs-pin > *', then: 'main [aria-label=Show]' })
+    await c.page.addInitScript(make); await c.page.goto(`${BASE}/#/tracks`); await wait(1500); await c.go(pair)
+    await until(() => c.page.evaluate(() => window.__first !== null && !!document.querySelector('main [aria-label=Show]')))
+    const under = await c.page.evaluate(() => [window.__first, document.querySelectorAll('main [aria-label=Show]').length])
+    ok(`Compare on a ${name} phone: ${whole ? 'all of it at once' : 'the laps first, what is under them after'} (${under.join(', ')})`, under[0] === (whole ? 1 : 0) && under[1] === 1)
+    await c.ctx.close()
+    const page = await much.ctx.newPage(); await page.addInitScript(noted, { first: '.ac ol > li', then: '.ac ol > li' }); await page.addInitScript(make)
+    await page.goto(`${BASE}/#/tracks`); await wait(1500); await page.evaluate(() => { location.hash = '#/activity' })
+    await until(() => page.evaluate(() => document.querySelectorAll('.ac ol > li').length >= 12))
+    const [one, all] = await page.evaluate(() => [window.__first, document.querySelectorAll('.ac ol > li').length])
+    ok(`Activity on a ${name} phone: ${whole ? 'all rows at once' : 'eight rows, then the rest'} (${one}, ${all})`, all >= 12 && (whole ? one === all : one === 8))
+    await page.close()
+  }
+  await much.ctx.close()
+  // The first track in sight is the worker's there.
   const art = await visitor({}, () => {
     window.__own = window.__got = 0
     const was = CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage = function (i, ...r) { if (this.canvas.closest?.('.k-art')) i instanceof ImageBitmap ? window.__got++ : window.__own++; return was.call(this, i, ...r) }
-    window.__stand = () => { const go = () => { const end = performance.now() + 100; while (performance.now() < end); if (!document.querySelector('.k-art canvas')?.width || !window.__got) setTimeout(go, 20) }; go() }
   })
-  await art.page.goto(`${BASE}/#/activity`); await wait(1500); await art.page.evaluate(() => { window.__own = window.__got = 0; window.__stand(); location.hash = '#/' })
+  await art.page.addInitScript(SLOW); await art.page.goto(`${BASE}/#/activity`); await wait(1500); await art.page.evaluate(() => { window.__own = window.__got = 0; location.hash = '#/' })
   await until(() => art.page.evaluate(() => window.__got + window.__own > 0)); const [drew, got] = await art.page.evaluate(() => [window.__own, window.__got])
   ok(`Home on a slow machine: its first track is drawn beside the page, not by it (${got} from there, ${drew} here)`, got > 0 && !drew)
   await art.ctx.close()

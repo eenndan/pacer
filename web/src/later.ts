@@ -37,7 +37,9 @@ export function later(theApp: () => Promise<typeof import('./app/boot')>): void 
   idle(() => calm(() => {
     if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
     // Where a recording is opened its reader comes on any line: the wait would be after the drop.
-    if (!/social|home/.test(document.body.className)) void theApp().then((m) => m.prefetchScan()).catch(() => {})
+    const reads = () => { if (!/social|home/.test(document.body.className)) void theApp().then((m) => m.prefetchScan()).catch(() => {}) }
+    reads()
+    addEventListener('hashchange', () => setTimeout(reads))
     wide(() => {
       // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
       // worker and core.wasm; it is loaded already when a drop beat the idle callback.

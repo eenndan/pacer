@@ -1,6 +1,7 @@
 // Track art (WEB-203): the racing line under floodlights, ember where it is slow to white-hot where it is fast. What stands for a lap that
 // has no video, and for a track. Drawn once to a bitmap that every canvas of that lap and size shares; only the dot moves.
 import { useLayoutEffect, useRef } from 'preact/hooks'
+import { isSlow } from './slow'
 import { HEAT, reducedMotion } from './theme'
 import './TrackArt.css'
 import { type ArtAsk, type ArtDone, type ArtLine, type ArtShape, type Place, drawArt, placeOf } from './trackDraw'
@@ -131,11 +132,8 @@ const LATE_MS = 150, LATE_AWAY_MS = 400
 /** Of what is in sight at once so much is drawn with its page, in its first frame, ms: all of it on a quick machine. `one`: what the last took. */
 const AT_ONCE_MS = 8
 let burst = 0, spent = 0, one = 0
-/** What the first will take nobody knows, and at six times slower it was 90 ms of the page's own time (SRV-99). While the machine is at something this long,
- *  that one is the worker's too, and that is given its time: it has to start first. */
-const STOOD_MS = 60
-let stood = -Infinity
-try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > STOOD_MS) stood = e.startTime + e.duration }).observe({ type: 'longtask' }) } catch { /* it does not say: the first one tells */ }
+/** What the first will take nobody knows, and at six times slower it was 90 ms of the page's own time: on a slow machine that is the worker's too (SRV-99). */
+let known = false
 
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)
@@ -170,11 +168,11 @@ export function TrackArt(props: TrackArtProps) {
     const p = now.current, { w, h } = size.current, dpr = Math.min(3, devicePixelRatio || 1), t = performance.now()
     if (p.at != null || hadOf(p, w, h, dpr)) return paint()
     if (t - burst > 100) { burst = t; spent = 0 }
-    if (!away && spent + one < AT_ONCE_MS && t - stood > 500) { paint(); one = performance.now() - t; spent += one; return }
+    if (!away && spent + one < AT_ONCE_MS && (known || !isSlow())) { known = true; paint(); one = performance.now() - t; spent += one; return }
     const { line } = p, was = keyOf(p, w, h, dpr), mine = () => !!id && due.current === id && !!art.current
     const id = (due.current = drawAway(p, w, h, dpr, away, (s) => { if (!mine()) return; if (!s) later(draw); else if (now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s); else paint() }))
     if (!id) { if (away) later(draw); else paint(); return }
-    const wait = away || t - stood < 500 ? LATE_AWAY_MS : LATE_MS, look = () => {
+    const wait = away || isSlow() ? LATE_AWAY_MS : LATE_MS, look = () => {
       if (!mine()) return
       const quiet = performance.now() - heard
       if (quiet < wait - 30) return void setTimeout(look, wait)   // it is at work: this one's turn comes
