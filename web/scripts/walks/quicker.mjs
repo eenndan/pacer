@@ -19,4 +19,16 @@ export default {
     expect(!cut.length, `cut off: ${cut.join(' / ')}`)
     return first
   } },
+  // The gap in words is longer than the figure was: a review was 12 px wider than the phone in Firefox and in Safari's engine, whose letters are wider. Here narrower phones show it.
+  'quicker-has-room': { as: { ...PHONE, viewport: { width: 360, height: 780 } }, walk: async ({ page, go }) => {
+    for (const width of [360, 340, 320]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/activity', '#/']) {
+        await go(`?social-as=apex_otter${at}`)
+        await page.waitForTimeout(700)
+        const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width)
+        expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}`)
+      }
+    }
+  } },
 }
