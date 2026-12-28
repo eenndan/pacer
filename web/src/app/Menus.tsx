@@ -29,7 +29,7 @@ const lapNow = (): Lap | null => { const { session: s, selectedLapN: n } = store
 const lapPost = (from: HTMLElement, n?: number): void => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, false, n)).catch(failed)
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load — try again." }) }
 export const SHARE: readonly (readonly [IconName, () => string, (from: HTMLElement) => void, boolean?])[] = [
-  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => lapPost(from)],
+  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => lapPost(from, lapNow()?.n)],
   ['race', () => 'Post the whole session', (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, true)).catch(failed), true],
   ['whole', () => `Picture of lap ${lapNow()?.n ?? ''}`, (from) => post(from, false)],
   ['frameFwd', () => `Vertical clip of lap ${lapNow()?.n ?? ''}`, (from) => post(from, true)],

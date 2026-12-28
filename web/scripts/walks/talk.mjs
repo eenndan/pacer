@@ -58,6 +58,7 @@ const toReview = async ({ page, go, on }) => {
   await go('#/reviews')
   await on('link', /What am I doing wrong here/).click()
   await on('textbox', /^Note at C/).fill('Brake later')
+  await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()   // no corner chooses itself (SRV-97.10)
   await on('button', 'Answer by voice').click()
   await on('region', 'Record your voice').or(on('button', /^Against/).first()).first().waitFor()
   if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()

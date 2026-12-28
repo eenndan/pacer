@@ -61,13 +61,18 @@ export default {
     await note.fill('Look further ahead here')
     await on('button', `Add note at ${at}`).click()
     await page.locator('.rn-at').getByText(at).waitFor()
-    // Of the two that were asked about and cost time, not of one too close to tell where the note happens to be.
-    await page.getByText(/^Gravel Gecko reads “C[29]: work on this first”/).waitFor()
-    expect(await on('button', 'Send review, 1 note').isEnabled(), 'a note is written, and Send does nothing')
+    // No corner chooses itself: "C2: work on this first" went out in a coach's name who had not said so. The only one they gave a tip for is what they said; with two of them, or none, Send asks (SRV-97.10).
+    await on('button', 'Send review, 1 note').click()
+    await on('alert').getByText('Where should Gravel Gecko begin? Choose a corner, then send.').waitFor()
+    expect(!(await page.getByText(/work on this first”/).count()), 'a corner chose itself')
     // Another corner, chosen under the films: the note goes there, and the films say what it comes to before they run.
     await on('button', 'C9').first().click()
     await page.getByRole('textbox', { name: 'Note at C9' }).waitFor()
     await page.locator('.cmp-delta').getByText(/^Hopper Hex quicker in C9$/).waitFor()
+    await page.getByRole('textbox', { name: 'Note at C9' }).fill('In turn 2 you brake too early')
+    await on('button', 'You write of C2: put it there').click()
+    await on('button', 'Add note at C2').click()
+    await page.getByText('Gravel Gecko reads “C2: work on this first” above your notes, where your tip is.').waitFor()
     await on('button', 'More').click()
     await on('dialog', 'Gravel Gecko’s request').getByRole('button', { name: /^Send this request to somebody/ }).click()
     await page.getByRole('dialog', { name: /^Send/ }).waitFor()

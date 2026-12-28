@@ -83,6 +83,10 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
 const going = new Map<string, Promise<string | null>>()
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
 export const changed = (): void => going.clear()
+/** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
+const keptAt = new Map<string, number>()
+let turns = 0
+const newest = (key: string, nth: number): boolean => { if ((keptAt.get(key) ?? 0) > nth) return false; keptAt.set(key, nth); return true }
 const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
 async function send(path: string, body: string, then = turn()): Promise<Answer | null> {
   const read = isRead(path), key = `${then} ${path} ${body}`
@@ -112,10 +116,11 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     }
   }
   await left
-  let then = ''
+  let then = '', at = 0, old = false
   const v = await tries(async () => {
+    at = ++turns
     const a = await send(path, body, (then = turn()))
-    if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v } }
+    if (!a) { const was = await last(path, body); if (was) { old = true; reached(false); fromHere(); return was.v } }
     return told(a)
   }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
   // Three answers say who reads; signing out is api.ts `clean`.
@@ -125,7 +130,7 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     return once<T>(path, args, nth + 1)
   }
   // Of the reader only what is another now comes: reader.ts puts it with the rest, and keeps that.
-  if (keeps(path) && path !== 'more/circle/known') void keep(path, body, v, tells ? who() : by)
+  if (keeps(path) && path !== 'more/circle/known' && !old && newest(`${path} ${body}`, at)) void keep(path, body, v, tells ? who() : by)
   for (const f of asked) f(path)
   return v
 }

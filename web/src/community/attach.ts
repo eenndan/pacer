@@ -19,7 +19,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
         const got = await lapsOf([ref.a, ref.b, ...(ref.more ?? [])], r), a = got.get(ref.a), b = got.get(ref.b)
         return a && b ? { ref: seenBy(ref, got), laps: [a, b], title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
       }
-      case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
+      case 'analysis': { const [{ analysis }, { turned }] = await Promise.all([import('./api/analyses'), import('../analyses/turned')]), x = turned(await analysis(ref.id)); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
         const [{ duel }, { leftOf, otherOf }] = await Promise.all([import('./api/duels'), import('../duels/words')]), d = await duel(ref.id), left = leftOf(d)
         // The first of the two is drawn second, in blue: the reader's own, as on the duel's page (SRV-104.21).

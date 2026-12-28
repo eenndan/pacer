@@ -10,7 +10,7 @@ import type { QuickMap as TheMap } from './QuickMap'
 import { rowsFor } from './Rows'
 import './QuickMap.css'
 
-const charts = soon(() => import('./Charts').then((m) => ({ default: m.Charts }))), corners = soon(() => import('./CornerCards').then((m) => ({ default: m.CornerCards }))), map = soon(() => import('./QuickMap').then((m) => ({ default: m.QuickMap })))
+const charts = soon(() => import('./Charts')), corners = soon(() => import('./CornerCards')), map = soon(() => import('./QuickMap'))
 /** No phone: nothing of it is behind a tab. */
 export const inSight = (): void => { for (const load of [map, charts, corners]) load.near.onFocus() }
 

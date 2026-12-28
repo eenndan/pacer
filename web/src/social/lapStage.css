@@ -46,3 +46,4 @@
 /* With large letters what is written takes more of the picture: the shade goes up with it. */
 :root[data-big] .ls-scrim { inset: 0; background: linear-gradient(#0b0b0d8c, #0b0b0db3 35%, #0b0b0de6); }
 .pl.none > .pl-said { display: none; }
+.ls-heat { position: absolute; z-index: 1; right: var(--s4); top: 76px; color: #ffffffd9; }

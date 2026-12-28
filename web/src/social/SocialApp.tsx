@@ -9,7 +9,7 @@ import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { sayWhenFull } from './fullField'
 import { askEarly } from './kept'
-import { onLapLink, turnPage } from './openLap'
+import { onLapLink, stayed, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
@@ -104,7 +104,7 @@ function SocialApp() {
       // under a filter, as a lap does under another to compare it with.
       const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
       const show = () => set(location.hash)
-      if (same) { if (b.page === 'more' && matchMedia('(max-width: 767px)').matches) land(); show() }   // a conversation opened from the list, which goes
+      if (same) { if (b.page === 'more' && matchMedia('(max-width: 767px)').matches) land(); if (b.page === 'study') stayed(); show() }   // a conversation opened from the list, which goes
       else {
         land()
         turnPage(b.page === 'lap' ? b.id : null, a.page === 'home', show)
