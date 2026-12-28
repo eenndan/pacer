@@ -20,12 +20,14 @@ export const FORMATS: Record<DuelFormat, { title: string; line: string; icon: 't
   corners: { title: 'Corners won', line: 'Best lap against best lap, corner by corner', icon: 'flag-checkered' },
 }
 export const nameIn = (d: Duel, w: 'from' | 'to'): string => (d.me === w ? 'You' : d[w].user.name)
-/** Left is the reader where they are in it. */
-export const leftOf = (d: Duel): 'from' | 'to' => d.me ?? 'from'
+/** Left and in orange is the other one where the reader is in it, as in Compare, in a post and in a message: with "You" on the left here, all five who went from a duel to its comparison took the wrong kart for theirs (SRV-104.21). */
+export const leftOf = (d: Duel): 'from' | 'to' => (d.me === 'from' ? 'to' : 'from')
 export const otherOf = (w: 'from' | 'to'): 'from' | 'to' => (w === 'from' ? 'to' : 'from')
 
 /** Two drivers' duels so far: "2 : 1", "2 : 1, 1 drawn"; only drawn ones are no 0 : 0. */
 export const against = (r: Pick<Against, 'won' | 'lost' | 'level'>): string => (r.won + r.lost ? `${r.won} : ${r.lost}${r.level ? `, ${r.level} drawn` : ''}` : r.level > 1 ? `${r.level} drawn` : 'Drawn')
+/** Whose is said: "1 : 0, 1 drawn" beside both names was worked out. */
+export const scored = (r: Pick<Against, 'won' | 'lost' | 'level'>): string => ([[r.won, 'won'], [r.lost, 'lost'], [r.level, 'drawn']] as const).filter(([n]) => n).map(([n, t]) => `${n}\u00a0${t}`).join(', ')
 
 export interface Lead { /** Null: level. */ who: 'from' | 'to' | null; /** Seconds, or corners. */ by: number }
 export function leadOf(d: Duel): Lead | null {

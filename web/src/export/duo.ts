@@ -115,7 +115,7 @@ export const duoGap = (d: Duo, f: number): Told => gapTold(d.laps[0].t, d.laps[1
 const spot = (m: DuoMap, f: number): [number, number] => { const p = Math.min(m.x.length - 1, Math.max(0, f * m.of - m.first)) / (m.x.length - 1); return [atFraction(m.x, p), atFraction(m.y, p)] }
 
 function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null, part?: Told): void {
-  const g = part ?? duoGap(d, f), who = g.first === null ? 'Level' : `${d.laps[g.first].name} ${part ? 'quicker' : 'ahead'}`, sub = Math.max(36, Math.round(p.px * 0.5)), said = bare === null ? who : `${who} ${bare}`
+  const g = part ?? duoGap(d, f), who = g.first === null ? (part || f >= 0.999 ? 'Level' : 'Level so far') : `${d.laps[g.first].name} ${part || f >= 0.999 ? 'quicker' : 'ahead so far'}`, fig = `${g.text.replace(/^[+−]/, '')} s`   /* a name and no sign, as in the player (SRV-97.7) */, sub = Math.max(36, Math.round(p.px * 0.5)), said = bare === null ? who : `${who} ${bare}`
   // A long name is written smaller: it keeps off the picture's edges (the plate has its own margin inside).
   const room = 2 * Math.min(p.x, d.w - p.x) - 2 * EDGE - (bare === null ? p.px : 0)
   c.font = font(sub, 650)
@@ -124,7 +124,7 @@ function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null,
     c.font = font(small, 650)
     const words = c.measureText(said).width
     c.font = font(p.px, 800)
-    const w = Math.max(words, c.measureText(g.text).width) + p.px, h = p.px * 1.1 + sub * 1.3 + 22
+    const w = Math.max(words, c.measureText(fig).width) + p.px, h = p.px * 1.1 + sub * 1.3 + 22
     c.fillStyle = PLATE
     c.beginPath()
     c.roundRect(p.x - w / 2, p.y - h / 2, w, h, 28)
@@ -132,7 +132,7 @@ function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null,
   }
   const top = p.y - (p.px * 1.1 + sub * 1.3) / 2
   c.font = font(p.px, 800)
-  drawTabular(c, g.text, p.x, top + p.px * 0.92, g.is === 'level' ? '#fff' : g.is === 'ahead' ? d.gain : d.loss, 0.01, 'center')
+  drawTabular(c, fig, p.x, top + p.px * 0.92, g.is === 'level' ? '#fff' : g.is === 'ahead' ? d.gain : d.loss, 0.01, 'center')
   c.font = font(small, 650)
   c.textAlign = 'center'
   c.textBaseline = 'alphabetic'

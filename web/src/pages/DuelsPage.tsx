@@ -35,7 +35,7 @@ function Row({ d }: { d: Duel }) {
   return (
     <li class={d.state === 'lapsed' ? 'none' : ''}><a href={to.duel(d.id)}>
       <span class="two"><Avatar user={d[a].user} size={40} /><Avatar user={d[b].user} size={40} /></span>
-      <span class="what"><b>{headline(d)}</b><small class="k-meta">{d.me ? d[b].user.name : `${d[a].user.name} and ${d[b].user.name}`} · {d.track.name}{d.sample ? ' · Sample' : ''}</small></span>
+      <span class="what"><b>{headline(d)}</b><small class="k-meta">{d.me ? d[otherOf(d.me)].user.name : `${d[a].user.name} and ${d[b].user.name}`} · {d.track.name}{d.sample ? ' · Sample' : ''}</small></span>
       {won ? <Icon name="crown" size={20} fill label="Won" class="crown" /> : null}<time class="k-meta tnum" title={when(d.endsAt)}>{on(d.endsAt)}</time>
     </a></li>
   )

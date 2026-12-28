@@ -10,7 +10,6 @@ import { alignedOn } from '../export/duo'
 import { font } from '../export/overlay'
 import { keep } from '../export/saveTo'
 import { Segmented } from '../kit/controls'
-import { colours } from '../kit/theme'
 import { toast } from '../kit/toast'
 import type { Told } from './gapTold'
 import type { Align } from './types'
@@ -62,8 +61,10 @@ function plate(c: C, s: Frozen['sides'][number], x: number, y: number, w: number
   if (s.s !== null) line(c, lapTime(s.s), at, y + 132, x + w - at, 42, THEME.fg, 650)
 }
 
+/** Whose, and of what: it is the lap up to here, and not this corner's (SRV-97.7). */
+const soFar = (q: Frozen, g: Told): [string, string] => { const tail = q.clock ? 'On the lap so far, started together' : 'On the lap so far'; return g.text === '0.000' ? ['Side by side', tail] : g.first === null ? ['Level so far', 'Too close for GPS to be sure'] /* the film's own words */ : [`${q.sides[g.first]!.name} ahead`, tail] }
 export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
-  const filmed = q.sides.filter((s) => s.pic), many = q.sides.length > 2, over = !many && kind !== 'both' && filmed.length === 2, one = over || (!many && filmed.length < 2), tone = colours('dark')
+  const filmed = q.sides.filter((s) => s.pic), many = q.sides.length > 2, over = !many && kind !== 'both' && filmed.length === 2, one = over || (!many && filmed.length < 2)
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.globalAlpha = 1
   c.fillStyle = BG
@@ -135,10 +136,10 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
   const g = q.gap, mid = foot + (H - foot) / 2
   if (q.apart) { line(c, q.apart[0], M, mid - 6, W - 2 * M, 44, THEME.fg, 700); line(c, q.apart[1], M, mid + 44, W - 2 * M, 36, THEME.dim, 600) }
   if (!g) return
-  const ink = g.is === 'level' ? THEME.fg : g.is === 'ahead' ? tone.gain : tone.loss
-  const w = line(c, `${g.text} s`, M, mid + 32, 480, 92, ink, 800)
-  line(c, g.first === null ? (g.text === '0.000' ? 'Level' : 'Too close to tell') : `${q.sides[g.first]!.name} ahead`, M + w + 32, mid - 2, W - 2 * M - w - 32, 44, THEME.fg, 700)
-  line(c, q.clock ? 'Started together' : 'At about the same place', M + w + 32, mid + 46, W - 2 * M - w - 32, 36, THEME.dim, 600)
+  const w = line(c, `${g.text.replace(/^[+−]/, '')} s`, M, mid + 32, 480, 92, THEME.fg, 800)   // a name and no sign (SRV-97.7)
+  const [who, what] = soFar(q, g)
+  line(c, who, M + w + 32, mid - 2, W - 2 * M - w - 32, 44, THEME.fg, 700)
+  line(c, what, M + w + 32, mid + 46, W - 2 * M - w - 32, 36, THEME.dim, 600)
 }
 
 const PNG = 'image/png', slug = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'lap'
@@ -160,7 +161,7 @@ function Freeze(props: { of: Frozen; first: Kind }) {
   const copy = () => attempt(async () => { await navigator.clipboard.write([new ClipboardItem({ [PNG]: png() })]); return 'Copied' })
   return (
     <div class="card-both">
-      <div class="card-view"><canvas ref={canvas} width={W} height={H} style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label={`${of.where}: ${of.sides.map((s) => `${s.name}${s.speed === null ? '' : ` ${kmh(s.speed)} ${U.speed}`}${s.says ? `, ${s.says}` : ''}`).join('; ')}${of.gap ? `; ${of.gap.text} s` : ''}`} /></div>
+      <div class="card-view"><canvas ref={canvas} width={W} height={H} style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label={`${of.where}: ${of.sides.map((s) => `${s.name}${s.speed === null ? '' : ` ${kmh(s.speed)} ${U.speed}`}${s.says ? `, ${s.says}` : ''}`).join('; ')}${of.gap ? `; ${of.gap.text.replace(/^[+−]/, '')} s, ${soFar(of, of.gap).join(', ')}` : ''}`} /></div>
       <div class="card-set">
         {!of.apart && of.sides.filter((s) => s.pic).length === 2 ? <Segmented label="Pictures" value={kind} onChange={pick} options={[{ value: 'both', label: 'Both' }, { value: 'wipe', label: 'Wipe' }, { value: 'ghost', label: 'Ghost' }]} /> : null}
         <div class="card-acts">
