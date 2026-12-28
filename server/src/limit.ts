@@ -24,10 +24,10 @@ const lineOf = (c: Ctx): { key: string; times: number } => { const at = addressO
 
 const DAY = 864e5
 export const LOT = 'That was a lot at once. Try again in a while.'
-/** When it goes again, by what is counted: "in a while" was a minute to who read it (SRV-101). */
-const lotOf = (ms: number): string => (ms <= 6e4 ? LOT.replace('a while', 'a minute') : ms <= 36e5 ? LOT.replace('a while', 'an hour') : LOT)
 /** Of a day's: an organiser waited a minute, then four, for what comes back at midnight UTC (SRV-101). */
 const LOT_DAY = 'That was a lot for one day. Try again tomorrow.'
+/** When it goes again, by what is counted: "in a while" was a minute to who read it (SRV-101). */
+const lotOf = (ms: number): string => (ms > 36e5 ? LOT_DAY : LOT.replace('a while', ms <= 6e4 ? 'a minute' : ms <= 9e5 ? '15 minutes' : 'an hour'))
 /** And so often in a day, of what others are told of or have to look at (SRV-91), and of what fills the store: the limit of an hour or a minute, reached every time, is a flood by the evening. Far above
  *  what anybody does by hand. The first figure is an account's first day; it grows by itself, evenly, and is the second after a week (SRV-98): an account costs nothing to make. Defaults applied 2026-12-26 (docs/SAFETY.md). */
 const A_DAY: Readonly<Record<string, readonly [first: number, full: number]>> = {

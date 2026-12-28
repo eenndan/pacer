@@ -8,6 +8,7 @@ import { store } from '../app/store'
 import { judged } from '../compare/sameEdges'
 import { onKept } from '../community/store'
 import { card, cardId, CARDS, edit as keep, newCorner, within, type Corner } from './card'
+import { focused } from './focused'
 import { change, getAll } from './db'
 import { homeOf, refsOf, type SessionRecord } from './sessions'
 
@@ -51,7 +52,7 @@ async function edit(ctx: Ctx, next: (items: Item[], loose: number) => Item[] | s
       if (had && !had.base) left.splice(left.indexOf(had), 1)
       return had ? { ...had, base: i, ...(had.pair ? {} : { n: i.cid }) } : newCorner({ n: i.cid, left: i.direction > 0, base: i, ...(auto ? { auto: true as const } : {}) })
     })
-    return [...now, ...left].slice(0, Math.max(MAX_ITEMS, was.length))
+    return focused(was, now)
   })
   return why && `${why[0]!.toUpperCase()}${why.slice(1)}.`
 }

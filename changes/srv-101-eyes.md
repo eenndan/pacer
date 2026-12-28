@@ -76,6 +76,6 @@
 - In Messages you see who asks for your review or challenges you, though no word was written.
 - Challenge somebody from your conversation with them; write to who reviewed your lap.
 - Goals has your next session on top, with the corners you want to work on.
-- Before your first lap, Pacer says what it takes: a GoPro with GPS, or a lap timer's file.
+- Before your first lap, Pacer says what it takes: a GoPro with GPS or a lap timer's file.
 - A limit that is reached says when it goes again: in an hour, or tomorrow.
 - A third lap picked for a message no longer pushes out the second: two are the most.

@@ -30,6 +30,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
+import type { Corner } from '../store/card'
+import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
 import { didAt, noneAt, noneIn, startAt, tryAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
@@ -600,5 +602,14 @@ eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', 
   if (!near.length || near.some((x) => x < 0.69)) fail(`two level laps are coloured from ${near} of the chart's height`)
 }
 
+// SRV-101: a recording opened after a note was written measures that corner too. Taking it off the focus list took the note along, and three measured ones pushed out a fourth.
+{
+  const base = {} as NonNullable<Corner['base']>, c = (id: string, x: Partial<Corner> = {}): Corner => ({ id, n: 1, left: true, at: 1, ...x }), note = c('note', { spot: 0.4, words: 'Wait' })
+  const ids = (was: Corner[], now: Corner[]) => focused(was, now).map((x) => `${x.id}${x.base ? '+' : ''}`)
+  eq('a note outlasts its place in the focus list', focused([{ ...note, base }], []), [note])
+  eq('a corner with a figure and no words goes', ids([c('a', { base }), c('b', { base, pair: { vs: 'x', own: 'y', apex: 0, here: 0 } })], []), [])
+  eq('three measured ones leave a note its place', ids([note], ['a', 'b', 'c'].map((id) => c(id, { base }))), ['a+', 'b+', 'note'])
+  eq('one that is measured now is there once', ids([note], [{ ...note, base }]), ['note+'])
+}
 if (failed) process.exit(1)
 console.log(`compare: ${pairs} pairs of sample laps matched by corner, ${(ms / pairs / 2).toFixed(1)} ms each; parts are the lap to the ms, within ${(1000 * strip).toFixed(1)} ms of the delta; 4 m more in one of ${corners / 2} corners are at most ${worst.toFixed(3)} s elsewhere (by distance ${naive.toFixed(3)} s)`)

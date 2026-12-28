@@ -70,10 +70,10 @@ function Words({ card, x }: { card: Card; x: Shown }) {
   const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)   // set as it is typed, not as it is drawn: a page that goes in between took the old text for the last, and dropped the draft
   const going = useRef(0), [done, say] = useState(false)   // nothing said that it was kept, and one went to look (SRV-101)
   // The draft goes when the store has the words, and not while they are on their way: a reload undoes a write that is not done.
-  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) { hold(x.c.id, null); say(!!t.trim()) } }, (e) => { going.current--; kept.current = was; oops(e) }) }
+  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) { hold(x.c.id, null); say(!!t.trim()) } }, (e) => { going.current--; kept.current = was; say(false); oops(e) }) }
   useEffect(() => { const t = setTimeout(save, 500); return () => clearTimeout(t) }, [text])
   useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
-  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { say(false); hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><small class="nc-kept" role="status">{done ? 'Saved. Only you see it.' : ''}</small><p class="nc-said" aria-hidden="true">{text}</p></>
+  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { if (!e.currentTarget.value.trim()) say(false); hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><small class="nc-kept" role="status">{done ? 'Saved. Only you see it.' : ''}</small><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
   const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your next session`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
@@ -105,9 +105,9 @@ export default function CardPage({ args, q }: PageProps) {
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
   // Come to write on one corner (social/ownNote.ts): it is in front, with the caret in its words.
-  const come = Number(new URLSearchParams(q).get('c')) || 0, there = useRef(false)
+  const come = new URLSearchParams(q).get('c'), there = useRef(false)
   useEffect(() => {
-    const el = come && d?.of && !there.current ? list.current?.children[d.of.shown.findIndex((x) => x.n === come)] as HTMLElement | undefined : undefined
+    const el = come && d?.of && !there.current ? list.current?.children[d.of.shown.findIndex((x) => x.c.id === come)] as HTMLElement | undefined : undefined
     if (!el) return
     there.current = true
     list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft })

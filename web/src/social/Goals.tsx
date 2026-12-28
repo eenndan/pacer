@@ -104,13 +104,13 @@ function Rival(props: { v: Gaps; onUnpin: () => Promise<void> }) {
 
 /** What to work on, in one's own words: Goals is where all four who wanted to note something for next time looked first, and it took a lap time only (SRV-101). */
 function Next({ me }: { me: User }) {
-  const is = useLive(async () => { const [all, laps] = await Promise.all([allCards((await whoReads()).id), api.userLaps(me.handle, null, 1).then((p) => p.items, () => [])]); return { all, lap: laps[0] } }, [me.handle], [CARDS]).data
+  const is = useLive(async () => { const [all, laps] = await Promise.all([allCards((await whoReads()).id), api.userLaps(me.handle, null, 1).then((p) => p.items, () => [])]); return { all: all.map((c) => ({ ...c, corners: c.corners.filter((k) => !k.auto) })).filter((c) => c.corners.length), lap: laps[0] } }, [me.handle], [CARDS]).data
   if (!is || (!is.all.length && !is.lap)) return null
   return (
     <section aria-labelledby="soc-next">
       <h2 id="soc-next">Next session</h2>
       {is.all.map((c) => <a key={c.id} class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> at {c.name}</span><Icon name="caret-right" size={16} /></a>)}
-      {is.all.length ? null : <div class="soc-empty"><p>What to work on, corner by corner, in words only you see.</p><a class="k-btn small" href={to.learn(is.lap!.id)}>Pick a corner</a></div>}
+      {is.lap ? <div class="soc-empty">{is.all.length ? null : <p>What to work on, corner by corner, in words only you see.</p>}<a class="k-btn small" href={to.learn(is.lap.id)}>{is.all.length ? 'Another corner' : 'Pick a corner'}</a></div> : null}
     </section>
   )
 }

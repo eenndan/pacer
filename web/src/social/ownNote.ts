@@ -2,18 +2,24 @@
 // by corner", whose notes are for whoever sees the lap. Loaded by the press.
 import { whoReads } from '../community/reader'
 import { toast } from '../kit/toast'
-import { cardId, edit, FULL, joined, newCorner, type Corner } from '../store/card'
+import { allCards, cardId, edit, FULL, joined, newCorner, type Corner } from '../store/card'
 import type { LapPost } from './contracts'
 import { to } from './routes'
 
 /** The same corner, however it came onto the card: picked beside another lap, measured on a recording, or by itself. */
 const same = (left: boolean, at: number) => (x: Corner): boolean => x.left === left && (x.pair ? Math.abs(x.pair.here - at) < 0.02 : x.base ? at >= x.base.enter && at <= x.base.exit : Math.abs((x.spot ?? -1) - at) < 0.02)
 export async function ownNote({ track }: LapPost, k: { n: number; left: boolean; apex: number }): Promise<void> {
-  const by = (await whoReads()).id, name = track.name, is = same(k.left, k.apex)
+  // The card there is of this track, whatever a recording calls it.
+  const by = (await whoReads()).id, had = (await allCards(by)).find((c) => c.trackId === track.id && !c.id.startsWith('demo|')), name = had?.name ?? track.name, is = same(k.left, k.apex)
+  let id = ''
   try {
     // One that is there already stays as it is: only the way to it is wanted.
-    await edit({ id: cardId(by, name), by, name, trackId: track.id }, (was) => (was.some((x) => is(x) && !x.auto) ? null : joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex }), is)))
-    location.hash = `${to.card(name)}?c=${k.n}`
+    await edit({ id: cardId(by, name), by, name, trackId: track.id }, (was) => {
+      const there = was.find((x) => is(x) && !x.auto), next = there ? was : joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex }), is)
+      id = next.find(is)!.id
+      return there ? null : next
+    })
+    location.hash = `${to.card(name)}?c=${id}`
   } catch (e) {
     const full = (e as Error).message === FULL
     toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'See them', run: () => { location.hash = to.card(name) } } } : {}) })
