@@ -189,7 +189,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const sheet = useRef<HTMLDialogElement>(null), [Options, setOptions] = useState<typeof import('./PlayerSheet').default | null>(null)
   // Its file comes with the player's: pressed while two films took the line, it was 2 s in coming (SRV-92).
   useEffect(() => { if (matchMedia(PHONE).matches) void import('./PlayerSheet').catch(() => {}) }, [])
-  const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { if (!sheet.current?.open) sheet.current?.showModal() }, console.error)
+  const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { const d = sheet.current; if (!d || d.open) return; d.showModal(); history.pushState({ ...(history.state as object | null), sheet: true }, '') }, console.error)
+  // A phone's Back closes it: it closed the whole comparison (SRV-101). It has an entry of its own in the history, which goes with it.
+  useEffect(() => { const back = () => { if (sheet.current?.open) sheet.current.close() }; addEventListener('popstate', back); return () => removeEventListener('popstate', back) }, [])
+  const shut = () => { if ((history.state as { sheet?: true } | null)?.sheet) history.back() }
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
   const va = useRef<Playing | null>(null), vb = useRef<Playing | null>(null)
@@ -837,7 +840,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         </div>
       ) : null}
       {(phone && !bare) || compact ? (
-        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More controls' : 'View and options'} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More controls' : 'View and options'} onClose={(e) => { if (e.target === e.currentTarget) shut() }} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
           {Options ? <Options phone={phone} compact={!!compact} seg={seg} button={button} close={() => sheet.current?.close()} more={props.more && { laps: props.more.laps, on: !!grid, turn: props.more.turn }}
             views={!two || compact || grid ? [] : VIEWS.filter(([v]) => films || !['wipe', 'ghost'].includes(v))} view={view} setView={setView} rates={RATES.map((r) => [r, RATE[r]!] as const)} rate={rate} setRate={setRate}
             sounds={[['off', 'Off'] as const, ...(a.clip ? [['a', names[0]] as const] : []), ...(b?.clip ? [['b', names[1]] as const] : [])]} sound={sound} setSound={setSound} loop={loop} setLoop={setLoop}

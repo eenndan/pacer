@@ -5,7 +5,7 @@
 
 import { U, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thirdOf, tradesOf, wholeIn } from './spread'
+import { addsUp, SPREAD, inRun, lineOf, outsOf, runName, runsOf, thinIn, thinSays, thirdOf, tradesOf, wholeIn } from './spread'
 import { slotLevel } from './level'
 import { whoSaid } from '../social/quicker'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
@@ -195,7 +195,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain).find((r) => !r.corner && !trades.some((t) => inRun(t, r.part)) && !pairs.some((o) => inRun(o, r.part))), run = behind ? undefined : runsOf(a, focus, ref).filter((r) => r.ms < 0).sort((p, q) => p.ms - q.ms)[0], third = thirdOf(a, focus, ref)
     out.push(-ways >= together && !behind ? straights(-ways, -gap) : run && -run.ms <= -gap ? `${s2(run.ms)} of it is in ${runName(run)}${run.ms > 0.7 * gap ? ', the rest spread over the lap' : ''}.` : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${SPREAD}.`)
+      : third ? `Most of it is in the ${third} third of the lap.` : line ? '' : `${((w) => (w ? thinSays(w) : SPREAD))(thinIn(a, focus, ref))}.`)
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them)

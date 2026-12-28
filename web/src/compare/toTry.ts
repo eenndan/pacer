@@ -1,9 +1,11 @@
 // The one thing to try at a corner (SRV-43): what the quicker of two laps did there that the other did not, as something to do, with its place on the
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
-import { U, kmh } from '../app/format'
-import { backAt, slower as by, differsAt, longerM, lossAt, nearer, signed, speedsAt } from './say'
+import { U, hundredths, kmh } from '../app/format'
+import { backAt, slower as by, differsAt, elsewhere, gapOf, lapMs, longerM, lossAt, nearer, signed, speedsAt } from './say'
+import { runName, thinIn, widestThird } from './spread'
 import { type CompareAnswer, type CornerCard, partLevel } from './types'
+import { type Item, rowsOf } from './walk'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** No GPS on one of the two there, or two laps that do not lie on one another. */
@@ -54,4 +56,21 @@ export function didAt(a: CompareAnswer, c: CornerCard, now: number, then: number
 export function startAt(a: CompareAnswer, me: number, them: number, wanted?: (c: CornerCard) => boolean): { c: CornerCard; ms: number } | null {
   const all = a.corners.flatMap((c) => { const ms = lostAt(a, c, me, them); return ms === null ? [] : [{ c, ms }] })
   return (wanted && all.find((x) => wanted(x.c))) || (all.sort((p, q) => q.ms - p.ms || p.c.part - q.c.part)[0] ?? null)
+}
+
+/** Where the time is of a lap that is behind and has no corner to begin with (SRV-104.26): several parts together, a way between two corners or a third of the lap, whatever of them GPS can tell; else that it is a
+ *  little everywhere. "Nothing for you to try. No corner stands out" stood over 0.9 s behind. `at`: what can be played of it. null: not behind, or nothing certain is known. `name`: "your other lap", "Hopper Hex". */
+export function whereAt(a: CompareAnswer, me: number, them: number, name: string): { head: string; says: string; at: { name: string; x: Item } | null } | null {
+  const gap = gapOf(a, me, them), s = hundredths
+  if (gap < lapMs(a, me, them) || a.corners.every((c) => blind(a, c, me, them)) || (me && them)) return null
+  const rows = rowsOf(a, me || them), x = (me ? rows.lose : rows.gain)[0], ms = Math.abs(x?.ms ?? 0), won = (me ? rows.gain : rows.lose).length > 0
+  if (x && ms > gap / 3) {
+    const place = x.name.replace(/\bline\b/i, 'the line'), way = !x.run && !x.of && / to /.test(x.name), where = way ? `on the way from ${place}` : x.run && !/ with | out of /.test(x.name) ? `from ${place}` : `in ${runName({ name: place })}`
+    return { head: `You lose most ${where}`, says: ms > gap + 5 ? `${s(ms)} s against ${name}${elsewhere(ms, gap, true)}.` : `${ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name}.${won || ms > 0.9 * gap ? '' : ' The rest is a little everywhere.'}`, at: { name: place, x } }
+  }
+  const third = widestThird(a, me || them), t = third && (me ? third.ms : -third.ms) > 0 ? third : null
+  const thin = t ? null : thinIn(a, me, them)
+  if (thin) return { head: `You may lose it ${thin}`, says: `${s(gap)} s against ${name}. Most of it shows there, too little for GPS to be sure.`, at: null }
+  return { head: 'You lose a little everywhere', says: t ? `${s(gap)} s against ${name}, the most in the ${t.name} third of the lap: ${s(t.ms)} s.` : `${s(gap)} s against ${name}, and no one place is enough for GPS to tell.`,
+    at: t && { name: `the ${t.name} third`, x: { name: `The ${t.name} third`, from: 0, to: 1, ms: t.ms, level: t.level, rank: 0, tied: false, run: { from: 0, to: 1, name: t.name, span: t.span, ms: t.ms } } } }
 }
