@@ -16,7 +16,7 @@ import { hrefOf, restore } from '../compare/address'
 import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
-import { tryable } from '../compare/sides'
+import { tryable } from '../compare/PickCorner'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
@@ -89,7 +89,7 @@ function useMedia(m: MediaQueryList): boolean {
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
-const sends = () => import('../compare/SendTop'), tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
+const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
@@ -128,14 +128,13 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
         <Tray st={st} bare />
-        {two ? <div class="cs-top"><First st={st} /><Later key="send" quiet load={sends} with={{ st }} /></div> : null}
+        {two ? <First st={st} /> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
+        {under}
         {tip}
         {/* Right under what to try, before anything that grows as it comes in (SRV-95): what else there is was 300 px under the first screen. What is told of the laps comes first as one arrives; once a tab is pressed, what that one holds. */}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         {on === 'losses' && !turned ? [told, held] : [held, told]}
-        {/* What the map can show besides: over the answer it took its place on the first screen, and one of eight pressed any of it (SRV-101). */}
-        {under}
       </div>
     )
   }

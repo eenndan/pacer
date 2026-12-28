@@ -22,44 +22,6 @@ export default {
     }
     return seen.join('; ')
   } },
-  // SRV-101: over the films stood "You lose most in Line – C1" and under them "in the middle third"; whoever was ahead and asked where the other is quicker read "Nothing for you to try".
-  'one-answer-where': { as: PHONE, walk: async ({ page, go, step }) => {
-    const seen = {}
-    for (const pair of ['s127/s71', 's77/s127', 's71/s127', 's127/s77', 's13/s37', 's37/s13']) {
-      step(pair)
-      await page.goto('about:blank')
-      await go(`?social-as=velvet_vole#/compare/${pair}`)
-      const head = page.locator('.ti h2')
-      await head.waitFor()
-      await page.waitForTimeout(3200)   // so long the films wait for what is usual
-      const h = flat(await head.innerText()), film = page.locator('.cs-most > span'), on = await film.count() ? flat(await film.innerText()) : ''
-      expect(!/^Nothing/.test(h), `${pair}: ${h}`)
-      const place = /lose most (.+)$/.exec(h)?.[1]
-      if (/lose/.test(h) && on) expect(!!place && on.toLowerCase().includes(place.replace(/ together$/, '').split(' ').pop().toLowerCase()), `${pair}: under the films "${h}", over them "${on}"`)
-      expect((await head.boundingBox()).y < 660, 'the answer is not on the first screen')
-      seen[h] = 1
-    }
-    return Object.keys(seen).join('; ')
-  } },
-  // "What to try is told for corners" stood at the place a pupil lost the most in, a straight (SRV-101).
-  'what-differs-on-a-straight': { as: PHONE, walk: async ({ page, go }) => {
-    await go('?social-as=velvet_vole#/compare/s71/s127?p=2')
-    const says = page.locator('.ti p'), head = page.locator('.ti h2')
-    await page.waitForFunction(() => / \u2013 /.test(document.querySelector('.ti h2')?.textContent ?? ''))
-    const t = flat(await says.innerText())
-    expect(/^(\d\.\d\d s (lost|won) here|Level here, as far as GPS can tell)\. You .*(begin|end|as fast).* your other lap\.$/.test(t), `${await head.innerText()}: ${t}`)
-    return t
-  } },
-  // Five of five who came to send a comparison scrolled past the button under the tabs, and two ended on a page that would have posted a private question to everybody (SRV-101).
-  'send-from-a-comparison': { as: PHONE, walk: async ({ page, go, on }) => {
-    await go('?social-as=apex_otter#/compare/s156/s1')
-    const send = on('button', 'Send this comparison')
-    await send.waitFor()
-    const at = await send.boundingBox()
-    expect(at.y < 200 && at.x + at.width <= 390, `it stands at ${at.x}, ${at.y}`)
-    await send.click()
-    await page.getByRole('dialog').getByRole('button', { name: /^(Send to somebody else|Kerb Heron|Mika Marrow)/ }).or(page.getByRole('dialog').getByRole('searchbox')).first().waitFor()
-  } },
   // The map has the colour of what is lost together, and says what red is; the list has the parts of a run, and says whose + and − are.
   'where-on-the-map-and-in-the-list': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('?social-as=velvet_vole#/compare/s71/s127')

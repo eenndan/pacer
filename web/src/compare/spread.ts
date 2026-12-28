@@ -17,12 +17,6 @@ export function thirdOf(a: Pick<CompareAnswer, 'parts' | 'unsteady'>, focus: num
 }
 
 export interface Third { name: (typeof NTH)[number]; span: Span; /** + where the focus lap loses. */ ms: number; level: number }
-/** What the lap in focus lost in each third, ms, where it lost in all of them and in none much more than in another; null: not so. One third of three alike is no place where "most" is lost (SRV-101). */
-export function evenly(a: Pick<CompareAnswer, 'parts' | 'spans'>, focus: number, ref = 0): [number, number, number] | null {
-  const by: [number, number, number] = [0, 0, 0]
-  for (const p of a.parts) by[Math.min(2, Math.floor(1.5 * (p.from + p.to))) as 0 | 1 | 2] += p.ms[focus]! - p.ms[ref]!
-  return [focus, ref].some((i) => a.spans[i]!.holes.length) || Math.min(...by) <= 0 || Math.max(...by) > 1.6 * Math.min(...by) ? null : by
-}
 /** The third where the gap between two laps grows the most, whichever way, by more than GPS can tell of a third (WEB-272): what there is to look at
  *  when every part is level. null: in none, or a lap has no GPS there. */
 export function widestThird(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Third | null {
