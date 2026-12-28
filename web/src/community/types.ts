@@ -134,6 +134,17 @@ export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: str
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
 export type ReviewBox = 'open' | 'asked' | 'mine'
 
+// ---- between two people (SRV-101) -------------------------------------------------------------------------
+
+/** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
+export interface BesideRow {
+  kind: 'ask' | 'review' | 'duel'; /** Of the request, or the duel: where it leads. */ of: string; id: string; at: number; who: User; mine: boolean; text: string; sample?: true
+  /** Of an answer: its notes, and the lap they are about. */
+  notes?: { atM: number; text: string }[]; lap?: string
+  waits?: 'me' | 'them'
+  duel?: Duel
+}
+
 // ---- 7 recap ---------------------------------------------------------------------------------------------
 
 export interface Recap {

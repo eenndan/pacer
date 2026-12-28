@@ -101,6 +101,9 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<Duel[]> {
 }
 /** Those of these the reader may see. */
 export const duelsBy = async (c: Ctx, ids: readonly string[]): Promise<Duel[]> => dressed(c, await c.all<Row>(sql`SELECT d.* FROM duels d WHERE d.id IN ${list(ids)} AND ${shown(c)}`))
+/** The reader's own with `them`, or with anybody: what is open first, then the last. For talk/beside.ts. */
+export const duelsWith = async (c: Ctx, them: string | null, most = 20): Promise<Duel[]> => dressed(c, await c.all<Row>(sql`SELECT * FROM (SELECT d.*, d.to_id AS other FROM duels d WHERE d.from_id = ${c.who} UNION ALL SELECT d.*, d.from_id AS other FROM duels d WHERE d.to_id = ${c.who}) d
+  WHERE ${and(them ? sql`d.other = ${them}` : sql`1`, unmuted(c, sql`d.other`), shown(c))} ORDER BY d.ends_at > ${c.now} AND COALESCE(d.yes, 1) = 1 DESC, d.asked_at DESC, d.id LIMIT ${most}`))
 async function row(c: Ctx, id: unknown): Promise<Row> { const d = await c.one<Row>(sql`SELECT d.* FROM duels d WHERE d.id = ${idIn(id)} AND ${shown(c)}`); if (!d) throw lost(LOST); return d }
 async function duel(c: Ctx, id: string): Promise<Duel> { const d = (await duelsBy(c, [id]))[0]; if (!d) throw lost(LOST); return d }
 

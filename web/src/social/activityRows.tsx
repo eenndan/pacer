@@ -71,7 +71,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   goal: { icon: 'star', tone: 'win', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
-  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'See it' : 'Answer', href: opened(i), strong: !i.text }) },
   'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
   'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: i.done ? 'Answered' : 'Review', href: opened(i) }) },
