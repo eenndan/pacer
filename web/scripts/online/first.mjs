@@ -333,6 +333,7 @@ try {
 } catch (e) {
   ok(`${at}: ${String(e).split('\n').slice(0, 4).join(' ')}`, false)
   if (shots) for (const p of people) await p.page.screenshot({ path: `${shots}/fail-${p.name}.png` })
+  for (const p of people) console.log(`     ${p.name} has ${new URL(p.page.url()).hash}: ${(await p.page.locator('body').innerText().catch(() => 'no page')).replace(/\s+/g, ' ').slice(0, 700)}`)
 } finally {
   ok(`no page error, no broken answer${errors.length ? `: ${[...new Set(errors)].slice(0, 6).join('\n       ')}` : ''}`, !errors.length)
   rmSync(dir, { recursive: true, force: true })
