@@ -31,4 +31,11 @@ export default {
       }
     }
   } },
+  // How far ahead a record is, and whether that is sure, are up to four lines in half of 320 px less a scroll bar: the time went up into the two buttons.
+  'records-have-room': { as: { ...PHONE, viewport: { width: 305, height: 780 } }, walk: async ({ page, go }) => {
+    await go('?social-as=apex_otter#/records')
+    await page.locator('.rcd-held').nth(3).waitFor()
+    const met = await page.locator('.rcd').evaluateAll((all) => all.filter((c) => { const t = c.querySelector('.rcd-foot .k-time')?.getBoundingClientRect(), b = c.querySelector('.rcd-acts')?.getBoundingClientRect(); return t && b?.width && t.top < b.bottom - 4 }).map((c) => c.innerText.replace(/\s+/g, ' ')))
+    expect(!met.length, `the time is among the buttons: ${met.join(' / ')}`)
+  } },
 }
