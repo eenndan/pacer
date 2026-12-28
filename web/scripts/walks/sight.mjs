@@ -272,7 +272,7 @@ export default {
         await on('button', /^Add note/).click()
         await notes.nth(had).waitFor()
       }],
-      ['...and sent', async () => { await go('?social-as=chicane_moth#/review/rq-s9'); await on('button', /^(Send review|Delete your review)/).last().waitFor(); if (!await on('button', 'Delete your review').count()) { await page.getByRole('textbox', { name: /^Note at/ }).fill('Brake later'); await on('button', /^Send review/).click() } await on('button', 'Delete your review').waitFor() }],
+      ['...and sent', async () => { await go('?social-as=chicane_moth#/review/rq-s9'); await on('button', /^(Send review|Delete your review)/).last().waitFor(); if (!await on('button', 'Delete your review').count()) { await page.getByRole('textbox', { name: /^Note at/ }).fill('Brake later'); await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await on('button', /^Send review/).click() } await on('button', 'Delete your review').waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
       ['a corner of a lap that goes round', async () => { await go('?social-as=apex_otter#/lap/s156'); await page.locator('#corners .dr-go').first().click(); await page.locator('#corners .dr-fig').first().waitFor() }],
       ['my own page', async () => { await go('?social-as=apex_otter#/me'); await page.locator('.myt li').first().waitFor() }],

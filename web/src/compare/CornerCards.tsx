@@ -104,3 +104,4 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
     </section>
   )
 }
+export default CornerCards

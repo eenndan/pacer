@@ -1,0 +1,1 @@
+.cmp-still { position: absolute; z-index: 3; left: 50%; top: calc(50% + 24px); translate: -50% 0; margin: 0; padding: 6px 12px; border-radius: 999px; background: #0b0b0dcc; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; pointer-events: none; }

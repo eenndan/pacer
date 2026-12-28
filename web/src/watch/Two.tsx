@@ -26,6 +26,8 @@ import { useSize, useTaps } from './use'
 import { secs, whoSaid } from '../social/quicker'
 import './Two.css'
 
+void import('../social/lineWait').catch(() => {})
+
 /** What parts them, in the figures the comparison prints. */
 export function saysOf({ a, b, compared }: Two): string {
   const d = compared.lapMs, who = (d < 0 ? a : b).author.name, sign = d < 0 ? -1 : 1

@@ -7,6 +7,7 @@ import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime } from '../app/format'
+import { Heat } from '../kit/Heat'
 import { Icon } from '../kit/Icon'
 import type { Drawing } from '../compare/drawing'
 import { PlaceLayer } from '../place/PlaceLayer'
@@ -173,7 +174,7 @@ export function LapStage(props: Props) {
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
-      {film || (making && (media.posterUrl ?? first)) ? null : <Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} />}
+      {film || (making && (media.posterUrl ?? first)) ? null : <><Heat class="ls-heat" /><Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} /></>}
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
         {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `${secs(post.honour!.byS)} from the one before, too close for GPS to be sure` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
