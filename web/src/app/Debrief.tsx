@@ -160,7 +160,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const post = () => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s, files, lapN: best.n, whole: false, named: true, demo, shows: s.film ? 'film' : view || s.steadier !== undefined ? 'steady' : false }) }).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
   const lost = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load. Try again." }) }
-  // One that is posted goes to drivers here; "Send to a friend" had no friend in it, only a file to be sent some other way (SRV-100: six of seven closed it and went round by Messages).
+  // One that is posted goes to drivers here; "Send to a friend" had no friend in it, only a file to be sent some other way (SRV-100: three of three closed it and went another way round).
   const [posted, setPosted] = useState<string | null>(null)
   useEffect(() => { let live = true; if (import.meta.env.VITE_ONLINE && !demo) void Promise.all([import('../social/mine'), import('../social/api')]).then(async ([m, { api }]) => {
     // By its time too: a start line that was moved since cuts other laps under the same numbers.

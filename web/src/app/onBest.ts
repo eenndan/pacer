@@ -1,5 +1,5 @@
-// SRV-100: what one did otherwise at a corner on one's best lap than usually, measured, as something to do. "Work on the way out" stood where a corner was driven right once: seven of
-// seven new people asked what that meant. It is one's own drive, not a model of the kart (refused: studio/docs/refused-2026-09.md §16), and no gain is promised.
+// SRV-100: what one did otherwise at a corner on one's best lap than usually, measured, as something to do. "Work on the way out" stood where a corner was driven right once: four of
+// four new people asked what that meant. It is one's own drive, not a model of the kart (refused: studio/docs/refused-2026-09.md §16), and no gain is promised.
 import type { Session } from '../contracts'
 import { U } from './format'
 import { list, passes } from './runs'

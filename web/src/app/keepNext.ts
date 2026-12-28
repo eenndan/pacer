@@ -1,4 +1,4 @@
-// SRV-100: what the first page says to do, onto the card for the next session (WEB-282), which Home shows at the track: seven of seven new people looked for a way to take it along
+// SRV-100: what the first page says to do, onto the card for the next session (WEB-282), which Home shows at the track: four of four new people looked for a way to take it along
 // and found none. Asked for once the page is there, to know whether it is on the card already.
 import type { Session } from '../contracts'
 import { whoReads } from '../community/reader'

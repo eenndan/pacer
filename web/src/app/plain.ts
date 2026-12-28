@@ -48,7 +48,7 @@ export const plainWhy = (t: string): string => speeds(PLAIN.reduce((s, [was, now
 
 const P = String.raw`C(\d+)(?: ▼)? \+([\d.]+) s`
 /** SRV-100: where a slow lap's time went (analysis/slowLaps.ts, the desktop's sentence), for somebody who reads it once: "5.69 s over your typical lap · C5 +3.03 s of it, over your
- *  typical pass (▼); also C6 ▼ +0.85 s" was read three times by eight of eight. `speeds`: of a corner, the slowest speed on this lap and usually, "20 km/h" and "50". */
+ *  typical pass (▼); also C6 ▼ +0.85 s" stopped eight of eight. `speeds`: of a corner, the slowest speed on this lap and usually, "20 km/h" and "50". */
 export function plainSlow(t: string, speeds: (n: number) => readonly [now: string, usual: string] | null = () => null): string {
   const m = /^(?:(First lap|After a too-brief crossing|After a left-out lap) · )?([\d.]+) s over your typical lap · (.*)$/s.exec(t)
   if (!m) return t
