@@ -1,5 +1,5 @@
 // What the page of one's own drivers says, and where a review begins (SRV-97.9, SRV-97.10): npm run check -- mine
-import type { MyBest, MyDriver, Thread } from '../community/types'
+import type { BesideRow, MyBest, MyDriver, Thread } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { sinceOf } from '../reviews/since'
@@ -8,6 +8,7 @@ import { beginsAt, namedAll } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
+import { does, withWhom } from './does'
 import { waiting, type Still } from './waiting'
 
 let bad = 0
@@ -27,14 +28,15 @@ same(plain(behindSaid(way(lap('n', 50.5)), way(lap('o', 50)), 'Mia')), '0.500 s 
 same(/too close for GPS/.test(behindSaid(way(lap('n', 50.01)), way(lap('o', 50)), 'Mia')), true, 'a distance too near to tell says so')
 // How far somebody came (social/came.ts): the month of web/docs/walks/2026-12-28-better-now-tasks.md.
 const mia = [lap('m0', 40.435, 1, 'Dry', 11), lap('m1', 40.108, 1), lap('m2', 39.769, 12), lap('mw', 42.73, 18, 'Wet'), lap('m3', 39.564, 24), lap('m4', 39.997, 24, 'Dry', 13)]
-same(says(...mia), [`0.544 s quicker on ${d3} than on ${d1}, the first day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
+same(says(...mia), [`Best day, ${d3}: 0.544 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
 same(firstAlike(mia)?.id, 'm1', 'and one\'s own page has the same one')
 same(says(lap('1', 40.277, 1), lap('2', 40.326, 12), lap('3', 40.251, 24)), [`No quicker than on ${d1}, the first day${FAR}`, `Last time, ${d3}: as quick as on ${d1}${FAR}`], 'too near to tell is no way')
-same(says(lap('w', 42.409, 1, 'Wet'), lap('2', 39.184, 12), lap('3', 39.152, 24)), [`No quicker than on ${d2}, the first dry day${FAR}`, null], 'rain against dry is none')
-same(says(lap('1', 40.576, 1), lap('2', 39.696, 12), lap('3', 39.991, 24)), [`0.880 s quicker on ${d2} than on ${d1}, the first day`, `Last time, ${d3}: 0.295 s slower than on ${d2}`], 'and the last day may be slower')
+same(says(lap('w', 42.409, 1, 'Wet'), lap('2', 39.184, 12), lap('3', 39.152, 24)), [`No quicker than on ${d2}, the first dry day (${d1} was wet)${FAR}`, null], 'rain against dry is none')
+same(says(lap('1', 40.576, 1), lap('2', 39.696, 12), lap('3', 39.991, 24)), [`Best day, ${d2}: 0.880 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.295 s slower than on ${d2}`], 'and the last day may be slower')
 same([says(lap('1', 40, 1)), says(lap('1', 40, 1), lap('w', 45, 12, 'Wet')), says(lap('1', 40, 1), lap('2', 41, 12))], [['One day here so far', null], ['Only one day here in the dry so far', null], [`No quicker since ${d1}, the first day`, null]], 'with little to go by')
 same(says(lap('1', 40, 1), lap('2', 39, 12), lap('3', 38.5, 20), lap('w', 45, 24, 'Wet'))[1]?.startsWith('Last dry day, '), true, 'the last dry day is not the last time where it has rained since')
-same(says(lap('p1', 40, 1), lap('p2', 39.6, 12), { ...lap('p3', 39.55, 24), levelS: 0.5 } as DayLap)[0], `0.400 s quicker on ${d2} than on ${d1}, the first day`, 'a best of a poor clock hides no day that is surely quicker')
+same(says(lap('p1', 40, 1), lap('p2', 39.6, 12), { ...lap('p3', 39.55, 24), levelS: 0.5 } as DayLap)[0], `${d2}: 0.400 s quicker than on ${d1}, the first day`, 'a best of a poor clock hides no day that is surely quicker, and that day is not called the best')
+same(says(lap('w', 45, 1, 'Wet', 10), lap('2', 40, 1, 'Dry', 15), lap('3', 39, 12))[0], `Best day, ${d2}: 1.000 s quicker than on ${d1}, the first day`, 'a day that began wet and dried is not called wet')
 same(sinceSaid(wayOf([lap('u1', 40, 1), lap('u2', 39, 12)])!).moved, false, 'and nobody is quicker by lines that were not read')
 same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2, 'before and after midnight are two days')
 { const at = (d: number) => new Date(2026, 5, d, 12).getTime(), q = { id: 'q', track: { id: 'X' }, vehicleClass: 'Senior', conditions: 'Dry' }, all = [{ track: { id: 'X' }, vehicleClass: 'Senior', laps: [lap('q', 41, 1), lap('s1', 39.7, 10), lap('s2', 39.8, 20), lap('sw', 30, 21, 'Wet')] }] as unknown as TrackProgress[]
@@ -57,5 +59,10 @@ same(namedAll('Turn 2, then C9, and T2 again, corner 12', rows), [2, 9], 'the co
 same([at([]), at([1]), at([1, 1]), at([1, 2]), at([1], '', 9)], [null, 1, 1, null, 9], 'by the tips, or by what was pressed')
 same([at([], '', undefined, [2]), at([1], '', undefined, [2]), at([], 'Turn 2 first', undefined, [2])], [null, null, 2], 'a tip where the page began says nothing by itself, and is one all the same')
 same([at([], 'Turn 2 was perfect'), at([2, 1], 'Turn 2 first'), at([1], 'Turn 2 first'), at([1], 'C2 and C9'), at([1], 'Well driven')], [null, 2, null, null, 1], 'by the line, where a tip stands')
+// Who looks after drivers (does.ts).
+const b_ = (kind: string, mine: boolean, who: string, at_ = 1, sample = false): BesideRow => ({ kind, mine, who: { id: who }, at: at_, text: '', ...(sample ? { sample } : {}) }) as unknown as BesideRow
+same([does([], 0), does([b_('ask', false, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'a')], 0), does([b_('ask', true, 'a'), b_('ask', true, 'b'), b_('review', false, 'a')], 2)], [false, false, false, false], 'who asks, or is asked by one friend, looks after nobody')
+same([does([b_('review', true, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'b')], 0), does([], 3), does([b_('review', true, 'a', 1, true)], 0)], [true, true, true, false], 'who reviewed, was asked by two, or held others against each other does; of the sample none')
+same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review', true, 'c', 3), b_('duel', true, 'd')]).map((u) => u.id), ['c', 'b', 'a'], 'those reviewed first')
 if (bad) process.exit(1)
 console.log('ok   one\'s own drivers, and where a review begins')
