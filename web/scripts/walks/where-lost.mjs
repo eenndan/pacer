@@ -88,6 +88,35 @@ export default {
     await page.waitForURL((u) => !u.hash.includes('#/compare/s88/') && !/[?&]on=/.test(u.hash))
     await page.locator('.cs-loss li').first().waitFor()
   } },
+  // A reviewer's words on a corner stand under Compare's own tip for it, with their name and the way to the review; and where nobody said anything there is nothing (SRV-104.32).
+  'a-reviewers-word-at-its-corner': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=tuck_n_roll#/compare/s141/s23?p=c5')
+    const word = page.locator('.ti-word')
+    await page.locator('.ti h2').getByText('Try in C5').waitFor()
+    await word.getByText('Pit Lane Pixel on C5:').waitFor()
+    expect(flat(await word.innerText()).endsWith('“Leave the corner with more speed.” From their review of these two laps.'), flat(await word.innerText()))
+    // Pressed, the review opens at that corner and not at the one to work on first.
+    await word.click()
+    await page.waitForURL(/#\/review\/rq-s23\?n=/)
+    await page.locator('.rv-says').getByText('C5').waitFor()
+    // Beside another driver: whom their words were against, and what "level" leaves out.
+    await page.evaluate(() => { location.hash = '#/compare/s16/s23?p=c6' })
+    await word.getByText('Pit Lane Pixel on C6:').waitFor()
+    expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
+    const level = flat(await page.locator('.ti p').first().innerText())
+    expect(/^Leave it with \d+ km\/h more: level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
+    await page.locator('.ti h2').getByText(/C1$/).waitFor()
+    await page.waitForTimeout(600)
+    expect(!(await word.count()), 'words at a corner of which nothing was said')
+    // From one corner with words to another they do not go and come back, with all that stands under them.
+    await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c5' })
+    await word.getByText('Pit Lane Pixel on C5:').waitFor()
+    await page.evaluate(() => { window.gone = 0; new MutationObserver(() => { if (!document.querySelector('.ti-word')) window.gone++ }).observe(document.querySelector('.ti'), { childList: true, subtree: true }) })
+    await page.getByRole('button', { name: 'Next corner' }).first().click()
+    await word.getByText('Pit Lane Pixel on C6:').waitFor()
+    expect(!(await page.evaluate(() => window.gone)), 'the words went and came back')
+  } },
   // Two laps of one driver, of two days: the post says which is which; "Lap 1 was quicker than Lap 2" stood there.
   'two-days-by-their-days': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=velvet_vole#/analysis/new?a=s37&b=s13')
