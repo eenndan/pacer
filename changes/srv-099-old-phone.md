@@ -1,5 +1,5 @@
 ### Changed
-- A lap opened from a link answers sooner on a slow phone or line: Like, Compare and comment are there
+- A lap opened from a link answers sooner on a slow phone: Like, Compare and comment are there
   one to three seconds earlier, and its film starts sooner.
 
 ### Fixed
