@@ -29,7 +29,7 @@ try {
   await main.getByRole('button', { name: 'Paste a list' }).click(); await page.keyboard.type('12 Milo Hart 44.1'); ok('the box for a list has the cursor; another name in it is said', await main.getByLabel('The list of heat 1').inputValue() === '12 Milo Hart 44.1' && await seen(main, `12: Hana ${run} here, Milo Hart in the list`)); await main.getByRole('button', { name: 'Cancel' }).click()
 
   // The page is this browser's from its second opening on, as on any phone that had it before.
-  await page.waitForFunction(() => navigator.serviceWorker.ready.then((r) => !!r.active)); await page.reload(); await main.locator('.rd-entry').waitFor()
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => { const w = r.active; return w?.state === 'activated' || new Promise((go) => w?.addEventListener('statechange', () => { if (w.state === 'activated') go(true) })) })); await page.reload(); await main.locator('.rd-entry').waitFor()
   await part('Heat 2'); await main.getByRole('button', { name: 'Wet', exact: true }).click(); await seen(line(), 'All of it is sent'); await c.setOffline(true); for (const k of ['12', '40', '6']) await type(k, time(+k, 2))
   ok('without a line: there, and said to be on this phone', await seen(line(), /3 entries not sent yet: kept on this phone/)); await shot(page, 'no-line')
   const where = page.url(); await page.close(); page = await paged(c, where); main = page.locator('main.soc'); sheet = page.locator('dialog.k-sheet').last()
