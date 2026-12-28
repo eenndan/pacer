@@ -12,8 +12,7 @@ import type { NoteKind, ReviewRequest } from '../community/types'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import type { LapPost } from '../social/contracts'
 import { requestKey } from '../social/kept'
-import { lineOf, plural } from '../social/ui'
-import Kept from '../talk/Kept'
+import { Later, lineOf, plural } from '../social/ui'
 import { NoRoom, dropDraft } from '../talk/keep'
 import { talkHref } from '../talk/live'
 import { useWaiting } from '../talk/useWaiting'
@@ -23,6 +22,8 @@ import { Facts, KINDS, Kind, Losses, placed } from './Notes'
 import type { StageHandle } from './Stage'
 import { cornerAt, myBest, nearest, whoOf, type Laps } from './useLaps'
 
+/** Only where something is recorded: most write. */
+const recorded = () => import('../talk/Kept')
 export interface WorkspaceProps { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; onLit: (n: number | null) => void; onDraft: (d: Draft) => void; onSent: () => void }
 export default function Workspace(props: WorkspaceProps) {
   const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [put, setHere] = useState<{ f: number; lit: number | null } | null>(null), here = put && put.lit === lit ? put.f : null /* until another corner is chosen, here or under the films */, [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null), [told, tell] = useState('')
@@ -66,7 +67,7 @@ export default function Workspace(props: WorkspaceProps) {
   }
   return (
     <div class="rw">
-      {spoken ? <Kept a={spoken.a!} b={spoken.b!} talk={spoken.talk} sound={async () => spoken.bytes ?? null} onWords={waits.words} onRemove={() => waits.remove()} onMute={full ? () => { waits.muted(); noRoom(false) } : undefined} />
+      {spoken ? <Later load={recorded} with={{ a: spoken.a!, b: spoken.b!, talk: spoken.talk, sound: async () => spoken.bytes ?? null, onWords: waits.words, onRemove: () => waits.remove(), onMute: full ? () => { waits.muted(); noRoom(false) } : undefined }} />
         : <button type="button" class="k-btn wide" onClick={talk}><Icon name="microphone" size={20} />Answer by voice</button>}
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>

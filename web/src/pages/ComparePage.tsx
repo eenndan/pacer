@@ -123,7 +123,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
-    const told = <Fragment key="told">{two ? <Headline st={st} first={false}><Share st={st} /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
+    const told = <Fragment key="told">{two ? <Headline st={st} first={false}><Share st={st} phone /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
     return (
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}

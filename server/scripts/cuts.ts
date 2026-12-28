@@ -10,13 +10,15 @@ import type { Env } from '../src/ctx'
 
 export { Live }
 const WRITES = /^\s*(INSERT|UPDATE|DELETE|WITH)\b/i
+/** That it was asked at all, which every tenth question writes (src/limit.ts `admit`): no step of what it does, and not the same twice. */
+const ASKED = /^\s*INSERT INTO limits \(key, n, ends_at\) SELECT \?, \?, \? WHERE NOT/
 type Hook = (n: number, when: 'before' | 'after', text: string) => Promise<void>
 function counted(env: Env, hook: Hook): Env {
   let n = 0
   const step = async <T>(f: () => Promise<T>, text = ''): Promise<T> => { const at = ++n; await hook(at, 'before', text); const v = await f(); await hook(at, 'after', text); return v }
   const real = new WeakMap<object, { s: D1PreparedStatement; text: string }>()
   const wrap = (s: D1PreparedStatement, text: string): D1PreparedStatement => {
-    const go = <T>(f: () => Promise<T>): Promise<T> => (WRITES.test(text) ? step(f, text) : f()), w = { bind: (...a: unknown[]) => wrap(s.bind(...a), text), all: () => go(() => s.all()), run: () => go(() => s.run()) } as unknown as D1PreparedStatement
+    const go = <T>(f: () => Promise<T>): Promise<T> => (WRITES.test(text) && !ASKED.test(text) ? step(f, text) : f()), w = { bind: (...a: unknown[]) => wrap(s.bind(...a), text), all: () => go(() => s.all()), run: () => go(() => s.run()) } as unknown as D1PreparedStatement
     real.set(w, { s, text })
     return w
   }

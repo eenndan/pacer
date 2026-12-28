@@ -201,6 +201,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
           ) : null}
         </div>
       ))}
+      {props.isMine ? <button type="button" class="k-btn lrn-own" onClick={() => void import('./ownNote').then((m) => m.ownNote(post, row)).catch((e) => say(failed(e)))}><Icon name="steering-wheel" size={20} />Write one only you see</button> : null}
       {props.isMine ? (
         <form class="soc-say" onSubmit={send}>
           <MentionInput up label={`A note on C${row.n}, for whoever sees this lap`} placeholder="Add a note for others" max={COMMENT_MAX} value={text} onValue={setText} />

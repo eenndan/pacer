@@ -2,7 +2,7 @@
 import type { UserProfile } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
 import { USER, userOf, type UserRow } from './dress'
-import { away, ranksFor, seesLap } from './see'
+import { away, inSight, ranksFor, seesLap } from './see'
 import { list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
@@ -21,11 +21,11 @@ const apart = col("(l.visibility <> 'public' OR l.kept_by IS NOT NULL OR l.demo 
 export async function profilesOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, UserProfile>> {
   const all = list(new Set(ids)), did = (kind: string) => sql`EXISTS (SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = u.id)`
   const rows = await c.all<Row>(sql`SELECT ${col(USER.split(', ').map((k) => `u.${k}`).join(', '))}, t.id AS t_id, t.name AS t_name, n.laps, n.tracks, u.followers,
-    CASE WHEN u.id NOT IN ${away(c)} THEN COALESCE((SELECT n FROM holders WHERE author_id = u.id), 0) + COALESCE(o.n, 0) ELSE 0 END AS records,
+    CASE WHEN ${inSight(c, col('u.id'))} THEN COALESCE((SELECT n FROM holders WHERE author_id = u.id), 0) + COALESCE(o.n, 0) ELSE 0 END AS records,
     ${did('follow')} AS follows, ${did('mute')} AS muted, ${did('block')} AS blocked, ${did('rival')} AS rival
     FROM users u LEFT JOIN tracks t ON t.id = u.home_track_id AND ${seesTrack(c)}
     LEFT JOIN (SELECT author_id, SUM(n) AS laps, COUNT(DISTINCT track_id) AS tracks FROM (
-      SELECT d.author_id, d.track_id, d.n FROM drove d WHERE d.author_id IN ${all} AND d.author_id NOT IN ${away(c)}
+      SELECT d.author_id, d.track_id, d.n FROM drove d WHERE d.author_id IN ${all} AND ${inSight(c, col('d.author_id'))}
       UNION ALL SELECT l.author_id, l.track_id, 1 FROM laps l INDEXED BY laps_apart_by WHERE l.author_id IN ${all} AND ${apart} AND l.kept_by IS NULL AND ${seesLap(c)}) GROUP BY author_id) n ON n.author_id = u.id
     LEFT JOIN (SELECT first, COUNT(*) AS n FROM (SELECT (SELECT e.author_id FROM laps e WHERE e.track_id = w.track_id AND e.vehicle_class = w.vehicle_class AND ${ranksFor(c, 'e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS first
       FROM (SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)}) w

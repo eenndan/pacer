@@ -91,6 +91,8 @@ export class Studio {
   hover: number | null = null
   /** The player's (ComparePlayer.tsx `sync`). */
   readonly sync: { current: CompareEngine | null } = { current: null }
+  /** "Save a picture", the player's too: on a phone it was behind the sliders alone, where three of three did not look. */
+  readonly shoot: { current: (() => void) | null } = { current: null }
   get engine(): CompareEngine | null { return this.sync.current }
   /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
   held = false
