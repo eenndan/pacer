@@ -45,3 +45,5 @@
 .cd-even > summary { min-height: var(--tap); display: flex; align-items: center; color: var(--fg-2); font-size: 15px; cursor: pointer; }
 /* The parts of a club stay at the top, as those of a track do: a class of its own, for another page's sheet may not have come. */
 .cb-tabs { position: sticky; z-index: 5; top: var(--bar-t); --ground: var(--bg); background: var(--bg); }
+/* The narrowest phone, and any with letters so large: a name had 60 px beside its time, and was cut. The time goes under it. */
+@media (max-width: 20rem) { .soc .cd-laps a { grid-template-columns: 26px 40px minmax(0, 1fr); padding-block: var(--s2); } .cd-laps .bd-who b { white-space: normal; } .cd-laps .bd-fig { grid-column: 3; align-items: flex-start; } }
