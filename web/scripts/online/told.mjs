@@ -42,7 +42,9 @@ try {
   ok('the day it offers is a Saturday to come, by its name', /^Saturday\b/.test(await form.locator('.to-is').innerText()) && await days.locator('[aria-pressed=true]').count() === 1)
   // Any other is in a month, a week under a week; and back.
   const first = await days.locator('[aria-pressed=true]').innerText()
-  await days.getByRole('button', { name: 'Another day' }).click(); await days.getByRole('button', { name: 'The month after' }).click()
+  await days.getByRole('button', { name: 'Another day' }).click()
+  ok('in the month the day that is chosen looks it', await days.locator('.to-days').evaluate((x) => { const of = (e) => getComputedStyle(e).backgroundColor, on = x.querySelector('[aria-pressed=true]'), other = x.querySelector('[aria-pressed=false]:not(:disabled)'); return !!on && of(on) !== of(other) }))
+  await days.getByRole('button', { name: 'The month after' }).click()
   await boss.shot('2-month')
   const the15 = days.locator('.to-days button').nth(14), called = await the15.getAttribute('aria-label')
   await the15.click()
