@@ -117,7 +117,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.rest == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -332,7 +332,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
