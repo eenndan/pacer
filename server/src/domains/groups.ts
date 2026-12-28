@@ -21,7 +21,7 @@ import { giveBack, limit } from '../limit'
 import { tell } from '../live'
 import { away, inSight, ranks, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
-import { knowsTrack } from '../tracks'
+import { knowsTrack, seesTrack } from '../tracks'
 import { posts } from './groups/posts'
 import type { SocialPart, Table } from './table'
 
@@ -65,8 +65,15 @@ const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1
 // ---- clubs --------------------------------------------------------------------------------------------------
 
 interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number }
-const clubRows = (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
-  ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`)
+/** Which of these tracks the reader knows of: what only its driver drove is no more told by a club than by its page. */
+const tracksSeen = async (c: Ctx, ids: Iterable<string>): Promise<Set<string>> => { const all = new Set(ids); return new Set(all.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(all)} AND ${seesTrack(c)}`)).map((t) => t.id) : []) }
+/** Its people know where it is at home, as in what it is told; to anybody else a track that nobody drove for all to see is none (SRV-98): its name went to everybody, and the club's page asked for it and was not there. */
+async function homes<T extends { member: number; home_track_id: string | null; t_name: string | null }>(c: Ctx, rows: T[]): Promise<T[]> {
+  const asked = rows.flatMap((r) => (!r.member && r.home_track_id && r.t_name !== null ? [r.home_track_id] : [])), seen = await tracksSeen(c, asked)
+  return asked.length === 0 ? rows : rows.map((r) => (r.member || !r.home_track_id || seen.has(r.home_track_id) ? r : { ...r, t_name: null }))
+}
+const clubRows = async (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => homes(c, await c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
+  ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`))
 const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
 /** The club as the reader may see it, or 'not-found'. */
 export const clubRow = async (c: Ctx, id: unknown): Promise<ClubRow> => (typeof id === 'string' && (await clubRows(c, sql`k.id = ${id}`))[0]) || (() => { throw lost('That club') })()
@@ -104,7 +111,7 @@ async function manyFor(c: Ctx): Promise<ClubRow[]> {
     c.all<{ id: string; n: number }>(sql`SELECT m.club_id AS id, COUNT(*) AS n FROM club_members m WHERE m.user_id IN ${away(c)} AND m.left_at IS NULL GROUP BY m.club_id`),
     c.who ? c.all<{ id: string }>(sql`SELECT id FROM hidden_groups WHERE user_id = ${c.who} AND kind = 'club'`) : []])
   const in_ = new Set(his.map((k) => k.id)), less = new Map(gone.map((g) => [g.id, g.n])), off = new Set(put.map((h) => h.id))
-  return [...his, ...big.filter((k) => !in_.has(k.id))].map((k) => ({ ...k, members: k.members - (less.get(k.id) ?? 0), member: +in_.has(k.id), hid: 0 })).filter((k) => k.members > 0 && !off.has(k.id) && (k.hidden_at === null || k.made_by === c.who))
+  return homes(c, [...his, ...big.filter((k) => !in_.has(k.id))].map((k) => ({ ...k, members: k.members - (less.get(k.id) ?? 0), member: +in_.has(k.id), hid: 0 })).filter((k) => k.members > 0 && !off.has(k.id) && (k.hidden_at === null || k.made_by === c.who)))
 }
 /** All of the reader's, and (but for `own`) the largest of the others. One's own are few: there the clubs are asked, and not where everybody is that the reader does not see. */
 const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (own ? (await clubRows(c, theirs(c))).filter((r) => !r.hid) : await manyFor(c))
@@ -324,8 +331,11 @@ type Kind = 'day' | 'note' | 'corner' | 'cover'
 const LISTS: Record<Kind, string> = { day: 'club-days', note: 'club-notes', corner: 'club-corners', cover: 'club-covers' }
 interface Thing { id: string; club_id: string; by_id: string; at: number; v: string }
 const thingsOf = async (c: Ctx, id: unknown, kind: Kind, where: Sql, max: number): Promise<Record<string, unknown>[]> => {
-  const k = await clubRow(c, id)
-  return (await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`)).map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at }))
+  const k = await clubRow(c, id), all = (await c.all<Thing>(sql`SELECT id, club_id, by_id, at, v FROM club_things WHERE club_id = ${k.id} AND kind = ${kind} AND ${where} ORDER BY at DESC, id LIMIT ${max}`)).map((r) => ({ ...JSON.parse(r.v) as object, id: r.id, club: r.club_id, by: r.by_id, at: r.at })) as Record<string, unknown>[]
+  if (k.member || !all.length) return all
+  // Somebody outside is told of no track they do not know of, and so of no day there.
+  const at = (x: Record<string, unknown>): string => (kind === 'day' ? meetOf(String(x.day))?.track : String(x.track)) ?? '', seen = await tracksSeen(c, all.map(at))
+  return all.filter((x) => seen.has(at(x)))
 }
 /** Said by somebody the reader knows of and did not mute. By its whole name: `by_id` alone was the tie's own within the question about ties, so that one who was blocked by anybody read nothing in any club,
  *  and read whom they blocked themselves (SRV-97). */

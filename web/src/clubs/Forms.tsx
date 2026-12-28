@@ -24,6 +24,8 @@ function useSend(run: () => Promise<void>): { busy: boolean; error: string | nul
 }
 const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err" role="alert">{props.line}</p> : null)
 
+/** Said where it is written: what stands on a club's page is not for its drivers alone, but for its news (SRV-98). */
+const Seen = ({ what }: { what: 'day' | 'note' }) => (import.meta.env.VITE_ONLINE ? <p class="k-meta">Anybody who opens the club’s page sees this {what}, in the club or not.</p> : null)
 export function DayForm({ h, close }: { h: Here; close: () => void }) {
   const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
   const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), asked = useRef(requestKey()).current
@@ -41,6 +43,7 @@ export function DayForm({ h, close }: { h: Here; close: () => void }) {
       <Pick label="Track" value={on} onChange={setTrack} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} />
       <Pick label="Class" value={cls} onChange={setCls} options={VEHICLE_CLASSES.map((c) => [c, c] as const)} />
       <Pick label="Track surface" value={cond} onChange={setCond} options={CONDITIONS.map((c) => [c, c] as const)} />
+      <Seen what="day" />
       <Wrong line={f.error} />
       <button type="submit" class="k-btn primary big wide" disabled={f.busy || !on || !isDay(from) || !isDay(until)}>Make the day</button>
     </form>
@@ -73,6 +76,7 @@ export function NoteForm({ h, b, corner, close }: { h: Here; b: Bench; corner: n
       <Corners all={b.corners.map((c) => c.n)} on={n} pick={pick} />
       {q?.others ? <p class="k-meta">{q.level ? 'Level at the front here' : `${called(q.by.author, me)} quickest here, by ${secs(q.ms)}`}</p> : null}
       <textarea autofocus aria-label={`Note at C${n}`} placeholder="What should they try here?" maxLength={CLUB_NOTE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
+      <Seen what="note" />
       <Wrong line={f.error} />
       <button type="submit" class="k-btn primary big wide" disabled={f.busy || !text.trim()}>Pin at C{n}</button>
     </form>

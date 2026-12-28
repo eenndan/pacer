@@ -23,6 +23,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
+import { asAnybody } from '../social/asOthers'
 import { shareALap } from '../social/shareALap'
 import { Heading, failed, plural } from '../social/ui'
 import type { PageProps } from './index'
@@ -45,6 +46,7 @@ function Day({ d }: { d: DayPage }) {
         {h.club.sample ? <span class="k-chip tag">Sample</span> : null}
         {!ever && laps.length > 1 ? <SendResult h={h} day={day} laps={laps} /> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
+        {import.meta.env.VITE_ONLINE && h.club.member ? <a class="k-btn small" href={asAnybody(h.club.id, to.clubDay(h.club.id, day.key))}><Icon name="eye" size={18} />See it as others do</a> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
