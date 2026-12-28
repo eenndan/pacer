@@ -180,8 +180,8 @@ export const COLLECTION_MAX = 100
 export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
 /** `before`: what they said of another date, before it was changed. */
 export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; before?: { yes: boolean; on: string }; text: string }
-/** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see. */
-export interface ClubWas { yes: boolean; on: string; at?: string; track?: string }
+/** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see, and null none. */
+export interface ClubWas { yes: boolean; on: string; at?: string; track?: string | null }
 export interface ClubPost {
   id: string; by: User; at: number; /** When it was changed last. */ changed?: number; text: string
   /** Two laps compared, one, or a posted comparison, as this reader may see it. */

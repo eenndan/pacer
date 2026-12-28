@@ -1,6 +1,6 @@
 // A day to come and its time, chosen as they are said (SRV-99): the days somebody means are there by name, any other is in a month with its weekdays over it, and the time is read as the club's page writes it. The browser's own
 // fields showed a Saturday as 01/02/2027, which is another day to half of those who read it, and ten o'clock as 10:00 AM.
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { isoOf } from '../src/days/when'
 import { Chip } from '../src/kit/controls'
 import { Icon } from '../src/kit/Icon'
@@ -31,12 +31,12 @@ function Month({ on, first, pick }: { on: string; first: string; pick: (iso: str
 
 /** `was`: the day that stands there, where one is changed. */
 export function When({ on, at, was, set }: { on: string; at: string; was?: string; set: (d: { on?: string; at?: string }) => void }) {
-  const today = isoOf(Date.now()), [near] = useState(was && was >= today ? was : on), [open, show] = useState(false), some = likely(today, near, !!was), all = some.includes(on) ? some : [...some, on].sort()
+  const box = useRef<HTMLDivElement>(null), today = isoOf(Date.now()), [near] = useState(was && was >= today ? was : on), [open, show] = useState(false), some = likely(today, near, !!was), all = some.includes(on) ? some : [...some, on].sort()
   return (
     <>
-      <div class="to-when" role="group" aria-label="Day"><span>Day</span>
-        <div class="to-asks">{all.map((d) => <Chip key={d} on={d === on} onClick={() => { set({ on: d }); show(false) }}>{d === today ? 'Today' : shortDay(d)}</Chip>)}<Chip icon="calendar-blank" on={open} onClick={() => show(!open)}>Another day</Chip></div>
-        {open ? <Month on={on} first={today} pick={(d) => { set({ on: d }); show(false) }} /> : null}</div>
+      <div class="to-when" role="group" aria-label="Day" ref={box}><span>Day</span>
+        <div class="to-asks">{all.map((d) => <Chip key={d} on={d === on} onClick={() => { set({ on: d }); show(false) }}>{d === today ? 'Today' : shortDay(d)}</Chip>)}<button type="button" class="k-chip" aria-expanded={open} onClick={() => show(!open)}><Icon name="calendar-blank" size={18} />Another day</button></div>
+        {open ? <Month on={on} first={today} pick={(d) => { set({ on: d }); show(false); setTimeout(() => box.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus()) }} /> : null}</div>
       <label>Time<select aria-label="Time" value={at} onChange={(e) => set({ at: e.currentTarget.value })}><option value="">Not known yet</option>{[...new Set([...QUARTERS, ...(at ? [at] : [])])].sort().map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
     </>
   )

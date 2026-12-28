@@ -58,7 +58,7 @@ const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
 /** A club's day that is another than the reader said yes or no to: from what to what, and whether they are asked anew (SRV-99). */
 function changed(i: ActivityItem): ComponentChildren {
-  const { was, words, laps } = i.changed!, day = (on: string, at?: string) => `${dayOf(on)}${at ? `, ${at}` : ''}`, club = i.club!.name, place = was?.track !== undefined && i.trackName ? ` at ${i.trackName}` : ''
+  const { was, words, laps } = i.changed!, day = (on: string, at?: string) => `${dayOf(on)}${at ? `, ${at}` : ''}`, club = i.club!.name, place = was && was.track !== undefined && i.trackName ? ` at ${i.trackName}` : ''
   const what = !i.on ? <>changed what they told {club}</> : was && was.on !== i.on ? <>moved {day(was.on, was.at)} to <b>{day(i.on, i.onAt)}</b>{place} in {club}</>
     : was && was.at !== i.onAt ? <>changed the time of {dayOf(i.on)} in {club}: <b>{i.onAt ?? 'not known yet'}</b>{was.at ? `, not ${was.at}` : ''}{place}</> : was ? <>changed the place of {day(i.on, i.onAt)} in {club}{place ? <>: <b>{i.trackName}</b></> : null}</> : words || laps ? <>changed what goes with {day(i.on, i.onAt)} in {club}</> : <>changed the day in {club}: it is <b>{day(i.on, i.onAt)}</b></>
   return <>{what}{asks(i) ? was?.yes ? '. Do you still come?' : '. Can you come now?' : ''}{words && i.text ? <>: {said(i)}</> : null}</>
