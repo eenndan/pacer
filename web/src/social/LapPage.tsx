@@ -188,9 +188,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // What it was driven with is held to the lap laid over it, else to my best of its class here.
   const near = isMine ? undefined : mine.find((r) => r.post!.vehicleClass === post.vehicleClass) ?? mine[0], beside = vs?.post ?? near?.post
 
-  const sample = !isMine && !post.source && !post.demo, driver = (
+  const sample = !import.meta.env.VITE_ONLINE && !isMine && !post.source && !post.demo, driver = (
     <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b>{/* On a phone the name is enough, and leads to the rest (SRV-101). */}{wide ? <span class="note"><Handle of={post} />{sample ? ' · Sample' : ''}</span> : null}{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{sample && !wide ? 'Sample · ' : ''}{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b>{/* On a phone the name is enough, and leads to the rest (SRV-101). */}{wide ? <span class="note"><Handle of={post} />{sample ? ' · Sample' : ''}</span> : null}{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{wide ? '' : post.author.byFile ? 'From a file · ' : sample ? 'Sample · ' : ''}{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
       {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )

@@ -112,7 +112,6 @@ export const WORDS = [
   ['community/SendSheet.tsx', '<h3 class="k-meta sd-h">Sample drivers</h3>', '<h3 class="k-meta sd-h">Drivers</h3>'],
   ['messages/SendTo.tsx', "A sample driver\\'s lap goes in no file", 'Only your own laps go in a file'],
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
-  ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
   ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.source ? <span class="w-tag">From a file</span> : post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
   ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
