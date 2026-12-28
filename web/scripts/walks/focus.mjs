@@ -41,7 +41,8 @@ export default {
           }
           return null
         }, [[...seen], NOT.source])
-        if (!next) break
+        // The links of it are read next (addresses.mjs), as it was before anything was pressed: a duel that was declined was the only way to one.
+        if (!next) { if (turn) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForTimeout(300) } break }
         seen.add(next.k)
         const b = page.locator('[data-next]')
         await page.keyboard.press('Shift')
