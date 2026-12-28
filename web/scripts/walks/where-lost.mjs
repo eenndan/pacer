@@ -39,12 +39,12 @@ export default {
   } },
   // The figure on the map is that of the same place in the list; it says in words where one is slower; and the whole lap is in one list, in the order it is driven, which comes to the gap (SRV-104.29).
   'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    await page.addInitScript(() => { window.__drawn = new Set(); const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn.add(String(t)); return was.call(this, t, ...at) } })
+    await page.addInitScript(() => { window.__drawn = ''; const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn += t; return was.call(this, t, ...at) } })
     await go('?social-as=velvet_vole#/compare/s88/s127?t=map')
     await page.locator('.cs-map-line').getByText('you are slower: between C1 and C2, C4, C6 and out of it').waitFor()
     await page.locator('.cs-map-line').getByText(/you are quicker: C1$/).waitFor()
-    await page.waitForFunction(() => window.__drawn.has('C6 and out') && window.__drawn.has('+0.48') && window.__drawn.has('−0.41'))
-    expect(!(await page.evaluate(() => window.__drawn.has('+0.29'))), 'the map has the corner alone as well')
+    await page.waitForFunction(() => /C6 and out\+0\.48/.test(window.__drawn) && /C1−0\.41/.test(window.__drawn)   /* digit by digit (ink.ts figures) */)
+    expect(!(await page.evaluate(() => window.__drawn.includes('+0.29'))), 'the map has the corner alone as well')
     step('in one list')
     await on('radio', 'Corners').or(on('tab', 'Corners')).first().click()
     const list = page.locator('.cs-all')
