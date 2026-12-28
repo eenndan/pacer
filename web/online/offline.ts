@@ -72,8 +72,9 @@ let gave = false
 export const gaveUp = (): void => { gave = true }
 addEventListener('hashchange', () => { gave = false })
 /** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
- *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words. */
-const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going]') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+ *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
+ *  Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
+const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {
   const y = scrollY, end = Date.now() + 4000
