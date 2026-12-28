@@ -1,6 +1,6 @@
 # Who was quicker, first (SRV-104, 2026-12-28)
 
-SRV-101 sorted 639 halts: 29 % of the last are that a result is not told so that one knows who was quicker, and by how much (#1695). In Compare it was at its worst: a press on a name in a ranking asks that, and the first screen held +0.837 (the gap so far), +0.392 (one corner) and, last, +0.240 (the lap).
+SRV-101 sorted 639 halts: 29 % of the last are that a result is not told so that one knows who was quicker, and by how much ([causes](2026-12-28-causes.md)). In Compare it was at its worst: a press on a name in a ranking asks that, and the first screen held +0.837 (the gap so far), +0.392 (one corner) and, last, +0.240 (the lap).
 
 ## How it was measured
 As SRV-101.27 has it. Six tasks and their true answers were written down before anything was built; new people before and after, a phone (390 x 844), the made-up drivers, a world made anew for each build; none was told which build it was. Dear: a part given up or wrong, two presses more, ten seconds, or read three times.
