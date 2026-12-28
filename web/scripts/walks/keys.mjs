@@ -121,6 +121,7 @@ export default {
     await page.keyboard.type('Sunday lot')
     await enter(page, on('button', 'Make the club'))
     await until(page, () => document.activeElement?.matches('main h1') && document.activeElement.textContent.includes('Sunday lot'), 'the focus is not on the name of the new club')
+    await enter(page, on('radio', 'More'))   // the corners are under it (SRV-101)
     for (const [open, then, line] of [['Choose the corner', on('button', 'Use this corner'), ' this week'], ['Change the cover', on('dialog', 'Cover').getByRole('button', { name: 'Corrie Pass' }), 'Cover changed']]) {
       step(open)
       await enter(page, on('button', open))
@@ -137,7 +138,7 @@ export default {
     await on('textbox').first().focus()
     await page.keyboard.type('Sunday lot')
     await enter(page, on('button', 'Make the club'))
-    const use = on('button', 'Use this corner'), open = async () => { await on('button', 'Choose the corner').click(); await use.click({ trial: true }) }, gone = () => page.locator('dialog').waitFor({ state: 'detached' })
+    const use = on('button', 'Use this corner'), open = async () => { await on('radio', 'More').click(); await on('button', 'Choose the corner').click(); await use.click({ trial: true }) }, gone = () => page.locator('dialog').waitFor({ state: 'detached' })
     const tab = async () => { for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); if (await use.evaluate((b) => b === document.activeElement)) return } throw new Error('Tab does not come to "Use this corner"') }
     const club = page.url()
     step('by the keys, after a press on the title of the sheet too')

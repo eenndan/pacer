@@ -59,3 +59,9 @@
 - News of a club opens at that post, and an address of a page here in it is a link.
 - Send on your season, and on Progress, sends your first and your best lap, with a line about it.
 - A new goal has your own track first; a changed post says that it is saved.
+- A club's page has five parts and begins with the last day's result and your own place in it.
+- Tell your club a result or a lap from where it stands; it shows there with its picture.
+- Your clubs stand among your conversations, and who runs a club is said to its drivers.
+- Rankings no longer say "level" beside names; how near GPS can tell is said once, below.
+- What comes next in a club stands before what was said, and a name there leads to the person.
+- On a club's day, a press on a driver opens their lap; what is drawn is chosen by the tick.

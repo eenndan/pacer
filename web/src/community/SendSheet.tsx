@@ -4,12 +4,15 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import type { LapPost, User } from '../social/contracts'
+import { mayTell, tellClub } from '../clubs/tell'
+import '../clubs/sign.css'
+import type { Club, LapPost, User } from '../social/contracts'
+import { myClubs } from '../social/lists'
 import { lineOf } from '../social/ui'
 import { friendsIn } from '../friends/names'
 import { actionsFor, type Action } from './actions'
 import { asMe } from './asMe'
-import { resolve } from './attach'
+import { hrefOf, resolve } from './attach'
 import { CompareCard } from './CompareCard'
 import { threads } from './api/messages'
 import { Faces, nameOf } from '../messages/faces'
@@ -27,11 +30,14 @@ async function whom(laps: readonly LapPost[]): Promise<(User | Thread)[]> {
 }
 
 function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; words?: string; close: () => void }) {
-  const [of, set] = useState<Attached | null>(null), [people, some] = useState<(User | Thread)[] | null>(null)
+  const [of, set] = useState<Attached | null>(null), [people, some] = useState<(User | Thread)[] | null>(null), [clubs, tells] = useState<Club[]>([])
   useEffect(() => { void resolve(what).then((x) => { set(x); return whom(x.gone ? [] : x.laps) }).then(some, () => some([])) }, [])
+  // A club one can tell something (SRV-101): both organisers who had a lap to show looked for theirs here, and carried the address over by hand. Only what all of it can open.
+  useEffect(() => { if (import.meta.env.VITE_ONLINE) void myClubs().then((all) => tells(all.filter(mayTell)), () => {}) }, [])
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
+  const told = laps.length && laps.every((p) => p.visibility === 'public') ? clubs : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from, words))} />
@@ -39,8 +45,11 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
     <div class="sd">
       {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
       {first ? row(first) : null}
-      {people && !people.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
+      {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
+        {told.map((c) => (
+          <li key={c.id}><button type="button" aria-label={`Tell ${c.name}`} onClick={() => then(() => tellClub(c.id, `${words ?? (what.kind === 'lap' ? `${laps[0]!.author.name}, ${of!.gone ? '' : of!.title}` : of!.gone ? '' : of!.title)}`, ['lap', 'compare', 'analysis'].includes(what.kind) ? what : new URL(hrefOf(what), location.href).href))}><span class="cb-sign"><Icon name="users" size={26} /></span><span class="sd-name">{c.name}</span></button></li>
+        ))}
         {people?.map((u) => (
           <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, 'people' in u ? u : u.handle, words))))} aria-label={`Send to ${'people' in u ? nameOf(u) : u.name}`}>
             {'people' in u ? <Faces people={u.people} size={56} /> : <Avatar user={u} size={56} />}

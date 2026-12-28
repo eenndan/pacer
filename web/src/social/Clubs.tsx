@@ -12,12 +12,15 @@ import { useArt } from '../boards/lines'
 import { onward } from '../boards/onward'
 import { CLUBS, coverOf, dropClub, hereOf } from '../clubs/data'
 import { openCover, openFriends } from '../clubs/Forms'
-import { Sections } from '../clubs/Sections'
+import { Result } from '../clubs/Result'
+import { Corners, Days, useClub } from '../clubs/Sections'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { Chip, Empty, Skeleton } from '../kit/controls'
+import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { SheetRow, openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { isoOf, midnight } from '../days/when'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubTop, type User, type VehicleClass } from './contracts'
@@ -25,11 +28,10 @@ import { standing } from './gone'
 import { requestKey } from './kept'
 import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
-import { Quickest } from './Quickest'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { LapList } from './grid'
-import { Failed, Heading, failed, useAsync } from './ui'
+import { Failed, Heading, failed, plural, useAsync } from './ui'
 
 function Places({ club, me, track, cls }: { club: ClubTop; me: User | null; track: { id: string; name: string }; cls?: VehicleClass }) {
   const rows = useBoard([club.id, club.member, track.id, cls].join(' '), track.id, { vehicleClass: cls, clubId: club.id })
@@ -40,7 +42,7 @@ function Board(props: { club: ClubTop; me: User | null; q?: string }) {
   const { club, me } = props, asked = new URLSearchParams(props.q)
   const at = club.boards.find((b) => b.track.id === asked.get('track')) ?? club.boards.find((b) => b.track.id === club.homeTrack?.id) ?? club.boards[0]
   const cls = at?.classes.find((c) => c === asked.get('class')) ?? at?.classes.find((c) => c === me?.vehicleClass) ?? at?.classes[0]
-  const go = (track: string, c?: string) => location.replace(to.club(club.id, new URLSearchParams({ track, ...(c ? { class: c } : {}) }).toString()))
+  const go = (track: string, c?: string) => location.replace(to.club(club.id, new URLSearchParams({ tab: 'ranking', track, ...(c ? { class: c } : {}) }).toString()))
   if (!at) return <Empty icon="trophy" title="No public lap of a member yet" />
   return (
     <>
@@ -67,7 +69,12 @@ function More(props: { club: Club; last: boolean; close: () => void; edit: () =>
 }
 
 /** `MOST`: of a very large club as many are named. */
-const FIRST = 6, MOST = 1000
+const FIRST = 24, MOST = 1000
+/** The page was 6,400 px of all of it, one under the other, and whoever came for one thing went past the rest (SRV-101.25). */
+const TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Results' }, { value: 'ranking', label: 'Ranking' }, { value: 'drivers', label: 'Drivers' }, { value: 'more', label: 'More' }] as const
+type Tab = (typeof TABS)[number]['value']
+/** An address from before the parts had names: a leaderboard of a track is the ranking. */
+const tabOf = (q?: string): Tab => { const p = new URLSearchParams(q), t = p.get('tab'); return TABS.find((x) => x.value === t)?.value ?? (p.has('track') ? 'ranking' : 'now') }
 function OneClub(props: { id: string; q?: string }) {
   const d = useAsync(async () => {
     const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])
@@ -75,6 +82,7 @@ function OneClub(props: { id: string; q?: string }) {
   }, [props.id])
   const [error, say] = useState<string | null>(null), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false)
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
+  const here = useClub(props.id, `${turn}`), is = here.data, tab = tabOf(props.q)
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
@@ -94,11 +102,15 @@ function OneClub(props: { id: string; q?: string }) {
     try {
       if (!(await api.joinClub(club.id, !club.member))) { await dropClub(club.id).catch(() => {}); return void (location.hash = '#/clubs') }
       await again(() => setTurn((n) => n + 1))
+      if (!club.member) toast(`You are in ${club.name}`)
     } catch (e) {
       say(failed(e))
     }
   }
-  const top = club.boards.find((b) => b.track.id === club.homeTrack?.id)?.track ?? club.boards[0]?.track
+  /** Another part begins at its top: gone down in the last one, the first rows of the next were out of sight. */
+  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.cb-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
+  // Of today or yesterday it is what one comes for; an older one stands under what is to come.
+  const fresh = !!is?.days.find((x) => x.laps.length > 1 && x.to >= isoOf(midnight(Date.now()) - 1)), coming = is?.days.filter((x) => x.laps.length < 2 && x.to >= isoOf(Date.now())) ?? []
   if (editing) return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title={`Edit ${club.name}`} /></header>
@@ -112,7 +124,7 @@ function OneClub(props: { id: string; q?: string }) {
         <div class="cb-id">
           <Heading title={club.name} />
           {club.about ? <p>{club.about}</p> : null}
-          <p class="gr-line"><Faces of={club.people} n={club.members} />{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
+          <p class="gr-line"><a href={to.club(club.id, 'tab=drivers')} aria-label={`${plural(club.members, 'driver')}: who they are`}><Faces of={club.people} n={club.members} /></a>{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
         </div>
         {club.mine ? <button type="button" class="k-icon-btn on-media cb-pic" aria-label="Change the cover" title="Change the cover" onClick={() => void openCover(club.id, cover.data ?? home?.id ?? null)}><Icon name="images" size={20} /></button> : null}
       </header>
@@ -124,25 +136,35 @@ function OneClub(props: { id: string; q?: string }) {
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
-      {top ? <Quickest key={`${top.id} ${turn}`} club={club.id} at={top} /> : null}
-      <Sections id={club.id} turn={`${club.member} ${club.members}`} />
-      <div class="soc-club-two">
-        <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
+      <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
+      {tab === 'now' ? <>
+        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
+        {is && !fresh ? <Result {...is} /> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Its dates and its news are for its drivers: join, and they are here.</p> : null}
+        {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
+        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
+      </> : null}
+      {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
+      {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2></div><Board club={club} me={me} q={props.q} /></section> : null}
+      {tab === 'drivers' ? (
         <section aria-labelledby="cl-who">
-          <div class="bd-top"><h2 id="cl-who">Drivers</h2></div>
-          <ul class="gr-people">{(all ?? club.people.slice(0, FIRST)).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
-          {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
+          <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2></div>
+          <ul class="gr-people">{[...(club.by ? [club.by] : []), ...(all ?? club.people.slice(0, FIRST)).filter((u) => u.id !== club.by?.id)].map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.id === club.by?.id && 'Runs the club', u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
+          {club.members > Math.min(FIRST, club.people.length) && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>
-      </div>
-      <section aria-labelledby="cl-ch">
-        <div class="bd-top"><h2 id="cl-ch">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>
-        {on.length ? <ChallengeList list={on} club /> : <p class="k-meta">{over.length ? 'None running.' : 'None yet.'}</p>}
-        {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
-      </section>
-      <section aria-labelledby="cl-laps">
-        <h2 id="cl-laps">Laps of its drivers</h2>
-        <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<><p>No laps here yet.</p>{club.member ? <p><button type="button" onClick={shareALap}>Post a lap…</button></p> : null}</>} />
-      </section>
+      ) : null}
+      {tab === 'more' ? <>
+        <section aria-labelledby="cl-ch">
+          <div class="bd-top"><h2 id="cl-ch">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>
+          {on.length ? <ChallengeList list={on} club /> : <p class="k-meta">{over.length ? 'None running.' : 'None yet.'}</p>}
+          {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
+        </section>
+        {is ? <Corners h={is.h} /> : <Skeleton h={300} radius={18} />}
+        <section aria-labelledby="cl-laps">
+          <h2 id="cl-laps">Laps of its drivers</h2>
+          <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<><p>No laps here yet.</p>{club.member ? <p><button type="button" onClick={shareALap}>Post a lap…</button></p> : null}</>} />
+        </section>
+      </> : null}
     </div>
   )
 }

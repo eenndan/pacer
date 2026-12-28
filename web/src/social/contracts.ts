@@ -665,7 +665,8 @@ export interface Challenge {
 /** `standings`: each driver's best lap that counts, ranked as a leaderboard is. */
 export interface ChallengePage extends Challenge { standings: LeaderboardEntry[] }
 /** A club's page: the first few in it, and where its leaderboards are. */
-export interface ClubTop extends Club { people: User[]; boards: { track: Pick<Track, 'id' | 'name'>; classes: ClubPage['boards'][number]['classes'] }[] }
+/** `by`: who made it and is in it, for its members, from a server alone. */
+export interface ClubTop extends Club { by?: User; people: User[]; boards: { track: Pick<Track, 'id' | 'name'>; classes: ClubPage['boards'][number]['classes'] }[] }
 export interface ClubsPage extends Page<Club> { total: number }
 /** `state`: the one asked for, else the first there is any of. */
 export interface ChallengesPage extends Page<Challenge> { state: ChallengeState }
