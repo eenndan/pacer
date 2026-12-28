@@ -104,7 +104,7 @@ try {
     await told.waitFor()
     await page.waitForFunction(() => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.readyState > 1))
     const seen = (await told.innerText()).replace(/\s+/g, ' '), now = await stands()
-    ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && now.still && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/\+(\d\.\d+)/.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
+    ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && now.still && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
     ok('and says what the way back and the way on are', await page.getByRole('link', { name: 'Back to the recording' }).isVisible() && await on('Keep for next session').isVisible() && (phone || /Recording/.test(await page.getByRole('link', { name: 'Back to the recording' }).innerText())) && !/\bcard\b/i.test(await p.says(p.main)))
     step('posts the lap with its film')
