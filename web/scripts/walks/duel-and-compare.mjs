@@ -90,9 +90,6 @@ export default {
     await lap.or(title).first().waitFor()
     if (await lap.count()) await lap.click()
     await title.fill('I do not lift, I roll through')
-    await page.waitForTimeout(300)
-    // Once in some thirty times the post went out under the title that is proposed: here it says whether the words were gone before that.
-    expect(await title.inputValue() === 'I do not lift, I roll through', `the title that was typed is gone: ${await title.inputValue()}`)
     await on('button', 'Post').first().click()
     await page.getByRole('heading', { name: 'I do not lift, I roll through' }).waitFor()
     step('and that is said at the top')
@@ -106,5 +103,25 @@ export default {
     await link.click()
     await page.getByRole('heading', { name: 'I do not lift, I roll through' }).waitFor()
     return row
+  } },
+  // A title that was typed was not in the post, once in some forty runs: the sheet the lap was chosen in was modal still while it slid out, so the next page, which was there sooner, had no field that took the focus.
+  'typed-as-the-sheet-goes': { as: PHONE, walk: async ({ page, go, on }) => {
+    // Its way out takes seconds instead of a fifth of one: what was luck is so each time.
+    await page.addInitScript(() => { const was = window.setTimeout; window.setTimeout = (f, ms, ...more) => was(f, ms === 190 ? 6000 : ms, ...more) })
+    await go('?social-as=ada_afterburn#/analysis/new?a=s210&b=s74')
+    await page.getByLabel('Title').fill('My old lap beside yours')
+    await on('button', 'Post').first().click()
+    await page.getByRole('heading', { name: 'My old lap beside yours' }).waitFor()
+    const at = await page.evaluate(() => location.hash)
+    await page.goto('about:blank')
+    await go(`?social-as=turbo_turnip${at}`)
+    await on('button', 'Answer with my lap').first().click()
+    await page.getByRole('dialog', { name: 'Answer with' }).getByText('0:43.750').click()
+    const title = page.getByLabel('Title')
+    await title.waitFor()
+    expect(!(await page.locator('dialog:modal').count()), 'the sheet lies over the page it led to')
+    expect(await page.evaluate(() => document.activeElement?.tagName) === 'H1', "the new page's heading has not the focus")
+    await title.fill('Typed at once')
+    expect(await title.inputValue() === 'Typed at once', `typed, and there stands: ${await title.inputValue()}`)
   } },
 }
