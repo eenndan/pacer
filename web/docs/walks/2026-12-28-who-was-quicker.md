@@ -1,6 +1,6 @@
 # Who was quicker, first (SRV-104, 2026-12-28)
 
-SRV-101 sorted 639 halts: 29 % of the last are that a result is not told so that one knows who was quicker, and by how much ([causes](2026-12-28-causes.md)). In Compare it was at its worst: a press on a name in a ranking asks that, and the first screen held +0.837 (the gap so far), +0.392 (one corner) and, last, +0.240 (the lap).
+SRV-101 sorted 639 halts: 29 % of the last are that a result is not told so that one knows who was quicker, and by how much (#1695). In Compare it was at its worst: a press on a name in a ranking asks that, and the first screen held +0.837 (the gap so far), +0.392 (one corner) and, last, +0.240 (the lap).
 
 ## How it was measured
 As SRV-101.27 has it. Six tasks and their true answers were written down before anything was built; new people before and after, a phone (390 x 844), the made-up drivers, a world made anew for each build; none was told which build it was. Dear: a part given up or wrong, two presses more, ten seconds, or read three times.
@@ -13,7 +13,7 @@ As SRV-101.27 has it. Six tasks and their true answers were written down before 
 | after | 3 | 18, 0 | 35 | **3** | 34 | 26 |
 | after its mends | 2 | 12, 0 | 26 | **2** | 22 | 22 |
 
-**Dear ones 0.7 to 0.2 a task (the aim is under 0.5), a quarter fewer presses, no task left half.** All halts 2.7 to 1.9 to 2.2 a task. After, everybody took the right figure for the answer first in every task; before, the first was a wrong one in 6 of 12 (tasks 1, 2, 4 and the opened page of 5). Three of each and two are few, the cost is their own word, and I wrote the tasks and built the page.
+**Dear ones 0.7 to 0.2 a task (the aim is under 0.5), a quarter fewer presses, no task left half.** All halts 2.7 to 1.9 to 2.2 a task. After, everybody took the right figure for the answer first in every task; before, it was a wrong one in 8 of 12 (tasks 1, 2 and 4, and the opened page of 5). Three of each and two are few, the cost is their own word, and I wrote the tasks and built the page.
 
 ## What stopped them before, and is gone
 - How sure +0.240 is: hunted for by three of three, all gave up.
