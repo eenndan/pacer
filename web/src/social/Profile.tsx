@@ -6,7 +6,6 @@ import { rings as allRings, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
-import { BadgeRow } from '../badges/BadgeRow'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -38,7 +37,7 @@ import { lapLevel } from '../compare/level'
 const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), mine = () => import('./MyTracks')
 const myClubs = () => import('../clubs/MyClubs')
 const friends = () => import('../friends/Mine')
-const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
+const badges = () => import('../badges/BadgeRow').then((m) => ({ default: m.BadgeRow })), teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const MINE: readonly (readonly [MeTab | undefined, string])[] = [[undefined, 'Overview'], ['laps', 'Laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved']]
 const THEIRS: readonly (readonly [UserTab | undefined, string])[] = [[undefined, 'Laps'], ['videos', 'Videos'], ['progress', 'Progress'], ['collections', 'Collections']]
 /** Laps to a page. */
@@ -165,12 +164,16 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
         {apart.data?.of ? <Between apart={apart.data.of} /> : null}
         <Later key={`kept ${user.handle}`} quiet load={kept} with={{ handle: user.handle }} />
-        {own ? null : <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} /></div>}
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>
           {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={at === t ? 'page' : undefined} ref={(a) => { if (a && at === t) a.parentElement!.scrollLeft = a.offsetLeft - 40 }}>{name}</a>)}
         </nav>
         <section class="pf-body" aria-label={(own ? MINE : THEIRS).find(([t]) => t === at)?.[1] ?? 'Laps'}>
-          {tab === 'progress' ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} />
+          {tab === 'progress' ? <>
+              <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} />
+              {/* On the first screen "6 months driven" and its medals were pressed by nobody, and asked what they are by seven of twelve (SRV-101). */}
+              <Later quiet key="badges" load={badges} with={{ handle: user.handle, name: user.name }} />
+              {own && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
+            </>
             : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
@@ -180,11 +183,9 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
               <Later quiet key="own" load={own1} with={{}} />
               <Later quiet load={friends} with={{}} />
               {front.error ? <Failed line={front.error} retry={front.retry} /> : front.data && (!best || best.demo) ? <Laps handle={user.handle} front={front.data} turn={turn} own name={user.name} /> : null}
-              <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} /></div>
             </>
             : front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={own ? 'laps' : `${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}
         </section>
-        {own && tab === 'progress' && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {own || tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
     </div>
   )
