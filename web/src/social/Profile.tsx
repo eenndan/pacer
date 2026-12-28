@@ -111,7 +111,7 @@ function Laps(props: { handle: string; front: UserFront | null; turn: number; ow
   return (
     <>
       {tracks.length > 1 || only ? <div class={`k-chips pf-by ${own ? 'all' : ''}`} role="group" aria-label="Tracks">{only ? <Chip icon="video-camera" on={film} onClick={() => { pick(null); location.hash = film ? '#/me?laps' : '#/me?videos' }}>With video</Chip> : null}<Chip on={!track && !(only && film)} onClick={() => { pick(null); if (only && film) location.hash = '#/me?laps' }}>All</Chip>{tracks.map(({ id, name }) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
-      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} {...(own ? { under: dayOf(p).said } : {})} />)}</Grid>
+      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} under={dayOf(p).said} />)}</Grid>
         : own && !film && !front.best && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
         : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Nothing shared yet'} action={{ label: 'Post a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}

@@ -6,6 +6,8 @@
 - Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
 
 ### Changed
+- A lap's page says how good each corner was, against the quickest lap there and your lap before,
+  with the corners' numbers on the track. The thirds "to best" and "Laps like this one" are gone.
 - Your own page begins with each track and your best time there; Laps, Progress, Goals and Saved
   have names instead of signs, and a lap in the list says its track and day.
 - With no corner to name, a recording's first page says so once, and what to do: keep to that, and
