@@ -1,5 +1,6 @@
 // Whole tasks with the keys alone, as somebody goes about them who hears the page (SRV-105): where the focus is after each step, and what is said. Loaded by ../smoke.mjs.
 import { expect, until } from '../smoke-kit.mjs'
+import { aDay, postFor } from './sight.mjs'
 
 /** All that is said aloud from now on, in window.__said. */
 const listens = (page) => page.addInitScript(() => {
@@ -78,6 +79,41 @@ export default {
     await enter(page, on('button', 'This year'))
     await until(page, () => window.__said.some((t) => /^Rental: \d+ corners?/.test(t)), 'the corners do not say what is left', null, 8000)
   },
+  // What came in with SRV-103 and 104: a comparison one was sent, and one's own day.
+  'sent-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
+    await listens(page)
+    const at = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/activity')
+    await page.locator('main h1').first().waitFor()
+    await page.evaluate((to) => { location.hash = to }, at)
+    await has(page, 'Be done with the brakes', 'the focus is not on what to do')
+    step('another corner')
+    await enter(page, on('group', 'Corners').getByRole('button', { name: /^C4/ }))
+    await says(page, 'You are 0.17 s quicker here')
+    step('asked')
+    await on('textbox', 'Ask Mika about C4').focus()
+    await page.keyboard.type('And here?')
+    await enter(page, on('button', 'Send'))
+    await says(page, 'Sent to Mika')
+    await has(page, 'Ask Mika about C4', 'after a question was sent the focus is not in its field')
+  } },
+  'my-day-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
+    await listens(page)
+    const day = await aDay(page, go, on)
+    await page.goto('about:blank')
+    await go(day)
+    await until(page, () => document.activeElement?.matches('main h1'), 'the focus is not on the day')
+    expect(await page.locator('.md-run').evaluateAll((all) => all.length === 2 && all.every((e) => /–/.test(e.textContent) || /, usual lap /.test(e.ariaLabel))), 'a run does not say its usual lap')
+    await enter(page, on('button', /Leave a run out/))
+    step('left out')
+    await enter(page, on('button', /^Leave out the run at/).first())
+    await says(page, 'left out: this page is of 1 run now')
+    step('put back')
+    await enter(page, on('button', /put back$/))
+    await says(page, 'put back: this page is of 2 runs now')
+    await has(page, 'Done', 'the focus is not where runs are left out')
+  } },
   'club-by-keys': async ({ page, go, on, step }) => {
     await listens(page)
     await go('?social-as=apex_otter#/club/new')
