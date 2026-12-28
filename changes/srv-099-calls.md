@@ -6,7 +6,7 @@
 - Who waits for your answer stands first in Activity, and the bell keeps a dot until you answered.
 
 ### Changed
-- A line of news on a phone no longer lies over words you may be reading; Activity has it.
+- A line of news no longer lies over words you may be reading; Activity has it.
 
 ### Fixed
 - Something that happened while a page was opening is on the bell at once, not a minute later.

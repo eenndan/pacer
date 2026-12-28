@@ -18,8 +18,8 @@ export interface NewsData {
   /** `lap`: the reader's best then; `by`: the rival's lap that got ahead of it. */
   rival: { lap: string; by: string }                       // rival:<by>
   goal: { lap: string; goal: string; targetS: number }     // goal:<goal>, who: the reader. Kept right by domains/laps/told.ts; dropping a goal: unsay(`goal:<id>`)
-  /** Whoever rang the bell for the driver: one row for a day on which they share. `from`: where that day begins, in the store's time, or when they rang it if that was later. */
-  posted: { from: number }                                 // posted:<driver>:<2026-12-28>
+  /** Whoever rang the bell for the driver: one row for a day on which they share. By the first lap of it; those since then are counted when it is read. */
+  posted: Record<string, never>                            // posted:<lap>
   follow: Record<string, never>                            // follow:<who>
   reaction: { lap: string; atM: number; what: string }     // reaction:place:<lap>:<bin>:<who>
   analysis: { analysis: string }                           // analysis:<analysis>
@@ -32,9 +32,10 @@ export interface NewsData {
   ended: { challenge: string }                             // ended:<challenge>, who: the reader
   passed: { challenge: string; lap: string; by: string }   // passed:<challenge>:<by>
   day: { day: string; text?: 'in' | 'over' }                // day:<day>, to the one asked; day-in:<day>:<who>, to who asked them; day-over:<day>, who: the reader
-  club: { post: string }                                   // club-post:<post>, to everybody in the club but who is quiet
+  /** `asks`: about a day. By it what waits for an answer is found (0109). */
+  club: { post: string; asks?: 1 }                              // club-post:<post>, to everybody in the club but who is quiet
     // club-changed:<post>, to who had said whether they come, one row however often it is changed: `changed`, and `words`, `laps` where these are others; date, time and place are held against what they had answered to when it is read. `knew`: as they knew it before what is new in it; `told`: when words or laps were new in it last
-    | { post: string; changed: 1; words?: 1; laps?: 1; told?: number; knew?: { on?: string; at?: string; track?: string; w?: string; l?: string; seen?: 1 } }
+    | { post: string; asks?: 1; changed: 1; words?: 1; laps?: 1; told?: number; knew?: { on?: string; at?: string; track?: string; w?: string; l?: string; seen?: 1 } }
     | { club: string; off: string; had?: string }          // club-off:<post>, to who said they come. `had`: the date they had said it of
   'club-answer': { post: string }                          // club-answer:<post>, to who said it: one row, with the last who answered
   notice: NoticeData | FilmNotice                          // notice:<kind>:<id>, or film:<lap>, who: the reader. Staff hid something of theirs, or put it back; `noticeOf` (people/reports.ts) has the words

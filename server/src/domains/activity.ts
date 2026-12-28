@@ -13,6 +13,7 @@ import { and, list, sql, Sql } from '../sql'
 import { countedIn, standingsIn } from './groups'
 import { clubsIn, postsIn } from './groups/posts'
 import { type FilmNotice, filmNoticeOf } from './laps/films'
+import { POSTED_MS } from './laps/told'
 import { type NoticeData, noticeOf } from './people/reports'
 import type { SocialPart } from './table'
 
@@ -23,11 +24,17 @@ const COUNTED = 100, FEW = 10
 const AMONG = 3000
 interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
 /** What may stand in a row's data; which of it does depends on the kind. */
-type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; had: string; changed: 1; words: 1; laps: 1; text: string; targetS: number; atM: number; what: string; followed: 1; from: number }>
+type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; had: string; changed: 1; words: 1; laps: 1; text: string; targetS: number; atM: number; what: string; followed: 1 }>
 const of = (s: string): Sql => new Sql(s, [])
 
-/** What somebody waits for an answer to stands over the list, and the bell has a mark while it does (SRV-99): it was one of many lines, and gone from the bell at the first look. Among the last so many who asked, and not for ever: a duel says itself how long, a day of the club when it is. */
-const ASKED = 12, WAITS = 30 * DAY
+/** What somebody waits for an answer to stands over the list, and the bell has a mark while it does (SRV-99): it was one of many lines, and gone from the bell at the first look. Not for ever: a duel says itself how long, a day of the club when it is, and the others a month. */
+const ASKED = 12, WAITS = 30 * DAY, /** Told since: further back it is not looked for. */ BACK = 100
+/** Whether nothing was answered yet, as far as a question can say it cheaply; `waits` says the rest. */
+const unanswered = (c: Ctx): Sql => sql`CASE n.kind
+  WHEN 'review-asked' THEN n.at > ${c.now - WAITS} AND EXISTS (SELECT 1 FROM review_asks x WHERE x.id = json_extract(n.data, '$.ask') AND x.closed_at IS NULL) AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.ask_id = json_extract(n.data, '$.ask') AND v.by_id = ${c.who} AND v.gone_at IS NULL)
+  WHEN 'duel' THEN json_extract(n.data, '$.text') IS NULL AND EXISTS (SELECT 1 FROM duels d WHERE d.id = json_extract(n.data, '$.duel') AND d.yes IS NULL AND d.ends_at > ${c.now})
+  WHEN 'day' THEN n.at > ${c.now - WAITS} AND json_extract(n.data, '$.text') IS NULL AND EXISTS (SELECT 1 FROM day_people p WHERE p.day_id = json_extract(n.data, '$.day') AND p.user_id = ${c.who} AND p.in_at IS NULL AND p.no_at IS NULL)
+  ELSE EXISTS (SELECT 1 FROM club_posts p WHERE p.id = json_extract(n.data, '$.post') AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)}) END`
 const waits = (i: ActivityItem): boolean => (i.kind === 'review-asked' ? !i.done && !i.off : i.kind === 'club' ? !!i.asks : (i.kind === 'duel' || i.kind === 'day') && !i.text)
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
@@ -66,7 +73,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
     clubsIn(c, ids('club')),
     // What a driver shared on a day, as the reader may see it now: the last of it, and how many.
     all.some(({ r }) => r.kind === 'posted') ? c.all<{ id: string; n: number; at: number; l: string; t: string; k: string; s: number }>(sql`SELECT x.value ->> 0 AS id, COUNT(*) AS n, MAX(l.created_at) AS at, l.id AS l, t.name AS t, l.vehicle_class AS k, l.lap_time_s AS s
-      FROM json_each(${JSON.stringify(all.flatMap(({ r, d }) => (r.kind === 'posted' && d.from !== undefined ? [[r.key, r.who_id, d.from, d.from - (d.from % DAY) + DAY]] : [])))}) x CROSS JOIN laps l ON l.author_id = x.value ->> 1 AND l.created_at >= x.value ->> 2 AND l.created_at < x.value ->> 3 JOIN tracks t ON t.id = l.track_id WHERE l.kept_by IS NULL AND l.demo = 0 AND ${seesLap(c)} GROUP BY 1`).then((l) => new Map(l.map((x) => [x.id, x]))) : null,
+      FROM json_each(${JSON.stringify(all.flatMap(({ r }) => (r.kind === 'posted' ? [[r.key, r.who_id, r.at, r.key.slice('posted:'.length)]] : [])))}) x CROSS JOIN laps l ON l.id IN (SELECT x.value ->> 3 UNION SELECT e.id FROM laps e WHERE e.author_id = x.value ->> 1 AND e.created_at >= x.value ->> 2 AND e.created_at < (x.value ->> 2) + ${POSTED_MS}) JOIN tracks t ON t.id = l.track_id WHERE l.kept_by IS NULL AND l.demo = 0 AND ${seesLap(c)} GROUP BY 1`).then((l) => new Map(l.map((x) => [x.id, x]))) : null,
   ])
   const lap = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, trackName: l.t, vehicleClass: l.k as VehicleClass, lapTimeS: l.s } }
   const by = (id?: string) => { const l = id === undefined ? undefined : laps.get(id); return l && { id: l.id, lapTimeS: l.s } }
@@ -114,7 +121,7 @@ export const social = {
     // A page of things that are all gone is no page: a few more are read, and then the reader may ask again.
     for (let i = 0; i < 5; i++) {
       const [rows, asked] = await Promise.all([c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${and(heard(c), at && sql`n.at <= ${at[0]} AND (n.at < ${at[0]} OR (n.at = ${at[0]} AND n.id < ${at[1]}))`)} ORDER BY n.at DESC, n.id DESC LIMIT ${PAGE + 1}`),
-        first && !i ? c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n INDEXED BY news_asks WHERE n.kind IN ('review-asked', 'duel', 'day', 'club') AND n.at > ${c.now - WAITS} AND ${and(heard(c))} ORDER BY n.at DESC LIMIT ${ASKED}`) : []]), on = rows.slice(0, PAGE), last = on.at(-1)
+        first && !i ? c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news INDEXED BY news_asks WHERE (kind IN ('review-asked', 'duel', 'day') OR json_extract(data, '$.asks') = 1) AND user_id = ${c.who} ORDER BY at DESC LIMIT ${BACK}) n WHERE ${unanswered(c)} AND ${heard(c)} ORDER BY n.at DESC LIMIT ${ASKED}`) : []]), on = rows.slice(0, PAGE), last = on.at(-1)
       // Told once more where they are on the page already: they are the same rows, and are dressed once.
       const here = new Set(on.map((r) => r.id)), all = await dress(c, [...on, ...asked.filter((r) => !here.has(r.id))]), keys = new Set(on.map((r) => r.key)), open = new Set(asked.map((r) => r.key))
       items.push(...all.filter((x) => keys.has(x.id)))

@@ -1,4 +1,4 @@
-// What one is told of (SRV-99): the bell for one driver, a time away, and what waits for an answer. An ordinary week is counted too: what nobody asked for is told as often as before.
+// What one is told of (SRV-99): the bell for one driver, a time away, and what waits for an answer. (A week of it, before and after: web/docs/walks/2026-12-28-told-of.md.)
 import { as, done, ok, sampleDrive } from '../client.mjs'
 
 const run = Date.now().toString(36), name = (x) => `tel_${x}_${run}`, [max, jo, leo, ruth, shy, out] = await Promise.all(['max', 'jo', 'leo', 'ruth', 'shy', 'out'].map((x) => as(name(x)))), given = await sampleDrive(), S = (x) => `social/${x}`, BELL = 'more/ties/bell'
@@ -27,23 +27,38 @@ const second = await share(max, .4)
 on = await posted(jo)
 ok('another that day: the same line, and the bell is still', on.length === 1 && on[0].lap.id === second.id && on[0].of === 2 && (await count(jo)) === 0)
 await max.ask(S('setVisibility'), hidden.id, 'followers'); on = await posted(jo)
-ok('opened to followers, it counts for one', on.length === 1 && on[0].of === 3)
+ok('one from before that is opened now calls nobody again', on.length === 1 && on[0].of === 2 && (await count(jo)) === 0)
 await max.ask(S('remove'), second.id); on = await posted(jo)
-ok('taken away, it is not counted', on.length === 1 && on[0].of === 2)
+ok('taken away, it is not counted', on.length === 1 && on[0].of === 1)
 await max.ask(S('remove'), first.id); await max.ask(S('setVisibility'), hidden.id, 'private')
 await max.ask(S('remove'), old.id)
 ok('none left: no line', (await posted(jo)).length === 0)
+// Hidden and shown again, or taken away and shared anew: nobody is called twice in a day (it rang each time).
+await look(jo)
+for (const v of ['public', 'private', 'public']) await max.ask(S('setVisibility'), hidden.id, v)
+const anew = await share(max, .65)
+ok('hidden and shown, and another in place of one: the same line, and the bell is still', (await count(jo)) === 0 && (await posted(jo)).length === 1 && (await posted(jo))[0].lap.id === anew.id)
+await max.ask(S('remove'), anew.id); await max.ask(S('setVisibility'), hidden.id, 'private')
 // A lap that goes past the reader says so, and is not told twice.
 await share(jo, 2); await look(jo)
 await share(max, 1); await share(max, .95)
 const past = (await list(jo)).filter((i) => i.who.handle === name('max') && i.kind !== 'follow')
-ok('a lap that went past them, and another that day, are one line, not two', past.length === 1 && past[0].kind !== 'posted' && (await count(jo)) === 1)
+ok('a lap that went past them, and another that day, call once', past.filter((i) => i.kind !== 'posted').length === 1 && (await count(jo)) === 1)
 await share(max, .9)
 ok('with the bell off, no more', (await jo.ask(BELL, name('max'), false)).bell === undefined && (await posted(shy)).length === 0)
 await jo.ask(BELL, name('max'), true); await jo.ask(S('follow'), name('max'), false)
 ok('whoever follows no more has no bell, and none when they follow again', !(await jo.ask(S('user'), name('max'))).bell && !(await jo.ask(S('follow'), name('max'), true)).bell)
 await shy.ask(BELL, name('max'), true); await max.ask(S('block'), name('shy')); await max.ask(S('block'), name('shy'), false)
 ok('a block takes it too', !(await shy.ask(S('user'), name('max'))).bell)
+
+// To whoever switched racing off, that a lap went past them says nothing: the bell does, once. And what is left of the day is told where the lap that went past somebody is taken back.
+const [ann, kim, fast] = await Promise.all(['ann', 'kim', 'fast'].map((x) => as(name(x))))
+for (const p of [ann, kim]) { await share(p, 4); await p.ask(S('follow'), name('fast')); await p.ask(BELL, name('fast'), true); await look(p) }
+await ann.ask('more/kept/put', [{ c: 'my-look', id: 'quiet', v: { id: 'quiet', ver: 1, v: 'race' }, at: Date.now() }])
+const quick = await share(fast, 3.5)
+ok('racing switched off, the bell is heard', (await count(ann)) === 1 && (await posted(ann)).length === 1 && (await posted(kim)).length === 0 && (await count(kim)) === 1)
+await share(fast, 6); await fast.ask(S('remove'), quick.id)
+ok('the lap that went past them taken back, the other of that day is told', (await posted(kim)).length === 1 && (await posted(kim))[0].of === 1 && (await count(kim)) === 1)
 
 // What waits for an answer.
 const club = await ruth.ask(S('makeClub'), { name: `Telling ${run}`, homeTrackId: there }), iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), waiting = async (who) => ((await who.ask(S('activity'), null)).waiting ?? []).map((i) => i.kind).sort().join()
@@ -56,6 +71,10 @@ ok('looked at, nothing is new and they still wait', (await count(leo)) === 0 && 
 for (let i = 0; i < 24; i++) await (i % 2 ? jo : ruth).ask(S('comment'), his.id, `@${name('leo')} ${i}`)
 const page = await leo.ask(S('activity'), null)
 ok('...also when they are pages down', page.next && !page.items.some((i) => i.kind === 'duel') && page.waiting.length === 3 && !(await leo.ask(S('activity'), page.next)).waiting)
+// A dozen lines that ask nothing pushed out the one that does.
+const more = await Promise.all([1, 2, 3].map((i) => as(name(`boss${i}`))))
+for (const [i, b] of more.entries()) { const k = await b.ask(S('makeClub'), { name: `Loud ${i} ${run}`, homeTrackId: there }); await leo.ask(S('joinClub'), k.id); for (let i = 0; i < 4; i++) await b.ask('more/clubs/tell', k.id, { text: `Word ${i}` }) }
+ok('...also under a dozen lines of clubs that ask nothing', await waiting(leo) === 'club,duel,review-asked')
 await leo.ask('more/clubs/answer', day.id, { yes: true }); await leo.ask('community/duels/answerDuel', duel.id, false)
 ok('answered, they wait no more; a no is an answer', await waiting(leo) === 'review-asked')
 await max.ask('community/reviews/closeReview', ask.id)

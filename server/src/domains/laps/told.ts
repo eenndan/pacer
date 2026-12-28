@@ -8,7 +8,7 @@ import { sql, Sql } from '../../sql'
 import { moved } from '../moved'
 
 /** Where a lap stands, or stood. `track`: its id, also as SQL. */
-export interface LapAt { id: string; author: string; track: string | Sql; vehicleClass: string; at: number }
+export interface LapAt { id: string; author: string; track: string | Sql; vehicleClass: string; at: number; /** It is shared, or opened, in this very batch: whoever rang the bell for its driver hears of it, and of nothing that is only put right. */ opens?: boolean }
 
 const R = (l: string): Sql => ranks(l)
 /** So many are told that one lap went past them (SRV-99): whoever pinned its driver first, then whom the driver follows as well, then those it came past by the least; whoever switched racing off, or is shut out, after all of them. Each costs eight rows written, and of a driver whom 20,000
@@ -17,23 +17,22 @@ export const PASSED_MOST = 1000
 const free = (a: string, b: string): Sql => new Sql(`(NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${a} AND x.to_id = ${b}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${b} AND x.to_id = ${a}))`, [])
 
 /** Pieces for a batch, after the one that changes the lap: its row says how it is now, or is gone. Of a lap put into another class: for both. */
-/** Of whoever rang the bell for a driver (`bell` in ties.ts; SRV-99): a line for a day on which that driver shares, not one for each lap. The day is the store's, and the row says where it begins. */
-const DAY = 864e5, dayOf = (p: LapAt): number => p.at - (p.at % DAY), postedOf = (p: LapAt): string => `posted:${p.author}:${new Date(dayOf(p)).toISOString().slice(0, 10)}`
-/** A lap from before is no news, however it comes back into sight: a driver who is let in again has years of them. */
-const FRESH = 7 * DAY
 const shared = (l: string): Sql => new Sql(`(${l}.visibility IN ('public', 'followers') AND ${l}.gone_at IS NULL AND ${l}.hidden_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0)`, [])
+/** A day of a driver's laps is one line: from the first that is told, so long. Not by the date: a day at a track in the east of Australia has midnight in it, by the store's clock. */
+export const POSTED_MS = 20 * 36e5
+/** Of whoever rang the bell for a driver (`bell` in ties.ts; SRV-99): a line for a day on which that driver shares, not one for each lap. The line stays when its lap goes out of sight, and is then in no list and no count (activity.ts):
+ *  laid down anew, a lap that is hidden and shown again rang each time; and no lap rings twice, for the line has its id. What is told is the lap itself, or, where one went or was put right, the last there is of that day, dated as it is: whoever looked since has seen the page without it. */
 function rung(c: Ctx, p: LapAt): Sql[] {
-  if (p.at < c.now - FRESH) return []
-  const day = dayOf(p), key = postedOf(p)
-  return [
-    sql`DELETE FROM news WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = ${p.author} AND e.created_at >= ${day} AND e.created_at < ${day + DAY} AND ${shared('e')})`,
-    // Not where a lap of that day went past them, or took their record: that is told already, and says that the driver drove.
-    sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${c.now}, ${key}, json_object('from', MAX(${day}, t.at))
-      FROM laps p JOIN ties t ON t.kind = 'bell' AND t.to_id = p.author_id AND t.at <= p.created_at WHERE p.id = ${p.id} AND ${shared('p')}
+  if (!p.opens && p.at < c.now - POSTED_MS) return []   // a lap from before is no news, however it comes back into sight: a driver who is let in again has years of them
+  return [sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT t.by_id, 'posted', p.author_id, ${p.opens ? c.now : sql`p.created_at`}, 'posted:' || p.id, '{}'
+      FROM laps p JOIN ties t ON t.kind = 'bell' AND t.to_id = p.author_id AND ${p.opens ? sql`1` : sql`t.at <= p.created_at`}
+      WHERE p.id = (SELECT e.id FROM laps e WHERE e.author_id = ${p.author} AND ${p.opens ? sql`e.id = ${p.id}` : sql`e.created_at > ${c.now - POSTED_MS}`} AND ${shared('e')} ORDER BY e.created_at DESC LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.at > ${c.now - POSTED_MS} AND n.who_id = p.author_id AND (n.kind = 'posted'
+        -- One of that day went past them, or took their record: that is told already, and says that the driver drove; but to whoever switched racing off it is not.
+        OR (n.kind IN ('rival', 'beaten') AND NOT EXISTS (SELECT 1 FROM kept q WHERE q.user_id = t.by_id AND q.c = 'my-look' AND q.id = 'quiet' AND instr(json_extract(q.v, '$.v'), 'race')))))
       AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
-      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.at >= ${day} AND n.who_id = p.author_id AND n.kind IN ('rival', 'beaten'))
-      ORDER BY t.at, t.by_id LIMIT ${PASSED_MOST} ON CONFLICT (user_id, key) DO NOTHING`,
-  ]
+      -- Where more than so many rang it, others each time, and with the next lap those who are left.
+      ORDER BY (t.at + ${c.now % 1000003}) * 7919 % 1000003, t.by_id LIMIT ${PASSED_MOST} ON CONFLICT (user_id, key) DO NOTHING`]
 }
 
 export function told(c: Ctx, p: LapAt): Sql[] {
@@ -76,4 +75,4 @@ export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await
   .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
 /** Who has something about this lap in their Activity; whom it is about before those who only follow its driver. And who was told in this very question that the driver shared. */
 export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM (SELECT * FROM (SELECT user_id, MIN(json_extract(data, '$.followed') IS NOT NULL) AS late FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id)
-  UNION ALL SELECT n.user_id, 1 FROM laps l JOIN news n ON n.key = 'posted:' || l.author_id || ':' || strftime('%Y-%m-%d', l.created_at / 1000, 'unixepoch') AND n.at = ${c.now} WHERE l.id = ${id}) GROUP BY user_id ORDER BY MIN(late) LIMIT 200`)).map((r) => r.user_id)
+  UNION ALL SELECT n.user_id, 1 FROM laps l JOIN news n ON n.key = 'posted:' || l.id AND n.at = ${c.now} WHERE l.id = ${id}) GROUP BY user_id ORDER BY MIN(late) LIMIT 200`)).map((r) => r.user_id)
