@@ -37,10 +37,10 @@
 .du-race { position: relative; border-radius: var(--r-l); overflow: hidden; background: radial-gradient(70% 70% at 50% 45%, #2a1408, #0b0b0d); color: #f5f5f7; }
 .du-race-map { position: relative; height: 380px; } .du-race-map canvas { position: absolute; inset: 52px 0 0; width: 100%; height: calc(100% - 52px); }
 .du-gap { position: absolute; top: var(--s3); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 7px 14px; border-radius: 18px; background: #0b0b0dcc; color: var(--side, #f5f5f7); font-size: 17px; line-height: 22px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
-.du-race-bar { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) var(--s2); } .soc .du-race-bar input, .du-race-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; accent-color: #ff5a1f; }
+.du-race-key { margin: 0; padding: 0 var(--s4); text-align: center; color: #c9c9d1; } .du-race-bar { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) var(--s2); } .soc .du-race-bar input, .du-race-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; accent-color: #ff5a1f; }
 .du-rate { min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font-weight: 750; }
 .du-cut { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--s2); margin: 0; font-size: 15px; } .du-cut [class^=s] { color: var(--side); font-weight: 700; } .du-cut .k-btn { margin-left: auto; }
-.du-against { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); font-size: 15px; } .du-against b { margin-left: auto; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.du-against { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); font-size: 15px; } .du-against b { margin-left: auto; font-size: 17px; text-align: right; font-weight: 800; letter-spacing: -.02em; }
 .du-talk ul { display: grid; gap: var(--s4); margin: 0 0 var(--s4); padding: 0; list-style: none; } .du-talk li { display: flex; gap: var(--s3); } .du-talk p { margin: 0; } .du-talk .k-meta b { color: var(--fg); } .soc .du-talk .du-h { margin-top: 0; }
 .du-say { display: flex; align-items: center; border-radius: 999px; background: var(--sf2); } .soc .du-say input { flex: 1; min-width: 0; min-height: 48px; padding: 0 var(--s4); border: 0; border-radius: 999px; background: none; font-size: 16px; } .du-say .k-icon-btn { color: var(--flame-t); }
 

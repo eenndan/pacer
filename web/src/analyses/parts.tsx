@@ -74,6 +74,7 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
   return (
     <section class="an-table" aria-labelledby="an-corners">
       <h2 class="k-head" id="an-corners">Corner by corner</h2>
+      <p class="k-meta">{props.names[1]}, against {props.names[0].replace(/^You$/, 'you')}: + is time lost in that corner alone, − is time won.</p>
       <div class="an-scroll" tabIndex={0} role="group" aria-label="Corner by corner">
         <table>
           <thead><tr><th scope="col">Corner</th><th scope="col">Time, s</th><th scope="col">Slowest, {U.speed}</th><th scope="col">Brakes before, {U.dist}</th><th scope="col">Exit, {U.speed}</th></tr></thead>
