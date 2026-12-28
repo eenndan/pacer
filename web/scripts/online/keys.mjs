@@ -21,7 +21,8 @@ const shot = async () => { if (shots) { await page.waitForTimeout(400); await pa
 const step = (s) => { at = s; console.log(`     ${s}`) }
 /** Tab until what is called `name` has the focus. */
 const to = async (role, name, most = 90) => {
-  const one = page.getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true }).first()
+  // What lies under an open sheet may be called the same, and is out of reach.
+  const over = page.locator('dialog[open]'), one = (await over.count() ? over.last() : page).getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true }).first()
   await one.waitFor()
   for (let i = 0; i < most; i++) {
     if (await one.evaluate((e) => e === document.activeElement)) return one

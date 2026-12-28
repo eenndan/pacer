@@ -90,7 +90,7 @@ try {
   await p.page.getByLabel('Name', { exact: false }).filter({ visible: true }).first().fill('Kim Anew')
   await p.page.getByLabel('Username').fill(h('anew')).catch(() => {})
   await p.shot('name'); await p.page.locator('.si button[type=submit]').filter({ visible: true }).click()
-  await p.page.waitForFunction(async () => { const r = await (await fetch('/api/more/account/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(); return r.value.me && !r.value.fresh })
+  for (let i = 0; i < 40; i++) { const x = await p.ask('more/account/state'); if (x.me && !x.fresh) break; await p.page.waitForTimeout(250) }
 
   now('the laps out of the file')
   await p.go('#/'); await p.go('#/me?privacy')
