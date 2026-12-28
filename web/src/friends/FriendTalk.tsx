@@ -1,6 +1,6 @@
 // The talk so far (WEB-287), as a story: whoever spoke, over their lap or the two they spoke about, and at its end "Your turn". Everything in it came
 // in files, and an answer is one more file; nothing here says it was sent by the app.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { composeHref } from '../analyses/compose'
 import { inOrder } from '../analyses/model'
 import { usePair } from '../analyses/usePair'
@@ -111,7 +111,7 @@ export default function FriendTalk(props: { id: string }) {
   const many = useRef(0)
   useEffect(() => { if (is) { if (many.current && many.current !== is.steps.length) go(null); many.current = is.steps.length } }, [is?.steps.length])
   useEffect(() => { if (is) document.title = `${and(is.others) || 'A talk'} — Pacer` }, [is?.others.join()])
-  useEffect(() => { if (moved.current) { page.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); scrollTo({ top: 0 }) } }, [i])
+  useLayoutEffect(() => { if (moved.current) { page.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); scrollTo({ top: 0 }) } }, [i])
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest('input, textarea, video, [role=slider], [role=radiogroup], .ft-over, dialog')) return; if (e.key === 'ArrowRight') now.current(1); else if (e.key === 'ArrowLeft') now.current(-1) }
     addEventListener('keydown', key)
