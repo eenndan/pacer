@@ -1,1 +1,3 @@
 .k-heat { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-2); } .k-heat > i { width: 44px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--v0), var(--v1), var(--v2), var(--v3)); }
+/* As app/ink.ts paints the map on white. */
+:root[data-theme=light] .lt-map .k-heat > i { background: linear-gradient(90deg, #5c1a0b, #9c2f0a, #c2560c, #d07510); }

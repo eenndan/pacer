@@ -30,14 +30,24 @@ export default {
     await page.locator('.dr-head p', { hasText: 'This is the quickest Senior lap here.' }).waitFor()
   } },
   // What a stranger, a week and a tablet had stopped at on it (SRV-101, 105).
-  'a-lap-laid-over-is-a-step': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, step }) => {
+  'back-from-the-record': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, step }) => {
     await go('?social-as=apex_otter#/lap/s11')
     const chip = page.getByRole('group', { name: 'Laid over it' }).getByRole('button', { name: /^Record / })
+    await chip.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(300)
+    const at = await page.evaluate(() => scrollY)
     await chip.click()
-    await until(page, () => /^#\/lap\/s11\?vs=|^#\/lap\/s11\/vs\//.test(location.hash) || location.hash !== '#/lap/s11', 'the record is not laid over it')
-    step('Back takes it off again, and the lap is still there')
+    await until(page, () => location.hash.startsWith('#/compare/'), 'the record does not lead to Compare')
+    step('Back leads to the lap, where one was in it')
     await page.goBack()
-    await until(page, () => location.hash === '#/lap/s11' && document.querySelector('.lp-main'), 'Back does not lead to the lap alone')
+    await until(page, (at) => location.hash === '#/lap/s11' && !!document.querySelector('.lp-main') && Math.abs(scrollY - at) < 80, `Back is not at the lap, ${at} down`, at)
+    step('laid over in the analysis it is a step too')
+    await go('?social-as=apex_otter#/lap/s11/analysis')
+    await chip.click()
+    await until(page, () => /^#\/lap\/s11\/analysis\/vs\//.test(location.hash), 'it is not laid over')
+    await page.goBack()
+    await until(page, () => location.hash === '#/lap/s11/analysis' && !!document.querySelector('.lp-beside [aria-pressed=true]') && /This lap/.test(document.querySelector('.lp-beside [aria-pressed=true]').textContent), 'Back does not take it off')
+    await go('?social-as=apex_otter#/lap/s11')
     step('the ranking says of how many, and which lap of the driver stands in it')
     await page.locator('.lm-of', { hasText: /^Each driver's best .+ lap here, \d+ drivers?\./ }).waitFor()
     step('what the colours mean')
@@ -64,5 +74,29 @@ export default {
     await page.getByText('Later on the brakes here').first().waitFor()
     await page.waitForTimeout(900)
     await page.locator('.cm-pick [aria-checked=true]', { hasText: / to / }).waitFor()
+    step('half written, it stays with its corner while the lap goes on')
+    await field.fill('And here')
+    await page.locator('.ls-bar').getByRole('slider').fill('800')
+    await page.waitForTimeout(800)
+    await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor()
+  } },
+  // The row's menu names a lap, and that one goes out: not the best (SRV-103).
+  'share-this-lap-is-this-lap': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
+    await go('#/analyse')
+    await page.getByRole('button', { name: /Try the demo/ }).first().click()
+    const rows = page.locator('table tbody tr').filter({ hasText: /\d:\d\d\.\d{3}|\d\d\.\d{3}/ })
+    await page.locator('dialog.debrief').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('dialog.debrief').waitFor({ state: 'detached' })
+    await rows.nth(1).waitFor()
+    await page.waitForTimeout(500)
+    const said = await rows.nth(1).innerText()
+    await rows.nth(1).click({ button: 'right' })
+    await page.getByText('Share this lap').click()
+    const dialog = page.getByRole('dialog').last()
+    await dialog.waitFor()
+    await page.waitForTimeout(800)
+    const time = /(\d+:)?\d\d\.\d{3}/.exec(said)[0]
+    expect((await dialog.innerText()).replace(/\s/g, '').includes(time), `${time} was pressed, and it offers: ${(await dialog.innerText()).slice(0, 160)}`)
   } },
 }

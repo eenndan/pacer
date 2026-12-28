@@ -122,7 +122,7 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
         {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.currentTarget.hasPointerCapture(e.pointerId)) { if (!props.playing()) scrub(e, 26) } else hand.onPointerMove(e) }}>
         <canvas ref={layers.still} /><canvas ref={layers.moving} />
       </div>
-      {shown === 'speed' ? <Heat /> : <p class="k-meta lt-key"><i /><span>{props.names[0]} quicker</span><i class="b" /><span>{props.names[1]} quicker</span><i class="n" /><span>too close to tell</span></p>}
+      {shown === 'speed' ? <Heat /> : <p class="k-meta lt-key"><i /><span>{props.names[0]} quicker</span><i class="b" /><span>{props.names[1]} quicker</span><i class="n" /><span>too close for GPS to tell</span></p>}
     </div>
   )
 }

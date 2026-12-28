@@ -20,17 +20,17 @@ export const Section = (props: { title: string; end?: ComponentChildren; id?: st
 
 /** Each driver stands there with their best: where that is another lap than this one it is said, and among how many (SRV-101). */
 export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; total: number; me: User | null }) {
-  const { post, board, me, total } = props, its = board.find((e) => e.post.author.id === post.author.id), whose = post.author.id === me?.id ? 'Your' : `${post.author.name}'s`, at = board.findIndex((e) => e.post.author.id === post.author.id)
+  const { post, board, me, total } = props, its = board.find((e) => e.post.author.id === post.author.id), other = !!its && its.post.id !== post.id && its.post.lapTimeS < post.lapTimeS, out = post.visibility !== 'public' && !post.source && !post.demo, whose = post.author.id === me?.id ? 'Your' : `${post.author.name}'s`, at = board.findIndex((e) => e.post.author.id === post.author.id)
   if (board.length < 2) return null
   const from = Math.max(0, Math.min(at - 2, board.length - 5)), near = board.slice(from, from + 5), rows = from > 0 ? [board[0]!, ...near.slice(from > 1 ? 1 : 0)] : near
   return (
     <Section title="Where it ranks" end={<a class="k-btn small" href={to.track(post.track.id, `class=${post.vehicleClass}`)}>Full table</a>}>
-      <p class="k-meta lm-of">Each driver's best {post.vehicleClass} lap here, {plural(total, 'driver')}.{its && its.post.id !== post.id && !post.demo ? <> {whose} best is not this lap but <a href={to.lap(its.post.id)}>{lapTime(its.post.lapTimeS)}</a>.</> : null}</p>
+      <p class="k-meta lm-of">Each driver's best {post.vehicleClass} lap here, {plural(total, 'driver')}.{out ? <> This lap is not in it: it is not public.</> : other ? <> {whose} best is not this lap but <a href={to.lap(its.post.id)}>{lapTime(its.post.lapTimeS)}</a>.</> : null}</p>
       <ul class="lm-ranks">
         {rows.map((e) => (
           <li key={e.post.id} class={e.post.author.id === post.author.id ? 'on' : ''}>
             <a href={to.lap(e.post.id)}><span class="n">{e.rank}</span><Avatar user={e.post.author} size={40} />
-              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? 'A quicker lap than this' : e.post.conditions}</span></span>
+              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? other ? 'A quicker lap than this' : 'Another lap' : e.post.conditions}</span></span>
               <span class="t"><LapTime s={e.post.lapTimeS} size="m" /><span>{e.gapS ? gap(e.gapS) : 'Record'}</span></span></a>
             {e.post.id === post.id ? <span class="k-icon-btn" /> : <CompareButton post={e.post} vs={post.id} look="icon" />}
           </li>

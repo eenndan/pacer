@@ -83,8 +83,8 @@ export default function Comments(props: CommentsProps) {
   // Follows the playhead until one begins to write.
   useEffect(() => {
     if (!props.place) return
-    // A second remark on the corner one just spoke of is about it too, until the lap is moved (SRV-103).
-    const look = () => { if (stood.current !== null && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    // A second remark on the corner one just spoke of is about it too, until the lap goes on (SRV-103); never under words that are half written.
+    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
     look()
     const t = setInterval(look, 250)
     return () => clearInterval(t)
@@ -161,7 +161,7 @@ export default function Comments(props: CommentsProps) {
     if (drawn && !top) place.drawing = drawn
     if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
     if (top) unfold((was) => new Set(was).add(top))
-    const was = { answered, text }
+    const was = { answered, text }, stays = at && !drawn ? props.place?.() ?? null : null
     sent(text)
     answer(null)
     field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
@@ -177,8 +177,8 @@ export default function Comments(props: CommentsProps) {
       if (asked && was.answered?.id === asked.id && !asked.answered && isQuestion(asked) && !words.includes('?') && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
-      if (at && !drawn && props.place) stood.current = props.place()
-      else { hold(false); if (props.went) props.went.current = false }
+      if (stays !== null) { stood.current = stays; setAbout(about) } else hold(false)
+      if (props.went) props.went.current = false
       props.onSent?.()
     } catch (err) {
       // Nothing written is lost, and nothing goes by itself after one that did not.
@@ -342,12 +342,12 @@ const MOVED = 0.01
 const wide = matchMedia('(min-width: 768px)')
 /** The same over a page. With `onPlace`, a wide window keeps the page beside it in use: the video plays on, and can be paused. */
 export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: () => void }) {
-  const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null)
+  const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null), [pressed] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => { const f = () => set(wide.matches); wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, [])
   const beside = open && big && !!props.onPlace
   useEffect(() => {
     if (!beside) return
-    const from = document.activeElement as HTMLElement | null, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
+    const now = document.activeElement as HTMLElement | null, from = side.current!.contains(now) ? pressed : now /* its field has the focus already where a corner was spoken of */, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
     const flat = keyboard(side.current!)
     if (!props.ask) side.current!.focus({ preventScroll: true })
     addEventListener('keydown', key)
