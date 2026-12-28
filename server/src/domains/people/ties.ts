@@ -30,7 +30,7 @@ function apart(a: string, b: string): Sql[] {
   const two = list([a, b]), other = (x: string) => sql`CASE ${new Sql(x, [])} WHEN ${a} THEN ${b} ELSE ${a} END`
   const of = (table: string, id: string, by: string) => sql`${new Sql(by, [])} IN ${two} AND EXISTS (SELECT 1 FROM ${new Sql(`${table} o WHERE o.id = ${id} AND o.author_id`, [])} = ${other(by)})`
   return [
-    sql`DELETE FROM ties WHERE kind IN ('follow', 'rival', 'bell') AND ((by_id = ${a} AND to_id = ${b}) OR (by_id = ${b} AND to_id = ${a}))`,
+    sql`DELETE FROM ties WHERE kind IN ('follow', 'rival', 'bell', 'mine') AND ((by_id = ${a} AND to_id = ${b}) OR (by_id = ${b} AND to_id = ${a}))`,
     sql`DELETE FROM comments WHERE ${of('laps', 'comments.lap_id', 'comments.author_id')}`,
     sql`DELETE FROM marks WHERE what = 'lap-like' AND ${of('laps', 'marks.of_id', 'marks.by_id')}`,
     sql`DELETE FROM marks WHERE what = 'comment-like' AND ${of('comments', 'marks.of_id', 'marks.by_id')}`,

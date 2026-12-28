@@ -53,6 +53,7 @@ export function openMore(): void {
       <SheetRow icon={<Icon name="folder-open" />} title="Library" href="#/library" />
       <SheetRow icon={<Icon name="calendar-blank" />} title="Days" href="#/days" />
       <SheetRow icon={<Icon name="flag-checkered" />} title="Duels" href={to.duels()} />
+      <SheetRow icon={<Icon name="users" />} title="My drivers" line="Those you look after, on one page" href="#/drivers" />
       <SheetRow icon={<Icon name="trophy" />} title="Season" href={to.recap(String(new Date().getFullYear()))} />
       <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />
       <SheetRow icon={<Icon name="info" />} title="About and your data" href="#/about" />

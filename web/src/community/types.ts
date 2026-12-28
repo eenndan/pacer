@@ -136,6 +136,11 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 
 // ---- between two people (SRV-101) -------------------------------------------------------------------------
 
+/** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
+export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; lap: MyLap; /** Their quickest there a week ago: the same lap where nothing is new, absent where they had none yet. */ was?: MyLap }
+export interface MyLap { id: string; lapTimeS: number; createdAt: number; levelS?: number }
+export interface MyDriver { user: User; bests: MyBest[] }
+export const MINE_MAX = 30
 /** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
 export interface BesideRow {
   kind: 'ask' | 'review' | 'duel'; /** Of the request, or the duel: where it leads. */ of: string; id: string; at: number; who: User; mine: boolean; text: string; sample?: true
