@@ -10,9 +10,10 @@
 .soc .to-count { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 15px; font-weight: 650; text-align: left; } .to-count > span:nth-child(2) { flex: 1; min-width: 0; } .to-count .bd-faces:empty { display: none; }
 .to-lines { gap: var(--s3); } .to-lines li { display: flex; align-items: flex-start; gap: var(--s3); } .to-lines li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 21px; } .to-lines p { margin: 0; } .to-lines .k-meta b { color: var(--fg); }
 .to-one form { position: relative; display: flex; } .soc .to-one input { flex: 1; min-width: 0; height: 44px; padding: 0 52px 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .to-one form .k-icon-btn { position: absolute; right: 0; top: 0; }
-.to-asks { display: flex; }
+.to-asks { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .to-who { display: flex; flex-direction: column; gap: var(--s5); } .to-who h3 { margin: 0 0 var(--s2); font-size: 17px; }
 .to-people a { display: flex; align-items: center; gap: var(--s3); min-height: 48px; color: var(--fg); text-decoration: none; } .to-people a > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .to-one > header .k-meta { white-space: nowrap; } .to-who p { margin: var(--s2) 0 0; }
 .soc :is(.to-text, .to-lines) a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.to-part { margin: var(--s4) 0 var(--s2); font-size: 15px; font-weight: 650; color: var(--fg-2); } .to-link { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; color: var(--fg-2); } .to-card { border-radius: var(--r-m); background: var(--sf2); overflow: hidden; }
+.to-part { margin: var(--s4) 0 var(--s2); font-size: 15px; font-weight: 650; color: var(--fg-2); } .to-link { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; color: var(--fg-2); }
+.to-with { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; } .to-with > span { display: block; width: 100%; } .to-card { max-width: 440px; }

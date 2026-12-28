@@ -181,6 +181,8 @@ export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
 export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; text: string }
 export interface ClubPost {
   id: string; by: User; at: number; text: string
+  /** Two laps compared, one, or a posted comparison, as this reader may see it. */
+  attach?: Attached
   /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
   day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number }
   /** How many answered; `answers` are the reader's own and the last few of them. */
@@ -188,7 +190,7 @@ export interface ClubPost {
 }
 /** `ahead`, with the first page: the days to come that are further down, the next first. */
 export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true; ahead?: ClubPost[] }
-export interface ClubPostDraft { text: string; on?: string; at?: string; trackId?: string }
+export interface ClubPostDraft { text: string; on?: string; at?: string; trackId?: string; attach?: Attach }
 
 
 export const CLUB_NOTE_MAX = 280

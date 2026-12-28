@@ -48,7 +48,7 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
         {told.map((c) => (
-          <li key={c.id}><button type="button" aria-label={`Tell ${c.name}`} onClick={() => then(() => tellClub(c.id, `${words ?? (what.kind === 'lap' ? `${laps[0]!.author.name}, ${of!.gone ? '' : of!.title}` : of!.gone ? '' : of!.title)}`, new URL(hrefOf(what), location.href).href))}><span class="cb-sign"><Icon name="users" size={26} /></span><span class="sd-name">{c.name}</span></button></li>
+          <li key={c.id}><button type="button" aria-label={`Tell ${c.name}`} onClick={() => then(() => tellClub(c.id, `${words ?? (what.kind === 'lap' ? `${laps[0]!.author.name}, ${of!.gone ? '' : of!.title}` : of!.gone ? '' : of!.title)}`, ['lap', 'compare', 'analysis'].includes(what.kind) ? what : new URL(hrefOf(what), location.href).href))}><span class="cb-sign"><Icon name="users" size={26} /></span><span class="sd-name">{c.name}</span></button></li>
         ))}
         {people?.map((u) => (
           <li key={u.id}><button type="button" onClick={() => then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, 'people' in u ? u : u.handle, words))))} aria-label={`Send to ${'people' in u ? nameOf(u) : u.name}`}>
