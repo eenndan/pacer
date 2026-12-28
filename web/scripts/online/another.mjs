@@ -94,8 +94,11 @@ try {
   await sheet.getByRole('button', { name: 'Bring 2 laps' }).click()
   await hold.on
   const oneWent = shared.length === 1 && (await notMine()) === 1, tab = await ctx.newPage()
-  await into('a', tab)
+  // Let go in the very moment somebody else is signed in, before this page has begun anew for it.
+  const before = await page.evaluate(() => localStorage.getItem('pacer.online.who')), came = into('a', tab)
+  await page.waitForFunction((was) => localStorage.getItem('pacer.online.who') !== was, before)
   hold.free()
+  await came
   await page.waitForTimeout(3000)
   const marks = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
   if (!oneWent || Object.values(marks).join() !== '["old1"]') console.log(`     ${shared.length} asked, ${JSON.stringify(marks)}, ${await sheet.textContent().catch(() => '')}`)
