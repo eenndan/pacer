@@ -182,7 +182,7 @@ export const WORDS = [
   ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'\nimport { Races } from '../../online/races'"],
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
   ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member ? <Races club={club} me={me?.id ?? ""} /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
-  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? Join to see its race days, and say which one is you.</p> : null}\n      {tab === 'results' ? is"],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' ? is"],
   // What everybody in it is told: only those in it read that (SRV-99).
   ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
