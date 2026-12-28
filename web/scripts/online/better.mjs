@@ -57,7 +57,9 @@ try {
   })
   await line('and who is asked "am I better now?" sees it beside the lap', async () => { await r.go(`#/review/${again.id}`); const s = r.page.locator('.cm-far'); await s.locator('summary').getByText(`${by} on`).waitFor(); await s.locator('summary').click(); await s.getByText(/quicker there since/).waitFor(); await r.shot('asked') })
   await line('a row of the ranking is its driver’s lap, and the arrows compare', async () => {
-    await r.go(`#/track/${drive.track.id}`); const row = r.page.locator('.bd-row', { hasText: h('jon') }).first(); await row.locator('.bd-go').click(); await r.page.waitForURL(/#\/lap\//); await r.page.goBack(); await row.locator('a.bd-to').click(); await r.page.waitForURL(/#\/compare\//); await r.page.goBack(); await r.page.locator('.bd-podium a.bd-two').first().click(); await r.page.waitForURL(/#\/compare\//)
+    // The first below the podium, by the address of their page. jon is the slowest of all, a ranking shows 43 at first, and another walk goes on beside this one: with one driver more while the lap was looked at,
+    // his row was behind "Show all" as the page was come back to (SRV-94).
+    await r.go(`#/track/${drive.track.id}`); const who = await r.page.locator('.bd-row:not(.me) a.bd-over').first().getAttribute('href'), row = r.page.locator('.bd-row', { has: r.page.locator(`a[href="${who}"]`) }); await row.locator('.bd-go').click(); await r.page.waitForURL(/#\/lap\//); await r.page.goBack(); await row.locator('a.bd-to').click(); await r.page.waitForURL(/#\/compare\//); await r.page.goBack(); await r.page.locator('.bd-podium a.bd-two').first().click(); await r.page.waitForURL(/#\/compare\//)
   })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))
