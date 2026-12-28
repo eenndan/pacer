@@ -3,6 +3,8 @@
 - Web: the first page of a recording says what your best lap did in the corner that costs most, and
   one press keeps it for next time: Home then shows it at the track.
 - Web: a recording from another day says what became of the corner that cost you most last time.
+- Web: the first page of a recording says on which straight laps begin; where that is wrong, one
+  press puts it right, with your best lap from each straight beside it.
 
 ### Changed
 
@@ -26,3 +28,4 @@
 - Web: Play answers at once on a recording that was only just opened.
 - Web: a phone opens yesterday's recording with all its laps without asking for the film; the film
   comes back once you choose its file.
+- Web: "Done" under Edit track no longer sets a start line that nobody has moved.
