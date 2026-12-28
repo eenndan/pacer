@@ -3,7 +3,7 @@
 
 import { type ComponentChild, render } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { modal, turned } from '../kit/modal'
+import { leave, modal, turned } from '../kit/modal'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'
@@ -146,7 +146,7 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
   box.addEventListener('click', (e) => { if (e.target === box) box.close() })
   // Back, or a link: what it is about is on another page then, and the focus is that page's.
   let left = false
-  const still = turned(() => { left = true; box.close() })
+  const still = turned(() => { left = true; leave(box) })
   box.addEventListener('close', () => {
     still()
     render(null, box)

@@ -1,7 +1,7 @@
 // WEB-172: a small form over the page, for what a recording is given by hand (saveTrack.ts, diaryDialog.ts). Plain DOM, as the marks' editor is; its
 // looks are its own, for it stands on the library as well as on the open recording. What `ok` answers is why it was not done; '' closes it.
 
-import { modal, turned } from '../kit/modal'
+import { leave, modal, turned } from '../kit/modal'
 import './dialog.css'
 
 export function form(from: HTMLElement | null, title: string, body: string, act: string, ready: (d: HTMLDialogElement) => void, ok: (d: HTMLDialogElement) => Promise<string>, no = 'Cancel'): Promise<boolean> {
@@ -14,7 +14,7 @@ export function form(from: HTMLElement | null, title: string, body: string, act:
   const err = d.querySelector('.form-err')!, go = d.querySelector<HTMLButtonElement>('.primary')!
   let done = false, left = false
   // Back, or a link: it is of the page before, and the focus is the new one's. One that is being kept stays until it is, or says why not.
-  const still = turned(() => { left = true; if (!go.disabled) d.close() })
+  const still = turned(() => { left = true; if (!go.disabled) leave(d) })
   d.addEventListener('keydown', (e) => e.stopPropagation())   // the page's own keys stay out
   d.querySelector<HTMLButtonElement>('[data-no]')!.onclick = () => d.close()
   d.querySelector('form')!.addEventListener('submit', (e) => {

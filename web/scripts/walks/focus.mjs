@@ -79,7 +79,8 @@ export default {
     await page.evaluate(() => { location.hash = '#/u/mika_marrow' })
     await on('heading', /Mika Marrow/).first().waitFor()
     await page.locator('main').getByRole('button', { name: /^More/ }).first().click()
-    await page.getByRole('button', { name: /^Mute, block or report/ }).click()
+    await page.getByRole('button', { name: /^Mute, block or report/ }).focus()
+    await page.keyboard.press('Enter')
     await page.locator('.soc-dialog').waitFor()
     await back('"Mute, block or report"')
     for (const [what, sheet] of [[/^Mute, block or report/, '.soc-dialog'], [/^Send/, '.k-sheet']]) {
@@ -94,7 +95,8 @@ export default {
       await page.waitForFunction(() => /^#\/lap\//.test(location.hash))
       await until(page, () => document.activeElement?.matches('main.soc h1') && !document.querySelector('main [aria-busy=true]'), 'the lap has not come to rest')
       await page.waitForTimeout(600)   // its picture grows out of the card
-      await page.locator('main').getByRole('button', { name: what }).first().click()
+      await page.locator('main').getByRole('button', { name: what }).first().focus()
+      await page.keyboard.press('Enter')
       await page.locator(sheet).waitFor()
       await back(`a lap's ${sheet}`, 'main .k-media-hit, main .fd-card')
     }
