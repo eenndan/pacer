@@ -10,6 +10,7 @@ export const filmOf = (name: string): string => `${name === 'You' ? 'Your' : `${
 export const againstOf = (lap: LapPost, ref: LapPost): string => `${nameOf(lap)}, against ${lap.author.id === ref.author.id ? (lap.mine ? 'your other lap' : 'their other lap') : ref.mine ? 'you' : ref.author.name}`
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
 export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? numbered(slots, x)
+  : x.post.mine && !x.local && slots.some((o) => o.local && o.post.mine) ? `Your posted lap${((d) => (d ? ` (${d})` : ''))(mineBy(slots, x))}` /* beside "Lap 3" it was "You", and Lap 3 is one's own as well (SRV-104.30) */
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : x.post.mine ? 'You' : ofOne(slots, x))
 
 export const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -40,4 +41,15 @@ export function namesOf(slots: readonly [Slot, Slot]): [string, string] {
   if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
   const num = (x: Slot) => (x.local ? x.post.caption : dayOf(x)), when = dayOf
   return of(num) ?? of((x) => `${num(x)}${x.local ? `, ${when(x)}` : ''}`) ?? of((x) => finer(x)) ?? [`${when(a)}, 1`, `${when(b)}, 2`]
+}
+// ---- whose laps are on the table, for what is said to me: here, as the page asks it before anything of the corners is there
+/** Which lap on the table is mine, the one looked at before any other, and whose it is held against. */
+export function sides(slots: readonly Slot[], focus: number): { own: number; vs: number } | null {
+  const own = slots[focus]?.post.mine ? focus : slots.findIndex((x) => x.post.mine)
+  return own < 0 || slots.length < 2 ? null : { own, vs: own ? 0 : focus || 1 }
+}
+/** Whether one of the two can show the other what to try. Another class or another weather is another way to drive the corner; what a recording was driven in and with nobody said yet. */
+export function tryable(slots: readonly Slot[], focus: number): boolean {
+  const who = sides(slots, focus), own = who && slots[who.own]!, vs = who && slots[who.vs]!
+  return !!own && !!vs && (!!own.local || !!vs.local || (own.post.vehicleClass === vs.post.vehicleClass && own.post.conditions === vs.post.conditions))
 }

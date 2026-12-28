@@ -12,7 +12,7 @@ import { type Unusual, unusual, unusualSays } from './habit'
 import { nameIn, nameOf } from './names'
 import { type Better, STRAYED, better, borne, often } from './better'
 import { type Table, passOf, theirLaps, wholeOn } from './passes'
-import { type LapIn, type Usually, opens, usually, usuallySays } from './mostly'
+import { type LapIn, type Usually, usually, usuallySays } from './mostly'
 import { type Studio, useStudio } from './store'
 import { slotOf } from './storeLaps'
 import { rowsOf } from './walk'
@@ -93,7 +93,7 @@ export default function Usual({ st }: { st: Studio }) {
       if (!on) return
       set({ of: answer, focus, ...x, usual })
       // A list somebody has begun with, or chose, or was sent, stays the one it is; so it does once the films play the first of it on arrival.
-      st.set({ usual, ranked: { of: answer, focus }, ...(st.chose || st.s.part !== null || st.s.playing || st.s.holds ? {} : { by: slots[0]!.post.author.id === slots[focus]!.post.author.id ? 'lap' : opens(usual) } /* of two laps of one driver the question is what this one lost, and what is usual is one press away (SRV-104.29) */) })
+      st.set({ usual, ranked: { of: answer, focus }, /* the list stays the one of this lap: who holds two laps against each other asks of these two (SRV-104.30) */ })
     })().catch((e) => { console.warn('[compare]', e); if (on) st.set({ ranked: { of: answer, focus } }) })
     return () => { on = false }
   }, [answer, focus])

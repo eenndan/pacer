@@ -55,6 +55,24 @@ export default {
     await list.getByRole('button', { name: 'C4', exact: true }).click()
     await page.waitForURL(/[?&]p=c4(&|$)/)
   } },
+  // What to try is said of the corner that costs most, how much there is to win, and why it is not the stretch the film names; and nowhere is said where one is quicker nowhere (SRV-104.30).
+  'try-where-most-is-lost': { as: PHONE, walk: async ({ page, go, step, on }) => {
+    for (const [pair, film, head, why] of [['s75/s199', 'C1 and out of it', 'Try in C1', ''], ['s116/s199', 'C3 to C5', 'Try in C8', 'You lose more from C3 to C5, but not in one place. Of single corners this one costs most: 0.42 s with the way out.'], ['s197/s199', 'C1 to C3', 'Try in C1', '0.30 of the 0.53 s is in C1 with the way out.']]) {
+      step(pair)
+      await page.goto('about:blank')
+      await go(`?social-as=velvet_vole#/compare/${pair}`)
+      await page.locator('.cs-most').waitFor()
+      const [most, h, w] = [flat(await page.locator('.cs-most > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
+      expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
+      expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
+    }
+    step('nowhere')
+    await page.goto('about:blank')
+    await go('?social-as=velvet_vole#/compare/s71/s127')
+    await page.getByText('Where you are quicker: nowhere that GPS can tell.').waitFor()
+    await on('radio', 'Map').or(on('tab', 'Map')).first().click()
+    await page.locator('.cs-map-line').getByText('you are quicker: nowhere').waitFor()
+  } },
   // Two laps of one driver, of two days: the post says which is which; "Lap 1 was quicker than Lap 2" stood there.
   'two-days-by-their-days': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=velvet_vole#/analysis/new?a=s37&b=s13')

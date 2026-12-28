@@ -10,7 +10,7 @@ import type { Holds, Studio } from './store'
 import { nameIn, nameOf } from './names'
 import { elsewhere, gapOf } from './say'
 import { partLevel } from './types'
-import { first, shown, spanOf } from './walk'
+import { first, isThird, shown, spanOf } from './walk'
 import './Arrive.css'
 
 interface Most extends Holds { most: string; says: string }
@@ -23,7 +23,7 @@ function mostOf(st: Studio): Most | null {
   const me = usual ? nameOf(st.s.slots[focus]!.post) : nameIn(st.s.slots, st.s.slots[focus]!)   // what is usual is the driver's: "Lap 5 usually loses most in C4" (SRV-104.29). Else not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s, ${own * x.ms > 0 ? 'too close to tell' : 'but not'} on this lap`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !isThird(x) && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s, ${own * x.ms > 0 ? 'too close to tell' : 'but not'} on this lap`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500
@@ -55,7 +55,7 @@ export default function Arrive({ st }: { st: Studio }) {
       const { answer, slots, pair } = st.s, stage = document.querySelector('.cmp-stage'), films = stage?.querySelectorAll('video') ?? []
       if (begun || !answer || !st.engine || !stage || document.hidden) return
       since ||= performance.now()
-      if (!most && !(st.s.ranked?.of === answer && st.s.ranked.focus === st.s.focus) && performance.now() - since < RANKING) return
+      if (!most && st.s.by === 'usual' && !(st.s.ranked?.of === answer && st.s.ranked.focus === st.s.focus) && performance.now() - since < RANKING) return   // asked for in the address
       if (!most && (most = mostOf(st))) {
         const m = most
         was = st.s

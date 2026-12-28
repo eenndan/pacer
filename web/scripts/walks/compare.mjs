@@ -308,8 +308,9 @@ export default {
       await go(`#/compare/${a}/${b}`)
       // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
       await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
-      // Dan has eight laps here, so his list opens with what he usually loses, and that is C5; Mia's four are all alike.
+      // Dan has eight laps here, so what he usually loses can be asked for, and that is C5; Mia's four are all alike. The list opens on this lap (SRV-104.30).
       if (b === dan) {
+        await on('radio', 'Usual').click()
         await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
         await on('radio', 'This lap').click()
       }

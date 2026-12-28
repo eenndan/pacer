@@ -178,16 +178,17 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   for (const r of all) if (top.length < MOST && ms < SHARE * told) { top.push(r); ms += r.lossMs }
   const one = top.length === 1 ? outs.find((o) => o.from === top[0]!.of?.part) : undefined, where = list(top.map((r) => r.name)) + (one ? ` (${addsUp(one.ms, lossAt(a, one.from, focus, ref))})` : ''), behind = gap >= LEVEL, line = Math.abs(gap) >= LEVEL ? lineOf(a, focus, ref) : null
   const rest = behind && runs.length && ms < 0.7 * gap && !line && top.length === all.length ? ', the rest spread over the lap' : ''
-  let named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
+  let spot = 'There', named = top.some((r) => !r.of) ? [] : corners.filter((r) => top.some((x) => x.of === r))
   const together = sumLevel(a, 'ways', focus, ref), straights = (by: number, of: number) => `${by >= of ? 'All' : by > of / 2 ? 'Most' : s2(by)} of it is on the straights, the braking included.`
   let best = gain.filter((r) => r.corner && !trades.some((t) => t.from === r.part) && !pairs.some((o) => o.from === r.part && o.ms > 0)).map((r) => { const o = outs.find((x) => x.from === r.part); return o ? { name: runName(o), lossMs: o.ms } : r }).sort((p, q) => p.lossMs - q.lossMs).slice(0, 2)
   if (behind && ways > inCorners && ways >= together) {
     out.push(a.corners.length ? straights(ways, gap) : '')
     named = []
   } else if (top.length && behind && ms > gap) {
-    // One place may have given more back than all the rest together, where something else was lost: then it is named with its own figure, the list's. "Win 0.54 s back elsewhere", and 0.56 s of it in C6, was read three times (SRV-104.18).
-    const [one] = best, by = one ? -one.lossMs : 0, back = ms - gap
-    out.push(`${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${by > back - 5 ? `${s2(by)} back in ${one!.name}` : `${s2(back)} back over the rest of the lap${by > back / 2 ? `, ${s2(by)} of it in ${one!.name}` : ''}`}.${by - back >= 5 ? ` Another ${s2(by - back)} goes elsewhere.` : '' /* so that they come to the gap */}`)
+    // The list's own figures, each beside its place, and no sum of several: "win 0.37 s back over the rest of the lap, 0.34 s of it in C2 … Another 0.13 s goes elsewhere" was read three times by three of three (SRV-104.30).
+    const [one] = best
+    out.push(`${cap(me)} ${does(me, 'lose')} ${top.length > 1 ? list(top.map((r) => `${s2(r.lossMs)} in ${r.name}`)) : `${s2(ms)} in ${where}`}, and ${does(me, 'win')} ${one ? `${s2(one.lossMs)} back in ${one.name}` : `${s2(ms - gap)} back over the rest of the lap`}.`)
+    spot = one ? `In ${list(named.map((r) => r.name))}` : spot
     best = []
   } else if (top.length && behind) out.push(`${s2(ms)} of it is in ${where}${rest}.`)
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)
@@ -199,7 +200,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them)
-  if (what.length) out.push(`There ${mid(them)} ${what.join(' and ')}.`)
+  if (what.length) out.push(`${spot} ${mid(them)} ${what.join(' and ')}.`)   // "There" was taken for the place named last, where time is won
   else if (best.length) out.push(`${cap(me)} ${is(me)} quicker in ${list(best.map((r) => `${r.name} (${s2(r.lossMs)})`))}.`)
   const said = out.filter(Boolean).slice(0, 3)
   // On the way to the line or from it, level there and yet much of the gap: not left out, and not told as lost.

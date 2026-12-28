@@ -25,7 +25,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   )
   return (
     <table>
-      <thead><tr><td>{full ? null : U.speed}</td>{slots.map((x, i) => <th key={x.key} scope="col"><span class="cs-th"><i class="cs-dot" data-slot={i} title={nameOf(x.post)}>{i + 1}</i>{full ? <em>{slots.length > 2 && !x.local ? nameIn(slots, x).split(' ')[0] : nameIn(slots, x)}</em> : null}</span></th>)}</tr></thead>
+      <thead><tr><td>{full ? null : U.speed}</td>{slots.map((x, i) => <th key={x.key} scope="col"><span class="cs-th"><i class="cs-dot" data-slot={i} title={nameOf(x.post)}>{i + 1}</i>{full ? <em>{slots.length > 2 && !x.local ? nameIn(slots, x).replace(/^Your p/, 'P').split(' ')[0] : nameIn(slots, x)}</em> : null}</span></th>)}</tr></thead>
       <tbody>
         <tr><th scope="row">Time, s</th>{slots.map((_, i) => {
           const ms = part.ms[i]! - part.ms[0]!, far = Math.abs(ms) >= partLevel(part, 0, i)
@@ -56,7 +56,7 @@ function AllParts({ st }: { st: Studio }) {
   return (
     <section class="cs-all" aria-labelledby="cs-all">
       <h2 class="k-head" id="cs-all">The whole lap, part by part</h2>
-      <p class="k-meta">+ is time {you ? 'you lose' : `${who} loses`} against {ref}, − is time {you ? 'you win' : 'won'}. Grey: too close for GPS to tell.</p>
+      <p class="k-meta">+ is time {you ? 'you lose' : `${who.replace(/^Your/, 'your')} loses`} against {ref}, − is time {you ? 'you win' : 'won'}. Grey: too close for GPS to tell.</p>
       <table>
         <thead><tr><th scope="col">Part</th>{pair.map((i) => <th key={i} scope="col"><i class="cs-dot" data-slot={i} title={nameOf(slots[i]!.post)}>{i + 1}</i></th>)}<th scope="col">±, s</th></tr></thead>
         <tbody>{answer.parts.map((p, k) => {
