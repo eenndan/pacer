@@ -6,11 +6,15 @@ import { isDay } from './rules'
 
 export const RACE = { title: 60, name: 60, why: 80, heats: 12, drivers: 300, times: 4000, ops: 400 } as const
 export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string }
-export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string }; /** When it was let count again. */ back?: number }
+export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string }; /** Who typed it, and who struck it out or let it count again, where that is not who runs the club: their place in `hands`; -1: they are gone. */ by?: number; cut?: number; /** When it was let count again. */ back?: number }
+export interface RaceKart { driver: string; heat: number; kart: string }
+export interface RaceHand { id: string; name: string; /** They were let type, and are not any more. */ off?: true }
 export interface Race {
   id: string; club: string; title: string; /** 2026-12-28 */ on: string; heats: Conditions[]; /** When it was said to be final. */ final?: number; /** So many were taken out of it since, the last one `at`. */ out?: { n: number; at: number }
   drivers: RaceDriver[]; times: RaceTime[]
-  /** Who keeps it; absent: they left. */ by?: Pick<User, 'id' | 'name' | 'handle'>; mine?: true
+  /** Who has another kart, from which heat on. */ karts: RaceKart[]
+  /** Who may type besides who runs the club, and who could. */ hands: RaceHand[]
+  /** Who keeps it; absent: they left. */ by?: Pick<User, 'id' | 'name' | 'handle'>; /** The reader runs it. */ mine?: true; /** They may type. */ may?: true
 }
 export type RaceHead = Pick<Race, 'id' | 'title' | 'on' | 'final'>
 export type RaceOp =
@@ -18,6 +22,8 @@ export type RaceOp =
   | { k: 'heat'; heat: number; is: Conditions }
   | { k: 'driver'; id: string; kart: string; name: string }
   | { k: 'out'; id: string }
+  /** From that heat on. */
+  | { k: 'kart'; driver: string; heat: number; kart: string }
   | { k: 'time'; driver: string; heat: number; ms: number }
   /** `why` null: it counts again. */
   | { k: 'strike'; driver: string; heat: number; ms: number; why: string | null }
@@ -42,6 +48,7 @@ export function goodOp(o: unknown): o is RaceOp {
     case 'heat': return int(x.heat, 1, RACE.heats) && (CONDITIONS as readonly unknown[]).includes(x.is)
     case 'driver': return typeof x.id === 'string' && DRIVER.test(x.id) && typeof x.kart === 'string' && KART.test(x.kart) && text(x.name, RACE.name, true)
     case 'out': return typeof x.id === 'string' && DRIVER.test(x.id)
+    case 'kart': return typeof x.driver === 'string' && DRIVER.test(x.driver) && int(x.heat, 1, RACE.heats) && typeof x.kart === 'string' && KART.test(x.kart)
     case 'time': return lap()
     case 'strike': return lap() && (x.why === null || text(x.why, RACE.why))
     case 'final': return typeof x.on === 'boolean'
@@ -62,13 +69,20 @@ export function step(r: Race, o: RaceOp, now: number): Race {
       const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(was?.user && was.name === o.name ? { user: was.user } : {}) }
       return { ...r, drivers: was ? r.drivers.map((d) => (d === was ? is : d)) : [...r.drivers, is] }
     }
-    case 'out': return !r.drivers.some((d) => d.id === o.id) ? r : { ...r, ...(r.final ? { out: { n: (r.out?.n ?? 0) + 1, at: now } } : {}), drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id) }
+    case 'out': return !r.drivers.some((d) => d.id === o.id) ? r : { ...r, ...(r.final ? { out: { n: (r.out?.n ?? 0) + 1, at: now } } : {}), drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id), karts: r.karts.filter((t) => t.driver !== o.id) }
+    case 'kart': return !r.drivers.some((d) => d.id === o.driver) ? r : { ...r, karts: [...r.karts.filter((x) => x.driver !== o.driver || x.heat !== o.heat), { driver: o.driver, heat: o.heat, kart: o.kart }] }
     case 'time': return !r.drivers.some((d) => d.id === o.driver) || r.times.some((t) => isLap(t, o)) ? r : { ...r, times: [...r.times, { driver: o.driver, heat: o.heat, ms: o.ms, at: now }] }
-    case 'strike': return { ...r, times: r.times.map((t) => { if (!isLap(t, o)) return t; const { struck, back, ...is } = t; if (o.why === null) return struck ? { ...is, back: now } : t; return { ...is, struck: { at: struck?.at ?? now, why: o.why } } }) }
+    case 'strike': return { ...r, times: r.times.map((t) => { if (!isLap(t, o)) return t; const { struck, back, cut, ...is } = t; if (o.why === null) return struck ? { ...is, back: now } : t; return { ...is, struck: { at: struck?.at ?? now, why: o.why } } }) }
     case 'final': { const { final, out, ...is } = r; if (final && o.on) return r; return o.on ? { ...is, final: final ?? now } : is }
   }
 }
-export const blank = (id: string, club: string): Race => ({ id, club, title: '', on: '', heats: [], drivers: [], times: [], mine: true })
+export const blank = (id: string, club: string): Race => ({ id, club, title: '', on: '', heats: [], drivers: [], times: [], karts: [], hands: [], mine: true, may: true })
+/** The kart somebody has in a heat: the last one they were given till then. */
+export const kartAt = (r: Pick<Race, 'karts'>, d: Pick<RaceDriver, 'id' | 'kart'>, heat: number): string => r.karts.filter((x) => x.driver === d.id && x.heat <= heat).sort((a, b) => b.heat - a.heat)[0]?.kart ?? d.kart
+/** Whose kart that is in a heat; without one, at the start. Of two, whoever has a name: another phone may have typed the number before it heard of the change. */
+export function withKart(r: Pick<Race, 'karts' | 'drivers'>, kart: string, heat: number | null): RaceDriver | undefined { const all = r.drivers.filter((d) => (heat ? kartAt(r, d, heat) : d.kart) === kart); return all.find((d) => d.name) ?? all[0] }
+/** Times that count beside a quicker one of the same driver: two who typed, or a slip. */
+export const besides = (r: Pick<Race, 'times'>, driver: string, heat: number): RaceTime[] => r.times.filter((t) => t.driver === driver && t.heat === heat && !t.struck).sort((a, b) => a.ms - b.ms).slice(1)
 
 // ---- who came where ----------------------------------------------------------------------------------------
 
@@ -126,8 +140,11 @@ export function linesOf(s: string): { rows: Line[]; bad: string[] } {
   }
   return { rows, bad }
 }
-/** Karts whose driver has another name in the list than here: the time goes to the kart all the same, and it is said. */
-export const otherNames = (r: Pick<Race, 'drivers'>, rows: readonly Line[]): { kart: string; here: string; list: string }[] => rows.flatMap((x) => { const d = r.drivers.find((y) => y.kart === x.kart); return d?.name && x.name && plainText(x.name).toLowerCase() !== d.name.toLowerCase() ? [{ kart: x.kart, here: d.name, list: x.name }] : [] })
+const same = (a: string, b: string): boolean => plainText(a).toLowerCase() === b.toLowerCase()
+/** Whose a line of a list is: by the kart, as it is in that heat; where nobody has it, by the very name, for a list that was printed before the karts were changed has the old number. */
+const whose = (r: Pick<Race, 'karts' | 'drivers'>, x: Line, heat: number | null): RaceDriver | undefined => { const by = withKart(r, x.kart, heat); if (by || !x.name) return by; const all = r.drivers.filter((d) => d.name && same(x.name, d.name)); return all.length === 1 ? all[0] : undefined }
+/** Where the kart and the name in the list are not of one driver here: what is done is said. */
+export const otherNames = (r: Pick<Race, 'karts' | 'drivers'>, rows: readonly Line[], heat: number | null): { kart: string; list: string; /** Whose the time is. */ to: string; toKart: string }[] => rows.flatMap((x) => { const d = whose(r, x, heat), k = d && (heat ? kartAt(r, d, heat) : d.kart); return d?.name && x.name && (k !== x.kart || !same(x.name, d.name)) ? [{ kart: x.kart, list: x.name, to: d.name, toKart: k! }] : [] })
 /** Named by the kart, so that two phones of the same person mean the same driver by it; one who took over a number is another. */
 export function driverId(r: Pick<Race, 'drivers'>, kart: string): string {
   for (let n = 1; ; n++) { const id = n === 1 ? kart : `${kart}-${n}`; if (!r.drivers.some((d) => d.id === id)) return id }
@@ -138,8 +155,8 @@ export function opsOf(r: Race, rows: readonly Line[], heat: number | null): Race
   let now = r
   const add = (o: RaceOp): void => { out.push(o); now = step(now, o, 0) }
   for (const x of rows) {
-    let d = now.drivers.find((y) => y.kart === x.kart)
-    if (!d || (!d.name && x.name)) { const id = d?.id ?? driverId(now, x.kart); add({ k: 'driver', id, kart: x.kart, name: x.name }); d = { id, kart: x.kart, name: x.name } }
+    let d = whose(now, x, heat)
+    if (!d || (!d.name && x.name)) { const id = d?.id ?? driverId(now, x.kart), kart = d?.kart ?? x.kart; add({ k: 'driver', id, kart, name: x.name }); d = { id, kart, name: x.name } }
     if (heat && x.ms !== undefined && !now.times.some((t) => isLap(t, { driver: d.id, heat, ms: x.ms! }))) add({ k: 'time', driver: d.id, heat, ms: x.ms })
   }
   return out

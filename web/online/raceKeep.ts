@@ -42,10 +42,12 @@ addEventListener('storage', (e) => { if (e.key?.startsWith(KEY)) say() })
 /** The server knows of nobody here any more: what is due waits for them to sign in. */
 let out = false
 export interface Seen { race: Race; due: number; wrong?: string; out?: true }
+/** What an older page wrote down here knew of no second pair of hands. */
+const whole = (r: Race): Race => ({ ...r, karts: r.karts ?? [], hands: r.hands ?? [], ...(r.mine ? { may: true as const } : {}) })
 export function seen(id: string): Seen | null {
   const k = read(id)
   if (!k || (!k.race && !k.due.length)) return null
-  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i), k.race ?? blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
+  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i), k.race ? whole(k.race) : blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
 }
 export const newRace = (): string => `rc-${crypto.randomUUID()}`
 
@@ -136,6 +138,12 @@ export async function dropRace(id: string): Promise<void> {
 /** Whether that is the reader. It is asked of the server at once: nobody types this in a paddock. */
 export async function sayMe(id: string, driver: string, on: boolean): Promise<void> {
   const race = await ask<Race>('more/races/me', [id, driver, on]), k = read(id)
+  write(id, { club: race.club, due: [], at: Date.now(), ...k, race })
+  say()
+}
+/** Whom who runs the club lets type on that day. */
+export async function letType(id: string, whom: string, on: boolean): Promise<void> {
+  const race = await ask<Race>('more/races/hand', [id, whom, on]), k = read(id)
   write(id, { club: race.club, due: [], at: Date.now(), ...k, race })
   say()
 }
