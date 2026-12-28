@@ -95,7 +95,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** It has one, which this 
         return { job: { type: 'start', mode: 'vertical', chapters, course, look: { ...look, crop }, still: picture, from, to, finish: to === course.at[course.at.length - 1], sound: filmed && sound, out, mph: U.mph, cb: HUE.cb }, move: [picture] }
       },
       onProgress: (p) => set({ is: 'making', p }),
-      said: (m) => (uprightTook((to - from) / m.wallS), `[vertical] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${((to - from) / m.wallS).toFixed(2)}x real time`),
+      said: (m) => (uprightTook((to - from) / m.wallS, filmed), `[vertical] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${((to - from) / m.wallS).toFixed(2)}x real time`),
     })
     h.done.then(async (made) => {
       const file = async () => (made instanceof Blob ? made : made.getFile())
@@ -132,7 +132,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** It has one, which this 
           ...(filmed && !facts.demo ? [{ key: 'sound', label: 'Sound', on: sound, set: setSound }] : []),
         ]} />
         {screen?.bad && filmed ? <p class="k-meta">This browser can't show the video here: check the clip once it is saved.</p> : null}
-        {making || state.is === 'saved' ? null : <p class="k-meta">{secs} s of video.{((s) => (s === null ? ' How long saving takes shows a few seconds into it.' : ` Saving takes ${left(s).replace(/^(a few seconds|about .*) left$/, '$1')}.`))(uprightS(to - from))}</p>}
+        {making || state.is === 'saved' ? null : <p class="k-meta">{secs} s of video.{((s) => (s === null ? ' How long saving takes shows a few seconds into it.' : ` Saving takes ${left(s).replace(/^(a few seconds|about .*) left$/, '$1')}.`))(filmed ? uprightS(to - from) : null)}</p>}
         <div class="card-acts">
           {making ? <>
             <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} /><span>{p ? [`${Math.round(part * 100)}%`, leftOf(p)].filter(Boolean).join(' · ') : 'Choose where to save…'}</span></div>

@@ -18,12 +18,12 @@ async function find(s: Session): Promise<void> {
   }
 }
 /** SRV-100: a lap of it was posted at a track, by its name: it was driven there. Home called the same drive "My track" the next day. */
-export async function placed(s: Session, name: string): Promise<void> {
-  const { files, demo, session } = store.get()
-  if (demo || s.track.name || session !== s || NONE.test(name)) return
+export async function placed(of: Session, name: string): Promise<void> {
+  const { files, demo, session: s } = store.get()
+  if (demo || !s || s.track.name || s.raw !== of.raw || NONE.test(name)) return   // by what was read: the sheet may have another view of it
   const keep = await import('./keepNext'), was = keep.nameOf(s)
   store.set({ place: { s, name } })
-  await savePlace(s, files, name)
+  if (!(await savePlace(s, files, name))) addEventListener('pacer-kept', () => void savePlace(s, files, name).catch(console.warn), { once: true })
   await keep.renamed(s, was, name)
 }
 /** Now, and on coming back to it: a file that names the track may have been opened meanwhile. */

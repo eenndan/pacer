@@ -67,6 +67,29 @@ try {
   const now = await since.innerText()
   ok('the next recording says what became of it, in the words it was kept in', /last time here \(\d+ \w+\)/.test(now) && /You wanted to try in corner 4: brake ~\d+ m later/.test(now) && /This time you braked ~\d+ m later and were \d+ km\/h faster at the slowest point, and gained about 0\.\d s there/.test(now), now)
   await shot('second')
+  // "No video on this lap: a clip of its map." stood under the video that had come that moment (SRV-101's second week, two of two).
+  let go = () => {}
+  const held = new Promise((ok) => (go = ok))   // the video is there only once the sheet stands open
+  await page.route('**/api/social/setMedia', async (r) => { if (/"ready"/.test(r.request().postData() ?? '')) await held; await r.continue() })
+  await on('button', 'Post this lap').click()
+  const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+  await sheet.getByRole('combobox', { name: 'Caption' }).fill(`Second time ${salt}`)
+  await sheet.getByRole('button', { name: /^(Next|Post)$/ }).click()
+  const name = page.getByRole('textbox', { name: "Track's name" }), there = page.getByRole('article').filter({ hasText: `Second time ${salt}` }).first()
+  await name.or(there).first().waitFor()
+  if (await name.isVisible()) { await name.fill(`Ring ${salt}`); await name.press('Enter') }
+  await there.waitFor({ timeout: 40_000 })
+  const id = await page.evaluate(async (h) => { const r = await (await fetch('/api/social/userLaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h }) })).json(); return (r.items ?? r.value?.items ?? r.ok?.items)[0].id }, `kim_${salt}`)
+  await page.evaluate((x) => { location.hash = `#/lap/${x}` }, id)
+  await on('button', /^More/).first().click()
+  await page.getByText('Save a video').first().click()
+  const clip = page.getByRole('dialog').filter({ hasText: 'Save a video' }).last()
+  await clip.getByText(/still being made/).waitFor().then(() => ok('the sheet waits for the video that is being made', true), () => ok('the sheet waits for the video that is being made', false))
+  go()
+  await clip.getByRole('radiogroup', { name: 'Style' }).waitFor({ timeout: 60_000 }).then(() => ok('and has it once it is there', true), async () => ok('and has it once it is there', false, (await clip.innerText()).slice(0, 200)))
+  await shot('clip')
+  await home()
+  await page.locator('.own-last').getByText(new RegExp(`Ring ${salt}`)).waitFor().then(() => ok('the recording has the name of the track it was posted at', true), () => ok('the recording has the name of the track it was posted at', false))
   ok('no error on any page', !errors.length, errors.join(' | '))
 } finally {
   await browser.close()

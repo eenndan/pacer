@@ -36,8 +36,9 @@ export async function renamed(s: Session, was: string, name = s.track.name): Pro
   if (!name || name === was || !old) return
   const mine = old.corners.filter((x) => own.some((k) => k.is(x)))
   if (!mine.length) return
-  await edit({ id: cardId(by, name), by, name }, (has) => [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length)))
-  await edit({ id: old.id, by, name: old.name }, (has) => has.filter((x) => !mine.some((y) => y.id === x.id)))
+  let went: Corner[] = []   // what the other card has no room for stays where it is
+  await edit({ id: cardId(by, name), by, name }, (has) => (went = [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length))))
+  await edit({ id: old.id, by, name: old.name }, (has) => has.filter((x) => !mine.some((y) => y.id === x.id) || !went.some((y) => y.id === x.id)))
 }
 /** The laps begin elsewhere now, and with that every corner has another number and lies elsewhere on the lap: `had` are those of before. What is kept goes with its corner;
  *  not at a track with a name, whose card is of all its recordings, nor what is measured between two places of the lap. */

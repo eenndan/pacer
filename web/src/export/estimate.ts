@@ -47,7 +47,7 @@ export function costOf(s: Session, seconds: number, source: number | null, pair?
 
 /** SRV-100: an upright clip has a pace of its own on this device: how long the next one of `seconds` takes; null: none was made yet. */
 const UPRIGHT = 'pacer.pace.upright'
-export const uprightTook = (x: number): void => { try { localStorage.setItem(UPRIGHT, x.toFixed(3)) } catch { /* said again the next time */ } }
+export const uprightTook = (x: number, filmed: boolean): void => { try { if (filmed) localStorage.setItem(UPRIGHT, x.toFixed(3)) } catch { /* said again the next time */ } }
 export const uprightS = (seconds: number): number | null => { try { const x = Number(localStorage.getItem(UPRIGHT)); return x > 0 ? seconds / x : null } catch { return null } }
 
 /** What this browser may still store, where that is where an export goes first; null where a place is picked. */
