@@ -78,10 +78,10 @@ function pairsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: 
       ? [{ from: k, to: k + 1, name: outName(p.name), span: [p.from, q.to] as const, ms: x + y, even }] : []
   })
 }
-/** The same for a map: the figure beside a corner is that of its row in the list. By itself it was another one, a few centimetres from "0.48 s" (SRV-104.29). */
-export const outsOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => { const runs = runsOf(a, focus, ref); return outsOf(a, focus, ref).filter((o) => wholeIn(runs, o)) }
+/** The same for a map: the figure beside a corner is that of its row in the list. By itself it was another one, a few centimetres from "0.48 s". Not where the one is won and the other lost: a green "C1 and out −0.29" by an orange way out was read three times by three of three (SRV-104.29). */
+export const outsOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => { const runs = runsOf(a, focus, ref); return outsOf(a, focus, ref).filter((o) => { const { ms } = a.parts[o.from]!, c = ms[focus]! - ms[ref]!; return c * (o.ms - c) > 0 && wholeIn(runs, o) }) }
 export const outName = (corner: string): string => `${corner} and out of it`
-function nameOf(ps: CompareAnswer['parts']): string {
+export function nameOf(ps: CompareAnswer['parts']): string {
   const cs = ps.filter((p) => p.corner), at = ps.indexOf(cs[0]!)
   return cs.length > 1 ? `${cs[0]!.name} to ${cs[cs.length - 1]!.name}` : at ? `${cs[0]!.name} with the way ${at < ps.length - 1 ? 'in and out' : 'to it'}` : outName(cs[0]!.name)
 }

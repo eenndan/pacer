@@ -37,7 +37,7 @@ async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null
   const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: /brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Keep more speed at the slowest point.' : 'Leave the corner with more speed.' })),
     ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'Quicker here. Leave it as it is.' }] : [])]
   const first = top?.n ?? f.corners[0]?.n ?? 1
-  return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap. ${f.compared.rest}.` }
+  return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap.${f.level ? '' : ` The gap: ${f.compared.rest}.`}` }
 }
 async function dress(r: Reader, k: Row): Promise<ReviewRequest> {
   const laps = await lapsOf([k.postId, ...(k.vs ? [k.vs] : [])], r), lap = laps.get(k.postId), vs = k.vs ? laps.get(k.vs) : undefined, by = new Set((await marks.list()).map((m) => m.of))

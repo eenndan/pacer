@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
 import { nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
-import { called as two, resultOf } from '../compare/whoQuicker'
+import { called as two, nameBeside, resultOf } from '../compare/whoQuicker'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -33,10 +33,10 @@ export interface CompareCardProps {
 const RATE = 4   // times as fast as it was driven, as kit/TrackArt.tsx runs a lap
 
 /** `slot`: 0 the reference, in its colour and with its number wherever the two are compared. */
-const Side = ({ p, slot, time = true, sent }: { p: LapPost; slot?: number; time?: boolean; sent?: boolean }) => (
+const Side = ({ p, slot, other, time = true, sent }: { p: LapPost; other?: LapPost; slot?: number; time?: boolean; sent?: boolean }) => (
   <span class={`cc-side ${slot === undefined ? '' : `s${slot}`}`}>
     <Avatar user={p.author} size={28} />
-    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{sent ? p.author.name : nameOf(p)}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
+    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{nameBeside(p, other, sent ? p.author.name : nameOf(p))}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
   </span>
 )
 
@@ -113,7 +113,7 @@ export function CompareCard(props: CompareCardProps) {
       </div>
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `${resultOf(b, a, { names: two(b, a, called, [1, seat + 1]) }).says}. Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         {b ? <Result a={a} b={b} called={called} no={[1, seat + 1]} /> : null}
-        <span class="cc-sides">{b ? <><Side p={b} slot={0} sent={props.sent} /><Side p={a} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
+        <span class="cc-sides">{b ? <><Side p={b} other={a} slot={0} sent={props.sent} /><Side p={a} other={b} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
         {b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : f.compared.rest) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>

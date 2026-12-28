@@ -14,7 +14,7 @@ export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string =>
 
 export const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 /** The day it was driven, where that is known (WEB-306); of a lap out of a file that does not say, the day it was sent, called so. */
-const dayOf = (x: Slot): string => (x.drivenOn ? day(Date.parse(`${x.drivenOn}T12:00`)) : `${x.post.source ? 'sent ' : ''}${day(x.post.createdAt)}`)
+const dayOf = (x: Slot): string => { const on = x.drivenOn ?? x.post.droveOn; return on ? day(Date.parse(`${on}T12:00`)) : `${x.post.source ? 'sent ' : ''}${day(x.post.createdAt)}` }
 /** Two of one day: by the hour, of laps out of files, which have none, by the lap time. */
 const finer = (x: Slot): string => `${dayOf(x)}, ${x.post.source ? lapTime(x.post.lapTimeS) : hour(x.post.createdAt)}`
 /** The first way of saying when that tells these laps apart. */

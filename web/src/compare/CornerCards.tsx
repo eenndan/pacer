@@ -52,7 +52,7 @@ function AllParts({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
   if (!focus) return null
   const who = nameIn(slots, slots[focus]!), you = who === 'You', ref = nameIn(slots, slots[0]!, slots[focus]!).replace(/^You/, 'you'), pair = [0, focus], all = (i: number) => answer.parts.reduce((s, p) => s + p.ms[i]!, 0)
-  const by = (ms: number, level: number) => <td class="tnum" data-is={Math.abs(ms) < level ? 'level' : ms > 0 ? 'loss' : 'gain'}>{signed(ms)}</td>
+  const by = (ms: number, level: number) => <td class="tnum" data-is={Math.abs(ms) < level ? 'level' : ms > 0 ? 'loss' : 'gain'}>{`${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(3)}` /* to the thousandth, for the parts are to come to the gap */}</td>
   return (
     <section class="cs-all" aria-labelledby="cs-all">
       <h2 class="k-head" id="cs-all">The whole lap, part by part</h2>

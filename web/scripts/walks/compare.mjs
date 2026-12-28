@@ -344,7 +344,7 @@ export default {
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
     // Two laps of one driver: what this one lost comes first, by its own name; what is usual is the driver's (SRV-104.29).
     await page.getByText(/^Lap 7 loses most in C5$/).waitFor()
-    await on('button', /^C1: .*Both passes are unusual: usually 0\.\d\d s slower, on 6 of 7 other laps/).or(page.getByText(/^Both passes are unusual: usually 0\.\d\d s slower, on 6 of 7 other laps$/)).first().waitFor()
+    await on('button', /^C1: .*Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer/).or(page.getByText(/^Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer$/)).first().waitFor()
     await on('radio', 'Usual').click()
     const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
     await usual.waitFor()

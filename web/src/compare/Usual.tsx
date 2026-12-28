@@ -81,8 +81,8 @@ async function show(st: Studio, x: Better): Promise<void> {
 
 export default function Usual({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), matching = useStudio(st, (s) => s.matching), [got, set] = useState<{ of: unknown; focus: number; odd: Odd[]; most: number; usual: Usually | null } | null>(null), [next, lead] = useState<{ of: unknown; focus: number; x: Do } | null>(null), [reads, reading] = useState(false)
-  /** Of two laps of one driver the same is said once: twice over, it was read three times by three of three (SRV-104.29). */
-  const told = (all: readonly Odd[], o: Odd) => (all.some((x) => x !== o && x.part === o.part && x.there === o.there && x.u.n === o.u.n && Math.round(x.u.byMs / 10) === Math.round(o.u.byMs / 10)) ? says(o).replace(/^.* pass is (a one-off|unusual)/, (_, x: string) => `Both passes are ${x.replace('a one-off', 'one-offs')}`) : says(o))
+  /** Of two laps of one driver the same is said once: twice over it was read three times by three of three, and so was "Both passes are unusual: usually 0.34 s slower" (SRV-104.29). */
+  const told = (all: readonly Odd[], o: Odd) => (all.some((x) => x !== o && x.part === o.part && x.there === o.there && x.u.n === o.u.n && Math.round(x.u.byMs / 10) === Math.round(o.u.byMs / 10)) ? `Both laps were ${o.u.byMs > 0 ? 'quick' : 'slow'} here: ${o.u.n} of ${o.u.of} other laps took about ${hundredths(o.u.byMs)} s ${o.u.byMs > 0 ? 'longer' : 'less'}` : says(o))
   const says = (o: Odd) => unusualSays(nameIn(slots, slots[o.slot]!, slots[focus]), o.u, o.there), here = got && got.of === answer && got.focus === focus ? got : null
   useEffect(() => {
     if (!answer || !focus || answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return

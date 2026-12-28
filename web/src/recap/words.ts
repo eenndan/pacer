@@ -9,7 +9,7 @@ export function cardsOf(t: Tale): CardKind[] {
   return ['best', ...(few ? [] : ['laps' as const, 'gain' as const]), ...(t.near ? ['near' as const] : []), 'next']
 }
 /** Of the nearest driver, where no corner tells: whom it is against, too, for a minute before the recording itself had named a corner (SRV-104.29). */
-export const againstSays = (n: NonNullable<Tale['near']>): string => `Against ${n.user.name}: ${within(n.face ? restOn(n.face.answer, 0, 1) : SPREAD)}`
+export const againstSays = (n: NonNullable<Tale['near']>): string => `The gap to ${n.user.name}: ${within(n.face ? restOn(n.face.answer, 0, 1) : SPREAD)}`
 export const whose = (t: Tale): string => (t.mine ? 'Your' : `${t.who.name}'s`)
 export function placeLine(t: Tale): string {
   const p = t.place

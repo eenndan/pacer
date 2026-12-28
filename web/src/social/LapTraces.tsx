@@ -4,6 +4,7 @@
 import { scrubs } from '../kit/scrub'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, chartHeight, drawCharts, drawCursor, snapped, spoken, xOf } from '../compare/chartDraw'
+import { outsOn } from '../compare/spread'
 import { type MapAt, type MapMode, across, drawDots, drawQuickMap, glide, partAt, viewOf } from '../compare/mapDraw'
 import type { Channel, CompareAnswer, Span } from '../compare/types'
 import { BOLD, FONT, type Ink, faint, figures, useCanvas } from '../compare/useCanvas'
@@ -91,7 +92,7 @@ function pin(c: CanvasRenderingContext2D, ink: Ink, x: number, y: number): void 
 function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null }) {
   const { a, b, answer, cursor, pins } = props, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = b ? mode : 'speed'
   const view = useRef<MapAt | null>(null), was = useRef('')
-  const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, mode: shown, window: props.window }), [answer, shown, props.window])
+  const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, outs: b && shown !== 'speed' ? outsOn(answer, 1) : [], mode: shown, window: props.window }), [answer, shown, props.window])
   const layers = useCanvas((c, s, ink) => {
     const key = `${s.w} ${s.h}`
     if (was.current !== key || !view.current) { was.current = key; view.current = viewOf(s, a, props.window) }

@@ -12,7 +12,7 @@ import type { Part } from './types'
 import { Later } from '../social/ui'
 import { type Studio, inverse, useCursor, useStudio } from './store'
 import { useCanvas } from './useCanvas'
-import { outsOn, runsOf } from './spread'
+import { nameOf, outsOn, runsOf } from './spread'
 import './QuickMap.css'
 
 /** Only while a race runs. */
@@ -22,15 +22,15 @@ type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
 const TAIL = 7
 
-/** Where lap `i` has it, by name, neighbours in one: "C1 to C2, C4, C6 to the line". Two of the four orange parts had no name on the map, and were hunted for (SRV-104.29). */
-function placesOf(parts: readonly Pick<Part, 'name'>[], won: readonly (number | null)[], i: number): string {
+/** Where lap `i` has it, by name, neighbours in one, as the list calls them: "between C1 and C2, C4, C6 and out of it". Two of the four orange parts had no name on the map, and were hunted for (SRV-104.29). */
+function placesOf(parts: readonly Part[], won: readonly (number | null)[], i: number): string {
   const out: string[] = []
   for (let k = 0, end = 0; k < won.length; k = end + 1) {
     end = k
     if (won[k] !== i) continue
     while (won[end + 1] === i) end++
-    const a = parts[k]!.name.split(' to ')[0]!, b = parts[end]!.name.split(' to ').at(-1)!
-    out.push((a === b ? a : `${a} to ${b}`).replace(/\bline\b/i, 'the line'))
+    const ps = parts.slice(k, end + 1)
+    out.push(ps.length === parts.length ? 'every part' : ps.length > 1 || ps[0]!.corner ? (ps.length > 1 ? nameOf(ps) : ps[0]!.name) : `between ${ps[0]!.name.replace(' to ', ' and ').replace(/\bline\b/i, 'the line')}`)
   }
   return out.join(', ')
 }
@@ -111,7 +111,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
       </div>
       {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
         : slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${me === 'You' ? 'you are' : `${me} is`} ${i ? 'quicker' : 'slower'} in ${placesOf(answer.parts, won, i)}` /* the colour is the quicker one's; "where am I slower" had to turn it round */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 ? 'Grey: too close' : 'Too close'} to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${me === 'You' ? 'you are' : `${me} is`} ${i ? 'quicker' : 'slower'}: ${placesOf(answer.parts, won, i)}` /* the colour is the quicker one's; "where am I slower" had to turn it round */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 && mode === 'quicker' ? 'Grey: too close to tell' : `Too close to tell${slots.length > 2 ? ' who is quickest' : ''} in ${level} of ${answer.parts.length} parts`}</span></p>
       ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )
