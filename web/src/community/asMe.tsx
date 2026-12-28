@@ -1,4 +1,5 @@
 // An act that needs a profile (WEB-220): signed in, it is done at once; signed out, a name is asked for first and then the act is finished.
+import { focusBack } from '../kit/back'
 import { handleOf } from '../social/handle'
 import { useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
@@ -54,7 +55,7 @@ async function joined(from: HTMLElement | null, named: boolean, act: () => unkno
     asking = false
     if (!m) return void toast("That didn't load. Try again.", { bad: true })
     await m.openSheet({ title: 'Your name and picture' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
-    if (!there) { from?.focus({ preventScroll: true }); return }
+    if (!there) { focusBack(from); return }
   }
   await act()
 }

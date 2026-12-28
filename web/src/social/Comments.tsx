@@ -2,6 +2,7 @@
 // <CommentsSheet open … />, from the bottom of a phone, a panel at the right of a wide window. From a list: openComments(post).
 // A place is a chip, "C5 · 0:21.4 · 78 km/h", and a press on it moves the page there (`onPlace`). Its own chunk.
 
+import { focusBack } from '../kit/back'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Drawing } from '../compare/drawing'
 import { commentAt, markAnswered, reactToComment, saidOne, type CommentPlace } from '../community/api/places'
@@ -355,7 +356,8 @@ export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: (
     const flat = keyboard(side.current!)
     if (!props.ask) side.current!.focus({ preventScroll: true })
     addEventListener('keydown', key)
-    return () => { flat(); removeEventListener('keydown', key); if (from?.isConnected) from.focus({ preventScroll: true }) }
+    const its = side.current
+    return () => { flat(); removeEventListener('keydown', key); focusBack(from, its) }
   }, [beside])
   if (!open) return null
   const title = plural(n, 'comment'), in_ = <Comments {...rest} bare onCount={(k) => { setN(k); props.onCount?.(k) }} />

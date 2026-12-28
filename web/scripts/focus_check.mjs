@@ -7,12 +7,8 @@ const web = new URL('..', import.meta.url).pathname
 /** By file, the word in it, and why it waits. */
 const WAITS = [
   ['src/app/App.tsx', 'heading.current', 'a recording opens: until then its page is hidden'],
-  ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],
-  ['src/app/FilmAgain.tsx', '.slot-video .player-btn', 'the film is opened first, and brings its own buttons'],
   ['src/social/LapPage.tsx', '#lp-react button', 'the sheet it was pressed in is modal until it is gone', 'soon' /* with #1752 */],
-  ['src/app/panels.ts', '.steadier .switch', 'as above'],
   ['src/compare/DrawLayer.tsx', 'e.focus()', 'the press that wants the field takes the focus away itself, after it'],
-  ['online/signin.tsx', 'box.current?.focus()', 'the field is off until the wrong code is dealt with'],
   // `useFirst` of online/signin.tsx has its .focus( in a function of its own: beside the effect it is a layout effect too.
 ]
 /** From an open bracket to its end, strings and all: enough for what stands here. */
@@ -22,6 +18,8 @@ let files = 0
 for (const f of ['src', 'online'].flatMap((d) => readdirSync(join(web, d), { recursive: true }).filter((f) => /\.tsx?$/.test(f)).map((f) => join(d, f)))) {
   files++
   const s = readFileSync(join(web, f), 'utf8')
+  // Nor taken back from where the reader has gone on to: as something closes or after a wait, by kit/back.ts `focusBack`. (Moderate.tsx has a mend of its own.)
+  if (!/kit\/back\.ts$|social\/Moderate\.tsx$/.test(f)) s.split('\n').forEach((l, i) => { if (/isConnected\) (\w+)\.focus\(|(?:setTimeout|then)\(.*\.focus\(/.test(l) && !WAITS.some(([file, word]) => file === f && l.includes(word)) && !/\bheld\b/.test(l)) wrong.push(`${f}:${i + 1} gives the focus back wherever the reader is by then: focusBack of kit/back.ts`) })
   for (const m of s.matchAll(/(?<![\w])(useEffect|requestAnimationFrame|setTimeout)\(/g)) {
     // What an effect gives back is done as it goes. A listener in it that puts the focus somewhere is to stand in WAITS.
     const whole = body(s, m.index + m[1].length), line = s.slice(0, m.index).split('\n').length

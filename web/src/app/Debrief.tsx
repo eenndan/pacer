@@ -2,6 +2,7 @@
 // with the corners to work on ringed, how it stands at its track, the first finding in a sentence, every lap as a bar. A new recording opens
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
+import { focusBack } from '../kit/back'
 import { MORE, NONE } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
@@ -194,7 +195,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
   }
-  const line = () => close(() => { if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 60)) })
+  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 60)) })
   return (
     <>
       <header class="db-top">
@@ -286,7 +287,7 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
-    if (from?.isConnected) from.focus({ preventScroll: true })
+    focusBack(from)
   })
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)

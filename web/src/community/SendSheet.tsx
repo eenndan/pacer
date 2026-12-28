@@ -1,4 +1,5 @@
 // What can be done with a lap or a comparison (WEB-204), one sheet from everywhere: whom to send it to, then the actions (actions/*.action.ts).
+import { focusBack } from '../kit/back'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -68,5 +69,5 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
 }
 export async function openSendSheet(what: Attach, from: HTMLElement, words?: string): Promise<void> {
   await openSheet({ title: 'Send' }, (close) => <Body what={what} from={from} words={words} close={close} />)
-  if (from.isConnected) from.focus({ preventScroll: true })
+  focusBack(from)
 }

@@ -67,6 +67,80 @@ export default {
     expect(pressed > 100 && gone > 10, `only ${pressed} were pressed and ${gone} went: is it looked at any more?`)
     return `${pressed} kinds of buttons, ${gone} went as they were pressed`
   } },
+  /** `close` comes half a second after a dialog is gone, as on a slow machine, and the reader has pressed Tab by then: the focus stays where they are. One of each kind of button of a lap and of an opened session, so a new dialog there is taken in by itself; of the rest focus_check.mjs reads the source. */
+  'the-focus-stays-with-the-reader': { as: {}, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => addEventListener('close', (e) => {
+      if (!e.isTrusted || !(e.target instanceof HTMLDialogElement)) return
+      e.stopImmediatePropagation()
+      setTimeout(() => { e.target.dispatchEvent(new Event('close')); window.__closed = true }, 500)
+    }, true))
+    const soon = (f, timeout) => page.waitForFunction(f, null, { timeout, polling: 'raf' }).then(() => true, () => false), wrong = []
+    let opened = 0
+    /** With a dialog open: shut by Escape, one Tab, and then its `close`. */
+    const shut = async (what) => {
+      await page.waitForTimeout(250)
+      await page.evaluate(() => { window.__closed = false })
+      await page.keyboard.press('Escape')
+      if (!await soon(() => !document.querySelector('dialog[open]'), 1500)) return false
+      await page.keyboard.press('Tab')
+      const was = await page.evaluateHandle(() => document.activeElement)
+      await soon(() => window.__closed, 700)   // a sheet of the kit goes with its dialog, and says nothing any more
+      await page.waitForTimeout(150)
+      const now = await page.evaluate((was) => { const a = document.activeElement; return a === was || was === document.body || !was.isConnected ? null : `${a.tagName.toLowerCase()} "${(a.ariaLabel ?? a.textContent).trim().slice(0, 40)}"` }, was)
+      if (now) wrong.push(`${what}: the reader has pressed Tab, and is taken back to ${now}`)
+      return !!++opened
+    }
+    const all = async (where, start) => {
+      step(where)
+      await start()
+      const at = await page.evaluate(() => location.hash), seen = []
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press('Shift')
+        const next = await page.evaluate(([seen, not]) => {
+          for (const e of document.querySelectorAll('main button:not(:disabled, [role=radio], [role=tab], [aria-pressed])')) {
+            const name = (e.ariaLabel ?? e.textContent).trim(), k = `${e.className} ${name.split(/[\s,:]/)[0].replace(/\d+/g, '#')}`
+            if (seen.includes(k) || new RegExp(not).test(name) || e.closest('[inert]') || !e.checkVisibility({ visibilityProperty: true })) continue
+            e.focus()
+            if (document.activeElement === e) return { k, name: name.slice(0, 40) }
+          }
+          return null
+        }, [seen, NOT.source])
+        if (!next) return
+        seen.push(next.k)
+        await page.keyboard.press('Enter')
+        const over = await soon(() => document.querySelector('dialog[open]'), 500)
+        if ((over && !await shut(`${where}, "${next.name}"`)) || await page.evaluate((at) => location.hash !== at, at)) await start()
+        else if (!over) await page.keyboard.press('Escape')
+      }
+    }
+    await all('a lap', async () => {
+      await page.goto('about:blank')
+      await go('?social-as=apex_otter#/lap/s1')
+      await until(page, () => document.querySelector('main h1') && !document.querySelector('main [aria-busy=true]'), 'the lap has not come')
+    })
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await page.locator('dialog.debrief[open], main.session .head-acts button').first().waitFor()
+    await page.waitForTimeout(1000)
+    if (await page.locator('dialog[open]').count()) await shut('a session, its debrief')
+    let first = true
+    await all('a session', async () => { if (!first) { await page.evaluate(() => { location.hash = '#/analyse' }); await page.keyboard.press('Escape'); await page.waitForTimeout(400) } first = false })
+    step('its keys')
+    await page.locator('main .head-acts button').first().focus()
+    await page.keyboard.press('?')
+    await page.locator('.keys-card').waitFor()
+    expect(await shut('a session, its keys'), 'the card of the keys does not close')
+    step('the record of a session')
+    await page.evaluate(() => { location.hash = '#/library' })
+    await page.locator('.lib-dots').first().click()
+    await page.getByRole('button', { name: /^Session record/ }).click()
+    await page.locator('.form-dialog').waitFor()
+    expect(await shut('the record of a session'), 'the record of a session does not close')
+    expect(!wrong.length, wrong.join('\n        '))
+    expect(opened > 9, `only ${opened} were opened: is it looked at any more?`)
+    return `${opened} dialogs`
+  } },
   /** The browser's Back, and what lies over a page goes with it; the page that comes has the focus. */
   'back-takes-what-lies-over': async ({ page, go, on, step }) => {
     const back = async (what, to = 'h1') => {
