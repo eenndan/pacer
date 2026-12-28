@@ -231,7 +231,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       // A name and no sign (SRV-97.6): "−0.693" over "Ivo ahead" was read twice, and "+0.317" over "You ahead" as a loss.
       say(p.querySelector('b'), `${(all === null ? text : gap(all)).replace(/^[+−]/, '')} s`)
-      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead so far`)   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
+      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead ${part ? 'on the lap ' : ''}so far`)   /* beside a corner's own: four of four coaches read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)

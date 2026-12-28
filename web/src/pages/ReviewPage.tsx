@@ -59,12 +59,12 @@ function One(props: { q: ReviewRequest; me: string }) {
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
-        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(called(q.lap), q.lap.author.id === vs.author.id ? `${called(q.lap) === 'you' ? 'your' : 'their'} other lap` : called(vs), q.lap.lapTimeS - vs.lapTimeS, (q.lap.author.id === vs.author.id ? ownLevel : lapLevel)(q.lap, vs))}.</p></> : null}</div>
+        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
         {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
         <button type="button" class="k-icon-btn" aria-label="More" onClick={(e) => void menu(q, e.currentTarget)}><Icon name="dots-three" /></button>
       </header>
       <div class="rv-grid">
-        <div class="rv-stage">{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} onCorner={show} onAt={() => {}} onWindow={zoom} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
+        <div class="rv-stage">{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) light(r.n) }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
         <aside class="rv-side">
           {laps ? <>
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}

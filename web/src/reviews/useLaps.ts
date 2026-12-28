@@ -13,14 +13,14 @@ import { warped } from '../social/maths'
 import { lineOf } from '../social/ui'
 
 export interface Laps { lap: LapPost; vs: LapPost | null; answer: CompareAnswer; a: PlayerSide; b: PlayerSide | null; marks: Mark[]; /** `a` is the lap reviewed: dMs above 0 is its loss. */ rows: CornerRow[]; lengthM: number }
-const sideOf = (p: LapPost, x: { lap: LapTelemetry; warp: number[] }): PlayerSide => {
+const sideOf = (p: LapPost, x: { lap: LapTelemetry; warp: number[] }, other = false): PlayerSide => {
   const v = p.media?.video
-  return { name: nameOf(p), t: x.lap.t, speed: x.lap.speed, clip: v ? { id: p.id, name: p.author.name, url: v.url, poster: p.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warped(v.t, x.warp) } : null }
+  return { name: other ? (p.mine ? 'Your other lap' : 'Their other lap') : nameOf(p), t: x.lap.t, speed: x.lap.speed, clip: v ? { id: p.id, name: p.author.name, url: v.url, poster: p.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warped(v.t, x.warp) } : null }
 }
 async function load(id: string, vsId: string | null): Promise<Laps> {
   const [lap, vs, la, lb] = await Promise.all([api.post(id), vsId ? api.post(vsId) : null, api.telemetry(id), vsId ? api.telemetry(vsId) : null]), outline = await outlineOf(lap.track.id)
   const answer = await askCompare({ laps: lb ? [la, lb] : [la], ref: 0, outline })
-  return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
+  return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!, vs.author.id === lap.author.id) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
     marks: answer.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })) }
 }
 /** `vsId` undefined: it is still looked for which one. */

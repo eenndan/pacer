@@ -14,7 +14,7 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { Voice } from '../talk/Voice'
 import { ago, full } from '../messages/when'
-import { Facts, Kind } from './Notes'
+import { Facts, Kind, placed } from './Notes'
 import type { StageHandle } from './Stage'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
@@ -40,7 +40,7 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
           const c = cornerAt(laps, n.atM / laps.lengthM)
           return (
             <li key={n.id} class={`rn-one ${n.done ? 'done' : ''} ${c && c.n === props.lit ? 'lit' : ''}`}>
-              <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{c ? `C${c.n}` : `${Math.round(n.atM)} m`}<Icon name="play" size={14} fill /></button>
+              <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{placed(n.atM, c, laps.lengthM)}<Icon name="play" size={14} fill /></button>
               <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} /></div>
               {mine && n.kind === 'try' ? <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={() => tick(n)}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>Tried</button> : null}
             </li>
