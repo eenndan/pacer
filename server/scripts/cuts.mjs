@@ -15,7 +15,7 @@ const say = (is, what) => { n++; if (!is) bad++; if (!is || loud) console.log(`$
 const here = new URL('..', import.meta.url).pathname, seed = join(dir, 'seed.sql'), run = (cmd, ...a) => { const r = spawnSync(join(here, cmd), a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
 run('../web/node_modules/.bin/tsx', 'scripts/seed.ts', seed)
 run('node_modules/.bin/wrangler', 'd1', 'execute', 'pacer', '--local', '--config', server.config, '--persist-to', server.state, '--file', seed)
-await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled', '--inspector-port', '0'])
+await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled'])
 if (!(await server.ask('/')).status) { console.error(server.log()); await server.end(); process.exit(1) }
 process.on('uncaughtException', (e) => { console.error(e); void server.end().then(() => { rmSync(dir, { recursive: true, force: true }); process.exit(1) }) })
 process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
