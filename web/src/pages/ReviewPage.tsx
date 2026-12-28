@@ -70,7 +70,7 @@ function One(props: { q: ReviewRequest; me: string }) {
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}
             {writing ? <Later load={write} with={{ q, laps, lit, stage, onLit: light, onDraft: setDraft, onSent: () => { go('read'); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {q.after ? <Later load={next} with={{ q }} quiet /> : null}
-              {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. New reviews show in their Activity.</p> : null}
+              {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
               {q.reviews.map((v) => <Answer key={v.id} own={v.by.id === me} q={q} v={v} laps={laps} lit={lit} stage={stage} />)}
               {q.reviews.length ? null : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}

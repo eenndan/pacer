@@ -15,6 +15,9 @@ import { clubTop, myClubs } from '../social/lists'
 import { matches } from '../social/maths'
 import { compared } from './compared'
 import { LapRow } from './LapRow'
+import { toast } from '../kit/toast'
+import { lineOf } from '../social/ui'
+import { byFile } from '../friends/names'
 import './messages.css'
 
 type Tab = 'both' | 'mine' | 'club' | 'saved' | 'last' | 'all'
@@ -36,7 +39,7 @@ async function offer(tab: Tab, me: User, people: readonly User[], club: string |
   return { laps: theirs.items, pairs: await Promise.all((v?.tracks ?? []).slice(0, 4).map((t) => resolve({ kind: 'compare', a: t.a.id, b: t.b.id }))) }
 }
 
-function Picker(props: { people: readonly User[]; done: (a: Attach) => void }) {
+function Picker(props: { people: readonly User[]; done: (a: Attach) => void; duel: (u: User) => void }) {
   const one = props.people.length === 1 ? props.people[0]! : null
   const [me, setMe] = useState<User | null>(null), [tab, go] = useState<Tab>('mine'), [got, set] = useState<Offer | null>(null), [picked, pick] = useState<LapPost[]>([]), [q, find] = useState(''), [clubs, mine] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null)
   useEffect(() => { void whoReads().then((r) => { setMe(r.me); if (r.me) void myClubs().then((l) => { mine(l); setClub(l[0]?.id ?? null) }, () => {}) }) }, [])
@@ -57,6 +60,8 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void }) {
   const called = tab === 'all' && q.trim().length > 1 ? clubs.filter((c) => matches(c.name, q)) : [], box = useRef<HTMLDivElement>(null)
   return (
     <div class="ap" ref={box}>
+      {/* Every coach who wanted to challenge somebody looked behind this plus (SRV-101). */}
+      {one && !byFile(one) ? <button type="button" class="k-btn wide" onClick={() => props.duel(one)}><Icon name="flag-checkered" size={20} />Challenge {one.name.split(' ')[0]} to a duel</button> : null}
       <Segmented options={tabs} value={tab} onChange={go} label="Which laps" look="tabs" />
       {tab === 'all' ? <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, track or class" aria-label="Find a lap" value={q} onInput={(e) => find(e.currentTarget.value)} /></label> : null}
       {tab === 'club' && clubs.length > 1 ? <div class="k-chips" role="group" aria-label="Which club">{clubs.map((c) => <Chip key={c.id} on={c.id === club} onClick={() => setClub(c.id)}>{c.name}</Chip>)}</div> : null}
@@ -77,6 +82,9 @@ function Picker(props: { people: readonly User[]; done: (a: Attach) => void }) {
 
 /** Null: closed without a choice. */
 export function pickAttach(people: readonly User[]): Promise<Attach | null> {
-  let got: Attach | null = null
-  return openSheet({ title: 'Attach', tall: 0.86 }, (close) => <Picker people={people} done={(a) => { got = a; close() }} />).then(() => got)
+  let got: Attach | null = null, duel: User | null = null as User | null
+  return openSheet({ title: 'Attach', tall: 0.86 }, (close) => <Picker people={people} done={(a) => { got = a; close() }} duel={(u) => { duel = u; close() }} />).then(async () => {
+    if (duel) await import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: duel!.handle }), (e) => toast(lineOf(e), { bad: true }))
+    return got
+  })
 }
