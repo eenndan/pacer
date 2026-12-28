@@ -3,7 +3,8 @@
 
 import { type ComponentChild, render } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { leave, modal, turned } from '../kit/modal'
+import { leave, turned } from '../kit/left'
+import { modal } from '../kit/modal'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'

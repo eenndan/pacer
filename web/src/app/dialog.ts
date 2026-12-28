@@ -1,7 +1,8 @@
 // WEB-172: a small form over the page, for what a recording is given by hand (saveTrack.ts, diaryDialog.ts). Plain DOM, as the marks' editor is; its
 // looks are its own, for it stands on the library as well as on the open recording. What `ok` answers is why it was not done; '' closes it.
 
-import { leave, modal, turned } from '../kit/modal'
+import { leave, turned } from '../kit/left'
+import { modal } from '../kit/modal'
 import './dialog.css'
 
 export function form(from: HTMLElement | null, title: string, body: string, act: string, ready: (d: HTMLDialogElement) => void, ok: (d: HTMLDialogElement) => Promise<string>, no = 'Cancel'): Promise<boolean> {
