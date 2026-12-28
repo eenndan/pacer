@@ -15,17 +15,11 @@ export function Segmented<T extends string>(props: { options: readonly Option<T>
   useLayoutEffect(() => {
     const box = row.current, el = box?.querySelector<HTMLElement>('[aria-current], [aria-checked=true]')
     if (props.look !== 'tabs' || !box || !el) return
-    const go = () => {
-      const at = { x: el.offsetLeft, w: el.offsetWidth }, was = kerb.current
-      kerb.current = at
-      if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: at.x - (box.clientWidth - at.w) / 2, behavior: was && !reducedMotion() ? 'smooth' : 'auto' })
-      if (!was || !at.w || was.x === at.x || reducedMotion()) return
-      try { el.animate({ transform: [`translateX(${was.x - at.x}px) scaleX(${was.w / at.w}) skewX(-12deg)`, 'skewX(-12deg)'] }, { duration: 280, easing: 'cubic-bezier(.2,.9,.2,1)', pseudoElement: '::after' }) } catch { /* no such animation here: it is simply there */ }
-    }
-    if (kerb.current) return go()
-    // As it comes the page around it is still being made: measured in the middle of that, all of it was laid out twice (SRV-99). In the next frame it is laid out anyway.
-    const t = requestAnimationFrame(go)
-    return () => cancelAnimationFrame(t)
+    const at = { x: el.offsetLeft, w: el.offsetWidth }, was = kerb.current
+    kerb.current = at
+    if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: at.x - (box.clientWidth - at.w) / 2, behavior: was && !reducedMotion() ? 'smooth' : 'auto' })
+    if (!was || !at.w || was.x === at.x || reducedMotion()) return
+    try { el.animate({ transform: [`translateX(${was.x - at.x}px) scaleX(${was.w / at.w}) skewX(-12deg)`, 'skewX(-12deg)'] }, { duration: 280, easing: 'cubic-bezier(.2,.9,.2,1)', pseudoElement: '::after' }) } catch { /* no such animation here: it is simply there */ }
   }, [value])
   const key = (e: KeyboardEvent) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0

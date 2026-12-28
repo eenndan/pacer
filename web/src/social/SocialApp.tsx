@@ -72,9 +72,7 @@ function land(): void {
   clearTimeout(landed)   // it holds the page left
   // Whether one is in sight is asked only when there is another heading than before: each asking lays the page out, and a page coming in is written to a hundred times (SRV-45).
   let all: HTMLElement[] = []
-  const heads = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')], find = () => (all = heads()).find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement
-  // The one of the page that is left. Alone it is that, seen or not: to ask laid the page out once more as it went, 50 ms on a phone of five years ago (SRV-99).
-  const old = (all = heads()).length > 1 ? find() : all[0]
+  const heads = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')], find = () => (all = heads()).find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
   let ours: Element | null = null
   const seek = (): void => {
     const now = document.activeElement

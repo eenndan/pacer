@@ -16,7 +16,6 @@ import { keepWatching, restood, without, type Kept } from './kept'
 import { lineOf, onMore, plural } from './ui'
 import { onLeave } from './openLap'
 import { newSince, sinceLast } from './visit'
-import { lapLevel } from '../compare/level'
 import type { Who } from './who'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
@@ -97,19 +96,6 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
   /** Put back at its place, the list begins with the cards in sight; those past the window's edges come a moment later (WEB-135). */
   const over = useRef(k.items.length && k.y ? 0 : OVER)
-  // Whether two laps are level is asked of each card as it comes, and worked out once for the two: 12 ms and more on a phone of five years ago, in the very frame the card appears in. So of those still to come, one at a time while nothing else is to do (SRV-99).
-  useEffect(() => {
-    let on = true
-    const coming = all.slice(range.current[1]), step = (): void => {
-      const r = coming.shift()
-      if (!on || !r) return
-      const [a, b] = r.post ? [r.post, props.who?.best(r.post)] : r.item?.kind === 'pair' ? [r.item.a, r.item.b] : []
-      if (a && b) lapLevel(a, b)
-      next()
-    }, next = () => void ('requestIdleCallback' in window ? requestIdleCallback(step, { timeout: 3000 }) : setTimeout(step, 60))
-    const t = setTimeout(next, 400)
-    return () => { on = false; clearTimeout(t) }
-  }, [all, props.who])
   const windowOf = (top: number): [number, number] => {
     const t = now.current.tops, n = now.current.items.length
     return n ? [cardAt(t, -top - over.current), Math.min(n, cardAt(t, innerHeight + over.current - top) + 1)] : [0, 0]
@@ -193,7 +179,10 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const look = () => {
     const top = mark()
     if (top === undefined) return
-    const [a, b] = windowOf(top)
+    const [a, end] = windowOf(top), far = range.current[1] + 1
+    // Those that are not in sight yet one a frame (SRV-99): three at once stood still for a quarter of a second on a phone of five years ago, while it was scrolled.
+    const b = Math.max(Math.min(end, far), Math.min(end, cardAt(now.current.tops, innerHeight - top) + 1))
+    if (b < end) requestAnimationFrame(() => { if (live.current) look() })
     if (a !== range.current[0] || b !== range.current[1]) { range.current = [a, b]; again() }
     // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
     if (!failed.current && !onMore() && top + now.current.tops.at(-1)! < 2.5 * innerHeight + OVER) void load()
