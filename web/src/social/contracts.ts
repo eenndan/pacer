@@ -247,6 +247,8 @@ export interface LapPost {
    *  quicker (WEB-114). Derived from the laps that exist, as `honour` is. Absent: not known, or a lap that ranks nowhere (WEB-111)
    *  and is behind no record; then nothing is said. */
   toRecordS?: number
+  /** SRV-100: it stands as the record, and nobody else has a lap on that leaderboard: then it is praised as no record. */
+  alone?: true
   /** The session this is the best lap of, when a whole session was shared (WEB-109). A session is therefore a lap's
    *  post with this beside it: one id, one thread, one place in every list, record and leaderboard. Absent: a lap
    *  shared alone, as every post before. */

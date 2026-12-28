@@ -1,6 +1,7 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
+import { alike } from '../groups/names'
 import { COPIES_DAYS, LEAVES_DAYS } from '../../leaves'
 import { charge, limit } from '../../limit'
 import { tell } from '../../live'
@@ -51,6 +52,10 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['clubThings', sql`SELECT * FROM club_things WHERE by_id = ${me}`],
     ['clubPosts', sql`SELECT * FROM club_posts WHERE by_id = ${me}`],
     ['clubAnswers', sql`SELECT * FROM club_answers WHERE user_id = ${me}`],
+    // Those they keep, whole, with who stands in them; and where they stand themselves.
+    ['races', sql`SELECT * FROM races WHERE by_id = ${me}`],
+    ['raceDrivers', sql`SELECT d.race_id, d.id, d.kart, d.name, d.user_id IS ${me} AS me FROM races r CROSS JOIN race_drivers d ON d.race_id = r.id WHERE r.by_id = ${me} UNION SELECT race_id, id, kart, name, 1 FROM race_drivers WHERE user_id = ${me}`],
+    ['raceTimes', sql`SELECT t.* FROM races r CROSS JOIN race_times t ON t.race_id = r.id WHERE r.by_id = ${me} UNION SELECT t.* FROM race_drivers d CROSS JOIN race_times t ON t.race_id = d.race_id AND t.driver_id = d.id WHERE d.user_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
     ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],
@@ -180,6 +185,7 @@ export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c,
 async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
+  const theirs = (await c.all<{ r: string; id: string; name: string; own: string }>(sql`SELECT d.race_id AS r, d.id, d.name, u.name AS own FROM race_drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ${id}`)).filter((d) => alike(d.name, d.own)).map((d) => [d.r, d.id])
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
   const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`,
     // Two questions: of more than five parts in one the database wants none.
@@ -220,6 +226,8 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     // A conversation of several goes on without this person: what it was found by has their id in it.
     sql`UPDATE threads SET pair = NULL WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id})`,
+    // A race they drove in keeps its places, and not their name (SRV-98); a name that is somebody else's stays.
+    sql`UPDATE race_drivers SET name = '' WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
     // Looked at here, not before: staff may be shutting it at this moment.
     sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND banned_at IS NOT NULL AND (leaves_at IS NULL OR staff_shut = 1) AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,
