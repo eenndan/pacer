@@ -7,7 +7,7 @@ import { Icon } from '../kit/Icon'
 import { nameIn } from './names'
 import { barAt, differsAt, longerM, lossesOf, nearer, signed, slower } from './say'
 import { atFraction } from '../social/maths'
-import { cornerPlayed, heldCorner } from './walk'
+import { cornerPlayed, heldCorner, isThird, rowsOf } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './Why.css'
@@ -38,12 +38,14 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
     // Only one of the two brakes before the apex: "–" stood here beside its bar in the chart.
     else if (!known && (one !== null || bar !== null)) cells.push(one !== null ? { name: 'Brakes', text: `~${one}`, unit: U.dist, is: 'level', said: `brakes ${one} ${U.dist} before the apex, ${other} ${rest(barAt(answer, c, 0))}` } : { name: 'Brakes', text: bar === 'after' ? 'After apex' : 'Brief', is: 'level', said: `brakes ${rest(bar)}` })
     else cells.push({ name: known && by ? (by > 0 ? 'Brakes early' : 'Brakes late') : 'Brakes', text: !known ? '–' : by ? `${m}` : 'Level', unit: known && by ? U.dist : undefined, is: 'level', said: !known ? 'no brake point on both laps' : by ? `brakes ${m} ${U.dist} ${by > 0 ? 'earlier' : 'later'}` : 'brakes at about the same place' })
+  } else if (!none && holds && holds.from !== holds.to) {
+    // Several parts together: what of them is told by itself, else that none is. "Start +3, Top Level, End −5" was asked whose and of what, and "No one part alone" stood over one that had more than half (SRV-104.30).
+    const r = rowsOf(answer, focus), all = [...r.lose, ...r.gain], third = isThird(holds), [f, t] = holds.span, of = third ? all.filter((x) => { const m = (answer.parts[x.from]!.from + answer.parts[x.to]!.to) / 2; return x.ms > 0 && m >= f && m <= t }) : all.find((x) => x.run && x.from === holds.from && x.to === holds.to)?.of, y = of && [...of].sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms)).find((x) => third || answer.parts.slice(holds.from, holds.to + 1).every((p) => Math.abs(p.ms[focus]! - p.ms[0]!) <= Math.abs(x.ms)))
+    cells.push(y ? { name: 'The most in it', text: `${y.name.replace(' to ', ' \u2013 ')}, ${signed(Math.abs(y.ms)).slice(1)} s`, is: 'level', said: `the most in it is ${y.name}, ${signed(Math.abs(y.ms)).slice(1)} s` } : { name: 'No one part alone', text: 'All of it together', is: 'level', said: 'all of it together, no one part alone' })
   } else if (!none) {
     // No corner's: how fast both are where it begins, at the most and where it ends.
-    const [from, to] = holds && holds.from !== holds.to ? holds.span : [p.from, p.to], v = (i: number) => { const s = answer.laps[i]!.lap.speed; return Array.from({ length: 33 }, (_, j) => atFraction(s, from + ((to - from) * j) / 32)) }, [a, b] = [v(0), v(focus)]
+    const { from, to } = p, v = (i: number) => { const s = answer.laps[i]!.lap.speed; return Array.from({ length: 33 }, (_, j) => atFraction(s, from + ((to - from) * j) / 32)) }, [a, b] = [v(0), v(focus)]
     for (const [name, x, y] of [['Start', a[0]!, b[0]!], ['Top', Math.max(...a), Math.max(...b)], ['End', a[32]!, b[32]!]] as const) cells.push(speed(name, y, x, speedLevel(answer, focus)))
-    // "0.20 s" over three times "Level" was asked where it comes from.
-    if (cells.every((x) => x.is === 'level') && holds) cells.splice(0, 9, { name: 'No one part alone', text: 'All of it together', is: 'level', said: 'all of it together, no one part alone' })
   }
   const name = holds && !c ? holds.name : p.name.replace(' to ', ' – ')
   return (

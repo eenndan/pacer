@@ -4,7 +4,7 @@
 import { slotLevel } from '../compare/level'
 import { U, kmh } from '../app/format'
 import { type Differs, differsAt } from '../compare/say'
-import { SPREAD, runName, runsOf, thirdOf } from '../compare/spread'
+import { restOn, runName, runsOf, within } from '../compare/spread'
 import { type CompareAnswer, partLevel, sumLevel } from '../compare/types'
 
 /** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
@@ -16,13 +16,13 @@ const NONE: Differs = { brakeM: 0, entry: 0, min: 0, exit: 0 }
 /** How the lap in `of` differs from the other there: above 0 it brakes earlier, is quicker. A row without it tells nothing. */
 export const differsIn = ({ is = NONE }: Pick<CornerRow, 'is'>, of: 'a' | 'b' = 'a'): Differs => (of === 'a' ? is : { brakeM: -is.brakeM, entry: -is.entry, min: -is.min, exit: -is.exit })
 /** In whole milliseconds, so that rows + straights = lap exactly. */
-export interface Compared { rows: CornerRow[]; straightsMs: number; /** Under this the straights are level. */ straightsLevelMs: number; lapMs: number; /** Under this the two lap times are level. */ lapLevelMs: number; /** Where most of it came, when no corner has it. */ third?: string; /** The most that parts side by side hold together of the gap (spread.ts), its name as in a sentence. */ run?: { name: string; ms: number } }
+export interface Compared { rows: CornerRow[]; straightsMs: number; /** Under this the straights are level. */ straightsLevelMs: number; lapMs: number; /** Under this the two lap times are level. */ lapLevelMs: number; /** Where it came from all the same, when neither a corner nor parts together have it (spread.ts restOn). */ rest: string; /** The most that parts side by side hold together of the gap (spread.ts), its name as in a sentence. */ run?: { name: string; ms: number } }
 
 /** Two laps of an answer as the pages' table has them (WEB-205): its reference against the lap in slot `other`; alone, against itself. */
 export function comparedOf(w: Pick<CompareAnswer, 'laps' | 'parts' | 'corners' | 'unsteady' | 'asks' | 'spans'>, other = 0): { corners: Corner[]; compared: Compared } {
   const d = (k: number) => w.parts[k]!.ms[0]! - w.parts[k]!.ms[other]!, corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }): Corner => ({ n, enter, apex, exit, left, turnDeg }))
-  const rows = w.corners.map((c, i): CornerRow => ({ ...corners[i]!, dMs: d(c.part), levelMs: partLevel(w.parts[c.part]!, 0, other), a: c.laps[0]!, b: c.laps[other]!, ...(other ? { is: differsAt(w, c, 0, other) } : {}) })), lapMs = w.parts.reduce((s, _, k) => s + d(k), 0), third = thirdOf(w, 0, other), run = runsOf(w, 0, other).filter((r) => r.ms * lapMs > 0).sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms))[0]
-  return { corners, compared: { rows, straightsMs: lapMs - rows.reduce((s, r) => s + r.dMs, 0), straightsLevelMs: sumLevel(w, 'ways', 0, other), lapMs, lapLevelMs: Math.round(1000 * slotLevel(w, 0, other)), ...(third ? { third } : {}), ...(run ? { run: { name: runName(run), ms: Math.abs(run.ms) } } : {}) } }
+  const rows = w.corners.map((c, i): CornerRow => ({ ...corners[i]!, dMs: d(c.part), levelMs: partLevel(w.parts[c.part]!, 0, other), a: c.laps[0]!, b: c.laps[other]!, ...(other ? { is: differsAt(w, c, 0, other) } : {}) })), lapMs = w.parts.reduce((s, _, k) => s + d(k), 0), run = runsOf(w, 0, other).filter((r) => r.ms * lapMs > 0).sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms))[0]
+  return { corners, compared: { rows, straightsMs: lapMs - rows.reduce((s, r) => s + r.dMs, 0), straightsLevelMs: sumLevel(w, 'ways', 0, other), lapMs, lapLevelMs: Math.round(1000 * slotLevel(w, 0, other)), rest: restOn(w, 0, other), ...(run ? { run: { name: runName(run), ms: Math.abs(run.ms) } } : {}) } }
 }
 
 /** Who reads the table: the lap that is to learn ('a' is the page's own) and what each is called in a sentence. */
@@ -57,7 +57,7 @@ function causes(rows: readonly CornerRow[], who: Learner): string {
 }
 
 /** The table in one line, from its figures alone. */
-export function takeaway({ rows, straightsMs, straightsLevelMs, lapMs, lapLevelMs, third, run }: Compared, who: Learner): string {
+export function takeaway({ rows, straightsMs, straightsLevelMs, lapMs, lapLevelMs, rest, run }: Compared, who: Learner): string {
   if (!rows.length) return 'No corner stands out on this line, so there is nothing to split the lap by.'
   const lost = byLoss(rows, who).filter((r) => lossOf(who, r.dMs) >= r.levelMs), all = lost.reduce((s, r) => s + lossOf(who, r.dMs), 0)
   let ms = 0
@@ -72,7 +72,7 @@ export function takeaway({ rows, straightsMs, straightsLevelMs, lapMs, lapLevelM
     const level = lap < 0 && -lapMs * (who.is === 'a' ? 1 : -1) < lapLevelMs, ahead = level ? `The two laps are level, ${s2(-lap)} apart` : lap < 0 ? `${cap(who.name)} is ${s2(-lap)} quicker` : 'The two laps are equally quick'
     return p > 0 ? `${ahead}, but ${lap < 0 && !level ? 'still' : who.name} loses ${s2(p)} ${where}${why}.` : `${ahead}${level ? '' : lap < 0 ? ', and loses nothing in any corner' : ', corner by corner'}.`
   }
-  if (p <= 0) return `${cap(who.name)} loses ${s2(lap)}, ${run && run.ms <= 10 * lap + 5 ? `${s2(Math.round(run.ms / 10))} of it in ${run.name}` : third ? `most of it in the ${third} third of the lap` : SPREAD.toLowerCase()}.`
+  if (p <= 0) return `${cap(who.name)} loses ${s2(lap)}, ${run && run.ms <= 10 * lap + 5 ? `${s2(Math.round(run.ms / 10))} of it in ${run.name}` : within(rest)}.`
   return p <= lap ? `${s2(p)} of the ${s2(lap)} ${who.name} loses is ${where}${why}.`
     : `${cap(who.name)} loses ${s2(p)} ${where}, and wins ${s2(p - lap)} back elsewhere${why}.`
 }
