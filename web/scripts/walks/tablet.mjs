@@ -35,7 +35,7 @@ export default {
         await page.setViewportSize({ width, height })
         await page.waitForTimeout(150)
         // Here and not once before: a part that only a wide window has comes with it.
-        await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim() && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), null, { timeout: 6000 }).catch(() => {})
+        await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), null, { timeout: 6000 }).catch(() => {})
         for (const w of await page.evaluate(first)) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${width}x${height}`])
       }
       await page.setViewportSize({ width: WINDOWS[0][0], height: WINDOWS[0][1] })
@@ -44,6 +44,6 @@ export default {
     expect(!all.length, `${all.length}: ${all.slice(0, 14).join('\n        ')}`)
     return `${pages} pages in ${WINDOWS.length} windows`
   } },
-  /** Words that lie on each other, are cut, are too faint or run over, and what has no name: as on a phone (sight.mjs). */
-  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 678, height: 844 } }, walk: (w) => everyPage(w, 16, [['light', 678], ['dark', 820]], '?social-as=apex_otter') },
+  /** Words that lie on each other, are cut, are too faint or run over, and what has no name: as on a phone (sight.mjs). Half a tablet is a phone's page, wider: `first-window` has it. */
+  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 820, height: 900 } }, walk: (w) => everyPage(w, 16, [['dark', 820]], '?social-as=apex_otter') },
 }

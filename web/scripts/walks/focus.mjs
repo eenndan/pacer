@@ -31,12 +31,16 @@ export default {
         if (!turn) await go(`?social-as=apex_otter${r}`)
         else if (away) { if (away === 'sheet') await page.keyboard.press('Escape'); await page.evaluate((r) => { if (location.hash !== r) location.hash = r }, r).catch(() => {}); await page.waitForTimeout(250); if (await page.evaluate(() => !!document.querySelector('dialog[open]')).catch(() => true)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`) } }
         if (!turn || away) { await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(150) }
+        // Found and given the focus in one go: on a slow machine a card that was marked first was gone before it was pressed (Home draws those near the window alone).
+        await page.keyboard.press('Shift')
         const next = await page.evaluate(([seen, not]) => {
           const kind = (e) => `${e.className.replace(/\b(on|sure|primary)\b/g, '')} ${(e.ariaLabel ?? e.textContent).replace(/\d[\d:.,]*/g, '#').replace(/ (of|to|by|with|from|on|over) .*/, '').slice(0, 24)}`.trim()
           for (const e of document.querySelectorAll('main button:not(:disabled, [role=radio], [aria-haspopup], [aria-pressed])')) {
             const k = kind(e), name = (e.ariaLabel ?? e.textContent).trim()
             if (seen.includes(k) || new RegExp(not).test(name) || !e.checkVisibility({ visibilityProperty: true }) || e.closest('[inert]')) continue
-            e.dataset.next = '1'
+            e.focus()
+            if (document.activeElement !== e) continue
+            window.__went.length = 0
             return { k, name: name.slice(0, 40) }
           }
           return null
@@ -44,10 +48,6 @@ export default {
         // The links of it are read next (addresses.mjs), as it was before anything was pressed: a duel that was declined was the only way to one.
         if (!next) { if (turn) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForTimeout(300) } break }
         seen.add(next.k)
-        const b = page.locator('[data-next]')
-        await page.keyboard.press('Shift')
-        await b.focus()
-        await page.evaluate(() => { delete document.querySelector('[data-next]').dataset.next; window.__went.length = 0 })
         await page.keyboard.press('Enter')
         pressed++
         await page.waitForTimeout(250)

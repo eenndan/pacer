@@ -233,7 +233,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
@@ -286,7 +286,7 @@ export default {
     await post.click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
     await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
-    await sheet.getByText(/guessed the start line/).waitFor()
+    await sheet.getByText(/where Pacer put the start line/).waitFor()
   } },
   // The film runs by itself, and where it was is no place one meant; where one drew the lap to is.
   'comment-where-one-went': { as: PHONE, walk: async ({ page, go, on, step }) => {

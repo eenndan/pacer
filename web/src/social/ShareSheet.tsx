@@ -4,6 +4,7 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
+import { straightsOf } from '../app/finish'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
@@ -282,7 +283,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // Folded until it is asked for, or has something in it that would go along (SRV-79): who posts a first lap has a caption to write.
   const more = all || Object.keys(setup).length > 0 || !!noted
   const about = <>
-    {session.track.provisional ? <p class="k-meta">Pacer guessed the start line, so the time may be a little off.</p> : null}
+    {session.track.provisional ? <p class="k-meta">{((x) => (x ? `Timed from the straight after corner ${x.from}, where Pacer put the start line. The track’s own clock may say a little else.` : 'Timed from a start line that Pacer chose. The track’s own clock may say a little else.'))(straightsOf(session).find((x) => x.here))}</p> : null}
     {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
   </>
   const back = () => (panel ? (owe(false), show(null)) : step && !(props.named && step === 2) ? go(step - 1) : close()), first = !panel && (!step || (props.named && step === 2)), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
