@@ -26,6 +26,26 @@ ok('of each day the quickest, the oldest first, and no slower one of the same', 
 { // Late in the evening and after midnight are two days somewhere: of six hours each, one was lost.
   const x = await lap(mia, 1.36), y = await lap(mia, 1.37), T = Date.UTC(2026, 0, 5, 21, 40); await db(`UPDATE laps SET created_at = ${T} WHERE id = '${x.id}'`); await db(`UPDATE laps SET created_at = ${T + 40 * 6e4} WHERE id = '${y.id}'`)
   ok('two laps forty minutes apart are both there: midnight may be between them', await days('mia') === [x.id, y.id, stays.id].join()) }
+{ // What the coach told them (SRV-97.14): with the list, by the rules of the lap it is about.
+  const R = (m) => `community/reviews/${m}`, review = async (p, l, n, first) => { const q = await p.ask(R('askReview'), { postId: l.id, ask: 'And this one?', corners: [], to: { handles: [h('coach')] }, key: `mine-q-${run}-${n}` }); return (await coach.ask(R('sendReview'), q.id, { key: `mine-a-${run}-${n}`, notes: [{ atM: 40, kind: 'try', text: 'Later.' }], first, summary: '' })).id }, when = (id, ago) => db(`UPDATE reviews SET at = ${T0 - ago * 864e5} WHERE id = '${id}'`), told = async (n) => (await one(n)).told ?? []
+  ok('told nothing, there is nothing', !(await list()).some((d) => d.told || d.reviewed))
+  const a = await review(ana, old, 1, 2), b = await review(leo, first, 2, 1); await when(a, 5)
+  ok('what was told, and the lap that came of it', JSON.stringify((await told('ana')).map((t) => [t.id, t.first, t.lap, t.since])) === JSON.stringify([[a, 2, old.id, now.id]]) && (await told('leo'))[0].since === undefined && !(await one('mia')).reviewed, JSON.stringify(await told('ana')))
+  await db(`UPDATE laps SET drove_on = '2020-01-01' WHERE id IN ('${now.id}', '${slow.id}')`)
+  ok('a lap shared since and driven before is none that came of it, and its day is not told', (await told('ana'))[0].since === undefined && !JSON.stringify(await list()).includes('2020-01-01'))
+  await db(`UPDATE laps SET drove_on = NULL, conditions = 'Wet' WHERE id IN ('${now.id}', '${slow.id}')`)
+  ok('one in the rain is said to be that', (await told('ana'))[0].since === undefined && (await told('ana'))[0].other === 'Wet')
+  await db(`UPDATE laps SET conditions = 'Dry' WHERE id IN ('${now.id}', '${slow.id}')`)
+  await db(`UPDATE laps SET visibility = 'private' WHERE id IN ('${now.id}', '${slow.id}')`)
+  ok('nor one the coach may not see', (await told('ana'))[0].since === undefined && !JSON.stringify(await list()).includes(now.id))
+  await db(`UPDATE laps SET visibility = 'public' WHERE id IN ('${now.id}', '${slow.id}')`)
+  await db(`UPDATE laps SET visibility = 'private' WHERE id = '${first.id}'`)
+  ok('of a lap that is out of sight only that there was a review', !(await one('leo')).told && (await one('leo')).reviewed === true && !JSON.stringify(await list()).includes(b))
+  await db(`UPDATE laps SET visibility = 'public' WHERE id = '${first.id}'`)
+  const c = [await review(ana, old, 3, 3), await review(ana, old, 4, 1)]
+  ok('two of a place, the last ones', (await told('ana')).map((t) => t.id).sort().join() === [...c].sort().join())
+  await eve.ask(D('keepDriver'), h('ana')); ok('and another who looks after them is told nothing of it', !(await one('ana', eve)).told && !(await one('ana', eve)).reviewed); await eve.ask(D('keepDriver'), h('ana'), false)
+}
 await coach.ask('social/follow', h('leo'))
 ok('a lap for followers once one follows, and a private one never', await days('leo') === shy.id && !JSON.stringify(await list()).includes(own.id))
 await coach.ask('social/follow', h('leo'), false)
