@@ -25,7 +25,7 @@ function useSend(run: () => Promise<void>): { busy: boolean; error: string | nul
 const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err" role="alert">{props.line}</p> : null)
 
 /** Said where it is written: what stands on a club's page is not for its drivers alone, but for its news (SRV-98). */
-const Seen = ({ what }: { what: 'day' | 'note' }) => (import.meta.env.VITE_ONLINE ? <p class="k-meta">Anybody who opens the club’s page sees this {what}, in the club or not.</p> : null)
+const Seen = ({ what }: { what: 'day' | 'note' }) => (import.meta.env.VITE_ONLINE ? <p class="k-meta">Anybody who opens the club’s page sees this {what}, in the club or not{what === 'day' ? ', once there is a public lap at the track' : ''}.</p> : null)
 export function DayForm({ h, close }: { h: Here; close: () => void }) {
   const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
   const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), asked = useRef(requestKey()).current

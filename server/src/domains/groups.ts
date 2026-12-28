@@ -21,7 +21,7 @@ import { giveBack, limit } from '../limit'
 import { tell } from '../live'
 import { away, inSight, ranks, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
-import { knowsTrack, seesTrack } from '../tracks'
+import { knowsTrack, seesTrack, seesTrackAt } from '../tracks'
 import { posts } from './groups/posts'
 import type { SocialPart, Table } from './table'
 
@@ -40,7 +40,9 @@ const unhidden = (c: Ctx, x: string): Sql => sql`(${of(x)}.hidden_at IS NULL OR 
 /** Clubs the reader may see: `FROM clubs k WHERE ${seesClub(c)}`. One with nobody in it they may know of is not there. */
 export const seesClub = (c: Ctx, k = 'k'): Sql => and(unhidden(c, k), sql`EXISTS (SELECT 1 FROM club_members m WHERE ${known(c, of(`${k}.id`))})`)
 /** `FROM challenges x LEFT JOIN clubs k ON k.id = x.club_id`. One for everyone goes where its maker goes; a club's is the club's. */
-const seesChallenge = (c: Ctx): Sql => and(unhidden(c, 'x'), sql`CASE WHEN x.club_id IS NULL THEN ${unblocked(c, of('x.made_by'))} ELSE ${seesClub(c)} END`)
+const seesChallenge = (c: Ctx): Sql => and(unhidden(c, 'x'), sql`CASE WHEN x.club_id IS NULL THEN ${unblocked(c, of('x.made_by'))} ELSE ${seesClub(c)} END`,
+  // At a track the reader knows of; its people, and who made it, know where theirs is (SRV-98).
+  sql`x.made_by = ${c.who} OR (x.club_id IS NOT NULL AND ${isIn(of('x.club_id'), sql`${c.who}`)}) OR ${seesTrackAt(c, of('x.track_id'))}`)
 const hid = (c: Ctx, kind: 'club' | 'challenge', id: Sql): Sql => sql`EXISTS (SELECT 1 FROM hidden_groups WHERE user_id = ${c.who} AND kind = ${kind} AND id = ${id})`
 
 /** Whether the lap `l` counts in the challenge `x`, the same for every reader. After the end it had to be public and so called by then; who is in was in then. */
@@ -64,17 +66,17 @@ const gap = (p: Place): number => Math.round((p.lap_time_s - p.best) * 1000) / 1
 
 // ---- clubs --------------------------------------------------------------------------------------------------
 
-interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number }
+interface ClubRow { id: string; name: string; about: string; home_track_id: string | null; made_by: string | null; t_name: string | null; members: number; member: number; hid: number; /** At home where the reader knows of no track. */ untold?: true }
 /** Which of these tracks the reader knows of: what only its driver drove is no more told by a club than by its page. */
 const tracksSeen = async (c: Ctx, ids: Iterable<string>): Promise<Set<string>> => { const all = new Set(ids); return new Set(all.size ? (await c.all<{ id: string }>(sql`SELECT t.id FROM tracks t WHERE t.id IN ${list(all)} AND ${seesTrack(c)}`)).map((t) => t.id) : []) }
 /** Its people know where it is at home, as in what it is told; to anybody else a track that nobody drove for all to see is none (SRV-98): its name went to everybody, and the club's page asked for it and was not there. */
 async function homes<T extends { member: number; home_track_id: string | null; t_name: string | null }>(c: Ctx, rows: T[]): Promise<T[]> {
   const asked = rows.flatMap((r) => (!r.member && r.home_track_id && r.t_name !== null ? [r.home_track_id] : [])), seen = await tracksSeen(c, asked)
-  return asked.length === 0 ? rows : rows.map((r) => (r.member || !r.home_track_id || seen.has(r.home_track_id) ? r : { ...r, t_name: null }))
+  return asked.length === 0 ? rows : rows.map((r) => (r.member || !r.home_track_id || seen.has(r.home_track_id) ? r : { ...r, untold: true as const }))
 }
 const clubRows = async (c: Ctx, where: Sql, more = NONE): Promise<ClubRow[]> => homes(c, await c.all<ClubRow>(sql`SELECT k.id, k.name, k.about, k.home_track_id, k.made_by, t.name AS t_name, k.members - (SELECT COUNT(*) FROM club_members m WHERE m.club_id = k.id AND m.left_at IS NULL AND m.user_id IN ${away(c)}) AS members,
   ${isIn(of('k.id'), sql`${c.who}`)} AS member, ${hid(c, 'club', of('k.id'))} AS hid FROM clubs k LEFT JOIN tracks t ON t.id = k.home_track_id WHERE ${and(where, seesClub(c))} ${more}`))
-const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
+const clubOf = (c: Ctx, r: ClubRow): Club => ({ id: r.id, name: r.name, about: r.about, homeTrack: r.home_track_id && r.t_name !== null && !r.untold ? { id: r.home_track_id, name: r.t_name } : null, members: r.members, member: !!r.member, ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) })
 /** The club as the reader may see it, or 'not-found'. */
 export const clubRow = async (c: Ctx, id: unknown): Promise<ClubRow> => (typeof id === 'string' && (await clubRows(c, sql`k.id = ${id}`))[0]) || (() => { throw lost('That club') })()
 const orNull = async (c: Ctx, id: string): Promise<Club | null> => { const [r] = await clubRows(c, sql`k.id = ${id}`); return r ? clubOf(c, r) : null }
@@ -117,6 +119,8 @@ async function manyFor(c: Ctx): Promise<ClubRow[]> {
 const clubsOf = async (c: Ctx, own = false): Promise<Club[]> => (own ? (await clubRows(c, theirs(c))).filter((r) => !r.hid) : await manyFor(c))
   .map((r) => clubOf(c, r)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name))
 
+/** For everybody only where everybody knows the track: else nobody would find it, and nobody be told why. */
+async function forAll(c: Ctx, track: string): Promise<void> { if (!(await knowsTrack(c.as(null), track))) throw no('Nobody else knows that track yet. Share a lap there that everybody can see first.') }
 async function mineToRun(c: Ctx, id: unknown): Promise<ClubRow> {
   need(c)
   const r = await clubRow(c, id)
@@ -261,6 +265,7 @@ export const social = {
     const title = titleOf(d.title), w = await whatOf(c, { trackId: d.trackId, vehicleClass: d.vehicleClass, conditions: d.conditions ?? null }), club = d.clubId == null ? null : await clubRow(c, d.clubId)
     const outside = () => mayNot(`Only members of ${club!.name} can make a challenge for it.`)
     if (club && !club.member) throw outside()
+    if (!club) await forAll(c, w.trackId)
     const { startsAt, endsAt } = times(c.now, d.startsAt ?? c.now, d.endsAt)
     await limit(c, 'challenge', 40, DAY)
     const n = await c.run(sql`INSERT INTO challenges (id, title, track_id, vehicle_class, conditions, club_id, made_by, made_at, starts_at, ends_at) SELECT ${id}, ${title}, ${w.trackId}, ${w.vehicleClass}, ${w.conditions}, ${club?.id ?? null}, ${me.id}, ${c.now}, ${startsAt}, ${endsAt}
@@ -279,6 +284,7 @@ export const social = {
       const inIt = () => mayNot('Somebody else has a lap in it: only its name can be changed now.')
       if (await c.one(sql`SELECT 1 FROM challenges x WHERE x.id = ${r.id} AND ${others(c)}`)) throw inIt()
       const w = await whatOf(c, is), t = times(c.now, start, end, r.starts_at)
+      if (!r.club_id && w.trackId !== r.track_id) await forAll(c, w.trackId)
       if (t.endsAt <= c.now) throw no('That end has passed. To end it now, close it.')
       // Told of its last day by the end it had: that is told again when it comes.
       const [n] = await c.batch([sql`UPDATE challenges AS x SET title = ${title}, track_id = ${w.trackId}, vehicle_class = ${w.vehicleClass}, conditions = ${w.conditions}, starts_at = ${t.startsAt}, ends_at = ${t.endsAt}, told = 0 WHERE x.id = ${r.id} AND x.ends_at > ${c.now} AND NOT ${others(c)}`,
@@ -431,7 +437,10 @@ export const more = {
       if (r) tell(c, [c.who, ...await membersOf(c, r.club_id)], { names: [LISTS[r.kind]] })
     },
     /** What its maker chose for that week, if they did. */
-    corner: async (c, id: unknown, week: unknown) => { if (typeof week !== 'number' || !Number.isInteger(week)) throw no('That could not be read.'); return (await thingsOf(c, id, 'corner', sql`key = ${String(week)}`, 1))[0] ?? null },
+    corner: async (c, id: unknown, week: unknown) => { if (typeof week !== 'number' || !Number.isInteger(week)) throw no('That could not be read.'); const [x] = await thingsOf(c, id, 'corner', sql`key = ${String(week)}`, 1)
+      // Only who runs it chooses one, and who that is its people are told (`top`).
+      if (x && !(await clubRow(c, id)).member) delete x.by
+      return x ?? null },
     /** For the week it is; null: as it follows from the laps. */
     chooseCorner: async (c, id: unknown, x: unknown) => {
       const k = await mayWrite(c, id, true), week = weekOf(c.now)

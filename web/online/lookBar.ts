@@ -11,8 +11,9 @@ const WHO: readonly (readonly [As, string, string])[] = [['anybody', 'Anybody', 
 /** Whose club, or a day of it, is at this address. */
 const clubIn = (hash: string): string | undefined => { const m = /^#\/(?:club|clubday)\/([^/?]+)/.exec(hash); try { return m ? decodeURIComponent(m[1]!) : undefined } catch { return undefined } }
 const said = new URLSearchParams(location.search), of = said.get('of') ?? '', club = clubIn(location.hash) === of, n = Number(said.get('n') ?? NaN), lapIn = (hash: string): string | undefined => /^#\/(?:lap|session)\/([^/?]+)/.exec(hash)?.[1]
-const goes = (hash: string): boolean => club ? clubIn(hash) === of : !!lapIn(hash) || hash.split('?')[0] === to.user(of)
-const out = (): void => location.replace(`${location.pathname}${club ? (goes(location.hash) ? location.hash : to.club(of)) : lapIn(location.hash) ? location.hash : '#/me'}`)
+/** From a club to its drivers and their laps as well: to somebody outside those are as anybody has them, and "what does she get if she presses his name" had no answer. */
+const goes = (hash: string): boolean => club ? clubIn(hash) === of || !!lapIn(hash) || /^#\/u\/[^/?]/.test(hash) : !!lapIn(hash) || hash.split('?')[0] === to.user(of)
+const out = (): void => location.replace(`${location.pathname}${club ? (clubIn(location.hash) === of ? location.hash : to.club(of)) : lapIn(location.hash) ? location.hash : '#/me'}`)
 export function bar(as: As): void {
   const box = document.createElement('div'), say = document.createElement('p'), pick = document.createElement('div'), done = document.createElement('button'), many = document.createElement('small')
   box.id = 'as'
@@ -38,7 +39,7 @@ export function bar(as: As): void {
   const look = async (): Promise<void> => {
     const hash = location.hash, id = lapIn(hash)
     if (!goes(hash)) return back()
-    if (id && (await ask<LapPost>('social/post', [decodeURIComponent(id)]).then((p) => p.author.handle !== of, () => false))) { if (location.hash === hash) back(); return }
+    if (id && !club && (await ask<LapPost>('social/post', [decodeURIComponent(id)]).then((p) => p.author.handle !== of, () => false))) { if (location.hash === hash) back(); return }
     if (location.hash === hash) at = hash
   }
   void look()

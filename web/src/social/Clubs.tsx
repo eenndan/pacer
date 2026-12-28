@@ -149,7 +149,7 @@ function OneClub(props: { id: string; q?: string }) {
         {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
-      {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2></div><Board club={club} me={me} q={props.q} /></section> : null}
+      {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2>{import.meta.env.VITE_ONLINE ? <span class="k-meta">public laps</span> : null}</div><Board club={club} me={me} q={props.q} /></section> : null}
       {tab === 'drivers' ? (
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2></div>

@@ -16,8 +16,11 @@ const post = await pat.ask(C('tell'), club.id, { text: 'Word-news', on: day(5), 
 await pat.ask(C('planDay'), club.id, { day: key(T.id, 9), title: 'Word-day' }); await pat.ask(C('planDay'), club.id, { day: key(yard.track.id, 12), title: 'Word-yardday' })
 await hana.ask(C('pinNote'), club.id, { track: T.id, vehicleClass: 'Senior', corner: 1, text: 'Word-note' }); await pat.ask(C('setCover'), club.id, yard.track.id)
 await pat.ask(S('makeChallenge'), { title: 'Word-contest', trackId: T.id, vehicleClass: 'Senior', endsAt: Date.now() + 9 * 864e5, clubId: club.id })
-const week = 1e4, asks = (id) => [[S('club'), id], [C('top'), id], [C('people'), id], [C('ids'), id], [C('days'), id], [C('notes'), id], [C('corner'), id, week], [C('cover'), id], [S('challenges'), id], [S('feed'), null, { clubId: id }], [S('leaderboard'), T.id, { vehicleClass: 'Senior', clubId: id }], ['more/circle/reader', { club: id, tracks: [T.id, yard.track.id], all: true }]]
-const inside = [[C('posts'), club.id], [C('who'), post.id]], more = [[C('page'), `Yard club ${run}`], [C('faces'), [club.id, home.id]], [S('clubs')]]
+// Who runs it chose this week's corner; and a contest is at the track that only they know.
+const week = Math.floor((Date.now() - 4 * 864e5) / (7 * 864e5)); await pat.ask(C('chooseCorner'), club.id, { track: T.id, vehicleClass: 'Senior', corner: 1 })
+const its = await pat.ask(S('makeChallenge'), { title: 'Word-yardcontest', trackId: yard.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 9 * 864e5, clubId: club.id })
+const weeks = [week - 1, week, week + 1], asks = (id) => [[S('club'), id], [C('top'), id], [C('people'), id], [C('ids'), id], [C('days'), id], [C('notes'), id], ...weeks.map((w) => [C('corner'), id, w]), [C('cover'), id], [S('challenges'), id], [S('feed'), null, { clubId: id }], [S('leaderboard'), T.id, { vehicleClass: 'Senior', clubId: id }], ['more/circle/reader', { club: id, tracks: [T.id, yard.track.id], all: true }]]
+const inside = [[C('posts'), club.id], [C('who'), post.id]], more = [[C('page'), `Yard club ${run}`], [C('faces'), [club.id, home.id]], [S('clubs')], [S('challenges')], ['more/challenges/page'], [S('challenge'), its.id]]
 const all = async (w, list) => (await Promise.all(list.map(async ([q, ...a]) => `${q} ${JSON.stringify(await w.raw(q, ...a))}`))).join('\n')
 const looks = async (list) => (await Promise.all(list.map(async ([q, ...a]) => JSON.stringify(await (await pat.go(`/api/${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-As': 'anybody' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) })).json())))).join('\n')
 const read = [...asks(club.id), ...asks(home.id)], said = { nobody: await all(nobody, [...read, ...inside, ...more]), 'who is not in it': await all(far, [...read, ...inside, ...more]), 'who follows one of its drivers': await all(fan, [...read, ...inside, ...more]), 'who looks as anybody': await looks(read) }
@@ -26,12 +29,19 @@ for (const [who, s] of Object.entries(said)) {
   const lacks = ['Word-about', 'Word-day', 'Word-note', 'Word-contest', 'Lap-open', 'Lap-hana', 'Lap-finn', h('finn')].filter((x) => !s.includes(x)), leaks = has(s, 'Word-news', 'Word-answer', 'Lap-own', 'Lap-yard', ...(who === 'who follows one of its drivers' ? [] : ['Lap-fans']), `"${day(5)}"`)
   ok(`${who}: its words, drivers, public laps, planned day, note and contest`, !lacks.length); if (lacks.length) console.log(`     lacks ${lacks.join()}`)
   ok(`${who}: nothing of its news, its date or who comes, nor a lap that is not theirs to see`, !leaks.length); if (leaks.length) console.log(`     has ${leaks.join()}`)
-  const track = has(s, `Yard ${run}`, yard.track.id, 'Word-yardday')
+  const track = has(s, `Yard ${run}`, yard.track.id, 'Word-yardday', 'Word-yardcontest')
   ok(`${who}: no track that only its driver knows, by name, by id, or by a day there`, !track.length); if (track.length) console.log(`     has ${track.join()}`)
 }
 ok('a lap for followers is on no list of the club but the laps of its drivers, and there for who follows', !JSON.stringify(await fan.raw(S('leaderboard'), T.id, { vehicleClass: 'Senior', clubId: club.id })).includes('Lap-fans') && JSON.stringify(await fan.raw(S('feed'), null, { clubId: club.id })).includes('Lap-fans'))
+const chosen = (await Promise.all(weeks.map((w) => pat.ask(C('corner'), club.id, w)))).find(Boolean), told = (await Promise.all(weeks.map((w) => far.ask(C('corner'), club.id, w)))).find(Boolean)
+ok('the corner of the week is told, and not who chose it: that is who runs the club', chosen?.by && told?.corner === 1 && !('by' in told) && !('by' in (await far.ask(C('top'), club.id))))
+ok('its drivers see the contest at that track; one for everybody is not made there, and it says why', (await hana.ask(S('challenge'), its.id)).title === 'Word-yardcontest' && await pat.fails('invalid', S('makeChallenge'), { title: 'All', trackId: yard.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 9 * 864e5 }))
 ok('its drivers read its news, and know where it is at home', (await all(hana, inside)).includes('Word-answer') && (await hana.ask(S('club'), home.id)).homeTrack?.name === `Yard ${run}` && (await hana.ask(C('days'), club.id)).length === 2)
 ok('somebody outside sees such a club, without a home', (await far.ask(C('top'), home.id)).homeTrack === null && (await far.ask(S('clubs'))).find((k) => k.id === home.id)?.homeTrack === null)
+// Who runs it and is not in it any more, and does not know the track it is at home on, changes its words and nothing else.
+const mill = await share(hana, 5, 'Lap-mill', 'public', { name: `Mill ${run}` }), third = await pat.ask(S('makeClub'), { name: `Mill club ${run}`, about: '', homeTrackId: mill.track.id }); await hana.ask(S('joinClub'), third.id); await pat.ask(S('joinClub'), third.id, false); await hana.ask(S('setVisibility'), mill.id, 'private')
+await pat.ask(S('editClub'), third.id, { about: 'New words' })
+ok('a club keeps its home when who runs it changes something else', (await hana.ask(S('club'), third.id)).homeTrack?.name === `Mill ${run}` && (await pat.ask(S('club'), third.id)).homeTrack === null)
 await share(pat, 4, 'Lap-shown', 'public', { id: yard.track.id })
 ok('once a lap there is for everybody, so is the track', (await far.ask(C('top'), home.id)).homeTrack?.name === `Yard ${run}` && (await far.ask(C('days'), club.id)).length === 2)
 ok('looking changes nothing, and reads no news', (await (await pat.go(`/api/${C('posts')}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-As': 'anybody' }, body: JSON.stringify({ 0: club.id }) })).json()).error?.code === 'forbidden')
