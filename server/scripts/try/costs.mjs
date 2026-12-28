@@ -105,9 +105,11 @@ ok('a small one', (await say()) === 'forbidden,forbidden,ok')
 await fill(`cost-all|${ip}`, 2000 * M)
 const kept = await say(); await fill(`cost|${oid}`, 20 * M)
 ok('and for all together there is an end as well, with a part for each who was there before', kept === 'forbidden,forbidden,ok' && (await say()) === 'forbidden,forbidden,forbidden')
-const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`))[0].join(), then = await lines()
+const lines = async () => new Map(await db(`SELECT key, n FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`)), then = await lines()
 for (let i = 0; i < 5; i++) await guest.once('social/feed')
-ok('what is refused then writes nothing', (await lines()) === then)
+// A row may go meanwhile: it is a minute's, and the clean-up that another file here calls takes those that are over.
+const since = [...(await lines())].filter(([key, n]) => n !== then.get(key))
+ok(`what is refused then writes nothing${since.length ? `: ${JSON.stringify(since)}` : ''}`, !since.length)
 const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)
 ok('nor does a file come in, or go out', shot.includes('tomorrow') && (await old.go(`/media/${id}/x`)).status !== 200 && (await amy.go(`/media/${file}`)).status === 503)
 const minute = async (key, n) => { const at = Math.floor(Date.now() / 6e4); for (const m of [at, at + 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${m}', ${n}, ${(m + 1) * 6e4}) ON CONFLICT (key) DO UPDATE SET n = ${n}`) }
