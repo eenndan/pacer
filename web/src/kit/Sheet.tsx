@@ -46,10 +46,10 @@ function Opened(props: SheetProps) {
     const d = ref.current!
     d.showModal()
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
-    // Another page: at once, and where the browser goes by phase before that page looks for the focus (SocialApp.tsx; Chrome goes by the order they were put on). While it went, for EXIT ms, it was modal still, no field of the new page took the focus,
-    // and a title that was typed there went nowhere (SRV-104).
+    // Another page: at once. While it went, for EXIT ms, it was modal still, no field of the new page took the focus, and a title that was typed there went nowhere (SRV-104).
+    // Not by capture: WebKit then closed it before the page turned (SocialApp.tsx), so the focus was given back to a button that was about to go, and went on from there to its neighbour and not to the new heading.
     const turned = () => end()
-    addEventListener('hashchange', turned, true)
+    addEventListener('hashchange', turned)
     const flat = keyboard(d)
     // Thrown: on from where the finger left it.
     const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
@@ -58,7 +58,7 @@ function Opened(props: SheetProps) {
       d.style.transform = 'translateY(105%)'
       setTimeout(end, EXIT)
     } })
-    return () => { still(); flat(); removeEventListener('hashchange', turned, true); if (d.open) d.close() }
+    return () => { still(); flat(); removeEventListener('hashchange', turned); if (d.open) d.close() }
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}
