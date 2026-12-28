@@ -89,7 +89,7 @@ export default {
       await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' }))
       await b.click()
     }
-    const words = page.getByRole('textbox', { name: 'C2 in your own words' }), undo = on('button', 'Undo'), news = page.getByRole('status').getByText(/ in your duel$/)
+    const words = page.getByRole('textbox', { name: 'C2 in your own words' }), undo = on('button', 'Undo')
     const asked = page.waitForRequest(/\/assets\/drive-[^/]*\.js$/, { timeout: 40_000 })
     await page.reload()
     await words.waitFor()
@@ -101,13 +101,15 @@ export default {
     await answers(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), undefined, { what: 'the opponent drove a lap' })
     await page.waitForTimeout(1000)   // it was said some ms after the lap was kept
     expect(await undo.count() === 1, `Undo is gone: "${await page.getByRole('status').allInnerTexts()}"`)
+    // Noted whenever it is said: it stays for 6 s, and on a slow machine it had been and gone before it was looked for.
+    await page.evaluate(() => { const look = () => { if (/ in your duel/.test(document.querySelector('.k-toasts')?.textContent ?? '')) window.told = true }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true }) })
     await undo.click()
     await words.waitFor()
     step('and is told of afterwards')
     // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94). Nor on
-    // words (SRV-99), of which "About" is full: Settings has the same room every day.
-    await page.evaluate(() => { location.hash = '#/settings' })
-    await news.waitFor()
+    // words (SRV-99), of which "About" and Settings are full. An address that is no page has a few in its middle, every day.
+    await page.evaluate(() => { location.hash = '#/no/such/page' })
+    await page.waitForFunction(() => window.told, null, { timeout: 40_000 })
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {
     await go('#/card')
