@@ -5,7 +5,7 @@
 import { MORE, NONE } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
 import { LEVEL_S } from '../analysis/quickest'
 import { toSecond } from '../analysis/typical'
@@ -131,7 +131,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   useEffect(() => { if (asked && begins.length) pickLine('pick') }, [])
   // On a phone the drawing is under what is said. And back to what is said of it, once it is done.
   const chose = useRef(false), fixed = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); art.current?.querySelector('.db-ask')?.scrollIntoView({ block: 'nearest' }); (rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]') ?? rings.current?.querySelector<HTMLElement>('.db-flag'))?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }); fixed.current?.querySelector('button')?.focus({ preventScroll: true }) } }, [picking])
+  useLayoutEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); art.current?.querySelector('.db-ask')?.scrollIntoView({ block: 'nearest' }); (rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]') ?? rings.current?.querySelector<HTMLElement>('.db-flag'))?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }); fixed.current?.querySelector('button')?.focus({ preventScroll: true }) } }, [picking])
   const begin = (x: Straight): void => {
     pickLine('busy')
     void import('./Sectors').then((m) => m.setLine(s, x.line, (ok) => { pickLine(ok === null ? 'pick' : ''); if (ok) return; void import('../kit/toast').then(({ toast }) => toast(ok === null ? 'The laps are still being timed. Try again in a moment.' : "Laps couldn't be timed from there. The line stays where it was.", { bad: true })) })).catch((e) => { pickLine(''); lost(e) })
@@ -188,7 +188,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const keepIt = async (): Promise<void> => {
     const m = await import('./keepNext').catch(lost)
     if (!m || !lead) return
-    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); setTimeout(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
+    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
       const { FULL } = await import('../store/card'), { toast } = await import('../kit/toast'), full = (e as Error).message === FULL
       if (!full) console.error(e)
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })

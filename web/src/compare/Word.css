@@ -1,0 +1,2 @@
+.ti-word { display: flex; align-items: flex-start; gap: var(--s3); min-height: 44px; padding: var(--s2) 0; color: var(--fg); font-size: 15px; line-height: 21px; text-decoration: none; }
+.ti-word > span { min-width: 0; overflow-wrap: anywhere; } .ti-word small { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }

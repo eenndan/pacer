@@ -52,7 +52,7 @@ export default function SessionPage(props: { id: string }) {
   const n = session.laps.length, i = session.laps.indexOf(open), isMine = me?.id === post.author.id, gained = session.laps.find((l) => !l.off)!
   const height = (l: SessionLap) => 100 - 78 * Math.min(1, Math.max(0, (l.timeS - sum.lo) / (sum.hi - sum.lo || 1)))
   const step = (by: number) => { const l = session.laps[i + by]; if (l) pick(l.n) }
-  const key = (e: KeyboardEvent) => { const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (by && session.laps[i + by]) { e.preventDefault(); step(by); requestAnimationFrame(() => strip.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })) } }
+  const key = (e: KeyboardEvent) => { const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (by && session.laps[i + by]) { e.preventDefault(); step(by); queueMicrotask(() => strip.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })) } }
   return (
     <article class="ses">
       <header class="ses-head">

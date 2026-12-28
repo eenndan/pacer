@@ -79,7 +79,7 @@ export default function Search(props: { q: string }) {
     return () => void (live = false)
   }, [asked, turn])
   useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
-  useEffect(() => field.current?.focus(), [])
+  useLayoutEffect(() => field.current?.focus(), [])
   const type = (v: string) => {
     setText(v)
     clearTimeout(rest.current)

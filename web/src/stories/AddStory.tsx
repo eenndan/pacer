@@ -70,7 +70,7 @@ function Body({ what, close }: { what?: Attach; close: () => void }) {
       {what || picked.length ? (
         <div class="st-end">
           {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
-          {what || both || !picked[0] || !all?.some((p) => p !== picked[0] && p.track.id === picked[0]!.track.id) ? null : <button type="button" class="k-btn small" onClick={(e) => { const box = e.currentTarget.closest('.st-add')!; pair(true); requestAnimationFrame(() => box.querySelector<HTMLElement>('.st-pick[aria-pressed=false]')?.focus()) }}><Icon name="square-split-horizontal" size={18} />Against another lap</button>}
+          {what || both || !picked[0] || !all?.some((p) => p !== picked[0] && p.track.id === picked[0]!.track.id) ? null : <button type="button" class="k-btn small" onClick={(e) => { const box = e.currentTarget.closest('.st-add')!; pair(true); queueMicrotask(() => box.querySelector<HTMLElement>('.st-pick[aria-pressed=false]')?.focus()) }}><Icon name="square-split-horizontal" size={18} />Against another lap</button>}
           <textarea class="st-input" rows={2} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
           <button type="button" class="k-btn primary big" disabled={busy} onClick={() => void share()}><Icon name="plus-circle" size={20} />Add to story</button>
           {import.meta.env.VITE_ONLINE ? <p class="k-meta">{WHO_SEES[narrow]}, for 24 hours.</p> : null}

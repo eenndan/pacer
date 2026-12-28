@@ -349,7 +349,7 @@ export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: (
   const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null), [pressed] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => { const f = () => set(wide.matches); wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, [])
   const beside = open && big && !!props.onPlace
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!beside) return
     const now = document.activeElement as HTMLElement | null, from = side.current!.contains(now) ? pressed : now /* its field has the focus already where a corner was spoken of */, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
     const flat = keyboard(side.current!)

@@ -92,7 +92,7 @@ function Tracks({ recs, onDone }: Props) {
   const load = () => circuits().then(set, () => { set([]); say("Your tracks couldn't be read.") })
   useEffect(() => { void load(); const on = () => { if (!document.hidden && !document.querySelector('.your-tracks form')) void load() }; document.addEventListener('visibilitychange', on); addEventListener('pacer-restored', on); return () => { document.removeEventListener('visibilitychange', on); removeEventListener('pacer-restored', on) } }, [])
   const failed = (e: unknown) => { if (!(e instanceof NoTrack)) console.error(e); say(e instanceof NoTrack ? e.message : "That wasn't kept: this browser's store refused it. Try again.") }
-  const back = (sel: string) => requestAnimationFrame(() => (box.current?.querySelector<HTMLElement>(sel) ?? box.current)?.focus())
+  const back = (sel: string) => queueMicrotask(() => (box.current?.querySelector<HTMLElement>(sel) ?? box.current)?.focus())
   const rename = (old: string) => (e: SubmitEvent) => {
     e.preventDefault()
     say('')
@@ -100,6 +100,7 @@ function Tracks({ recs, onDone }: Props) {
       const { session: s, late } = store.get()
       if (s?.track.name === old) { s.track = { ...s.track, name: now }; store.set({ late: (late ?? 0) + 1 }) }
       name('')
+      back(`[data-track="${CSS.escape(old)}"] button`)   // the form goes now, the new name comes with the list
       await load()
       onDone()
       back(`[data-track="${CSS.escape(now)}"] button`)

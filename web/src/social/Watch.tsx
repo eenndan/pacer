@@ -117,8 +117,8 @@ export default function Watch(props: { id: string | null }) {
       const { refs } = a
       if (!post.media?.video) film(post, refs.post.media)
       // Changed since the list was asked for (WEB-132), in another tab say. Not its trace, which is being played, nor what is counted beside the buttons.
-      const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor } = refs.post
-      Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
+      const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, alone, goal, commentsFor } = refs.post
+      Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, alone, goal, commentsFor })
       again()
       ahead()
     }), gone(post))
@@ -232,7 +232,7 @@ export default function Watch(props: { id: string | null }) {
   }, [])
   // What had the focus may have gone with its lap.
   const first = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (first.current) { first.current = false; return }
     if (!root.current!.contains(document.activeElement) || document.activeElement!.closest('.w-item')) root.current!.focus({ preventScroll: true })
   }, [row?.key])
