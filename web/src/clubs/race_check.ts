@@ -1,6 +1,6 @@
 // tsx src/clubs/race_check.ts: who came where on a race day, and what is read out of a list (SRV-98).
 import assert from 'node:assert/strict'
-import { blank, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, type Race, type RaceOp } from './race'
+import { blank, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
 
 assert.deepEqual(['43.512', '43,5', '1:03.250', '1.03.25', '61.2', '43', '1:73.2', '0.4', '12:3', 'x'].map(msOf), [43512, 43500, 63250, 63250, 61200, null, null, null, null, null])
 assert.deepEqual(['7', '#07', '12a', '0', '', 'a b', '1234567'].map(kartOf), ['7', '7', '12A', '0', null, null, null])
@@ -29,4 +29,5 @@ assert.equal(all(r, [{ ...cut, why: null } as RaceOp]).times.find((t) => t.ms ==
 assert.equal(driverId(r, '4'), '4-2'); assert.equal(driverId(r, '9'), '9')
 assert.equal(all(r, [{ k: 'time', driver: '77', heat: 1, ms: 40000 }]), r)                        // of somebody who is not there
 assert.ok(![null, {}, { k: 'time', driver: '1', heat: 0, ms: 40000 }, { k: 'driver', id: '1', kart: '1', name: ' x' }, { k: 'day', title: '', on: '2026-12-27', heats: 3 }].some(goodOp))
+assert.ok(!goodOp(tidy({ ...cut, why: '\u200b' })) && goodOp(tidy({ k: 'driver', id: '1', kart: '1', name: ' Ada  Abel\u200b' })))   // what only the server refused held up all that was typed after it
 console.log('clubs, race day: ok')
