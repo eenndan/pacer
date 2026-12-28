@@ -11,7 +11,7 @@ import { sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
-import { close, comeBack, gone, leave, takeOut } from './account/leave'
+import { close, comeBack, gone, leave, leftAgain, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
 import { object } from './people/notices'
 import { accepted, keepAccepted, lacking, noTickets, refused } from './account/texts'
@@ -202,4 +202,4 @@ export const more = {
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */
-export const due: ((c: Ctx) => Promise<unknown>)[] = [gone, (c) => c.batch([sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`, sql`DELETE FROM shut_out WHERE ends_at <= ${c.now}`, forgetOld(c)])]
+export const due: ((c: Ctx) => Promise<unknown>)[] = [leftAgain, gone, (c) => c.batch([sql`DELETE FROM outbox WHERE at < ${c.now - 864e5}`, sql`DELETE FROM shut_out WHERE ends_at <= ${c.now}`, forgetOld(c)])]

@@ -149,6 +149,8 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
+      # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
+      - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
 
   # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
   # longer ones those that look at what is changed, on two machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.

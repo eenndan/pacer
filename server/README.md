@@ -13,6 +13,9 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
   middle of an upload, a deletion and a migration, and a database and files of two different days.
 - `npm run older -- <commit>` proves that a folder of an older version goes through every migration since with nothing lost (a minute and a half): run it with the commit the running server is at, before the
   step to a newer one. The steps for a folder in use are in [DEPLOY.md](../docs/DEPLOY.md), section 7.
+- `npm run release -- new <name> | check <name> | look <https://address>`: the settings of a release out of a sheet in `.release/`, tried here as they would be sent; and a server that is out there, looked at as a stranger would. It deploys nothing.
+- `npm run away -- <export.sql> [--files <folder>] --state <new folder>`: a backup taken off Cloudflare, read back here and held against itself.
+- `npm run trouble` (four minutes): what goes wrong after opening, made to happen: a backup read back with what people did since, no clean-up for three days, a store nearly full and full, half of the migrations.
 - `npm run sweep`: a small server whose database and files are not of one another: nothing is deleted (`src/sweep.ts`); a server of its own too.
 - `npm run films`: what becomes of films nobody looks at (`src/domains/laps/films.ts`), on a server of its own where it is set; it is off otherwise (docs/DEPLOY.md, section 5).
 - How it is doing: `#/staff?health`, for staff alone: errors by kind and question, slow questions, storage, videos on their way, the clean-up, the last backup. The figures are

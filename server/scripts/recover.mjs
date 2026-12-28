@@ -100,7 +100,7 @@ try {
   sql('UPDATE blobs SET at = at - 10000000 WHERE used_by IS NULL')   // nearly three hours later: one on its way has longer than one that came (src/cron.ts)
   await up(); await clean()
   const looked = (await health()).sweep
-  ok('restored: the clean-up takes both, and no file is left without a row', !sql('SELECT key FROM blobs WHERE used_by IS NULL').length && bucket('SELECT COUNT(*) AS n FROM _mf_objects')[0].n === sql('SELECT COUNT(*) AS n FROM blobs')[0].n && looked.at && !looked.stray && !looked.young && !looked.lost)
+  ok('restored: the clean-up takes both, and no file is left without a row', !sql('SELECT key FROM blobs WHERE used_by IS NULL').length && bucket('SELECT COUNT(*) AS n FROM _mf_objects WHERE key NOT LIKE \'left/%\'')[0].n === sql('SELECT COUNT(*) AS n FROM blobs')[0].n && looked.at && !looked.stray && !looked.young && !looked.lost)
   ok('and both laps take their video at the next try', (await post(ann, l1.id)).media.state === 'preparing' && (await film(ann, l1)).media.state === 'ready' && (await film(ann, l2)).media.state === 'ready')
 
   // ---- half way through a deletion
