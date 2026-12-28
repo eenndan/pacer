@@ -321,4 +321,17 @@ export default {
     await on('link', /^Watch both in C3/).first().click()
     await on('group', 'The laps compared').waitFor()
   },
+  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it.
+  'track-corner-kings-phone': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('#/track/quillmere?tab=corners')
+    await on('button', 'C3: the board').click()
+    const sheet = on('dialog', 'C3')
+    await sheet.getByRole('link', { name: /^Watch both in C3/ }).first().click()
+    await on('group', 'The laps compared').waitFor()
+    const at = await page.evaluate(() => location.hash)
+    expect(at.startsWith('#/compare/'), `the page is Compare, the address ${at}`)
+    await page.goBack()
+    await page.waitForFunction(() => location.hash.startsWith('#/track/quillmere?'))
+    await sheet.waitFor()
+  } },
 }
