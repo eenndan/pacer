@@ -1,5 +1,5 @@
 ### Added
-- Activity lists questions you read and did not answer, and those inside a review, and says if none is left.
+- Activity lists questions you have not answered, in chats and in reviews, and says if none is left.
 - "Next session" shows what you were advised last, until that corner is quicker.
 ### Changed
-- After a review, "Ask what next" sends your quickest lap since to whoever wrote it, as a new request.
+- After a review, "Ask what next" sends its writer your quickest lap since, as a new request.
