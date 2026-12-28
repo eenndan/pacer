@@ -20,16 +20,27 @@ for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with l
 }
 await page.goto(`${BASE}/#/`)
 await ask('more/account/local', `pic_${salt}`)
-// What draws it is a worker, and says in the console alone that it cannot (world/poster.ts): red twice on the 28th of December, and nobody knew why (SRV-94).
-const said = [], from = Date.now()
-page.on('console', (m) => { if (/warning|error/.test(m.type()) && !/Permissions-Policy/.test(m.text())) said.push(`${((Date.now() - from) / 1000).toFixed(1)} s ${m.text().slice(0, 160)}`) })
-page.on('requestfailed', (r) => r.failure()?.errorText === 'net::ERR_ABORTED' || said.push(`${((Date.now() - from) / 1000).toFixed(1)} s ${r.failure()?.errorText} ${r.url().split('/').pop().slice(0, 60)}`))
+// What draws it is a worker, without a graphics chip a second and more for each: here two seconds in all, and 15.9 on GitHub's machine beside another walk, where 15 were allowed (SRV-94). How fast is the
+// machine's affair; that it goes on is not. So no 15 s without a sign from it: the page asks for a picture, or one is done. It says in the console alone that it cannot draw (world/poster.ts).
+const said = []
+page.on('console', (m) => { if (/warning|error/.test(m.type()) && !/Permissions-Policy/.test(m.text())) said.push(m.text().slice(0, 160)) })
+page.on('requestfailed', (r) => r.failure()?.errorText === 'net::ERR_ABORTED' || said.push(`${r.failure()?.errorText} ${r.url().split('/').pop().slice(0, 60)}`))
+await page.addInitScript(() => {
+  const post = Worker.prototype.postMessage, sign = (what) => window.SIGNS.push([Math.round(performance.now()), what]), heard = new WeakSet()
+  window.SIGNS = []
+  Worker.prototype.postMessage = function (d, ...x) {
+    if (d?.key && d.cam) {
+      sign(`asked for ${d.w} x ${d.h}`)
+      if (!heard.has(this)) { heard.add(this); this.addEventListener('message', (e) => sign(e.data?.blob ? 'one is done' : `none: ${e.data?.line}`)) }
+    }
+    return post.call(this, d, ...x)
+  }
+})
 await page.goto(`${BASE}/#/me`); await page.reload()
-const drawn = await page.locator('.fst-dusk.on').waitFor({ timeout: 15000 }).then(() => true, () => false)
-ok('and somebody new has a picture at the head of their page', drawn)
-if (!drawn) {
-  console.log(`     its place is ${await page.locator('.fst-dusk').count() ? 'there, and empty' : 'not there'}; said: ${said.slice(0, 8).join(' · ') || 'nothing'}`)
-  console.log(`     ${await page.locator('.fst-dusk.on').waitFor({ timeout: 20000 }).then(() => `it came after ${((Date.now() - from) / 1000).toFixed(1)} s`, () => 'nor did it come in 20 s more')}; ${said.slice(8, 14).join(' · ')}`)
-}
+let there = false, still = 0
+for (; !there && still < 15_000; await page.waitForTimeout(200)) [there, still] = await page.evaluate(() => [!!document.querySelector('.fst-dusk.on'), performance.now() - (window.SIGNS.at(-1)?.[0] ?? 0)])
+const signs = (await page.evaluate(() => window.SIGNS)).map(([ms, what]) => `${(ms / 1000).toFixed(1)} s ${what}`).join(', ')
+ok('and somebody new has a picture at the head of their page', there)
+console.log(`     ${there ? '' : `its place is ${await page.locator('.fst-dusk').count() ? 'there, and empty' : 'not there'}; the page said: ${said.slice(0, 8).join(' · ') || 'nothing'}; `}the painter: ${signs || 'was asked for nothing'}`)
 await browser.close()
 process.exit(bad ? 1 : 0)
