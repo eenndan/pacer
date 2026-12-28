@@ -1,7 +1,7 @@
 # What the films cost, and what they are made of
 
 SRV-99, 2026-12-27. *Estimates* for 10,000 drivers after a year, by the assumptions of [DEPLOY.md](../DEPLOY.md), section 5: 10 laps of a minute each a month, nothing deleted, $0.0185 a GB. Nobody has counted real
-drivers. **The figures before this left out the small films and the sound: a month after a year is about $955, not $740.**
+drivers. **The figures before this left out the small films and the sound: a month after a year is about $955, not $740 (about $915 since the database costs less, 2026-12-28).**
 
 | a minute of a lap | size | after a year | a month |
 |---|---|---|---|

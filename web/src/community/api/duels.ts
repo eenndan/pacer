@@ -54,9 +54,11 @@ function arm(at: number, then: () => void): void {
 }
 const tell = (id: string, line: string): void => {
   // Not over what somebody was sent to read (SRV-104): once they have gone on. One that looked for a place on the page before gives up there; Activity has it.
-  const reads = () => !!document.querySelector('.an-got')
+  // Nor over another duel, whose own it was taken for.
+  const own = () => location.hash.startsWith(`#/duel/${encodeURIComponent(id)}`), reads = () => !!document.querySelector('.an-got, .du-page') && !own()
+  if (own()) return
   if (reads()) return void setTimeout(() => tell(id, line), 5000)
-  const news = () => !reads() && !document.body.classList.contains('rc-open') && !location.hash.startsWith(`#/duel/${encodeURIComponent(id)}`)
+  const news = () => !reads() && !document.body.classList.contains('rc-open') && !own()
   if (saidOnce.has(line) || !news()) return
   saidOnce.add(line)
   void import('../../kit/toast').then((m) => m.toast(line, { news, action: { label: 'Open', run: () => (location.hash = `#/duel/${encodeURIComponent(id)}`) } }))

@@ -268,7 +268,8 @@ export default {
     for (const [key, view] of [['5', 'pip'], ['1', 'side'], ['4', 'ghost'], ['3', 'wipe']]) {
       await page.keyboard.press(`Shift+Digit${key}`)
       await page.locator(`.cmp-stage[data-view=${view}]`).waitFor()
-      await page.waitForTimeout(400)   // the pictures glide to their places
+      // The pictures glide to their places: until they are there, and not for so long (0.4 s was too short on GitHub's machine). A glide that is broken off by the next is no fault.
+      await page.evaluate(async () => { await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); await Promise.all([...document.querySelectorAll('.cmp-pic')].flatMap((e) => e.getAnimations()).map((a) => a.finished.catch(() => {}))) })
       cut.push(...await page.evaluate((view) => {
         const wrong = [], all = [...document.querySelectorAll('.cmp-chip')].filter((e) => e.offsetWidth), box = (e) => e.getBoundingClientRect(), gap = box(document.querySelector('.cmp-delta'))
         const over = (p, q) => p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1

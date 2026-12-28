@@ -9,7 +9,7 @@ import { peopleOf } from '../../dress'
 import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
-import { unblocked, unmuted } from '../../see'
+import { inSight, unmuted } from '../../see'
 import { voiceOf } from '../../sound'
 import { and, list, sql, type Sql } from '../../sql'
 import { spokenIn } from '../study/spoken'
@@ -24,7 +24,7 @@ const GONE = 9e15
 /** In it, or back in it with the next message. `p`: a row of thread_people. */
 export const stays = sql`(p.left_at IS NULL OR p.left_at < ${GONE})`
 /** Somebody the reader hears at all: neither has blocked the other, and they are still here. `who`: a column with an id. */
-const heard = (c: Ctx, who: Sql): Sql => sql`(${unblocked(c, who)} AND NOT EXISTS (SELECT 1 FROM users WHERE id = ${who} AND banned_at IS NOT NULL))`
+const heard = inSight
 /** There is somebody in thread `t` besides the reader whom they hear: a block closes a thread of two for both. */
 const alive = (c: Ctx, t: Sql): Sql => sql`EXISTS (SELECT 1 FROM thread_people o WHERE o.thread_id = ${t} AND o.user_id <> ${c.who} AND ${heard(c, sql`o.user_id`)})`
 /** Whether `u` (a row of users) has not let the reader in. */

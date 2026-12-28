@@ -14,6 +14,7 @@ import { useState } from 'preact/hooks'
 import { apart, said } from '../social/setupSays'
 import { canLink } from './address'
 import { attachOf, post } from './attachOf'
+import { awaits } from './CompareStage'
 import { sendWord } from '../friends/names'
 import { mineBy, nameIn, nameOf } from './names'
 import { copyLink } from './CopyLink'
@@ -68,13 +69,15 @@ function saveClip(st: Studio, from: HTMLElement): void {
   void import('../cards/DuoClip').then((m) => m.duoOf(from, { slots: [a, b], at: [0, focus], answer, part })).catch((x) => toast(lineOf(x), { bad: true }))
 }
 /** What a comparison is for: telling somebody. */
-export function Share(props: { st: Studio }) {
-  const { st } = props, slots = useStudio(st, (s) => s.slots)
+export function Share(props: { st: Studio; phone?: boolean }) {
+  const { st } = props, slots = useStudio(st, (s) => s.slots), pair = useStudio(st, (s) => s.pair)
   useStudio(st, (s) => s.focus)
   if (slots.length < 2) return null
   const what = attachOf(st), own = st.s.slots[st.s.focus]
   const file = slots.some((x) => x.post.source), friend = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('../friends/SendFriend').then((m) => m.sendSlots(from, slots, st.s.focus)).catch((x) => toast(lineOf(x), { bad: true })) }
   const clip = <button type="button" class="k-icon-btn" aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={22} /></button>
+  // A computer's player has it in sight itself.
+  const photo = props.phone && pair.some((i) => slots[i] && awaits(slots[i]!.post)) ? <button type="button" class="k-icon-btn" aria-label="Save a picture" title="Save a picture" onClick={() => (st.shoot.current ? st.shoot.current() : toast('The films are still loading'))}><Icon name="camera" size={22} /></button> : null
   const talk = <button type="button" class="k-icon-btn" aria-label="Record your voice" title="Record your voice" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
   if (!what) {
     // Read from this browser: the lap itself is what can be posted yet, by the sheet that the recording has (SRV-82).
@@ -82,7 +85,7 @@ export function Share(props: { st: Studio }) {
     return <div class="cs-share">
       {mine ? <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget; void import('../social/PostSource').then((m) => m.postSlot(mine.key, from)).catch(failed) }}><Icon name="plus-square" size={20} />Post lap {mine.key.split(/[-.]/).pop()}</button> : null}
       {slots.some((x) => x.post.mine) && !file ? <button type="button" class="k-btn" aria-label="Send to a friend" onClick={friend}><Icon name="file-arrow-up" size={20} />{mine ? 'Send' : 'Send to a friend'}</button> : null}
-      {talk}{clip}
+      {talk}{photo}{clip}
     </div>
   }
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
@@ -92,7 +95,7 @@ export function Share(props: { st: Studio }) {
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
-      {clip}
+      {photo}{clip}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
   )

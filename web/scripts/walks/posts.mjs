@@ -260,10 +260,10 @@ export default {
     await on('heading', 'Winter test').waitFor()
     await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
-    // The first day goes by the hour: where nobody was clearly quickest in any corner, the times are behind a press (red from 8 to 12 on 28 December).
-    const c2 = page.getByLabel(/^C2: everybody/), apart = page.getByText('Show the times')
-    await c2.waitFor({ state: 'attached' })
-    if (await apart.count()) await apart.click()
+    // Which day stands first goes by the hour; one in which no corner had a quickest keeps its times folded.
+    const times = page.locator('.cd-even > summary'), c2 = on('button', /^C2: everybody/)
+    await times.or(c2).first().waitFor()
+    if (await times.count()) await times.click()
     await c2.click()
     await on('link', 'Watch C2 in Compare').click()
     await page.waitForURL(/#\/compare\/.+p=c2/)
