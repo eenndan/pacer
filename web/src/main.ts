@@ -328,6 +328,9 @@ if (asked.has('demo')) void startDemo()
 // They hung on an animation frame and then on idle time: a background tab has neither, and Home stayed empty in it.
 
 // What Home and the other pages are made of, side by side with the navigation and not after it (WEB-228).
+// A lap is what most links lead to: its own page and the lap itself with the rest, and not once all of that has run (`warm`), 0.4 s later on a phone of five years ago (SRV-99).
+const linked = /^#\/lap\/([^/?]+)/.exec(location.hash)?.[1]
+if (linked) { void import('./social/LapPage').catch(() => {}); void import('./social/kept').then((m) => m.askEarly(decodeURIComponent(linked)), () => {}).catch(() => {}) }
 if (location.hash !== '#/analyse') void import('./social/SocialApp').then((m) => m.warm(document.body.dataset.page === 'home'), () => {})
 void import('./social/nav').catch(() => {})   // boot.ts asks once more on idle, and says so if that fails too
 /** After the first paint, or without one where none is coming. */

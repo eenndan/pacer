@@ -46,7 +46,7 @@ import type { Corner } from './learn'
 import { stretchOf } from './lesson'
 import { arrived, cameBackDown } from './openLap'
 import { FromFile, OfLogger, Remove, mayShow } from './OwnPost'
-import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
+import { type Ref, type Refs, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
@@ -80,8 +80,8 @@ function useMarks(post: LapPost | undefined) {
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
-  const [soon, come] = useState<LapPost | null>(null)
-  const page = useAsync(() => { come(null); return loadRefs(props.id, come) }, [props.id]), d = page.data, post = d?.post ?? (soon?.id === props.id ? soon : undefined)
+  const [soon, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
+  const page = useAsync(() => { come(null); mostly(null); return loadRefs(props.id, come, mostly) }, [props.id]), d = page.data, post = d?.post ?? (soon?.id === props.id ? soon : undefined)
   const { other, wait } = useOther(d, props.vs), pick = chosen(d, props.vs, other)
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
@@ -164,10 +164,35 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const name = post.author.name, title = <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
   const stage = (isMine: boolean, ranks: string | null) => <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} judged={judged} rival={rival} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
     still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
+  // What is pressed under the picture is there as soon as it is known whose lap it is (SRV-99): it waited for the lap that holds the record too, behind the film on a slow line.
+  const has = d ?? (most?.post.id === post.id ? most : null), count = told ?? said.data?.total ?? post.commentCount, isMine = !!has?.isMine, mine = has?.mine ?? []
+  const entry = d ? board.data?.rows.find((e) => e.post.id === post.id) : undefined, ranks = entry && !post.demo && post.visibility === 'public' ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
   // Where the whole page has them, or the film would begin anew with it.
-  if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
-  const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  const driver = (
+    <div class="lp-driver">
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span>{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
+      {d?.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
+    </div>
+  )
+  const top = <>
+    {stage(isMine, ranks)}
+    {!has ? null : <>
+    <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
+    {wide ? null : driver}
+    <div class="lp-acts">
+      <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} own={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
+      <div>
+        <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
+        <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
+        {wide ? null : <button type="button" class="lp-act" aria-label="React" aria-expanded={reacting} aria-controls="lp-react" onClick={() => setReacting(!reacting)}><Icon name="smiley" fill={reacting} /></button>}
+        <button type="button" class="lp-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
+        <button type="button" class="lp-act" aria-label="Save" aria-pressed={!!post.savedByMe} onClick={marks.save}><Icon name="bookmark-simple" fill={!!post.savedByMe} /></button>
+        {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
+      </div>
+    </div></>}
+  </>
+  if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{top}</div>{side}</article>
+  const { open: rec, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
   // over it that is a step too; from one to another it is the same step.
@@ -180,17 +205,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     dispatchEvent(new HashChangeEvent('hashchange'))
   }
   const said_ = { post, onHidden, corners, place, went, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
-  const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.
   const near = isMine ? undefined : mine.find((r) => r.post!.vehicleClass === post.vehicleClass) ?? mine[0], beside = vs?.post ?? near?.post
 
-  const driver = (
-    <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b><span class="note"><Handle of={post} />{!isMine && !post.source && !post.demo ? ' · Sample' : ''}</span>{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
-      {d.who ? <Follow lap profile={d.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
-    </div>
-  )
   const first = said.data?.items.find((c) => !c.replyTo)
   const learn = isMine ? 'Notes by corner' : 'Learn this lap'
   /** What a wide page has in its row of chips. */
@@ -208,20 +226,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     <article ref={root} class={`lp ${beside_ ? 'talked' : ''}`}>
       {title}
       <div class="lp-main">
-        {stage(isMine, ranks)}
-        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
-        {wide ? null : driver}
-        <div class="lp-acts">
-          <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} own={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
-          <div>
-            <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
-            <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
-            {wide ? null : <button type="button" class="lp-act" aria-label="React" aria-expanded={reacting} aria-controls="lp-react" onClick={() => setReacting(!reacting)}><Icon name="smiley" fill={reacting} /></button>}
-            <button type="button" class="lp-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-            <button type="button" class="lp-act" aria-label="Save" aria-pressed={!!post.savedByMe} onClick={marks.save}><Icon name="bookmark-simple" fill={!!post.savedByMe} /></button>
-            {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
-          </div>
-        </div>
+        {top}
         {/* Folded it still hears the key C. */}
         <div class="lp-more" id="lp-react" hidden={!wide && !reacting}><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
         {wide ? <div class="k-chips lp-chips">
