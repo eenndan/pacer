@@ -43,7 +43,7 @@ function DayCard(props: { club: string; day: Day }) {
     </li>
   )
 }
-function Days({ h, days }: { h: Here; days: Day[] }) {
+export function Days({ h, days }: { h: Here; days: Day[] }) {
   const [all, more] = useState(false), ever = groundsOf(h).find((w) => w.drivers > 1)
   const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day' }, (close) => <DayForm h={h} close={close} />)) }
   return (
@@ -62,7 +62,7 @@ function Days({ h, days }: { h: Here; days: Day[] }) {
 function won(w: Week, me: string): string {
   const [first] = w.best, next = w.rows[w.best.length]
   if (!first) return 'Nobody had a lap'
-  return w.best.length > 1 ? `Level: ${listed(w.best.map((r) => called(r.post.author, me)))}` : `${called(first.post.author, me)}${next ? `, by ${secs(next.gapMs)}` : ''}`
+  return w.best.length > 1 ? `${listed(w.best.map((r) => called(r.post.author, me)))}: too close for GPS to tell` : `${called(first.post.author, me)}${next ? `, by ${secs(next.gapMs)}` : ''}`
 }
 /** The reader's lap beside the quickest, or the first two beside each other, in that corner. */
 function pairOf(w: Week, me: string): string | null {
@@ -70,12 +70,11 @@ function pairOf(w: Week, me: string): string | null {
   return first && other ? `${compareHref(other.id, first.id)}?p=c${w.corner}` : null
 }
 function OneRow({ r, w, me }: { r: Row; w: Week; me: string }) {
-  const even = w.best.length > 1 && w.best.includes(r)
   return (
     <li class={r.who === me ? 'me' : undefined}>
-      <span class="bd-pos">{even ? '=' : r.rank}</span><a href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
+      <span class="bd-pos">{r.rank}</span><a href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
       <span class="bd-who"><b>{called(r.post.author, me)}</b><span class={`k-meta ${r.fresh ? 'cb-new' : ''}`}>{r.fresh ? (r.gainMs && r.gainMs >= r.level ? `This week, ${secs(r.gainMs)} quicker` : 'This week') : ago(r.at)}</span></span>
-      <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? (even ? 'Level' : 'Quickest') : `+${(r.gapMs / 1000).toFixed(2)}${even ? ', level' : ''}`}</span></span>
+      <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? 'Quickest' : `+${(r.gapMs / 1000).toFixed(2)}`}</span></span>
     </li>
   )
 }
@@ -87,9 +86,10 @@ function Corner({ h, weeks }: { h: Here; weeks: { now: Week | null; last: Week |
       <div class="bd-top"><h2 id="cl-week">Corner of the week</h2><span class="bd-acts">{w ? <span class="k-meta">{span(w.endsAt - Date.now())} left</span> : null}{h.club.mine && w ? <button type="button" class="k-btn small" onClick={choose}>Choose the corner</button> : null}</span></div>
       {w ? (
         <div class="cb-week">
-          <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">C{w.corner}</span><span class="cb-where"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
+          <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">Corner {w.corner}</span><span class="cb-where"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
           <div class="cd-left">
             <ol class="cb-rows">{w.rows.slice(0, 6).map((r) => <OneRow key={r.id} r={r} w={w} me={me} />)}</ol>
+            {w.best.length > 1 ? <p class="k-meta">The first {w.best.length} are closer than GPS can measure.</p> : null}
             <div class="bd-acts">{href ? <a class="k-btn" href={href}><Icon name="play" size={18} fill />{own ? 'Watch yours beside the quickest' : 'Watch the first two'}</a> : null}{h.club.member ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus" size={18} />Add my lap</button> : null}</div>
           </div>
         </div>
@@ -153,20 +153,13 @@ function Notes({ h }: { h: Here }) {
   )
 }
 
-/** `turn`: changes when somebody joined or left. */
-export function Sections(props: { id: string; turn: string }) {
-  const d = useLive(async () => { const h = await hereOf(props.id); return { h, days: await daysOf(h) } }, [props.id, props.turn], CLUBS), h = d.data?.h
-  const weeks = useLive(async () => (h ? weeksOf(h) : null), [h]), had = useRef<{ of: string; weeks: NonNullable<typeof weeks.data> } | null>(null)
+/** What is asked for once and shown in several parts of the page. `turn`: changes when somebody joined or left. */
+export const useClub = (id: string, turn: string) => useLive(async () => { const h = await hereOf(id); return { h, days: await daysOf(h) } }, [id, turn], CLUBS)
+/** The week's corner, and the notes at corners. */
+export function Corners({ h }: { h: Here }) {
+  const weeks = useLive(async () => weeksOf(h), [h]), had = useRef<{ of: string; weeks: NonNullable<typeof weeks.data> } | null>(null)
   // What was there stays while the next is worked out: a grey box in its place took the button from under the keys, and the focus went on to the next section (SRV-105).
-  if (weeks.data) had.current = { of: props.id, weeks: weeks.data }
-  const week = weeks.data ?? (had.current?.of === props.id ? had.current.weeks : null)
-  if (d.error) return <Failed line={d.error} retry={d.retry} />
-  if (!d.data || !h) return <div aria-busy="true" aria-label="Loading"><Skeleton h={190} radius={18} /></div>
-  return (
-    <>
-      <Days h={h} days={d.data.days} />
-      {weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : week ? <Corner h={h} weeks={week} /> : <Skeleton h={300} radius={18} />}
-      <Notes h={h} />
-    </>
-  )
+  if (weeks.data) had.current = { of: h.club.id, weeks: weeks.data }
+  const week = weeks.data ?? (had.current?.of === h.club.id ? had.current.weeks : null)
+  return <>{weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : week ? <Corner h={h} weeks={week} /> : <Skeleton h={300} radius={18} />}<Notes h={h} /></>
 }

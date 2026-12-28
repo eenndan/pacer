@@ -41,11 +41,11 @@ const draftOf = (club: string) => {
 /** The Saturday to come: most of them ask about that. */
 const saturday = (): string => { const d = new Date(); return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)).getTime()) }
 
-function Say({ club, close }: { club: ClubTop; close: () => void }) {
+function Say({ club, close, words }: { club: ClubTop; close: () => void; /** To begin with, brought from elsewhere: what was begun here before stays kept. */ words?: string }) {
   const kept = useRef(draftOf(club.id)).current, key = useRef(requestKey(`told-${club.id}`)).current, today = isoOf(Date.now()), others = club.members - 1
-  const [d, put] = useState<Draft>(() => { const was = kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : saturday() } })
+  const [d, put] = useState<Draft>(() => { const was = words ? { text: words } as Partial<Draft> : kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : saturday() } })
   const [busy, wait] = useState(false), [error, wrong] = useState<string | null>(null), [choosing, choose] = useState(false), tracks = useAsync(async () => (d.asks ? trackNames() : null), [d.asks]), at = tracks.data?.find((t) => t.id === d.trackId)
-  const set = (more: Partial<Draft>) => { const now = { ...d, ...more }; put(now); kept.keep(now); wrong(null) }
+  const set = (more: Partial<Draft>) => { const now = { ...d, ...more }; put(now); if (!words) kept.keep(now); wrong(null) }
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy) return
@@ -55,14 +55,14 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
     try {
       await say<ClubPost>('tell', club.id, what, key.of(what))
       key.forget()
-      kept.keep(null)
+      if (!words) kept.keep(null)
       close()
       toast(others ? 'Sent to everybody in the club' : 'It is on the club\'s page')
     } catch (x) { wrong(failed(x)); wait(false) }
   }
   return (
     <form class="cb-form bd" onSubmit={(e) => void send(e)}>
-      <label>What should everybody know?<textarea autofocus rows={4} maxLength={CLUB_POST_MAX} value={d.text} placeholder={d.asks ? 'What to bring, who can share a trailer' : 'New dates, a change of plan, a thank you'} onInput={(e) => set({ text: e.currentTarget.value })} /></label>
+      <label>What should everybody know?<textarea autofocus rows={words ? 7 : 4} maxLength={CLUB_POST_MAX} value={d.text} placeholder={d.asks ? 'What to bring, who can share a trailer' : 'New dates, a change of plan, a thank you'} onInput={(e) => set({ text: e.currentTarget.value })} /></label>
       <div class="to-asks"><Chip icon={d.asks ? 'check' : 'calendar-blank'} on={d.asks} onClick={() => set({ asks: !d.asks })}>Ask who comes on a day</Chip></div>
       {d.asks ? <>
         <div class="cb-dates"><label>Day<input type="date" required min={today} value={d.on} onInput={(e) => set({ on: e.currentTarget.value })} /></label><label>Time, if you know it<input type="time" value={d.at} onInput={(e) => set({ at: e.currentTarget.value })} /></label></div>
@@ -75,10 +75,10 @@ function Say({ club, close }: { club: ClubTop; close: () => void }) {
   )
 }
 /** `said`: what is there already. A draft that a closed page sent on its way and the next one finished (due.ts) is none any more. */
-const openSay = (club: ClubTop, said: readonly ClubPost[] = []): void => {
+export const openSay = (club: ClubTop, said: readonly ClubPost[] = [], words?: string): void => {
   const kept = draftOf(club.id), d = kept.read()
   if (said.some((p) => p.mine && p.text === d.text?.trim() && (p.day?.on ?? '') === (d.asks ? d.on : ''))) kept.keep(null)
-  void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} />)
+  void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} words={words} />)
 }
 
 // ---- who comes --------------------------------------------------------------------------------------------
@@ -109,7 +109,7 @@ function Who({ p, club }: { p: ClubPost; club: string }) {
 const Dots = ({ user, thing }: { user: User; thing: Said }) => <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`Mute, block or report: ${user.name}`} title="Mute, block or report" onClick={(e) => { const from = e.currentTarget; void import('../src/social/Moderate').then((m) => m.openModeration(from, { user, thing }, () => touch(LIST)), oops) }}><Icon name="dots-three" size={20} /></button>
 function Line({ a, own, change }: { a: ClubAnswer; own: boolean; change: () => void }) {
   return (
-    <li><Avatar user={a.user} size={32} /><div><p class="k-meta"><b>{own ? 'You' : a.user.name}</b> {ago(a.at)}</p><p>{linked(a.text)}</p></div>
+    <li><a href={to.user(a.user.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={a.user} size={32} /></a><div><p class="k-meta"><b>{own ? 'You' : <a href={to.user(a.user.handle)}>{a.user.name}</a>}</b> {ago(a.at)}</p><p>{linked(a.text)}</p></div>
       {own ? <button type="button" class="k-icon-btn" aria-label="Change your answer" title="Change your answer" onClick={change}><Icon name="pencil-simple" size={18} /></button> : <Dots user={a.user} thing={{ kind: 'club-answer', id: a.id }} />}</li>
   )
 }
@@ -127,7 +127,7 @@ function Post({ p, club, me, put }: { p: ClubPost; club: ClubTop; me: string; pu
   const count = d ? [d.yes ? `${d.yes} ${over ? 'said they come' : 'coming'}` : '', d.no ? `${d.no} can't` : '', p.mine && left > 0 && !over ? `${left} no answer yet` : ''].filter(Boolean).join(' · ') || (p.of ? plural(p.of, 'answer') : '') : p.of ? plural(p.of, 'answer') : ''
   return (
     <li class="to-one" id={`told-${p.id}`} tabIndex={-1}>
-      <header><Avatar user={p.by} size={40} /><p><b>{p.mine ? 'You' : p.by.name}</b><span class="k-meta">{ago(p.at)}</span></p>
+      <header><a href={to.user(p.by.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={p.by} size={40} /></a><p><b>{p.mine ? 'You' : <a href={to.user(p.by.handle)}>{p.by.name}</a>}</b><span class="k-meta">{ago(p.at)}</span></p>
         {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off? Who comes is told' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
       {p.text ? <p class="to-text">{linked(p.text)}</p> : null}
       {d ? (
@@ -149,14 +149,14 @@ async function read(club: string, pages: number, asked?: string | null): Promise
   for (; pages > 1 && all.next; pages--) { const more = await ask<ClubPosts>('more/clubs/posts', [club, all.next]); all.items.push(...more.items); all.next = more.next }
   return all
 }
-/** The next day to come first, for as long as it is to come: a thank-you written after it put it out of sight (SRV-101). Then the rest, the newest first; `asked`: one that is further down than what is here, and was asked for by itself. */
+const ahead_ = (p: ClubPost): boolean => !!p.day && !isOver(p.day.on, p.day.at)
+/** The days to come first, the next before the rest, for as long as they are to come: a thank-you written after put them out of sight (SRV-101). Then what else was said, the newest first; `asked`: one that is further down than what is here, and was asked for by itself. */
 function order(items: readonly ClubPost[], ahead: readonly ClubPost[] = [], asked?: string | null): ClubPost[] {
-  const all = [...new Map([...items, ...ahead].map((p) => [p.id, p])).values()], here = new Set(items.map((p) => p.id))
-  const first = all.filter((p) => p.day && !isOver(p.day.on, p.day.at)).sort((a, b) => `${a.day!.on} ${a.day!.at ?? '99'}`.localeCompare(`${b.day!.on} ${b.day!.at ?? '99'}`) || a.at - b.at)[0]
-  return [...(first ? [first] : []), ...all.filter((p) => p !== first && (here.has(p.id) || p.id === asked))]
+  const all = [...new Map([...items, ...ahead].map((p) => [p.id, p])).values()], here = new Set(items.map((p) => p.id)), at = (p: ClubPost) => `${p.day!.on} ${p.day!.at ?? '99'}`
+  return [...all.filter(ahead_).sort((a, b) => at(a).localeCompare(at(b)) || a.at - b.at), ...all.filter((p) => !ahead_(p) && (here.has(p.id) || p.id === asked))]
 }
-/** How many stand there at first: the last two, and over them the day to come. With it among the two, a thank-you put the evening's result out of sight. */
-const fewOf = ([first]: readonly ClubPost[]): number => FEW + (first?.day && !isOver(first.day.on, first.day.at) ? 1 : 0)
+/** How many stand there at first: the days to come, and under them the last two that were said. */
+const fewOf = (all: readonly ClubPost[]): number => FEW + all.filter(ahead_).length
 /** `q`: what the page's address says; from Activity it is opened here. */
 export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: string }) {
   const asked = q === undefined ? null : new URLSearchParams(q).get('told'), led = useRef<string | null>(null), wanted = useRef<string | null>(null)

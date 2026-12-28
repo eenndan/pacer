@@ -1,7 +1,7 @@
 // A club's track day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
 // map and the charts are the Compare studio's own, of the up to four that are picked, and lead straight into it.
-import { linesOf } from '../compare/apart'
-import { isLevel, placeLevel } from '../compare/level'
+import { NEAR } from '../boards/words'
+import { nearIn, SendResult } from '../clubs/Result'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { Charts, QuickMap } from '../compare/parts'
@@ -42,6 +42,7 @@ function Day({ d }: { d: DayPage }) {
         <a class="k-icon-btn" href={back} aria-label={`Back to ${h.club.name}`}><Icon name="arrow-left" /></a>
         <div><Heading title={day.title ?? day.trackName} /><p class="k-meta"><a class="bd-by" href={back}>{h.club.name}</a> · {[day.title ? day.trackName : null, ever ? 'Best laps of all time' : daysText(day.from, day.to), day.vehicleClass, day.conditions].filter(Boolean).join(' · ')}</p></div>
         {h.club.sample ? <span class="k-chip tag">Sample</span> : null}
+        {!ever && laps.length > 1 ? <SendResult h={h} day={day} laps={laps} /> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
@@ -79,43 +80,50 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
   // A corner chosen on the map is the one that is open.
   useEffect(() => { if (there !== null) show(there); else if (part === null && answer) show((was) => (st.wanted ? was : null)) }, [there, part])
   const href = `${to.compare(...on)}${open ? `?p=c${open}` : ''}`, sum = won.map((n, i) => [n, i] as const).sort((a, b) => b[0] - a[0])[0]!, tied = won.filter((n) => n === sum[0]).length > 1
+  // Eight times "Level: Hana and 11 others" told nobody anything: said once, and the times are there for who wants them (SRV-101).
+  const corners = (
+    <ul class="kg-list">
+      {kings.map((k, j) => {
+        const even = k.by.length > 1, who = laps[k.by[0]!]!.author, rows = t.laps.map((p, i) => ({ p, ms: t.ms[i]![2 * j + 1]! })).sort((a, b) => a.ms - b.ms)
+        return (
+          <li key={k.n}>
+            <div class={`kg-row ${open === k.n ? 'on' : ''} ${even ? 'even' : ''}`}>
+              <span class="kg-c">C{k.n}</span>{even ? <span class="bd-faces">{k.by.slice(0, 2).map((i) => <Avatar key={i} user={laps[i]!.author} size={22} />)}</span> : <Avatar user={who} size={36} />}
+              <span class="bd-who"><b>{even ? 'Level' : called(who, me)}</b><span class="k-meta">{even ? listed(k.by.map((i) => called(laps[i]!.author, me))) : k.ms ? `by ${secs(k.ms)}` : ''}</span></span>
+              <span class="kg-t">{(rows[0]!.ms / 1000).toFixed(2)} <small>s</small></span>
+              <button type="button" class="bd-go" aria-expanded={open === k.n} aria-label={`C${k.n}: everybody's time`} onClick={() => go(k.n)}><Icon name={open === k.n ? 'caret-up' : 'caret-down'} size={20} /></button>
+            </div>
+            {open === k.n ? <div class="cd-in"><ol>{rows.map(({ p, ms }) => <li key={p.id}><b>{called(p.author, me)}</b><span class="tnum">{(ms / 1000).toFixed(2)} s <span class="k-meta">+{((ms - rows[0]!.ms) / 1000).toFixed(2)}</span></span></li>)}</ol><a class="k-btn small" href={`${to.compare(...on)}?p=c${k.n}`}><Icon name="play" size={16} fill />Watch C{k.n} in Compare</a></div> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
   return (
     <div class="cd">
       <div class="cd-left">
-        <ul class="cd-laps" aria-label="Laps laid over each other">
+        <ul class="cd-laps" aria-label="The result">
           {laps.map((p, i) => {
             const slot = on.indexOf(p.id), gap = p.lapTimeS - laps[0]!.lapTimeS
             return (
-              <li key={p.id}><button type="button" aria-pressed={slot >= 0} onClick={() => flip(p.id)}>
-                <span class={slot >= 0 ? `cd-slot on s${slot}` : 'cd-slot'}>{slot >= 0 ? slot + 1 : ''}</span><Avatar user={p.author} size={40} />
-                <span class="bd-who"><b>{called(p.author, me)}</b><span class="k-meta">{won[i] ? `Quickest in ${plural(won[i]!, 'corner')}` : 'No corner alone'}</span></span>
-                <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{!i ? 'Best' : `+${gap.toFixed(3)}${isLevel(gap, placeLevel(p, laps[0]!, linesOf(p, laps[0]!))) ? ', level' : ''}`}</span></span>
-              </button></li>
+              <li key={p.id} class={p.author.id === me ? 'me' : undefined}>
+                <a href={to.lap(p.id)}><span class="bd-pos">{i + 1}</span><Avatar user={p.author} size={40} />
+                  <span class="bd-who"><b>{called(p.author, me)}</b>{won[i] ? <span class="k-meta">Quickest in {plural(won[i]!, 'corner')}</span> : null}</span>
+                  <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{!i ? 'Quickest' : `+${gap.toFixed(3)}`}</span></span></a>
+                {/* Of its own: a press on the first one's name took the 1 from them, and it looked as if the result had changed (SRV-101). */}
+                <button type="button" aria-pressed={slot >= 0} aria-label={`Lay ${called(p.author, me)} over the others`} title="Lay it over the others" onClick={() => flip(p.id)}><span class={slot >= 0 ? `cd-slot on s${slot}` : 'cd-slot'}><Icon name={slot >= 0 ? 'check' : 'plus'} size={14} /></span></button>
+              </li>
             )
           })}
         </ul>
+        {nearIn(laps) ? <p class="k-meta">{NEAR}</p> : null}
         <a class="k-btn primary big wide cd-go" href={href}><Icon name="square-split-horizontal" size={20} />Open in Compare{open ? ` at C${open}` : ''}</a>
         {ready ? <QuickMap st={st} /> : <Skeleton ratio="1 / .7" radius={18} />}
       </div>
       <div class="cd-main">
           <section aria-labelledby="cd-c">
-            <h2 id="cd-c">{sum[0] ? (tied ? 'Corner by corner' : `${called(laps[sum[1]]!.author, me)} ${laps[sum[1]]!.author.id === me ? 'take' : 'takes'} ${sum[0]} of ${kings.length} corners`) : 'Level in every corner'}</h2>
-            <ul class="kg-list">
-              {kings.map((k, j) => {
-                const even = k.by.length > 1, who = laps[k.by[0]!]!.author, rows = t.laps.map((p, i) => ({ p, ms: t.ms[i]![2 * j + 1]! })).sort((a, b) => a.ms - b.ms)
-                return (
-                  <li key={k.n}>
-                    <div class={`kg-row ${open === k.n ? 'on' : ''} ${even ? 'even' : ''}`}>
-                      <span class="kg-c">C{k.n}</span>{even ? <span class="bd-faces">{k.by.slice(0, 2).map((i) => <Avatar key={i} user={laps[i]!.author} size={22} />)}</span> : <Avatar user={who} size={36} />}
-                      <span class="bd-who"><b>{even ? 'Level' : called(who, me)}</b><span class="k-meta">{even ? listed(k.by.map((i) => called(laps[i]!.author, me))) : k.ms ? `by ${secs(k.ms)}` : ''}</span></span>
-                      <span class="kg-t">{(rows[0]!.ms / 1000).toFixed(2)} <small>s</small></span>
-                      <button type="button" class="bd-go" aria-expanded={open === k.n} aria-label={`C${k.n}: everybody's time`} onClick={() => go(k.n)}><Icon name={open === k.n ? 'caret-up' : 'caret-down'} size={20} /></button>
-                    </div>
-                    {open === k.n ? <div class="cd-in"><ol>{rows.map(({ p, ms }) => <li key={p.id}><b>{called(p.author, me)}</b><span class="tnum">{(ms / 1000).toFixed(2)} s <span class="k-meta">+{((ms - rows[0]!.ms) / 1000).toFixed(2)}</span></span></li>)}</ol><a class="k-btn small" href={`${to.compare(...on)}?p=c${k.n}`}><Icon name="play" size={16} fill />Watch C{k.n} in Compare</a></div> : null}
-                  </li>
-                )
-              })}
-            </ul>
+            <h2 id="cd-c">{sum[0] ? (tied ? 'Corner by corner' : `${called(laps[sum[1]]!.author, me)} ${laps[sum[1]]!.author.id === me ? 'take' : 'takes'} ${sum[0]} of ${kings.length} corners`) : 'Corner by corner'}</h2>
+            {sum[0] ? corners : <details class="cd-even"><summary>Nobody was clearly quickest in any corner. Show the times</summary>{corners}</details>}
           </section>
         {ready ? <Charts st={st} phone={matchMedia('(max-width: 767px)').matches} /> : <Skeleton h={420} radius={18} />}
       </div>
