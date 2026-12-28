@@ -1,6 +1,8 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
 import { hundredths } from '../app/format'
-import { type CompareAnswer, type Span, partLevel, sumLevel } from './types'
+import { atFraction } from '../social/maths'
+import { slotLevel } from './level'
+import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
 export const SPREAD = 'Spread over the lap'
@@ -112,3 +114,29 @@ export const thinSays = ([where, ms]: readonly [string, number, number]): string
 export const restOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): string => { const thin = thinIn(a, focus, ref), third = thin ? null : thirdOf(a, focus, ref); return thin ? thinSays(thin) : third ? `Most of it in the ${third} third` : SPREAD }
 /** Within a sentence. */
 export const within = (s: string): string => s[0]!.toLowerCase() + s.slice(1)
+
+// From what difference on two laps are told apart, in a corner and on a stretch: here for what shows it without a sentence, for the words of it (say.ts) are ten times as large.
+export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
+/** Under this many ms the two lap times are level. */
+export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
+/** How the focus lap differs from the reference in a corner, m and m/s; 0 where the difference is too small to be told. `brakeM` above 0: it brakes earlier; the speeds above 0: it is quicker. */
+export interface Differs { brakeM: number; entry: number; min: number; exit: number }
+/** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
+export function brakeLimit(a: Pick<CompareAnswer, 'laps' | 'unsteady'>, c: CornerCard, brakeM: number, focus: number, ref = 0): number {
+  const { lap } = a.laps[ref]!
+  return brakeLevel(a, atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
+}
+export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
+  const f = c.laps[focus]!, r = c.laps[ref]!, level = speedLevel(a, focus, ref), told = (d: number) => (Math.abs(d) >= level ? d : 0)
+  let brakeM = 0
+  // A dip in the speed at the apex itself is no braking for the corner: set against a real brake point it read "35 m earlier" (WEB-272).
+  if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
+    const d = f.brakeM - r.brakeM, first = Math.max(f.brakeM, r.brakeM), at = c.apex - first / a.laps[0]!.lap.lengthM, [early, late] = d > 0 ? [focus, ref] : [ref, focus]
+    // Later by a kart that has slowed already is no later braking (SRV-63): it lifted, or braked for the corner twice, and "earlier" was said of the one that stayed on it.
+    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && atFraction(a.laps[late]!.lap.speed, at) > atFraction(a.laps[early]!.lap.speed, at) - level) brakeM = d
+  }
+  return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
+}
+/** Under this many ms two laps are level on a stretch: as in the part it touches that is known the least. */
+export const stretchLevel = (a: Pick<CompareAnswer, 'parts' | 'asks'>, [from, to]: Span, i: number, j: number): number =>
+  Math.max(from <= 0 && to >= 1 ? lapMs(a, i, j) : LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
