@@ -2,8 +2,6 @@
 // shows the lines themselves. It paints with the cursor and renders for nothing that moves.
 import { U } from '../app/format'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
-import { Icon } from '../kit/Icon'
-import { Segmented } from '../kit/controls'
 import { atFraction } from '../social/maths'
 import { nameIn } from './names'
 import { type LineModel, drawLineDots, drawLines, lineView, offsetTo } from './lineDraw'
@@ -12,6 +10,7 @@ import type { Part } from './types'
 import { Later } from '../social/ui'
 import { type Studio, inverse, useCursor, useStudio } from './store'
 import { useCanvas } from './useCanvas'
+import { MapView } from './MapView'
 import { nameOf, outsOn, runsOf } from './spread'
 import './QuickMap.css'
 
@@ -19,7 +18,6 @@ import './QuickMap.css'
 const ladder = () => import('./RaceLadder')
 
 type Mode = MapMode | 'lines'
-const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
 const TAIL = 7
 
 /** Where lap `i` has it, by name, neighbours in one, as the list calls them: "between C1 and C2, C4, C6 and out of it". Two of the four orange parts had no name on the map, and were hunted for (SRV-104.29). */
@@ -38,7 +36,7 @@ function placesOf(parts: readonly Part[], won: readonly (number | null)[], i: nu
 export function QuickMap(props: { st: Studio; race?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), window = useStudio(st, (s) => s.window)
   const race = useStudio(st, (s) => s.race), sync = useStudio(st, (s) => s.sync)
-  const picked = useStudio(st, (s) => s.shows), pick = (shows: Mode | null) => st.set({ shows }), corner = part !== null && answer ? answer.corners.find((c) => c.part === part) ?? null : null
+  const picked = useStudio(st, (s) => s.shows), corner = part !== null && answer ? answer.corners.find((c) => c.part === part) ?? null : null
   // At a corner the lines say more than the colour of its one part.
   const mode: Mode = picked ?? (corner ? 'lines' : 'quicker'), laps = st.laps, tip = useRef<HTMLDivElement>(null)
   const offsets = useMemo(() => laps.map((l, i) => (i ? offsetTo(l, laps[0]!) : ([0, 0] as [number, number]))), [answer, slots])
@@ -106,8 +104,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
       </div>
       {race ? <Later load={ladder} with={{ st, below: true }} quiet /> : null}
       <div class="cs-map-foot" onPointerDown={(e) => e.stopPropagation()}>
-        <Segmented label="What the map shows" options={MODES} value={mode} onChange={pick} />
-        {props.race && slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}
+        <MapView st={st} lines race={props.race} is={mode} />
       </div>
       {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
         : slots.length > 1 && answer && mode !== 'lines' ? (
