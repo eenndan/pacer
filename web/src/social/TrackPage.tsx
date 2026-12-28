@@ -1,11 +1,11 @@
-// A track (WEB-98, WEB-112, WEB-217): its art, and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
-// period; the corners and who holds them, with the best of everyone; the laps shared there; and what there is to know of it. And the list of tracks.
+// A track (WEB-98, WEB-112, WEB-217): its art, what there is to know of the place (Place.tsx), and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
+// period; the corners and who holds them; the laps shared there; and its record. And the list of tracks.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './track.css'
 import '../boards/board.css'
 import type { CanvasSize } from '../app/canvas'
-import { lapTime, metres } from '../app/format'
+import { lapTime } from '../app/format'
 import { PagedBoard, useBoard } from '../boards/Board'
 import { regulars as regularsAt } from '../boards/few'
 import { Kings } from '../boards/Kings'
@@ -25,10 +25,10 @@ import { TEXT } from '../kit/textSize'
 import { FONT, colours } from '../kit/theme'
 import { api } from './api'
 import type { DayNear } from '../community/types'
-import { BestOfEveryone } from './BestOf'
 import { CONDITIONS, type ClassRecord, type LapPost, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import { refreshFeed } from './kept'
 import { ranked } from './maths'
+import { Place } from './Place'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { Grid, LapArt, Tile, filmOf } from './Tile'
@@ -162,6 +162,13 @@ function Regulars(props: { list: Regular[] }) {
   )
 }
 
+/** The next part begins at its beginning: pressed from far down, it opened in the middle of a chart, its heading out of sight (SRV-103). */
+function toTop(): void {
+  const place = document.querySelector('.tp-place'), tabs = document.querySelector('.tp-tabs')
+  if (!place || !tabs) return
+  const by = place.getBoundingClientRect().bottom + parseFloat(getComputedStyle(place.parentElement!).rowGap) - tabs.getBoundingClientRect().top
+  if (by < -1) scrollBy(0, by)
+}
 const WIDE = matchMedia('(min-width: 1100px)')
 function useWide(): boolean {
   const [on, set] = useState(WIDE.matches)
@@ -223,14 +230,15 @@ export default function TrackView(props: { id: string; q?: string }) {
         <TrackPic track={track} lap={record} line={line} run mini foot={0.24} />
         <div class="tp-on">
           <Heading title={track.name} />
-          <p>{[track.country, metres(track.lengthM), plural(laps, 'lap'), plural(drivers, 'driver')].filter(Boolean).join(' · ')}</p>
+          <p>{[track.country, plural(laps, 'lap'), plural(drivers, 'driver')].filter(Boolean).join(' · ')}</p>
         </div>
         {holds && !(wide && top) ? <a class="tp-rec" href={to.lap(holds.lap.id)} aria-label={`${holds.vehicleClass} record, ${lapTime(holds.lap.lapTimeS)} by ${holds.lap.author.name}`}><span>{holds.vehicleClass} record</span><LapTime s={holds.lap.lapTimeS} size="m" /></a> : null}
       </header>
       {wide && top ? <Holder key={top.id} r={holds!} post={top} mine={t.data.own.find((p) => p.vehicleClass === cls) ?? null} /> : null}
       </div>
       {t.data.day ? <Later quiet load={aDay} with={{ track: id, first: t.data.day }} /> : null}
-      <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
+      <Place track={track} cls={cls} me={me} regulars={regulars} />
+      <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { toTop(); open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
       {tab === 'board' ? (
         <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">
           {laps ? <Filters f={f} cls={board} classes={classes} all={classes.length > 1} go={go} /> : null}
@@ -240,7 +248,6 @@ export default function TrackView(props: { id: string; q?: string }) {
         <>
           <Filters f={f} cls={cls} classes={classes} all={false} go={go} />
           <Corners f={f} trackId={id} line={line} me={me} at={corner} onAt={pick} filters={{ vehicleClass: cls, conditions: f.cond, since: boardQuery(f, Date.now()).since }} />
-          <BestOfEveryone track={track} cls={cls} chosen me={me} onCorners={() => {}} />
         </>
       ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Post a lap', onClick: shareALap }} />) : tab === 'laps' ? (
         <>

@@ -439,18 +439,12 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     [{ page: 'library' }, { page: 'mine', a: null, b: null }, { page: 'mine', a: '1f.3', b: null }, { page: 'mine', a: '1f.3', b: '2a.7' }, { page: 'lost' }, { page: 'lost' }])
   eq('its address', ['#/learn/a%2Fb', '#/learn/a/vs/open-2?c=4', '#/learn', '#/learn/a/vs', '#/learn/a/vs/b/c'].map((h) => RT.parseRoute(h)), [{ page: 'learn', id: 'a/b', vs: null, q: '' }, { page: 'learn', id: 'a', vs: 'open-2', q: 'c=4' }, { page: 'lost' }, { page: 'lost' }, { page: 'lost' }])
   console.log(`social: ${nSteps} steps of ${full.size} laps to learn from, each holding its corner and the braking for it; no GPS gap where there is none, ${nHoles} of ${nCut} gaps of 1.5 s noticed; a lap turned about noticed on every one`)
-  // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
-  // track: whole milliseconds, each lap's parts its time, the best's parts the total, and no lap quicker anywhere.
-  const SG = await import('../social/segments.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts')
-  const clk = (id, who, s, when) => ({ id, author: { id: who, name: who.toUpperCase() }, lapTimeS: s, createdAt: when, t: [0, s] })
-  const three = [clk('1', 'a', 10, 1), clk('2', 'b', 10.5, 2), clk('3', 'b', 10.4, 3)], parts = [[3000, 4000, 3000], [2900, 4300, 3300], [3100, 4000, 3300]]
-  const b3 = SG.bestOf(three, [{ n: 1 }], parts, 'b')
-  eq('best of everyone', [b3.totalMs, b3.held.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
-    [9900, '1', [['Line – C1', 2900, '2', 100, 0, 200, '2'], ['C1', 4000, '1', 0, 0, 0, '3'], ['C1 – line', 3000, '1', 0, 300, 0, '2']]])
-  eq('my best parts', [b3.mine.lap.id, b3.mine.totalMs, b3.mine.laps], ['3', 10200, 2])
-  eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
-    ['Your best parts add up to a lap 0.200 s quicker than your best one: all of that is in Line – C1.', 'You have one lap in this class here. With a second one, this shows where your own best lap is hiding.', '', 'Your best lap already has your best time through every part of the track.'])
-  eq('nothing to put together', [SG.bestOf([], [{ n: 1 }], [], null), SG.bestOf(three, [], [], null)], [null, null])
+  // SRV-103: which way round a track goes, and what is usual there. A square walked both ways, with a point twice; an eight, which goes neither; and the middle half of so many drivers.
+  const SH = await import('../social/shape.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts'), LY = await import('../boards/layout.ts')
+  const square = [[0, 0], [50, 0], [50, 0], [100, 0], [100, 100], [0, 100], [0, 0]]
+  eq('which way round', [square, [...square].reverse(), [[0, 0], [100, 100], [100, 0], [0, 100]], []].map(SH.turnsOf), ['anticlockwise', 'clockwise', '', ''])
+  eq('what is usual', [[1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7, 9]].map(SH.middleOf), [null, { from: 2, to: 3, n: 2, of: 4 }, { from: 2, to: 6, n: 5, of: 7 }, { from: 3, to: 6, n: 4, of: 8 }])
+  eq('one place by its name', ['Quillmere Park', 'Quillmere Park Short', 'QUILLMERE PARK (International Circuit)', 'Quillmere', 'Hall One Leeds', 'Hall One York', 'Short', 'Österreichring Short'].map(LY.placeOf), ['quillmere park', 'quillmere park', 'quillmere park', 'quillmere', 'hall one leeds', 'hall one york', '', 'osterreichring'])
   // WEB-195: a lap's clock kept apart gives back every digit, or is not taken for one.
   const LC = await import('../social/clocks.ts')
   for (let k = 0; k < 200; k++) {
@@ -462,18 +456,14 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   }
   eq('no clock made of it', [[0, 0.0005, 1], [0, 2, 1], [0, 70, 71], [0], [0, NaN, 1]].map((t) => LC.pack(t, t.at(-1))), [null, null, null, null, null])
   eq('nor one of another time', [LC.pack([0, 1, 2], 2.5), LC.unpack(undefined, 1) ?? null], [null, null])
-  let nParts = 0, gained = 0
+  let nParts = 0
   for (const t of w.tracks) for (const cls of new Set(w.posts.filter((p) => p.track.id === t.id).map((p) => p.vehicleClass))) {
     const of = w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls).reverse(), clocks = of.map((p) => ({ ...p, t: full.get(p.id)().t }))
-    const { corners, ms } = CW.partsOf(t.outline, clocks.map((c) => c.t)), best = SG.bestOf(clocks, corners, ms, of[0].author.id), at = (l) => l.map((k) => k.n)
+    const { corners, ms } = CW.partsOf(t.outline, clocks.map((c) => c.t)), at = (l) => l.map((k) => k.n)
     eq(`${t.name}: the parts' corners`, at(corners), at(found[t.id]))
     ms.forEach((m, i) => { if (m.length !== 2 * corners.length + 1 || !m.every(Number.isInteger) || m.reduce((a, b) => a + b) !== Math.round(1000 * of[i].lapTimeS)) fail(`social ${of[i].id}: its parts ${m}`) })
-    if (best.segments.reduce((a, s) => a + s.bestMs, 0) !== best.totalMs || best.segments.some((s, k) => ms.some((m) => m[k] < s.bestMs))) fail(`social ${t.id} ${cls}: the best of everyone is not`)
-    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.held.lapTimeS) - best.totalMs || best.held.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
-    if (best.segments.reduce((a, s) => a + s.hiddenMs, 0) !== Math.round(1000 * best.mine.lap.lapTimeS) - best.mine.totalMs || best.segments.some((s) => s.hiddenMs < 0 || s.mineMs < 0)) fail(`social ${t.id} ${cls}: what hides`)
     // (by the clocks alone, so by distance: a lap's page, which has the lines, matches by corner and may differ by some hundredths)
-    nParts += best.segments.length
-    gained = Math.max(gained, Math.round(1000 * best.held.lapTimeS) - best.totalMs)
+    nParts += ms[0].length
   }
   eq('no parts without a corner', CW.partsOf([[0, 0], [100, 0]], [[0, 1]]), { corners: [], ms: [] })
   eq('a leaderboard\'s address', ['class=Senior&cond=Dry&when=month', 'when=year&class=Junior', 'when=7d&class=Rocket&cond=x', ''].map((s) => TF.writeBoard(TF.readBoard(s))), ['class=Senior&cond=Dry&when=month', 'class=Junior&when=year', '', ''])
@@ -491,7 +481,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   const level = [at('1', 'a', 40, 1), at('2', 'a', 40, 2), at('3', 'b', 40, 3), at('4', 'b', 40, 4), at('5', 'c', 41, 5), at('6', 'c', 41, 6)]
   eq('Explore, with laps that are level', DC.exploreOf({ posts: level, comments: [], now: 11, saves: () => 0, tracks: [], drivers: [], hides: () => false }).near.map((p) => p.id), ['3', '5'])
   eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
-  console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
+  console.log(`social: ${nParts} parts of the tracks' classes, each lap's sum to the ms`)
   // Who drove which lap where, and the words: a figure's last bit, and what is rounded from it, is not the same on every processor.
   const digest = createHash('sha256').update(JSON.stringify([w.posts.map((p) => [p.id, p.author.id, p.track.id, p.vehicleClass, p.conditions, p.caption]), w.tracks.map((t) => [t.id, t.name, t.country])])).digest('hex').slice(0, 16)
   eq('digest', digest, '94768557822cf81a')   // WEB-272: drivers have weak corners; every lap time is what it was

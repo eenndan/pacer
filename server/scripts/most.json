@@ -111,6 +111,7 @@
   "more/circle/ownBests": {"most":59,"few":7,"nobody":5},
   "more/circle/reader": {"most":5230,"few":1730,"nobody":1577},
   "more/circle/telemetries [\"many-6164\",\"many-1031\"]": {"most":14,"few":14,"nobody":12},
+  "more/clubs/at \"many-1\"": {"most":866,"few":1324,"nobody":1282},
   "more/clubs/corner \"many-club-1\",0": {"most":33,"few":11,"nobody":9},
   "more/clubs/cover \"many-club-1\"": {"most":34,"few":12,"nobody":10},
   "more/clubs/days \"many-club-1\"": {"most":34,"few":12,"nobody":10},
