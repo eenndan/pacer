@@ -29,6 +29,7 @@ const CHECKS = {
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
+  eta: [tsx, 'src/export/eta_check.ts'],
   finish: [tsx, 'src/app/finish_check.ts'],
   lead: [tsx, 'src/app/lead_check.ts'],
   runs: [tsx, 'src/app/runs_check.ts'],
