@@ -289,7 +289,7 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => (props.bare ? undefined : keyboard(box.current!)), [])   // what it is in stands on the keyboard itself, but for a page
   const chip = at ? momentOf(post, corners, at.from * L, at.to === undefined ? undefined : at.to * L) : null
   const insert = (s: string) => { const e = field.current, i = e?.selectionStart ?? text.length; if (text.length + s.length <= COMMENT_MAX) setText(text.slice(0, i) + s + text.slice(i)); e?.focus() }
-  const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
+  const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={(e) => { if (v !== 'lap') hold(true); setAbout(v); if (e.detail) field.current?.focus({ preventScroll: true }) /* a whole message was typed into nothing (SRV-103) */ }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
   return (
     <section class={`cm ${props.bare ? 'bare' : ''} ${props.class ?? ''}`} aria-label="Comments" ref={box}>
       <p class="soc-sr" role="status">{fresh ? 'Posted.' : null}</p>

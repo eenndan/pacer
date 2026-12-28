@@ -9,3 +9,4 @@
 .soc-rival-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); width: 100%; } .soc-rival-head .soc-who { flex: 1 1 140px; }
 .soc-rivals .soc-table th:first-child { white-space: normal; } .soc-rivals .soc-table .note { display: block; } .soc-rivals td a { display: inline-flex; align-items: center; min-height: var(--tap); }
 @media (max-width: 860px) { .gls ul { grid-template-columns: minmax(0, 1fr); } }
+.soc .gls .fd-open { margin: 0 0 var(--s2); }

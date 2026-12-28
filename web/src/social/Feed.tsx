@@ -43,7 +43,9 @@ function Open() {
 /** What is kept for the next session: every pupil kept a corner and looked for it here in vain (SRV-104). Not what the app itself suggested on opening a recording. Online a card is the person's by its shelf (online/card.ts). */
 function Kept({ me }: { me: string }) {
   const by = import.meta.env.VITE_ONLINE ? 'me' : me, c = useLive(() => collection<Card>(CARDS).list(), [], [CARDS]).data?.map((k) => ({ ...k, corners: k.corners.filter((n) => !n.auto) })).filter((k) => k.by === by && k.corners.length).sort((a, b) => b.at - a.at)[0]
-  return c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span><Icon name="caret-right" size={16} /></a> : null
+  // With a helmet on, what it says and not only where (SRV-101).
+  const said = c?.corners.find((k) => k.words) ?? c?.corners.find((k) => k.tip)
+  return c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span class="fd-kept"><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span>{said ? <small>{c.corners.length > 1 ? `C${said.n}: ` : ''}{said.words ?? said.tip}</small> : null}</span><Icon name="caret-right" size={16} /></a> : null
 }
 
 /** The filters in use, each taken away by a tap. */

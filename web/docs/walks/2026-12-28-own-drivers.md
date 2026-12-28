@@ -1,6 +1,6 @@
 # A coach's own drivers (SRV-97, 2026-12-28)
 
-The third dearest thing of SRV-101's week (#1722): a coach's own drivers are nowhere together. To say who of four is quickest one hunts them in a list of 46 and subtracts; a question that was read and not answered looks settled.
+The third dearest thing of [SRV-101's week](2026-12-28-week.md): a coach's own drivers are nowhere together. To say who of four is quickest one hunts them in a list of 46 and subtracts; a question that was read and not answered looks settled.
 
 ## What they want, asked before anything was built
 Three people as a coach did the five tasks below on the app as it was, then talked. All three put it in the same order: a list made once, with a page; Messages that shows what is unanswered; a filter; a club last. They looked for it behind their own picture first, at the top of Messages second. Nobody else may see it, "least of all the slowest"; the drivers need not be told as long as it shows only what the coach sees anyway. No public ranking, nothing sent by itself.

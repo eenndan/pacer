@@ -6,11 +6,13 @@ export default {
   // "Compare −0.146": four of four asked whose the minus is. On a card it is a sentence; near ones say that it is not sure, and a card of somebody to follow does not cut that off.
   'who-was-quicker': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=apex_otter#/')
-    const said = page.locator('.fd-post .fd-gap').filter({ hasText: /\d\.\d{3}\ss quicker than / }).first()
-    for (let i = 0; i < 40 && !(await said.count()); i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500) }   // cards are drawn as one comes to them
-    await said.waitFor()
-    const first = await said.innerText()
-    const buttons = await page.locator('.fd-compare').allInnerTexts(), words = await page.locator('.fd-post .fd-gap').allInnerTexts()
+    // Cards are drawn as one comes to them, and no more once one is away: those above grow meanwhile and push one that was there out again. So all of it is read in the moment the sentence is there.
+    const read = () => page.evaluate(() => { const all = (q) => [...document.querySelectorAll(q)].map((e) => e.innerText), words = all('.fd-post .fd-gap'), first = words.find((t) => /\d\.\d{3}\ss quicker than /.test(t)); return first ? { first, words, buttons: all('.fd-compare') } : null })
+    let got = await read()
+    for (let i = 0; i < 40 && !got; i++) { await page.evaluate(() => scrollBy({ top: innerHeight * 0.8, behavior: 'instant' })); await page.waitForTimeout(500); got = await read() }
+    expect(got, 'no card on Home says who was quicker')
+    const { first, words, buttons } = got
+    expect(buttons.length, 'no Compare beside it')
     expect(buttons.every((t) => /^(Compare|See where)$/.test(t.trim())), `beside Compare: ${buttons.join(' / ')}`)
     expect(words.every((t) => !/[−+▲▼]|level/i.test(t)), `a sign on a card: ${words.join(' / ')}`)
     await go('?social-as=apex_otter#/activity')

@@ -12,7 +12,7 @@ import { Heading, Later } from '../social/ui'
 import type { Between } from './between'
 import { Faces, first, nameOf } from './faces'
 import { Starters } from './Starters'
-import { open, type Still } from '../drivers/waiting'
+import { open as unanswered, type Still } from '../drivers/waiting'
 import { ago, full } from './when'
 
 const clubs = () => import('../clubs/MyRows'), drivers = () => import('../drivers/Line')
@@ -33,7 +33,7 @@ function Row(props: { t: Thread; on: boolean; x?: Between; still: readonly Still
       <Faces people={t.people} size={56} />
       <span class="ms-what"><b>{nameOf(t)}</b><span class="ms-last"><span>{that ? that.line : lineOf(t, t.last)}</span>{at ? <time title={full(at)}> · {ago(at)}{t.sample ? ' · Sample' : ''}</time> : null}</span></span>
       {x?.row.waits === 'me' && !that ? <span class="ms-waits">{x.row.kind === 'duel' ? 'Duel' : 'Review'}</span> : null}
-      {!news && !that && x?.row.waits !== 'me' && open(t, still, props.two) ? <span class="ms-waits">Not answered</span> : null}
+      {!news && !that && x?.row.waits !== 'me' && unanswered(t, still, props.two) ? <span class="ms-waits">Not answered</span> : null}
       {t.muted ? <Icon name="speaker-slash" size={18} label="Muted" class="ms-quiet" /> : null}
       {news ? <span class="ms-dot" role="img" aria-label={t.unread ? `${t.unread} new` : 'Waits for you'} /> : null}
     </a>

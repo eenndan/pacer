@@ -1,6 +1,6 @@
 /* A collection's page (WEB-216). */
 .cln { max-width: 935px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }
-.cln-head { position: relative; display: flex; align-items: flex-end; min-height: 380px; overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: var(--fg); }
+.cln-head { position: relative; display: flex; align-items: flex-end; min-height: min(380px, var(--fit)); overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: var(--fg); }
 /* Its laps, each cut on the kerb's slant. */
 .cln-art { position: absolute; inset: 0 -9%; display: flex; gap: 4px; transform: skewX(-9deg); } .cln-art > span { position: relative; flex: 1; overflow: hidden; } .cln-art .sh { inset: 0 -36%; transform: skewX(9deg); } .cln-art > span:nth-child(n + 4) { display: none; } @media (min-width: 768px) { .cln-art > span:nth-child(n + 4) { display: block; } }
 .cln-head::after { content: ""; position: absolute; inset: 20% 0 0; background: linear-gradient(to top, #0b0b0df2 8%, #0b0b0dbf 45%, #0b0b0d00); }

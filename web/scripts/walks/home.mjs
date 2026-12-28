@@ -320,9 +320,11 @@ export default {
       step(`lap ${i + 1}`)
       if (i) await page.keyboard.press('ArrowDown')
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
-        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350); or a browser that draws no frames any more, for which the page waits. That is Chrome's (SRV-94, taped): tiles asked for just as the painting of those before ends are never painted, and nothing the page does wakes it.
+        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350); or a browser that draws no frames any more, for which the page waits. That is Chrome's (SRV-94, taped): tiles asked for just as the painting of those before ends are never painted, and nothing the page does wakes it; the runner does (awake.mjs).
         .catch(async (e) => { throw new Error(`${e.message}; ${await page.evaluate(() => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) }))} frames in a second; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
       // The film is in sight a moment before its first frame is told of, and where it took over from a drawn lap that was past the corner the name comes with that (SRV-87).
+      // From when it draws: a film's clock runs on in a page that gets no frame, until that is woken (awake.mjs), and the name comes with one.
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))
       await until(page, () => document.querySelector('.w-item:not([inert]) .w-at'), 'no name', null, 1000).catch(() => {})
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))

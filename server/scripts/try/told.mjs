@@ -234,6 +234,11 @@ await boss.ask('social/block', cid.h); await boss.ask('social/block', cid.h, fal
 await unbroken(36e5, 10); const hour = Math.floor(Date.now() / 36e5), codeOf = async (n) => (await boss.once(`${K}tell`, club, { text: `No. ${n}` }, `told-${run}-${n}`)).error?.code ?? 'said'
 await db(`INSERT INTO limits (key, n, ends_at) VALUES ('club-tell|${boss.id}|${hour}', 4, ${(hour + 1) * 36e5}) ON CONFLICT (key) DO UPDATE SET n = 4`)
 same('five an hour, and no more', [await codeOf(5), ...await Promise.all([6, 7].map(codeOf))], ['said', 'unavailable', 'unavailable'])
+const why = async (n) => (await boss.once(`${K}tell`, club, { text: `No. ${n}` }, `told-${run}-${n}`)).error?.message, hourSays = await why(8), today = Math.floor(Date.now() / 864e5)
+await db(`DELETE FROM limits WHERE key = 'club-tell|${boss.id}|${hour}'`)
+await db(`INSERT INTO limits (key, n, ends_at) VALUES ('club-tell-day|${boss.id}|${today}', 99, ${(today + 1) * 864e5}) ON CONFLICT (key) DO UPDATE SET n = 99`)
+same('and when it goes again is said, of an hour and of a day', [hourSays, await why(9)], ['That was a lot at once. Try again in an hour.', 'That was a lot for one day. Try again tomorrow.'])
+await db(`DELETE FROM limits WHERE key = 'club-tell-day|${boss.id}|${today}'`)
 same('and what was said before is answered all the same', (await tell(ask, `told-${run}-1`)).id, p1)
 await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'told-${run}-' || value, '${club}', '${boss.id}', value, 'old ' || value FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`)
 const first = await posts(ann), next = await ann.ask(`${K}posts`, club, first.next)
