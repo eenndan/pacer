@@ -21,7 +21,9 @@ export function told(c: Ctx, p: LapAt): Sql[] {
   const there = (l: string): Sql => sql`${new Sql(`${l}.track_id`, [])} = ${p.track} AND ${new Sql(`${l}.vehicle_class`, [])} = ${p.vehicleClass} AND ${R(l)}`
   const its = sql`user_id = ${p.author} AND track_id = ${p.track} AND vehicle_class = ${p.vehicleClass}`
   return [
-    sql`DELETE FROM news WHERE kind IN ('beaten', 'rival') AND (json_extract(data, '$.lap') = ${p.id} OR json_extract(data, '$.by') = ${p.id})`,
+    // Who went past it is news as long as it is a best of its author's, whoever sees it now (SRV-102.9).
+    sql`DELETE FROM news WHERE kind IN ('beaten', 'rival') AND (json_extract(data, '$.lap') = ${p.id} OR json_extract(data, '$.by') = ${p.id})
+      AND NOT (kind = 'rival' AND json_extract(data, '$.lap') = ${p.id} AND EXISTS (SELECT 1 FROM laps e WHERE e.id = ${p.id} AND e.track_id = ${p.track} AND e.vehicle_class = ${p.vehicleClass} AND ${counts('e')}))`,
     // The record's history from this lap on: the lap that stood before it, and those since. The plus takes the column's type off, or the index on what JSON says is not used and all that
     // was ever told is read.
     sql`DELETE FROM news WHERE kind = 'beaten' AND json_extract(data, '$.lap') IN (SELECT +l.id FROM laps l WHERE ${there('l')} AND l.created_at >= ${p.at} AND l.id <> ${p.id})`,
@@ -41,7 +43,7 @@ export function told(c: Ctx, p: LapAt): Sql[] {
       AND (t.kind = 'rival' OR NOT EXISTS (SELECT 1 FROM ties r WHERE r.kind = 'rival' AND r.by_id = t.by_id AND r.to_id = t.to_id AND r.at <= p.created_at))
       AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = p.author_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) AND e.lap_time_s < m.lap_time_s - CASE WHEN p.lap_time_s < m.lap_time_s - ${LEVEL_S} THEN ${LEVEL_S} ELSE 0 END)
       AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
-      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.key = 'beaten:' || m.id AND json_extract(n.data, '$.by') = p.id)
+      AND NOT EXISTS (SELECT 1 FROM news n WHERE +n.user_id = t.by_id AND n.kind = 'beaten' AND json_extract(n.data, '$.by') = p.id)
       ORDER BY EXISTS (SELECT 1 FROM kept q WHERE q.user_id = t.by_id AND q.c = 'my-look' AND q.id = 'quiet' AND instr(json_extract(q.v, '$.v'), 'race')) OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.by_id AND u.banned_at IS NOT NULL), t.kind = 'rival' DESC, EXISTS (SELECT 1 FROM ties b WHERE b.kind = 'follow' AND b.by_id = p.author_id AND b.to_id = t.by_id) DESC, m.lap_time_s, t.by_id LIMIT ${PASSED_MOST} ON CONFLICT (user_id, key) DO NOTHING`,
     // The author's goals there, each with the first lap that reached it; whoever may see that lap.
     sql`DELETE FROM news WHERE user_id = ${p.author} AND key IN (SELECT 'goal:' || id FROM goals WHERE ${its})`,

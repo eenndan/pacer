@@ -10,6 +10,8 @@ const id = async (w) => (await w.ask('social/me')).id
 const share = (w, k, caption, visibility = 'public', more = {}) => { const s = Math.round((g.lapTimeS + k) * 1e3) / 1e3, f = s / g.trace.t.at(-1), speed = g.trace.speed.map((v) => v / f)
   return w.ask('social/share', { track: { name: `Look ${run}` }, lapTimeS: s, trace: { ...g.trace, t: g.trace.t.map((t, i, a) => (i === a.length - 1 ? s : Math.round(t * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }, vehicleClass: 'Senior', conditions: 'Dry', caption, visibility, ...more }) }
 await fan.ask('social/follow', h('me')); await me.ask('social/follow', h('pal')); await me.ask('social/follow', h('fan')); await me.ask('social/rival', h('pal'))
+// Ties of others among themselves, which are nobody's to notice.
+await fan.ask('social/follow', h('pal')); await pal.ask('social/follow', h('foe')); await foe.ask('social/block', h('shut')); await quiet.ask('social/mute', h('pal'))
 const laps = { open: await share(me, 3, 'open lap'), fans: await share(me, 1, 'fans lap', 'followers'), own: await share(me, 0, 'own lap', 'private'), hid: await share(me, 2, 'hid lap'), pal: await share(pal, 4, 'pal open'), palFans: await share(pal, -2, 'pal fans', 'followers'), foe: await share(foe, -1, `foe lap ${run}`), mine2: await share(me, 5, 'second open') }
 await db(`UPDATE laps SET hidden_at = ${Date.now()} WHERE id = '${laps.hid.id}'`)
 for (const w of [fan, pal, foe, shut, quiet]) { await w.ask('social/comment', laps.open.id, `said by ${await w.ask('social/me').then((u) => u.handle)}`, 10); await w.ask('social/like', laps.open.id) }
@@ -23,7 +25,7 @@ const src = readFileSync(new URL('../../src/look.ts', import.meta.url), 'utf8'),
 const user = h('me'), all = Object.values(laps).map((l) => l.id), every = (path) => all.map((x) => [path, x]), track = laps.open.track.id
 const ASKS = [
   ['social/me'], ['social/user', user], ['social/userFront', user], ['social/userLaps', user], ['social/userLaps', user, null, 30, { trackId: track }], ['social/progress', user], ['social/progress', user, track], ['social/versus', user, h('pal')], ['social/unread'],
-  ['social/activity'], ['community/days/dayNear', { track }], ['community/days/dayNear', { lap: laps.open.id }], ['social/track', track], ['social/recordBook', track], ['social/myLaps', track, { limit: 1 }], ['social/challengesOf', track], ['community/messages/unreadThreads'], ['more/kept/since', null], ['more/boards/near', track, { vehicleClass: 'Senior' }, { first: 1, timeS: laps.open.lapTimeS, userId: laps.open.author.id }],
+  ['social/activity'], ['community/days/dayNear', { track }], ['community/days/dayNear', { lap: laps.open.id }], ['social/track', track], ['social/recordBook', track], ['social/myLaps', track, { limit: 1 }], ['social/challengesOf', track], ['community/messages/unreadThreads'], ['more/requests/fresh'], ['more/kept/since', null], ['more/boards/near', track, { vehicleClass: 'Senior' }, { first: 1, timeS: laps.open.lapTimeS, userId: laps.open.author.id }],
   ['more/account/state'], ['more/circle/reader'], ['more/circle/known'], ['more/circle/badges', user], ['more/circle/outline', track], ['more/circle/telemetries', all], ['more/circle/bests', [track]], ['more/circle/ownBests', [track]], ['more/circle/lapsAt', { track }],
   ['community/analyses/analyses', { handle: user }], ['community/analyses/analyses', { by: user }], ['community/analyses/analyses', { postId: laps.open.id }], ['community/analyses/analyses'], ['community/collections/collections', user], ['community/stories/rings'], ['community/stories/highlights', user], ['community/beside/beside', user], ['community/beside/beside'],
   ...['social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/standing', 'social/lapClocks', 'social/learnFrom', 'community/places/placeReactions', 'community/places/commentsAt', 'community/places/threadAt', 'community/places/gistAt', 'community/reviews/helped'].flatMap(every), ['social/lapClocks', all], ['community/analyses/answersTo', 'none'],
@@ -31,7 +33,7 @@ const ASKS = [
 ok('each question it answers is asked here', shown.every((p) => ASKS.some(([q]) => q === p)), shown.filter((p) => !ASKS.some(([q]) => q === p)).join())
 const plain = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)).filter(([n]) => !/^(at|v|now|from)$/.test(n))) : x))
 /** What is of a reader's own: their name, their settings, what they wrote and pressed. A real one has some; the one who is not there has none. */
-const own = (path, s) => (path === 'social/me' || /^more\/(account|circle\/(reader|known))/.test(path) ? '' : s.replace(/"(likedByMe|mine)":true/g, '"$1":false'))
+const own = (path, s) => (path === 'social/me' || /^more\/(account|circle\/(reader|known))/.test(path) ? /^\{"error/.test(s) ? s : '' : s.replace(/"(likedByMe|mine)":true/g, '"$1":false'))
 const same = async (who, real) => { const odd = []; let held = 0
   for (const [p, ...a] of ASKS) { const [x, y] = await Promise.all([looks(me, who, p, ...a), real.raw(p, ...a)]); if (!y.error && y.value !== null) held++; if (own(p, plain(x)) !== own(p, plain(y))) odd.push(`${p} ${plain(a).slice(0, 60)}\n         as ${who}: ${plain(x).slice(0, 300)}\n         really: ${plain(y).slice(0, 300)}`) }
   if (odd.length) console.log(`     ${odd.join('\n     ')}`)
@@ -53,6 +55,11 @@ const [f2, n2] = [await text('follower'), await text('anybody')]
 ok('whom they blocked, and who blocked them, is in neither look', [h('shut'), h('foe'), `foe lap ${run}`].every((x) => !(f2 + n2).includes(x)) && (f + n).includes(h('shut')) && (f + n).includes(h('foe')))
 ok('nor by asking for them', (await Promise.all(['follower', 'anybody'].flatMap((w) => [looks(me, w, 'social/user', h('foe')), looks(me, w, 'social/post', laps.foe.id)]))).every((x) => x.error?.code === 'not-found' || x.value === null))
 ok('whom they only muted others still read', f2.includes(h('quiet')) && n2.includes(h('quiet')))
+
+// ---- it costs what a real one costs, or a little more: each tie is looked up, and not all there are gone through
+const read = async (w, as_, path, ...args) => { const r = await w.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(as_ ? { 'X-As': as_ } : {}) }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) }); return JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((k, c) => k + c[0], 0) }
+const costs = await Promise.all([['social/user', user], ['social/post', laps.open.id], ['social/userFront', user], ['social/comments', laps.open.id], ['more/circle/known']].map(async ([p, ...a]) => [p, await read(still, null, p, ...a), await read(me, 'follower', p, ...a)]))
+ok('it reads no more than a few rows beside', costs.every(([, x, y]) => x > 0 && y <= 2 * x + 100)); console.log(`     ${costs.map((x) => x.join(' ')).join(', ')}`)
 
 // ---- it does nothing
 const out = {}; new Function('out', readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'))(out)

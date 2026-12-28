@@ -203,7 +203,7 @@ export const messages = {
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
         sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id AND at > ${t.from_at})
           FROM threads t WHERE t.id = ${t.id} AND ${alive(c, sql`t.id`)} AND EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = t.id AND p.user_id = ${me.id} AND ${stays})
-          ${two(t) ? sql`AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND ${shuts(c)} AND (p.request = 1 OR ${none}))` : sql``} ON CONFLICT (id) DO NOTHING`,
+          AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND ${stays} AND ${shuts(c)} AND (${none} ${two(t) ? sql`OR p.request = 1` : sql``})) ON CONFLICT (id) DO NOTHING`,
         sql`UPDATE threads SET last_at = MAX(last_at, COALESCE((SELECT MAX(at) FROM messages WHERE thread_id = ${t.id}), 0)) WHERE id = ${t.id}`,
         // To answer is to let them in.
         sql`UPDATE thread_people SET request = 0 WHERE thread_id = ${t.id} AND user_id = ${me.id} AND EXISTS (SELECT 1 FROM messages WHERE id = ${id} AND by_id = ${me.id})`,

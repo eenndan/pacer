@@ -21,10 +21,10 @@ if (AS) {
   put(window, 'indexedDB', { open: none, deleteDatabase: none, databases: async () => [] })
   put(window, 'BroadcastChannel', class extends EventTarget { postMessage(): void {} close(): void {} })
   // The clips of this browser: a sweep that finds no lap for them would take them away.
-  put(StorageManager.prototype, 'getDirectory', async () => { throw new Error('Nothing is kept here') })
+  if (typeof StorageManager !== 'undefined') put(StorageManager.prototype, 'getDirectory', async () => { throw new Error('Nothing is kept here') })
   addEventListener('storage', (e) => e.stopImmediatePropagation(), true)
   document.documentElement.dataset.as = AS
   void import('./lookBar').then((m) => m.bar(AS))
 }
-/** The address of a page, or of a lap of one's own, as others see it. */
-export const lookHref = (as: As, hash: string): string => `${location.pathname}?as=${as}${hash}`
+/** The address of a page, or of a lap of one's own, as others see it. `of`: whose, and how many laps they have. */
+export const lookHref = (as: As, hash: string, of: string): string => `${location.pathname}?as=${as}&of=${encodeURIComponent(of)}${hash}`

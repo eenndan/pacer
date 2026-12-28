@@ -67,23 +67,23 @@ function Corners(props: Omit<Parameters<typeof Kings>[0], 'tell'> & { f: BoardFi
 }
 const narrowed = (cls: string | undefined, f: BoardFilters): string => [cls === 'all' ? 'All classes' : cls, f.cond, PERIODS.find(([w]) => w === f.when)?.[1].toLowerCase()].filter(Boolean).join(', ')
 /** Why one's quickest lap is not in it (SRV-102): "9th, 0:34.2" stood beside one's own 0:32.5, and nothing said that the leaderboard has public laps alone. */
-function Apart(props: { trackId: string; cls: string; bestS?: number }) {
-  const best = useAsync(() => api.myLaps(props.trackId, { limit: 1 }), [props.trackId], 'still').data?.[0]
-  if (!best || best.visibility === 'public' || best.demo || best.source || (props.cls !== 'all' && best.vehicleClass !== props.cls) || !(best.lapTimeS < (props.bestS ?? Infinity))) return null
-  return <p class="k-meta tp-apart">Your <a class="soc-link" href={to.lap(best.id)}>{lapTime(best.lapTimeS)}</a> is not in it: {best.visibility === 'private' ? 'only you see that lap' : 'only your followers see that lap'}</p>
+function useApart(on: boolean, trackId: string, cls: string, bestS = Infinity): LapPost | null {
+  const best = useAsync(() => Promise.resolve(on ? api.myLaps(trackId, { limit: 1 }) : []).then((l) => (!l[0] || cls === 'all' || l[0].vehicleClass === cls ? l[0] : api.myLaps(trackId, { limit: 100 }).then((all) => all.find((p) => p.vehicleClass === cls)))), [on, trackId, cls], 'still').data
+  return !best || best.visibility === 'public' || best.demo || best.source || !(best.lapTimeS < bestS) ? null : best
 }
 function Table(props: { tell?: (line: string) => void; track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
   const { track, f, cls, me } = props, name = [track.id, cls, f.cond, f.when].join(' '), q = useMemo(() => boardQuery({ ...f, class: cls }, Date.now()), [name]), rows = useBoard(name, track.id, q)
   const opened = useRef(name), n = rows.data && !rows.busy ? rows.data.total : null
   useEffect(() => { if (name !== opened.current) { opened.current = ''; props.tell?.(n === null ? '' : `${narrowed(cls, f)}: ${n ? plural(n, 'driver') : 'no lap'}`) } }, [name, n])
+  const apart = useApart(!!me && !f.cond && !f.when, track.id, cls, [...rows.data?.own ?? [], ...rows.data?.items ?? []].find((r) => r.post.author.id === me?.id)?.post.lapTimeS)
   if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
   if (!rows.data || rows.busy) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
   if (!rows.data.items.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
     : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Post a lap', onClick: shareALap }} />
   return (
     <>
-      {me && !f.cond && !f.when ? <Apart trackId={track.id} cls={cls} bestS={[...rows.data.own, ...rows.data.items].find((r) => r.post.author.id === me.id)?.post.lapTimeS} /> : null}
-      <PagedBoard key={name} of={rows} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
+      {apart ? <p class="k-meta tp-apart">Your <a class="soc-link" href={to.lap(apart.id)}>{lapTime(apart.lapTimeS)}</a> is not in it: {apart.visibility === 'private' ? 'only you see that lap' : 'only your followers see that lap'}</p> : null}
+      <PagedBoard key={name} of={rows} me={me} other={!!apart} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
       {[...rows.data.items, ...rows.data.own].some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Post a lap here</button></p>}
     </>
   )

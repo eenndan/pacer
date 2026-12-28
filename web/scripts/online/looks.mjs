@@ -29,6 +29,7 @@ try {
   await sheet.getByRole('link', { name: /As anybody/ }).click(); await bar.waitFor(); await tile(best).waitFor(); await shot('anybody')
   ok('as anybody: the laps for everybody, and not one\'s own alone', await tile(slow).count() === 1 && await tile(own).count() === 0)
   ok('it says who sees it, and that one may follow', await has(/Who doesn’t follow you sees this/, bar) && await main.getByRole('button', { name: 'Follow', exact: true }).count() === 1)
+  ok('it says that one lap is not among them', await has('1 of your 3 laps is not here', bar))
   ok('there is no navigation of one\'s own', !(await page.locator('#nav').isVisible()) && !(await page.locator('#topbar').isVisible()))
   await main.getByRole('button', { name: 'Follow', exact: true }).click(); ok('nothing is done there: it says so, and nobody is asked to sign in', await has(/You are only looking/, page.locator('body')) && await page.locator('dialog.k-sheet').count() === 0)
 
@@ -37,6 +38,7 @@ try {
   await tile(best).click(); await page.waitForURL(/#\/lap\//); await main.locator('.lp-act.like').waitFor()
   const like = main.locator('.lp-act.like'); await like.click(); await until(() => page.evaluate(() => document.querySelector('.lp-act.like')?.getAttribute('aria-pressed') === 'false'))
   ok('a like is not one', (await me.ask('social/post', best.id)).likeCount === 0)
+  await page.evaluate((x) => { location.hash = `#/u/${x}` }, h('fan')); await page.waitForTimeout(600); await page.waitForURL(/#\/lap\//); ok('nor to somebody else\'s page', page.url().includes(best.id))
   await main.getByRole('button', { name: 'Send', exact: true }).waitFor(); await page.evaluate(() => { location.hash = '#/activity' }); await page.waitForURL(/#\/lap\//)
   ok('no other page is gone to', page.url().includes(best.id))
   await bar.getByRole('button', { name: 'Done' }).click(); await page.waitForURL((u) => !u.search); await page.locator('#nav').waitFor(); await main.getByText('best one').first().waitFor()
@@ -51,7 +53,7 @@ try {
   ok('it stays one\'s best', await until(() => page.evaluate(() => /Personal best/.test(document.querySelector('main.soc').innerText)))); await page.goto('about:blank'); await page.goto(`${BASE}/#/lap/${best.id}`)
   await main.getByText('Where it ranks').waitFor(); ok('where it ranks says that this one does not, and what others know of', await has(new RegExp(`Not this lap: only your followers see it. For others your best here is ${time(slow)}`))); await shot('ranks')
   await page.goto(`${BASE}/#/track/${best.track.id}`); ok('and so does the leaderboard', await has(new RegExp(`Your ${time(best)} is not in it: only your followers see that lap`))); await shot('board')
-  await page.goto(`${BASE}/?as=anybody#/lap/${best.id}`); ok('as anybody it is not there', await has(/isn't here|isn’t here|not here/i)); await shot('gone')
+  await page.goto(`${BASE}/?as=anybody&of=${h('me')}#/lap/${best.id}`); ok('as anybody it is not there', await has(/isn't here|isn’t here|not here/i)); await shot('gone')
   await bar.getByRole('button', { name: 'A follower' }).click(); ok('as a follower it is', await has('best one'))
 
   // ---- who may write
@@ -59,7 +61,7 @@ try {
   ok('only whom one follows may write', await until(async () => (await me.ask('social/privacy')).messages === 'only'))
 
   // ---- signed out in the meantime
-  await me.ask('social/signOut'); await page.goto('about:blank'); await page.goto(`${BASE}/?as=follower#/u/${h('me')}`); await page.waitForURL((u) => !u.search); ok('nobody signed out looks as anybody', true)
+  await me.ask('social/signOut'); await page.goto('about:blank'); await page.goto(`${BASE}/?as=follower&of=${h('me')}#/u/${h('me')}`); await page.waitForURL((u) => !u.search); ok('nobody signed out looks as anybody', true)
   ok('no error on the page', !errors.length, errors.join(' | '))
 } catch (e) { ok(`the walk went on: ${e.message.split('\n').slice(0, 3).join(' ')}`, false); await shot('broke') } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

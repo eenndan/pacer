@@ -39,12 +39,24 @@ await share(riv, 1); ok('quicker than one\'s public lap and not than one\'s own 
 const past = await share(riv, 0.2), is = await news(); ok('quicker than that too: told, and of that lap', is.length === 1 && is[0][0] === hid.id && JSON.stringify(is).includes(past.id)); if (is.length !== 1) console.log('    ', is)
 ok('who went past hears nothing of it', !JSON.stringify(await riv.ask('social/activity')).includes(hid.id))
 
+await me.ask('social/setVisibility', hid.id, 'public'); await me.ask('social/setVisibility', hid.id, 'followers'); ok('it stays news when who sees that lap is another', (await news()).filter(([l]) => l === hid.id).length === 1)
+await me.ask('social/remove', hid.id); ok('and goes with the lap', !(await news()).some(([l]) => l === hid.id))
+// Somebody holds the record with one lap, and has a quicker one for themselves: who beats both is told of once.
+const top = await share(me, 1, 'public', 'Twice'), under = await share(me, 0.5, 'private', 'Twice'), both = await share(riv, -1, 'public', 'Twice'); void top; void under
+const twice = (await me.ask('social/activity')).items.filter((i) => ['beaten', 'rival'].includes(i.kind) && JSON.stringify(i).includes(both.id)); ok('who takes the record and passes one\'s best is told of once', twice.length === 1); if (twice.length !== 1) console.log('    ', twice.map((i) => i.kind))
+// A follower sees two laps side by side, and the badge is on the quicker one.
+const [q1, q2] = [await share(me, 5, 'public', 'Star'), await share(me, 4, 'followers', 'Star')]; await share(riv, -5, 'public', 'Star'); const q3 = await share(me, 4.5, 'public', 'Star')
+ok('for a follower the quicker one is the best', (await honour(fan, q2.id)) === 'best' && (await honour(fan, q3.id)) === null)
+ok('for others the best they see', (await honour(other, q3.id)) === 'best' && !(await other.raw('social/post', q2.id)).value); void q1
+
 // ---- only whom I follow may write
 const start = (w, ...to) => w.raw('community/messages/startThread', to.map(h)), say = (w, t, text) => w.raw('community/messages/send', t, { text }), M = 'community/messages/'
 const opened = (await start(other, 'me')).value   // before the rule, and nothing said yet
+const circle = (await start(other, 'me', 'fan')).value
 ok('it is a rule there is', (await me.ask('social/setPrivacy', { messages: 'only' })).messages === 'only' && (await me.fails('invalid', 'social/setPrivacy', { messages: 'some' })))
 const no = await start(fan, 'me'); ok('whom they do not follow cannot begin, and is told why', no.error?.code === 'forbidden' && /only from people they follow/.test(no.error.message))
 ok('nor in a conversation that was opened before', (await say(other, opened.id, 'hello')).error?.code === 'forbidden')
+ok('nor in a group that was opened before', (await say(other, circle.id, 'hello all')).error?.code === 'forbidden')
 ok('nor by a group', (await start(fan, 'me', 'riv')).error?.code === 'forbidden')
 const trio = (await start(fan, 'riv', 'other')).value; await say(fan, trio.id, 'three of us'); ok('nor by being put into one', (await fan.raw(`${M}addToThread`, trio.id, [h('me')])).error?.code === 'forbidden')
 ok('nothing of it waits as a request', (await me.ask(`${M}threads`)).items.every((t) => !t.last))

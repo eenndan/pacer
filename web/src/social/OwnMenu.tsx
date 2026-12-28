@@ -42,7 +42,7 @@ function Audience(props: { post: LapPost; whole?: boolean; onChange: () => void 
   }
   return (
     <>
-      <SheetRow icon={<Icon name={SIGN[v]} size={20} />} title="Who can see it" line={WHO[v]} onClick={() => openWhoSees({ id: post.id, visibility: v }, !!props.whole, (to) => void pick(to))} />
+      <SheetRow icon={<Icon name={SIGN[v]} size={20} />} title="Who can see it" line={WHO[v]} onClick={() => openWhoSees({ ...post, visibility: v }, !!props.whole, (to) => void pick(to))} />
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )

@@ -22,16 +22,16 @@ export function WhoSees(props: { now: Visibility; pick: (v: Visibility) => void 
 }
 
 /** The page at `hash` as somebody else has it (SRV-102; web/online/look.ts): the server answers as it would them. Not in the app without one, where there is nobody else. */
-function AsOthers(props: { hash: string; /** Who may see it at all. */ by?: Visibility }) {
-  const go = (as: string) => `${location.pathname}?as=${as}${props.hash}`
+function AsOthers(props: { hash: string; /** Whose it is, and how many laps they have where it is their page. */ of: string; n?: number; /** Who may see it at all. */ by?: Visibility }) {
+  const go = (as: string) => `${location.pathname}?as=${as}&of=${encodeURIComponent(props.of)}${props.n === undefined ? '' : `&n=${props.n}`}${props.hash}`
   return props.by === 'private' ? null : <>
     {props.by === 'followers' ? null : <SheetRow icon={<Icon name="eye" size={20} />} title="As anybody" line="Signed in or not, who does not follow you" href={go('anybody')} />}
     <SheetRow icon={<Icon name="users" size={20} />} title="As a follower" line="Whoever follows you" href={go('follower')} />
   </>
 }
-export const openAsOthers = (hash: string): void => void openSheet({ title: 'See it as others do' }, () => <AsOthers hash={hash} />)
+export const openAsOthers = (handle: string, n: number): void => void openSheet({ title: 'See it as others do' }, () => <AsOthers hash={to.user(handle)} of={handle} n={n} />)
 /** Who sees one lap, chosen; and how it looks to them. */
-export const openWhoSees = (post: { id: string; visibility: Visibility }, whole: boolean, pick: (v: Visibility) => void): void => void openSheet({ title: 'Who can see it' }, (close) => <>
+export const openWhoSees = (post: { id: string; visibility: Visibility; author: { handle: string } }, whole: boolean, pick: (v: Visibility) => void): void => void openSheet({ title: 'Who can see it' }, (close) => <>
   <WhoSees now={post.visibility} pick={(v) => { close(); if (v !== post.visibility) pick(v) }} />
-  {online && post.visibility !== 'private' ? <><h3 class="k-head ws-as">See it as others do</h3><AsOthers hash={whole ? to.session(post.id) : to.lap(post.id)} by={post.visibility} /></> : null}
+  {online && post.visibility !== 'private' ? <><h3 class="k-head ws-as">See it as others do</h3><AsOthers hash={whole ? to.session(post.id) : to.lap(post.id)} of={post.author.handle} by={post.visibility} /></> : null}
 </>)
