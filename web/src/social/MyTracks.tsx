@@ -10,6 +10,7 @@ import { dayOf } from './dayOf'
 import { lined } from './cameLines'
 import type { Goal, TrackProgress } from './contracts'
 import './myTracks.css'
+import { given } from './kept'
 import { to } from './routes'
 import { chartOf, climbOf } from './strive'
 import { Failed, plural, useAsync } from './ui'
@@ -34,7 +35,7 @@ const surely = async (tracks: readonly TrackProgress[]): Promise<ReadonlySet<Tra
 const last = (t: TrackProgress): number => t.laps[t.laps.length - 1]!.createdAt, newest = (all: readonly TrackProgress[]): TrackProgress[] => all.filter((t) => t.laps.length).sort((a, b) => last(b) - last(a))
 
 export default function MyTracks(props: { handle: string }) {
-  const p = useAsync(() => Promise.all([api.progress(props.handle), api.goals()]), [props.handle]), [all, more] = useState(false)
+  const p = useAsync(() => given(`progress ${props.handle}`, () => Promise.all([api.progress(props.handle), api.goals()])), [props.handle]), [all, more] = useState(false)
   const sure = useAsync(() => surely(newest(p.data?.[0] ?? []).slice(0, all ? undefined : FIRST)), [p.data, all])
   const head = <h2 class="k-head" id="myt-h">Your best times</h2>   // from the start: what stood there while they were read was taken for a hole
   if (p.error) return <Failed line={p.error} retry={p.retry} />

@@ -15,7 +15,7 @@ import type { FeedScope } from './contracts'
 import './feed.css'
 import { WHEN, onlyCompared, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
-import { followed, homeList } from './kept'
+import { followed, given, homeList } from './kept'
 import { hasRecordings } from './hasRecordings'
 import { shareALap } from './shareALap'
 import { onGone } from './gone'
@@ -96,7 +96,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
           <section class="fd-feed" aria-label="Laps">
             <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} whole={!q} who={who} onRefresh={() => setTurn((n) => n + 1)}
               besides={f.sort === 'pace' || f.video ? undefined : (until) => import('../community/cards/home').then((m) => m.besides({ ...queryOf(f, Date.now()), scope }, !q && scope === 'everyone', until))}
-              load={async (c) => { if (scope === 'following') await followed(); return api.feed(c, { ...queryOf(f, Date.now()), scope }) }}
+              load={async (c) => { if (scope === 'following') await followed(); const ask = () => api.feed(c, { ...queryOf(f, Date.now()), scope }); return c === null && here === '#/' ? given('feed', ask) : ask() }}
               empty={q ? <Empty title="No laps like that" icon="sliders-horizontal" action={{ label: 'Clear the filters', href: to.home(scope) }} />
                 : scope === 'following' ? <Later key={went} load={nobody} with={{ onFollow: () => setFollows((n) => n + 1) }} />
                 : <Empty title="The track is yours" line="The first lap here can be your own." action={{ label: 'Post a lap', onClick: shareALap }} />}

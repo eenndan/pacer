@@ -145,18 +145,39 @@ export function sentKeys(): { take: (what: unknown) => string; back: (what: unkn
   }
 }
 
-/** The laps the address names, asked for beside the files of their page and not after them (SRV-92): on a slow line those take more than a second. */
-const early = new Map<string, Promise<LapPost>>()
-export function askEarly(id: string): void {
-  if (/^open|:/.test(id) || early.has(id)) return
-  const p = api.post(id)
+// What a page will ask, asked for beside its files and not after them (SRV-92): as the address is read, or at the press that leads there (SocialApp.tsx `ahead`, SRV-96). On a slow line each round is a third of a second.
+const early = new Map<string, Promise<unknown>>()
+/** `f` now, for whoever asks `given` by that name. */
+export function sooner(name: string, f: () => Promise<unknown>, forMs = 10_000): void {
+  if (early.has(name)) return
+  const p = f()
   p.catch(() => {})   // whoever wants it asks again, and says what is wrong
-  early.set(id, p)
-  setTimeout(() => { if (early.get(id) === p) early.delete(id) }, 30_000)   // nobody came for it: by then it may be another lap's page, or another reader
+  early.set(name, p)
+  setTimeout(() => { if (early.get(name) === p) early.delete(name) }, forMs)   // nobody came for it: by then it may be another way, or another reader
 }
 /** What was asked early is given once; from then on it is asked for as ever. */
-export function postOf(id: string): Promise<LapPost> {
-  const p = early.get(id) ?? Promise.reject()
-  early.delete(id)
-  return p.catch(() => api.post(id))
+export function given<T>(name: string, f: () => Promise<T>): Promise<T> {
+  const p = early.get(name) as Promise<T> | undefined
+  early.delete(name)
+  return p ? p.catch(f) : f()
+}
+export const askEarly = (id: string): void => { if (!/^open|:/.test(id)) sooner(`post ${id}`, () => api.post(id), 30_000) }
+export const postOf = (id: string): Promise<LapPost> => given(`post ${id}`, () => api.post(id))
+
+/** The lap as a list has it that was looked at before: its page begins with that, and has the newest of it a moment later (SRV-96). */
+export function knownLap(id: string): LapPost | undefined {
+  for (const l of [...home.values(), ...(watched ? [watched] : [])]) { const p = l.items.find((x) => x.id === id); if (p) return p }
+  return seenLap?.id === id ? seenLap : undefined
+}
+let seenLap: LapPost | null = null
+export const sawLap = (p: LapPost): void => void (seenLap = p)
+/** Whose this app is, once it was told: one's own page asks for all of its parts at once then. */
+let mine: string | null = null
+export const mineIs = (handle: string | undefined): void => void (mine = handle ?? null)
+export function askMine(): void {
+  if (!mine) return
+  const h = mine
+  sooner(`user ${h}`, () => driver(h))
+  sooner(`front ${h}`, () => api.userFront(h))
+  sooner(`progress ${h}`, () => Promise.all([api.progress(h), api.goals()]))
 }

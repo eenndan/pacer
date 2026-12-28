@@ -94,6 +94,8 @@ export function LapStage(props: Props) {
   const { post, cursor, sync, corners, looping } = props, { trace } = post
   const { media, fraction } = useMedia(post)
   const film: ClipVideo | null = media?.video ?? null
+  /** From a list one knows that there is a film and not where (kept.ts `knownLap`): its picture stands, and the lap does not set off without it (SRV-96). */
+  const coming = !film && media?.state === 'ready'
   const box = useRef<HTMLDivElement>(null), el = useRef<HTMLVideoElement>(null), speed = useRef<HTMLElement>(null), clock = useRef<HTMLSpanElement>(null), bar = useRef<HTMLInputElement>(null)
   const [playing, setPlaying] = useState(false), [muted, mute] = useState(true), [rate, setRate] = useState<Rate>(1), [bad, fail] = useState(false), [full, setFull] = useState(false)
   const told = useRef(props.onPlaying)
@@ -101,7 +103,7 @@ export function LapStage(props: Props) {
   const says = (on: boolean) => { setPlaying(on); told.current(on) }
 
   useLayoutEffect(() => {
-    const v = el.current, want = shouldPlay(post.id)
+    const v = el.current, want = !coming && shouldPlay(post.id)
     let off: () => void
     if (v && film) {
       const s = new ClipSync(v, film.t, (f) => cursor.set(f), undefined, film.fps)
@@ -119,9 +121,9 @@ export function LapStage(props: Props) {
     }
     // A video runs by itself, without sound, unless less motion or less data is asked for.
     const thrift = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-    if (!props.still && (want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
+    if (!props.still && !coming && (want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
     return () => { sync.current = null; off() }
-  }, [film?.url, post.id])
+  }, [film?.url, post.id, coming])
   useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])
   useEffect(() => { if (el.current) el.current.muted = muted }, [muted, film?.url])
   useLayoutEffect(() => {
@@ -175,15 +177,15 @@ export function LapStage(props: Props) {
     l.timer = window.setTimeout(on && on.n !== looping?.n ? () => props.onLoop(on) : toggle, 240)
   }
   const honour = post.honour?.stands ? markOf(post) : null
-  const making = media && !film
+  const making = media && !film && !coming
   return (
     <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''} ${props.drawing ? 'pen' : near ? 'drawn' : ''}`} data-theme="dark">
       <div class="ls-pic">
         {film ? <video disableRemotePlayback ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
-          : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
+          : (making || coming) && (media!.posterUrl ?? first) ? <img src={(media!.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
-      {film || (making && (media.posterUrl ?? first)) ? null : <><Heat class="ls-heat" /><Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} /></>}
+      {film || ((making || coming) && (media!.posterUrl ?? first)) ? null : <><Heat class="ls-heat" /><Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} /></>}
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
         {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `${secs(post.honour!.byS)} from the one before, too close for GPS to be sure` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
