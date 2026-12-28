@@ -20,6 +20,7 @@ import { Icon } from '../kit/Icon'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { isoOf, midnight } from '../days/when'
 import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubTop, type User, type VehicleClass } from './contracts'
@@ -70,7 +71,7 @@ function More(props: { club: Club; last: boolean; close: () => void; edit: () =>
 /** `MOST`: of a very large club as many are named. */
 const FIRST = 24, MOST = 1000
 /** The page was 6,400 px of all of it, one under the other, and whoever came for one thing went past the rest (SRV-101.25). */
-const FRESH_MS = 2 * 864e5, TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Results' }, { value: 'ranking', label: 'Ranking' }, { value: 'drivers', label: 'Drivers' }, { value: 'more', label: 'More' }] as const
+const TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Results' }, { value: 'ranking', label: 'Ranking' }, { value: 'drivers', label: 'Drivers' }, { value: 'more', label: 'More' }] as const
 type Tab = (typeof TABS)[number]['value']
 /** An address from before the parts had names: a leaderboard of a track is the ranking. */
 const tabOf = (q?: string): Tab => { const p = new URLSearchParams(q), t = p.get('tab'); return TABS.find((x) => x.value === t)?.value ?? (p.has('track') ? 'ranking' : 'now') }
@@ -106,8 +107,10 @@ function OneClub(props: { id: string; q?: string }) {
       say(failed(e))
     }
   }
+  /** Another part begins at its top: gone down in the last one, the first rows of the next were out of sight. */
+  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.tp-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
   // Of today or yesterday it is what one comes for; an older one stands under what is to come.
-  const fresh = !!is?.days.find((x) => x.laps.length > 1 && Date.now() - Date.parse(x.to) < FRESH_MS)
+  const fresh = !!is?.days.find((x) => x.laps.length > 1 && x.to >= isoOf(midnight(Date.now()) - 1)), coming = is?.days.filter((x) => x.laps.length < 2 && x.to >= isoOf(Date.now())) ?? []
   if (editing) return (
     <div class="bd soc-group">
       <header class="k-top"><Heading title={`Edit ${club.name}`} /></header>
@@ -133,12 +136,12 @@ function OneClub(props: { id: string; q?: string }) {
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
-      <Segmented look="tabs" label="Parts of the club" class="tp-tabs" value={tab} options={TABS} onChange={(v) => location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`))} />
+      <Segmented look="tabs" label="Parts of the club" class="tp-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
         {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
-        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">What the club plans, and what it is told, is shown to its drivers.</p> : null}
-        {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Its dates and its news are for its drivers: join, and they are here.</p> : null}
+        {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
         {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
@@ -147,7 +150,7 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2></div>
           <ul class="gr-people">{[...(club.by ? [club.by] : []), ...(all ?? club.people.slice(0, FIRST)).filter((u) => u.id !== club.by?.id)].map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.id === club.by?.id && 'Runs the club', u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
-          {club.members > FIRST && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
+          {club.members > Math.min(FIRST, club.people.length) && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>
       ) : null}
       {tab === 'more' ? <>

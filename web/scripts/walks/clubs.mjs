@@ -36,7 +36,7 @@ export default {
   },
   // A finger or a voice's double tap presses "Show all", the button goes, and the focus was on nothing: keepPlace.ts sees to keys alone.
   'show-all-goes-on': async ({ page, go, on, step }) => {
-    for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid'], ['the days', '?social-as=apex_otter#/days']]) {
+    for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid?tab=results'], ['the days', '?social-as=apex_otter#/days']]) {
       step(what)
       await go(hash)
       const all = on('button', /^Show all \d+$/).first()

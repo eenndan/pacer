@@ -63,6 +63,8 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
 async function member(c: Ctx, id: unknown) { need(c); const k = await clubRow(c, id); if (!k.member) throw mayNot('Join the club first.'); return k }
 const postAt = async (c: Ctx, id: unknown): Promise<Row> => { need(c); const [r] = await rowsOf(c, sql`p.id = ${wordIn(id)}`, 1); if (!r) throw lost(); return r }
 const words = (v: unknown, most: number): string => { const t = typeof v === 'string' && v.length < 4 * most ? plainText(v).trim() : null; if (t === null || t.length > most) throw no(`Say it in ${most} letters at most.`); return t }
+/** What a club is told has lines, as a result has (SRV-101): each is plain text, and no more than so many. */
+const lined = (v: unknown): string => { const t = typeof v === 'string' && v.length < 4 * CLUB_POST_MAX ? v.split(/\r\n?|\n/).map(plainText).join('\n').replace(/\n{3,}/g, '\n\n').trim() : null; if (t !== null && t.split('\n').length > 30) throw no('Say it in 30 lines at most.'); if (t === null || t.length > CLUB_POST_MAX) throw no(`Say it in ${CLUB_POST_MAX} letters at most.`); return t }
 const keys = <T extends object>(v: unknown, ...of_: (keyof T & string)[]): Partial<Record<keyof T, unknown>> => { if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => !(of_ as string[]).includes(k))) throw no('That could not be read.'); return v }
 const newsOf = (id: string) => ({ post: `club-post:${id}`, answer: `club-answer:${id}`, off: `club-off:${id}` })
 const heard = async (c: Ctx, club: string, ...names: string[]): Promise<void> => tell(c, await membersOf(c, club), { names: ['club-posts', ...names] })
@@ -91,7 +93,7 @@ export const posts = {
     const pid = newId('cp', c, (key as string | null) ?? undefined), had = await rowsOf(c, sql`p.id = ${pid}`, 1)
     if (had.length && had[0]!.club_id !== k.id) throw no('That was said in another club.')
     if (had.length) return (await dressed(c, had))[0]!
-    const w = keys<{ text: 1; on: 1; at: 1; trackId: 1 }>(what, 'text', 'on', 'at', 'trackId'), text = words(w.text, CLUB_POST_MAX), on = w.on ?? null, at = w.at ?? null, track = w.trackId ?? null
+    const w = keys<{ text: 1; on: 1; at: 1; trackId: 1 }>(what, 'text', 'on', 'at', 'trackId'), text = lined(w.text), on = w.on ?? null, at = w.at ?? null, track = w.trackId ?? null
     if (!text && !on) throw no('Write what everybody should know.')
     if (on !== null && (typeof on !== 'string' || !isDay(on) || Date.parse(on) < c.now - 2 * 864e5 || Date.parse(on) > c.now + 800 * 864e5)) throw no('Pick a day that is still to come.')
     if (at !== null && (on === null || typeof at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at))) throw no('That is no time of day.')

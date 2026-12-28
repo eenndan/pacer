@@ -1,7 +1,8 @@
 // A club's track day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
 // map and the charts are the Compare studio's own, of the up to four that are picked, and lead straight into it.
 import { NEAR } from '../boards/words'
-import { nearIn, SendResult } from '../clubs/Result'
+import { nearPairs, placesOf } from '../clubs/order'
+import { SendResult } from '../clubs/Result'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { Charts, QuickMap } from '../compare/parts'
@@ -54,7 +55,8 @@ function Day({ d }: { d: DayPage }) {
 }
 
 function Laid({ d, me }: { d: DayPage; me: string }) {
-  const { laps } = d, t = d.times!, st = useMemo(() => new Studio(), [])
+  // All who drove; those with the best twelve can be drawn over each other.
+  const { laps } = d, everybody = d.day.laps.map((l) => l.post), at = placesOf(everybody), t = d.times!, st = useMemo(() => new Studio(), [])
   // The first four; the reader's own is always among them.
   const [on, pick] = useState<string[]>(() => { const four = laps.slice(0, MAX_LAPS), own = laps.find((p) => p.author.id === me); return (own && !four.includes(own) ? [...four.slice(0, MAX_LAPS - 1), own] : four).map((p) => p.id) })
   const [open, show] = useState<number | null>(null), part = useStudio(st, (s) => s.part), answer = useStudio(st, (s) => s.answer), ready = useStudio(st, (s) => s.slots.length > 0), there = part === null ? null : answer?.parts[part]?.corner ?? null
@@ -103,20 +105,20 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
     <div class="cd">
       <div class="cd-left">
         <ul class="cd-laps" aria-label="The result">
-          {laps.map((p, i) => {
-            const slot = on.indexOf(p.id), gap = p.lapTimeS - laps[0]!.lapTimeS
+          {everybody.map((p, i) => {
+            const slot = on.indexOf(p.id), k = laps.findIndex((x) => x.id === p.id), gap = p.lapTimeS - laps[0]!.lapTimeS
             return (
               <li key={p.id} class={p.author.id === me ? 'me' : undefined}>
-                <a href={to.lap(p.id)}><span class="bd-pos">{i + 1}</span><Avatar user={p.author} size={40} />
-                  <span class="bd-who"><b>{called(p.author, me)}</b>{won[i] ? <span class="k-meta">Quickest in {plural(won[i]!, 'corner')}</span> : null}</span>
-                  <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{!i ? 'Quickest' : `+${gap.toFixed(3)}`}</span></span></a>
+                <a href={to.lap(p.id)}><span class="bd-pos">{at[i]}</span><Avatar user={p.author} size={40} />
+                  <span class="bd-who"><b>{called(p.author, me)}</b>{won[k] ? <span class="k-meta">Quickest in {plural(won[k]!, 'corner')}</span> : null}</span>
+                  <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{at[i] === 1 ? 'Quickest' : `+${gap.toFixed(3)}`}</span></span></a>
                 {/* Of its own: a press on the first one's name took the 1 from them, and it looked as if the result had changed (SRV-101). */}
-                <button type="button" aria-pressed={slot >= 0} aria-label={`Lay ${called(p.author, me)} over the others`} title="Lay it over the others" onClick={() => flip(p.id)}><span class={slot >= 0 ? `cd-slot on s${slot}` : 'cd-slot'}><Icon name={slot >= 0 ? 'check' : 'plus'} size={14} /></span></button>
+                {k < 0 ? null : <button type="button" aria-pressed={slot >= 0} aria-label={`Lay ${called(p.author, me)} over the others`} title="Lay it over the others" onClick={() => flip(p.id)}><span class={slot >= 0 ? `cd-slot on s${slot}` : 'cd-slot'}><Icon name={slot >= 0 ? 'check' : 'plus'} size={14} /></span></button>}
               </li>
             )
           })}
         </ul>
-        {nearIn(laps) ? <p class="k-meta">{NEAR}</p> : null}
+        <p class="k-meta">{nearPairs(laps).length ? `${NEAR} ` : ''}The ticked ones are drawn over each other below.</p>
         <a class="k-btn primary big wide cd-go" href={href}><Icon name="square-split-horizontal" size={20} />Open in Compare{open ? ` at C${open}` : ''}</a>
         {ready ? <QuickMap st={st} /> : <Skeleton ratio="1 / .7" radius={18} />}
       </div>

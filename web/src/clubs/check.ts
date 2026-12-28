@@ -31,3 +31,10 @@ assert.deepEqual([at2(came.slice(0, 1), now), at2(came.slice(0, 2), now), at2(ca
 const before = came.map((l) => ({ ...l, post: { ...l.post, createdAt: l.post.createdAt - 7 * 864e5 } }))
 assert.deepEqual([at2(before, now - 1), at2(before, now), at2(before, now - 2)], [['x'], ['c', 'x'], []])
 console.log('clubs: ok')
+
+// The places of a day (SRV-101): two of one time have one place, and the next is not moved up for it. Which are too near is asked of neighbours alone.
+import { nearPairs, placesOf } from './order'
+const timed = (...all: number[]) => all.map((lapTimeS, i) => ({ id: `${i}`, lapTimeS, trace: null }) as unknown as Parameters<typeof nearPairs>[0][number])
+assert.deepEqual(placesOf(timed(32.5, 32.5, 32.6, 32.6004, 32.7)), [1, 1, 3, 3, 5])
+assert.deepEqual(nearPairs(timed(32.5, 32.52, 33, 33.05)).map((p) => p.map((x) => x.id)), [['0', '1'], ['2', '3']])
+console.log('clubs, places: ok')

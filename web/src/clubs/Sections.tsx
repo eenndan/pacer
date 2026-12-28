@@ -43,12 +43,12 @@ function DayCard(props: { club: string; day: Day }) {
     </li>
   )
 }
-export function Days({ h, days }: { h: Here; days: Day[] }) {
+export function Days({ h, days, title = 'Track days' }: { h: Here; days: Day[]; title?: string }) {
   const [all, more] = useState(false), ever = groundsOf(h).find((w) => w.drivers > 1)
   const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day' }, (close) => <DayForm h={h} close={close} />)) }
   return (
     <section aria-labelledby="cl-days">
-      <div class="bd-top"><h2 id="cl-days">Track days</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>
+      <div class="bd-top"><h2 id="cl-days">{title}</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>
       {days.length ? <ul class="cb-days">{days.slice(0, all ? undefined : 3).map((d) => <DayCard key={d.id ?? d.key} club={h.club.id} day={d} />)}</ul>
         : ever ? <p class="cb-last"><Icon name="map-trifold" size={24} /><span><b>{ever.trackName}</b><span class="k-meta">{ever.vehicleClass} · {plural(ever.drivers, 'driver')}</span></span><a class="k-btn small" href={to.clubDay(h.club.id, keyOf({ track: ever.track, vehicleClass: ever.vehicleClass, conditions: 'Dry', ...EVER }))}>Lay the laps over each other</a></p>
           : <Empty icon="map-trifold" title="Two of you at one track make a day" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : undefined} />}
@@ -74,7 +74,7 @@ function OneRow({ r, w, me }: { r: Row; w: Week; me: string }) {
     <li class={r.who === me ? 'me' : undefined}>
       <span class="bd-pos">{r.rank}</span><a href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
       <span class="bd-who"><b>{called(r.post.author, me)}</b><span class={`k-meta ${r.fresh ? 'cb-new' : ''}`}>{r.fresh ? (r.gainMs && r.gainMs >= r.level ? `This week, ${secs(r.gainMs)} quicker` : 'This week') : ago(r.at)}</span></span>
-      <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? 'Quickest' : `+${(r.gapMs / 1000).toFixed(2)}`}</span></span>
+      <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? (w.best.length > 1 ? '' : 'Quickest') : `+${(r.gapMs / 1000).toFixed(2)}`}</span></span>
     </li>
   )
 }
@@ -88,8 +88,8 @@ function Corner({ h, weeks }: { h: Here; weeks: { now: Week | null; last: Week |
         <div class="cb-week">
           <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">Corner {w.corner}</span><span class="cb-where"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
           <div class="cd-left">
-            <ol class="cb-rows">{w.rows.slice(0, 6).map((r) => <OneRow key={r.id} r={r} w={w} me={me} />)}</ol>
-            {w.best.length > 1 ? <p class="k-meta">The first {w.best.length} are closer than GPS can measure.</p> : null}
+            {w.best.length > 6 ? <p class="k-meta">Nobody has it yet: the first {w.best.length} are too close for GPS to tell.</p> : <ol class="cb-rows">{w.rows.slice(0, 6).map((r) => <OneRow key={r.id} r={r} w={w} me={me} />)}</ol>}
+            {w.best.length > 1 && w.best.length < 7 ? <p class="k-meta">The first {w.best.length} are too close for GPS to tell which was quicker.</p> : null}
             <div class="bd-acts">{href ? <a class="k-btn" href={href}><Icon name="play" size={18} fill />{own ? 'Watch yours beside the quickest' : 'Watch the first two'}</a> : null}{h.club.member ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus" size={18} />Add my lap</button> : null}</div>
           </div>
         </div>

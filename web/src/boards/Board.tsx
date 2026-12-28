@@ -49,7 +49,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
       <li key={post.id} class={e === mine ? 'bd-row me' : 'bd-row'} aria-current={e === mine ? 'true' : undefined}>
         <span class="bd-pos">{rank}</span>
         <a class="bd-over" href={to.user(post.author.handle)} aria-label={`${post.author.name}'s profile`}><Avatar user={post.author} size={40} /></a>
-        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s to ${nth(next.rank)}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
+        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s behind ${next.post.author.name}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
         <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? gap(gapS) : 'Same time'}</span></span>
         <span class="bd-aim bd-over">{post.goal || !mine || (e !== mine && post.vehicleClass === mine.post.vehicleClass && post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={say} /> : null}</span>
         <a class="bd-go bd-to" href={g.href} aria-label={g.what} title={e === mine ? 'Open' : 'Compare'}><Icon name={e === mine ? 'caret-right' : 'arrows-left-right'} size={20} /></a>

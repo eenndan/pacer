@@ -15,5 +15,5 @@ export function held(from: number, to = Date.now()): string {
 export const cornerS = (ms: number): string => `${(ms / 1000).toFixed(2)}`
 /** Between two times as printed, so that the column adds up. */
 export const cornerGap = (ms: number, first: number): string => `+${((Math.round(ms / 10) - Math.round(first / 10)) / 100).toFixed(2)}`
-/** Said once, under a list of times, and not beside each (SRV-101.26). */
-export const NEAR = 'Gaps under about 0.07 s are closer than GPS can measure.'
+/** Said once, under a list of times, and not beside each (SRV-101.26): what it means, for "closer than GPS can measure" left people asking whether the first had won. */
+export const NEAR = 'Places very close to each other could as well be the other way round: GPS measures no closer.'

@@ -10,5 +10,5 @@ export default function MyRows() {
   return <>{(d.data ?? []).slice(0, 3).map((c) => (
     <a key={c.id} class="ms-row" href={to.club(c.id)}><span class="cb-sign" aria-hidden="true"><Icon name="users" size={26} /></span>
       <span class="ms-what"><b>{c.name}</b><span class="ms-last"><span>Your club · {plural(c.members, 'driver')}{c.sample ? ' · Sample' : ''}</span></span></span></a>
-  ))}</>
+  ))}{(d.data?.length ?? 0) > 3 ? <a class="ms-row" href="#/clubs"><span class="cb-sign" aria-hidden="true"><Icon name="users" size={26} /></span><span class="ms-what"><b>All clubs</b></span></a> : null}</>
 }

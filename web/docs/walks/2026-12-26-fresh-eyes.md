@@ -324,3 +324,5 @@ The same world, made anew on the mended build; three new agents, and only the ta
 
 Met, and left: a chat's card of one's own two laps has no dates and says "You" twice (SRV-104); under a goal "Sideways Sable" is named before it is said who that is, and 0.374 s, 0.41 s and the corners do not look as if they add up; a goal has no "by when", and one's best is not beside the field;
 the number of followers on one's own page cannot be pressed; the comment again, and "Mark answered" after an answer; the club again, which cannot be sent to.
+
+All rounds sorted by cause, whether the count is fair, and the club's page before and after: [2026-12-28-causes.md](2026-12-28-causes.md).
