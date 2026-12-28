@@ -113,6 +113,12 @@ export class Studio {
   /** `f` of the table as a share of the first lap: what is posted from here is laid on that. */
   onFirst(f: number): number { const w = this.baseAt ? this.s.answer?.laps[0]?.warp : null; return w ? atFraction(w, f) : f }
   get turned(): boolean { return this.baseAt === 1 }
+  /** From here on laid on the first lap, as every table is: other laps, or a talk that others play on it. What is looked at stays where it is on the track. */
+  private toFirst(): void {
+    if (this.turned && this.s.answer) { const on = (v: Span): Span => (v === WHOLE ? v : [this.onFirst(v[0]), this.onFirst(v[1])]), at = this.onFirst(this.at); this.set({ window: on(this.s.window), stretch: on(this.s.stretch) }); this.moveTo(at) }
+    this.base = ''
+  }
+  async ownPlaces(): Promise<void> { if (this.turned) { this.toFirst(); await this.ask() } }
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -179,6 +185,8 @@ export class Studio {
     // loading brought the same ones again without it, to be waited for for good (WEB-321).
     const slots = all.flatMap((x, i) => { const had = x.tele ? null : this.s.slots.find((y) => y.key === x.key); return why[i] ? [] : [had ? { ...had, ...x, tele: had.tele } : x] })
     if (no) toast(no, { bad: true })
+    // The two may change places; with another lap it is no longer the post's comparison.
+    if (this.base && this.s.slots.length && !(slots.length === 2 && slots.every((x) => this.s.slots.some((y) => y.key === x.key)))) this.toFirst()
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
     // Another reference, a lap more or less: the corner that is looked at stays the one looked at.

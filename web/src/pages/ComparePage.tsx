@@ -64,10 +64,10 @@ export default function ComparePage({ args, q }: PageProps) {
       const named = Number(p.get('f')) > 0 ? args[Number(p.get('f'))] : undefined, focus = named ? here.findIndex((x) => x.key === named) : -1
       st.wanted = p.get('p')
       st.of = of
-      st.base = p.get('on') ?? ''
       st.posted = l
       st.set({ outline })
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
+      st.base = p.get('on') ?? ''   // it asks once this is done
       restore(st, p)
       say('ready')
     })()

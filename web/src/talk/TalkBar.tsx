@@ -46,6 +46,8 @@ function Bar(props: { st: Studio; close: () => void }) {
     keep(null)
     be('opening')
     free()
+    await st.ownPlaces()   // a talk is played on its first lap (Listen.tsx)
+    if (!alive.current || mine !== turn.current) return
     try { if (withSound) { const m = await Mic.open(); if (!alive.current || mine !== turn.current) return m.close(); mic.current = m } } catch (e) { if (alive.current && mine === turn.current) { refuse(e instanceof NoMic ? e.message : 'The microphone didn’t start.'); be('ask') } return }
     if (!alive.current) return free()
     be('count')
