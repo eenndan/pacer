@@ -6,7 +6,7 @@ import { isLevel } from '../compare/level'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
-import { U, kmh, lapTime, gap } from '../app/format'
+import { U, kmh, lapTime } from '../app/format'
 import { Icon } from '../kit/Icon'
 import type { Drawing } from '../compare/drawing'
 import { PlaceLayer } from '../place/PlaceLayer'
@@ -24,6 +24,7 @@ import './lapStage.css'
 import { atFraction } from './maths'
 import { to } from './routes'
 import { Later, useMedia } from './ui'
+import { secs } from './quicker'
 
 const RATES = [1, 0.5, 0.25] as const, SAID = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as const
 type Rate = (typeof RATES)[number]
@@ -135,7 +136,7 @@ export function LapStage(props: Props) {
       <span class="ls-scrim" />
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
-        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `Level with the one before, ${post.honour!.byS.toFixed(3)} s apart` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
+        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `${secs(post.honour!.byS)} from the one before, too close for GPS to be sure` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
       </div>
       <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
@@ -143,7 +144,7 @@ export function LapStage(props: Props) {
       <div class="ls-foot">
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</span>
-        {post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <><b>{gap(post.toRecordS)}</b> to the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
+        {post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}

@@ -22,3 +22,4 @@
 .ac-facts { display: flex; gap: var(--s5); padding: var(--s4) var(--s4) var(--s3); } .ac-facts b { display: block; font-size: 32px; line-height: 34px; font-weight: 800; letter-spacing: -.035em; } .ac-facts span { font-size: 13px; line-height: 17px; color: var(--fg-2); }
 .ac-chase { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4) var(--s4); } .ac-chase p { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; } .ac-chase p > b { display: block; font-weight: 650; } .ac-chase p > span { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }
 .ac-open { display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s4); border-top: 1px solid var(--hair); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; } .ac-open > span { flex: 1; } .ac-open:hover { background: var(--sf2); text-decoration: none; }
+.ac-sure { margin: var(--s3) 0 0; }

@@ -326,7 +326,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
         <section class="lrn-end" aria-label="The end of the walk">
           <span class="lrn-ring" style={{ '--p': `${(marked.length / rows.length) * 100}%` }}><b>{refs.isMine ? d.notes.length : marked.length}</b><span>{refs.isMine ? (d.notes.length === 1 ? 'note' : 'notes') : `of ${rows.length} tried`}</span></span>
           <h2>{refs.isMine ? 'That is every corner' : marked.length === rows.length ? 'You tried them all' : 'That is the lap'}</h2>
-          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'level, ' : ''}{Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'apart' : held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
+          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'apart, too close for GPS to be sure' : held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
           <div class="lrn-does">
             {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} own={mine?.post?.id} look="primary" class="big wide" />}
             {!refs.isMine && (post.goal || !mine || mine.lapTimeS > post.lapTimeS) ? <GoalButton post={post} level={!!held && isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post))} /> : null}

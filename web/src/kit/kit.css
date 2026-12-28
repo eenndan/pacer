@@ -73,3 +73,4 @@
 /* The page under a dialog stays where it is; and a phone's keyboard leaves it this much (modal.ts). */
 html:has(dialog:modal) { overflow: hidden; } :where(dialog:modal) { overscroll-behavior: contain; }
 dialog[data-kb] { top: var(--vt) !important; bottom: var(--kb) !important; max-height: calc(var(--vh) - 8px) !important; }
+.k-apart { white-space: normal; text-align: center; text-wrap: balance; }

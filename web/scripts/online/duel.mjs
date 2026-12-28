@@ -54,8 +54,8 @@ try {
   await ben.ask('social/remove', quick.id)
   await ann.says('taken away again', /You lead by 0\.600/)
   await share(ben, 0.12, 3, track)
-  await ann.says('too near for GPS, and how far ahead is ahead', /Level, 0\.120 s apart.*GPS can’t tell under 0\.\d\d/)
-  await ann.shot('level'); await ben.open(`#/duel/${id}`); await ben.says('to him as well', /Level, 0\.120 s apart/); await ben.shot('level')
+  await ann.says('too near for GPS, and how far ahead is ahead', /By the clock .* 0\.120 s.*GPS can’t tell under 0\.\d\d/)
+  await ann.shot('level'); await ben.open(`#/duel/${id}`); await ben.says('to him as well', /0\.120 s apart/); await ben.shot('level')
   await db(`UPDATE duels SET asked_at = asked_at - ${8 * DAY}, answered_at = answered_at - ${8 * DAY}, ends_at = ends_at - ${8 * DAY} WHERE id = '${id}'`)
   await db(`UPDATE laps SET created_at = created_at - ${2 * DAY}, open_at = open_at - ${2 * DAY} WHERE track_id = '${track.id}'`)
   for (const p of [ann, ben]) {

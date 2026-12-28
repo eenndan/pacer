@@ -5,6 +5,7 @@
 import { isLevel, lapLevel } from '../compare/level'
 import { SAVES_TOLD, VEHICLE_CLASSES, type Comment, type Explore, type LapPost, type Regular, type SharedTrack, type TrackPage, type UserProfile } from './contracts'
 import { feedOf, rankLaps, ranked, recordBook } from './maths'
+import { besideSaid } from './quicker'
 
 /** Of a list on Explore. */
 const SHORT = 6
@@ -74,7 +75,7 @@ export function suggest(w: { posts: readonly LapPost[]; me: string | null; home:
   return w.drivers.filter((d) => !d.isMe && !d.following && !d.muted && !d.blocked && d.stats.laps).map((profile) => {
     const { user, stats, homeTrack } = profile, near = me ? nearest(sharedTracks(posts, me, user.id)) : null
     const late = posts.filter((p) => p.author.id === user.id && p.createdAt >= w.now - RECENT_MS).length
-    const [rank, why] = near && Math.abs(near.byS) < NEAR_S ? [Math.abs(near.byS), near.level ? `Level with you at ${near.track.name}` : `${Math.abs(near.byS).toFixed(2)} s ${near.byS > 0 ? 'ahead of' : 'behind'} you at ${near.track.name}`]
+    const [rank, why] = near && Math.abs(near.byS) < NEAR_S ? [Math.abs(near.byS), besideSaid(-near.byS, lapLevel(near.a, near.b), 'you', near.track.name)]
       : stats.records ? [10 - stats.records, `Holds ${stats.records} ${stats.records === 1 ? 'record' : 'records'}`]
       : homeTrack && homeTrack.id === w.home ? [11, `Drives at ${homeTrack.name}, as you do`]
       : late ? [20 - Math.min(9, late), `${late} ${late === 1 ? 'lap' : 'laps'} in 30 days`]

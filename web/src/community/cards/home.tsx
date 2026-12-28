@@ -1,6 +1,6 @@
 // What stands between the laps of Home (WEB-213): people to follow, a record that fell, a challenge that runs, two laps close together; and the
 // cards of everything that is no lap. One chunk, asked for once the first laps are there.
-import { isLevel, lapLevel } from '../../compare/level'
+import { lapLevel } from '../../compare/level'
 import type { FunctionComponent } from 'preact'
 import { useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
@@ -20,8 +20,11 @@ import { follow } from '../../social/kept'
 import { to } from '../../social/routes'
 import { failed, plural } from '../../social/ui'
 import { invented } from '../../friends/names'
-import { lapsOf, withLaps, withTies } from '../reader'
+import { lapsOf, withLaps, withOwn, withTies } from '../reader'
 import { cardOf, othersOf, pairs, withCards, type Extra } from './kinds'
+import { boardNear } from '../../boards/places'
+import { NEAR_S } from '../../social/discover'
+import { besideSaid } from '../../social/quicker'
 import './home.css'
 
 export interface Suggested { user: User; why: string }
@@ -36,11 +39,23 @@ export interface OwnProps { i: number; n: number; leave?: () => void; /** Takes 
 type Others = NonNullable<Awaited<ReturnType<ReturnType<typeof othersOf>>>>
 export type Beside = Others[number] | Between
 
-/** Whom to follow, each with the one reason that says most: just ahead of the reader, holds a record, drives a lot. */
+const besides = async (mine: LapPost[]) => (await Promise.all(mine.map(async (m) => (await boardNear(m.track.id, { vehicleClass: m.vehicleClass }, { first: 1, timeS: m.lapTimeS }).catch(() => ({ rows: [] }))).rows.map(({ post: p }) => ({ p, m, by: p.lapTimeS - m.lapTimeS }))))).flat()
+const KEPT_MS = 60_000
+let asked: { key: string; at: number; is: ReturnType<typeof besides> } | null = null
+/** So many boards a neighbour is looked for on: those the reader drove last. */
+const BOARDS = 3
+/** Whom to follow, each with the one reason that says most: next to the reader in time, on either side, the nearest first; holds a record, drives a lot. */
 export async function people(n = 8): Promise<Suggested[]> {
-  const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), withTies()])
-  const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !byFile(user) && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
-  for (const t of near?.laps ?? []) add(t.post.author, isLevel(t.byS, lapLevel(t.post, near!.mine)) ? `Level with you at ${near!.track.name}` : `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
+  const [ex, r, own] = await Promise.all([api.explore(), withTies(), withOwn()])
+  const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !byFile(user) && !r.muted(user.id) && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
+  // Of each class at a track the reader's best. By their last lap alone nobody was near where it was a record, and the cards said how many records somebody holds (SRV-97.6).
+  const best = new Map<string, LapPost>()
+  for (const p of own.posts.filter((p) => p.author.id === r.id && !p.source && !p.demo).sort((a, b) => b.createdAt - a.createdAt)) { const k = `${p.track.id} ${p.vehicleClass}`, was = best.get(k); if (was ? p.lapTimeS < was.lapTimeS : best.size < BOARDS) best.set(k, p) }
+  // Home, its side and Activity ask for the same: once for the laps there are, for a while.
+  const key = [...best.values()].map((p) => p.id).join(' ')
+  if (asked?.key !== key || Date.now() - asked.at > KEPT_MS) asked = { key, at: Date.now(), is: besides([...best.values()]) }
+  const near = await asked.is
+  for (const { p, m, by } of near.filter((x) => Math.abs(x.by) < NEAR_S).sort((a, b) => Math.abs(a.by) - Math.abs(b.by))) add(p.author, besideSaid(by, lapLevel(p, m), 'you', m.track.name))
   for (const { profile: { user, stats } } of ex.drivers) {
     const held = ex.records.find((x) => x.lap.author.id === user.id)
     add(user, held ? `Holds ${held.track.name}, ${held.vehicleClass}` : stats.records ? plural(stats.records, 'record') : plural(stats.laps, 'lap'))
@@ -95,10 +110,10 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
       </article>
     )
     case 'record': return (
-      <article class="fd-card fd-row" {...at} aria-label={isLevel(x.byS, x.levelS) ? `Level with the record of ${x.lap.track.name}` : `The record of ${x.lap.track.name} fell`}>
+      <article class="fd-card fd-row" {...at} aria-label={`The record of ${x.lap.track.name} fell`}>
         <a class="fd-wide" href={compareHref(x.lap.id)} onClick={props.leave} data-theme="dark">
           <TrackArt line={x.lap.trace} class="fd-wide-art" />
-          <span class="fd-wide-in"><RankChip rank="record">{isLevel(x.byS, x.levelS) ? 'Record level' : 'Record fell'}</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b>{isLevel(x.byS, x.levelS) ? ' is level at ' : ' took '}{x.lap.track.name}, {x.lap.vehicleClass}, {isLevel(x.byS, x.levelS) ? `${x.byS.toFixed(3)} s apart` : `by ${x.byS.toFixed(3)} s`}</span><span class="k-meta">{ago(x.lap.createdAt)}{invented(x.lap) ? ' · Sample' : ''}</span></span>
+          <span class="fd-wide-in"><RankChip rank="record">Record fell</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b> was {besideSaid(-x.byS, x.levelS, `the ${x.lap.vehicleClass} record`, x.lap.track.name)}</span><span class="k-meta">{ago(x.lap.createdAt)}{invented(x.lap) ? ' · Sample' : ''}</span></span>
         </a>
       </article>
     )
@@ -109,7 +124,7 @@ function Row(props: { item: Exclude<Between, { kind: 'own' }>; i: number; n: num
           <a class="fd-wide" href={to.challenge(c.id)} onClick={props.leave} data-theme="dark">
             {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" /> : null}
             <span class="fd-wide-in"><span class="fd-glass"><Icon name="trophy" size={16} />Challenge · {days > 1 ? `${days} days left` : 'ends soon'}</span>
-              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} {c.level ? `and ${c.level} more level at the front,` : 'leads with'} {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}{c.sample ? ' · Sample' : ''}</span></span>
+              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} {c.level ? 'has the best time,' : 'leads with'} {lapTime(c.leader.lapTimeS)}{c.level ? `; ${c.level} more too close for GPS to tell` : ''}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}{c.sample ? ' · Sample' : ''}</span></span>
           </a>
         </article>
       )

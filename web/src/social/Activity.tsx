@@ -29,6 +29,7 @@ import { onGone, spared, standing } from './gone'
 import { to } from './routes'
 import { Failed, Heading, failed, lineOf, plural } from './ui'
 import { showUnread } from './unread'
+import { secs } from './quicker'
 
 const DAY = 864e5, /** Rows that fill a page; pages turned for them. */ FEW = 8, TURNS = 6
 const SHELVES: [Shelf | 'all', string][] = [['all', 'All'], ['race', 'Racing'], ['talk', 'Talk'], ['laps', 'Likes'], ['who', 'Followers']]
@@ -71,7 +72,9 @@ export default function Activity() {
   const loud = useMemo(() => (all ?? []).filter((i) => !isQuiet(i.kind, off)), [all, off])
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
   const groups = useMemo(() => {
-    const shown = loud.filter((i) => LOOKS[i.kind] && (shelf === 'all' || shelfOf(i.kind) === shelf)), friends = shown.filter(real), rest = shown.filter((i) => !real(i))
+    // That it was accepted is no news once it is over: "accepted your duel" over "lost the duel to you" was taken for two duels (SRV-97.6).
+    const opens = (i: ActivityItem): string => (i.open?.kind === 'duel' ? i.open.id : ''), over = new Set(loud.filter((i) => i.kind === 'duel-ended').map(opens))
+    const shown = loud.filter((i) => LOOKS[i.kind] && (shelf === 'all' || shelfOf(i.kind) === shelf) && !(i.kind === 'duel' && i.text === 'accepted' && over.has(opens(i)))), friends = shown.filter(real), rest = shown.filter((i) => !real(i))
     const today = rest.filter((i) => i.at >= midnight), week = rest.filter((i) => i.at < midnight && i.at >= midnight - 6 * DAY), old = rest.filter((i) => i.at < midnight - 6 * DAY)
     return ([['From friends', friends], ['Today', today], ['This week', week], ['Earlier', old]] as const).flatMap(([name, l]) => (l.length ? [[name, rowsOf(l)] as const] : []))
   }, [loud, shelf, midnight])
@@ -96,6 +99,7 @@ export default function Activity() {
             <ol>{rows.map((r) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />)}</ol>
           </section>
         ))}
+        {groups.some(([, rows]) => rows.some((r) => ['beaten', 'rival', 'passed'].includes(r.kind))) ? <p class="k-meta ac-sure">Where a gap is too small for GPS, it says so; the others are larger than it errs.</p> : null}
         {groups.length ? null : <p class="ac-none k-meta">{shut ? 'You have switched this off' : error ? 'Nothing here so far' : next && turns.current < TURNS && (shelf !== 'all' || off.size) ? 'Looking further back' : next ? 'Nothing in what is here so far' : 'Nothing here yet'}</p>}
         {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
@@ -120,7 +124,7 @@ function One(props: { row: Row; now: number; made: boolean; fresh: boolean; lap?
         <span class={`ac-badge ${look.tone}`} aria-hidden="true"><Icon name={look.icon} size={11} fill /></span>
       </a>
       <a class="ac-what" href={hrefFor(row)}>
-        <span class={look.long && 'ac-long'}><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
+        <span class={look.long && 'ac-long'}><b>{look.own || (row.kind === 'day' && i.text === 'over') ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{' '}{look.text(row)}</span>
         <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}{props.made ? ' · Sample' : ''}</time>
       </a>
       {/* Whom one follows already is nothing to be done about (SRV-101): "Following" stood beside each. */}
@@ -152,7 +156,7 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
     <section class="ac-week" aria-label="Your week">
       {week.some(props.made) ? <span class="k-chip tag">{week.some((i) => byFile(i.who)) ? 'Partly sample' : 'Sample'}</span> : null}
       <div class="ac-facts">{facts.map(([n, what]) => <p key={what}><b class="tnum">{n}</b><span>{n === 1 ? what.replace(/s(?= |$)/, '') : what}</span></p>)}</div>
-      {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `quicker in C${chase.corner!.n}` : <><span class="tnum">{lapTime(chase.by!.lapTimeS)}</span> to your <span class="tnum">{lapTime(chase.lap!.lapTimeS)}</span></>} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
+      {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `was ${(chase.corner!.ms / 1000).toFixed(2)} s quicker than you in C${chase.corner!.n}` : `was ${secs(chase.lap!.lapTimeS - chase.by!.lapTimeS)} quicker than you`} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
       {open.length ? <a class="ac-open" href={to.lap(open[0]!.lap!.id)}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} waiting for your answer</span><Icon name="caret-right" size={16} /></a> : null}
     </section>
   )

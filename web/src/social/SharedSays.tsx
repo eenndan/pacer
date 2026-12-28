@@ -14,10 +14,11 @@ import { LEARNER, stepsOf } from './lesson'
 import { to } from './routes'
 import './standing.css'
 import { Failed, plural, useAsync } from './ui'
+import { secs } from './quicker'
 
 const against = (p: LapPost, r: LapRef): string => {
   const d = Math.round((p.lapTimeS - r.lapTimeS) * 1000)
-  return !d ? 'as quick as' : isLevel(d / 1000, lapLevel(p, r)) ? `${(Math.abs(d) / 1000).toFixed(3)} s apart, level with` : `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than`
+  return !d ? 'As quick as' : isLevel(d / 1000, lapLevel(p, r)) ? `${secs(d / 1000)} ${d < 0 ? 'quicker' : 'slower'} (too close to be sure) than` : `${secs(d / 1000)} ${d < 0 ? 'quicker' : 'slower'} than`
 }
 interface Most { n: number; ms: number }
 /** The corner this lap loses most in beside the teacher's; null: none by enough to name, or the two go opposite ways. */

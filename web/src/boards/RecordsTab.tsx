@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import './board.css'
 import './cards.css'
 import './records.css'
-import { gap, lapTime } from '../app/format'
+import { lapTime } from '../app/format'
 import { compareHref } from '../compare/href'
 import { isLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
@@ -21,6 +21,7 @@ import { Failed, plural, whose } from '../social/ui'
 import { recordsPage } from './pages'
 import type { RecordRow, RecordsPage } from './rows'
 import { held } from './words'
+import { secs, thanSaid } from '../social/quicker'
 
 /** Newest first: who held it, by how much they took it, for how long. */
 export function RecordHistory(props: { r: ClassRecord; me?: string }) {
@@ -30,7 +31,7 @@ export function RecordHistory(props: { r: ClassRecord; me?: string }) {
         <li key={l.id}>
           <a class="tnum" href={to.lap(l.id)}><b>{lapTime(l.lapTimeS)}</b></a>
           <a class="who" href={to.user(l.author.handle)}>{whose({ author: l.author, mine: l.author.id === props.me })}</a>
-          <span class="k-meta tnum">{byS === null ? 'First' : isLevel(byS, levelS) ? `Level, ${byS.toFixed(3)} s apart` : gap(-byS)}</span>
+          <span class="k-meta tnum">{byS === null ? 'First' : thanSaid(-byS, levelS)}</span>
           <span class="k-meta">{until === null ? `${held(l.createdAt)} so far` : held(l.createdAt, until)}</span>
         </li>
       ))}
@@ -55,7 +56,7 @@ function Card(props: { of: RecordRow; me: User | null; lead: boolean }) {
         <LapTime s={lap.lapTimeS} size={lead ? 'l' : 'm'} />
         <b>{track.name}</b>
         <a class="rcd-who" href={to.user(lap.author.handle)}><Avatar user={lap.author} size={lead ? 28 : 22} /><span>{own ? 'You' : lap.author.name}</span></a>
-        <span class="rcd-held">Held {held(lap.createdAt)}{r.marginS === null ? '' : isLevel(r.marginS, r.levelS) ? ` · level with ${r.second!.id === me?.id ? 'you' : r.second!.name}` : ` · by ${r.marginS.toFixed(3)} s`}</span>
+        <span class="rcd-held">Held {held(lap.createdAt)}{r.marginS === null ? '' : ` · ${secs(r.marginS)} ahead of ${r.second!.id === me?.id ? 'you' : r.second!.name}${isLevel(r.marginS, r.levelS) ? ', too close to be sure' : ''}`}</span>
       </span>
     </li>
   )

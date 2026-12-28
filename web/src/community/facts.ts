@@ -10,6 +10,7 @@ import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { comparedOf, differsIn, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
 import { dice } from './scenes'
+import { secs } from '../social/quicker'
 
 /** `a` is the learner. */
 export interface Facts {
@@ -47,7 +48,7 @@ async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => 
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, (same ? ownLevel : lapLevel)(a, b))
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
-    line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
+    line: level ? `${secs(dS)} apart, too close for GPS to be sure.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
 /** How far over a corner's own limit it must be to be what a comparison is shown for, and how many such corners make one worth opening first. */
 const CLEARLY = 1.3, ENOUGH = 2
