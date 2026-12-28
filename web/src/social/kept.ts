@@ -148,9 +148,11 @@ export function sentKeys(): { take: (what: unknown) => string; back: (what: unkn
 /** The laps the address names, asked for beside the files of their page and not after them (SRV-92): on a slow line those take more than a second. */
 const early = new Map<string, Promise<LapPost>>()
 export function askEarly(id: string): void {
+  if (/^open|:/.test(id) || early.has(id)) return
   const p = api.post(id)
   p.catch(() => {})   // whoever wants it asks again, and says what is wrong
   early.set(id, p)
+  setTimeout(() => { if (early.get(id) === p) early.delete(id) }, 30_000)   // nobody came for it: by then it may be another lap's page, or another reader
 }
 /** What was asked early is given once; from then on it is asked for as ever. */
 export function postOf(id: string): Promise<LapPost> {

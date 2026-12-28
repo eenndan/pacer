@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Comment, LapPost } from '../social/contracts'
 import { Avatar } from '../kit/Avatar'
+import { within } from './within'
 import type { Corner } from '../social/learn'
 import type { Reaction } from '../community/types'
 import './place.css'
@@ -21,6 +22,8 @@ export interface PlaceLayerProps {
   onOpen?: (c: Comment) => void
   /** Reactions alone (a story). */
   quiet?: boolean
+  /** The corner that goes round: what was said of it lay on it each time, and it was not seen (SRV-101). */
+  round?: Corner | null
   /** Room to keep free, px: controls of the player's own. */
   foot?: number
   class?: string
@@ -37,7 +40,7 @@ export function PlaceLayer(props: PlaceLayerProps) {
   const thread = useThread(post.id), reactions = useReactions(post.id)
   const [shown, show] = useState<Comment | null>(null), until = useRef(0), sky = useRef<HTMLDivElement>(null)
   const now = useRef({ props, thread: thread.data, reactions: reactions.data, on }), was = useRef<number | null>(null)
-  now.current = { props, thread: thread.data, reactions: reactions.data, on }
+  now.current = { props, thread: props.round ? thread.data?.filter((c) => c.atM === undefined || !within(props.round, c.atM / L)) ?? null : thread.data, reactions: reactions.data, on }
 
   const fly = (what: Reaction, own = false) => {
     const box = sky.current
@@ -86,7 +89,7 @@ export function PlaceLayer(props: PlaceLayerProps) {
   return (
     <div class={`pl ${props.class ?? ''}`} data-theme="dark" style={props.foot ? { '--foot': `${props.foot}px` } : undefined}>
       <div class="pl-sky" ref={sky} aria-hidden="true" />
-      {shown ? (
+      {shown && !(props.round && within(props.round, shown.atM! / L)) ? (
         <button key={shown.id} type="button" class="pl-said" aria-label={`${shown.author.name}: ${shown.text}. Open the comments`} disabled={!props.onOpen} onClick={(e) => { e.stopPropagation(); props.onOpen?.(shown) }}>
           <Avatar user={shown.author} size={28} /><span><b>{shown.author.name}<em>{momentOf(post, props.corners ?? [], shown.atM!).corner}</em></b><span>{shown.text}</span></span>
         </button>
