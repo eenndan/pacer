@@ -98,6 +98,27 @@ export default {
     await says(page, 'Sent to Mika')
     await has(page, 'Ask Mika about C4', 'after a question was sent the focus is not in its field')
   } },
+  'review-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
+    await listens(page)
+    await go('?social-as=chicane_moth#/review/rq-s9')
+    const note = page.getByRole('textbox', { name: /^Note at/ })
+    for (const [text, then] of [['Brake later', '1 note'], ['And off sooner', '2 notes']]) {
+      step(text)
+      await note.focus()
+      await page.keyboard.type(text)
+      await enter(page, on('button', /^Add note/))
+      await says(page, `: ${then}`)
+      await has(page, 'Note at', 'after a note was added the focus is not where the next is written')
+    }
+    step('taken out')
+    await enter(page, on('button', 'Take the note out').last())
+    await says(page, 'Taken out: 1 note left')
+    step('sent')
+    await enter(page, on('button', /^Send review/))
+    await on('button', 'Delete your review').waitFor()
+    await says(page, 'Sent to ')
+    await until(page, () => document.activeElement !== document.body && (document.activeElement?.ariaLabel || document.activeElement?.textContent.trim()), 'after the review was sent the focus is on nothing that says its name')
+  } },
   'my-day-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
     await listens(page)
     const day = await aDay(page, go, on)
