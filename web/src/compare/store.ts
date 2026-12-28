@@ -105,6 +105,20 @@ export class Studio {
   /** SRV-62: the post this was opened from, and how its author had two of the laps on one another by their films. */
   of = ''
   posted: Laid | null = null
+  /** The lap on whose places the post it was opened from has the two, where that is the second here (analyses/turned.ts, SRV-104.31): an answer turned for its reader keeps its corners. '': the first, as always. */
+  base = ''
+  private get baseAt(): 0 | 1 { return this.base && this.s.slots.length === 2 && this.s.slots[1]!.key === this.base ? 1 : 0 }
+  /** How long the lap is by which places are told in an address, m. */
+  get lengthM(): number { return this.s.slots[this.baseAt]!.post.trace.lengthM }
+  /** `f` of the table as a share of the first lap: what is posted from here is laid on that. */
+  onFirst(f: number): number { const w = this.baseAt ? this.s.answer?.laps[0]?.warp : null; return w ? atFraction(w, f) : f }
+  get turned(): boolean { return this.baseAt === 1 }
+  /** From here on laid on the first lap, as every table is: other laps, or a talk that others play on it. What is looked at stays where it is on the track. */
+  private toFirst(): void {
+    if (this.turned && this.s.answer) { const on = (v: Span): Span => (v === WHOLE ? v : [this.onFirst(v[0]), this.onFirst(v[1])]), at = this.onFirst(this.at); this.set({ window: on(this.s.window), stretch: on(this.s.stretch) }); this.moveTo(at) }
+    this.base = ''
+  }
+  async ownPlaces(): Promise<void> { if (this.turned) { this.toFirst(); await this.ask() } }
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -171,6 +185,8 @@ export class Studio {
     // loading brought the same ones again without it, to be waited for for good (WEB-321).
     const slots = all.flatMap((x, i) => { const had = x.tele ? null : this.s.slots.find((y) => y.key === x.key); return why[i] ? [] : [had ? { ...had, ...x, tele: had.tele } : x] })
     if (no) toast(no, { bad: true })
+    // The two may change places; with another lap it is no longer the post's comparison.
+    if (this.base && this.s.slots.length && !(slots.length === 2 && slots.every((x) => this.s.slots.some((y) => y.key === x.key)))) this.toFirst()
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
     // Another reference, a lap more or less: the corner that is looked at stays the one looked at.
@@ -212,7 +228,7 @@ export class Studio {
       const now = await settled(slots)
       if (turn !== this.turn) return
       if (now) { this.set({ slots: now }); return void this.ask() }
-      const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
+      const as = lentTo({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: this.baseAt, outline, ...(ofOne(slots) ? { one: true } : {}) }, slots.map((x) => x.key), this.posted), q = !as.lent && postedOne(slots) ? await asOne(as) : as, answer = await askCompare(q)
       if (turn !== this.turn) return
       const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
       if (lost) this.stay = null
@@ -256,7 +272,7 @@ export class Studio {
   /** The part the address names, until there are parts: `c4`, its place in the list, or `174-215`, its metres on the reference. */
   wanted: string | null = null
   private partNamed(name: string, parts: readonly Part[]): number | null {
-    const [a, b] = name.split('-').map(Number), m = this.s.slots[0]!.post.trace.lengthM
+    const [a, b] = name.split('-').map(Number), m = this.lengthM
     if (b) { const i = parts.findIndex((p) => Math.abs(p.from * m - a!) < NEAR_M && Math.abs(p.to * m - b) < NEAR_M); return i < 0 ? null : i }
     const i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null

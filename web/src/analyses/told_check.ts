@@ -6,7 +6,7 @@ import { hundredths, lapTime } from '../app/format'
 import type { LapTelemetry } from '../social/contracts'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { LAP, REF, placeName } from './model'
-import { notesAt, placesOf, turned, turns } from './turned'
+import { baseOf, notesAt, placesOf, turned, turns } from './turned'
 import type { Analysis } from '../community/types'
 import { cornersFor, holdOf, saysOf } from './told'
 import { called, resultOf } from '../compare/whoQuicker'
@@ -58,9 +58,14 @@ for (const p of w.posts) for (const q of w.posts) {
 let round = 0
 for (const t of w.tracks) { const ps = w.posts.filter((p) => p.track.id === t.id); for (let i = 0; i + 3 < ps.length; i += 2) {
   const longer = (p: (typeof ps)[number], by: number): [typeof p, LapTelemetry] => { const l = full.get(p.id)!(); return [{ ...p, trace: { ...p.trace, lengthM: l.lengthM * by } }, { ...l, lengthM: l.lengthM * by }] }, [a, la] = longer(ps[i]!, 1), [b, lb] = longer(ps[i + 3]!, i % 4 ? 1.006 : 1)
-  const x = { id: 'x', a: { ...a, mine: false }, b: { ...b, mine: true }, notes: [] as Analysis['notes'] } as unknown as Analysis, was = compareMany({ laps: [lb, la], ref: 0, outline: t.outline }), is = compareMany({ laps: [la, lb], ref: 0, outline: t.outline }), at = placesOf(x, is)
+  const x = { id: 'x', a: { ...a, mine: false }, b: { ...b, mine: true }, notes: [] as Analysis['notes'] } as unknown as Analysis, was = compareMany({ laps: [lb, la], ref: 0, outline: t.outline }), is = compareMany({ laps: [la, lb], ref: 0, outline: t.outline }), at = placesOf(x, is, true), kept = compareMany({ laps: [la, lb], ref: baseOf(x), outline: t.outline })
   if (!turns(x) || turned(x).a !== x.b || turns({ ...x, a: { ...x.a, mine: true } }) || turns({ ...x, b: { ...x.b, mine: false } })) fail('turned for another than whoever drove the first')
-  const notes = was.corners.flatMap((c, k) => [{ id: `p${k}`, text: '', atM: c.apex * lb.lengthM }, { id: `s${k}`, text: '', atM: c.enter * lb.lengthM, toM: c.exit * lb.lengthM }]), there = notesAt({ ...x, notes: [...notes, { id: 'm', text: '', atM: was.corners[0]!.apex * lb.lengthM, mark: { shape: 'ring', x: lb.x[9]!, y: lb.y[9]! }, drawing: { v: 1, at: was.corners[0]!.apex, holdS: 2, layers: [{ postId: b.id, clipS: 1, shapes: [{ k: 'line', p: [[0, 0], [1, 1]], c: 'b', w: 0.01 }] }] } }] }, is), drawn = there.at(-1)!
+  const notes = was.corners.flatMap((c, k) => [{ id: `p${k}`, text: '', atM: c.apex * lb.lengthM }, { id: `s${k}`, text: '', atM: c.enter * lb.lengthM, toM: c.exit * lb.lengthM }]), there = notesAt({ ...x, notes: [...notes, { id: 'm', text: '', atM: was.corners[0]!.apex * lb.lengthM, mark: { shape: 'ring', x: lb.x[9]!, y: lb.y[9]! }, drawing: { v: 1, at: was.corners[0]!.apex, holdS: 2, layers: [{ postId: b.id, clipS: 1, shapes: [{ k: 'line', p: [[0, 0], [1, 1]], c: 'b', w: 0.01 }] }] } }] }, is, true), drawn = there.at(-1)!
+  // As the page has it, on the post's own lap: every part and every corner is the post's, the two sides changed, to the millisecond, and a note lies at the metre it was written at (SRV-104.31).
+  if (was.parts.some((p, k) => { const q = kept.parts[k]; return !q || p.from !== q.from || p.to !== q.to || p.ms[0] !== q.ms[1] || p.ms[1] !== q.ms[0] || p.level[0] !== q.level[1] || p.level[1] !== q.level[0] }) || was.corners.some((c, k) => { const d = kept.corners[k]; return !d || c.apex !== d.apex || JSON.stringify([...c.laps].reverse()) !== JSON.stringify(d.laps) })) fail(`${b.id} ${a.id}: turned round it is another answer`)
+  // A driver's other laps are asked about on the same lap (compare/passes.ts): cut on the first here, none of them had a corner where the table has it.
+  if (i < 6) { const more = compareMany({ laps: [la, lb, full.get(ps[i + 2]!.id)!()], ref: 1, outline: t.outline }); if (kept.base !== 1 || 'base' in was || more.parts.some((p, k) => [0, 1].some((j) => Math.abs(p.ms[j]! - kept.parts[k]!.ms[j]!) > 5))) fail(`${b.id} ${a.id}: with a third lap beside them the corners are cut elsewhere`) }
+  if (notesAt({ ...x, notes }, kept).some((n, k) => n.atM !== notes[k]!.atM)) fail(`${b.id} ${a.id}: a note is not where it was written`)
   if (drawn.drawing!.layers[0]!.shapes[0]!.c !== 'a' || drawn.drawing!.layers[0]!.postId !== b.id || Math.abs(drawn.drawing!.at - is.corners[0]!.apex) > 0.004 || !Number.isFinite(drawn.mark!.x) || 'x2' in drawn.mark!) fail(`${b.id} ${a.id}: a drawing turned wrong`)
   notes.forEach((n, k) => { round++; const m = there[k]!; if (placeName(was, n) !== placeName(is, m)) fail(`${b.id} ${a.id}: a note at ${placeName(was, n)} stands at ${placeName(is, m)}`); if (Math.abs(at.out(m.atM) - n.atM) > 0.6) fail(`${b.id} ${a.id}: ${n.atM} m comes back as ${at.out(m.atM)}`) })
 } }

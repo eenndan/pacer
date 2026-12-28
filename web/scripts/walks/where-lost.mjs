@@ -73,6 +73,21 @@ export default {
     await on('radio', 'Map').or(on('tab', 'Map')).first().click()
     await page.locator('.cs-map-line').getByText('you are quicker: nowhere').waitFor()
   } },
+  // An answer turned for its reader stays on the post's own lap, which is the second here; with another lap in the place of the first it is a comparison like any (SRV-104.31).
+  'a-turned-answer-until-another-lap': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=velvet_vole#/compare/s88/s127?of=an-x&on=s127')
+    await page.locator('.cs-loss li').first().waitFor()
+    await on('radio', 'Usual').waitFor()   // her other laps are asked about on that lap too
+    await page.waitForURL(/[?&]on=s127(&|$)/)
+    step('another lap')
+    await on('group', 'The laps compared').getByRole('button', { name: /Hopper Hex/ }).first().click()
+    await page.getByRole('button', { name: /^Replace it/ }).or(page.getByRole('menuitem', { name: /^Replace it/ })).first().click()
+    const sheet = on('dialog', 'Another lap instead')
+    await sheet.getByRole('button', { name: /\d:\d\d\.\d{3}/ }).filter({ hasNotText: 'Hopper Hex' }).first().click()
+    await sheet.waitFor({ state: 'hidden' })
+    await page.waitForURL((u) => !u.hash.includes('#/compare/s88/') && !/[?&]on=/.test(u.hash))
+    await page.locator('.cs-loss li').first().waitFor()
+  } },
   // Two laps of one driver, of two days: the post says which is which; "Lap 1 was quicker than Lap 2" stood there.
   'two-days-by-their-days': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=velvet_vole#/analysis/new?a=s37&b=s13')
