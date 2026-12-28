@@ -25,6 +25,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { AWAKE, awake } from './awake.mjs'
 import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
@@ -54,7 +55,7 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
 }
 /** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 28 December, of 30 runs): so are the parts of --shard made
  *  even, and the longest begin first. One that is not here is dealt out all the same. */
-const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 135, 'every-route-keys': 119, 'every-page-320': 87, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 135, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 110, 'first-window': 70, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
 /** How long one may take before it is called stuck: twice its time, in no less than three minutes. The slowest of 30 runs took 1.7 times its own. Without an end 'days-go-by' once stood for nine
  *  minutes, until GitHub cut the machine off, and nobody was told which walk it was, nor where (SRV-94). */
 const most = (n) => Math.max(180, 2 * secs(n)) * throttle
@@ -77,8 +78,9 @@ const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
+const plain = args.includes('--plain')
 const browser = engine === 'chrome'
-  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
+  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(plain ? ['--disable-gpu', '--disable-software-rasterizer', ...AWAKE] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
 // In each context, also of a browser that a walk opens itself.
 if (by) { const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.addInitScript(clock, by); return c } }
@@ -115,7 +117,15 @@ async function shaders() {
   await c.close()
   console.log(`      the first page ${how} ${s(Date.now() - from)}`)
 }
-let bad = 0, asked = 0, cut = false
+let bad = 0, asked = 0, cut = false, woken = 0
+/** Which walk under way each page is of. */
+const whose = new WeakMap()
+const lookAfter = engine === 'chrome' && plain ? awake(browser, (p) => {
+  const w = whose.get(p)
+  woken++
+  console.log(`      ${w.name}: Chrome drew nothing more, and its drawing was begun anew (awake.mjs)`)
+  if (++w.woken > 1) w.wrong.push(`Chrome stopped drawing ${w.woken} times in this walk alone: once is Chrome's, more is what the page asks of it`)
+}) : null
 const abroad = new Set()
 
 /** In the page, once its walk has failed: where it is, what still loads, and its first words. */
@@ -148,10 +158,12 @@ function lost(e) {
 process.on('uncaughtException', lost)   // of a promise too
 
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong, from, at: '' }
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong, from, at: '', woken: 0 }
   under.push(mine)
   let page, told
+  const cared = (p) => { whose.set(p, mine); void lookAfter?.(p) }
   const watched = (p) => {
+    cared(p)
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
@@ -175,7 +187,7 @@ async function run(name) {
     if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
     all.push(ctx)
     // One a walk opens by itself is looked at and closed with the rest: stuck in there, it was neither told of nor ended.
-    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); return c } } })
+    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); c.on('page', cared); return c } } })
     ctx.browser = () => its
     ctx.on('page', watched)
     ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
@@ -237,6 +249,6 @@ try {
   if (engine === 'webkit' && process.platform === 'linux') await shaders()
   await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
   if (cut) await new Promise(() => {})   // it ends as one that was cut off, and not as all well
-  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address${woken ? `; Chrome woken ${woken} times` : ''}; ${s(Date.now() - t0)}`)
 } catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)

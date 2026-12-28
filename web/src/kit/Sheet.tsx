@@ -31,31 +31,34 @@ export function Sheet(props: SheetProps & { open?: boolean }) {
 }
 
 function Opened(props: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null), going = useRef(false), now = useRef(props)
+  const ref = useRef<HTMLDialogElement>(null), going = useRef(false), gone = useRef(false), now = useRef(props)
   now.current = props
+  const end = () => { if (gone.current) return; gone.current = true; ref.current?.close(); now.current.onClose() }
   const close = () => {
     if (going.current) return
     going.current = true
     const d = ref.current
     if (d) d.style.transform = ''
     d?.classList.add('going')
-    setTimeout(() => { d?.close(); now.current.onClose() }, EXIT)
+    setTimeout(end, EXIT)
   }
   useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
-    const turned = () => close()
-    addEventListener('hashchange', turned)
+    // Another page: at once, and where the browser goes by phase before that page looks for the focus (SocialApp.tsx; Chrome goes by the order they were put on). While it went, for EXIT ms, it was modal still, no field of the new page took the focus,
+    // and a title that was typed there went nowhere (SRV-104).
+    const turned = () => end()
+    addEventListener('hashchange', turned, true)
     const flat = keyboard(d)
     // Thrown: on from where the finger left it.
     const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
       going.current = true
       d.classList.add('going', 'thrown')
       d.style.transform = 'translateY(105%)'
-      setTimeout(() => { d.close(); now.current.onClose() }, EXIT)
+      setTimeout(end, EXIT)
     } })
-    return () => { still(); flat(); removeEventListener('hashchange', turned); if (d.open) d.close() }
+    return () => { still(); flat(); removeEventListener('hashchange', turned, true); if (d.open) d.close() }
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}

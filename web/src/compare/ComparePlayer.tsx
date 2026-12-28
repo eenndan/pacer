@@ -170,8 +170,8 @@ function Film(props: { clip: CompareClip; name: string; el: FilmRef; onBad: () =
 export default function ComparePlayer(props: ComparePlayerProps) {
   // A film that cannot be played is a lap without one: the other goes on, and it can be tried again.
   const [dead, setDead] = useState<readonly string[]>(NONE), [gone, setGone] = useState<readonly string[]>(NONE)
-  // One that was taken away, or is not shared any more, is not there at a second try either: asked once, of a server alone.
-  const bad = (url: string) => { setDead((d) => (d.includes(url) ? d : [...d, url])); if (!/^(blob|data):/.test(url)) void fetch(url.split('#')[0]!, { headers: { Range: 'bytes=0-0' } }).then((r) => { void r.body?.cancel(); if ([403, 404, 410].includes(r.status)) setGone((g) => [...g, url]) }, () => {}) }
+  // One that was taken away, or is not shared any more, is not there at a second try either: asked once, of a server alone.  A sample's film while it is drawn (video/reels.ts) is on none, and `reel:` could only be refused.
+  const bad = (url: string) => { setDead((d) => (d.includes(url) ? d : [...d, url])); if (!/^(blob|data|reel):/.test(url)) void fetch(url.split('#')[0]!, { headers: { Range: 'bytes=0-0' } }).then((r) => { void r.body?.cancel(); if ([403, 404, 410].includes(r.status)) setGone((g) => [...g, url]) }, () => {}) }
   const well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert">{gone.includes(s.clip.url) ? <p>{filmOf(s.name)} is gone.</p> : <><p>{s.name === 'You' ? 'Your' : `${s.name}'s`} video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></>}</div> } : s)
   const a = useMemo(() => well(props.a), [props.a, dead, gone]), b = useMemo(() => props.b && well(props.b), [props.b, dead, gone])
   const { marks = NONE, pins = NONE, focus = 0, level, chrome = 'full', drawings = NONE } = props

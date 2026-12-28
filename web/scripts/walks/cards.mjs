@@ -49,6 +49,32 @@ export default {
     await go('?social-as=apex_otter#/card')
     await on('link', 'Compare laps').waitFor()
   } },
+  // SRV-101: a note to oneself. Four of four looked for it under Goals and in "Notes by corner", where one could set a time or write for others, and nobody found the card.
+  'card-own-note': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/me?goals')
+    await on('link', 'Pick a corner').click()
+    await on('heading', /^Your notes on C/).waitFor()
+    const n = (await on('heading', /^Your notes on C/).innerText()).replace(/\D+/, '')
+    await on('button', 'Write one only you see').click()
+    const words = page.getByRole('textbox', { name: `C${n} in your own words` })
+    await words.waitFor()
+    await page.waitForFunction(() => document.activeElement?.matches('.nc-words'))
+    await page.keyboard.type('Brake at the second board')
+    await page.getByText('Saved. Only you see it.').waitFor()
+    step('on Home, the words too')
+    await go('?social-as=apex_otter#/')
+    await on('link', new RegExp(`^C${n} for your next session.*Brake at the second board`)).waitFor()
+    step('there again, and the way to it')
+    await go('?social-as=apex_otter#/me?goals')
+    await on('link', new RegExp(`^C${n} at `)).click()
+    await words.waitFor()
+    expect((await words.inputValue()) === 'Brake at the second board', `the words: "${await words.inputValue()}"`)
+    step('the same corner once more is the same note')
+    await go('?social-as=apex_otter#/learn/s91?c=' + n)
+    await on('button', 'Write one only you see').click()
+    await words.waitFor()
+    expect((await page.locator('.nc-one').count()) === 1 && (await words.inputValue()) === 'Brake at the second board', 'a second card for the same corner, or its words are gone')
+  } },
   // SRV-86: what comes of itself does not take the place of the line with Undo. A sample opponent's lap in a duel is worked out some seconds after every load, and on a
   // busy machine it came between "Take C2 off" and Undo: the corner could not be brought back, and `card-next-session` failed there now and then. Here it comes then always:
   // its code is held back until Undo is up. No service worker, which would have it from its cache.
