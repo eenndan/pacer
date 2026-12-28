@@ -38,14 +38,27 @@ export function rowsOf(a: CompareAnswer, focus: number, usual: Usually | null = 
   return { lose: ranked(all, 1), gain: ranked(all, -1), lists, runs, trades: trades.map(pair), rest: [] }
 }
 
+/** What is told of a gap, all of it together, is little of it. */
+export const littleOf = (told: readonly Item[], gap: number): boolean => told.reduce((s, x) => s + Math.abs(x.ms), 0) <= gap / 3
 /** What the ranking puts first, for the list, the headline and the films on arrival: the largest loss; where there is none the largest gain, or the third the gap
  *  grows in. */
 export function first(a: CompareAnswer, focus: number, usual: Usually | null = null): Item | null {
-  const r = rowsOf(a, focus, usual), wide = usual || r.lose.length || r.gain.length ? null : widestThird(a, focus)
-  return r.lose[0] ?? r.gain[0] ?? (wide && { name: `The ${wide.name} third`, from: 0, to: 1, ms: wide.ms, level: wide.level, run: { from: 0, to: 1, name: wide.name, span: wide.span, ms: wide.ms }, ...none })
+  const r = rowsOf(a, focus, usual)
+  return usual ? r.lose[0] ?? r.gain[0] ?? null : leadOf(a, focus, r.lose.length || !r.gain.length ? 1 : -1) ?? leadOf(a, focus, -1)
 }
+/** Where the focus lap loses the most (`way` 1) or wins it (-1), for the film, the list, and what is said and to be tried under them: the first of its rows, or, where all that is told is little of the gap, or nothing is, the third of the lap
+ *  that has more. Each asked by itself, one said "C3 to C4, 0.07 s" and another "the middle third, 0.15 s" of one gap (SRV-104.30). */
+export function leadOf(a: CompareAnswer, focus: number, way: 1 | -1): Item | null {
+  const r = rowsOf(a, focus), told = way > 0 ? r.lose : r.gain, x = told[0], wide = widestThird(a, focus), t = wide && way * wide.ms > 0 ? wide : null
+  if (x && !(t && Math.abs(t.ms) > Math.abs(x.ms) && littleOf(told, way * gapOf(a, focus)))) return x
+  return t && (x || !(way > 0 ? r.gain : r.lose).length) ? { name: `The ${t.name} third`, from: 0, to: 1, ms: t.ms, level: t.level, run: { from: 0, to: 1, name: t.name, span: t.span, ms: t.ms }, ...none } : null
+}
+/** Such a third, and no row of the list. */
+export const isThird = (x: Pick<Item, 'name'>): boolean => /^The .* third$/.test(x.name)
 /** The one corner in what is played by itself on arrival; null: none, several, or a third of the lap, which is no corner whatever parts it is said with (SRV-95). */
 export const heldCorner = (a: CompareAnswer, h: { name: string; from: number; to: number }): number | null => { const v = /^The /.test(h.name) ? [] : a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
+/** The corner put first of what the lap in slot 0 loses to the one in `focus`, with its way out: by its number. */
+export function firstCorner(a: CompareAnswer, focus = 1): number | undefined { const top = rowsOf(a, focus).gain[0], part = top ? heldCorner(a, top) : null; return a.corners.find((c) => c.part === part)?.n }
 /** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
 export function headSays(a: CompareAnswer, who: Who): string {
   const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')

@@ -107,3 +107,4 @@
 .debrief:has(.db-ask) .db-film { visibility: hidden; height: 0; margin: 0; } .db-cn { position: absolute; width: 30px; margin: -9px 0 0 -15px; text-align: center; font-size: 13px; line-height: 18px; font-weight: 700; color: #d6d6dd; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
 .db-said { gap: 0 14px; } .db-said span { flex: 1 0 100%; }
 .debrief:has(.db-ask) .db-laps { position: static; } .db-ask { scroll-margin: 12px; }
+.debrief .db-film .film-chip { left: auto; right: 12px; top: auto; bottom: 12px; width: auto; height: auto; min-height: 44px; padding: 0 14px; border-radius: 99px; font-size: 13px; white-space: nowrap; }

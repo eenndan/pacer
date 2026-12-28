@@ -27,7 +27,7 @@
 /* What takes the room. */
 .st-room { display: grid; gap: var(--s3); padding: var(--s4); } .st-room p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); margin: 0; color: var(--fg-2); font-size: 14px; } .st-room p > b { font-size: 34px; line-height: 38px; font-weight: 800; letter-spacing: -.04em; color: var(--fg); }
 .st-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; } .st-bar > i { min-width: 4px; flex-basis: 0; }
-.st-room i.films { background: var(--flame); } .st-room i.data { background: var(--amber); } .st-room i.app { background: var(--rival); } .st-room i.rest { background: var(--fg-3); }
+.st-room i.own { background: var(--gain); } .st-room i.films { background: var(--flame); } .st-room i.data { background: var(--amber); } .st-room i.app { background: var(--rival); } .st-room i.rest { background: var(--fg-3); }
 .st-room ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; } .st-room li { display: flex; align-items: center; gap: var(--s3); font-size: 14px; line-height: 20px; } .st-room li > i { flex: none; width: 12px; height: 12px; border-radius: 4px; } .st-room li > span { flex: 1; min-width: 0; } .st-room li > b { font-weight: 650; }
 
 /* What a shared lap holds, and whom one does not want to see: under their row. */

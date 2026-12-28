@@ -59,7 +59,7 @@ await author.ask('more/kept/put', [{ c: 'session-cards', id: 'me|x', v: { id: 'm
 const mail = `${word('mail')}@example.test`, of = await author.ask('more/account/sendCode', mail, 'email'); await author.ask('more/account/enterCode', mail, /^\d{6}/m.exec((await author.ask('more/account/outbox', mail))[0].text)[0], 'email', of)
 for (const x of ['draft', 'mail']) add(x, 'none', [], '')
 await author.ask('social/block', name('shut'))
-await leaving.ask('more/account/close', name('gone'))
+await leaving.ask('more/account/close', name('gone'), true)
 ok('the browser of a closed account is signed in as nobody', leaving.cookie() !== gone.cookie() && (await gone.ask('social/me')) === null && (await gone.ask('more/account/state')).me === null && await gone.fails('signed-out', 'more/account/takeOut') && await gone.fails('signed-out', 'social/share', {}))
 
 // ---- every question that is read

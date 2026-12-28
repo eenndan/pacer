@@ -3,7 +3,7 @@
 
 import { Icon as Kit } from '../kit/Icon'
 import type { VNode } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
@@ -68,7 +68,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
           <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
           {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={film ? 'The times are read off the film where it is sure' : est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{film ? 'Times from the film' : est ? 'Steadier times' : 'GPS drifted'}</button> : null}
           {est ? null : <Pb />}
-          {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" /><span>Debrief</span></button> : null}
+          {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" />{/* SRV-100: on a phone it stands over the time, which was taken for that of the lap that plays (three of five) */}<span>Debrief</span><span class="head-lap">Best lap {best}</span></button> : null}
         </div>
       </div>
       <div class="head-facts">
@@ -105,7 +105,7 @@ export function IconButton(props: { n: IconName; label: string; keys?: string; p
 /** The picker's box under the head: its own chunk, there while it is open. */
 export function PickerHost({ session }: { session: Session }) {
   const { picker } = usePanels(), [P, set] = useState<typeof import('./ComparePicker') | null>(null), was = useRef<Element | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (picker) { was.current = document.activeElement; void import('./ComparePicker').then((m) => set(() => m)) }
     else if (was.current instanceof HTMLElement && was.current.isConnected && (document.activeElement === document.body || !document.activeElement)) was.current.focus({ preventScroll: true })
   }, [picker])

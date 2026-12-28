@@ -2,7 +2,8 @@
 // chunk, fetched at the click on "⋯" (ui.tsx More). All of it is undone on Me, under Settings, or here again.
 
 import { type ComponentChild, render } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { leave, turned } from '../kit/left'
 import { modal } from '../kit/modal'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
@@ -28,7 +29,7 @@ function Telling(props: { about?: 'driver'; busy: boolean; tell: (reason: Report
 /** What was done, and where it is undone. */
 function Done(props: { line: string; close: () => void }) {
   const end = useRef<HTMLButtonElement>(null)
-  useEffect(() => end.current?.focus(), [])
+  useLayoutEffect(() => end.current?.focus(), [])
   return (
     <>
       <p role="status">{props.line}</p>
@@ -45,7 +46,7 @@ function GroupSheet(props: { of: Thing; onHidden: () => void; close: () => void 
   const { of: { kind, id, name, hidden }, close } = props
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [telling, tell] = useState(false), [done, finish] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null), turned = useRef(false)
-  useEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
+  useLayoutEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
   const run = (f: () => Promise<string>) => {
     if (busy) return
     setBusy(true)
@@ -91,7 +92,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
   const wrong = (e: unknown) => { const line = failed(e); if (location.hash === '#/me') close(); else say(line) }
   useEffect(() => { api.user(handle).then(set, wrong) }, [])
   // The step that comes takes the focus from the button that goes.
-  useEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
+  useLayoutEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
   const run = async (f: () => Promise<string>) => {
     if (busy) return
     setBusy(true)
@@ -144,10 +145,15 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
   box.setAttribute('aria-label', label)
   box.addEventListener('keydown', (e) => e.stopPropagation())
   box.addEventListener('click', (e) => { if (e.target === box) box.close() })
+  // Back, or a link: what it is about is on another page then, and the focus is that page's.
+  let left = false
+  const still = turned(() => { left = true; leave(box) })
   box.addEventListener('close', () => {
+    still()
     render(null, box)
     box.remove()
-    if (from.isConnected) from.focus()
+    // Told of a moment after it has gone, on a slow phone half a second: not from where the reader is by then.
+    if (!left && from.isConnected && document.activeElement === document.body) from.focus()
   })
   document.body.append(box)
   render(sheet(() => box.close()), box)

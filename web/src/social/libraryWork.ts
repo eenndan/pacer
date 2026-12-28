@@ -1,6 +1,7 @@
 // The library's reading of this browser's store (WEB-127): which recordings are kept, what each one's cached Session says of
 // it beyond its record, whether its files can still be had, and what was shared from it. Nothing here asks for a permission or reads a video.
 
+import { ownFilm, sweepFilms } from '../store/ownFilm'
 import type { Lap, Session } from '../contracts'
 import { change, get, getAll, gets, write } from '../store/db'
 import { type CachedSession, type SessionRecord, type Sum, hasHandles, listSessions, setCount, trackAt, unsure } from '../store/sessions'
@@ -87,7 +88,7 @@ export async function kept(): Promise<Kept[]> {
 export type Files = 'here' | 'ask' | 'gone' | 'changed' | 'none'
 interface Asked extends FileSystemHandle { queryPermission?: (o: { mode: 'read' }) => Promise<PermissionState> }
 export async function filesOf(r: SessionRecord): Promise<Files> {
-  if (!hasHandles(r)) return 'none'
+  if (!hasHandles(r)) return (await ownFilm(r.chapters).catch(() => null)) ? 'here' : 'none'
   try {
     for (const c of r.chapters) {
       const at = (r.dir ?? c.handle!) as Asked
@@ -102,6 +103,8 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
 }
 
 export interface Removed { rec: SessionRecord; cache?: CachedSession }
+/** SRV-100: the films kept here go with their recordings, some minutes later: a removal can be taken back. With the page closed by then, the next visit does it (later.ts). */
+const films = (): void => { for (const s of [1, 180]) setTimeout(() => void sweepFilms().catch(() => {}), s * 1000) }
 /** Out of the store, and what is needed to put it back. */
 export async function remove(rec: SessionRecord): Promise<Removed> {
   let out: Removed = { rec }
@@ -109,6 +112,7 @@ export async function remove(rec: SessionRecord): Promise<Removed> {
     out = { rec: now ?? rec, cache }
     return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
   })
+  films()
   return out
 }
 /** `add`: opened again meanwhile, the newer one stands. */
@@ -122,6 +126,7 @@ export async function clear(): Promise<Removed[]> {
     out = recs.map((rec) => ({ rec, cache: by.get(rec.id) }))
     return [...recs.map((r) => ({ store: 'sessions' as const, del: r.id })), ...caches.map((c) => ({ store: 'cache' as const, del: c.id }))]
   })
+  films()
   return out
 }
 /** One opened again meanwhile stands as it is now. */

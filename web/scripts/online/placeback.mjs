@@ -17,7 +17,7 @@ try {
   const given = await sampleDrive()
   delete given.trace.openMs
   let lap
-  for (let i = 0; i < 12; i++) lap = (await ask('social/share', { track: lap ? { id: lap.track.id } : { name: `Back ${salt}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `Lap ${i}`, visibility: 'public' }))
+  for (let i = 0; i < 18; i++) lap = (await ask('social/share', { track: lap ? { id: lap.track.id } : { name: `Back ${salt}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `Lap ${i}`, visibility: 'public' }))
   let late = 0
   await page.route('**/api/**', async (r) => { if (late) await new Promise((k) => setTimeout(k, late)); await r.continue().catch(() => {}) })
   const y = () => page.evaluate(() => Math.round(scrollY))

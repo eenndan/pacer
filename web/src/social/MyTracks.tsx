@@ -2,15 +2,16 @@
 // oneself. Six people who did not know the page went for these through four screens of charts, and the time to beat stood under another sign.
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
-import { FAR_S, knownLines, showLine } from '../compare/apart'
-import { isLevel, lapLevel } from '../compare/level'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { api } from './api'
+import { firstAlike, near } from './came'
+import { dayOf } from './dayOf'
+import { lined } from './cameLines'
 import type { Goal, TrackProgress } from './contracts'
 import './myTracks.css'
 import { to } from './routes'
-import { chartOf, climbOf, dayOf, firstAlike } from './strive'
+import { chartOf, climbOf } from './strive'
 import { Failed, plural, useAsync } from './ui'
 
 const FIRST = 5
@@ -23,22 +24,11 @@ function left(goals: readonly Goal[], t: TrackProgress, bestS: number): string {
 /** `sure`: what the two lines say is known, so that level is said here where Compare says it. */
 export function said(t: TrackProgress, sure: boolean): string {
   const { best, timed } = climbOf(t.laps), first = firstAlike(t.laps), on = dayOf(best).said, by = first ? Math.round((first.lapTimeS - best.lapTimeS) * 1000) : 0
-  return t.laps.length < 2 ? `${on}, ${plural(timed, 'lap')}` : !first || !sure || isLevel(by / 1000, lapLevel(first, best)) ? `${on}, the best of ${timed} laps`
+  return t.laps.length < 2 ? `${on}, ${plural(timed, 'lap')}` : !first || !sure || near(first, best) ? `${on}, the best of ${timed} laps`
     : `${on}, ${s3(by)} quicker than ${first.droveOn ? 'on' : 'the one shared'} ${dayOf(first).on}`
 }
 /** Which of these may say "quicker": the lines of two laps that are near each other are read first. One that cannot be read leaves it unsaid. */
-async function surely(tracks: readonly TrackProgress[]): Promise<ReadonlySet<TrackProgress>> {
-  const sure = await Promise.all(tracks.map(async (t) => {
-    const first = firstAlike(t.laps), { best } = climbOf(t.laps)
-    if (!first) return null
-    if (first.lapTimeS - best.lapTimeS >= FAR_S || knownLines(first, best)) return t
-    const [a, b] = await Promise.all([api.telemetry(first.id), api.telemetry(best.id)]).catch(() => [])
-    if (!a || !b) return null
-    showLine(first.id, a); showLine(best.id, b)
-    return t
-  }))
-  return new Set(sure.filter((t) => t !== null))
-}
+const surely = async (tracks: readonly TrackProgress[]): Promise<ReadonlySet<TrackProgress>> => { await lined(tracks.flatMap((t) => { const first = firstAlike(t.laps); return first ? [[first, climbOf(t.laps).best] as const] : [] })); return new Set(tracks) }
 
 /** The track of the last lap that was shared first. */
 const last = (t: TrackProgress): number => t.laps[t.laps.length - 1]!.createdAt, newest = (all: readonly TrackProgress[]): TrackProgress[] => all.filter((t) => t.laps.length).sort((a, b) => last(b) - last(a))

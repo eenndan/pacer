@@ -14,3 +14,8 @@ export const join = (all: readonly Sql[], by = ', '): Sql => new Sql(all.map((s)
 export const and = (...all: (Sql | null | false | undefined)[]): Sql => { const on = all.filter((x): x is Sql => !!x); return on.length ? join(on.map((s) => new Sql(`(${s.text})`, s.args)), ' AND ') : TRUE }
 /** `x IN ${list(ids)}`: one bound value however many there are (D1 takes 100 to a query). */
 export const list = (all: Iterable<string | number>): Sql => sql`(SELECT value FROM json_each(${JSON.stringify([...all])}))`
+
+/** For the head of a batch: goes through only where `so` holds at that moment, and else nothing of the batch is done (SRV-102). What was read before a batch may be otherwise by then. */
+export const only = (so: Sql): Sql => sql`SELECT json(CASE WHEN ${so} THEN '1' ELSE 'moved' END)`
+/** Whether that is why a batch was not done. */
+export const isMoved = (e: unknown): boolean => /malformed JSON/i.test(String((e as Error)?.message ?? e))

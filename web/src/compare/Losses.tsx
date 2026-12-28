@@ -34,18 +34,18 @@ export function Headline(props: { st: Studio; /** false: a phone has it over the
   if (!focus || !slots[focus]) return null
   const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
+  const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your (?=other|posted)/, 'your ')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
     <header class="cs-head">
-      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={[nameOf(x.post), mineBy(slots, x)].filter(Boolean).join(', ')} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : [nameIn(slots, x).split(' ')[0], mineBy(slots, x)].filter(Boolean).join(', ')}</button> : null))}</div> : null}
+      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={[nameOf(x.post), mineBy(slots, x)].filter(Boolean).join(', ')} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : [nameIn(slots, x).replace(/^Your p/, 'P').split(' ')[0], mineBy(slots, x)].filter(Boolean).join(', ')}</button> : null))}</div> : null}
       {props.first === false ? null : <First st={st} />}
       {props.children}
       {mostly || line === '' ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}
       <Later load={usual} with={{ st }} quiet />
       <p class="cs-apart">{slots.some((x) => x.local || x.post.source) || !ref.track.id ? <b class="cs-where"><Icon name="map-pin" size={16} />{ref.track.name}</b> : <a class="cs-where" href={to.track(ref.track.id)}><Icon name="map-pin" size={16} />{ref.track.name}</a>}{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p>
       <GoesBy laps={answer?.laps} i={focus} matching={matching} />
-      {unsure && !answer?.laps[focus]?.filmed ? <p class="k-meta">GPS drifted here: the two lines part in places, on one road.</p> : null}
-      {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
+      {unsure && ![0, focus].some((i) => answer?.laps[i]?.filmed) ? <p class="k-meta">GPS drifted here: the two lines part in places, on one road.</p> : null}
+      {answer?.laps[focus] && ![0, focus].every((i) => answer.laps[i]!.real) ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
   )
 }

@@ -1,4 +1,5 @@
 // WEB-170: starts what ./scopes.ts describes: one file through the save dialog, or every counted lap into a folder.
+import { etaOf } from './eta'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { HUE, U } from '../app/format'
 import { label } from '../analysis/pass'
@@ -67,12 +68,12 @@ export function startScope(s: Session, files: ChapterFile[], scope: Scope, lap: 
   const done = (async () => {
     const dir = window.showSaveFilePicker && pick ? await pick.call(window, { id: 'pacer-laps', mode: 'readwrite', startIn: 'videos' }) : null
     let past = 0
-    const t0 = performance.now()
+    const eta = etaOf(1)
     for (const [k, l] of laps.entries()) {
       if (stop) break
       const tell = (p: ExportProgress): void => {
         const at = (past + (p.done / p.total) * l.timeS) / total
-        onProgress({ done: at, total: 1, etaS: at > 0 ? ((performance.now() - t0) / 1000) * (1 - at) / at : NaN, of: `Lap ${l.n}, file ${k + 1} of ${laps.length}` })
+        onProgress({ done: at, total: 1, etaS: eta(at, performance.now()), of: `Lap ${l.n}, file ${k + 1} of ${laps.length}` })
       }
       const name = named(l.n), run = one(name, l, l.endMediaT - l.startMediaT + tail, () => (dir ? unused(dir, name) : Promise.resolve(null)), tell)
       now = run

@@ -15,6 +15,7 @@ import type { LocalApi, State } from '../social/localApi'
 import { honoursOf, rankLaps, recordBook } from '../social/maths'
 import { score } from '../social/score'
 import { learnFromOf, standingOf } from '../social/standing'
+import { sinceSaid, wayOf } from '../social/came'
 import { withOwn } from '../social/strive'
 import { toldOf } from '../social/win'
 import * as lines from './apart'
@@ -53,6 +54,8 @@ const PLACES: Record<string, Asks> = {
   'Two drivers: the score': (a, b) => score([{ a, b }]).join() === '0,0',
   'Two drivers: the one line': (a, b) => nearest(sharedTracks([a, b], anna.id, bo.id))!.level,
   'whose lap to learn from': (a, b) => { const l = learnFromOf(anna.id, [a, b], [], () => false)!; return isLevel(l.laps[0]!.byS, lapLevel(l.laps[0]!.post, l.mine)) },
+  // The slower on the first day, the quicker on the next: both are one driver's.
+  'how far somebody came: Progress, My drivers, a review': (a, _, o) => { for (const p of [a, o]) lines.showLine(p.id, p.trace); return !sinceSaid(wayOf([a, o])!).moved },
   'what is said as a lap is posted': (a, _, o) => /too close|less than GPS/.test(toldOf(o, { ...standingOf(o, [a, o]), goals: [] }).text),
   'a duel on the best lap': (a, b) => isLevel(a.lapTimeS - b.lapTimeS, levelIn('best', [a, b], [null, null], linesOf)),
   'the picture of a day': (a, b) => /LEVEL/.test(written((c) => paintDay(c, 1350, { track, date: '2026-12-01', people: nobody } as unknown as DayPage, [b, a], null))),
@@ -85,6 +88,7 @@ holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks
 // ---- every place there is
 /** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
 const LET: Record<string, string> = {
+  'drivers/words.ts': 'whom it says is behind, and how sure, is social/came.ts’s', 'social/MyTracks.tsx': 'the same', 'social/cameLines.ts': 'finds which pairs are to be read',
   'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
   'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
   'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
@@ -128,7 +132,7 @@ const people = files.filter((f) => !/^(compare|app|analysis|analyses|export|club
 /** What calls to beat somebody says close by what it is when they are too near. */
 for (const f of files) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (/['">]Beat (it|this week)\b/.test(x) && !["'corner-lost':", '{chase ?'].some((w) => x.includes(w))) holds(/\beven\b|level\b[^`'"]*\?/i.test(x), `${f} calls to beat somebody who may be too near to say: ${x.trim().slice(0, 140)}`)
 /** A figure beside two people that is said by hand has its doubt on the same line. Not the clock while they drive (watchHud): the page says of the whole lap how sure it is. */
-for (const f of people.filter((f) => !/^(social\/quicker|kit\/marks|watch\/|social\/watchHud)/.test(f)).concat('recap/picture.ts', 'pages/RecapPage.tsx')) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (/(\bsecs\(|byS\.toFixed\(3\)).*(ahead|behind|quicker than|\bapart\b|\bfrom\b)/.test(x)) holds(/to be sure|to tell|lost\(i\)|\{chase \?|slower than the record|own \?|from lap /.test(x), `${f} gives a gap of two and no doubt: ${x.trim().slice(0, 140)}`)
+for (const f of people.filter((f) => !/^(social\/quicker|kit\/marks|watch\/|social\/watchHud)/.test(f)).concat('recap/picture.ts', 'pages/RecapPage.tsx')) for (const x of readFileSync(src + f, 'utf8').split('\n')) if (/(\bsecs\(|byS\.toFixed\(3\)).*(ahead|behind|quicker than|\bapart\b|\bfrom\b)/.test(x)) holds(/to be sure|to tell|\$\{FAR\}|lost\(i\)|\{chase \?|slower than the record|own \?|from lap /.test(x), `${f} gives a gap of two and no doubt: ${x.trim().slice(0, 140)}`)
 /** Outside Compare and what is worked out of one's own recording: no sign, no arrow, and no "level" beside two people. A column keeps its +; tables of corners are Compare's. */
 const SIGNED: Record<string, string> = { 'boards/Board.tsx': 'the column of a list in order of time', 'social/LapMore.tsx': 'the same', 'social/BestOf.tsx': 'a table of parts', 'social/Corners.tsx': 'a table of corners', 'social/Versus.tsx': '', 'social/Progress.tsx': 'one driver’s own', 'social/Library.tsx': 'one’s own recordings', 'social/SessionPage.tsx': 'laps of one session', 'social/MineCompare.tsx': 'one’s own two laps', 'social/draw.ts': 'under a chart', 'watch/begin.ts': 'what a corner costs', 'watch/Two.tsx': 'what a corner costs', 'pages/RecapPage.tsx': 'one’s own gain', 'pages/CardPage.tsx': 'one corner', 'stories/StoryScene.tsx': 'the votes of a poll', 'cards/DuoClip.tsx': 'under a film', 'cards/paint.ts': 'a picture’s table', 'pages/PuzzlePage.tsx': 'one corner', 'social/Goals.tsx': 'what is left to a goal', 'social/Logbook.tsx': 'one’s own', 'kit/marks.tsx': 'draws it', 'kit/dev.tsx': 'shows it' }
 delete SIGNED['social/Versus.tsx']

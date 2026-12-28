@@ -13,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  focus: ['node', 'scripts/focus_check.mjs'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
@@ -29,6 +30,7 @@ const CHECKS = {
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
+  eta: [tsx, 'src/export/eta_check.ts'],
   finish: [tsx, 'src/app/finish_check.ts'],
   lead: [tsx, 'src/app/lead_check.ts'],
   runs: [tsx, 'src/app/runs_check.ts'],
@@ -51,16 +53,19 @@ const CHECKS = {
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
   clubs: [tsx, 'src/clubs/check.ts'],
+  race: [tsx, 'src/clubs/race_check.ts'],
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],
   films: [tsx, 'src/world/turns_check.ts'],
   mp4: [tsx, 'src/world/sampleMp4_check.ts'],
+  opus: [tsx, 'src/talk/opus_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   day: [tsx, 'src/days/recap_check.ts'],
   scrub: [tsx, 'src/video/scrub_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
   code: [tsx, 'online/qr_check.ts'],
+  zip: [tsx, 'online/zip_check.ts'],
 }
 /** Seconds of a processor each takes, where that is more than one (SRV-94): --shard deals them out by it. */
 const LONG = { truth: 127, wander: 82, two: 68, place: 43, drift: 34, film: 34, compare: 32, road: 22, logger: 20, motion: 19, analysis: 18, social: 13, steady: 12, same: 11, inside: 9, gmeter: 3, begin: 2, friends: 2, official: 2 }

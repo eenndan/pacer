@@ -187,7 +187,7 @@ export default {
   // Another's lap: its link is at hand, its picture has its driver on it, and a story is looked at before it is up, and says who drove (SRV-101).
   'anothers-lap-passed-on': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/lap/s3')
-    const who = (await page.getByRole('main').getByRole('link', { name: /@/ }).first().innerText()).split('\n')[0].trim(), send = on('dialog', 'Send')
+    const who = (await page.locator('.lp-driver > a').innerText()).split('\n')[0].trim(), send = on('dialog', 'Send')
     await on('button', 'Send').first().click()
     await send.getByText('Copy link').waitFor()
     const rows = await send.locator('.sd-acts').innerText(), at = (x) => rows.indexOf(x)
@@ -267,7 +267,7 @@ export default {
     step('gone, and one is where one was')
     const was = page.url()
     await menu.getByRole('button', { name: 'Delete', exact: true }).click()
-    await menu.getByRole('button', { name: /for good\?$/ }).click()
+    await menu.getByRole('button', { name: /for good\?/ }).click()
     await page.getByText('Post deleted').waitFor()
     await menu.waitFor({ state: 'hidden' })
     expect(!(await page.getByText('Later on the brakes').count()), 'the lap that is gone is still in sight')

@@ -84,10 +84,10 @@ async function again(k: Pick<Kept, 'items'>): Promise<boolean> {
   let moved = false
   k.items = k.items.map((p) => {
     if (!some.some((q) => q.id === p.id)) return p
-    const { honour, toRecordS, ...rest } = p, q = now.get(p.id)
-    if (q === null || (q && q.toRecordS === toRecordS && JSON.stringify(q.honour) === JSON.stringify(honour))) return p
+    const { honour, toRecordS, alone, ...rest } = p, q = now.get(p.id)
+    if (q === null || (q && q.toRecordS === toRecordS && q.alone === alone && JSON.stringify(q.honour) === JSON.stringify(honour))) return p
     moved = true
-    return { ...rest, ...(q?.honour ? { honour: q.honour } : {}), ...(q?.toRecordS === undefined ? {} : { toRecordS: q.toRecordS }) }
+    return { ...rest, ...(q?.honour ? { honour: q.honour } : {}), ...(q?.toRecordS === undefined ? {} : { toRecordS: q.toRecordS }), ...(q?.alone ? { alone: q.alone } : {}) }
   })
   return moved
 }
@@ -148,9 +148,11 @@ export function sentKeys(): { take: (what: unknown) => string; back: (what: unkn
 /** The laps the address names, asked for beside the files of their page and not after them (SRV-92): on a slow line those take more than a second. */
 const early = new Map<string, Promise<LapPost>>()
 export function askEarly(id: string): void {
+  if (/^open|:/.test(id) || early.has(id)) return
   const p = api.post(id)
   p.catch(() => {})   // whoever wants it asks again, and says what is wrong
   early.set(id, p)
+  setTimeout(() => { if (early.get(id) === p) early.delete(id) }, 30_000)   // nobody came for it: by then it may be another lap's page, or another reader
 }
 /** What was asked early is given once; from then on it is asked for as ever. */
 export function postOf(id: string): Promise<LapPost> {

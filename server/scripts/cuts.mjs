@@ -108,6 +108,7 @@ const ACTS = {
   'make a club': { make: () => { const k = key(), name = `Cut #${++turn}`; return () => ['social/makeClub', { key: k, name, homeTrackId: null }] } },
   'plan a club day': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), at = new Date(Date.now() + 864e5).toISOString().slice(0, 10), k = key(); return () => ['more/clubs/planDay', c.id, { day: `${x.track}~Senior~Dry~${at}~${at}`, title: 'Practice' }, k] } },
   'a note of a club': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), k = key(); return () => ['more/clubs/pinNote', c.id, { track: x.track, vehicleClass: 'Senior', corner: 2, text: 'Late' }, k] } },
+  'write down a race day': { make: async (x) => { const c = await toldIn(x), id = `rc-cut-${key()}`.toLowerCase(), day = { k: 'day', title: 'Race', on: tomorrow(), heats: 3 }, time = { k: 'time', driver: '7', heat: 1, ms: 43512 }; return () => ['more/races/put', c.id, id, [day, { k: 'driver', id: '7', kart: '7', name: 'Ada' }, { k: 'driver', id: '8', kart: '8', name: 'Bo' }, time, { ...time, k: 'strike', why: 'Cut the track' }, { ...time, ms: 44000 }, { k: 'heat', heat: 2, is: 'Wet' }, { k: 'final', on: true }]] } },
   'tell everybody in a club': { make: async (x) => { const c = await toldIn(x), k = key(); return () => ['more/clubs/tell', c.id, { text: 'Practice', on: tomorrow() }, k] } },
   'answer in a club': { make: async (x) => { const c = await toldIn(x), p = await x.b.ask('more/clubs/tell', c.his, { text: 'Practice', on: tomorrow() }); return () => ['more/clubs/answer', p.id, { yes: true, text: 'With a van' }] } },
   'change what a club was told': { make: async (x) => { const c = await toldIn(x), p = await x.a.ask('more/clubs/tell', c.id, { text: 'Practice', on: tomorrow() }); await x.b.ask('more/clubs/answer', p.id, { yes: true }); return () => ['more/clubs/change', p.id, { text: 'Practice, later', at: '11:00' }] } },
@@ -122,7 +123,7 @@ const ACTS = {
   'change the profile': { make: (x) => () => ['social/updateMe', { name: 'Other', handle: x.ha, bio: 'Hello' }] },
   'keep records on every device': { make: () => { const id = key(), at = Date.now(); return () => ['more/kept/put', [{ c: 'cut-notes', id, v: { id, text: 'One' }, at }]] } },
   'a lap out of a file': { make: async (x) => { await x.a.ask('social/setMedia', x.one, await ready(x.a)); const { lap } = await x.a.ask('social/exportPost', x.one); return async () => ['social/importPost', lap, { clip: await x.b.put(film) }] }, by: 'b' },
-  'close the account': { make: async (x) => { const h = `cut_z${(++turn).toString(36)}`, z = await as(h), l = await z.ask('social/share', draft(x, { track: { id: x.track } })); await z.ask('social/comment', x.two, 'One'); await z.ask('social/like', x.two, true); x.z = z; void l; return () => ['more/account/close', h] }, by: 'z', again: 'signed-out' },
+  'close the account': { make: async (x) => { const h = `cut_z${(++turn).toString(36)}`, z = await as(h), l = await z.ask('social/share', draft(x, { track: { id: x.track } })); await z.ask('social/comment', x.two, 'One'); await z.ask('social/like', x.two, true); x.z = z; void l; return () => ['more/account/close', h, true] }, by: 'z', again: 'signed-out' },
 }
 
 async function pair(k) {

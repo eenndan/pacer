@@ -16,7 +16,7 @@ import { hrefOf, restore } from '../compare/address'
 import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
-import { tryable } from '../compare/PickCorner'
+import { tryable } from '../compare/names'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
@@ -67,6 +67,7 @@ export default function ComparePage({ args, q }: PageProps) {
       st.posted = l
       st.set({ outline })
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
+      st.base = p.get('on') ?? ''   // it asks once this is done
       restore(st, p)
       say('ready')
     })()

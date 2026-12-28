@@ -33,7 +33,8 @@ import { change, sinceAt, toGo } from './cardSay'
 import type { Corner } from '../store/card'
 import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
-import { didAt, noneAt, noneIn, startAt, tryAt, whereAt } from './toTry'
+import { nameIn } from './names'
+import { didAt, noneAt, noneIn, beginAt, startAt, tryAt, whereAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
 import { factsOf } from '../social/lesson'
@@ -107,6 +108,7 @@ if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through 
   }
   // SRV-104.26: whoever is behind and has no corner to try is told where the time is, in words that the parts bear out, from whichever side.
   let behind = 0, none = 0
+  const begun = { there: 0, elsewhere: 0 }
   const heads: Record<string, number> = {}
   for (const t of w.tracks) { const ps = w.posts.filter((p) => p.track.id === t.id); for (const p of ps) for (const q of ps) {
     if (p.lapTimeS >= q.lapTimeS || p.vehicleClass !== q.vehicleClass || p.conditions !== q.conditions) continue
@@ -114,7 +116,11 @@ if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through 
     if (g < lapMs(a, 1, 0)) { if (x) fail(`${p.id}/${q.id}: level, and told where it loses`); continue }
     behind++
     if (x?.head !== y?.head || x?.says !== y?.says) fail(`${p.id}/${q.id}: seen from the other side it is "${y?.head} ${y?.says}", not "${x?.head} ${x?.says}"`)
-    if (startAt(a, 1, 0)) continue
+    // What to try begins where the list and the film say that most is lost, or says why not (SRV-104.30).
+    const go = beginAt(a, 1, 0), lead = rowsOf(a, 1).lose[0], turn = beginAt(b, 0, 1)
+    if (go?.c.n !== turn?.c.n || go?.why !== turn?.why) fail(`${p.id}/${q.id}: to begin with C${go?.c.n}, from the other side C${turn?.c.n}`)
+    if (go && lead) { const there = go.c.part >= lead.from && go.c.part <= lead.to; begun[there ? 'there' : 'elsewhere']++; if (/^You lose more/.test(go.why) === there) fail(`${p.id}/${q.id}: most is lost in ${lead.name}, to try is C${go.c.n}: "${go.why}"`) }
+    if (go) continue
     none++
     if (!x) { fail(`${p.id}/${q.id}: ${g} ms behind, and no word where`); continue }
     const kind = /^You (lose most|lose a little|may lose)/.exec(x.head)?.[1] ?? x.head, top = Math.max(...a.parts.map((r) => r.ms[1]! - r.ms[0]!))
@@ -122,7 +128,7 @@ if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through 
     if (kind === 'lose a little' && top > g / 2 && !x.at) fail(`${p.id}/${q.id}: a little everywhere, and one part has ${top} of ${g}`)
     if (kind === 'lose most' && !(x.at && x.at.x.ms > g / 3)) fail(`${p.id}/${q.id}: "${x.head}" of ${x.at?.x.ms} of ${g}`)
   } }
-  console.log(`compare: ${behind} pairs with one behind, ${none} without a corner to try: ${JSON.stringify(heads)}`)
+  console.log(`compare: ${behind} pairs with one behind, ${none} without a corner to try: ${JSON.stringify(heads)}; to try is where most is lost: ${JSON.stringify(begun)}`)
   if (says < 0.75 * of) fail(`only ${says} of ${of} sample comparisons have a corner that says where the time went`)
 }
 
@@ -233,7 +239,7 @@ const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 2
 eq('two corners', summary(lost, you), ['Owl was 0.344\u00a0s quicker than you.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
 eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You were 0.310\u00a0s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
-eq('more won back in one place than over the rest, and what went elsewhere', [summary(typed([none, [0, 420, 60, -560, 60, 80, 60]]), you).slice(1), summary(typed([none, [0, 420, 0, -200, 0, 0, 0]]), you).slice(1)], [['You lose 0.42 s in C1, and win 0.56 s back in C2. Another 0.26 s goes elsewhere.'], ['You lose 0.42 s in C1, and win 0.20 s back in C2.']])
+eq('more won back in one place than over the rest, and what went elsewhere', [summary(typed([none, [0, 420, 60, -560, 60, 80, 60]]), you).slice(1), summary(typed([none, [0, 420, 0, -200, 0, 0, 0]]), you).slice(1)], [['You lose 0.42 s in C1, and win 0.56 s back in C2.'], ['You lose 0.42 s in C1, and win 0.20 s back in C2.']])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back over the rest of the lap.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
@@ -301,7 +307,7 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
 { // The one thing to try (SRV-43): of the quicker lap, with its place; earlier only with the speed that came of it; nothing under what GPS can tell.
   const corner = (a: CompareAnswer, i = 0) => a.corners[i]!
   const tip = (ms: number, theirs: Partial<Through>, mine: Partial<Through>) => { const a = typed([none, [0, ms, 0, 0, 0, 0, 0]], [[theirs], [mine]]); return tryAt(a, corner(a), 1, 0) }
-  eq('to try', [tip(180, {}, { min: 9, brakeM: 29 }), tip(180, { brakeM: 29 }, { min: 9 }), tip(180, {}, { min: 9 }), tip(180, {}, { exit: 16 })], ['Brake ~9 m later: ~20 m before the apex, at 72 km/h.', 'Brake ~9 m earlier: ~29 m before the apex. Then 11 km/h more at the slowest point.', 'Carry 11 km/h more at the slowest point: 43 km/h.', 'Carry 7 km/h more at the exit: 65 km/h.'])
+  eq('to try', [tip(180, {}, { min: 9, brakeM: 29 }), tip(180, { brakeM: 29 }, { min: 9 }), tip(180, {}, { min: 9 }), tip(180, {}, { exit: 16 })], ['Brake ~9 m later: at 72 km/h, ~20 m before the apex.', 'Brake ~9 m earlier: ~29 m before the apex. Then 11 km/h more at the slowest point.', 'Carry 11 km/h more at the slowest point: 43 km/h.', 'Carry 7 km/h more at the exit: 65 km/h.'])
   // SRV-104: both begin to brake at one place, and one stays on the brake longer: that comes before the speed it cost, in the advice, the list and the headline; not under 10 m, nor by the poorest clock.
   const long = (offM: number, unsteady = [0, 0]) => { const a = { ...typed([none, [0, 345, 0, 0, 0, 0, 0]], [[{ min: 20.6, brakeM: 31, offM: 17 }], [{ min: 17.2, brakeM: 32, offM }]]), unsteady }; return [tryAt(a, corner(a), 1, 0), lossesOf(a, 1).lose[0]?.reason, summary(a, you)[2]] }
   eq('what was done before what came of it', [long(5), long(12)], [['Be done with the brakes ~12 m sooner: ~17 m before the apex.', 'on the brakes ~12 m longer', 'There Owl is done with the brakes ~12 m sooner and is 12 km/h quicker at the slowest point.'], ['Carry 12 km/h more at the slowest point: 74 km/h.', '12 km/h slower at the slowest point', 'There Owl is 12 km/h quicker at the slowest point.']])
@@ -315,6 +321,8 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   eq('nor where GPS is out, by a poor clock, or on laps that do not lie on one another', [tryAt(gone, corner(gone), 1, 0), tryAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), tryAt({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, corner(lost), 1, 0)], ['', '', ''])
   // SRV-95: where there is nothing to try it says why, or a phone's page would jump as one goes from corner to corner.
   eq('why there is nothing to try', [noneAt(lost, corner(lost), 0, 1), noneAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), noneAt(gone, corner(gone), 1, 0)].map((x) => x.replace(/0\.\d\d/, 'x')), ['You are x s quicker here.', 'Level here, as far as GPS can tell.', 'GPS says nothing certain here.'])
+  { const slow = (exit: number, next: number) => { const a = typed([none, [0, 20, next, 0, 0, 0, 0]], [[{ exit: 16 }], [{ exit }]]); return noneAt(a, corner(a), 1, 0) }   // SRV-104.32: level in the corner, and the way after it lost
+    eq('...and what is lost right after it', [slow(13, 200), slow(16, 200), slow(13, 20)], ['Leave it with 11 km/h more: level in C1 itself, but you lose 0.20 s right after it.', 'Level in C1 itself, as far as GPS can tell, but you lose 0.20 s right after it.', 'Level here, as far as GPS can tell.']) }
   eq('nor of all of them, and a third of the lap is no corner', [noneIn(lost, 1, 0), noneIn({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, 1, 0), heldCorner(lost, { name: 'C1', from: 1, to: 1 }), heldCorner(lost, { name: 'The middle third', from: 0, to: 1 })], ['No corner stands out, as far as GPS can tell.', 'GPS says nothing certain of these two.', 1, null])
   eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
   // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.
@@ -331,6 +339,17 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
     for (let k = i - 1; k <= i + 1; k++) v[k] = v[k]! - 3
     a.laps[1] = { ...a.laps[1]!, lap: { ...a.laps[1]!.lap, speed: v } }
     eq('a later braking after a lift is none', [was, tryAt(a, c, 1, 0), lossesOf(a, 1).lose[0]!.reason, partSays(a, 1, you).includes('brake')], [true, 'Come in with 7 km/h more: 65 km/h.', '7 km/h slower on the way in', false])
+  }
+  // What a second reader found (SRV-104.30): the film, the words and what to try name one place, seen from either lap.
+  {
+    const t = (v: number[]) => typed([v.map(() => 0), v]), turn = (v: number[]) => typed([v.map(() => 0), v.map((x) => -x)]), names = (v: number[]) => [first(t(v), 1)?.name, whereAt(t(v), 1, 0, 'Owl')?.head, beginAt(t(v), 1, 0)?.why, first(turn(v), 1)?.name, whereAt(turn(v), 0, 1, 'Owl')?.head, beginAt(turn(v), 0, 1)?.why]
+    eq('a corner that loses on its way out what it won', beginAt(t([0, 300, 0, 0, 0, 400, -150]), 1, 0)?.c.n, 1)
+    eq('a way that costs more than any corner', beginAt(t([0, 0, 0, 0, 300, 0, 0, 150, 0].slice(0, 7).map((x, k) => (k === 5 ? 150 : x))), 1, 0)?.why, 'You lose more in way 2. Of single corners this one costs most: 0.15 s.')
+    const [f, w, b, f2, w2, b2] = names([0, 110, 0, 60, 0, 65, 65])
+    eq('the same place from either side', [f2, w2, b2], [f, w, b])
+    const lap = (key: string, local: boolean, day: number) => ({ key, local, post: { mine: true, caption: 'Lap 3', createdAt: Date.UTC(2026, 11, day, 12), lapTimeS: 40, author: { id: 'me', name: 'Me' } } }) as unknown as Parameters<typeof nameIn>[1], [rec, p1, p2] = [lap('a', true, 20), lap('b', false, 14), lap('c', false, 9)]
+    eq("one's own posted lap beside one of one's recording", [nameIn([rec!, p1!], rec!, p1!), nameIn([rec!, p1!], p1!, rec!), nameIn([rec!, p1!, p2!], p1!).startsWith('Your posted lap ('), nameIn([p1!, p2!], p1!, p2!)], ['Lap 3', 'Your posted lap', true, 'Your other lap'])
+    eq('usual, and nothing there', beginAt(t([0, 0, 0, 300, 0, 0, 0]), 1, 0, { name: 'C1', from: 1, to: 1, ms: 200, level: 100, rank: 1, tied: false })?.why, 'You usually lose most in C1; on this lap here, 0.30 s.')
   }
   eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
 }

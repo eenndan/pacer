@@ -24,7 +24,7 @@ import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
 import { Seat, useNumbers } from './seat'
 import { usePair, type Pair } from './usePair'
-import { notesAt, turned } from './turned'
+import { baseOf, notesAt, turned } from './turned'
 import { useSides } from './useSides'
 import './card.css'
 import './story.css'
@@ -41,7 +41,7 @@ function Live(props: { pair: Pair; x: Analysis }) {
   return <ComparePlayer numbers={numbers} a={sides[0]} b={sides[1]} level={level} sync={sync} onPlace={moved} focus={1} chrome="bare" view="stack" window={window} loop />
 }
 function Awake(props: { x: Analysis }) {
-  const { a, b } = turned(props.x), { pair } = usePair(a.id, b.id, undefined, props.x.id)
+  const { a, b } = turned(props.x), { pair } = usePair(a.id, b.id, undefined, props.x.id, baseOf(props.x))
   return pair ? <div class="an-live"><Live pair={pair} x={props.x} /></div> : null
 }
 const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
@@ -55,7 +55,7 @@ export function useFinding(of: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b, x.id).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; const more = top !== undefined && lossAt(cmp, top, LAP, REF) > Math.max(0, gapOf(cmp, LAP, REF)) + 5   // of more than the whole lap it is said why
+    compared(x.a, x.b, x.id, baseOf(of)).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; const more = top !== undefined && lossAt(cmp, top, LAP, REF) > Math.max(0, gapOf(cmp, LAP, REF)) + 5   // of more than the whole lap it is said why
       if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ` s${elsewhere(lossAt(cmp, top, LAP, REF), gapOf(cmp, LAP, REF), !!x.a.mine)}.` : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])

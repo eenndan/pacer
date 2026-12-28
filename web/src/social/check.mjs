@@ -208,10 +208,10 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     eq('what clubs say is on the shelf of talk, and what has no part is always shown', [SH.shelfOf('club'), SH.shelfOf('like'), SH.shelfOf('notice'), SH.isQuiet('notice', new Set(SH.PARTS)), SH.isQuiet('club', new Set(['talk'])), SH.isQuiet('like', new Set(['laps']))], ['talk', 'laps', 'who', false, false, true])
     eq('the steps of a driver', [c.steps.map((s) => s.id), c.gainedMs, c.days, c.timed], [['a', 'c', 'e'], 1500, 4, 15])
     // One's own page (SRV-103): against the first lap in the same conditions, by the day it was driven where that is told, and never a day of posting called one of driving.
-    const D = 864e5, own = (id, lapTimeS, at, conditions = 'Dry', droveOn) => ({ id, lapTimeS, createdAt: D * (20000 + at), conditions, timed: 1, ...(droveOn ? { droveOn } : {}) }), alike = (...x) => ST.firstAlike(x)?.id ?? null
+    const CM = await import('../social/came.ts'), DO = await import('../social/dayOf.ts'), D = 864e5, own = (id, lapTimeS, at, conditions = 'Dry', droveOn) => ({ id, lapTimeS, createdAt: D * (20000 + at), conditions, timed: 1, ...(droveOn ? { droveOn } : {}) }), alike = (...x) => CM.firstAlike(x)?.id ?? null
     eq('the first in the same conditions, on another day', [alike(own('w', 70, 1, 'Wet'), own('a', 62, 2), own('b', 60, 3)), alike(own('w', 70, 1, 'Wet'), own('b', 60, 3)), alike(own('a', 62, 3), own('b', 60, 3)), alike(own('b', 60, 1), own('a', 62, 3))], ['a', null, null, null])
     eq('...by the day of driving', [alike(own('b', 61, 1, 'Dry', '2024-09-20'), own('a', 62, 8, 'Dry', '2024-08-02')), alike(own('a', 62, 8, 'Dry', '2024-08-02'), own('b', 61, 8, 'Dry', '2024-09-20'))], ['a', 'a'])
-    eq('a day of posting is called so', [/^Shared /.test(ST.dayOf(own('a', 62, 1)).said), /Shared/.test(ST.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
+    eq('a day of posting is called so', [/^Shared /.test(DO.dayOf(own('a', 62, 1)).said), /Shared/.test(DO.dayOf(own('a', 62, 1, 'Dry', '2024-08-02')).said)], [true, false])
     // A lap's corners held against another's (SRV-103): slower, as quick, quicker, unknown; the last corner by name; what is won back on the way out is no loss to mend.
     {
       const CS = await import('../social/cornerSays.ts'), part = (corner, a, b, c, k, n) => ({ name: corner ? `C${corner}` : 'way', ...(corner ? { corner } : {}), from: k / n, to: (k + 1) / n, ms: [a, b, c], level: corner ? [100, 100, 100] : [70, 70, 70] })
@@ -222,6 +222,13 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
       const say = (w, s) => CS.lapSaid(w, 'Mika', 40 + s, 40).replaceAll('\u00a0', ' '), five = of(Array(5).fill([60, 0])), out = of([[300, 0], [0, 0]]), hole = of([[0, 0], [0, 0]], [[2.1 / 5, 2.9 / 5]])
       out.parts[2].ms = [1000, 1290, 1000]; hole.parts[2].ms = [1600, 1000, 1000]
       eq('...all of it in words, the whole gap first', say(w, 0.49), '0.490 s slower than Mika. Lost in C1 (0.27 s). Won in C2 (0.15 s). As quick in C3, the last.')
+      const short = (w, s, gap = false) => CS.shortSaid(w, 'Mika', 40 + s, 40, gap).replaceAll('\u00a0', ' ')
+      eq('on the first screen: where the most is lost, and the last corner', [short(w, 0.49), short(w, 0.49, true), short(five, 0.3), short(of([[20, 0], [-30, 0]]), -0.01), short(of([[-200, 0], [-20, 0]]), -0.2), short(of([[270, 0], [0, 0], [300, 0]]), 0.6), short(of([[270, 0], [-150, 0]]), 0.12)],
+        ['Lost most in C1 (0.27 s) to Mika. Last corner: as quick.', '0.490 s slower than Mika. Lost most in C1 (0.27 s). Last corner: as quick.', 'A little lost all along the lap to Mika, in no one corner. Last corner: as quick.', 'As quick as Mika in every corner.', 'Nowhere slower than Mika, and quicker in C1 (0.20 s). Last corner: as quick.', 'Lost most in C3, the last (0.30 s) and C1 (0.27 s) to Mika.', 'Lost most in C1 (0.27 s) to Mika. Last corner: 0.15 s quicker.'])
+      // What a second reader found untrue: a corner won back, one that nobody saw, and more on a straight than in any corner.
+      const road = (rows, k, ms, holes) => { const x = of(rows, holes); x.parts[k].ms = [1000, 1000 - ms, 1000]; return x }, seen = [[1.1 / 5, 1.9 / 5]], every = [[0, 1]]
+      eq('...and nothing that is not so', [short(out, 0.01), short(road([[0, 0], [300, 0]], 4, -290), 0.01), short(road([[-200, 0], [0, 0]], 2, 500), 0.3, true), short(road([[0, 0], [0, 0]], 2, 600), 0.6), short(road([[120, 0], [0, 0]], 2, 600), 0.72), short(of([[0, 0], [0, 0]], seen), 0), short(of([[0, 0], [0, 0]], every), 0, true)],
+        ['As quick as Mika in the end. Last corner: as quick.', 'As quick as Mika in the end. Last corner: slower, but quicker out.', '0.300 s slower than Mika. Lost most after C1 (0.50 s). Last corner: as quick.', 'Lost most after C1 (0.60 s) to Mika. Last corner: as quick.', 'Lost most after C1 (0.60 s) and in C1 (0.12 s) to Mika. Last corner: as quick.', 'As quick as Mika in every corner with GPS.', 'The same time as Mika. No GPS in its corners.'])
       eq('...a little in every corner is not "as quick"', say(five, 0.3).startsWith('0.300 s slower than Mika. ') && say(five, 0.3).length > 60, true)
       eq('...two that are level everywhere', say(of([[20, 0], [-30, 0]]), -0.01), '0.010 s quicker than Mika, too close for GPS to be sure. As quick in every single corner.')
       eq('...what is won back on the way out is said with its corner', [/C1 \(0\.30 s\)/.test(say(out, 0.01)), /between the corners/.test(say(out, 0.01))], [true, false])
@@ -367,13 +374,13 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('laps that all left the line count, as in the app', SL.countLaps({ bestN: 2, laps: [{ n: 1, timeS: 41, off: true }, { n: 2, timeS: 40, off: true }] }).medianS, 40.5)
   eq('a session\'s address', ['#/session/a%2Fb', '#/session', '#/session/a/b'].map((h) => RT.parseRoute(h)), [{ page: 'session', id: 'a/b' }, { page: 'lost' }, { page: 'lost' }])
   const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
-  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, straightsLevelMs: 140, lapMs: 0, lapLevelMs: 70 } })
+  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, straightsLevelMs: 140, lapMs: 0, lapLevelMs: 70, rest: 'Spread over the lap' } })
   // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
   // How two passes differ is Compare's to say (compare/check.ts holds its limits): here all from 3 m and 1 km/h on is told of.
   const passesTold = (r) => { const by = (k) => { const d = r.a[k] - r.b[k]; return Math.abs(d) >= 1 / 3.6 ? d : 0 }, m = r.a.brakeM === null || r.b.brakeM === null ? 0 : r.a.brakeM - r.b.brakeM; return { ...r, is: { brakeM: Math.abs(m) >= 3 ? m : 0, entry: by('entry'), min: by('min'), exit: by('exit') } } }
   const row = (n, dMs, ka, kb, ba, bb) => passesTold({ n, dMs, levelMs: 100, a: { entry: 20, min: ka / 3.6, exit: 15, brakeM: ba }, b: { entry: 20, min: kb / 3.6, exit: 15, brakeM: bb } })
   const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }
-  const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, straightsLevelMs: 140, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0) }, who)
+  const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, straightsLevelMs: 140, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0), rest: 'Spread over the lap' }, who)
   const two = [row(1, -30, 60, 60, 20, 20), row(4, -220, 62, 56, 20, 26), row(9, -200, 48, 42, 15, 20)]
   eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the slowest point.')
   FM.setUnits(true)
@@ -383,7 +390,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
   eq('on the straights', say([row(2, 50, 50, 51, 9, 9)], 400, me), '0.40 s of the 0.45 s this lap loses is on the straights, the braking for the corners included.')
   eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the slowest point.')
-  eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, third: 'last' }, me), 'This lap loses 0.16 s, most of it in the last third of the lap.')
+  eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, rest: 'Most of it in the last third' }, me), 'This lap loses 0.16 s, most of it in the last third.')
   eq('equal', say([row(2, 0, 50, 50, 9, 9)], 0), 'The two laps are equally quick, corner by corner.')
   eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
@@ -518,6 +525,15 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   console.log(`social: two laps of one's own, told apart by shape: ${JSON.stringify(kinds)}`)
   console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
+}
+
+// ---- SRV-100: a record is one over somebody ----
+{
+  const { markOf } = await import('../social/maths.ts'), of = (kind, byS, o = {}) => ({ honour: { kind, byS, stands: true }, toRecordS: kind === 'record' ? 0 : 1, ...o })
+  for (const [what, p, mark] of [
+    ['over somebody', of('record', 0.2), 'record'], ['the first lap there, and others came after it', of('record', null), 'record'], ['the first lap at a new track', of('record', null, { alone: true }), null],
+    ['quicker than one\u2019s own, and nobody else there', of('record', 0.2, { alone: true }), 'pb'], ['a best that is no record', of('best', 0.2), 'pb'], ['beaten since', { honour: { kind: 'record', byS: 0.2, stands: false }, toRecordS: 0.1 }, null], ['a slower lap', {}, null],
+  ]) if (markOf(p) !== mark) fail(`the mark of a lap, ${what}: ${markOf(p)}, not ${mark}`)
 }
 
 // ---- WEB-332: the one thing said of a lap as it is posted, and never praise it has not earned ----

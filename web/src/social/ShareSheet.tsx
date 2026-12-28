@@ -6,7 +6,7 @@
 
 import { straightsOf } from '../app/finish'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
 import { summaryLine, type Diary } from '../analysis/diary'
 import type { ChapterFile, Session } from '../contracts'
@@ -253,6 +253,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
       await remember(session, lap.n, p.id, p.track.id)
+      void import('../app/findPlace').then((m) => m.placed(session, p.track.name)).catch((e) => console.warn('[share] the recording keeps its old name:', e))
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
       else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
       refreshFeed()
@@ -361,7 +362,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 function TrackPanel(props: { tracks: Track[]; on: string; name: string; due: boolean; pick: (id: string, called?: string) => void }) {
   const [text, find] = useState(''), words = text.trim(), called = words || (props.on === NEW ? props.name.trim() : ''), form = useRef<HTMLFormElement>(null), since = useRef(performance.now())
   // The button pressed is gone: the keyboard goes on here, and Escape leads back, not out of the sheet.
-  useEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
+  useLayoutEffect(() => { (props.due ? form.current!.querySelector('input')! : form.current!).focus({ preventScroll: true }) }, [])
   // The second of two quick presses on Post is no answer.
   const pick = (id: string, called?: string) => { if (performance.now() - since.current > 350) props.pick(id, called) }
   const list = props.tracks.filter((t) => matches(`${t.name} ${t.country}`, text)), same = props.tracks.find((t) => t.name.toLowerCase() === called.toLowerCase())

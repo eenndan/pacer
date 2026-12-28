@@ -14,6 +14,7 @@ import { Sheet, SheetRow, openSheet } from '../kit/Sheet'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { type Beside, deltaWords, useBeside, useCorners } from '../place/use'
+import { within } from '../place/within'
 import { GLYPH, isQuestion, momentOf } from '../place/words'
 import { api } from './api'
 import './comments.css'
@@ -37,6 +38,8 @@ export interface CommentsProps {
   place?: () => number | null
   /** They have moved along the lap themselves since the last word: that place is meant. */
   went?: { current: boolean }
+  /** The corner that goes round: what is said meanwhile is about it (SRV-101). */
+  round?: Corner | null
   /** Moves the video, the map and the chart there; `to`: the end of a stretch. Without it a chip opens the lap's page. */
   onPlace?: (f: number, to?: number) => void
   /** The id of the lap it is compared with: a comment then carries it, and says Δ there. */
@@ -79,17 +82,17 @@ export default function Comments(props: CommentsProps) {
   const [key] = useState(() => requestKey(`comment ${post.id}`)), box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
-  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
+  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number; /** They went there, or it goes round: that place is spoken of. Settled with the place when one begins to write. */ meant?: boolean } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
   const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
   // Follows the playhead until one begins to write.
   useEffect(() => {
     if (!props.place) return
     // A second remark on the corner one just spoke of is about it too, until the lap goes on (SRV-103); never under words that are half written.
-    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(), r = f !== null && within(props.round, f) ? props.round! : null, meant = !!r || !!props.went?.current; setHere((was) => (r ? (was?.f === r.enter && was.to === r.exit ? was : { f: r.enter, to: r.exit, meant }) : f === null ? null : was && was.to === undefined && was.meant === meant && Math.abs(was.f - f) < 5e-4 ? was : { f, meant })) }
     look()
     const t = setInterval(look, 250)
     return () => clearInterval(t)
-  }, [props.place, post.id])
+  }, [props.place, post.id, props.round])
   const hold = (on: boolean) => { held.current = on }
   useLayoutEffect(() => {
     if (!props.ask) return
@@ -101,7 +104,7 @@ export default function Comments(props: CommentsProps) {
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
   // It is the lap that is spoken of, until one says a place (SRV-101): the film runs by itself, and where it was when one began to write is nowhere one went.
-  const about = chosen ?? (props.went?.current && here ? 'here' : 'lap')
+  const about = chosen ?? (here?.meant ? 'here' : 'lap')
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
   const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 
@@ -309,7 +312,7 @@ export default function Comments(props: CommentsProps) {
         <form class="cm-form" onSubmit={send}>
           {error ? <p class="cm-err" role="alert">{error}</p> : null}
           {answered ? <p class="cm-to"><span>Replying to <b>{answered.author.name}</b></span><button type="button" aria-label="Not a reply" onClick={() => answer(null)}><Icon name="x" size={16} /></button></p>
-            : here || drawn ? (
+            : (here && !(about === 'lap' && here.f * L < 1 && here.to === undefined)) || drawn ? (
               <div class="cm-where">
                 {drawn || !here ? null : <div class="cm-pick" role="radiogroup" aria-label="What it is about">
                   {choice('here', momentOf(post, corners, here.f * L, here.to === undefined ? undefined : here.to * L).text, 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
@@ -346,7 +349,7 @@ export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: (
   const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null), [pressed] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => { const f = () => set(wide.matches); wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, [])
   const beside = open && big && !!props.onPlace
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!beside) return
     const now = document.activeElement as HTMLElement | null, from = side.current!.contains(now) ? pressed : now /* its field has the focus already where a corner was spoken of */, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
     const flat = keyboard(side.current!)

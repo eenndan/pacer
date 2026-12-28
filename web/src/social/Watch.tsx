@@ -15,6 +15,7 @@ import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
 import { usePrefs } from '../watch/prefs'
 import { Settings } from '../watch/Settings'
 import { TwoItem } from '../watch/Two'
+import { askUntil } from '../watch/askUntil'
 import { WIDE, useMatch } from '../watch/use'
 import { api } from './api'
 import type { FeedPage, FeedScope, LapPost } from './contracts'
@@ -109,19 +110,19 @@ export default function Watch(props: { id: string | null }) {
     }
     if (!post) { ahead(); return () => void (on = false) }
     history.replaceState(history.state, '', to.watch(post.id))
-    loadAround(post, (a) => {
+    const end = askUntil(() => loadAround(post, (a) => {
       if (!on) return
       know(a)
       if (a.corners.length) return
       const { refs } = a
       if (!post.media?.video) film(post, refs.post.media)
       // Changed since the list was asked for (WEB-132), in another tab say. Not its trace, which is being played, nor what is counted beside the buttons.
-      const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor } = refs.post
-      Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
+      const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, alone, goal, commentsFor } = refs.post
+      Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, alone, goal, commentsFor })
       again()
       ahead()
-    }).catch(gone(post))
-    return () => void (on = false)
+    }), gone(post))
+    return () => { on = false; end() }
   }, [settled, row?.key])
 
   /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
@@ -231,7 +232,7 @@ export default function Watch(props: { id: string | null }) {
   }, [])
   // What had the focus may have gone with its lap.
   const first = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (first.current) { first.current = false; return }
     if (!root.current!.contains(document.activeElement) || document.activeElement!.closest('.w-item')) root.current!.focus({ preventScroll: true })
   }, [row?.key])

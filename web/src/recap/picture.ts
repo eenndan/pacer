@@ -1,10 +1,9 @@
 // A recap's card as a picture (WEB-221), the same facts as on the page.
 import { lapTime } from '../app/format'
-import { SPREAD } from '../compare/spread'
 import { BG, chip, type Ctx, FG, FG2, floodlight, helmet, mark, ME, RIVAL, say, time, track, W } from '../duels/ink'
 import { cutsOf } from '../duels/faceOff'
 import { HEAT, HEAT_N } from '../kit/theme'
-import { alone, type CardKind, gainLine, placeLine, whose } from './words'
+import { againstSays, alone, type CardKind, gainLine, placeLine, whose } from './words'
 import type { Tale } from './work'
 
 export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
@@ -52,7 +51,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
   } else if (card === 'grounds' && t.time) {
     title('Quicker where it counts')
     const rows = t.time.grounds.slice(0, tall ? 4 : 3), rh = (foot - top - 260) / rows.length
-    rows.forEach((g, i) => { const y = top + 250 + i * rh; track(c, g.line, { x: M, y: y + 10, w: 260, h: rh - 60 }, undefined, 8); say(c, g.name, M + 310, y + rh / 2 - 70, { px: 46, most: most - 310 }); time(c, lapTime(g.bestS), M + 310, y + rh / 2 + 20, { px: 82, most: most - 310 }); say(c, g.gainS ? `▲ −${g.gainS.toFixed(3)} s` : 'First time here', M + 310, y + rh / 2 + 76, { px: 40, weight: 700, ink: g.gainS ? '#2ee27d' : FG2, track: 0 }) })
+    rows.forEach((g, i) => { const y = top + 250 + i * rh; track(c, g.line, { x: M, y: y + 10, w: 260, h: rh - 60 }, undefined, 8); say(c, g.name, M + 310, y + rh / 2 - 70, { px: 46, most: most - 310 }); time(c, lapTime(g.bestS), M + 310, y + rh / 2 + 20, { px: 82, most: most - 310 }); say(c, g.gainS ? `▲ −${g.gainS.toFixed(3)} s` : g.laps > 1 || g.two.before ? `${g.laps} ${g.laps === 1 ? 'lap' : 'laps'}` : 'First time here', M + 310, y + rh / 2 + 76, { px: 40, weight: 700, ink: g.gainS ? '#2ee27d' : FG2, track: 0 }) })
   } else if (card === 'time' && t.time) {
     say(c, t.title, M, top + 230, { px: 150, weight: 850, track: -0.04, most })
     if (b) { c.globalAlpha = 0.9; track(c, b.line, { x: M + 20, y: top + 290, w: most - 40, h: h * 0.3 }); c.globalAlpha = 1 }
@@ -60,7 +59,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
     cells.forEach(([v, name], i) => { const x = M + (i % 2) * (most / 2), y = y0 + Math.floor(i / 2) * rh + rh * 0.62; say(c, String(v), x, y, { px: 130, weight: 800, track: -0.04 }); say(c, name, x + 4, y + 50, { px: 36, weight: 550, ink: FG2, track: 0 }) })
   } else {
     title(t.next ? `Next: C${t.next.corner}` : t.near ? 'Next: the small ones' : alone(t).head)
-    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? SPREAD : alone(t).line)
+    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? againstSays(t.near) : alone(t).line)
     if (b) { const line = t.near?.face?.laps[0] ?? b.line, at = track(c, line, { x: M + 20, y: top + 320, w: most - 40, h: foot - top - 400 }, t.next ? (f) => (f >= t.next!.from && f <= t.next!.to ? '#ffb21e' : '#55555f') : undefined); if (t.next) { const [x, y] = at((t.next.from + t.next.to) / 2); chip(c, `C${t.next.corner}`, x, y - 34, '#ffb21e', BG, 46, 'center') } }
   }
   if (t.sample || t.near?.post) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })

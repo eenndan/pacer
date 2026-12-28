@@ -58,7 +58,7 @@ export const WORDS = [
   ['pages/AboutPage.tsx', '<b>Private</b><span>No upload, no tracking</span>', '<b>Yours</b><span>You choose who sees each lap. No tracking</span>'],
   ['pages/AboutPage.tsx', '<b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span>', '<b>On the server</b><span>Laps you share, with telemetry, words and video</span>'],
   ['pages/AboutPage.tsx', '<b>Untouched</b><span>Your video files stay where they are</span>', '<b>On this device</b><span>Recordings, their file names and where you drove</span>'],
-  ['pages/AboutPage.tsx', "To remove everything, clear this site's data in the browser's settings.", "What is here goes when you clear this site's data in the browser's settings. What you shared: Settings, Privacy."],
+  ['pages/AboutPage.tsx', "To remove everything, clear this site's data in the browser's settings.", "What is here goes when you clear this site's data in the browser's settings. What you shared, and to take it along: Settings, Account."],
   ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them. <a class="soc-link" href="#/notice" onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>Say more in your own words</a>'],
   ['social/Moderate.tsx', 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.', 'Thank you. We will look at it.'],
   ['social/Moderate.tsx', 'Kept on your page, in this browser.', 'Goes to us, not to them.', 2],
@@ -112,7 +112,6 @@ export const WORDS = [
   ['community/SendSheet.tsx', '<h3 class="k-meta sd-h">Sample drivers</h3>', '<h3 class="k-meta sd-h">Drivers</h3>'],
   ['messages/SendTo.tsx', "A sample driver\\'s lap goes in no file", 'Only your own laps go in a file'],
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
-  ['social/LapPage.tsx', "{!isMine && !post.source && !post.demo ? ' · Sample' : ''}", ''],
   ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.source ? <span class="w-tag">From a file</span> : post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
   ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
@@ -180,7 +179,10 @@ export const WORDS = [
   ['boards/RecordsTab.tsx', 'line="The first public lap at a track is one." />', 'line="The first public lap at a track is one." action={{ label: \'Post a lap\', onClick: shareALap }} />'],
   ['social/Clubs.tsx', 'line="Make one for the people you drive with." />', 'line="Make one for the people you drive with." action={{ label: \'New club\', href: to.club(\'new\') }} />'],
   ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
-  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'"],
+  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'\nimport { Races } from '../../online/races'"],
+  // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
+  ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member ? <Races club={club} me={me?.id ?? ""} /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} /> : null}\n      {tab === 'results' ? is"],
   // What everybody in it is told: only those in it read that (SRV-99).
   ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],

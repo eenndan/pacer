@@ -104,9 +104,12 @@ export default {
     await undo.click()
     await words.waitFor()
     step('and is told of afterwards')
-    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94). Nor on
-    // words (SRV-99), of which "About" is full: Settings has the same room every day.
-    await page.evaluate(() => { location.hash = '#/settings' })
+    // Where there is room: on what one presses or reads it would lie, and waits (SRV-97, SRV-99). Which page has some changes with what is on it (red from 31 December on, SRV-94; and "Settings" was an address of nothing): so the page is put away here.
+    // Left before it could be read, the line is not lost: it is said again on the next page.
+    await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('main { display: none !important }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s] })
+    await news.waitFor()
+    await page.evaluate(() => { location.hash = '#/about' })
+    await news.waitFor({ state: 'detached' })
     await news.waitFor()
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {

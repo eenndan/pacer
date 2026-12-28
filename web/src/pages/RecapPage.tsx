@@ -1,11 +1,10 @@
 // A recap (WEB-221): the day, the month or the season in five full screens, to be swiped through and posted. `#/recap/<session>`, `open`, `r.<recording>`,
 // `2026-12`, `2026`; `?of=<handle>`: another driver's month.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { action } from '../community/actions'
 import { openSend } from '../community/send'
 import { useLive } from '../community/use'
-import { SPREAD } from '../compare/spread'
 import { openDuelForm } from '../duels/DuelForm'
 import { cutsOf, endOf } from '../duels/faceOff'
 import { openPicture } from '../duels/PictureSheet'
@@ -25,7 +24,7 @@ import { shareALap } from '../social/shareALap'
 import { lineOf } from '../social/ui'
 import { numbers, paintRecap } from '../recap/picture'
 import { type Tale, grewIn, taleOfSession, taleOfTime, timeOf } from '../recap/work'
-import { alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
+import { againstSays, alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
 import type { PageProps } from './index'
 import '../duels/duels.css'
 import '../recap/recap.css'
@@ -84,7 +83,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
       {head('Track by track')}
       <ul class="rc-grounds">{t.time!.grounds.slice(0, 4).map((g) => <li key={`${g.id}${g.vehicleClass}`}><a href={to.track(g.id)}><TrackArt line={g.line} bare /><span><b>{g.name}</b><LapTime s={g.bestS} />{g.gainS ? <DeltaPill s={-g.gainS} size="s" bare /> : <small>{g.laps === 1 ? '1 lap' : `${g.laps} laps`}</small>}</span></a></li>)}</ul></>
     case 'next': { const c = t.next; return <>
-      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : alone(t).head, c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? SPREAD : alone(t).line)}
+      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : alone(t).head, c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? againstSays(n) : alone(t).line)}
       <div class="rc-art">{c && n?.face && props.near ? <RaceMap face={n.face} users={[t.who, n.user]} names={[t.mine ? 'You' : t.who.name, n.user.name]} window={[Math.max(0, c.from - 0.01), Math.min(1, c.to + 0.015)]} part={c.part} end={endOf(c)} auto bare /> : b ? <TrackArt line={b.line} run={on} bare /> : null}</div>
       <Next t={t} /></> }
   }
@@ -98,7 +97,7 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
   const leave = () => { if (touch.current) history.back(); else location.hash = '#/me' }
   useEffect(() => { touch.current = history.length > 1; document.body.classList.add('rc-open'); return () => document.body.classList.remove('rc-open') }, [])
   // The keys are the page's while something in it has the focus (social/nav.ts).
-  useEffect(() => { if (t && !row.current?.closest('.rc')?.contains(document.activeElement)) document.querySelector<HTMLElement>('.rc h1')?.focus({ preventScroll: true }) }, [!t])
+  useLayoutEffect(() => { if (t && !row.current?.closest('.rc')?.contains(document.activeElement)) document.querySelector<HTMLElement>('.rc h1')?.focus({ preventScroll: true }) }, [!t])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
