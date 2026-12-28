@@ -21,7 +21,7 @@ const apart = (all: readonly [LapPost, LapPost][], name: (p: LapPost) => string)
 export function resultWords(day: Pick<Day, 'from' | 'to' | 'title' | 'trackName'>, laps: readonly LapPost[]): string {
   const lead = laps[0]!, at = placesOf(laps), near = nearPairs(laps.slice(0, 3))
   // The date, and not "Today": it is read tomorrow too.
-  return [`${daysText(day.from, day.to)}, ${day.title ?? day.trackName}`, ...laps.slice(0, 3).map((p, i) => `${at[i]}. ${p.author.name} ${at[i]! > 1 ? gap(p.lapTimeS - lead.lapTimeS) : lapTime(lead.lapTimeS)}`), ...(near.length ? [`Too close for GPS to be sure: ${apart(near, (p) => p.author.name)}`] : [])].join('\n')
+  return [`${daysText(day.from, day.to)}, ${day.title ?? day.trackName}`, ...laps.slice(0, 3).map((p, i) => `${at[i]}. ${p.author.name} ${at[i]! > 1 ? gap(p.lapTimeS - lead.lapTimeS) : lapTime(lead.lapTimeS)}`), ...(near.length ? [`Too close for GPS to tell: ${apart(near, (p) => p.author.name)}`] : [])].join('\n')
 }
 /** To the whole club by who may; else to wherever one sends things. */
 export function SendResult(props: { h: Here; day: Day; laps: readonly LapPost[]; big?: boolean }) {
@@ -57,7 +57,7 @@ export function Result({ h, days }: { h: Here; days: readonly Day[] }) {
     <section aria-labelledby="cl-last" class="cb-res">
       <div class="bd-top"><h2 id="cl-last">{whenOf(day)}</h2><span class="k-meta">{day.title ?? day.trackName} · {plural(laps.length, 'driver')}</span></div>
       <ol class="cb-rows">{top.map((p, i) => <Row key={p.id} p={p} rank={at[i]!} me={me} lead={laps[0]!} />)}{own > 2 ? <Row p={laps[own]!} rank={at[own]!} me={me} lead={laps[0]!} /> : null}</ol>
-      {near.length ? <p class="k-meta">Too close for GPS to be sure who was quicker: {apart(near, (p) => called(p.author, me))}.</p> : null}
+      {near.length ? <p class="k-meta">Too close for GPS to tell who was quicker: {apart(near, (p) => called(p.author, me))}.</p> : null}
       <div class="bd-acts"><a class="k-btn small" href={to.clubDay(h.club.id, day.key)}>{laps.length > 3 ? `See all ${laps.length}` : 'More of it'}</a><SendResult h={h} day={day} laps={laps} /></div>
     </section>
   )

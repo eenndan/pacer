@@ -47,7 +47,7 @@ try {
   const result = boss.page.locator('.cb-res')
   await line('who was quickest today is in the first window of a phone', async () => { const first = result.locator('li').first(); await first.waitFor(); await boss.page.waitForTimeout(600); return /one_/.test(await first.innerText()) && await inSight(first) || 'it is not' })
   await boss.shot('now')
-  await line('that two are too near for GPS is said once, and not beside a name', async () => { const all = await result.innerText(); return /Too close for GPS to be sure who was quicker: one_\w+ and two_\w+ \(0\.0\d\d s\)/.test(all) && !/level/i.test(all) || all })
+  await line('that two are too near for GPS is said once, and not beside a name', async () => { const all = await result.innerText(); return /Too close for GPS to tell who was quicker: one_\w+ and two_\w+ \(0\.0\d\d s\)/.test(all) && !/level/i.test(all) || all })
   await line('the days to come and the last two words all stand there', async () => { const news = boss.page.getByRole('region', { name: 'Club news' }); await news.waitFor(); const all = await news.innerText(); return [`Drive on ${day(5)}`, `Drive on ${day(12)}`, 'First word', 'Second word'].every((x) => all.includes(x)) && all.indexOf(day(5)) < all.indexOf(day(12)) || all })
   await line('the result is told to the club where it stands', async () => {
     await result.getByRole('button', { name: 'Tell the club' }).click()
@@ -61,7 +61,7 @@ try {
     await boss.page.waitForURL(/#\/clubday\//)
     await boss.page.waitForTimeout(500)
     const wide = await boss.page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().width)
-    return /1\. one_\w+ \d:\d\d\.\d{3}\n2\. two_\w+ \+0\.0\d\d\n3\. three_\w+ \S+\nToo close for GPS to be sure: one_/.test(words) && !/http/.test(words) && wide > 250 || `${words}, ${wide}`
+    return /1\. one_\w+ \d:\d\d\.\d{3}\n2\. two_\w+ \+0\.0\d\d\n3\. three_\w+ \S+\nToo close for GPS to tell: one_/.test(words) && !/http/.test(words) && wide > 250 || `${words}, ${wide}`
   })
   await line('a press on whoever was first opens their lap, and leaves the order', async () => { await boss.page.locator('.cd-laps li a').first().click(); await boss.page.waitForURL(new RegExp(`#/lap/${laps[0].id}`)) })
   await boss.shot('lap')
