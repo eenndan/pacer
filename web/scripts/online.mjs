@@ -48,6 +48,7 @@ const WALKS = {
   learn: { s: 47, empty: true },
   left: { s: 88, empty: true },
   midway: { s: 15 },
+  moved: { s: 10 },
   newcomer: { s: 94 },
   notices: { s: 44 },
   outlasts: { s: 82 },
