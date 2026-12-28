@@ -98,5 +98,16 @@ export default {
     await page.waitForTimeout(800)
     const time = /(\d+:)?\d\d\.\d{3}/.exec(said)[0]
     expect((await dialog.innerText()).replace(/\s/g, '').includes(time), `${time} was pressed, and it offers: ${(await dialog.innerText()).slice(0, 160)}`)
+    // The menu at the top names the lap that is chosen, and beside it the best (SRV-100): each is what it says.
+    for (const name of [/^Post lap 2$/, /^Post your best lap, \d+$/]) {
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      await page.locator('.head-acts').getByRole('button', { name: /Share/ }).first().click()
+      const item = page.getByRole('menuitem', { name }), n = /\d+/.exec(await item.innerText())[0], its = /(\d+:)?\d\d\.\d{3}/.exec(await page.locator(`#lap${n}`).innerText())[0]
+      await item.click()
+      await dialog.waitFor()
+      await page.waitForTimeout(800)
+      expect((await dialog.innerText()).replace(/\s/g, '').includes(its), `${name} offers: ${(await dialog.innerText()).slice(0, 160)}`)
+    }
   } },
 }

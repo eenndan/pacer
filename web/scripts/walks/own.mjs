@@ -242,4 +242,48 @@ export default {
     await page.waitForTimeout(1500)
     expect(await since.count() === 0, 'a run is held against one that came after it')
   } },
+  // The next day the app had the recording by name, all its laps with it, and asked for the film before it showed one of them: a phone's browser keeps no link to a file (SRV-100).
+  'own-next-day': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
+    let asked = 0
+    page.on('filechooser', () => asked++)
+    const laps = async () => (await page.getByRole('grid', { name: 'Laps' }).locator('tbody tr').allInnerTexts()).map((x) => /\d:\d\d\.\d{3}/.exec(x)?.[0]), again = async () => { await page.goto('about:blank'); await go('#/analyse') }, chip = page.getByRole('button', { name: /^To see the film, choose / })
+    step('the evening after')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('tab', 'Laps').click()
+    const was = await laps()
+    await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
+    expect(await chip.count() === 0, 'the film is there, and asked for')
+    step('the next day')
+    await again()
+    await page.locator('#recent .recent-open').click()
+    await on('tab', 'Laps').click({ timeout: 15_000 }).catch(() => { throw new Error(`its laps do not open${asked ? ': the files are asked for' : ''}`) })
+    const now = await laps()
+    expect(asked === 0 && now.length === was.length && now.every((l, i) => l === was[i]), `${asked} times asked for the file; laps ${now}, they were ${was}`)
+    expect(await page.locator('video').count() === 0 && await page.getByText('Without its film').count() === 1, 'it does not say that the film is not there')
+    step('it is played on the track, and what is set on it is kept')
+    await button(page, 'Play').click()
+    await button(page, 'Pause').waitFor()
+    await button(page, 'Pause').click()
+    const saved = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result.map((x) => ({ marks: x.marks?.length ?? 0, files: x.chapters.length, cached: x.cached }))) } } }))
+    await page.keyboard.press('b')
+    await on('button', 'OK').click()
+    for (let i = 0; i < 20 && (await saved())[0]?.marks !== 1; i++) await page.waitForTimeout(150)
+    expect((await saved())[0]?.marks === 1, 'a mark on it is not kept')
+    step('another file is not its film')
+    const choose = async (files) => { const c = page.waitForEvent('filechooser'); await chip.click(); await (await c).setFiles(files) }
+    await choose([RECORDING[0]])
+    await page.getByText(/^Not the film of these laps/).waitFor()
+    expect(await page.locator('video').count() === 0, 'a part of it is taken for the film')
+    step('its film, by other names')
+    await choose(RECORDING.map((f, i) => ({ name: `IMG_${7 - i}.MP4`, mimeType: 'video/mp4', buffer: readFileSync(f) })))
+    // This recording's picture is no film a browser plays: that the player has its file is all there is to see.
+    await until(page, () => document.querySelector('video.player-pic')?.src.startsWith('blob:'), 'the film does not come')
+    expect(await chip.count() === 0, 'the film is there, and asked for')
+    await page.waitForTimeout(800)
+    const rows = await saved()
+    expect(rows.length === 1 && rows[0].marks === 1 && rows[0].files === 2 && rows[0].cached, `it is kept as ${JSON.stringify(rows)}`)
+  } },
 }
