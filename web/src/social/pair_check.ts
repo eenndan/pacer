@@ -169,6 +169,26 @@ async function dry(): Promise<{ p95: number; seeks: number; stands: number; stoo
   return { p95: apart[Math.floor(0.95 * apart.length)]!, seeks: b.seeks, stands, stood, end: a.currentTime }
 }
 
+/** SRV-102: on a line only just quick enough both play, and are sent to another place, at half speed, where the line will be in a moment. → how long they stand there, s. */
+async function sent(): Promise<number> {
+  const N = 201, T = 60, t = Array.from({ length: N }, (_, i) => (i * T) / (N - 1))
+  now = 0
+  frames.clear()
+  put.clear()
+  const a = new Video(T + 1, 0, 1.1), b = new Video(T + 1, 0, 1.1), p = new PairSync(a as unknown as HTMLVideoElement, b as unknown as HTMLVideoElement, t, t, FPS)
+  const run = async (until: () => boolean) => { while (!until() && now < 90_000) { now += 1000 / HZ; for (const v of [a, b]) v.refresh(1 / HZ); for (const f of [...frames]) { frames.delete(f); f(now) } due(); await new Promise((ok) => truly(ok, 0)) } }
+  p.toggle()
+  await run(() => a.currentTime > 5)
+  p.rate = 0.5
+  const at = a.buffered.end() + 0.2, from = now
+  p.seek(at / T)
+  // As a browser tells it: it waits while it is on its way there.
+  for (const v of [a, b]) v.dispatchEvent(new Event('waiting'))
+  await run(() => a.currentTime > at + 0.05)
+  p.close()
+  return (now - from) / 1000
+}
+
 let bad = 0
 for (const [name, rate, speed, shake, median, p99] of [
   ['two laps alike', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 1, 1.2, 0.25, 1],
@@ -194,5 +214,10 @@ for (const [name, late, stood, apart] of [['a lap over two files', 0.035, 70, 2.
   const r = await dry(), ok = r.p95 < 5 && r.seeks <= 8 && r.stands <= 8 && r.end > 19
   if (!ok) bad++
   console.log(`${ok ? 'ok   ' : 'FAIL '} on a line too slow for both: ${r.p95.toFixed(1)} frames apart at the 95th of 100 (limit 5), the second sent after the first ${r.seeks} times (limit 8); they stood ${r.stands} times (limit 8), ${r.stood.toFixed(1)} s in all${r.end > 19 ? '' : '; they did not come to the end'}`)
+}
+{
+  const r = await sent(), ok = r < 1.6
+  if (!ok) bad++
+  console.log(`${ok ? 'ok   ' : 'FAIL '} sent to a corner while they load: they stand ${r.toFixed(2)} s there (limit 1.6)`)
 }
 process.exit(bad ? 1 : 0)

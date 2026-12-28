@@ -69,7 +69,7 @@
 
 /* ---- on the pictures ---- */
 .cmp-chip { position: absolute; z-index: 2; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: calc(100% - 28px); padding: 5px 10px 6px; margin: -5px -8px 0; border-radius: 12px; background: #0b0b0d99; pointer-events: none; transition: opacity .18s; font-variant-numeric: tabular-nums; }
-.cmp-still { position: absolute; z-index: 3; left: 50%; top: 50%; translate: -50% -50%; margin: 0; padding: 6px 12px; border-radius: 999px; background: #0b0b0dcc; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.cmp-still { position: absolute; z-index: 3; left: 50%; top: calc(50% + 24px); translate: -50% 0; margin: 0; padding: 6px 12px; border-radius: 999px; background: #0b0b0dcc; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .cmp-chip b { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; line-height: 18px; font-weight: 650; white-space: nowrap; } .cmp-chip b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; }
 .cmp .cmp-chip .now { margin: 0; font-size: 24px; line-height: 27px; font-weight: 750; letter-spacing: -.02em; }
