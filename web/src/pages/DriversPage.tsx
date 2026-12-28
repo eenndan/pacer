@@ -1,20 +1,23 @@
-// The drivers somebody looks after, on one page (SRV-97.9): who is how quick where they drive, what the last seven days brought, who waits for an answer; from there to each, two of them beside each other, or a word to all.
+// The drivers somebody looks after, on one page (SRV-97.9): who is how quick where they drive, how far each came, who waits for an answer; from there to each, two of them beside each other, or a word to all.
 // A list one makes once, and nobody else sees or is told of. What stands on it is what its owner may see anyway: laps by their rule, questions out of the reader's own conversations.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { DRIVERS, keepDriver, myDrivers, myPeople } from '../community/api/drivers'
 import { asMe } from '../community/asMe'
 import { useLive } from '../community/use'
 import { MINE_MAX, type MyDriver } from '../community/types'
 import { openOf } from '../drivers/open'
 import { STILL } from '../drivers/still'
-import { behindSaid, placesOf, rowsAt, sharedSaid, weekSaid, type Row } from '../drivers/words'
+import { behindSaid, placesOf, rowsAt, type Row } from '../drivers/words'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Chip, Empty, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { ago } from '../messages/when'
+import { lined } from '../social/cameLines'
+import { CameSaid } from '../social/CameSaid'
+import '../social/came.css'
+import { chartOf } from '../social/strive'
 import { to } from '../social/routes'
 import { Heading, lineOf } from '../social/ui'
 import '../messages/people.css'
@@ -42,19 +45,22 @@ export default function DriversPage() {
   const list = useLive(myDrivers, [], [...DRIVERS, 'activity']), waits = useLive(openOf, [], ['threads', 'messages', 'reviews', 'review-asks', 'duels', ...STILL]), all = list.data
   const [at, go] = useState<string | null>(null), [two, pick] = useState<string[] | null>(null)
   const edit = (from: HTMLElement) => void asMe(from, () => choose().catch(oops))
-  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.best ?? null, name = (d: MyDriver) => d.user.name
+  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.way ?? null, tops = rows.map((r) => r.way?.top.best.id).join(), name = (d: MyDriver) => d.user.name
+  const [, again] = useState(0)
+  // What is level in Compare is level here: said anew once their lines are read.
+  useEffect(() => { let on = true; void lined(rows.map((r) => r.way)).then(() => { if (on) again((n) => n + 1) }, () => {}); return () => { on = false } }, [place?.key, tops])
   const write = async () => (await import('../drivers/Write')).writeTo(all!.map((d) => d.user))
   /** The two that are ticked, the quicker one first. */
-  const tick = (id: string) => { const now = two!.includes(id) ? two!.filter((x) => x !== id) : [...two!, id], [a, b] = rows.flatMap((r) => (r.best && now.includes(r.d.user.id) ? r.best.lap.id : [])); if (!a || !b) return pick(now); pick(null); location.hash = to.compare(a, b) }
-  const line = ({ d, best }: Row) => {
-    const week = best && weekSaid(best), open = waits.data?.all.filter((w) => w.of === d.user.id) ?? []
+  const tick = (id: string) => { const now = two!.includes(id) ? two!.filter((x) => x !== id) : [...two!, id], [a, b] = rows.flatMap((r) => (r.way && now.includes(r.d.user.id) ? r.way.top.best.id : [])); if (!a || !b) return pick(now); pick(null); location.hash = to.compare(a, b) }
+  const line = ({ d, way }: Row) => {
+    const open = waits.data?.all.filter((w) => w.of === d.user.id) ?? []
     return (
       <li key={d.user.id} class="dv">
-        {two ? <button type="button" class="dv-who" aria-pressed={!!best && two.includes(d.user.id)} disabled={!best} onClick={() => tick(d.user.id)}><Face d={d} /><span class="pp-tick" aria-hidden="true">{best && two.includes(d.user.id) ? <Icon name="check" size={16} /> : null}</span></button>
-          : <a class="dv-who" href={to.user(d.user.handle)}><Face d={d} />{best ? <LapTime s={best.lap.lapTimeS} size="m" /> : null}</a>}
-        {!best ? <p class="k-meta">{d.bests.length ? 'No lap you can see here' : 'No lap you can see yet'}</p> : <>
-          <p class={week!.news ? 'dv-news' : 'k-meta'}>{week!.says} <span class="k-meta dv-age">· {sharedSaid(ago(best.lap.createdAt))}</span></p>
-          {first && best !== first && !two ? <a class="dv-gap" href={to.compare(first.lap.id, best.lap.id)}><Icon name="square-split-horizontal" size={18} />{behindSaid(best, first, name(rows[0]!.d))}<Icon name="caret-right" size={16} /></a> : null}</>}
+        {two ? <button type="button" class="dv-who" aria-pressed={!!way && two.includes(d.user.id)} disabled={!way} onClick={() => tick(d.user.id)}><Face d={d} /><span class="pp-tick" aria-hidden="true">{way && two.includes(d.user.id) ? <Icon name="check" size={16} /> : null}</span></button>
+          : <a class="dv-who" href={to.user(d.user.handle)}><Face d={d} />{way ? <LapTime s={way.top.best.lapTimeS} size="m" /> : null}</a>}
+        {!way ? <p class="k-meta">{d.bests.length ? 'No lap you can see here' : 'No lap you can see yet'}</p> : <>
+          {two ? null : <a class="dv-way" href={`${to.user(d.user.handle)}?progress`} onClick={() => { chartOf.key = place!.key }}><span><CameSaid way={way} /></span><Icon name="caret-right" size={16} /></a>}
+          {first && way !== first && !two ? <a class="dv-gap" href={to.compare(first.top.best.id, way.top.best.id)}><Icon name="square-split-horizontal" size={18} />{behindSaid(way, first, name(rows[0]!.d))}<Icon name="caret-right" size={16} /></a> : null}</>}
         {two ? null : open.map((w) => <a key={w.href} class="dv-waits" href={w.href}><b>{w.says}</b> “{w.text}”<Icon name="caret-right" size={16} /></a>)}
       </li>
     )
@@ -63,16 +69,17 @@ export default function DriversPage() {
     <div class="k-page dvs">
       <header class="k-top"><Heading title="My drivers" class="k-title" />{all?.length ? <button type="button" class="k-btn" onClick={(e) => edit(e.currentTarget)}>Add or take off</button> : null}</header>
       {list.error ? <Empty title={list.error} icon="warning-circle" action={{ label: 'Try again', onClick: list.retry }} /> : !all ? <div aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={96} radius={18} />)}</div>
-        : !all.length ? <Empty title="The drivers you look after, on one page" line="Who is how quick, who got quicker this week, and who waits for your answer. Only you see the list, and nobody is told." icon="users" action={{ label: 'Choose your drivers', onClick: (e) => edit(e.currentTarget as HTMLElement) }} /> : <>
+        : !all.length ? <Empty title="The drivers you look after, on one page" line="Who is how quick, who got quicker, and who waits for your answer. Only you see the list, and nobody is told." icon="users" action={{ label: 'Choose your drivers', onClick: (e) => edit(e.currentTarget as HTMLElement) }} /> : <>
           <p class="k-meta dv-only">Only you see this list.</p>
           {places.length > 1 ? <div class="k-chips" role="group" aria-label="Where">{places.map((p) => <Chip key={p.key} on={p === place} onClick={() => { go(p.key); pick(null) }}>{p.name}{places.some((x) => x !== p && x.name === p.name) ? ` · ${p.vehicleClass}` : ''}</Chip>)}</div> : null}
           {place ? <h2 class="k-head">{place.name} · {place.vehicleClass}</h2> : null}
           {two ? <p class="k-body" role="status">{two.length ? 'And the second one' : 'Choose two'}</p> : null}
           <ul class="dv-all">{rows.map(line)}</ul>
+          <p class="k-meta">A day is the one a lap was shared on. Track and tyres change from day to day, too.</p>
           {waits.error || waits.data?.missed === 'part' ? <p class="k-meta" role="status">Who waits for you could not all be read. <button type="button" class="k-btn small" onClick={waits.retry}>Try again</button></p> : waits.data?.missed ? <p class="k-meta">Questions in your oldest conversations are not looked for.</p> : null}
           <div class="dv-acts">
             <button type="button" class="k-btn primary" onClick={(e) => void asMe(e.currentTarget, () => write().catch(oops))}><Icon name="paper-plane-tilt" size={20} />{all.length > 1 ? `Write to all ${all.length}` : `Write to ${name(all[0]!)}`}</button>
-            {rows.filter((r) => r.best).length > 1 ? <button type="button" class="k-btn" aria-pressed={!!two} onClick={() => pick(two ? null : [])}><Icon name="square-split-horizontal" size={20} />{two ? 'Not now' : 'Compare two of them'}</button> : null}
+            {rows.filter((r) => r.way).length > 1 ? <button type="button" class="k-btn" aria-pressed={!!two} onClick={() => pick(two ? null : [])}><Icon name="square-split-horizontal" size={20} />{two ? 'Not now' : 'Compare two of them'}</button> : null}
           </div>
         </>}
     </div>

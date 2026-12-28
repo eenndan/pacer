@@ -11,7 +11,7 @@ const lap = async (p, f, visibility = 'public', ago = 0) => {
   if (ago) await db(`UPDATE laps SET created_at = created_at - ${ago * 864e5} WHERE id = '${x.id}'`)
   return x
 }
-const list = async (who = coach) => who.ask(D('myDrivers')), one = async (n, who) => (await list(who)).find((d) => d.user.handle === h(n)), best = async (n, who) => (await one(n, who))?.bests[0]
+const list = async (who = coach) => who.ask(D('myDrivers')), one = async (n, who) => (await list(who)).find((d) => d.user.handle === h(n)), best = async (n, who) => (await one(n, who))?.bests[0], days = async (n) => (await best(n))?.laps.map((l) => l.id).join()
 const old = await lap(ana, 1.3, 'public', 9), now = await lap(ana, 1.25, 'public', 2), first = await lap(leo, 1.4, 'public', 3), shy = await lap(leo, 1.2, 'followers', 3), own = await lap(leo, 1.1, 'private', 3), stays = await lap(mia, 1.35, 'public', 20)
 // What each of them, somebody else and nobody can read of them and of the coach, before there is a list.
 const seen = async () => JSON.stringify(await Promise.all([ana, leo, eve, nobody].flatMap((w) => [w.raw('social/user', h('coach')), w.raw('social/user', h('ana')), w.raw('social/unread'), w.raw('social/activity'), w.raw('community/beside/beside'), w.raw(D('myDrivers')), w.raw(D('myPeople')), w.raw('community/messages/threads'), w.raw('social/rivals'), w.raw('social/hidden')])))
@@ -19,12 +19,12 @@ const was = await seen()
 await Promise.all(['ana', 'leo', 'mia'].flatMap((n) => [1, 2].map(() => coach.ask(D('keepDriver'), h(n)))))
 ok('put on at once twice, they stand there once', (await list()).map((d) => d.user.handle).sort().join() === ['ana', 'leo', 'mia'].map(h).sort().join())
 ok('nobody hears or sees of it, those on it neither', (await seen()) === was)
-const a = await best('ana'), l = await best('leo'), m = await best('mia')
-ok('the quickest, and what it was a week ago', a.lap.id === now.id && a.was.id === old.id && m.lap.id === stays.id && m.was.id === stays.id && l.lap.id === first.id && !('was' in l))
+const slow = await lap(ana, 1.27, 'public', 2)
+ok('of each day the quickest, the oldest first, and no slower one of the same', await days('ana') === [old.id, now.id].join() && await days('mia') === stays.id && await days('leo') === first.id && !JSON.stringify(await list()).includes(slow.id))
 await coach.ask('social/follow', h('leo'))
-ok('a lap for followers once one follows, and a private one never', (await best('leo')).lap.id === shy.id && !JSON.stringify(await list()).includes(own.id))
+ok('a lap for followers once one follows, and a private one never', await days('leo') === shy.id && !JSON.stringify(await list()).includes(own.id))
 await coach.ask('social/follow', h('leo'), false)
-ok('and no more once one does not', (await best('leo')).lap.id === first.id)
+ok('and no more once one does not', await days('leo') === first.id)
 ok('oneself, nobody, no yes or no, signed out', await coach.fails('invalid', D('keepDriver'), h('coach')) && await coach.fails('not-found', D('keepDriver'), h('nope')) && await coach.fails('invalid', D('keepDriver'), h('ana'), 'x') && await nobody.fails('signed-out', D('keepDriver'), h('ana')) && !(await list(nobody)).length)
 const out = await coach.ask('more/account/takeOut'), theirs = await ana.ask('more/account/takeOut')
 ok('it is in what its owner takes along, and in nobody else’s', out.ties.filter((t) => t.kind === 'mine').length === 3 && !JSON.stringify(theirs).includes('"mine"'))

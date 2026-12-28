@@ -3,25 +3,32 @@ import type { MyBest, MyDriver, Thread } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { beginsAt, namedAll } from '../reviews/facts'
-import { behindSaid, placesOf, rowsAt, sharedSaid, weekSaid } from './words'
+import { type DayLap, daySaid, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
+import { behindSaid, placesOf, rowsAt } from './words'
 import { waiting, type Still } from './waiting'
 
 let bad = 0
 const same = (is: unknown, should: unknown, what: string): void => { if (JSON.stringify(is) !== JSON.stringify(should)) { bad++; console.log(`FAIL ${what}: ${JSON.stringify(is)}, not ${JSON.stringify(should)}`) } }
-const lap = (id: string, lapTimeS: number, createdAt = 0) => ({ id, lapTimeS, createdAt }), best = (track: string, now: ReturnType<typeof lap>, was?: ReturnType<typeof lap>, cls = 'Senior'): MyBest => ({ track: { id: track, name: track }, vehicleClass: cls as MyBest['vehicleClass'], lap: now, ...(was ? { was } : {}) })
+const lap = (id: string, lapTimeS: number, day = 1, conditions = 'Dry', hour = 12): DayLap => ({ id, lapTimeS, createdAt: new Date(2026, 5, day, hour).getTime(), conditions }) as DayLap
+const best = (track: string, laps: DayLap[], cls = 'Senior'): MyBest => ({ track: { id: track, name: track }, vehicleClass: cls as MyBest['vehicleClass'], laps })
 const driver = (id: string, ...bests: MyBest[]): MyDriver => ({ user: { id, handle: id, name: id } as MyDriver['user'], bests })
 
-const a = driver('a', best('X', lap('a1', 51))), b = driver('b', best('X', lap('b1', 50.5)), best('Y', lap('b2', 40, 9))), c = driver('c'), all = [a, c, b]
+const a = driver('a', best('X', [lap('a1', 51)])), b = driver('b', best('X', [lap('b1', 50.5)]), best('Y', [lap('b2', 40, 9)])), c = driver('c'), all = [a, c, b]
 same(placesOf(all).map((p) => [p.name, p.n]), [['X', 2], ['Y', 1]], 'first where most of them drive')
 same(rowsAt(all, 'X Senior').map((r) => r.d.user.id), ['b', 'a', 'c'], 'the quickest first, and who has no lap there last')
-same(placesOf([driver('a', best('X', lap('1', 9)), best('X', lap('2', 9), undefined, 'Junior'))]).length, 2, 'a class of its own is a board of its own')
-same(weekSaid(best('X', lap('n', 50))), { says: 'First lap here this week', news: true }, 'none a week ago')
-same(weekSaid(best('X', lap('n', 50), lap('n', 50))).news, false, 'the same lap as a week ago is no news')
-same(weekSaid(best('X', lap('n', 50), lap('o', 50.4))), { says: '0.400\u00a0s quicker than a week ago', news: true }, 'quicker')
-same(weekSaid(best('X', lap('n', 50), lap('o', 50.01))).news, false, 'too close for GPS is no news')
-same(/too close for GPS/.test(behindSaid(best('X', lap('n', 50.01)), best('X', lap('o', 50)), 'Mia')), true, 'nor a distance')
-same(behindSaid(best('X', lap('n', 50.5)), best('X', lap('o', 50)), 'Mia'), '0.500\u00a0s behind Mia', 'how far behind')
-same([sharedSaid('now'), sharedSaid('2 d')], ['shared just now', 'shared 2 d ago'], 'an age has its word')
+same(placesOf([driver('a', best('X', [lap('1', 9)]), best('X', [lap('2', 9)], 'Junior'))]).length, 2, 'a class of its own is a board of its own')
+const way = (...l: DayLap[]) => wayOf(l)!, plain = (x: string | null) => x?.replaceAll('\u00a0', ' ') ?? null, says = (...l: DayLap[]) => [plain(sinceSaid(way(...l)).says), plain(lastSaid(way(...l)))], FAR = ', as far as GPS can tell', on = (l: DayLap) => way(l).first.on, d1 = on(lap('x', 1, 1)), d2 = on(lap('x', 1, 12)), d3 = on(lap('x', 1, 24))
+same(plain(behindSaid(way(lap('n', 50.5)), way(lap('o', 50)), 'Mia')), '0.500 s behind Mia', 'how far behind')
+same(/too close for GPS/.test(behindSaid(way(lap('n', 50.01)), way(lap('o', 50)), 'Mia')), true, 'a distance too near to tell says so')
+// How far somebody came (social/came.ts): the month of web/docs/walks/2026-12-28-better-now-tasks.md.
+const mia = [lap('m0', 40.435, 1, 'Dry', 11), lap('m1', 40.108, 1), lap('m2', 39.769, 12), lap('mw', 42.73, 18, 'Wet'), lap('m3', 39.564, 24), lap('m4', 39.997, 24, 'Dry', 13)]
+same(says(...mia), [`0.544 s quicker than on ${d1}, the first dry day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
+same(firstAlike(mia)?.id, 'm1', 'and one\'s own page has the same one')
+same(says(lap('1', 40.277, 1), lap('2', 40.326, 12), lap('3', 40.251, 24)), [`No quicker than on ${d1}, the first day${FAR}`, `Last time, ${d3}: as quick as on ${d1}${FAR}`], 'too near to tell is no way')
+same(says(lap('w', 42.409, 1, 'Wet'), lap('2', 39.184, 12), lap('3', 39.152, 24)), [`No quicker than on ${d2}, the first dry day${FAR}`, null], 'rain against dry is none')
+same(says(lap('1', 40.576, 1), lap('2', 39.696, 12), lap('3', 39.991, 24)), [`0.880 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.295 s slower than on ${d2}`], 'and the last day may be slower')
+same([says(lap('1', 40, 1)), says(lap('1', 40, 1), lap('w', 45, 12, 'Wet')), says(lap('1', 40, 1), lap('2', 41, 12))], [['One day here so far', null], ['Only one day here in the dry so far', null], [`No quicker since ${d1}, the first day`, null]], 'with little to go by')
+same(plain(daySaid(way(lap('1', 39)).first, way(lap('2', 40)).first, false)), `1.000 s quicker than on ${d1}`, 'a day against another')
 
 const t = (text: string, more: object = {}, last: object = {}): Thread => ({ id: 't', people: [{ id: 'a' }], unread: 0, last: { text, at: 10, mine: false, ...last }, ...more }) as unknown as Thread
 same([t('When?'), t('https://a.test/watch?v=1'), t('When?', {}, { mine: true }), t('When?', { group: true }), t('When?', { request: true }), t('When?', {}, { deleted: true }), t('When?', {}, { reacted: { mine: 'yes' } })].map(asked), [true, false, false, false, false, false, false], 'what waits for an answer')

@@ -8,6 +8,7 @@ import type { Attach, Recap } from '../community/types'
 import type { Lap, Session } from '../contracts'
 import { type Cut, cutsOf, type Face, faceOf, faceOff } from '../duels/faceOff'
 import { api } from '../social/api'
+import { firstAlike } from '../social/came'
 import type { LapPost, LapTelemetry, LapTrace, SessionLaps, Track, User, VehicleClass } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { driven, ranked, refOf } from '../social/maths'
@@ -124,7 +125,7 @@ export async function taleOfTime(from: number, to: number, handle?: string): Pro
   const quick = (l: readonly LapPost[]): LapPost => [...l].sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)[0]!
   const bests = [...by.values()].map(quick), whole = await lapsOf(bests.map((p) => p.id), r)
   const grounds = [...by.values()].map((l): Ground => {
-    const best = quick(l), before = all.filter((p) => p.track.id === best.track.id && p.vehicleClass === best.vehicleClass && p.conditions === best.conditions && p.createdAt < from), first = before.length ? quick(before) : [...l].filter((p) => p.conditions === best.conditions).sort((a, b) => a.createdAt - b.createdAt)[0]!
+    const best = quick(l), before = all.filter((p) => p.track.id === best.track.id && p.vehicleClass === best.vehicleClass && p.conditions === best.conditions && p.createdAt < from), first = before.length ? quick(before) : firstAlike(l) ?? best
     return { name: best.track.name, id: best.track.id, vehicleClass: best.vehicleClass, bestS: best.lapTimeS, gainS: Math.max(0, (ms(first.lapTimeS) - ms(best.lapTimeS)) / 1000), laps: l.length, line: whole.get(best.id)!.trace, two: { a: first.id, b: best.id, before: !!before.length } }
   }).sort((a, b) => b.gainS - a.gainS || b.laps - a.laps)
   // The one that stands nearest to its record.
@@ -145,7 +146,7 @@ export function timeOf(arg: string): [number, number] | null {
 export async function grewIn(t: Tale): Promise<{ what: Attach; words: string } | null> {
   for (const g of t.time?.grounds ?? []) if (g.gainS) {
     const got = await lapsOf([g.two.a, g.two.b]), a = got.get(g.two.a), b = got.get(g.two.b)
-    if (a && b && !isLevel(g.gainS, lapLevel(a, b))) return { what: { kind: 'compare', a: b.id, b: a.id }, words: `${t.mine ? '' : `${t.who.name}, `}${t.title} at ${g.name}: ${g.gainS.toFixed(3)} s quicker than ${g.two.before ? 'the best before' : t.mine ? 'my first lap' : 'the first lap'}` }
+    if (a && b && !isLevel(g.gainS, lapLevel(a, b))) return { what: { kind: 'compare', a: b.id, b: a.id }, words: `${t.mine ? '' : `${t.who.name}, `}${t.title} at ${g.name}: ${g.gainS.toFixed(3)} s quicker than ${g.two.before ? 'the best before' : 'on the first day'}` }
   }
   return null
 }

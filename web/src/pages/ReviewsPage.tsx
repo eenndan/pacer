@@ -27,8 +27,10 @@ async function all(box: ReviewBox): Promise<ReviewRequest[]> {
 }
 interface Boxes { open: ReviewRequest[]; asked: ReviewRequest[]; mine: ReviewRequest[]; me: string; drafts: Set<string> }
 export default function ReviewsPage({ q }: PageProps) {
-  const [box, go] = useState<ReviewBox>('open'), [track, setTrack] = useState<string | null>(null), [cls, setCls] = useState<string | null>(null), top = useRef<HTMLButtonElement>(null)
+  const [chosen, go] = useState<ReviewBox | null>(null), [track, setTrack] = useState<string | null>(null), [cls, setCls] = useState<string | null>(null), top = useRef<HTMLButtonElement>(null)
   const live = useLive(async (): Promise<Boxes> => { const [open, asked, mine, r, drafts] = await Promise.all([all('open'), all('asked'), all('mine'), whoReads(), drafted()]); return { open, asked, mine, me: r.id, drafts } }, [], REVIEWS), d = live.data
+  // It opens where something is: "Nobody is asking just now" stood over two reviews of one's own (SRV-97.11).
+  const box: ReviewBox = chosen ?? (!d || d.open.length ? 'open' : d.asked.length ? 'asked' : d.mine.length ? 'mine' : 'open')
   const ask = (o: { lap?: string; vs?: string } = {}) => void asMe(top.current, () => openAsk(o))
   useEffect(() => {
     const p = new URLSearchParams(q), lap = p.get('ask')
