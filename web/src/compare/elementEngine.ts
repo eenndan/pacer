@@ -80,7 +80,7 @@ export class ElementEngine implements CompareEngine {
   /** The film itself came to `place`, playing; false: it was sent there. */
   ran = false
   private readonly inner: Inner
-  private readonly pair: PairSync | null = null
+  readonly pair: PairSync | null = null
   private readonly off = new AbortController()
   /** The other films on the stage (Grid.tsx): all start together. */
   readonly beside = new Set<Beside>()
@@ -91,7 +91,7 @@ export class ElementEngine implements CompareEngine {
   private how: Lock = 'place'
   private heard: 'off' | 'a' | 'b' = 'off'
 
-  constructor(private readonly p: EngineParts, private readonly on: EngineEvents) {
+  constructor(readonly p: EngineParts, private readonly on: EngineEvents) {
     const { a, b, va, vb } = p, moved = (f: number) => { this.place = f; this.ran = this.inner.playing; on.moved(f) }
     for (const v of [va, vb]) if (v) v.muted = true   // the attribute alone does not mute a <video> a script made
     if (a && b && va && vb) this.inner = this.pair = new PairSync(va, vb, a.t, b.t, a.fps, moved, on.shown, b.fps, [a.keyS, b.keyS])
@@ -111,8 +111,6 @@ export class ElementEngine implements CompareEngine {
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
   get playing(): boolean { return this.inner.playing || this.starting > 0 }
-  /** While two films stand for want of the line: how much of what they wait for has come, 0 to 1. */
-  get come(): number { return this.pair?.come ?? 0 }
   seek(f: number): void {
     this.place = f
     this.ran = false

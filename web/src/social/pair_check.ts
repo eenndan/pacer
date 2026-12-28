@@ -6,6 +6,7 @@
 // how far the rate set is from the one the two laps ask for, and that the two stay together.
 
 import { SeamFilm } from '../video/seam'
+import './lineWait'
 import { PairSync } from './pairSync'
 
 const FPS = 30, HZ = 60

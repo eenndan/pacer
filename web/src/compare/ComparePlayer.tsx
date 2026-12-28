@@ -112,7 +112,7 @@ export interface ComparePlayerProps {
   pinned?: boolean
 }
 
-const seam = () => import('./Wipe').then((m) => ({ default: m.Wipe }))
+const seam = () => import('./Wipe'), waits = () => import('./Still')
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
 const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
@@ -120,8 +120,6 @@ const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 /** So far from where it is to be a film is on its way there. */
 const AWAY_S = 0.4
-/** Films that stand for so long though they are playing are waited for, and it says so, and how far it is. */
-const STILL_MS = 400
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
 const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)', LYING = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'
 
@@ -184,7 +182,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [loop, setLoop] = useOwn<boolean>(props.loop, true, props.onLoop)
   const [sound, setSound] = useOwn<Sound>(props.sound, 'off', props.onSound)
   const [span, setSpan] = useOwn<Span>(props.window, WHOLE, props.onWindow)
-  const [playing, setPlaying] = useState(false), [held, setHeld] = useState(false), [stands, setStands] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false), [held, setHeld] = useState(false)
   const [idle, setIdle] = useState(false), [large, setLarge] = useState(0)
   const [full, setFull] = useState<false | 'native' | 'fixed'>(false)
   const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1), [own, setOwn] = useState(false), [even, setEven] = useState(false), [, drawn] = useState(0)
@@ -307,14 +305,6 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     })
     engine.current = e
     if (props.sync) props.sync.current = e
-    // They stand for want of the line (pairSync.ts `dry`), or have not begun: a picture that did not move, and no word (SRV-97: eight of eight).
-    let last: number[] = [], since = 0
-    const looks = setInterval(() => {
-      const is = [va.current, vb.current].flatMap((v) => v?.currentTime ?? []), moves = !is.length || !e.playing || !!holding.current || is.some((t, i) => t !== last[i])
-      last = is
-      since = moves ? 0 : since + 100
-      setStands(since >= STILL_MS ? `Loading the film${is.length > 1 ? `s${e.come > 0 ? `, ${Math.min(99, Math.round(100 * e.come))}%` : ''}` : ''}` : null)
-    }, 100)
     applyLook(stage.current!, look)
     e.rate = rate
     e.sound = sound
@@ -326,8 +316,6 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     // A film that comes while the lap plays joins it.
     if (again.current) { again.current = false; e.toggle() }
     return () => {
-      clearInterval(looks)
-      setStands(null)
       release()
       again.current = e.playing
       for (const v of [va.current, vb.current]) if (e.playing) v?.pause()
@@ -803,7 +791,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {picture(1, b, vb, chipB)}
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
-          {stands ? <p class="cmp-still" role="status"><span class="tnum">{stands}</span></p> : null}
+          <Later quiet load={waits} with={{ engine, holding }} />
           {b ? <div ref={pill} class="cmp-delta"><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
