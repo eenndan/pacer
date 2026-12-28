@@ -10,6 +10,8 @@ export const LOOK: Record<string, RegExp> = {
   chart: /^\{("(ideal|brakes|band)":(true|false),?){0,3}\}$/, watch: /^\{("(sound|fit|hud|said)":(true|false),?){0,4}\}$/, 'laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){0,3}\}$/,
   // What they want none of in Activity (SRV-101; web/src/social/shelves.ts has the parts, and domains/activity.ts counts none of it).
   quiet: /^(race|talk|laps|who|club)( (race|talk|laps|who|club)){0,4}$/,
+  // They are away until then (SRV-99), as a time: nothing calls them but what people write to them, and staff.
+  away: /^\d{13}$/,
   export: /^\d [01] [01]$/, 'compare-export': /^\d( \d){0,9}$/, 'compare.view': /^[a-z]{1,12}$/, 'compare.axis': /^[sm]$/, 'compare.channels': words(6, '\\[("[a-z]{1,8}",?){0,MAX}\\]'),
   'export-studio': /^\{("[a-z]{1,10}":("[a-z0-9:]{0,10}"|\d{1,5}|\[("[a-z]{1,8}",?){0,5}\]|\{("[a-z]{1,10}":\[("[a-z]{1,8}",?){0,5}\],?){0,4}\}),?){0,10}\}$/,
 }
