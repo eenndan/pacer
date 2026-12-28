@@ -128,4 +128,16 @@ export default {
     await title.fill('Typed at once')
     expect(await title.inputValue() === 'Typed at once', `typed, and there stands: ${await title.inputValue()}`)
   } },
+  // A film that cannot be played is asked for of the server, whether it is gone. A sample's that is being drawn yet has a name for an address, and that was asked for too.
+  'drawn-film-is-asked-of-nobody': { as: PHONE, walk: async ({ page, go }) => {
+    await page.addInitScript(() => { window.__asked = []; const was = window.fetch; window.fetch = (u, ...o) => { window.__asked.push(String(u?.url ?? u)); return was(u, ...o) } })
+    await go('?social-as=ada_afterburn#/compare/s178/s162')
+    const film = page.locator('.cmp-film video').first()
+    await film.waitFor()
+    expect(await film.evaluate((v) => v.src.startsWith('blob:')), 'the film has no address of its own')
+    await film.evaluate((v) => v.dispatchEvent(new Event('error')))
+    await page.locator('.cmp-bad').getByText(/ video can't be played$/).waitFor()
+    const asked = await page.evaluate(() => window.__asked.filter((u) => u.startsWith('reel:')))
+    expect(!asked.length, `asked of the network: ${asked.join(', ')}`)
+  } },
 }
