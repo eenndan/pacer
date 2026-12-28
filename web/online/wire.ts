@@ -76,6 +76,8 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
 }
 /** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write, nor across a signing in or out. */
 const going = new Map<string, Promise<string | null>>()
+/** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
+export const changed = (): void => going.clear()
 const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
 async function send(path: string, body: string, then = turn()): Promise<Answer | null> {
   const read = isRead(path), key = `${then} ${path} ${body}`

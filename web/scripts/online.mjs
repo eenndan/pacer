@@ -24,6 +24,7 @@ import { deal } from './edge-runner.mjs'
 const WALKS = {
   again: { s: 13, bare: true },
   another: { s: 45 },
+  answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   club: { s: 30 },
@@ -72,7 +73,7 @@ const WALKS = {
 /** What is no walk to be run by itself, and why. */
 const NOT = {
   drifted: 'made-up laps, for others', line: 'a slow line, for others',
-  quick: 'measures; it holds nothing', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
+  quick: 'measures; it holds nothing', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
 

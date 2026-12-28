@@ -15,6 +15,8 @@ const SIZE = ['--town', '--laps', '12000', '--people', '3100', '--tracks', '250'
 /* What it does not see: a town has nothing in some tables (words in a day or a duel, highlights, what is laid by, reports, points on a corner), so a question that goes through all of one of those reads nothing here. */
 /** A fifth more, and a few rows: what is counted from "now" is a little other every day. */
 const may = (had) => Math.round(had * 1.2 + 60)
+/** So many more are shut out, and all of them are read no more often than that by all the questions together: before SRV-99 it was 782 times. */
+const OUT = 1000, READ_OUT = 230
 /** Questions no page asks as it opens, by why. */
 const NOT = { 'staff alone': /^more\/staff\//, 'a file, one\'s account, what one takes along': /^(social\/exportPost$|more\/(account|undo|requests|notices)\/)/ }
 const top = (v) => Math.max(...Object.values(v).map((n) => +n || 0))
@@ -57,6 +59,18 @@ try {
     for (const whose of [{}, ...(handle ? [{ scope: 'following' }] : []), { clubId: 'many-club-1' }]) for (let b = 0; b < 1 << filters.length; b++) { const [n] = await count('social/feed', [null, { ...whose, ...Object.fromEntries(filters.filter((_, i) => b >> i & 1)) }]); if (typeof n === 'number') most = Math.max(most, n); else if (handle !== undefined && kind === 'most') { bad++; console.log(`FAIL a feed is ${n}`) } }
     const key = 'social/feed with any filters, the most'
     now[key] = { ...now[key], [kind]: most }
+    // Whoever is shut out stays so, and there are more of them each year: every question went through all of them, some four times (SRV-99). With so many more, whom nobody ever saw, a page reads no more; what goes through them all
+    // once, where all of them count, is no page's every visit. `grown`: how many times the whole of them is read by all the questions together.
+    if (kind === 'few') {
+      const all = async () => { let n = 0; for (const l of Object.values(ASKED)) for (const [path, ...a] of l) n += +(await count(path, a))[0] || 0; return n }, before = await all()
+      const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, db = async (sql) => { const r = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message); return r.result[0].results.rows }
+      const gone = () => db(`DELETE FROM users WHERE id LIKE 'most-out-%'`)
+      await gone()   // of a run that broke off, in a store that is kept
+      await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at, banned_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${OUT}) SELECT 'most-out-' || i, 'zz_out_' || i, 'Zz Out', 1, 1, 1 FROM s`)
+      const grown = (await all().finally(gone) - before) / OUT, is = grown <= READ_OUT
+      if (!is) bad++
+      console.log(`${is ? 'ok  ' : 'FAIL'} with ${OUT} more who are shut out: all of them read ${grown.toFixed(0)} times by all questions together, ${READ_OUT} at most`)
+    }
   }
   const none = reads.filter((p) => !seen.has(p) && !Object.values(NOT).some((r) => r.test(p)))
   if (none.length) { bad++; console.log(`FAIL what do these read? They are to stand in scripts/asked.mjs, or in NOT here with why not: ${none.join(', ')}`) }

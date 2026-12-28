@@ -14,7 +14,7 @@ const R = (l: string): Sql => ranks(l)
 /** So many are told that one lap went past them (SRV-99): whoever pinned its driver first, then whom the driver follows as well, then those it came past by the least; whoever switched racing off, or is shut out, after all of them. Each costs eight rows written, and of a driver whom 20,000
  *  follow who all drive there one lap wrote 156,000: $0.16, and two seconds in which nobody else was answered. To somebody far behind a well-known driver it is no news that they are faster. Who is left out stays so: for the next lap the driver is ahead of them already. */
 export const PASSED_MOST = 1000
-const free = (a: string, b: string): Sql => new Sql(`NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND ((x.by_id = ${a} AND x.to_id = ${b}) OR (x.by_id = ${b} AND x.to_id = ${a})))`, [])
+const free = (a: string, b: string): Sql => new Sql(`(NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${a} AND x.to_id = ${b}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${b} AND x.to_id = ${a}))`, [])
 
 /** Pieces for a batch, after the one that changes the lap: its row says how it is now, or is gone. Of a lap put into another class: for both. */
 export function told(c: Ctx, p: LapAt): Sql[] {

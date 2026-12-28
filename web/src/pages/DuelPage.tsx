@@ -10,14 +10,14 @@ import { Arena } from '../duels/Arena'
 import { burst } from '../duels/burst'
 import { CornerStrip } from '../duels/CornerStrip'
 import { openDuelForm } from '../duels/DuelForm'
-import { cutsOf, deciderOf, endOf, type Cut, type Face, faceOff } from '../duels/faceOff'
+import { cutsOf, deciderOf, endOf, type Cut, type Face, faceOff, wayOf } from '../duels/faceOff'
 import { SIDES } from '../duels/ink'
 import { paintDuel } from '../duels/picture'
 import { openPicture } from '../duels/PictureSheet'
 import { RaceMap } from '../duels/RaceMap'
 import { lapLevel } from '../compare/level'
 import { LEVEL_S } from '../compare/types'
-import { against, ago, FORMATS, headline, leadOf, leftOf, nameIn, otherOf, span } from '../duels/words'
+import { ago, FORMATS, headline, leadOf, leftOf, nameIn, otherOf, scored, span } from '../duels/words'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
@@ -100,13 +100,14 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const won = lead?.who ? (lead.who === left ? 0 : 1) : null, best = got && won !== null ? deciderOf(got.cuts, won) : null
   /** "You: quicker in 0" stood under "You won by 0.140 s", and nothing said how. */
   const between = !best && won !== null && got && d.format === 'best' && 1000 * lead!.by - (won ? -1 : 1) * got.cuts.reduce((s, c) => s + c.ms, 0) >= 1000 * lead!.by && got.cuts.some((c) => c.by !== null)
+  const way = !best && got && d.format === 'best' && won !== null ? wayOf(got.face.answer, won) : null
   const rival = d.me ? d[otherOf(d.me)].user : null, vs = rival && past.data ? recordOf(past.data).find((r) => r.user.id === rival.id) : undefined
   /** How far ahead is ahead, where a lead is there to be won. */
   const asks = lead && !lead.who && d.format === 'best' ? d.levelS ?? LEVEL_S : 0
   const winLap = lead?.who ? d[lead.who].lap : null, loseLap = lead?.who ? d[otherOf(lead.who)].lap : null
   const share = () => openPicture({ name: 'duel', label: headline(d), story: { kind: 'duel', id: d.id }, words: headline({ ...d, me: undefined }), paint: (c, h) => paintDuel(c, h, d, got?.laps ?? [null, null], got?.cuts ?? []) })
   const rematch = () => openDuelForm(rival ? { handle: rival.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days } : { trackId: d.track.id, vehicleClass: d.vehicleClass })
-  const compare = a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={`${to.compare(b, a)}?of=${d.id}`}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null
+  const compare = a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={`${to.compare(a, b)}?of=${d.id}`}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null
   return (
     <article class="du-page">
       <header class="k-top du-top">
@@ -119,7 +120,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : between ? 'Won between the corners' : SPREAD} · {ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : way ? `Most of it: ${way}` : between ? 'Won between the corners' : got || lost || d.format !== 'best' ? SPREAD : '' /* the laps are not read yet, and it said so of any two */}{!best && !got && !lost && d.winner !== 'level' && d.format === 'best' ? '' : ' · '}{ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left{asks ? <> · GPS can’t tell under {(Math.ceil(100 * asks - 1e-6) / 100).toFixed(2)}&nbsp;s</> : null}</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>
@@ -138,7 +139,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <div class="du-main">
           {lost ? <p class="du-gone k-meta">One of the laps is gone. The result stays.</p> : got ? (
             <>
-              <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} />
+              <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} lead={d.format === 'best' && won !== null} way={way} />
               <GoesBy laps={got.face.answer.laps} />
               <RaceMap face={got.face} users={[d[left].user, d[right].user]} names={names} part={part} window={cut ? [Math.max(0, cut.from - 0.01), Math.min(1, cut.to + 0.015)] : null} end={cut ? endOf(cut) : { s: got.laps[0].lapTimeS - got.laps[1].lapTimeS, level: d.format === 'best' && lead ? (lead.who ? 0.0005 : Infinity) : lapLevel(...got.laps) }} auto />
               {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Too close for GPS to tell' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> <span class="tnum">{(Math.abs(cut.ms) / 1000).toFixed(2)} s</span> quicker</>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}
@@ -146,7 +147,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
           ) : a && b ? <><Skeleton h={150} radius={18} /><Skeleton h={320} radius={18} /></> : d.state === 'running' || d.state === 'asked' ? <Empty title={d.me && !d[d.me].lap ? 'Your lap goes here' : 'Waiting for two laps'} line="Public laps count." icon="flag-checkered" /> : null}
         </div>
         <aside>
-          {vs ? <p class="du-against"><Avatar user={vs.user} size={36} /><span>You and {vs.user.name}</span><b class="tnum">{against(vs)}</b></p> : null}
+          {vs ? <p class="du-against"><Avatar user={vs.user} size={36} /><span>Your duels with {vs.user.name}</span><b class="tnum">{scored(vs)}</b></p> : null}
           {d.startsAt !== undefined ? <Talk d={d} /> : null}
         </aside>
       </div>

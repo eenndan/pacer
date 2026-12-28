@@ -62,7 +62,7 @@ try {
     await p.open(`#/duel/${id}`)
     await p.says('over: a draw', /A draw: 0\.120 s apart/)
     const score = p.page.locator('.du-against b'); await score.waitFor()
-    ok(`and the two of them have one drawn, no 0 : 0: ${await score.innerText()}`, (await score.innerText()) === 'Drawn')
+    ok(`and the two of them have one drawn, and none won: ${await score.innerText()}`, /^1\s*drawn$/.test(await score.innerText()))
     await p.shot('draw')
     await p.open('#/duels')
     await p.page.locator('.du-card').first().waitFor()

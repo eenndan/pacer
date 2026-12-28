@@ -14,7 +14,7 @@ import { limit } from '../limit'
 import { tell } from '../live'
 import { say, unsay } from '../news'
 import { idAt, profilesOf } from '../profile'
-import { away, seesLap, unblocked, unmuted } from '../see'
+import { inSight, seesLap, unblocked, unmuted } from '../see'
 import { and, sql, Sql } from '../sql'
 import { seesTrackAt, trackPagesOf } from '../tracks'
 
@@ -149,7 +149,7 @@ export const social = {
   /** A hundred of each at most: an empty text has everybody, by name. */
   search: async (c, text) => {
     if (typeof text !== 'string' || text.length > 200) throw no('Look for something shorter.')
-    const ids = await find(c, 'user', text, sql`x.id NOT IN ${away(c)}`, FOUND_MAX), who = await profilesOf(c, ids)
+    const ids = await find(c, 'user', text, sql`${inSight(c, new Sql('x.id', []))}`, FOUND_MAX), who = await profilesOf(c, ids)
     const there = await trackPagesOf(c, await find(c, 'track', text, seesTrackAt(c), FOUND_MAX))
     return { drivers: ids.flatMap((id) => who.get(id) ?? []), tracks: there }
   },

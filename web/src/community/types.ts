@@ -128,7 +128,7 @@ export interface ReviewNote extends Place { id: string; kind: NoteKind; text: st
 export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean }
 export interface ReviewRequest {
   id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
-  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the lap that followed */; mine?: boolean; sample?: boolean
+  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean
 }
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }

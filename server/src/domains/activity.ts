@@ -8,7 +8,7 @@ import { between } from '../between'
 import { type Ctx, cursorIn, cursorOf, need, no } from '../ctx'
 import { keptIn, peopleOf } from '../dress'
 import { tell } from '../live'
-import { cut, open, seesLap, unblocked, unmuted } from '../see'
+import { open, seesLap, unblocked, unmuted } from '../see'
 import { and, list, sql, Sql } from '../sql'
 import { countedIn, standingsIn } from './groups'
 import { clubsIn, postsIn } from './groups/posts'
@@ -28,8 +28,6 @@ const of = (s: string): Sql => new Sql(s, [])
 
 /** Theirs to hear of: by nobody blocked or shut out; by a muted one only what they did with the reader's own (as the page has it: likes, comments, records). */
 const heard = (c: Ctx): Sql => and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${unblocked(c, of('n.who_id'))} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${unmuted(c, of('n.who_id'))})))`)
-/** The same, for many at once: how they and the reader are tied is read once. */
-const heardOf = (c: Ctx): Sql => { const who = of("COALESCE(n.who_id, '')"); return and(sql`n.user_id = ${c.who}`, sql`(n.who_id IS NULL OR n.who_id = ${c.who} OR (${who} NOT IN ${cut(c)} AND (n.kind IN ('like', 'comment', 'follow', 'beaten', 'duel-ended') OR ${who} NOT IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}))))`) }
 /** Of a part of Activity they put away nothing is counted (SRV-101); the list has it still, and the page leaves it out or shows it. What they chose is a field of what follows them about (follows.ts), and is looked up once. */
 const wanted = (c: Ctx): Sql => sql`instr(COALESCE((SELECT json_extract(v, '$.v') FROM kept WHERE user_id = ${c.who} AND c = 'my-look' AND id = 'quiet'), ''), ${PART}) = 0`
 /** The part a kind belongs to. The words are ours, not what somebody typed. */
@@ -119,7 +117,7 @@ export const social = {
   /** Of those that would be shown: a like of a lap since deleted is no news. */
   unread: async (c) => {
     if (!c.me) return 0
-    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news WHERE user_id = ${c.who} AND at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY at DESC LIMIT ${AMONG}) n WHERE ${heardOf(c)} AND ${wanted(c)} ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news WHERE user_id = ${c.who} AND at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY at DESC LIMIT ${AMONG}) n WHERE ${heard(c)} AND ${wanted(c)} ORDER BY n.at DESC LIMIT ${COUNTED}`)
     // It is asked on every page, and no name of them is shown: of who did it, it is enough that they are not shut out.
     return rows.length ? (await dress(c, rows, present(c, rows))).length : 0
   },
