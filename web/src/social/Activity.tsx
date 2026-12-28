@@ -88,6 +88,11 @@ export default function Activity() {
     if (few && next && !error && !shut && (shelf !== 'all' || off.size) && turns.current < TURNS) { turns.current++; void more(next) }
   }, [few, next, shelf, off, error, shut])
   useEffect(() => { const read = () => put(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
+  // Those in sight first, the others right after them: twenty at once, a drawn helmet each, stood still for 0.15 s on a phone of five years ago (SRV-99).
+  const [every, drawAll] = useState(false), some = !!all?.length
+  useEffect(() => { if (!some) return; const t = setTimeout(() => drawAll(true), 60); return () => clearTimeout(t) }, [some])
+  let left = every ? Infinity : FEW
+  const cut = (rows: readonly Row[]): readonly Row[] => { const is = rows.slice(0, left); left -= is.length; return is }
   const row = (r: Row) => <One key={r.key} row={r} now={now} made={r.items.some(made)} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} known={known} followed={follows(r.items[0]!.who.id)} onFollow={(id, on) => press((was) => new Map(was).set(id, on))} />
   return (
     <div class="ac">
@@ -101,7 +106,7 @@ export default function Activity() {
         {groups.map(([name, rows]) => (
           <section key={name} aria-labelledby={`ac-${name.replace(/ /g, '-')}`}>
             <h2 class="k-head" id={`ac-${name.replace(/ /g, '-')}`}>{name}</h2>
-            <ol>{rows.map((r) => row(r))}</ol>
+            <ol>{cut(rows).map((r) => row(r))}</ol>
           </section>
         ))}
         {groups.some(([, rows]) => rows.some((r) => ['beaten', 'rival', 'passed'].includes(r.kind))) ? <p class="k-meta ac-sure">Where a gap is too small for GPS, it says so; the others are larger than it errs.</p> : null}
