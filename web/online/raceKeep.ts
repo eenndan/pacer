@@ -6,7 +6,7 @@ import { touch } from '../src/community/store'
 import { SocialError } from '../src/social/contracts'
 import { AS } from './look'
 import { isOut, whenBack } from './offline'
-import { onWho, who } from './seen'
+import { mine, onWho, who } from './seen'
 import { ask, NoAnswer } from './wire'
 
 /** `race`: as the server said last. `due`: what it was not told, the first first. `wrong`: why it would not have them. */
@@ -40,7 +40,7 @@ const say = (): void => { for (const f of [...heard]) f() }
 // Another tab typed something, or had an answer.
 addEventListener('storage', (e) => { if (e.key?.startsWith(KEY)) say() })
 
-/** The server knows of nobody here any more: what is due waits for them to sign in. */
+/** The server knows of nobody here any more: what is due waits for them to sign in. Another question may have heard it first, and then none of these is asked at all (`who`): the page said that the internet was missing, and nobody would have signed in. */
 let out = false
 export interface Seen { race: Race; due: number; wrong?: string; out?: true }
 /** What an older page wrote down here knew of no second pair of hands. */
@@ -48,8 +48,8 @@ const whole = (r: Race): Race => ({ ...r, karts: r.karts ?? [], hands: r.hands ?
 export function seen(id: string): Seen | null {
   const k = read(id)
   if (!k || (!k.race && !k.due.length)) return null
-  const me = who(), at = k.race?.mine ? -1 : k.race?.hands?.findIndex((h) => h.id === me) ?? -1, hand = at < 0 ? undefined : at
-  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i, hand), k.race ? whole(k.race) : blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
+  const me = mine(), at = k.race?.mine ? -1 : k.race?.hands?.findIndex((h) => h.id === me) ?? -1, hand = at < 0 ? undefined : at
+  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i, hand), k.race ? whole(k.race) : blank(id, k.club)), due: k.due.length, ...((out || !who()) && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
 }
 export const newRace = (): string => `rc-${crypto.randomUUID()}`
 
@@ -121,7 +121,7 @@ export async function sends(again = false): Promise<void> {
   if (isOut()) whenBack(() => void sends()); else setTimeout(() => void sends(), wait = Math.min(wait * 2, 6e4))
 }
 addEventListener('online', () => void sends())
-onWho(() => void sends())
+onWho(() => { say(); void sends() })
 
 /** Those of a club: what the server has, and what only this device knows of yet. Without a line, what was looked at here. */
 export async function racesOf(club: string, cursor?: string | null): Promise<RaceHeads> {
