@@ -1,23 +1,22 @@
 // What a comparison says to whoever got it, on a phone (SRV-104): the one thing to do otherwise, where, what its author said of it, and one press to see it. Six of six pupils read their way
 // through a story, a table, a map and Compare for that. All of it is a press away, and is what everybody else opens. A chunk of its own.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { ANALYSES, analysisComments, commentAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
-import { useLive } from '../community/use'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
 import { signed } from '../compare/say'
 import type { CompareAnswer, CompareEngine, CornerCard, Span } from '../compare/types'
-import { and, friendsIn } from '../friends/names'
+import { friendsIn } from '../friends/names'
 import { useTake } from '../friends/take'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { requestKey } from '../social/kept'
+import { to } from '../social/routes'
 import { failed } from '../social/ui'
-import { REF, cornerAt, lengthOf, noteAt } from './model'
+import { REF, lengthOf } from './model'
 import { brakesAt } from './parts'
 import { useNumbers } from './seat'
-import { type Told, cornersFor, holdOf, notesIn, saysOf } from './told'
+import { type Told, cornersFor, holdOf, notesIn, saysOf, unseen } from './told'
 import type { Pair } from './usePair'
 import { useSides } from './useSides'
 import './short.css'
@@ -37,8 +36,8 @@ export default function Short(props: Omit<Parameters<typeof Page>[0], 'all'> & {
   useLayoutEffect(() => { if (!all.length) none() }, [all])
   return all.length ? <Page {...rest} all={all} /> : null
 }
-function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /** told.ts cornersFor. */ all: readonly Told[]; /** All of it. */ open: () => void; /** What is being asked: it goes along to the whole page. */ text: string; write: (t: string) => void }) {
-  const { a, b, cmp } = pair, [k, pick] = useState(0), told = all[k] ?? all[0]!, { c } = told, { sides, moved, level } = useSides(pair), numbers = useNumbers(), { head, more } = saysOf(cmp, told, nameOf(b), brakesAt), notes = notesIn(cmp, x.notes, c), [note] = notes
+function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cornersFor. */ all: readonly Told[]; /** All of it. */ open: () => void }) {
+  const { a, b, cmp } = pair, [k, pick] = useState(0), told = all[k] ?? all[0]!, { c } = told, { sides, moved, level } = useSides(pair), numbers = useNumbers(), { head, more } = saysOf(cmp, told, b.mine ? null : nameOf(b), b.author.id === x.author.id, brakesAt), notes = notesIn(cmp, x.notes, c), [note] = notes
   const sync = useRef<CompareEngine | null>(null), lights = useRef<HTMLDivElement>(null), [begun, begin] = useState(false), [runs, setRuns] = useState(false), [rate, setRate] = useState(0.5), [here, halt] = useState(false), held = useRef({ timer: undefined as ReturnType<typeof setTimeout> | undefined, passed: false }).current, take = useTake(pair)
   // From before either brakes for it to a little past its end.
   const window = useMemo((): Span => { const m = lengthOf(cmp), brake = c.apex - Math.max(...c.laps.map((l) => l.brakeM ?? 0)) / m; return [Math.max(0, Math.min(c.enter, brake) - 15 / m), Math.min(1, c.exit + 8 / m)] }, [c])
@@ -59,8 +58,9 @@ function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /*
   const start = () => { begin(true); requestAnimationFrame(() => { const e = sync.current; if (e && !e.playing) e.toggle() }) }
   // Held it counts as playing: a press then is a pause.
   const plays = runs || here, press = () => { if (!begun) return start(); if (here) return go(); sync.current?.toggle() }
-  const show = (i: number) => { pick(i); if (begun) requestAnimationFrame(() => requestAnimationFrame(start)) }
-  const got = useLive(() => analysisComments(x.id), [x.id], ANALYSES), said = got.data ?? [], [error, say] = useState<string | null>(null), [busy, wait] = useState(false), [news, tell] = useState(''), key = useRef(requestKey()).current, who = x.author.name.split(' ')[0]!, alone = and(friendsIn([a, b]).map((u) => u.name))
+  const show = (i: number) => { pick(i); tell(null); say(null); if (begun) requestAnimationFrame(() => requestAnimationFrame(start)) }
+  const [text, write] = useState(''), [sent, tell] = useState<{ n: number; thread: string } | null>(null), [error, say] = useState<string | null>(null), [busy, wait] = useState(false), key = useRef(requestKey()).current, who = x.author.name.split(' ')[0]!
+  // To its author alone, with the corner: under the comparison it stood for everybody, and was looked for in the chat.
   const ask = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return
@@ -68,9 +68,8 @@ function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /*
     const form = e.currentTarget as HTMLFormElement, keyed = form.querySelector('button')?.matches(':focus-visible')
     wait(true)
     say(null)
-    tell('')
-    const { atM } = note ?? noteAt(cmp, c.apex)
-    try { await commentAnalysis(x.id, text, atM, key.of([x.id, text, atM])); key.forget(); write(''); tell('Sent'); if (keyed) form.querySelector('input')!.focus() } catch (err) { say(failed(err)) }
+    const m = lengthOf(cmp)
+    try { const { send, startThread } = await import('../community/api/messages'), t = await startThread([x.author.handle]); await send(t.id, { key: key.of([x.id, text, c.n]), text, attach: { kind: 'compare', a: a.id, b: b.id, at: { atM: Math.round(c.enter * m), toM: Math.round(c.exit * m) } } }); key.forget(); tell({ n: c.n, thread: t.id }); write(''); if (keyed) form.querySelector('input')!.focus() } catch (err) { say(failed(err) + ((err as { code?: string }).code === 'forbidden' ? ' Write it as a comment, under “All of it”.' : '')) }
     wait(false)
   }
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length
@@ -95,15 +94,15 @@ function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /*
           <button type="button" class="an-got-rate" onClick={() => setRate(RATES[(RATES.indexOf(rate as 0.5) + 1) % 3]!)}>Speed {RATE[rate]}</button>
         </div>
       </div>
-      {more ? <p class="an-got-more">{more}</p> : null}
-      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
-      {said.length ? <ul class="an-got-said" aria-label="Comments">{said.slice(-3).map((m) => { const at = m.atM === undefined ? undefined : cornerAt(cmp, m.atM / lengthOf(cmp)); return <li key={m.id}><b>{m.mine ? 'You' : m.author.name}{at ? `, C${at.n}` : ''}:</b> {m.text}</li> })}</ul> : null}
-      <form class="an-got-ask" onSubmit={ask}>
-        <input type="text" value={text} maxLength={500} aria-label={alone ? `Write about C${c.n}` : `Ask ${who} about C${c.n}`} placeholder={alone ? `Write about C${c.n}` : `Ask ${who} about C${c.n}`} onInput={(e) => write(e.currentTarget.value)} />
-        <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
-      </form>
-      <p class="soc-sr" role="status">{news}</p>
-      {error ? <p class="an-refused" role="alert">{error}</p> : <p class="k-meta">{alone ? `Kept here. ${alone} won't see it.` : x.visibility === 'public' ? 'Anybody who sees this comparison can read it.' : `Whoever ${who} shows this comparison can read it.`}</p>}
+      {more || unseen(notes) ? <p class="an-got-more">{unseen(notes) ? 'Pacer sees brakes and speed, not the throttle. ' : ''}{more}</p> : null}
+      {take ? kept ? <a class="k-btn big" href={kept}><Icon name="check" size={20} />C{c.n} is kept. See your next session</a> : <button type="button" class="k-btn primary big" disabled={take.busy} onClick={() => take.add(c.n, true, note && `${who}: ${note.text}`)}><Icon name="steering-wheel" size={20} />Keep C{c.n} for next session</button> : null}
+      {x.guest || friendsIn([a, b]).length ? null : <>
+        <form class="an-got-ask" onSubmit={ask}>
+          <input type="text" value={text} maxLength={500} readOnly={busy} aria-label={`Ask ${who} about C${c.n}`} placeholder={`Ask ${who} about C${c.n}`} onInput={(e) => write(e.currentTarget.value)} />
+          <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
+        </form>
+        {error ? <p class="an-refused" role="alert">{error}</p> : <p class="k-meta"><span role="status">{sent ? <>Sent to {who}, with C{sent.n}. <a href={to.messages(sent.thread)}>See your chat</a></> : null}</span>{sent ? null : `Only ${who} sees it, with C${c.n} beside it.`}</p>}
+      </>}
       <button type="button" class="k-btn an-got-all" onClick={open}><Icon name="caret-down" size={20} />{rest ? `All of it, and ${rest} more ${rest > 1 ? 'notes' : 'note'}` : 'All of it: story, corners, comments'}</button>
     </article>
   )

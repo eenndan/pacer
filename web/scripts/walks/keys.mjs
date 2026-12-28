@@ -95,7 +95,7 @@ export default {
     await on('textbox', 'Ask Mika about C4').focus()
     await page.keyboard.type('And here?')
     await enter(page, on('button', 'Send'))
-    await says(page, 'Sent')
+    await says(page, 'Sent to Mika')
     await has(page, 'Ask Mika about C4', 'after a question was sent the focus is not in its field')
   } },
   'my-day-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
