@@ -45,7 +45,7 @@ ok('and the others stay: one block emptied the whole list', !!(await one('mia'))
 await coach.ask('social/block', h('leo'), false)
 await coach.ask(D('keepDriver'), h('mia'), false)
 ok('taken off', !(await list()).length)
-await coach.ask(D('keepDriver'), h('mia')); await mia.ask('more/account/close', h('mia'))
+await coach.ask(D('keepDriver'), h('mia')); await mia.ask('more/account/close', h('mia'), true)
 ok('who closed their account is on no list', !(await list()).length)
 { const most = 30, many = await Promise.all(Array.from({ length: most + 1 }, (_, i) => as(h(`n${i}`)))), did = []; for (let i = 0; i < many.length; i += 8) did.push(...await Promise.all(many.slice(i, i + 8).map((_, k) => coach.raw(D('keepDriver'), h(`n${i + k}`)))))
   ok('thirty and no more', (await list()).length === most && did.filter((r) => r.error?.code === 'invalid').length === 1) }

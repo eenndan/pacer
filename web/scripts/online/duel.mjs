@@ -69,7 +69,7 @@ try {
     ok('the list opens where theirs is', /^Finished/.test(await p.page.locator('.du-list [aria-checked=true]').innerText()))
     await p.shot('list')
   }
-  for (const p of [ann, ben]) await p.ask('more/account/close', p.handle)
+  for (const p of [ann, ben]) await p.ask('more/account/close', p.handle, true)
 } catch (e) { ok(`broke off: ${e.message.split('\n').slice(0, 3).join(' ')}`, false) }
 ok(`no error on either page ${errors.join('; ')}`, !errors.length)
 await browser.close()

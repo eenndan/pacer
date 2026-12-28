@@ -54,6 +54,8 @@ const WALKS = {
   late: { s: 25, bare: true },
   learn: { s: 47, empty: true },
   left: { s: 88, empty: true },
+  leaving: { s: 40 },
+  lineback: { s: 5, bare: true },
   looks: { s: 40 },
   midway: { s: 15 },
   moved: { s: 10 },
