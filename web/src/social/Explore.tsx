@@ -113,9 +113,9 @@ export default function Explore() {
     <div class="ex">
       <Heading title="Explore" class="soc-sr" />
       <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
+      {/* Under the laps it was not found by who looked for the day's puzzle, and nowhere was it called one (SRV-101). */}
+      {drivers || none ? null : <a class="ex-puzzle" data-wait={!there.data || undefined} href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Today's puzzle</b><span class="k-meta">Where is the time?</span></span><Icon name="caret-right" size={20} /></a>}
       {drivers ? <Drivers key="d" /> : <Laps key="l" />}
-      {/* A game stood over what one came to look for (SRV-101). */}
-      {drivers || none ? null : <a class="ex-puzzle" data-wait={!there.data || undefined} href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Where is the time?</b><span class="k-meta">Guess the quicker of two laps</span></span><Icon name="caret-right" size={20} /></a>}
     </div>
   )
 }

@@ -19,7 +19,7 @@ export interface PlaceLayerProps {
   corners?: readonly Corner[]
   /** The comment was pressed: open the comments there. */
   onOpen?: (c: Comment) => void
-  /** Reactions alone (a story). */
+  /** Reactions alone: a story; a corner that goes round, which what was said of it lay on each time (SRV-101). */
   quiet?: boolean
   /** Room to keep free, px: controls of the player's own. */
   foot?: number
@@ -86,7 +86,7 @@ export function PlaceLayer(props: PlaceLayerProps) {
   return (
     <div class={`pl ${props.class ?? ''}`} data-theme="dark" style={props.foot ? { '--foot': `${props.foot}px` } : undefined}>
       <div class="pl-sky" ref={sky} aria-hidden="true" />
-      {shown ? (
+      {shown && !props.quiet ? (
         <button key={shown.id} type="button" class="pl-said" aria-label={`${shown.author.name}: ${shown.text}. Open the comments`} disabled={!props.onOpen} onClick={(e) => { e.stopPropagation(); props.onOpen?.(shown) }}>
           <Avatar user={shown.author} size={28} /><span><b>{shown.author.name}<em>{momentOf(post, props.corners ?? [], shown.atM!).corner}</em></b><span>{shown.text}</span></span>
         </button>

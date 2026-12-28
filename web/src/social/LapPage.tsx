@@ -180,7 +180,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     else history.replaceState(history.state, '', href)
     dispatchEvent(new HashChangeEvent('hashchange'))
   }
-  const said_ = { post, onHidden, corners, place, went, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
+  const said_ = { post, onHidden, corners, place, went, round: loop, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
   const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.

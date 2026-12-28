@@ -195,7 +195,7 @@ export function LapStage(props: Props) {
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`} · top {kmh(trace.maxSpeed)} {U.speed}</span>
         {looping && props.judged ? <span class="ls-stand"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}{props.rival && !film ? <i class="ls-key">, the blue dot</i> : null}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
-      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} quiet={!!looping} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
