@@ -24,6 +24,10 @@ const lineOf = (c: Ctx): { key: string; times: number } => { const at = addressO
 
 const DAY = 864e5
 export const LOT = 'That was a lot at once. Try again in a while.'
+/** Of a day's: an organiser waited a minute, then four, for what comes back at midnight UTC (SRV-101). */
+const LOT_DAY = 'That was a lot for one day. Try again tomorrow.'
+/** When it goes again, by what is counted: "in a while" was a minute to who read it (SRV-101). */
+const lotOf = (ms: number): string => (ms > 36e5 ? LOT_DAY : LOT.replace('a while', ms <= 6e4 ? 'a minute' : ms <= 9e5 ? '15 minutes' : 'an hour'))
 /** And so often in a day, of what others are told of or have to look at (SRV-91), and of what fills the store: the limit of an hour or a minute, reached every time, is a flood by the evening. Far above
  *  what anybody does by hand. The first figure is an account's first day; it grows by itself, evenly, and is the second after a week (SRV-98): an account costs nothing to make. Defaults applied 2026-12-26 (docs/SAFETY.md). */
 const A_DAY: Readonly<Record<string, readonly [first: number, full: number]>> = {
@@ -45,13 +49,13 @@ async function take(c: Ctx, rows: readonly Row[]): Promise<boolean> {
   const all = rows.slice(1).reduce((q, x) => sql`${q}, (${x.key}, ${x.n}, ${x.most}, ${x.ends})`, sql`(${r!.key}, ${r!.n}, ${r!.most}, ${r!.ends})`)
   return !!(await c.one(sql`WITH t (key, by, most, ends_at) AS (VALUES ${all}) INSERT INTO limits (key, n, ends_at) SELECT key, by, ends_at FROM t WHERE NOT EXISTS (SELECT 1 FROM t JOIN limits l ON l.key = t.key WHERE l.n + t.by > t.most) ON CONFLICT (key) DO UPDATE SET n = n + excluded.n RETURNING n`))
 }
-export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = LOT, by = 1, over = false }: More = {}): Promise<void> {
+export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = lotOf(windowMs), by = 1, over = false }: More = {}): Promise<void> {
   const row = (name: string, most: number, ms: number): Row => { const w = Math.floor(c.now / ms); return { key: `${name}|${whose}|${w}`, n: by, most, ends: (w + 1) * ms } }, own = row(what, n, windowMs)
   // A lap out of a file is a lap.
   const laps = what === 'share' || what === 'import', day = windowMs <= DAY && !what.endsWith('-day') ? A_DAY[laps ? 'share' : what] : undefined, most = day ? grown(c, ...day) : 0
   if (await take(c, day ? [own, { ...row(`${laps ? 'share' : what}-day`, most, DAY), n: 1 }] : [own])) return
   // Which of the two it was: the shorter first, for that one is over sooner.
-  if (day && by <= n && ((await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${own.key}`))?.n ?? 0) + by <= n) throw laps ? new SocialError('forbidden', `${most} laps are the most in one day. More can come tomorrow.`) : new SocialError('unavailable', LOT)
+  if (day && by <= n && ((await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${own.key}`))?.n ?? 0) + by <= n) throw laps ? new SocialError('forbidden', `${most} laps are the most in one day. More can come tomorrow.`) : new SocialError('unavailable', LOT_DAY)
   throw new SocialError(over ? 'forbidden' : 'unavailable', line)
 }
 

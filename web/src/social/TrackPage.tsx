@@ -212,7 +212,7 @@ export default function TrackView(props: { id: string; q?: string }) {
   // From the address, not from `f`: a second choice made before this one is drawn adds to it.
   const now = (patch: BoardFilters) => to.track(id, writeBoard({ ...readBoard(location.hash.split('?')[1]), ...patch }))
   const go = (patch: BoardFilters) => location.replace(now(patch))
-  const pick = (n: number | null) => { open(n); history.replaceState(history.state, '', now({ c: n ?? undefined })) }
+  const pick = (n: number | null) => { open(n); if (location.hash.split('?')[0] === to.track(id)) history.replaceState(history.state, '', now({ c: n ?? undefined })) /* a link in a corner's sheet closes it too, and has its address by then */ }
   const board = f.class ?? t.data.mine ?? 'all'
   return (
     <div class="bd tp">

@@ -20,6 +20,6 @@ export async function put({ own, vs, me, it, k, tip, isAt, quiet, words }: { own
   const key = own.key.startsWith('open-') && !demo && src ? `rec:${(await import('../social/mine')).tokenOf(src.s)}.${src.lap.n}` : own.key
   const here = atFraction(me.warp, k.apex), apex = atFraction(it.warp, k.apex)
   const c = newCorner({ n: k.n, left: k.left, pair: { vs: vs.key, own: key, apex, here }, ...(tip ? { tip } : {}), ...(words ? { words: words.length > WORDS ? `${words.slice(0, WORDS - 1).replace(/\s+\S*$/, '')}…` : words, theirs: true } : {}), ...(base ? { base } : {}) })
-  await edit({ id: cardId(by, name, demo), by, name, ...(own.post.track.id ? { trackId: own.post.track.id } : {}) }, (was) => joined(was, c, (x) => x.left === k.left && (x.pair ? isAt(x) || Math.abs(x.pair.here - here) < 0.01 : here >= x.base!.enter && here <= x.base!.exit)))
+  await edit({ id: cardId(by, name, demo), by, name, ...(own.post.track.id ? { trackId: own.post.track.id } : {}) }, (was) => joined(was, c, (x) => x.left === k.left && (x.pair ? isAt(x) || Math.abs(x.pair.here - here) < 0.01 : x.base ? here >= x.base.enter && here <= x.base.exit : Math.abs((x.spot ?? -1) - here) < 0.02)))
   if (!quiet) toast(`C${k.n} is kept for your next session`, { action: { label: 'See it', run: () => { location.hash = to.card(name) } } })
 }

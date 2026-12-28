@@ -13,7 +13,7 @@ canvas.soc-steps { display: block; width: 100%; height: 130px; }
 }
 /* The page itself (WEB-217; WEB-259: the track from the air, and the lap that holds its record). */
 .tp-head { display: grid; gap: var(--s3); } .tp-head.two { grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 380px); }
-.tp-hero { position: relative; overflow: hidden; height: clamp(300px, 34vw, 440px); width: 100%; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; } .tp-hero > .k-art { position: absolute; inset: 0; }
+.tp-hero { position: relative; overflow: hidden; height: clamp(300px, 34vw, 440px); max-height: var(--low); justify-self: stretch; width: 100%; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; } .tp-hero > .k-art { position: absolute; inset: 0; }
 /* The shade goes with the words, from a little above the first of them to the foot: with large letters they stood on the bright picture (SRV-105). */
 .tp-on::before { content: ""; position: absolute; z-index: -1; inset: -64px -100vw -100vh; background: linear-gradient(#0000, #000000c4 64px, #000000d4 128px, #000000e6); pointer-events: none; }
 .tp-on { position: absolute; z-index: 1; left: var(--s5); right: 200px; bottom: var(--s5); } .two .tp-on { right: var(--s5); } .soc .bd .tp-on h1 { color: #f5f5f7; font-size: var(--t-name); line-height: 1.1; font-weight: 800; } .bd .tp-on p { margin-top: var(--s2); color: #e2e2e7; font-size: 15px; }
@@ -31,3 +31,5 @@ canvas.soc-steps { display: block; width: 100%; height: 130px; }
 .tp-hero.k-skel { background-color: var(--sf1); }
 /* Over the page's own room at the top too: a strip of it above the picture is nobody's. */
 @media (max-width: 700px) { .soc .bd .tp-hero { margin-top: calc(-1 * var(--s4)); } }
+/* In a low window its drawing stands beside the record, which it lay under. */
+@media (min-width: 768px) and (max-height: 520px) { .tp-hero .trk-mini { right: 180px; width: 150px; } }

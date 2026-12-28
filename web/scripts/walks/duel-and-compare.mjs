@@ -23,14 +23,7 @@ export default {
     expect(top.includes(`Most of it: ${way}`), `at the top: ${top}, below: ${way}`)
     // At the start both dots lie on one place: each is to be seen, so they are told apart by what the map says of its colours too.
     await page.getByText('A piece in colour: that one was quicker there, though some tell only together. Grey: too close for GPS to tell.').waitFor()
-    step('to Compare')
     const sides = async (box) => page.locator(box).evaluateAll((all) => all.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
-    const [first, second] = await sides('.du-name')
-    expect(/^Oversteer Owl/.test(first) && /^You/.test(second), `in the duel, left and right: ${first} / ${second}`)
-    await on('link', 'Compare the laps').click()
-    await page.locator('.cs-first').getByText(/^You were 0\.207\ss quicker$/).waitFor()
-    const laps = (await on('group', 'The laps compared').getByRole('button').allInnerTexts()).map(flat).filter((t) => /\d\.\d{3}/.test(t))
-    expect(/Oversteer Owl/.test(laps[0]) && /You/.test(laps[1]), `in Compare, first and second: ${laps.join(' / ')}`)
     // The other one of the two, who was asked: the same way round for whoever reads.
     step('for the other one')
     await page.goto('about:blank')
@@ -43,6 +36,17 @@ export default {
     expect(way2.includes(`Most of it: ${way}`), `for Owl: ${way2}`)
     const href = await on('link', 'Compare the laps').getAttribute('href')
     expect(/compare\/s210\/s35\?of=du-walk$/.test(href), `Owl goes to ${href}`)
+    // To Compare last: WebKit tells of each file and film it had begun as errors, if that page is left while it comes in.
+    await page.goto('about:blank')
+    await go('?social-as=ada_afterburn#/duel/du-walk')
+    await strip.waitFor()
+    step('to Compare')
+    const [first, second] = await sides('.du-name')
+    expect(/^Oversteer Owl/.test(first) && /^You/.test(second), `in the duel, left and right: ${first} / ${second}`)
+    await on('link', 'Compare the laps').click()
+    await page.locator('.cs-first').getByText(/^You were 0\.207\ss quicker$/).waitFor()
+    const laps = (await on('group', 'The laps compared').getByRole('button').allInnerTexts()).map(flat).filter((t) => /\d\.\d{3}/.test(t))
+    expect(/Oversteer Owl/.test(laps[0]) && /You/.test(laps[1]), `in Compare, first and second: ${laps.join(' / ')}`)
     return way
   } },
   // Pressed for C5, then C2, then C7: each time the figure on the films was still the last place's, under the new one's name. And a picture saved of it says who and of what, without a sign.
@@ -90,9 +94,6 @@ export default {
     await lap.or(title).first().waitFor()
     if (await lap.count()) await lap.click()
     await title.fill('I do not lift, I roll through')
-    await page.waitForTimeout(300)
-    // Once in some thirty times the post went out under the title that is proposed: here it says whether the words were gone before that.
-    expect(await title.inputValue() === 'I do not lift, I roll through', `the title that was typed is gone: ${await title.inputValue()}`)
     await on('button', 'Post').first().click()
     await page.getByRole('heading', { name: 'I do not lift, I roll through' }).waitFor()
     step('and that is said at the top')
@@ -106,5 +107,37 @@ export default {
     await link.click()
     await page.getByRole('heading', { name: 'I do not lift, I roll through' }).waitFor()
     return row
+  } },
+  // A title that was typed was not in the post, once in some forty runs: the sheet the lap was chosen in was modal still while it slid out, so the next page, which was there sooner, had no field that took the focus.
+  'typed-as-the-sheet-goes': { as: PHONE, walk: async ({ page, go, on }) => {
+    // Its way out takes seconds instead of a fifth of one: what was luck is so each time.
+    await page.addInitScript(() => { const was = window.setTimeout; window.setTimeout = (f, ms, ...more) => was(f, ms === 190 ? 6000 : ms, ...more) })
+    await go('?social-as=ada_afterburn#/analysis/new?a=s210&b=s74')
+    await page.getByLabel('Title').fill('My old lap beside yours')
+    await on('button', 'Post').first().click()
+    await page.getByRole('heading', { name: 'My old lap beside yours' }).waitFor()
+    const at = await page.evaluate(() => location.hash)
+    await page.goto('about:blank')
+    await go(`?social-as=turbo_turnip${at}`)
+    await on('button', 'Answer with my lap').first().click()
+    await page.getByRole('dialog', { name: 'Answer with' }).getByText('0:43.750').click()
+    const title = page.getByLabel('Title')
+    await title.waitFor()
+    expect(!(await page.locator('dialog:modal').count()), 'the sheet lies over the page it led to')
+    expect(await page.evaluate(() => document.activeElement?.tagName) === 'H1', "the new page's heading has not the focus")
+    await title.fill('Typed at once')
+    expect(await title.inputValue() === 'Typed at once', `typed, and there stands: ${await title.inputValue()}`)
+  } },
+  // A film that cannot be played is asked for of the server, whether it is gone. A sample's that is being drawn yet has a name for an address, and that was asked for too.
+  'drawn-film-is-asked-of-nobody': { as: PHONE, walk: async ({ page, go }) => {
+    await page.addInitScript(() => { window.__asked = []; const was = window.fetch; window.fetch = (u, ...o) => { window.__asked.push(String(u?.url ?? u)); return was(u, ...o) } })
+    await go('?social-as=ada_afterburn#/compare/s178/s162')
+    const film = page.locator('.cmp-film video').first()
+    await film.waitFor()
+    expect(await film.evaluate((v) => v.src.startsWith('blob:')), 'the film has no address of its own')
+    await film.evaluate((v) => v.dispatchEvent(new Event('error')))
+    await page.locator('.cmp-bad').getByText(/ video can't be played$/).waitFor()
+    const asked = await page.evaluate(() => window.__asked.filter((u) => u.startsWith('reel:')))
+    expect(!asked.length, `asked of the network: ${asked.join(', ')}`)
   } },
 }
