@@ -69,8 +69,8 @@ export function showTab(tab: Tab, part?: string, focus = false): void {
   if (tab === 'stats' && part) open.stats = GROUPS.find((g) => g[0] === part || (g[2] as readonly string[]).includes(part))?.[0] ?? open.stats
   if (tab === 'corners' && part) open.corners = part
   setPanels({ tab, open, max: now.max === 'side' ? 'side' : null })
+  if (focus) queueMicrotask(() => document.querySelector<HTMLElement>(tab === 'laps' ? 'section.laps > table' : `#side-tab-${tab}`)?.focus({ preventScroll: true }))
   requestAnimationFrame(() => {
-    if (focus) document.querySelector<HTMLElement>(tab === 'laps' ? 'section.laps > table' : `#side-tab-${tab}`)?.focus({ preventScroll: true })
     // the first time its chunk is still on its way
     let tries = 40
     const there = (): void => {

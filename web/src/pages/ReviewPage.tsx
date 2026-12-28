@@ -5,7 +5,7 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
-import { SheetRow, openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { openSend } from '../community/send'
 import { REVIEWS, closeReview, reviewRequest } from '../community/api/reviews'
@@ -31,7 +31,7 @@ import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
-const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
+const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
 
 export default function ReviewPage({ args, q: after }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
@@ -55,7 +55,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const had = useRef(q.reviews.length)
   useEffect(() => { if (had.current && !q.reviews.length && may) { go('write'); itself(true) } had.current = q.reviews.length }, [q.reviews.length])
   const [off, setOff] = useState('')   // the note between corners that was pressed
-  const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null)
+  const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null), opens = useRef(false)
   // With the laps, not after them.
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
   const show = (n: number | null) => { light(n); itself(false); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
@@ -81,7 +81,12 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
         {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
-        <button type="button" class="k-icon-btn" aria-label="More" onClick={(e) => void menu(q, e.currentTarget)}><Icon name="dots-three" /></button>
+        <button type="button" class="k-icon-btn" aria-label="More" {...sheet.near} onClick={(e) => {
+          const b = e.currentTarget
+          if (opens.current) return   // pressed again while it is on its way: one opens, and none over another page
+          opens.current = true
+          sheet().then((m) => { if (b.isConnected) void menu(m, q, b) }, () => toast("That didn't load. Try again.", { bad: true })).finally(() => { opens.current = false })
+        }}><Icon name="dots-three" /></button>
       </header>
       <div class="rv-grid">
         {/* Who reads wants the words, then the corner, then the film of it: five of five pupils looked for them under map and curves (SRV-97.8). */}
@@ -102,7 +107,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
     </div>
   )
 }
-function menu(q: ReviewRequest, from: HTMLElement): Promise<void> {
+function menu({ SheetRow, openSheet }: typeof import('../kit/Sheet'), q: ReviewRequest, from: HTMLElement): Promise<void> {
   return openSheet({ title: q.mine ? 'Your request' : `${q.lap.author.name}’s request` }, (close) => <>
     <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Send this request to somebody" line="The question and the laps" onClick={() => { close(); void openSend({ kind: 'review', id: q.id }, from) }} />
     <SheetRow icon={<Icon name="path" />} title="Open the lap" href={to.lap(q.lap.id)} />

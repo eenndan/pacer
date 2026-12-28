@@ -136,7 +136,6 @@
   :root[data-big] .st-line { flex-wrap: wrap; } :root[data-big] .st-line > .st-go { order: 1; } :root[data-big] .st-line > em { order: 2; flex: 1 0 100%; max-width: none; padding-left: 34px; box-sizing: border-box; text-align: left; } :root[data-big] .st-line > .k-btn { order: 2; margin-left: 34px; }
 }
 
-/* ---- the narrowest phone with the text at twice its size ---- */
 /* A club's quickest lap: the time under the name, which was broken in two between the helmet and the time (SRV-101). */
 /* A phone with letters of four times the size, a duel and a review (SRV-97.7): one half of a duel under the other, no picture-high box for names, and the longest word fits. */
 @media (max-width: 9rem) {

@@ -1,5 +1,6 @@
 // One lap of the feed (WEB-214): its video filling the screen, or the lap driven again on its track art, with its telemetry over it.
 // The video is tied to the lap by clipSync.ts; the figures are those of the frame on the screen. Only the lap in sight moves.
+import { markOf } from '../social/maths'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -154,7 +155,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
   const taps = useTaps({ one: props.onToggle, two: (x, y) => { like(true); burst(pic.current!, x, y) }, hold: props.onFast })
   const [full, unfold] = useState(false)
   const pins = along.comments.map((c) => c.atM! / lap.lengthM)
-  const record = rival === 'own' || (post.honour?.kind === 'record' && post.honour.stands)
+  const record = rival === 'own' || markOf(post) === 'record'
   const panel = props.wide || (props.fit && !art && !props.talking)
 
   return (
@@ -172,7 +173,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
           {now ? <Said post={post} tick={tick} along={along} on={props.said && !props.talking} onOpen={props.onTalk} /> : null}
           {begin && !props.talking ? <Begun key={String(now)} tick={tick} t={lap.t} begin={begin} says={begin.says} onStart={() => seek(0)} /> : null}
           <p class="w-name"><a href={to.user(post.author.handle)}>{post.author.name}</a>{post.mine || post.source ? null : <span class="w-tag">{post.demo ? 'Demo' : 'Sample'}</span>}</p>
-          <p class="w-time"><a href={to.lap(post.id)}><LapTime s={post.lapTimeS} size="l" /></a>{record ? <RankChip rank="record" /> : post.honour?.kind === 'best' && post.honour.stands ? <RankChip rank="pb" /> : null}</p>
+          <p class="w-time"><a href={to.lap(post.id)}><LapTime s={post.lapTimeS} size="l" /></a>{record ? <RankChip rank="record" /> : markOf(post) === 'pb' ? <RankChip rank="pb" /> : null}</p>
           {/* The whole lap's result, there from the first metre: the film begins again at the line, and who waited for the end saw none (SRV-97.6). */}
           {rival && rival !== 'own' && !post.mine ? <p class="w-who">{rival.short === 'your best' ? whoSaid(post.author.name, 'you', post.lapTimeS - rival.lapTimeS, levelWith(lap, rival)) : besideSaid(post.lapTimeS - rival.lapTimeS, levelWith(lap, rival), rival.name)}</p> : null}
           <p class="w-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{media?.state === 'preparing' ? <span class="w-making"> · {preparing(fraction)}</span> : null}</p>

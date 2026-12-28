@@ -527,6 +527,15 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 
+// ---- SRV-100: a record is one over somebody ----
+{
+  const { markOf } = await import('../social/maths.ts'), of = (kind, byS, o = {}) => ({ honour: { kind, byS, stands: true }, toRecordS: kind === 'record' ? 0 : 1, ...o })
+  for (const [what, p, mark] of [
+    ['over somebody', of('record', 0.2), 'record'], ['the first lap there, and others came after it', of('record', null), 'record'], ['the first lap at a new track', of('record', null, { alone: true }), null],
+    ['quicker than one\u2019s own, and nobody else there', of('record', 0.2, { alone: true }), 'pb'], ['a best that is no record', of('best', 0.2), 'pb'], ['beaten since', { honour: { kind: 'record', byS: 0.2, stands: false }, toRecordS: 0.1 }, null], ['a slower lap', {}, null],
+  ]) if (markOf(p) !== mark) fail(`the mark of a lap, ${what}: ${markOf(p)}, not ${mark}`)
+}
+
 // ---- WEB-332: the one thing said of a lap as it is posted, and never praise it has not earned ----
 {
   const { toldOf } = await import('../social/win.ts')

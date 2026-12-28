@@ -64,7 +64,9 @@ export async function begin(hash: string, then?: () => Promise<void>): Promise<n
 listen()
 try { const is = sessionStorage.getItem(OUT); if (is) { sessionStorage.removeItem(OUT); void import('../src/kit/toast').then((m) => m.toast(is === '1' ? 'You are signed out' : 'Somebody else is signed in now: what was begun here is closed.')) } } catch { /* storage off */ }
 // Once the page is there: what was not sent goes on, and laps this browser has from before are offered.
-const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()) }, 3000)
+const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()); if (raceDue()) void import('./raceKeep') }, 3000)
+/** Typed on a race day and not sent when the page was closed (raceKeep.ts, which is not brought along for the question). */
+const raceDue = (): boolean => { try { return Object.keys(localStorage).some((k) => k.startsWith('pacer.race.') && !localStorage.getItem(k)!.includes('"due":[]')) } catch { return false } }
 later()
 onWho((id) => { met = null; if (id) later() })
 // Somebody blocked the reader, or was shut out, or a lap went: heard before the pages that ask again.

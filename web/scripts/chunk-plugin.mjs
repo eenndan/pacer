@@ -111,7 +111,7 @@ export const chunkPlugin = () => ({
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
   // The report's style sheet is a string, kept word for word as the desktop app has it (analysis/reportHtml.ts), and no minifier looks into one: what is said there to whoever reads the source went out with the page and with every report.
-  transform: (code, id) => (/\/analysis\/reportHtml\.ts$/.test(id) ? { code: code.replace(/(const REPORT_CSS = `)((?:\\.|[^`\\])*)(?=`)/, (_, a, css) => a + css.replace(/ *\/\*[\s\S]*?\*\/\n?/g, '').replace(/\n +/g, ' ')), map: null } : undefined),
+  transform: (code, id) => (/\/analysis\/reportHtml\.ts$/.test(id) ? { code: code.replace(/(const REPORT_CSS = `)((?:\\.|[^`\\])*)(?=`)/, (_, a, css) => a + css.replace(/ *\/\*[\s\S]*?\*\/\n?/g, '')), map: null } : undefined),
   // Said here too: Vite goes on to its last step, and that one's failure, of a page not written, is all it prints.
   generateBundle: { order: 'post', handler: (_, bundle) => { try { share(bundle) } catch (e) { console.error(e.message); throw e } } },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet

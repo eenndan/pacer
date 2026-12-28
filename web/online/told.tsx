@@ -1,6 +1,6 @@
 // What everybody in a club is told, on its page (SRV-99): who made it says it, once, with a day to come to if there is one; whoever is in it reads it here and in their Activity, answers in a tap or a line,
 // or wants none of it in Activity. Nobody else reads any of it (server/src/domains/groups/posts.ts).
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { trackNames } from '../src/boards/names'
 import { onward } from '../src/boards/onward'
 import { Pick } from '../src/boards/Pick'
@@ -218,7 +218,7 @@ export function Told({ club, me, q }: { club: ClubTop; me: User | null; q?: stri
   // Of what others answer nobody tells this page: it looks when somebody comes back to it.
   useEffect(() => { let at = Date.now(); const turned = () => { if (!document.hidden && Date.now() - at > AWAY) { at = Date.now(); first.retry() } }; document.addEventListener('visibilitychange', turned); return () => document.removeEventListener('visibilitychange', turned) }, [])
   // The one they were told of is what they came for, further down as it may be. It is gone, or is not to be had: the news itself.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!here || asked === null || led.current === asked) return
     const { items, ahead } = shown.current!, those = order(items, ahead, asked), i = asked ? those.findIndex((p) => p.id === asked) : -1
     if (asked && i < 0 && wanted.current !== asked) return first.retry()

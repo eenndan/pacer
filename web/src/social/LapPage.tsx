@@ -172,7 +172,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} lap on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} driver on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
   // over it that is a step too; from one to another it is the same step.
@@ -210,7 +210,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   )
   const moderate = () => { open(null); void import('./Moderate').then((m) => m.openModeration(dots.current!, { user: post.author, post }, onHidden), (e) => toast(failed(e), { bad: true })) }
   // The focus goes with the fold: the button that was pressed is no longer there.
-  const turn = (on: boolean) => { unfold(on); requestAnimationFrame(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
+  const turn = (on: boolean) => { unfold(on); queueMicrotask(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
     <article ref={root} class={`lp ${beside_ ? 'talked' : ''}`}>
       {title}
@@ -286,7 +286,7 @@ function About(props: { post: LapPost; beside?: LapPost; counts: Parameters<type
       {post.caption ? <p><Words text={post.caption} mentions={post.mentions} /></p> : null}
       {props.children}
       {props.first || post.demo || post.source || post.trace.logger || post.visibility !== 'public' ? <div class="lp-tags">
-        {props.first ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} /><OfLogger post={post} />
+        {props.first && !post.alone ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} /><OfLogger post={post} />
         {post.visibility === 'public' || post.source ? null : <span class="k-chip tag"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}</div> : null}
       <SetupLine post={post} beside={props.beside} />
       <Counts in={props.counts} />
