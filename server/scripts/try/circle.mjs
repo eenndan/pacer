@@ -101,7 +101,7 @@ const shares = (w, at, vehicleClass = 'Senior') => { const s = Math.round(at * 1
   const before = await named(`strassmuller${run}`)
   await cron()
   ok('and one whose name was laid down before, after the clean-up', !before && await named(`strassmuller${run}`))
-  await w.ask('more/account/close', `circle_w${run}`)
+  await w.ask('more/account/close', `circle_w${run}`, true)
 }
 const told = async (w, kind) => (await w.ask(act)).items.filter((i) => i.kind === kind)
 const d1 = await shares(d, T); await shares(e, T + 2)

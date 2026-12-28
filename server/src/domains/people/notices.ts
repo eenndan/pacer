@@ -43,7 +43,7 @@ export const notices: Table = {
 /** `account/object`: why it is wrong that this account is shut. Said again before it was answered, the later words count. */
 export async function object(c: Ctx, said: unknown): Promise<void> {
   const who = need(c).id, text = words(said, 3000)
-  if (!(await c.one(sql`SELECT 1 FROM users WHERE id = ${who} AND banned_at IS NOT NULL`))) throw no('Your account is open.')
+  if (!(await c.one(sql`SELECT 1 FROM users WHERE id = ${who} AND banned_at IS NOT NULL AND (leaves_at IS NULL OR staff_shut = 1)`))) throw no('Your account is open.')
   if (text.length < 10) throw no('Say why it is wrong, in a sentence or two.')
   await limit(c, 'object', 5, DAY, who)
   await c.run(sql`INSERT INTO objections (id, user_id, at, text) VALUES (${newId('ob')}, ${who}, ${c.now}, ${text}) ON CONFLICT (user_id) WHERE done_at IS NULL DO UPDATE SET text = excluded.text`)

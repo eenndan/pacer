@@ -32,6 +32,6 @@ await db(`UPDATE highlights SET stories = '["se-${run}-b","se-${run}-c"]' WHERE 
 const second = await left()
 await day(25 * 36e5); await cron()
 ok('a story that is over goes, one in a highlight stays, and one taken out of it long after goes with the look of the day', `${first} ${second} ${await left()}` === 'bcd bcd bc')
-await me.ask('more/account/close', `settled_${run}`)
+await me.ask('more/account/close', `settled_${run}`, true)
 await db(`DELETE FROM users WHERE id LIKE '${like}'`)
 done()

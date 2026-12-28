@@ -28,7 +28,7 @@ await boss.ask('more/staff/hide', 'lap', laps.hid.id, true)
 await boss.ask('more/staff/ban', h('shut'))
 await me.ask('social/block', h('barred')); await all.bars.ask('social/block', h('me'))
 await me.ask('social/mute', h('mute'))
-await all.closed.ask('more/account/close', h('closed'))
+await all.closed.ask('more/account/close', h('closed'), true)
 /** Whether each can be opened: that is what all else is held against. */
 const opens = async (p) => new Set((await Promise.all(KINDS.map(async (k) => ((await p.raw('social/post', laps[k].id)).value ? k : null)))).filter(Boolean))
 const kindsIn = (v) => { const s = JSON.stringify(v ?? null); return KINDS.filter((k) => s.includes(laps[k].id)) }

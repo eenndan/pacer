@@ -158,25 +158,37 @@ const around = async (c: Ctx, k: HiddenKind, id: string): Promise<string[]> => (
  *  nothing staff hid for itself; whom they followed and what they liked is gone for good. */
 async function ban(c: Ctx, id: string, on: boolean, also: (who: string | null) => Sql[] = () => [], why?: string): Promise<boolean> {
   // Two of staff at once shut it at one moment, the first's: with two, what was hidden at the other would never come back.
-  const u = await c.one<{ staff: number; banned_at: number | null }>(sql`SELECT staff, banned_at FROM users WHERE id = ${id}`)
+  const u = await c.one<{ staff: number; banned_at: number | null; leaves_at: number | null; staff_shut: number }>(sql`SELECT staff, banned_at, leaves_at, staff_shut FROM users WHERE id = ${id}`)
   if (!u) throw lost('That driver')
   if (u.staff) throw no('Staff cannot be shut out here.')
+  // Closed by its own person: out of sight already. Staff's word shuts the way back, or opens that again, and no more (SRV-102).
+  if (u.leaves_at !== null) {
+    if (!!u.staff_shut === on) return false
+    await c.batch([sql`UPDATE users SET staff_shut = ${on ? 1 : 0} WHERE id = ${id}`, ...(on ? [sql`DELETE FROM sessions WHERE user_id = ${id}`] : [settled(c, id)]), ...also(id)])
+    if (on) c.later(tellShut(c, id, why))
+    return true
+  }
   if (!!u.banned_at === on) return false
-  const was = u.banned_at ?? 0, made = Object.entries(HIDES).filter(([k]) => k !== 'club' && k !== 'challenge' && !BY_ITSELF.includes(k)).map(([, [table, by]]) => (on
+  await outOfSight(c, id, on, [], [...(on ? [] : [settled(c, id)]), ...also(id)])
+  if (on) c.later(tellShut(c, id, why))
+  return true
+}
+const settled = (c: Ctx, id: string): Sql => sql`UPDATE objections SET done_at = ${c.now}, done_by = ${c.who}, back = 1 WHERE user_id = ${id} AND done_at IS NULL`
+/** All of somebody out of everybody's sight, or back into it, in one go. `first`: before anything is taken away; `last`: once it is done. */
+export async function outOfSight(c: Ctx, id: string, on: boolean, first: Sql[] = [], last: Sql[] = []): Promise<void> {
+  const was = (await c.one<{ at: number | null }>(sql`SELECT banned_at AS at FROM users WHERE id = ${id}`))?.at ?? 0, made = Object.entries(HIDES).filter(([k]) => k !== 'club' && k !== 'challenge' && !BY_ITSELF.includes(k)).map(([, [table, by]]) => (on
     ? sql`UPDATE ${new Sql(table, [])} SET hidden_at = (SELECT banned_at FROM users WHERE id = ${id}) WHERE ${new Sql(by, [])} = ${id} AND hidden_at IS NULL`
     : sql`UPDATE ${new Sql(table, [])} SET hidden_at = NULL WHERE ${new Sql(by, [])} = ${id} AND hidden_at = ${was}`))
   const liked = on ? await c.all<{ what: string; of_id: string }>(sql`SELECT what, of_id FROM marks WHERE what IN ('lap-like', 'comment-like', 'analysis-like') AND by_id = ${id}`) : [], of = (what: string) => list(liked.filter((m) => m.what === what).map((m) => m.of_id))
   const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
   const boards = await firsts(c, id)
-  await c.batch([sql`UPDATE users SET banned_at = ${on ? sql`COALESCE(banned_at, ${c.now})` : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
+  await c.batch([...first, sql`UPDATE users SET banned_at = ${on ? sql`COALESCE(banned_at, ${c.now})` : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
     sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival', 'bell', 'mine') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
     sql`DELETE FROM marks WHERE by_id = ${id} AND what IN ('lap-like', 'comment-like', 'analysis-like')`,
     ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : []),
-    ...boards.flatMap((b) => told(c, b)), ...(on ? [] : [sql`UPDATE objections SET done_at = ${c.now}, done_by = ${c.who}, back = 1 WHERE user_id = ${id} AND done_at IS NULL`]), ...also(id)])
-  if (on) c.later(tellShut(c, id, why))
+    ...boards.flatMap((b) => told(c, b)), ...last])
   if (on) { c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end()); tell(c, near.map((n) => n.by_id), { names: ['activity', 'stories', 'messages', 'analyses', 'reviews', 'sets'], gone: { all: laps.map((l) => l.id) } }) }
-  return true
 }
 /** What was done, why, and what can be done against it: they are signed out and see it nowhere else. */
 async function tellShut(c: Ctx, id: string, why?: string): Promise<void> {
