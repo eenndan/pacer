@@ -96,5 +96,5 @@ await db(`INSERT INTO holders VALUES ('${a.me.id}', 7), ('nobody-${run}', 1) ON 
 await cron()
 ok('and what is wrong is put right by the clean-up', !(await odd()).length)
 ok('and nothing is kept of a track that is gone', !(await db(`SELECT 1 FROM held WHERE track_id IN ('${track}', '${other}')`)).length)
-await Promise.all(people.map((p, i) => p.ask('more/account/close', `held_${'abcde'[i]}${run}`)))
+await Promise.all(people.map((p, i) => p.ask('more/account/close', `held_${'abcde'[i]}${run}`, true)))
 done()

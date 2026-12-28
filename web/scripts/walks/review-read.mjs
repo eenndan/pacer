@@ -43,8 +43,10 @@ export default {
     await main.getByRole('button', { name: 'Keep C8 for next session' }).click()
     await main.getByRole('link', { name: 'See what is kept' }).click()
     await page.waitForURL(/#\/card/)
-    await main.getByText('C8', { exact: true }).first().waitFor()
-    const card = await main.evaluate((e) => e.innerText + [...e.querySelectorAll('textarea, input')].map((x) => x.value).join(' '))
+    // The words themselves are waited for: the review says "C8" too, and stands there until the card has come (red in Safari's engine, SRV-94).
+    const read = () => main.evaluate((e) => e.innerText + [...e.querySelectorAll('textarea, input')].map((x) => x.value).join(' ')).catch(() => '')
+    let card = await read()
+    for (let i = 0; i < 100 && !/Wet: Open the wheel sooner\./.test(card); i++) { await page.waitForTimeout(200); card = await read() }
     expect(/Wet: Open the wheel sooner\./.test(card), `the card is without the words: ${card.slice(0, 300)}`)
     return says[0]
   } },

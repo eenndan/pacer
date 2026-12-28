@@ -48,7 +48,7 @@ await did('read it', 'community/messages/readThread', 'many-1', Date.now())
 await did('Activity is read', 'social/seen', Date.now())
 await did('set a goal', 'social/setGoal', { trackId: track, vehicleClass: 'Rental', timeS: 30 })
 await did('change the name', 'social/updateMe', { name: 'Somebody Else', handle: me.handle })
-if (args.includes('--close')) { await did('take everything out', 'more/account/takeOut'); await did('close the account', 'more/account/close', me.handle) }
+if (args.includes('--close')) { await did('take everything out', 'more/account/takeOut'); await did('close the account', 'more/account/close', me.handle, true) }
 rows.sort((a, b) => b.read + b.wrote - a.read - a.wrote)
 console.log('    read   wrote  statements  in D1 ms  whole ms')
 for (const r of rows) console.log(`${String(r.read).padStart(8)}  ${String(r.wrote).padStart(6)}  ${String(r.asks).padStart(10)}  ${r.db.toFixed(1).padStart(8)}  ${r.ms.toFixed(0).padStart(8)}  ${r.name}${r.status === 200 ? '' : `  ANSWERED ${r.status}`}`)

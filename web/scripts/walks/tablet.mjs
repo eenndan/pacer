@@ -44,6 +44,8 @@ export default {
     expect(!all.length, `${all.length}: ${all.slice(0, 14).join('\n        ')}`)
     return `${pages} pages in ${WINDOWS.length} windows`
   } },
-  /** Words that lie on each other, are cut, are too faint or run over, and what has no name: as on a phone (sight.mjs). Half a tablet is a phone's page, wider: `first-window` has it. */
-  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 820, height: 900 } }, walk: (w) => everyPage(w, 16, [['dark', 820]], '?social-as=apex_otter') },
+  /** Words that lie on each other, are cut, are too faint or run over, and what has no name: as on a phone (sight.mjs). */
+  // Two, a look each: in one they took 196 and 201 s of the 220 there are on GitHub's machine, and once more (SRV-102).
+  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 678, height: 844 } }, walk: (w) => everyPage(w, 16, [['light', 678]], '?social-as=apex_otter') },
+  'every-page-tablet-dark': { as: { ...TOUCH, viewport: { width: 820, height: 844 } }, walk: (w) => everyPage(w, 16, [['dark', 820]], '?social-as=apex_otter') },
 }

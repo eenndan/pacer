@@ -3,12 +3,12 @@
 // beyond its own address fails the walk it came from.
 //
 //   npm run build && npm run smoke                 all of it
-//   npm run smoke -- compare,share                 the walks with one of these in their name
+//   npm run smoke -- compare,share                 the walks with one of these in their name; one that has `hand: true` runs only so
 //   npm run smoke -- --dist DIR --jobs 2 --show    another build · how many at once (3) · with a window
 //   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
-//   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
+//   npm run smoke -- --list                          their names, files and limits alone; with --shard 1/2, those of that machine
 //   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
 //   npm run smoke -- --at 3.5                      as in so many days, or --at 2026-12-31T23:50Z: what will be red by the calendar alone. Pages and walks have that clock, workers have not
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
@@ -55,11 +55,12 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
 }
 /** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 28 December, of 30 runs): so are the parts of --shard made
  *  even, and the longest begin first. One that is not here is dealt out all the same. */
-const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 110, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 162, 'first-window': 70, 'focus-in-one-step': 190, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 110, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 100, 'every-page-tablet-dark': 100, 'first-window': 70, 'focus-in-one-step': 190, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
 /** How long one may take before it is called stuck: twice its time, in no less than three minutes. The slowest of 30 runs took 1.7 times its own. Without an end 'days-go-by' once stood for nine
  *  minutes, until GitHub cut the machine off, and nobody was told which walk it was, nor where (SRV-94). */
 const most = (n) => Math.max(180, 2 * secs(n)) * throttle
-const ALL = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+/** `hand: true`: one that runs only where it is asked for by name. It presses whatever there is, and what then happens is not the same twice on a slow machine. */
+const ALL = Object.keys(WALKS).filter((n) => (only.length ? only.some((o) => n.includes(o)) : !WALKS[n].hand))
 if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
 const NAMES = deal(ALL, parts, secs)[part - 1]   // --shard 1/2: each walk is in exactly one part
 
@@ -73,7 +74,7 @@ async function preview() {
 }
 
 if (!NAMES.length) { console.error(`no walk is called that: ${Object.keys(WALKS).join(', ')}`); process.exit(2) }
-if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}`); process.exit(0) }
+if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}  ${most(n)} s`); process.exit(0) }
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
@@ -140,6 +141,9 @@ const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; req
 
 /** `f`'s answer, or null after `ms`. */
 const within = (ms, f) => Promise.race([f, new Promise((ok) => setTimeout(ok, ms, null))]).catch(() => null)
+
+/** Those that came near their limit: told of while they are well, and not first when one is red. On GitHub it stands at the run as a warning; near.mjs has it for all runs of a day. */
+const NEAR = 0.75, close = []
 
 /** What each walk under way has found wrong, by its name. */
 const under = []
@@ -222,6 +226,8 @@ async function run(name) {
     // What it has set to answer for the server may be at it still: that is over with the walk.
     for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})))   // it may have closed one itself
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
+    const took = (Date.now() - from) / 1000
+    if (took > NEAR * most(name)) close.push([name, took])
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
     if (cut) return   // its page was closed under it, and it has been named
@@ -250,5 +256,6 @@ try {
   await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
   if (cut) await new Promise(() => {})   // it ends as one that was cut off, and not as all well
   console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address${woken ? `; Chrome woken ${woken} times` : ''}; ${s(Date.now() - t0)}`)
+  for (const [n, took] of close) console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=A walk near its limit::' : '      near its limit: '}${n} took ${took.toFixed(0)} s, and is called stuck after ${most(n)}. Deal it into two, or put its time in LONG right (web/scripts/smoke.mjs).`)
 } catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)

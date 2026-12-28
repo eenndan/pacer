@@ -18,8 +18,8 @@ const watch = () => {
 const NOT = /^(Delete|Remove everything|Sign out|Choose a folder|Choose|Add (your )?video|Open a (friend's )?file|Record)/
 
 export default {
-  /** One of each kind of button on every page, by its key; not those in a sheet, nor one that is chosen or deletes (focus_check.mjs reads the source of all). Where it goes with its press, a key pressed at once is on what came, and what the page gives the focus to is no step behind. */
-  'focus-in-one-step': async ({ page, go }) => {
+  /** One of each kind of button on every page, by its key; not those in a sheet, nor one that is chosen or deletes (focus_check.mjs reads the source of all). By hand, `npm run smoke -- focus-in-one-step`, after work on what is pressed: on GitHub's machine it was red one time in three for what it was too early to see, and focus_check holds each pull request. Where it goes with its press, a key pressed at once is on what came, and what the page gives the focus to is no step behind. */
+  'focus-in-one-step': { as: {}, hand: true, walk: async ({ page, go }) => {
     await oneHour(page)
     await page.addInitScript(watch)
     const seen = new Set(), wrong = new Set()
@@ -51,10 +51,10 @@ export default {
         seen.add(next.k)
         await page.keyboard.press('Enter')
         pressed++
-        await page.waitForTimeout(120)
+        await page.waitForTimeout(200)
         if (await page.evaluate(() => window.__went.length).catch(() => 0)) await page.waitForTimeout(150)   // a second mover comes a step behind
-        const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement || !!document.activeElement?.closest('dialog'), there: !!first?.isConnected } }).catch(() => null)
-        // Another page has its own heading, once it is there; and a sheet takes the focus as it opens, on a slow machine that of the press before.
+        const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement || !!document.activeElement?.closest('dialog, aside'), there: !!first?.isConnected } }).catch(() => null)
+        // Another page has its own heading, once it is there; and a sheet, or the comments beside a film, take the focus as they open, on a slow machine that of the press before.
         if (!w || await page.evaluate((r) => location.hash.split('?')[0] !== r.split('?')[0], r)) continue
         gone++
         if (w.then === 'nothing' && w.first === 'what loads') { await page.waitForTimeout(2300); if (await page.evaluate(() => document.activeElement === document.body)) wrong.add(`${r}, "${next.name}": the focus is on nothing, also once all has loaded`) }
@@ -64,7 +64,7 @@ export default {
     expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, Number(process.env.FOCUS_MOST ?? 12)).join('\n        ')}`)
     expect(pressed > 100 && gone > 10, `only ${pressed} were pressed and ${gone} went: is it looked at any more?`)
     return `${pressed} kinds of buttons, ${gone} went as they were pressed`
-  },
+  } },
   /** The browser's Back, and what lies over a page goes with it; the page that comes has the focus. */
   'back-takes-what-lies-over': async ({ page, go, on, step }) => {
     const back = async (what, to = 'h1') => {

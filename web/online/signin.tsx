@@ -13,7 +13,7 @@ import { lineOf } from '../src/social/ui'
 import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
 import { AS, ONLY } from './look'
 import { owner, turnOver, who } from './seen'
-import { Shut } from './leave'
+import { Closed, Shut } from './leave'
 import './first.css'
 import './signin.css'
 import { ask } from './wire'
@@ -142,7 +142,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
   useEffect(() => { if (!prove) look() }, [])
-  const entered = async (r: Entered) => {
+  const entered = async (r: Entered, offers = true) => {
     if ('texts' in r) { put(r); go('texts'); return }
     const { fresh } = r
     const s = await state()
@@ -153,12 +153,13 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     anew()
     if (fresh) return go('name')
     toast(`Welcome back, ${s.me!.name}`)
-    if (step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
+    if (offers && step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
   }
   const welcome = () => { toast('Welcome. Your account is made'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
-  if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
+  if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
+  if (st.shut && step !== 'texts') return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />

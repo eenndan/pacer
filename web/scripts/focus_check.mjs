@@ -9,6 +9,7 @@ const WAITS = [
   ['src/app/App.tsx', 'heading.current', 'a recording opens: until then its page is hidden'],
   ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],
   ['src/app/FilmAgain.tsx', '.slot-video .player-btn', 'the film is opened first, and brings its own buttons'],
+  ['src/social/LapPage.tsx', '#lp-react button', 'the sheet it was pressed in is modal until it is gone', 'soon' /* with #1752 */],
   ['src/app/panels.ts', '.steadier .switch', 'as above'],
   ['src/compare/DrawLayer.tsx', 'e.focus()', 'the press that wants the field takes the focus away itself, after it'],
   ['online/signin.tsx', 'box.current?.focus()', 'the field is off until the wrong code is dealt with'],
@@ -32,6 +33,6 @@ for (const f of ['src', 'online'].flatMap((d) => readdirSync(join(web, d), { rec
     else wrong.push(`${f}:${line} puts the focus in ${m[1]}: ${/[^\n]*\.focus\([^\n]*/.exec(b)[0].trim().slice(0, 140)}`)
   }
 }
-WAITS.forEach(([f, w], i) => { if (!used.has(i)) wrong.push(`${f}: "${w}" is let wait, and is there no more`) })
+WAITS.forEach(([f, w, , soon], i) => { if (!used.has(i) && !soon) wrong.push(`${f}: "${w}" is let wait, and is there no more`) })
 if (wrong.length) { console.error(wrong.map((w) => `FAIL  ${w}`).join('\n')); process.exit(1) }
 console.log(`ok    in ${files} files the focus comes with what is drawn; ${WAITS.length} wait, each for a reason`)

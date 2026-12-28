@@ -144,7 +144,7 @@ async function ann() {
   await shut.getByText('first make a backup').waitFor()
   if (shots) { await one.page.waitForTimeout(500); await one.page.screenshot({ path: `${shots}/close.png` }) }
   await shut.getByRole('textbox').fill(a)
-  await shut.getByRole('button', { name: 'Close the account for good' }).click()
+  await shut.getByRole('button', { name: 'Close the account', exact: true }).click()
   await one.page.getByText('Your account is closed').waitFor()
   await one.on('button', 'Done').click()
   await one.page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
