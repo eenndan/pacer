@@ -13,7 +13,7 @@ function List({ st }: { st: Studio }) {
     next.splice(to, 0, ch)
     st.rows(next)
     // The hand stays on the row it moves; at an end, on the way back.
-    requestAnimationFrame(() => { const all = box.querySelectorAll<HTMLButtonElement>(`[data-ch=${ch}] button[data-way]`), b = [...all].find((x) => x.dataset.way === way && !x.disabled) ?? [...all].find((x) => !x.disabled); b?.focus() })
+    queueMicrotask(() => { const all = box.querySelectorAll<HTMLButtonElement>(`[data-ch=${ch}] button[data-way]`), b = [...all].find((x) => x.dataset.way === way && !x.disabled) ?? [...all].find((x) => !x.disabled); b?.focus() })
   }
   const row = (ch: Channel) => {
     const i = shown.indexOf(ch), on = i >= 0

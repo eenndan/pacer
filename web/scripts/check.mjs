@@ -13,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  focus: ['node', 'scripts/focus_check.mjs'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
@@ -57,6 +58,7 @@ const CHECKS = {
   begin: [tsx, 'src/watch/begin_check.ts'],
   films: [tsx, 'src/world/turns_check.ts'],
   mp4: [tsx, 'src/world/sampleMp4_check.ts'],
+  opus: [tsx, 'src/talk/opus_check.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   day: [tsx, 'src/days/recap_check.ts'],
   scrub: [tsx, 'src/video/scrub_check.ts'],

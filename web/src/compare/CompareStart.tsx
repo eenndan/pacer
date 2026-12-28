@@ -1,5 +1,5 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
@@ -74,7 +74,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   )
 }
 export default function CompareStart() {
-  useEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
+  useLayoutEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
   // A video without telemetry that was opened as a recording (WEB-307).
   useEffect(() => { const { session, files, plain = [] } = store.get(); if (session?.videoOnly && location.hash.endsWith('?video')) openOne((x) => openVideo(x, [...files, ...plain].map((f) => f.file))) }, [])
   const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close[0] : null

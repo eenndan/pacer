@@ -322,7 +322,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     range.current = windowOf(52 + GAP)
     focus.current = news[0]!.id
     again()
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
+    queueMicrotask(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
   }
   /** The kart on its ring: how far it is pulled, 0 to 1, or going round while the laps are asked for. */
   const pulled = (f: number, going = false) => {
@@ -352,7 +352,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       focus.current = null
       again()
       void ask2()
-      if (inside) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
+      if (inside) queueMicrotask(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
     } catch (e) {
       if (live.current) { say(lineOf(e)); tell(lineOf(e)) }
     } finally {
