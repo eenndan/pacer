@@ -39,9 +39,9 @@ export interface OwnProps { i: number; n: number; leave?: () => void; /** Takes 
 type Others = NonNullable<Awaited<ReturnType<ReturnType<typeof othersOf>>>>
 export type Beside = Others[number] | Between
 
-const besides = async (mine: LapPost[]) => (await Promise.all(mine.map(async (m) => (await boardNear(m.track.id, { vehicleClass: m.vehicleClass }, { first: 1, timeS: m.lapTimeS }).catch(() => ({ rows: [] }))).rows.map(({ post: p }) => ({ p, m, by: p.lapTimeS - m.lapTimeS }))))).flat()
+const nextTo = async (mine: LapPost[]) => (await Promise.all(mine.map(async (m) => (await boardNear(m.track.id, { vehicleClass: m.vehicleClass }, { first: 1, timeS: m.lapTimeS }).catch(() => ({ rows: [] }))).rows.map(({ post: p }) => ({ p, m, by: p.lapTimeS - m.lapTimeS }))))).flat()
 const KEPT_MS = 60_000
-let asked: { key: string; at: number; is: ReturnType<typeof besides> } | null = null
+let asked: { key: string; at: number; is: ReturnType<typeof nextTo> } | null = null
 /** So many boards a neighbour is looked for on: those the reader drove last. */
 const BOARDS = 3
 /** Whom to follow, each with the one reason that says most: next to the reader in time, on either side, the nearest first; holds a record, drives a lot. */
@@ -53,7 +53,7 @@ export async function people(n = 8): Promise<Suggested[]> {
   for (const p of own.posts.filter((p) => p.author.id === r.id && !p.source && !p.demo).sort((a, b) => b.createdAt - a.createdAt)) { const k = `${p.track.id} ${p.vehicleClass}`, was = best.get(k); if (was ? p.lapTimeS < was.lapTimeS : best.size < BOARDS) best.set(k, p) }
   // Home, its side and Activity ask for the same: once for the laps there are, for a while.
   const key = [...best.values()].map((p) => p.id).join(' ')
-  if (asked?.key !== key || Date.now() - asked.at > KEPT_MS) asked = { key, at: Date.now(), is: besides([...best.values()]) }
+  if (asked?.key !== key || Date.now() - asked.at > KEPT_MS) asked = { key, at: Date.now(), is: nextTo([...best.values()]) }
   const near = await asked.is
   for (const { p, m, by } of near.filter((x) => Math.abs(x.by) < NEAR_S).sort((a, b) => Math.abs(a.by) - Math.abs(b.by))) add(p.author, besideSaid(by, lapLevel(p, m), 'you', m.track.name))
   for (const { profile: { user, stats } } of ex.drivers) {
