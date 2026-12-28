@@ -1,6 +1,6 @@
-// The sentence of result.ts, where two laps stand on a card.
+// The sentence of whoQuicker.ts, where two laps stand on a card.
 import type { LapPost } from '../social/contracts'
-import { called, resultOf } from './result'
+import { called, resultOf } from './whoQuicker'
 import './Result.css'
 
 /** `all`: how sure in any case; else only of two that are level, for that is what the sentence leaves open. */

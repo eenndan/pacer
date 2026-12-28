@@ -5,7 +5,7 @@ import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../co
 import { SPREAD } from '../compare/spread'
 import { nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
-import { called as two, resultOf } from '../compare/result'
+import { called as two, resultOf } from '../compare/whoQuicker'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'

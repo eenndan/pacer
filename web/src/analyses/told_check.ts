@@ -7,7 +7,7 @@ import type { LapTelemetry } from '../social/contracts'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { LAP, REF } from './model'
 import { cornersFor, holdOf, saysOf } from './told'
-import { called, resultOf } from '../compare/result'
+import { called, resultOf } from '../compare/whoQuicker'
 import { isLevel, lapLevel } from '../compare/level'
 
 const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
@@ -44,7 +44,7 @@ for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.
   const c = all[0]!.c, whole = holdOf(cmp, { id: 'x', atM: c.enter * m, toM: c.exit * m, text: 'Look' })
   if (Math.abs(whole - c.exit) > 0.002) fail(`${id}: of a whole corner it holds at ${whole}, its story at ${c.exit}`)
 } }
-// Who was quicker over the whole lap (compare/result.ts): the same two, the same quick one and the same figure from either side; nobody is said to be quicker where GPS can't tell.
+// Who was quicker over the whole lap (compare/whoQuicker.ts): the same two, the same quick one and the same figure from either side; nobody is said to be quicker where GPS can't tell.
 for (const p of w.posts) for (const q of w.posts) {
   if (p === q || p.track.id !== q.track.id || p.author.id === q.author.id) continue
   const r = resultOf(p, q), back = resultOf(q, p), quick = p.lapTimeS < q.lapTimeS ? p : q, by = `${Math.abs(p.lapTimeS - q.lapTimeS).toFixed(3)}\u00a0s`, even = isLevel(p.lapTimeS - q.lapTimeS, lapLevel(p, q)), name = quick.mine ? 'You' : quick.author.name, same = p.lapTimeS === q.lapTimeS

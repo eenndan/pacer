@@ -12,13 +12,13 @@ import { headSays } from './walk'
 import { type Studio, useStudio } from './store'
 import { roadUnsure, shapeOf } from '../social/layouts'
 import { to } from '../social/routes'
-import { resultOf } from './result'
+import { resultOf } from './whoQuicker'
 import './Losses.css'
 import './Result.css'
 
 const usual = () => import('./Usual')
 
-/** Who was quicker over the whole lap: first of all that is said (result.ts). */
+/** Who was quicker over the whole lap: first of all that is said (whoQuicker.ts). */
 export function First({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots), mine = slots[focus]
   if (!focus || !mine) return null

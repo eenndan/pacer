@@ -20,5 +20,5 @@
 /* As tall as what is said mostly is: two lines, three on a phone. */
 .cs-say > .k-skel { height: 42px; } .cs-side .cs-say { min-height: 84px; } .cs-wide .cs-side .cs-say { min-height: 63px; } @media (max-width: 767px) { .cs-say > .k-skel { height: 63px; } }
 /* A low phone: the sentence takes its room from what is round it, for what to do about it is to stay on the first screen (SRV-104.17). */
-.cs-phone[data-short] > .cs-first { min-height: 38px; gap: 0; } .cs-phone[data-short] > .cs-first b { font-size: 19px; line-height: 22px; } .cs-phone[data-short] > .cs-first small { font-size: 12px; line-height: 16px; }
+.cs-phone[data-short] > .cs-first { min-height: 38px; gap: 0; } .cs-phone[data-short] > .cs-first b { font-size: 16px; line-height: 20px; } .cs-phone[data-short] > .cs-first small { font-size: 12px; line-height: 16px; } .cs-phone[data-short] > .cs-first[data-near] b { font-size: 14px; line-height: 20px; }
 .cs-phone[data-short] :is(.cs-lap-go, .cs-lap, .cs-add) { min-height: 44px; } .cs-phone[data-short] .cs-lap-go { padding-block: 3px; } .cs-phone[data-short] .cmp:not([data-full]) .cmp-stage { --c-h: 188px; }

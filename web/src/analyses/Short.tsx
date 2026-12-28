@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
-import { called, resultOf } from '../compare/result'
+import { called, resultOf } from '../compare/whoQuicker'
 import { signed } from '../compare/say'
 import type { CompareAnswer, CompareEngine, CornerCard, Span } from '../compare/types'
 import { friendsIn } from '../friends/names'

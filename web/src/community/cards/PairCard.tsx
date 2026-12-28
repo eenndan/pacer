@@ -19,7 +19,7 @@ import { factsOf, keyCorner } from '../facts'
 import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
 
-/** Beside who was quicker (compare/result.ts), once it is worked out (facts.ts): the corner that says most. Of two that are level nothing. */
+/** Beside who was quicker (compare/whoQuicker.ts), once it is worked out (facts.ts): the corner that says most. Of two that are level nothing. */
 export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
