@@ -7,6 +7,8 @@ const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage()
 page.setDefaultTimeout(20_000)
+// Of each page: that it is about to begin anew (told as it is asked for), and that it has seen another address and done what it does then.
+await ctx.addInitScript(() => { navigation.addEventListener('navigate', (e) => { if (e.navigationType === 'reload') window.__going = true }); addEventListener('hashchange', () => setTimeout(() => { window.__turned = true })) })
 const errors = []
 page.on('pageerror', (e) => { if (!String(e).includes('no such question')) errors.push(String(e.stack).split('\n').slice(0, 4).join(' ')) })
 const sheet = page.locator('dialog.k-sheet'), button = (name, of = sheet) => of.getByRole('button', { name, exact: true })
@@ -44,7 +46,19 @@ try {
   // Two people at one browser: what one compared, and began to write, is not the other's.
   const two = (await ask('social/feed')).value.items, first = two[0], next = two.find((p) => p.id !== first.id && p.track.id === first.track.id) ?? two[1]
   const last = page.getByRole('heading', { name: 'Your last comparisons' }), started = async () => { await page.goto(`${BASE}/#/compare`); await page.reload(); await page.locator('.cv-card:not(:has(.k-skel))').first().waitFor(); await page.waitForTimeout(1500); return last.count() }
-  const /* The page that hears of another person loads itself anew, and may cross the walk's own way there: that one way is as good. */ home = () => page.goto(`${BASE}/#/`).catch((e) => { if (!/interrupted by another navigation/.test(e.message)) throw e }), into = async (n) => { await ask('more/account/local', `an_${n}_${salt}`); await home(); await page.reload(); await page.waitForFunction(async (h) => { const r = await (await fetch('/api/social/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(); return r.value?.handle === h && localStorage.getItem('pacer.online.who') === r.value.id }, `an_${n}_${salt}`); await page.reload() /* the next page would begin anew by itself (seen.ts) */ }
+  /** Somebody else at this browser. The page they come upon begins anew by itself, once: at once where another tab learnt of it first and told, with the next address where it learnt by itself, and not at all where they
+   *  were signed in by the time its script ran. Who is signed in stands in the store a moment before a page hears of it, so a walk that went by that and loaded it anew itself ran into the page's own start (#1695).
+   *  So: the page has taken them in (its tab's own note), it was shown another address, and is not on its way out. */
+  const settled = (p, of) => p.waitForFunction((of) => {
+    if (window.__going || localStorage.getItem('pacer.online.who') !== of || sessionStorage.getItem('pacer.online.last') !== of) return false
+    if (!window.__shown) { window.__shown = true; location.hash = location.hash === '#/about' ? '#/no/such/page' : '#/about' }
+    return !!window.__turned
+  }, of)
+  /** From an empty page: nothing that it still does is in the way of what comes. */
+  const anew = async (p) => { await p.goto('about:blank'); await p.goto(`${BASE}/#/`, { waitUntil: 'commit' }) }
+  const beside = async (path, ...a) => { const r = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(a.map((v, i) => [i, v])) })).json(); if (r.error) throw new Error(r.error.message); return r.value }
+  /** Who it is then. */
+  const into = async (n, p = page) => { await p.goto('about:blank'); await beside('more/account/local', `an_${n}_${salt}`); const { id } = await beside('social/me'); await anew(p); await settled(p, id); await p.goto(`${BASE}/#/`); return id }
   await page.goto(`${BASE}/#/compare/${first.id}/${next.id}`)
   await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.compare.recent')))
   await page.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
@@ -80,10 +94,7 @@ try {
   await sheet.getByRole('button', { name: 'Bring 2 laps' }).click()
   await hold.on
   const oneWent = shared.length === 1 && (await notMine()) === 1, tab = await ctx.newPage()
-  await tab.goto(`${BASE}/#/`)
-  await tab.evaluate(async (h) => { await fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h }) }) }, `an_a_${salt}`)
-  await tab.reload()
-  await tab.waitForFunction((was) => localStorage.getItem('pacer.online.who') !== was, await page.evaluate(() => localStorage.getItem('pacer.online.who')))
+  await into('a', tab)
   hold.free()
   await page.waitForTimeout(3000)
   const marks = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
@@ -91,7 +102,7 @@ try {
   ok('somebody else signs in while laps are brought: none goes up as theirs', oneWent && shared.length === 1 && (await notMine()) === 0 && Object.values(marks).join() === '["old1"]')
   await page.unroute('**/api/social/tracks')
   // Signed out in one tab, what was being typed is gone from both.
-  await into('b')
+  await settled(tab, await into('b'))
   for (const p of [page, tab]) await p.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
   await page.goto(`${BASE}/#/me?privacy`)
   await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
@@ -100,14 +111,12 @@ try {
   ok('signed out, nothing typed is left in any tab', (await Promise.all([page, tab].map((p) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)))).join() === '0,0')
   // A tab that was elsewhere meanwhile, and one that was still loading, were not told of it: they find it out as they open.
   for (const how of ['elsewhere', 'still loading']) {
-    await into('b')
-    await tab.goto(`${BASE}/#/`)
-    await tab.reload()
-    await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
+    const b = await into('b')
+    await anew(tab)
+    await settled(tab, b)
     // Two people one after the other in it, and no new page between: it knows no less of who signed out.
     if (how === 'elsewhere') for (const n of ['a', 'b']) {
-      await into(n)
-      await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
+      await settled(tab, await into(n))
     }
     await tab.evaluate(() => sessionStorage.setItem('pacer.typed.x', '{"text":"of b"}'))
     await page.goto(`${BASE}/#/me?privacy`)

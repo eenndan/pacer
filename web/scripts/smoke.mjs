@@ -28,6 +28,7 @@ import { chromium } from 'playwright'
 import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
+import { guardWaits } from './wait-guard.mjs'
 
 const jobs = Number(after('--jobs', 3)), [part, parts] = after('--shard', '1/1').split('/').map(Number), throttle = Number(after('--throttle', 1)), times = Number(after('--times', 1)), then = after('--at', '0'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 /** Another clock, `by` ms on: here for the walks, and in each page before anything of its own. */
@@ -186,7 +187,7 @@ async function run(name) {
   const hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
     const ctx = await open()
-    page = await ctx.newPage()
+    page = guardWaits(await ctx.newPage())
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
       ctx, url, ...hands(page), person: async () => hands(page = await (await open()).newPage()),
