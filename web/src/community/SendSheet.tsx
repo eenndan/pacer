@@ -37,6 +37,8 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
+  // What a link says to whoever does not follow: nothing is here. Before it is sent, that is said (SRV-102).
+  const mine = import.meta.env.VITE_ONLINE ? laps.filter((p) => p.mine && !p.demo) : [], few = mine.some((p) => p.visibility === 'private') ? 'private' : mine.some((p) => p.visibility === 'followers') ? 'followers' : null
   const told = laps.length && laps.every((p) => p.visibility === 'public') ? clubs : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (!import.meta.env.VITE_ONLINE && laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
@@ -44,6 +46,7 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   return (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
+      {few ? <p class="k-meta" role="note"><Icon name={few === 'private' ? 'lock-simple' : 'users'} size={16} /> {few === 'private' ? 'Only you can open it' : 'Only your followers can open it'}</p> : null}
       {first ? row(first) : null}
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">

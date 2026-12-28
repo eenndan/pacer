@@ -43,17 +43,20 @@ export const Section = (props: { title: string; end?: ComponentChildren; id?: st
   <section class="lp-sec" id={props.id}><header><h2>{props.title}</h2>{props.end}</header>{props.children}</section>
 )
 
-export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; me: User | null }) {
+export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; me: User | null; isMine?: boolean }) {
   const { post, board, me } = props, at = board.findIndex((e) => e.post.author.id === post.author.id)
+  // One's own for few ranks nowhere; under the time others know of, it said "Their best here" and nobody knew why (SRV-102).
+  const apart = props.isMine && post.visibility !== 'public' && !post.demo ? post.visibility === 'private' ? 'only you see it' : 'only your followers see it' : null
   if (board.length < 2) return null
   const from = Math.max(0, Math.min(at - 2, board.length - 5)), near = board.slice(from, from + 5), rows = from > 0 ? [board[0]!, ...near.slice(from > 1 ? 1 : 0)] : near
   return (
     <Section title="Where it ranks" end={<a class="k-btn small" href={to.track(post.track.id, `class=${post.vehicleClass}`)}>Full table</a>}>
+      {apart ? <p class="k-meta">Not this lap: {apart}{at < 0 ? '' : `. For others your best here is ${lapTime(board[at]!.post.lapTimeS)}`}</p> : null}
       <ul class="lm-ranks">
         {rows.map((e) => (
           <li key={e.post.id} class={e.post.author.id === post.author.id ? 'on' : ''}>
             <a href={to.lap(e.post.id)}><span class="n">{e.rank}</span><Avatar user={e.post.author} size={40} />
-              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? 'Their best here' : e.post.conditions}</span></span>
+              <span class="who"><b>{e.post.author.id === me?.id ? 'You' : e.post.author.name}</b><span>{e.post.id === post.id ? 'This lap' : e.post.author.id === post.author.id ? e.post.author.id === me?.id ? 'Your best public lap' : 'Their best here' : e.post.conditions}</span></span>
               <span class="t"><LapTime s={e.post.lapTimeS} size="m" /><span>{e.gapS ? gap(e.gapS) : 'Record'}</span></span></a>
             {e.post.id === post.id ? <span class="k-icon-btn" /> : <CompareButton post={e.post} vs={post.id} look="icon" />}
           </li>
@@ -87,7 +90,7 @@ export default function LapMore(props: { post: LapPost; board: readonly Leaderbo
   return (
     <>
       {more.data?.from ? <Teachers found={more.data.from} /> : null}
-      <Ranks post={post} board={board} me={me} />
+      <Ranks post={post} board={board} me={me} isMine={props.isMine} />
       {like.length ? <Section title="Laps like this one"><Tiles posts={like} by /></Section> : null}
       {more.data?.laps.length ? <Section title={props.isMine ? 'More of your laps' : `More from ${post.author.name}`} end={<a class="k-btn small" href={to.user(post.author.handle)}>All laps</a>}><Tiles posts={more.data.laps} /></Section> : null}
     </>

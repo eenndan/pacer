@@ -13,7 +13,7 @@ import { tell } from '../live'
 import { answered } from '../marked'
 import { quickestOf } from '../quickest'
 import { regularAt } from '../regular'
-import { ranks, seesLap, unblocked, unmuted } from '../see'
+import { counts, ranks, seesLap, unblocked, unmuted } from '../see'
 import { traceText } from '../short'
 import { and, list, sql, Sql } from '../sql'
 import { trackRows } from '../tracks'
@@ -171,7 +171,7 @@ export const more = {
     reader, known, lapsAt, outline: async (c, id: unknown) => (await trackRows(c, sql`t.id = ${idsIn([id], 1)[0]!}`)).map(trackOf)[0]?.outline ?? [],
     badges, telemetries, bests,
     /** Which of the reader's laps is their best of those that rank, of each class at each track. */
-    ownBests: async (c) => c.all(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, id FROM (SELECT l.track_id, l.vehicle_class, l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND ${ranks()}) WHERE n = 1`),
+    ownBests: async (c) => c.all(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, id FROM (SELECT l.track_id, l.vehicle_class, l.id, ROW_NUMBER() OVER (PARTITION BY l.track_id, l.vehicle_class ORDER BY l.lap_time_s, l.created_at, l.id) AS n FROM laps l WHERE l.author_id = ${c.who} AND ${counts()}) WHERE n = 1`),
     /** Laps by id, whole; what is not there or not theirs is left out. */
     lapsOf: async (c, ids: unknown) => [...(await lapsBy(c, idsIn(ids, IDS))).values()],
   },

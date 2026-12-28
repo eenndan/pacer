@@ -30,6 +30,10 @@ const alive = (c: Ctx, t: Sql): Sql => sql`EXISTS (SELECT 1 FROM thread_people o
 /** Whether `u` (a row of users) has not let the reader in. */
 const asks = (c: Ctx): Sql => sql`(u.messages_for <> 'everyone' AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = u.id AND to_id = ${c.who}))`
 
+/** Whether `u` takes nothing from the reader, not even as a request: from nobody new, or from nobody they do not follow ('only', SRV-102.10). */
+const shuts = (c: Ctx): Sql => sql`(u.messages_for = 'nobody' OR (u.messages_for = 'only' AND ${asks(c)}))`
+const refuses = (u: { name: string; messages_for: string }): SocialError => new SocialError('forbidden', u.messages_for === 'only' ? `${u.name} takes messages only from people they follow.` : `${u.name} doesn't take messages.`)
+
 interface Row { id: string; name: string | null; pair: string | null; made_at: number; seen_at: number; muted: number; request: number; from_at: number; spoke: number | null }
 interface Said { id: string; thread_id: string; by_id: string; at: number; text: string; attach: string | null; talk: string | null; reply_to: string | null; gone_at: number | null; hidden_at: number | null }
 /** Taken back, or out of sight by staff: that one its author still sees. */
@@ -138,10 +142,10 @@ export const messages = {
     if (!Array.isArray(handles) || !handles.length || handles.length > 50 || !handles.every((h) => typeof h === 'string' && h.length <= 40)) throw no(`Write to one driver, or to ${GROUP_MAX - 1} at most.`)
     const named = [...new Set((handles as string[]).map((h) => h.toLowerCase()))].filter((h) => h !== me.user.handle)
     if (!named.length || named.length > GROUP_MAX - 1) throw no(`Write to one driver, or to ${GROUP_MAX - 1} at most.`)
-    const people = await c.all<{ id: string; name: string; messages_for: string }>(sql`SELECT id, name, messages_for FROM users u WHERE handle IN ${list(named)} AND ${heard(c, sql`u.id`)}`)
+    const people = await c.all<{ id: string; name: string; messages_for: string; shut: number }>(sql`SELECT id, name, messages_for, ${shuts(c)} AS shut FROM users u WHERE handle IN ${list(named)} AND ${heard(c, sql`u.id`)}`)
     if (people.length < named.length) throw lost('That driver')
-    const ids = [me.id, ...people.map((p) => p.id)].sort(), pair = ids.join('|'), had = await c.one<{ id: string }>(sql`SELECT id FROM threads WHERE pair = ${pair}`), shut = people.find((p) => p.messages_for === 'nobody')
-    if (!had && shut) throw new SocialError('forbidden', `${shut.name} doesn't take messages.`)
+    const ids = [me.id, ...people.map((p) => p.id)].sort(), pair = ids.join('|'), had = await c.one<{ id: string }>(sql`SELECT id FROM threads WHERE pair = ${pair}`), shut = people.find((p) => p.shut)
+    if (!had && shut) throw refuses(shut)
     if (!had) await limit(c, 'thread', 40, 36e5)
     await c.batch([
       sql`INSERT INTO threads (id, by_id, pair, made_at, last_at) VALUES (${newId('th')}, ${me.id}, ${pair}, ${c.now}, ${c.now}) ON CONFLICT (pair) DO NOTHING`,
@@ -164,10 +168,10 @@ export const messages = {
     const t = await group(c, id), many = `A group has ${GROUP_MAX} drivers at most.`
     if (!Array.isArray(handles) || !handles.length || handles.length >= GROUP_MAX || !handles.every((h) => typeof h === 'string' && h.length <= 40)) throw no(many)
     const named = [...new Set((handles as string[]).map((h) => h.toLowerCase()))]
-    const people = await c.all<{ id: string; name: string; messages_for: string; within: number; refused: number }>(sql`SELECT id, name, messages_for, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND ${stays}) AS within, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND p.left_at >= ${GONE} AND p.request = 1) AS refused FROM users u WHERE handle IN ${list(named)} AND (id = ${c.who} OR ${heard(c, sql`u.id`)})`)
+    const people = await c.all<{ id: string; name: string; messages_for: string; shut: number; within: number; refused: number }>(sql`SELECT id, name, messages_for, ${shuts(c)} AS shut, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND ${stays}) AS within, EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = ${t.id} AND p.user_id = u.id AND p.left_at >= ${GONE} AND p.request = 1) AS refused FROM users u WHERE handle IN ${list(named)} AND (id = ${c.who} OR ${heard(c, sql`u.id`)})`)
     if (people.length < named.length) throw lost('That driver')
-    const come = people.filter((p) => !p.within), shut = come.find((p) => p.messages_for === 'nobody'), ids = list(come.map((p) => p.id))
-    if (shut) throw new SocialError('forbidden', `${shut.name} doesn't take messages.`)
+    const come = people.filter((p) => !p.within), shut = come.find((p) => p.shut), ids = list(come.map((p) => p.id))
+    if (shut) throw refuses(shut)
     const out = come.find((p) => p.refused)
     if (out) throw new SocialError('forbidden', `${out.name} left this group.`)
     if (!come.length) return thread(c, t.id)
@@ -199,7 +203,7 @@ export const messages = {
         sql`UPDATE thread_people SET request = (SELECT ${asks(c)} FROM users u WHERE u.id = thread_people.user_id) WHERE thread_id = ${t.id} AND user_id <> ${me.id} AND ${none}`,
         sql`INSERT INTO messages (id, thread_id, by_id, at, text, attach, talk, sound_key, reply_to) SELECT ${id}, t.id, ${me.id}, MAX(${c.now}, t.last_at + 1), ${words}, ${ref && JSON.stringify(ref)}, ${talk && JSON.stringify(talk)}, ${sound?.key ?? null}, (SELECT id FROM messages WHERE id = ${re} AND thread_id = t.id AND at > ${t.from_at})
           FROM threads t WHERE t.id = ${t.id} AND ${alive(c, sql`t.id`)} AND EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = t.id AND p.user_id = ${me.id} AND ${stays})
-          ${two(t) ? sql`AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND u.messages_for = 'nobody' AND (p.request = 1 OR ${none}))` : sql``} ON CONFLICT (id) DO NOTHING`,
+          ${two(t) ? sql`AND NOT EXISTS (SELECT 1 FROM thread_people p JOIN users u ON u.id = p.user_id WHERE p.thread_id = t.id AND p.user_id <> ${me.id} AND ${shuts(c)} AND (p.request = 1 OR ${none}))` : sql``} ON CONFLICT (id) DO NOTHING`,
         sql`UPDATE threads SET last_at = MAX(last_at, COALESCE((SELECT MAX(at) FROM messages WHERE thread_id = ${t.id}), 0)) WHERE id = ${t.id}`,
         // To answer is to let them in.
         sql`UPDATE thread_people SET request = 0 WHERE thread_id = ${t.id} AND user_id = ${me.id} AND EXISTS (SELECT 1 FROM messages WHERE id = ${id} AND by_id = ${me.id})`,

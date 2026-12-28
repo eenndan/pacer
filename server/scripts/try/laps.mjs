@@ -40,7 +40,7 @@ ok('refused: the other way round; on a track of its own it is one', (await amy.r
 const whole = await share(amy, base + 3, { telemetry: { ...paced(given.trace, base + 3), g: { across: given.trace.t.map(() => 0.5), along: given.trace.t.map(() => 0), source: 'accl' } } })
 ok('telemetry in full; without it the trace', (await bob.ask('social/telemetry', whole.id)).g.across[0] === 0.5 && (await bob.ask('social/telemetry', first.id)).t.length === given.trace.t.length)
 const hidden = await share(amy, base - 5, { visibility: 'private' })
-ok('a private lap is not there, and ranks nowhere', (await bob.fails('not-found', 'social/post', hidden.id)) && (await bob.fails('not-found', 'social/telemetry', hidden.id)) && !hidden.honour && (await bob.ask('social/post', second.id)).toRecordS === 0)
+ok('a private lap is not there, and ranks nowhere; for whose it is it is their best', (await bob.fails('not-found', 'social/post', hidden.id)) && (await bob.fails('not-found', 'social/telemetry', hidden.id)) && hidden.honour?.kind === 'best' && (await bob.ask('social/post', second.id)).toRecordS === 0)
 ok('the demo is shared with nobody', (await share(amy, base - 6, { demo: true })).visibility === 'private')
 const mine = await amy.ask('social/myLaps', track)
 ok('my laps, the quickest first', mine.length === 4 && mine.every((p, i) => !i || p.lapTimeS >= mine[i - 1].lapTimeS) && (await amy.ask('social/myLaps', track, { ranked: true, limit: 1 }))[0].id === first.id && !(await nobody.ask('social/myLaps', track)).length)

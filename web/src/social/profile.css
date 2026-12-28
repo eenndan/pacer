@@ -59,3 +59,4 @@
 @media (max-width: 8rem) { .pf .pt-grid.pt-grid.pt-grid { grid-template-columns: minmax(0, 1fr) !important; } .pf .pt-foot > * { min-width: 0; } .pf .pt-what > * { overflow-wrap: anywhere; white-space: normal !important; } .pf .soc-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; } .pf .pf-by > .k-chip { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; } .pf .bg-row > * { flex: 0 1 auto; max-width: 100%; height: auto; flex-wrap: wrap; white-space: normal; } }
 @media (max-width: 767px) { .pf.own.part .pf-cover { background: none; } }
 .pf .soc-empty + .soc-goal-new { margin-top: var(--s3); }
+.pf-id .pf-as { margin: var(--s2) 0 0; min-height: 36px; }

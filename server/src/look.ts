@@ -11,9 +11,10 @@ export const LOOKS = 'x-as'
 export const FOLLOWER = 'as-follower'
 /** What a driver's page and a lap's ask. */
 const SHOWN = new Set([
-  'social/me', 'social/user', 'social/userFront', 'social/userLaps', 'social/versus', 'social/progress', 'social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/standing', 'social/lapClocks', 'social/learnFrom', 'social/unread',
+  'social/me', 'social/user', 'social/userFront', 'social/userLaps', 'social/versus', 'social/progress', 'social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/standing', 'social/lapClocks', 'social/learnFrom', 'social/unread', 'social/activity', 'social/track', 'social/recordBook', 'social/myLaps', 'social/challengesOf',
   'more/account/state', 'more/circle/reader', 'more/circle/known', 'more/circle/badges', 'more/circle/outline', 'more/circle/telemetries', 'more/circle/bests', 'more/circle/lapsAt', 'more/circle/ownBests',
   'community/analyses/analyses', 'community/analyses/answersTo', 'community/collections/collections', 'community/stories/rings', 'community/stories/highlights', 'community/places/placeReactions', 'community/places/commentsAt', 'community/places/threadAt', 'community/places/gistAt', 'community/beside/beside',
+  'community/reviews/helped', 'community/days/dayNear', 'community/messages/unreadThreads', 'more/boards/near', 'more/kept/since',
 ])
 /** The ties there are, and beside them those of the one who is not there: whom they follow, and away from them whoever is away from `me`. */
 const tiesOf = (me: string, who: string): Sql => sql`ties AS NOT MATERIALIZED (SELECT kind, by_id, to_id, at FROM main.ties UNION ALL SELECT 'block', ${who}, to_id, at FROM main.ties WHERE kind = 'block' AND by_id = ${me} AND to_id <> ${me}
