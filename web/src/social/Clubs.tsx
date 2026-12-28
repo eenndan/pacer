@@ -142,7 +142,8 @@ function OneClub(props: { id: string; q?: string }) {
       </div>
       <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
-        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
+        {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
+        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <Skeleton h={230} radius={18} /> : null) : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
         {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates and its news.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}

@@ -28,6 +28,11 @@ try {
   await line('...and it says that it is', async () => /Record/.test(await rows.first().innerText()) || rows.first().innerText())
   await shot('record')
   await line('a driver’s lap', () => first(`eve_${run}`, second))
+  await line('a driver’s laps at one’s own track before all others', async () => {
+    await coach.ask('social/updateMe', { handle: `coach_${run}`, name: `coach_${run}`, homeTrackId: record.track.id })
+    await db(`UPDATE laps SET created_at = created_at + 864e5 WHERE id = '${other.id}'`)
+    await page.reload(); await open(); return await first(`dan_${run}`, record)
+  })
   await line('a driver’s lap there, by both names', async () => { await field.fill(`ann_${run} Farfield`); await rows.filter({ hasText: time(third) }).first().waitFor(); return await rows.count() === 1 || `${await rows.count()} laps` })
   await line('what is nowhere is said to be nowhere', async () => { await field.fill(`Nowhere ${run} at all`); await sheet.getByText('No lap like that').waitFor() })
   await line('three of one track go together', async () => {

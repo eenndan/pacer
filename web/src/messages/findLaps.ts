@@ -8,8 +8,8 @@ import { VEHICLE_CLASSES, type VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
 
 /** What one says beside a name. Alone they are asked for as a name first: somebody is called Best. */
-/** The track last driven on first, and there the quickest first, as a leaderboard has them. */
-const byTrack = (l: readonly LapPost[]): LapPost[] => { const at = [...new Set(l.map((p) => p.track.id))]; return [...l].sort((p, q) => at.indexOf(p.track.id) - at.indexOf(q.track.id) || p.lapTimeS - q.lapTimeS) }
+/** One's own track first, then the one last driven on, and there the quickest first, as a leaderboard has them: a coach who looked for who holds the record at home was given three other tracks. */
+const byTrack = (l: readonly LapPost[], home?: string): LapPost[] => { const at = [...new Set([...(home ? [home] : []), ...l.map((p) => p.track.id)])]; return [...l].sort((p, q) => at.indexOf(p.track.id) - at.indexOf(q.track.id) || p.lapTimeS - q.lapTimeS) }
 const NOISE = /^(the|of|at|by|laps?|tracks?|records?|best|quickest|fastest)$/i, MOST = 40, EACH = 12, SOME = 3
 export interface Asked { vehicleClass?: VehicleClass; words: string[]; /** Nothing but a class, or "the record". */ bare: boolean }
 /** "Senior record at Kestrel": the class, and the words that name somebody or a place. */
@@ -29,7 +29,7 @@ export async function lapsFor(q: string, home?: string): Promise<LapPost[]> {
   // A name of two words is one answer; a driver and a track are two, and each word is asked for by itself.
   const parts = some || words.length < 2 ? [whole] : await Promise.all(words.slice(0, SOME).map((w) => found(w)))
   const tracks = [...new Map(parts.flatMap((f) => f.tracks).map((t) => [t.track.id, t.track])).values()].map((t) => ({ t, rest: words.filter((w) => !matches(`${t.name} ${t.country}`, w)) })).sort((a, b) => a.rest.length - b.rest.length).slice(0, SOME)
-  const lists = await Promise.all([...tracks.map(({ t, rest }) => board(t.id, rest)), ...(parts.length > 1 ? [] : whole.drivers.slice(0, SOME)).map(async (d) => byTrack((await api.userLaps(d.user.handle, null, vehicleClass ? 100 : EACH)).items.filter((p) => !vehicleClass || p.vehicleClass === vehicleClass).slice(0, EACH)))])
+  const lists = await Promise.all([...tracks.map(({ t, rest }) => board(t.id, rest)), ...(parts.length > 1 ? [] : whole.drivers.slice(0, SOME)).map(async (d) => byTrack((await api.userLaps(d.user.handle, null, 100)).items.filter((p) => !vehicleClass || p.vehicleClass === vehicleClass), home).slice(0, EACH))])
   const r = await whoReads()
   return [...new Map(lists.flat().filter((p) => !r.muted(p.author.id)).map((p) => [p.id, p])).values()].slice(0, MOST)
 }

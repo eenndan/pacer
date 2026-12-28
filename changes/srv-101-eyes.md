@@ -94,3 +94,4 @@
 - Up to four laps of one track go in one message, and its card shows all of them.
 - A lap attached before is still chosen when you add another to it.
 - Compare's switches for the map are behind one button, Map view, and say what they show.
+- The top of a club stands still while it loads: its buttons no longer jump under your thumb.
