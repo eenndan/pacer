@@ -31,7 +31,7 @@ const server = await own(state)
 let bad = 0
 const now = {}
 try {
-  await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled', '--inspector-port', '0'])
+  await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled'])
   process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
   const { as, cron } = await import('./client.mjs?most')
   // What the clean-up has to do in a store just filled: names folded, lines measured.
