@@ -2,7 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
-import { SPREAD } from '../compare/spread'
+import { type Run, SPREAD, runsOf } from '../compare/spread'
 import { heldCorner, rowsOf } from '../compare/walk'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
@@ -25,6 +25,7 @@ export interface Facts {
   compared: Compared
   /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
   laps: Aligned[]; parts: Part[]
+  /** Parts that tell only together, b against a: the map has their colour too. */ runs: Run[]
   /** Where a loses at least the corner's level, the most first. */
   lost: CornerRow[]
   /** And where it gains that much. */
@@ -52,7 +53,7 @@ async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => 
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, lapLevel(a, b))   // as Compare has it, of one driver's laps too
   const top = rowsOf(answer, 1).gain[0], part = top ? heldCorner(answer, top) : null
-  return { a, b, dS, level, corners, compared, laps, parts, first: answer.corners.find((c) => c.part === part)?.n, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
+  return { a, b, dS, level, corners, compared, laps, parts, runs: runsOf(answer, 1), first: answer.corners.find((c) => c.part === part)?.n, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `${secs(dS)} apart, too close for GPS to be sure.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
 /** How far over a corner's own limit it must be to be what a comparison is shown for, and how many such corners make one worth opening first. */

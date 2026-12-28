@@ -22,9 +22,9 @@ export default function TryIt({ st }: { st: Studio }) {
   // A corner that plays with the way out of it, or several parts together, is one row of the list and no part by itself: "Try in C2" stood there while C8 played, and would have been kept (SRV-104).
   const inRow = part !== null || holds || (stretch[0] <= 0 && stretch[1] >= 1) ? [] : answer.corners.filter((k) => k.apex >= stretch[0] && k.apex <= stretch[1])
   const there = inRow.length ? startAt({ ...answer, corners: inRow }, who.own, who.vs)?.c ?? (inRow.length === 1 ? inRow[0]! : null) : null
-  // What plays by itself may be a corner with the way to it, where the corner alone is level: "C1. Level here" stood under "You lose most in C1 with the way to it".
-  const played = holds && heldCorner(answer, holds), held = part ?? there?.part ?? (most ? played : null), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   const name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap'), where = most ? null : whereAt(answer, who.own, who.vs, name), way = where?.at
+  // What is played may be a corner with the way to it, where the corner alone is level: "C1. Level here" stood under "You lose most in C1 with the way to it". So that is told as it is, also once it was pressed.
+  const held = way && isOn(st, way.x) ? null : part ?? there?.part ?? (holds && !where ? heldCorner(answer, holds) : null), c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   if (!c || ms === null) return (
     <section class="ti" aria-label={c ? `C${c.n}: nothing to try` : 'What to try'}>
       <header><h2>{c ? `C${c.n}` : held === null ? where?.head ?? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>

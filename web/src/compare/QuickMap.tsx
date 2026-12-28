@@ -97,7 +97,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
       </div>
       {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
         : slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{n}</span> : null))}<span>Too close to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>quicker in {n}</span> : null))}<span>Too close to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
       ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )

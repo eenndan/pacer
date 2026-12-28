@@ -7,7 +7,7 @@ export default {
   // Two laps of one's own, by where the time is: in several corners together, in a third, in one place too small to be sure of; and which of the two is meant.
   'where-it-is-lost': { as: PHONE, walk: async ({ page, go, step }) => {
     const seen = []
-    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose a little everywhere', '0.59 s against your other lap, the most in the last third of the lap: 0.27 s.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. Most of it shows there, too little for GPS to be sure.']]) {
+    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, too little for GPS to be sure.']]) {
       step(pair)
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
@@ -55,5 +55,35 @@ export default {
     expect(await page.evaluate(() => !history.state?.sheet) && /v=wipe/.test(await at()), `closed by a choice: ${await at()}`)
     await page.goBack()
     await page.waitForFunction(() => location.hash === '#/duels')
+  } },
+  // What is chosen in the options stays once they close: they have an entry of their own in the history, and what was written over that one went with it.
+  'options-outlast-their-sheet': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=velvet_vole#/compare/s71/s127')
+    const sheet = on('dialog', 'View and options'), quarter = sheet.getByRole('button', { name: '¼×' })
+    for (const leave of ['by its ground', 'by Back']) {
+      await on('button', /^View and options/).click()
+      await quarter.waitFor()
+      if (leave === 'by its ground') await quarter.click()
+      await page.waitForTimeout(900)
+      if (leave === 'by Back') await page.goBack(); else await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'hidden' })
+      await page.waitForTimeout(900)
+      const at = await page.evaluate(() => location.hash)
+      expect(/[?&]r=0?\.25/.test(at), `closed ${leave}: ${at}`)
+    }
+    await on('button', /^View and options/).click()
+    expect(await quarter.getAttribute('aria-pressed') === 'true', 'the speed is another')
+  } },
+  // Pressed to be watched, it is told as it was: "C1. Level here" came in its place.
+  'watched-and-told-the-same': { as: PHONE, walk: async ({ page, go }) => {
+    await go('?social-as=tuck_n_roll#/compare/s16/s23')
+    const head = page.locator('.ti h2'), is = async () => flat(await head.innerText())
+    await page.locator('.cs-most').waitFor()
+    const first = await is()
+    expect(first === 'You lose most in C1 with the way to it', `it says: ${first}`)
+    await page.locator('.cs-most button').click()
+    await page.locator('.ti').getByRole('button', { name: /^Watch C1/ }).click()
+    await page.waitForTimeout(500)
+    expect(await is() === first, `watched, it says: ${await is()}`)
   } },
 }

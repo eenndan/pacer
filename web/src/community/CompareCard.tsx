@@ -43,7 +43,7 @@ const Side = ({ p, slot, time = true, sent }: { p: LapPost; slot?: number; time?
 
 /** The same in a few pixels: no numbers, no cuts. */
 function drawSmall(ctx: CanvasRenderingContext2D, size: { w: number; h: number }, ink: Ink, f: Facts, v: MapAt, seat: number): void {
-  const l = f.laps[0]!.lap, n = l.x.length - 1, who = winners(f.parts), path = (a: number, b: number) => { ctx.beginPath(); for (let i = Math.floor(a * n); i <= Math.ceil(b * n); i++) ctx.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!)); ctx.stroke() }
+  const l = f.laps[0]!.lap, n = l.x.length - 1, who = winners(f.parts, f.runs), path = (a: number, b: number) => { ctx.beginPath(); for (let i = Math.floor(a * n); i <= Math.ceil(b * n); i++) ctx.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!)); ctx.stroke() }
   ctx.lineWidth = 3.5
   ctx.strokeStyle = ink.fg3
   path(0, 1)
@@ -55,7 +55,7 @@ function PairMap(props: { small: boolean; /** Where a lay on the table (communit
   const line = f?.laps[0]?.lap, pad = props.small ? 14 : 30
   const layers = useCanvas((ctx, size, ink) => {
     if (f && line && props.small) drawSmall(ctx, size, ink, f, viewOf(size, line, [0, 1], pad), seat)
-    else if (f && line) drawQuickMap(ctx, size, ink, { laps: [{ lap: line, slot: seat }, { lap: f.laps[1]!.lap, slot: 0 }], focus: 0, parts: f.parts, mode: 'quicker' }, viewOf(size, line, [0, 1], pad))
+    else if (f && line) drawQuickMap(ctx, size, ink, { laps: [{ lap: line, slot: seat }, { lap: f.laps[1]!.lap, slot: 0 }], focus: 0, parts: f.parts, runs: f.runs, mode: 'quicker' }, viewOf(size, line, [0, 1], pad))
   }, (ctx, size, ink) => {
     if (!f || !line || at.current === null) return
     const v = viewOf(size, line, [0, 1], pad), t = at.current
