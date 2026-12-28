@@ -21,7 +21,7 @@ import { type Cursor, LineClip, onSeen, write } from './lapCursor'
 import type { Corner } from './learn'
 import { Waiting } from './LapVideo'
 import './lapStage.css'
-import { atFraction } from './maths'
+import { atFraction, fractionAt } from './maths'
 import { to } from './routes'
 import { Later, useMedia } from './ui'
 import { secs } from './quicker'
@@ -35,8 +35,24 @@ function Art(props: { trace: LapTrace; cursor: Cursor }) {
   useEffect(() => onSeen(props.cursor, box.current!, set), [props.cursor])
   return <div ref={box} class="k-art"><TrackArt line={props.trace} at={at} foot={0.3} /></div>
 }
+/** The lap a corner is held against, driven beside this one while the corner goes round, where there is no film: both begin it together (SRV-103). `b`: laid on `a` place by place. */
+export interface Rival { a: LapTrace; b: LapTrace }
+function Other(props: { of: LapTrace; it: Rival; from: number; cursor: Cursor; w: number; h: number }) {
+  const { it, from, w, h } = props, dot = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const { px, py } = placeOf({ line: props.of, foot: 0.3 }, w, h), n = px.length - 1
+    const put = (f: number) => {
+      const g = Math.min(1, fractionAt(it.b.t, atFraction(it.b.t, from) + atFraction(it.a.t, f) - atFraction(it.a.t, from)))
+      const i = Math.min(n - 1, Math.floor(g * n)), r = g * n - i
+      if (n > 0) dot.current!.style.transform = `translate(${px[i]! + (px[i + 1]! - px[i]!) * r}px, ${py[i]! + (py[i + 1]! - py[i]!) * r}px)`
+    }
+    put(props.cursor.at)
+    return props.cursor.on(put)
+  }, [it, from, w, h])
+  return <span ref={dot} class="ls-other" />
+}
 /** The corners' numbers beside the line, on the outside of each bend: "which one is C2, which one the last?" was asked by seven of eight (SRV-103). */
-function Numbers(props: { of: LapTrace; corners: readonly Corner[] }) {
+function Numbers(props: { of: LapTrace; corners: readonly Corner[]; rival: Rival | null; /** Where the corner that goes round begins. */ from: number; cursor: Cursor }) {
   const box = useRef<HTMLDivElement>(null), [size, set] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => { const ro = new ResizeObserver(([e]) => set({ w: e!.contentRect.width, h: e!.contentRect.height })); ro.observe(box.current!); return () => ro.disconnect() }, [])
   const { px, py } = size.w ? placeOf({ line: props.of, foot: 0.3 }, size.w, size.h) : { px: [], py: [] }, n = px.length - 1
@@ -44,7 +60,7 @@ function Numbers(props: { of: LapTrace; corners: readonly Corner[] }) {
     <div ref={box} class="ls-numbers" aria-hidden="true">{n > 0 ? props.corners.map((c) => {
       const f = Math.round(((c.enter + c.exit) / 2) * n), a = Math.max(0, f - 2), b = Math.min(n, f + 2), dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, out = c.left ? OFF : -OFF
       return <b key={c.n} style={{ left: `${Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out))}px`, top: `${Math.max(10, py[f]! + (dx / l) * out)}px` }}>C{c.n}</b>
-    }) : null}</div>
+    }) : null}{n > 0 && props.rival ? <Other of={props.of} it={props.rival} from={props.from} cursor={props.cursor} w={size.w} h={size.h} /> : null}</div>
   )
 }
 const OFF = 24
@@ -53,7 +69,7 @@ interface Props {
   post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]
   /** "3rd of 12"; null: it ranks nowhere, or not known yet. */
   place: string | null
-  looping: Corner | null; /** How good the corner is that goes round (cornerSays.ts). */ judged: string; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
+  looping: Corner | null; /** How good the corner is that goes round (cornerSays.ts). */ judged: string; rival: Rival | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
   /** What was said at a place was pressed (WEB-219). */
   onSaid: (c: Comment) => void
   /** It does not begin by itself: the reader has come to one place. */
@@ -147,7 +163,7 @@ export function LapStage(props: Props) {
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
-      {film || (making && (media.posterUrl ?? first)) ? null : <Numbers of={trace} corners={corners} />}
+      {film || (making && (media.posterUrl ?? first)) ? null : <Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} />}
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
         {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : isLevel(post.honour!.byS, post.honour!.levelS) ? `${secs(post.honour!.byS)} from the one before, too close for GPS to be sure` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'Personal best'}</RankChip> : null}
@@ -155,10 +171,11 @@ export function LapStage(props: Props) {
       <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
       {bad ? <p class="ls-bad" role="alert">This browser can't play this video.</p> : null}
+      <span class="soc-sr" role="status">{looping && props.judged ? `C${looping.n}: ${props.judged}` : ''}</span>
       <div class="ls-foot">
         <LapTime s={post.lapTimeS} size="xl" />
-        <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`}</span>
-        {looping && props.judged ? <span class="ls-stand" role="status"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
+        <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`} · top {kmh(trace.maxSpeed)} {U.speed}</span>
+        {looping && props.judged ? <span class="ls-stand"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}{props.rival && !film ? <i class="ls-key">, the blue dot</i> : null}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}

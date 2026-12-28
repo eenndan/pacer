@@ -31,7 +31,7 @@ import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
 import { lapSaid } from './cornerSays'
 import { Driven } from './Driven'
-import { heldTo } from './heldTo'
+import { heldTo, whomOf } from './heldTo'
 import { Follow } from './Follow'
 import { GoalButton, GoalRows } from './GoalButton'
 import { standing } from './gone'
@@ -107,7 +107,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   // How good each corner was, against the quickest lap there or the one laid over it.
   const heldName = !vs ? null : pick.picked ? (d!.isMine ? 'your other lap' : 'you') : vs.post && vs.post.author.id === d!.me?.id ? 'you' : vs.post?.author.name ?? vs.label
-  const held = useAsync(async () => (d && rest && !wait ? heldTo(d, vs, heldName) : null), [d?.post.id, vs?.id, heldName, rest, wait], 'still')
+  const held = useAsync(async () => (d && rest && !wait ? heldTo(d, vs, heldName) : null), [d?.post.id, d?.post.vehicleClass, d?.post.conditions, vs?.id, heldName, rest, wait], 'still')
+  const against = held.data?.by ? held.data : null, rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
   const all = useRef(corners)
@@ -139,6 +140,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // It stands still where something is read or said.
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
+  const toCorners = () => { const to = document.getElementById('corners'); to?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); to?.querySelector('h2')?.focus({ preventScroll: true }) }
   const goTo = (f: number) => { stand(); open(null); scrub(f); show() }
   const draw = (f: number | null) => { if (f === null) return setDrawing(null); goTo(f); takePen(true) }
   const drew = (made: Drawing | null) => { takePen(false); if (made) { setDrawing(made); setAsk({ from: made.at }) } if (!wide) open('comments') }
@@ -156,7 +158,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const side = <aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside>
   if (!post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div>{side}</div>
   const name = post.author.name, title = <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
-  const stage = (isMine: boolean, ranks: string | null) => <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} judged={judged} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
+  const stage = (isMine: boolean, ranks: string | null) => <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} judged={judged} rival={rival} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
     still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
@@ -215,7 +217,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
         </div> : null}</div>
-        {wide || !held.data?.by || !corners.length ? null : <button type="button" class="lp-sum" onClick={() => document.getElementById('corners')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><span>{lapSaid(held.data.answer, held.data.by.name)}</span><Icon name="caret-down" size={18} /></button>}
+        {wide || held.error || (held.data && !held.data.by) || (answer && !corners.length) ? null : held.data ? <button type="button" class="lp-sum" onClick={toCorners}><span>{lapSaid(held.data.answer, whomOf(held.data.by!), post.lapTimeS, held.data.by!.lapTimeS)} <em>Each corner</em></span></button> : <div class="lp-sum" aria-hidden="true"><Skeleton h={58} /></div>}
         {wide ? null : <div class="lp-phone"><About post={post} beside={beside} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button></div>}
 

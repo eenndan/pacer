@@ -7,7 +7,7 @@ import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { equalSaid, lapSaid, sinceSaid, verdictSaid, verdicts, type Verdict } from './cornerSays'
 import './driven.css'
-import type { Held } from './heldTo'
+import { type Held, whomOf } from './heldTo'
 import { type Corner, type CornerRow, type Pass, comparedOf } from './learn'
 import { atFraction } from './maths'
 import type { LapPost } from './contracts'
@@ -34,19 +34,21 @@ export function Driven(props: {
   if (!h || !told) return <Skeleton h={560} radius="var(--r-m)" />
   if (!told.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
   const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
-  const cls = `${post.vehicleClass} lap here${post.conditions === 'Dry' ? '' : ` in the ${post.conditions.toLowerCase()}`}`
+  const cond = ` in the ${post.conditions.toLowerCase()}`, cls = `${post.vehicleClass} lap here${post.conditions === 'Dry' ? '' : cond}`
   const timeOf = (r: Corner) => `${(atFraction(a.t, r.exit) - atFraction(a.t, r.enter)).toFixed(2)} s`
   return (
     <div class="dr">
-      {by ? <div class="dr-head"><p>{by.is === 'next' ? <>This is the quickest {cls}. Against the next, </> : by.is === 'first' ? <>Against the quickest {cls}, </> : 'Against '}<a href={to.compare(by.id, post.id)}>{by.name === 'you' ? 'yours' : by.name}, {lapTime(by.lapTimeS)}</a></p>
-        {h.second ? <p>In small, where it differs: against {h.second.name}, {lapTime(h.second.lapTimeS)}{h.second.on ? `, ${h.second.on}` : ''}</p> : null}
-        {props.sum ? <p><b>{lapSaid(answer, by.name)}</b></p> : null}</div> : <p class="dr-head">Nobody else has driven a {post.vehicleClass} here{post.conditions === 'Dry' ? '' : ` in the ${post.conditions.toLowerCase()}`} yet: there is nothing to hold it against.</p>}
+      {by ? <div class="dr-head"><p>{by.is === 'next' ? <>This is the quickest {cls}. Against the next, </> : by.is === 'first' ? <>Against the quickest {cls}, </> : by.is === 'other' ? <>Against the quickest {cls} of anybody else, </> : 'Against '}<a href={to.compare(by.id, post.id)}>{by.name === 'you' ? 'yours' : by.name}, {lapTime(by.lapTimeS)}</a>{by.on ? ` (${by.on})` : ''}</p>
+        {h.second ? <p>The grey lines: against {h.second.name}, {lapTime(h.second.lapTimeS)}{h.second.on ? ` (${h.second.on})` : ''}</p> : null}
+        {props.sum ? <p><b>{lapSaid(answer, whomOf(by), post.lapTimeS, by.lapTimeS)}</b></p> : null}</div>
+        : h.none === 'failed' ? <Failed line="The lap to hold it against didn't load." retry={got.retry} />
+        : <div class="dr-head"><p>{h.none === 'road' ? 'The other lap goes another way round, so its corners say nothing of these.' : `Nobody else has driven a ${post.vehicleClass} here${cond} yet: there is nothing to hold it against.`}</p></div>}
       <ul>
         {rows.map((r: CornerRow) => {
           const loop = props.looping === r.n, v: Verdict | undefined = says?.find((x) => x.n === r.n), since = v && h.second ? sinceSaid(v, h.second.name) : '', good = v ? verdictSaid(v, by!.name) : `${kmh(r.a.min)} ${U.speed} at the slowest point`, last = r === told.rows.at(-1)
           return (
             <li key={r.n} class={`${loop ? 'loop' : ''} ${props.now === r.n ? 'now' : ''}`}>
-              <button type="button" class="dr-go" aria-pressed={loop} onClick={() => props.onLoop(r, v ? [v.is === 'lose' || v.is === 'gain' ? `${good} than ${by!.name}` : good, since].filter(Boolean).join(', ') : '')}>
+              <button type="button" class="dr-go" aria-pressed={loop} onClick={() => props.onLoop(r, v ? [since, v.is === 'lose' || v.is === 'gain' ? `${good} than ${by!.name}` : good].filter(Boolean).join(', ') : '')}>
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /><span class="soc-sr">{loop ? 'Stop' : 'Play'} </span></span>
                 <span class="dr-name"><b>C{r.n}</b><span>{last ? 'Last corner' : r.left ? 'Left' : 'Right'}</span></span>
                 <span class={`dr-says ${v?.is ?? ''}`}><b>{good}</b>{v?.why ? <span>{v.why}</span> : null}{since ? <span>{since}</span> : null}</span>

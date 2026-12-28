@@ -15,7 +15,7 @@ import { Teachers } from './Teachers'
 import { useAsync } from './ui'
 
 export const Section = (props: { title: string; end?: ComponentChildren; id?: string; children: ComponentChildren }) => (
-  <section class="lp-sec" id={props.id}><header><h2>{props.title}</h2>{props.end}</header>{props.children}</section>
+  <section class="lp-sec" id={props.id}><header><h2 tabIndex={-1}>{props.title}</h2>{props.end}</header>{props.children}</section>
 )
 
 export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; me: User | null }) {
