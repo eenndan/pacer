@@ -73,7 +73,7 @@ async function preview() {
 }
 
 if (!NAMES.length) { console.error(`no walk is called that: ${Object.keys(WALKS).join(', ')}`); process.exit(2) }
-if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}`); process.exit(0) }
+if (args.includes('--list')) { for (const n of NAMES) console.log(`${n}  ${FILE[n]}  ${most(n)} s`); process.exit(0) }
 const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
@@ -140,6 +140,9 @@ const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; req
 
 /** `f`'s answer, or null after `ms`. */
 const within = (ms, f) => Promise.race([f, new Promise((ok) => setTimeout(ok, ms, null))]).catch(() => null)
+
+/** Those that came near their limit: told of while they are well, and not first when one is red. On GitHub it stands at the run as a warning; near.mjs has it for all runs of a day. */
+const NEAR = 0.75, close = []
 
 /** What each walk under way has found wrong, by its name. */
 const under = []
@@ -222,6 +225,8 @@ async function run(name) {
     // What it has set to answer for the server may be at it still: that is over with the walk.
     for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})))   // it may have closed one itself
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
+    const took = (Date.now() - from) / 1000
+    if (took > NEAR * most(name)) close.push([name, took])
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
     if (cut) return   // its page was closed under it, and it has been named
@@ -250,5 +255,6 @@ try {
   await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
   if (cut) await new Promise(() => {})   // it ends as one that was cut off, and not as all well
   console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address${woken ? `; Chrome woken ${woken} times` : ''}; ${s(Date.now() - t0)}`)
+  for (const [n, took] of close) console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=A walk near its limit::' : '      near its limit: '}${n} took ${took.toFixed(0)} s, and is called stuck after ${most(n)}. Deal it into two, or put its time in LONG right (web/scripts/smoke.mjs).`)
 } catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)
