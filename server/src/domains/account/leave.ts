@@ -1,10 +1,12 @@
 // Everything about me, to take along; and the way out, which leaves nothing behind.
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
+import { COPIES_DAYS, LEAVES_DAYS } from '../../leaves'
 import { charge, limit } from '../../limit'
 import { tell } from '../../live'
 import { filmClockIn, traceIn } from '../../short'
 import { KNOWN } from '../../session'
+import { unblocked } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
@@ -36,6 +38,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['setAside', sql`SELECT what, v FROM set_aside WHERE user_id = ${me}`],
     ['marks', sql`SELECT what, of_id, at FROM marks WHERE by_id = ${me}`],
     ['comments', sql`SELECT * FROM comments WHERE author_id = ${me}`],
+    // What others wrote under one's own laps, as one reads it there: their words, so with whose they are (SRV-102).
+    ['saidUnderMine', sql`SELECT k.id, k.lap_id, k.reply_to, ${handle('k.author_id')} AS handle, (SELECT name FROM users WHERE id = k.author_id) AS name, k.text, k.at_m, k.created_at FROM comments k JOIN laps l ON l.id = k.lap_id WHERE l.author_id = ${me} AND k.author_id <> ${me} AND k.gone_at IS NULL AND k.hidden_at IS NULL AND ${unblocked(c, new Sql('k.author_id', []))}`],
     ['tried', sql`SELECT * FROM tried WHERE user_id = ${me}`],
     ['goals', sql`SELECT * FROM goals WHERE user_id = ${me}`],
     ['reactions', sql`SELECT of_id, what, at_m, at FROM reactions WHERE by_id = ${me}`],
@@ -90,7 +94,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     // One's own, and the ones kept out of somebody's file.
     yield ',"laps":['
     for (let last = '', some = false; ;) {
-      const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
+      const l = await c.one<Record<string, unknown> & { id: string }>(sql`SELECT l.*, (SELECT name FROM tracks WHERE id = l.track_id) AS track_name, d.trace, d.clip_t, d.corners FROM laps l LEFT JOIN lap_data d ON d.lap_id = l.id WHERE l.id > ${last} AND l.id IN (SELECT id FROM laps WHERE author_id = ${me} UNION SELECT id FROM laps WHERE kept_by = ${me}) ORDER BY l.id LIMIT 1`)
       if (!l) break
       const whole = typeof l.tele_key !== 'string' ? null : await (await c.env.MEDIA.get(l.tele_key))?.text().then((s) => JSON.parse(s) as unknown).catch(() => null)
       const long = { ...(typeof l.trace === 'string' ? { trace: traceIn(l.trace) } : {}), ...(typeof l.clip_t === 'string' ? { clip_t: filmClockIn(l.clip_t) } : {}) }
@@ -115,8 +119,7 @@ const NOBODY: User = { id: 'gone', handle: 'gone', name: 'A closed account', ava
 /** So long the address of somebody staff had shut out opens no new account. */
 const OUT = 180 * 864e5
 
-/** So long who closed their account may change their mind (SRV-102). The page has it from `account/state` and says no number of its own. */
-export const LEAVES = 14 * 864e5
+const LEAVES = LEAVES_DAYS * 864e5
 const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).user; if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== handle) throw no(`Type @${handle} to close the account.`) }
 const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at)
 
@@ -134,7 +137,7 @@ export async function leave(c: Ctx, typed: unknown): Promise<number> {
   ])
   // Whoever did it: the address is told, and how it is undone.
   const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
-  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nOn ${dayOf(ends)} it is deleted for good. Until then you can have it all back: sign in at Pacer with this address, and press "Bring my account back". If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
+  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nOn ${dayOf(ends)} it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer. Until then you can have it all back: sign in at Pacer with this address, and press "Bring my account back". If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
   return ends
 }
 /** What waits for `id`, as rows. */

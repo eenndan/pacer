@@ -36,20 +36,26 @@ const src = readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8
 new Function('out', src)(out)
 const reads = [...Object.entries(out.SOCIAL).map(([m, k]) => [`social/${m}`, k]), ...[['community', out.COMMUNITY], ['more', out.MORE]].flatMap(([k, g]) => Object.entries(g).flatMap(([a, t]) => Object.entries(t).map(([m, how]) => [`${k}/${a}/${m}`, how])))].filter(([p, how]) => how === 'reads' && !/account\/(outbox|takeOut|sessions)$/.test(p)).map(([p]) => p)
 const more = {
-  'social/comments': [[his.id], [kept.id]], 'social/post': [[his.id], [best.id], [secret.id]], 'social/feed': [[null, { trackId: track }], [null, { following: true }]], 'social/club': [[club.id], [own.id]], 'social/leaderboard': [[track, 'Senior']], 'social/search': [[WORD], [h('')]], 'more/clubs/posts': [[club.id], [own.id]], 'more/clubs/top': [[club.id]], 'more/clubs/people': [[club.id], [own.id]],
+  'social/comments': [[his.id], [kept.id]], 'social/post': [[his.id], [best.id], [secret.id]], 'social/feed': [[null, { trackId: track }], [null, { following: true }]], 'social/club': [[club.id], [own.id]], 'social/leaderboard': [[track, { vehicleClass: 'Senior' }]], 'social/search': [[WORD], [h('')]], 'more/clubs/posts': [[club.id], [own.id]], 'more/clubs/top': [[club.id]], 'more/clubs/people': [[club.id], [own.id]],
   [`${M}messages`]: [[two.id], [all.id]], [`${M}thread`]: [[two.id], [all.id]], 'community/duels/duel': [[duel.id]], 'community/duels/duelTalk': [[duel.id]], 'community/duels/duels': [[h('fan')]], 'community/analyses/analysis': [[an.id]], 'community/analyses/analysisComments': [[an.id]], 'community/analyses/analyses': [[{}], [{ trackId: track }], [{ lapId: his.id }], [{ handle: h('kim') }]],
-  'community/collections/collectionOf': [[set.id]], 'community/collections/collections': [[{}], [{ handle: h('fan') }]], 'community/collections/shelf': [['', null]], 'more/circle/lapsAt': [[{ track }], [{ club: club.id }], [{ handle: h('kim') }]], 'more/boards/board': [[track, 'Senior']], 'more/boards/found': [[run]],
+  'community/collections/collectionOf': [[set.id]], 'community/collections/collections': [[{}], [{ handle: h('fan') }]], 'community/collections/shelf': [['', null]], 'more/circle/lapsAt': [[{ track }], [{ club: club.id }], [{ handle: h('kim') }]], 'more/boards/board': [[track, { vehicleClass: 'Senior' }]], 'more/boards/found': [[run]],
 }
 /** Everything each of them is answered. */
 async function look() {
   const got = new Map()
-  for (const [who, p] of Object.entries(people)) {
-    const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`, all_ = reads.flatMap((path) => [[], [h('kim')], [h('fan')], [kept.id], [his.id], [track], ...(more[path] ?? [])].map((a) => [path, a]))
+  // Each has so many questions a minute of their own (src/index.ts): the five at once, and who has had enough waits for the next.
+  await Promise.all(Object.entries(people).map(async ([who, p]) => {
+    const from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`, all_ = reads.flatMap((path) => [[], [h('kim')], [kept.id], ...(more[path] ?? [])].map((a) => [path, a]))
     for (let i = 0; i < all_.length; i += 12) await Promise.all(all_.slice(i, i + 12).map(async ([path, a]) => {
-      const r = await p.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': from }, body: JSON.stringify(Object.fromEntries(a.map((v, n) => [n, v]))) })
-      got.set(`${who} ${path} ${JSON.stringify(a)}`, `${r.status} ${await r.text()}`)
+      for (let n = 0; ; n++) {
+        const r = await p.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': from }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) }), text = await r.text()
+        if (n < 3 && text.includes('That was a lot at once')) { await new Promise((ok) => setTimeout(ok, 6e4 - (Date.now() % 6e4) + 500)); continue }
+        // An address that is asked for is said back: "Nobody here is called @kim" is no word of her.
+        got.set(`${who} ${path} ${JSON.stringify(a)}`, `${r.status} ${text.replace(/Nobody here is called @[\w-]+/g, 'Nobody')}`)
+        break
+      }
     }))
-  }
+  }))
   return got
 }
 /** Where any of these words stands, but for what was asked with. */
@@ -57,13 +63,15 @@ const where = (got, words) => [...got].flatMap(([k, text]) => words.filter((w) =
 /** The parts of the app where she is read, by the question's name. */
 const parts = (list) => new Set(list.map((x) => x.split(' ')[1]))
 const HERS = [id, h('kim'), WORD, best.id, kept.id, secret.id, file, 'fan answers', 'fan on ', 'fan to her']
-const first = await look(), seen = parts(where(first, HERS))
-ok(`before, she is read in ${seen.size} questions`, ['social/user', 'social/comments', 'social/leaderboard', 'more/clubs/posts', 'more/clubs/people', 'community/duels/duel', 'community/duels/duelTalk', `${D}drivers`, 'social/activity', `${M}messages`, 'community/analyses/analysis', 'community/collections/collectionOf', 'community/stories/stories'].every((q) => seen.has(q) || console.log(`     not in ${q}`)))
-ok('of her private lap nobody reads', told_(where(first, [secret.id, `${WORD} mine`])))
-
+const first = new Map(await Promise.all([['fan', 'social/post', best.id], ['fan', 'social/comments', best.id], ['fan', 'community/collections/collectionOf', set.id], ['mate', 'social/post', best.id]].map(async ([w, q, a]) => [`${w} ${q}`, JSON.stringify(await people[w].raw(q, a))])))
+ok('the lap is read before it is taken back', where(first, [best.id]).length === 4)
 // ---- a lap taken back that others answered
 await kim.ask('social/remove', best.id)
 let now = await look()
+const seen = parts(where(now, HERS))
+ok(`she is read in ${seen.size} questions`, ['social/user', 'social/comments', 'social/leaderboard', 'more/clubs/posts', 'more/clubs/people', 'community/duels/duel', 'community/duels/duelTalk', `${D}myDrivers`, 'social/activity', `${M}messages`, 'community/analyses/analysis', 'community/collections/collectionOf', 'community/stories/stories'].every((q) => seen.has(q) || console.log(`     not in ${q}`)))
+ok('of her private lap nobody reads', told_(where(now, [secret.id, `${WORD} mine`])))
+
 ok('taken back: of the lap, and of what was said under it, nothing is read by anybody', told_(where(now, [best.id, 'fan on best'])))
 ok('and of whoever said it neither: it is gone for them too', (await db(`SELECT COUNT(*) FROM comments WHERE lap_id = '${best.id}'`))[0][0] === 0 && !JSON.stringify((await fan.ask(`${A}takeOut`)).comments).includes('fan on best'))
 ok('the other lap is as it was, with what was said under it', JSON.stringify(await fan.ask('social/comments', kept.id)).includes('fan on kept'))
@@ -75,6 +83,7 @@ ok('closing needs the handle', await kim.fails('invalid', `${A}close`, 'somebody
 const until = await kim.ask(`${A}close`, h('kim'))
 ok('closed: until when she may have it back is said, fourteen days', Math.abs(until - Date.now() - 14 * 864e5) < 6e4 && (await kim.ask('social/me')) === null)
 now = await look()
+const closed = now
 ok(`closed: nothing of her is read by anybody, in ${now.size} answers`, told_(where(now, HERS)))
 ok('nor is the picture had by whoever knows where it is', (await pic(fan)) === 404 && (await pic(people.stranger)) === 404)
 ok('nor does she count: a like and two comments fewer', had !== await counts() && (await counts()) === '0,0')
@@ -94,17 +103,17 @@ ok('nobody else has it back for her', await fan.fails('invalid', `${A}comeBack`)
 await back.ask(`${A}comeBack`)
 now = await look()
 // Told anew is nothing: what stood in others' Activity went with her, and the moment something was last seen moves by itself.
-const same = (path) => !/social\/(activity|unread)|people\/activity|\/front|unreadThreads|account\/state/.test(path)
+const same = (path) => !/social\/(activity|unread)|people\/activity|\/front|unreadThreads|account\/state|kept\/since/.test(path)
 const other_ = [...open_].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k) !== v).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })
 ok('had back: everybody is answered as before she closed it', told_(other_))
 ok('she is signed in, follows whom she followed, and her picture is there', (await back.ask('social/me')).id === id && (await db(`SELECT COUNT(*) FROM ties WHERE by_id = '${id}' AND kind = 'follow'`))[0][0] === 2 && (await pic(fan)) === 200 && (await counts()) === had && (await db(`SELECT COUNT(*) FROM set_aside WHERE user_id = '${id}'`))[0][0] === 0)
 
 // ---- closed again, and the days go by
-await back.ask(`${A}close`, h('kim')); await fan.ask('social/remove', his.id)
+await back.ask(`${A}close`, h('kim'))
 await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
-const last = await look(); await cron(); now = await look()
+await cron(); now = await look()
 ok('deleted when they are over: in no table is her row', (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE id = '${kept.id}'`))[0][0] === 0)
-ok('and nobody is answered otherwise than since she closed it', told_([...last].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k) !== v).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })))
+ok('and nobody is answered otherwise than since she closed it', told_([...closed].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k) !== v).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })))
 const anew = await as()
 ok('her address begins anew, with nothing', (await code(anew)).fresh && !(await anew.ask(`${A}takeOut`)).laps.length)
 

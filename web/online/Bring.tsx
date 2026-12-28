@@ -2,18 +2,17 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Segmented } from '../src/kit/controls'
 import { openSheet } from '../src/kit/Sheet'
-import type { KeptPost } from '../src/social/localApi'
 import type { Visibility } from '../src/social/contracts'
 import { WHO, plural } from '../src/social/ui'
-import { bring, bringing, halt, onBringing, waiting } from './bringing'
+import { type Item, bring, bringing, halt, kept, left, onBringing, over, waiting } from './bringing'
 import './online.css'
 
 const mb = (n: number): string => `${Math.max(1, Math.round(n / 1e6))} MB`
 export function useBringing() { const [, draw] = useState(0); useEffect(() => onBringing(() => draw((n) => n + 1)), []); return bringing() }
 
-function Panel(props: { close: () => void }) {
-  const [all, set] = useState<KeptPost[] | null>(null), [seen, see] = useState<Visibility>('private'), [films, want] = useState(true), now = useBringing()
-  useEffect(() => { if (!now?.on) void waiting().then(set) }, [now?.on])
+function Panel(props: { close: () => void; /** Out of a file, and not this browser's. */ given?: readonly Item[] }) {
+  const [all, set] = useState<readonly Item[] | null>(null), [seen, see] = useState<Visibility>('private'), [films, want] = useState(true), now = useBringing()
+  useEffect(() => { if (!now?.on) void (props.given ? Promise.resolve(left(props.given)) : waiting().then((l) => l.map(kept))).then(set) }, [now?.on])
   if (now?.on || (now && !all)) return (
     <div class="on-bring">
       <p role="status"><b class="tnum">{now.done + now.out.length} of {now.of}</b> {now.words ?? 'laps are on the server'}</p>
@@ -23,18 +22,18 @@ function Panel(props: { close: () => void }) {
     </div>
   )
   if (!all) return <div class="on-bring" aria-busy="true"><p>…</p></div>
-  const bytes = all.reduce((n, p) => n + (p.media?.state === 'ready' ? p.media.video?.bytes ?? 0 : 0), 0), filmed = all.filter((p) => p.media?.state === 'ready').length
+  const bytes = all.reduce((n, p) => n + p.filmBytes, 0), filmed = all.filter((p) => p.filmBytes > 0).length
   return (
     <div class="on-bring">
       {now ? <p role="status">{now.done ? `${plural(now.done, 'lap')} brought. ` : ''}{now.words}</p> : null}
       {now?.out.length ? <div class="on-out"><p>{plural(now.out.length, 'lap')} could not be brought:</p><ul>{now.out.map((x) => <li key={x}>{x}</li>)}</ul></div> : null}
       {all.length ? <>
-        <p>{all.length > 1 ? `${all.length} laps you shared here before there was a server.` : 'A lap you shared here before there was a server.'} A copy goes up: speed, line and times, your words{filmed ? ', the videos if you like' : ''}. They stay in this browser too, and carry today's date on the server.</p>
+        <p>{props.given ? (all.length > 1 ? `${all.length} laps are in the file.` : 'One lap is in the file.') : all.length > 1 ? `${all.length} laps you shared here before there was a server.` : 'A lap you shared here before there was a server.'} A copy goes up: speed, line and times, your words{filmed ? ', the videos if you like' : ''}. They stay in {props.given ? 'the file' : 'this browser'} too, and carry today's date on the server.</p>
         <Segmented label="Who sees them" options={(['private', 'followers', 'public'] as const).map((v) => ({ value: v, label: WHO[v] }))} value={seen} onChange={see} />
         {filmed ? <label class="soc-check on-check"><input type="checkbox" checked={films} onChange={(e) => want(e.currentTarget.checked)} /><span>With {plural(filmed, 'video')}, {mb(bytes)}</span></label> : null}
-        <button type="button" class="k-btn primary big wide" onClick={() => void bring(seen, films)}>{all.length > 1 ? `Bring ${all.length} laps` : 'Bring the lap'}</button>
-      </> : <><p>{now ? 'Nothing is left to bring.' : 'All your laps are on the server.'}</p><button type="button" class="k-btn primary wide" onClick={props.close}>Done</button></>}
+        <button type="button" class="k-btn primary big wide" onClick={() => void bring(seen, films, props.given)}>{all.length > 1 ? `Bring ${all.length} laps` : 'Bring the lap'}</button>
+      </> : <><p>{now ? 'Nothing is left to bring.' : props.given ? 'You have had all of these from this file.' : 'All your laps are on the server.'}</p><button type="button" class="k-btn primary wide" onClick={props.close}>Done</button></>}
     </div>
   )
 }
-export const open = (): void => void openSheet({ title: 'Bring your laps' }, (close) => <Panel close={close} />)
+export const open = (given?: readonly Item[]): void => { if (given) over(); void openSheet({ title: 'Bring your laps' }, (close) => <Panel close={close} given={given} />) }

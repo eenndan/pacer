@@ -117,7 +117,7 @@ try {
   await sheet('closing')
   await to('textbox', /^Type @/)
   await keys.type(handle)
-  await press('button', 'Close the account for good')
+  await press('button', 'Close the account')
   await page.getByRole('heading', { name: 'Your account is closed' }).waitFor()
   await page.waitForTimeout(400)
   ok('closed, and the focus is still in the sheet', await page.evaluate(() => !!document.activeElement.closest('dialog')))
