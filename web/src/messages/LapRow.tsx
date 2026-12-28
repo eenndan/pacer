@@ -13,7 +13,7 @@ export function LapRow(props: { post: LapPost; on?: boolean; n?: number; who?: b
   return (
     <button type="button" class="pp-row lr" aria-pressed={on} disabled={props.disabled} onClick={props.onClick}>
       <span class="lr-art" data-theme="dark"><TrackArt line={p.trace} />{props.who ? <Avatar user={p.author} size={24} /> : null}</span>
-      <span class="pp-who"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta">{props.who ? `${p.author.name} · ` : ''}{p.track.name} · {p.vehicleClass} · {ago(p.createdAt)}</span></span>
+      <span class="pp-who"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta">{p.toRecordS === 0 && !p.demo ? <b>Record · </b> : null}{props.who ? `${p.author.name} · ` : ''}{p.track.name} · {p.vehicleClass} · {ago(p.createdAt)}</span></span>
       <span class="pp-tick" aria-hidden="true">{n ? <b>{n}</b> : on ? <Icon name="check" size={16} /> : null}</span>
     </button>
   )

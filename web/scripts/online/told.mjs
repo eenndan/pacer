@@ -34,6 +34,8 @@ try {
   await say.waitFor()
   const box = await say.boundingBox()
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
+  await boss.page.waitForTimeout(800)
+  ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
   await boss.shot('1-club')
   await say.click()
   await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')
@@ -162,7 +164,7 @@ try {
 
   now('Dee is not in it')
   await dee.go(`#/club/${club.id}`)
-  await dee.button('Join the club').waitFor(); await dee.page.getByText('Join to see its dates and its news').waitFor()
+  await dee.button('Join the club').waitFor(); await dee.page.getByText('Join to see its dates, its news and any race days').waitFor()
   ok('and sees none of it, until she is', !(await dee.news.count()))
   await dee.button('Join the club').click()
   await dee.news.getByText('New colours').waitFor()

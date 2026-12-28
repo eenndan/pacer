@@ -1,10 +1,10 @@
 // Compare: two laps and more side by side, on a wide page and on a phone. Loaded by ../smoke.mjs, which says how to run them.
 
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { demo, expect, PHONE, plays, RECORDING, until, web } from '../smoke-kit.mjs'
+import { demo, dist, expect, PHONE, plays, RECORDING, until, web } from '../smoke-kit.mjs'
 
 export default {
   /** Compare's start is there before the player's files, and stays where it is when they come (SRV-94): its own width was said in one of those (Compare.css), so on a phone every
@@ -26,6 +26,23 @@ export default {
     await page.waitForTimeout(300)
     const after = await where()
     expect(before === after, `the page moves as the player comes: ${before} -> ${after}`)
+  } },
+  // Two shared laps have none of one's own recordings in them, and nothing out of a file: what reads those came before the films all the same, 9 of the 83 KB (SRV-94).
+  'compare-first-things-first': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, step }) => {
+    const late = ['ownLaps', 'letters', 'fromSession'], files = readdirSync(join(dist, 'assets')), held = []
+    // Under another name none of them would be missed here.
+    for (const n of late) expect(files.some((f) => f.startsWith(`${n}-`) && f.endsWith('.js')), `the build has no ${n}`)
+    await page.route((u) => new RegExp(`/assets/(${late.join('|')})-[\\w-]+\\.js$`).test(u.pathname), (r) => void held.push(r))
+    await go('#/compare/s49/s70')
+    step('films, what is lost and where, without them')
+    await page.locator('.cmp-stage .cmp-pic').nth(1).waitFor()
+    await page.locator('.cs-most').getByText(/ loses? .* in C\d+| quicker /).first().waitFor()
+    await page.locator('.cs-row').first().waitFor()
+    // Friends' letters are looked at once the page stands; the other two not at all.
+    const own = held.map((r) => r.request().url().split('/').pop()).filter((f) => !f.startsWith('letters'))
+    expect(!own.length, `asked for: ${own.join(' ')}`)
+    for (const r of held.splice(0)) await r.continue()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   } },
   // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
   'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
@@ -184,8 +201,9 @@ export default {
       await page.waitForTimeout(1500)
       expect(await sum() !== was, 'nothing moves')
       await on('heading', /loses time$/).waitFor()   // the list stays the list when the page is laid out anew (WEB-333)
-      expect((await on('button', 'Race').count()) === 1, 'Race is there twice, or not at all')
-      await on('button', 'Race').click()
+      await on('button', 'Map view').first().click()
+      expect((await on('button', /^Race/).count()) === 1, 'Race is there twice, or not at all')
+      await on('button', /^Race/).click()
       await page.locator('.cs-ladder').waitFor()
       const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
       expect(!over, 'the ranking lies over the map')

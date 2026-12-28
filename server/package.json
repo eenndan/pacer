@@ -14,6 +14,9 @@
     "films": "node scripts/films.mjs",
     "cuts": "node scripts/cuts.mjs",
     "sweep": "node scripts/sweep.mjs",
+    "release": "node scripts/release.mjs",
+    "away": "node scripts/away.mjs",
+    "trouble": "node scripts/trouble.mjs",
     "most": "node scripts/most.mjs"
   },
   "devDependencies": {

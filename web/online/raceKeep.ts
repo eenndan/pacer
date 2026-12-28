@@ -9,7 +9,7 @@ import { onWho, who } from './seen'
 import { ask, NoAnswer } from './wire'
 
 /** `race`: as the server said last. `due`: what it was not told, the first first. `wrong`: why it would not have them. */
-interface Kept { club: string; race: Race | null; due: RaceOp[]; wrong?: string; /** When it was looked at last. */ at: number }
+interface Kept { club: string; race: Race | null; due: RaceOp[]; /** What is on its way: so many of them, under this key; asked again it is the same. */ on?: { n: number; key: string }; wrong?: string; /** When it was looked at last. */ at: number }
 const KEY = 'pacer.race.', LIST = 'races', MOST = 8
 /** Those that could not be written down (storage off or full): this page alone knows of them. */
 const loose = new Map<string, Kept>()
@@ -42,10 +42,13 @@ addEventListener('storage', (e) => { if (e.key?.startsWith(KEY)) say() })
 /** The server knows of nobody here any more: what is due waits for them to sign in. */
 let out = false
 export interface Seen { race: Race; due: number; wrong?: string; out?: true }
+/** What an older page wrote down here knew of no second pair of hands. */
+const whole = (r: Race): Race => ({ ...r, karts: r.karts ?? [], hands: r.hands ?? [], ...(r.mine ? { may: true as const } : {}) })
 export function seen(id: string): Seen | null {
   const k = read(id)
   if (!k || (!k.race && !k.due.length)) return null
-  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i), k.race ?? blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
+  const me = who(), at = k.race?.mine ? -1 : k.race?.hands?.findIndex((h) => h.id === me) ?? -1, hand = at < 0 ? undefined : at
+  return { race: k.due.reduce((r, o, i) => step(r, o, Date.now() + i, hand), k.race ? whole(k.race) : blank(id, k.club)), due: k.due.length, ...(out && k.due.length ? { out: true as const } : {}), ...(k.wrong ? { wrong: k.wrong } : {}) }
 }
 export const newRace = (): string => `rc-${crypto.randomUUID()}`
 
@@ -89,10 +92,12 @@ export async function sends(again = false): Promise<void> {
       more = false
       for (const id of ids()) {
         for (;;) {
-          const k = read(id), some = k?.due.slice(0, 400) ?? [], me = who()
-          if (!k || !some.length || k.wrong || !me) break
+          const k = read(id), me = who()
+          if (!k?.due.length || k.wrong || !me) break
+          const on = k.on ?? { n: Math.min(400, k.due.length), key: crypto.randomUUID() }, some = k.due.slice(0, on.n)
+          if (!k.on) write(id, { ...k, on })
           let race: Race | null = null, wrong = ''
-          try { race = await ask<Race>('more/races/put', [k.club, id, some]); out = false } catch (e) {
+          try { race = await ask<Race>('more/races/put', [k.club, id, some, on.key]); out = false } catch (e) {
             if (e instanceof SocialError && e.code === 'signed-out') out = true
             // No line, no time, too much at once, signed out: later, by itself.
             if (e instanceof NoAnswer || !(e instanceof SocialError) || !/^(invalid|forbidden|not-found|taken)$/.test(e.code)) { stays = true; break }
@@ -102,7 +107,7 @@ export async function sends(again = false): Promise<void> {
           if (who() !== me) return
           const now = read(id)
           if (!now) break
-          write(id, race ? { club: now.club, race, due: now.due.slice(some.length), at: now.at } : { ...now, wrong })
+          write(id, race ? { club: now.club, race, due: now.due.slice(some.length), at: now.at } : { ...now, on: undefined, wrong })
           say()
           if (race) touch(LIST)
         }
@@ -136,6 +141,12 @@ export async function dropRace(id: string): Promise<void> {
 /** Whether that is the reader. It is asked of the server at once: nobody types this in a paddock. */
 export async function sayMe(id: string, driver: string, on: boolean): Promise<void> {
   const race = await ask<Race>('more/races/me', [id, driver, on]), k = read(id)
+  write(id, { club: race.club, due: [], at: Date.now(), ...k, race })
+  say()
+}
+/** Whom who runs the club lets type on that day. */
+export async function letType(id: string, whom: string, on: boolean): Promise<void> {
+  const race = await ask<Race>('more/races/hand', [id, whom, on]), k = read(id)
   write(id, { club: race.club, due: [], at: Date.now(), ...k, race })
   say()
 }

@@ -26,6 +26,7 @@ import { byFile, reads, within } from './reads.mjs'
 const WALKS = {
   again: { s: 100, bare: true },
   another: { s: 45 },
+  anylap: { s: 25 },
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
@@ -66,7 +67,7 @@ const WALKS = {
   nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
-  outside: { s: 45 }, race: { s: 40 }, person: { s: 45, own: true },
+  outside: { s: 45 }, race: { s: 75 }, person: { s: 45, own: true },
   pictures: { s: 116 },
   placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },

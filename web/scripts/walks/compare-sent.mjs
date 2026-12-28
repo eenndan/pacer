@@ -36,7 +36,7 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
   const one = await table(), sheet = on('dialog', 'Send')
   expect(await pink(page) === 4, 'the fourth lap is not looked at')
   await on('button', 'Send').first().click()
-  await sheet.getByText('and 2 more laps').waitFor()
+  await sheet.getByText(/^4 laps at /).waitFor()
   expect((await sheet.locator('.cc-side').last().innerText()).startsWith('4'), `the card has ${await sheet.locator('.cc-side').last().innerText()}`)
   await sheet.getByRole('button', { name: /^Copy link/ }).click()
   await page.waitForFunction(() => window.__copied)

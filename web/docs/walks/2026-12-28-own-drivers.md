@@ -43,3 +43,13 @@ Found by `npm run most`: the page's question read 957,445 rows for thirty driver
 - SRV-104: "C6 +0.49" on the map beside "0.59 s in C6 and out of it" in Compare stopped every one of the eight; the sum stands one scroll down.
 - Boards: a row of a ranking opens a comparison with oneself, and not the driver (three of three before).
 - SRV-101: "5 drivers" over a group of four and oneself.
+
+## In plain sight, for whom it is (SRV-97.13)
+SRV-101's [second week](2026-12-28-week-again.md): neither of two coaches found "My drivers" in the menu when they needed it (6 dear halts), and seven people who look after nobody named it as in the way. It is on one's own page, on Compare and over a track's ranking now, for whoever has somebody on it or does what a coach does; for everybody else only behind the dots of a driver's page.
+
+Three new people, a phone, a new world for each. Two were coaches who had written two reviews and had no list; nobody told them there is one. "Who of your four is quickest?" was asked, and **both went to their own page, found it there and made their list**; the next evening it was two presses from the first page. 8 of 8 tasks done, 4 halts, presses 11 and 14, scrolls 3 and 4. One halt was dear, and it was not the way: Ana's line began at a later day than the others' and did not say why. It says "(Dec 3 was wet)" now, *which was not walked*.
+The third drives for fun and looks after nobody. Asked of each part of their own page, of a ranking, of Compare and of the menu whether it is for them, they met it in one place, behind the dots of a driver's page: "I don't know what the list is for". The row says that it is for coaches and parents now.
+
+A second reader found six faults in it, mended before it went in and *not walked again*: a first day that began wet and dried was called "the first dry day" and "wet" at once; "Best day" was said of a day that was only the best one GPS is sure of; from a ranking in a class none of one's drivers is in, the list opened at another track; the way was missing for up to a minute after a first review; at every visit it came in late and pushed the page down (at the first of a visit it still does); "Not for me" opened by a link went out of Pacer. And no walk had asked what another account in the same browser sees: nothing, and that is held now.
+
+What that person stopped at besides, for others: the bar "18 You, 0.145 s behind Max Kess..." in a ranking cuts off the name, and leads to one's own lap and not to one's place (boards); a new goal begins at another track and class than the ones one drives (goals); "Library" and "Days" in the menu do not say what they are (SRV-100); on the films a name leads to no driver's page (SRV-104).
