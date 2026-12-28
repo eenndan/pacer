@@ -29,7 +29,7 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
   ]
   const failed: string[] = []
   for (const [name, f] of steps) try { await f() } catch (e) { failed.push(name); c.failed('cron', e, { step: name }) }
-  // Where even this has no room, whoever asks next finds that it has stopped (health.ts `callIfStopped`).
+  // Where even this has no room the call is still tried.
   await c.run(wrote('cron', { ms: Date.now() - at, failed }, at)).catch((e: unknown) => c.failed('cron', e, { step: 'said' }))
   await call(c).catch((e: unknown) => c.failed('cron', e, { step: 'call' }))
   // On a developer's machine alone, as with a question's (index.ts): what the dearest of it read, for `scripts/cost.mjs --sweep`.

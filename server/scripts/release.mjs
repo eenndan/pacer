@@ -27,7 +27,9 @@ const SHEET = {
   textsVersion: ['', 'a short name for this wording of the two, as 2027-01: with another one everybody is asked again', (v) => /^[\w.-]{1,40}$/.test(v)],
   leastAge: [null, 'how old somebody must be at the least, 13 to 21', (v) => Number.isInteger(v) && v >= 13 && v <= 21],
   contact: ['', 'an address strangers can write to; it is shown on "Report a problem"', (v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)],
-  turnstileSiteKey: ['', 'may stay "": the site key of Turnstile, once it is set up (section 8)', (v) => typeof v === 'string'],
+  database: ['', 'may stay "": the name of the database, where it is another than this sheet\'s (after a breakdown, section 7)', (v) => v === '' || /^[a-z][a-z0-9-]{1,40}$/.test(v), true],
+  bucket: ['', 'may stay "": the name of the bucket, where it is another than this sheet\'s and -media', (v) => v === '' || /^[a-z][a-z0-9-]{1,50}$/.test(v), true],
+  turnstileSiteKey: ['', 'may stay "": the site key of Turnstile, once it is set up (section 8)', (v) => typeof v === 'string', true],
 }
 const web = (v) => { try { return new URL(v).protocol === 'https:' && !/\.(example|test)$/.test(new URL(v).hostname) } catch { return false } }
 const migrations = readdirSync(join(here, 'migrations')).filter((f) => f.endsWith('.sql')).sort()
@@ -37,8 +39,8 @@ function configOf(a) {
   const { database_id: _id, ...db } = base.d1_databases[0]
   return { ...base, name, main: '../src/index.ts', assets: { ...base.assets, directory: '../../web/dist-online' }, workers_dev: false, preview_urls: false,
     routes: [a.host, ...(a.turnstileSiteKey ? [`check.${a.host}`] : [])].map((pattern) => ({ pattern, custom_domain: true })),
-    d1_databases: [{ ...db, database_name: name, database_id: a.databaseId, migrations_dir: '../migrations' }],
-    r2_buckets: [{ ...base.r2_buckets[0], bucket_name: `${name}-media`, ...(a.jurisdiction ? { jurisdiction: a.jurisdiction } : {}) }],
+    d1_databases: [{ ...db, database_name: a.database || name, database_id: a.databaseId, migrations_dir: '../migrations' }],
+    r2_buckets: [{ ...base.r2_buckets[0], bucket_name: a.bucket || `${name}-media`, ...(a.jurisdiction ? { jurisdiction: a.jurisdiction } : {}) }],
     send_email: [{ name: 'EMAIL' }],
     ratelimits: [['RATE', 3000], ['RATE_MEDIA', 6000]].map(([n, limit], i) => ({ name: n, namespace_id: String(1001 + i + (name === 'pacer' ? 0 : 1000)), simple: { limit, period: 60 } })),
     vars: { STAGE: 'open', NEEDS: migrations.join(' '), MAIL_FROM: a.mailFrom, TERMS_URL: a.terms, PRIVACY_URL: a.privacy, TEXTS_VERSION: a.textsVersion, LEAST_AGE: String(a.leastAge), CONTACT_MAIL: a.contact, ...(a.turnstileSiteKey ? { TURNSTILE_SITE_KEY: a.turnstileSiteKey } : {}) } }
@@ -72,7 +74,8 @@ if (what === 'new') {
   if (!existsSync(file)) stop(`There is no ${file}. First: npm run release -- new ${name || 'pacer'}`)
   let a
   try { a = JSON.parse(readFileSync(file, 'utf8')) } catch (e) { stop(`${file} cannot be read: ${e.message}. A comma or a quotation mark is too many or missing.`) }
-  for (const [k, [, line, good]] of Object.entries(SHEET)) ok(`${k}: ${JSON.stringify(a[k])}`, k in a && good(a[k]), line)
+  for (const [k, [, line, good, may]] of Object.entries(SHEET)) { if (may) a[k] ??= ''; ok(`${k}: ${JSON.stringify(a[k])}`, k in a && good(a[k]), line) }
+  const base = a.database || name
   for (const k of Object.keys(a)) if (k !== '//' && !(k in SHEET)) ok(k, false, 'nobody asks for this: a slip of the pen?')
   for (const other of readdirSync(dir).filter((f) => /^[a-z0-9-]+\.json$/.test(f) && f !== `${name}.json`)) { let b = {}; try { b = JSON.parse(readFileSync(join(dir, other), 'utf8')) } catch { /* its own check says so */ }; ok(`another database and another address than ${other}`, !(b.databaseId && b.databaseId === a.databaseId) && b.host !== a.host, 'the one for trying must not be the real one') }
   if (bad) stop(`\n${bad} to put right in ${file}. Nothing was made.`)
@@ -102,7 +105,7 @@ if (what === 'new') {
     const early = await ask('/')
     ok('before its tables are there it is shut, and its log says so', early.status === 503 && log.includes(migrations.at(-1)), `${early.status} ${log.slice(-600)}`)
     await end()
-    const made = spawnSync(wrangler, ['d1', 'migrations', 'apply', name, '--local', '--config', config, '--persist-to', state], { cwd: here, env, encoding: 'utf8' })
+    const made = spawnSync(wrangler, ['d1', 'migrations', 'apply', base, '--local', '--config', config, '--persist-to', state], { cwd: here, env, encoding: 'utf8' })
     ok(`its tables are made, in ${migrations.length} steps, the last ${migrations.at(-1)}`, !made.status, made.stderr.slice(-600))
     await start()
     const was = bad
@@ -114,7 +117,7 @@ if (what === 'new') {
   console.log(`
 All of it is as it should be here. From now on it is Cloudflare's, by hand, in server/, one after another. Each asks before it does something; none goes on to the next.
 
-  npx wrangler d1 migrations apply ${name} --remote ${c}      its tables. If one fails it is rolled back, and those before it stay: type the same again once the reason is mended
+  npx wrangler d1 migrations apply ${base} --remote ${c}      its tables. If one fails it is rolled back, and those before it stay: type the same again once the reason is mended
   npx wrangler deploy ${c}
   npx wrangler secret put CODE_KEY ${c}      the first time alone. Make one with: openssl rand -hex 32 , and keep a copy where the passwords are${a.turnstileSiteKey ? `\n  npx wrangler secret put TURNSTILE_SECRET ${c}      the first time alone` : ''}
   npm run release -- look https://${a.host}

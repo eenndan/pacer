@@ -90,7 +90,7 @@ The server tells staff itself, by a mail with the subject "Pacer: the server nee
 | "The clean-up has stopped" | What comes every quarter of an hour did not come for an hour. What is over is over for everybody all the same, and who closed the account stays hidden; but nothing is deleted, not even who left more than 14 days ago, and staff hears of no reports | The dashboard, Workers, pacer, Settings, Triggers: there has to be `*/15 * * * *`. Is it there, look at its last events, then `npx wrangler deploy --config .release/pacer.wrangler.json` once more. It takes up to a quarter of an hour. The first one does all that waited, three days of it in less than a second here; nobody is told anything twice |
 | "The clean-up ran, but not all of it: ..." | One step failed; the others went on. It is tried again each time | `npx wrangler tail`, wait for the next quarter of an hour, read what stands after its name. Gone in the next hour: nothing |
 | "The database is 80% full" | 10 GB is all it can hold, and nobody can buy more. From 90 % on new accounts can save nothing, from 95 % on nobody can share a lap: they are told why, and signing in, words, taking everything along and leaving go on | At 80 % there are months left (section 5): that is the time to have the laps put into several databases, which is work on the program. Deleting makes room at once |
-| Nothing can be saved at all, "There is no room on this server" | It is full to the brim. All can be read still; new codes cannot be sent | Whoever looks after it deletes what can be spared, then as above |
+| Nothing can be saved at all, "There is no room on this server" | It is full to the brim. All can be read still, and an account be deleted at once; closing it for 14 days, and new codes, need room | Whoever looks after it deletes what can be spared, then as above |
 | "There is no backup", "No backup for more than a day" | Nobody noted one (section 7) | Make one |
 | "... files do not go with the rows there are" | Files and database are not of one another. Nothing was touched | Is `bucket_name` in `.release/pacer.wrangler.json` the right one? After reading back a backup: were the files put back too? |
 | A migration failed | That one is undone, those before it stay, and the program that is out goes on as it was, for it does not know the new tables | Type `d1 migrations apply` again: it goes on where it stopped. The same failure again: deploy nothing, and show its text to whoever made the version. Where the newer program was sent already, everybody reads "not open yet": `npx wrangler rollback --config .release/pacer.wrangler.json` takes the one of before |
@@ -319,14 +319,14 @@ npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --c
 
 By hand that is ten minutes a day, and will be forgotten: the mail says so when it is. A program that does it each night needs a machine that is always on, and a token that can read everything: **not built**.
 
-**Back, a wrong step of today** (theirs): the database to a minute before it. It overwrites the one there is, and what was done since is gone. First note where you are, for that is the way forward again:
+**Back, a wrong step of today** (theirs): the database to a minute before it. It overwrites the one there is, and what was done since is gone. Where that minute is before the last migration, the first two commands of step 7 come after it. First note where you are, for that is the way forward again:
 
 ```
 npx wrangler d1 time-travel info pacer --config .release/pacer.wrangler.json
 npx wrangler d1 time-travel restore pacer --timestamp 2027-01-31T14:05:00Z --config .release/pacer.wrangler.json
 ```
 
-**Back, all of it is lost** (theirs, tried here with the same two files): a new database and, where the files are gone too, a new bucket (step 5, under other names if the old ones are still there), its `databaseId` in the sheet, `npm run release -- check`, and then, **in place of the migrations**, which are in the copy already:
+**Back, all of it is lost** (theirs, tried here with the same two files): a new database and, where the files are gone too, a new bucket (step 5; where the old ones are still there, under other names, which go into the lines `database` and `bucket` of the sheet, and into the commands below), its `databaseId` in the sheet, `npm run release -- check`, and then, **in place of the migrations**, which are in the copy already:
 
 ```
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --file ~/pacer-copies/2027-01-31.sql
@@ -336,7 +336,7 @@ npx wrangler deploy --config .release/pacer.wrangler.json
 
 (for `rclone copy` with a key that may write, deleted afterwards), and `CODE_KEY`: **the same as before**.
 
-**After either of the two** say so to the server, with the time the data is of. It looks then at once, not some time that day, for who has to be hidden, and holds the files against the rows:
+**After either of the two** say so to the server, with the time the data is of. Staff see it then under Server, and the files are held against the rows at once, not some time that day:
 
 ```
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "INSERT INTO upkeep (k, v, at) VALUES ('restored', json_object('of', unixepoch('2027-01-31 14:05:00') * 1000), unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at; DELETE FROM upkeep WHERE k = 'sweep'"

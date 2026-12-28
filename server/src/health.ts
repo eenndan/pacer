@@ -73,7 +73,10 @@ export async function call(c: Ctx): Promise<void> {
   // Two at once: the one that writes it down is the one that calls.
   if (!(await c.run(sql`INSERT INTO upkeep (k, v, at) VALUES ('called', ${JSON.stringify(now)}, ${c.now}) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at WHERE upkeep.at = ${was?.at ?? -1}`)) || !fresh.length) return
   const text = `${fresh.map((s) => `- ${s.line}${s.since ? `, since ${new Date(s.since).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}.`).join('\n')}\n\nWhat to do about each stands in docs/DEPLOY.md, "What goes wrong". All of it, as it is now: in Pacer, Settings, Reports, Server.`
-  for (const s of await c.all<{ email: string }>(sql`SELECT email FROM users WHERE staff = 1 AND email IS NOT NULL AND banned_at IS NULL LIMIT 50`)) await mailer(c).send({ to: s.email, subject: 'Pacer: the server needs somebody', text }).catch((e: unknown) => c.failed('cron', e, { step: 'call' }))
+  let sent = 0
+  for (const s of await c.all<{ email: string }>(sql`SELECT email FROM users WHERE staff = 1 AND email IS NOT NULL AND banned_at IS NULL LIMIT 50`)) await mailer(c).send({ to: s.email, subject: 'Pacer: the server needs somebody', text }).then(() => { sent++ }, (e: unknown) => c.failed('cron', e, { step: 'call' }))
+  // Nobody heard it (no staff yet, or no mail goes): it is said again in an hour, not in a week.
+  if (!sent) await c.run(sql`UPDATE upkeep SET v = ${JSON.stringify(Object.fromEntries(Object.entries(now).map(([k, at]) => [k, at === c.now ? 0 : at])))} WHERE k = 'called' AND at = ${c.now}`)
 }
 /** When this instance looked last. Of no request. */
 let looked = 0

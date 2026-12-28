@@ -90,12 +90,15 @@ try {
   ok(`${Object.keys(said).length} answers and files are as before, club, comments, messages and pictures, by people still signed in; whoever had closed it stays hidden`, !d1.length, () => d1.join('\n     '))
   ok('closed after the backup: in the backup they are open, as was to be feared', !(await p.ben.raw('social/user', 'tr_lou')).error && !(await p.ben.raw('social/user', 'tr_mia')).error)
   sql('UPDATE users SET leaves_at = ? WHERE handle = ?', Date.now() - DAY, 'tr_nan')   // as in a copy of more than two weeks before
+  sql("DELETE FROM upkeep WHERE k = 'restored'")   // and nobody has said yet that it was put back
   const first = await clean()
   ok('who had it back after the backup is not deleted, though in it their days are over', sql("SELECT leaves_at AS at FROM users WHERE handle = 'tr_nan'")[0]?.at > Date.now() + 13 * DAY)
   ok('the first clean-up closes them again, and deletes who did not want to wait', !first.failed.length && (await p.ben.fails('not-found', 'social/user', 'tr_lou')) && (await p.ben.fails('not-found', 'social/post', laps.lou.id)) && (await there(p.ben, laps.lou.media.video.url)).startsWith('404') && !sql("SELECT 1 FROM users WHERE handle = 'tr_mia'").length && !JSON.stringify(await p.ben.ask('social/comments', laps.ann.id)).includes('somebody who leaves'), JSON.stringify(first))
   ok('until the same day as they were told', sql("SELECT leaves_at AS at FROM users WHERE handle = 'tr_lou'")[0].at === until)
   const [lou, nan2] = [await as('tr_lou'), await as('tr_nan')]; await lou.ask('more/account/comeBack'); await nan2.ask('more/account/comeBack')
-  sql("DELETE FROM upkeep WHERE k = 'left-again'"); await clean()
+  // Pressed twice, in two windows: the second must not leave a note that closes it again.
+  for (let i = 0; i < 4; i++) { const a = await as('tr_lou'); await a.ask('more/account/close', 'tr_lou'); const two = await Promise.all([as('tr_lou'), as('tr_lou')]); await Promise.all(two.map((w) => w.raw('more/account/comeBack'))); sql("DELETE FROM limits WHERE key LIKE 'leave%' OR key LIKE 'come-back%'") }
+  await clean()
   ok('they can still have it back, and then it stays', !(await p.ben.raw('social/user', 'tr_lou')).error && !(await p.ben.raw('social/user', 'tr_nan')).error && sql("SELECT COUNT(*) AS n FROM users WHERE leaves_at IS NOT NULL")[0].n === 1)
 
   // ---- three days without the upkeep, on a server as it is out there
