@@ -212,7 +212,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
             <button key={n} type="button" data-n={n} aria-label={`Show C${n} in the analysis`} onClick={() => corner(n)}><i /><span>C{n}</span></button>
           ))}
         </div>
-        {picking ? <p class="db-ask" role="status">{picking === 'busy' ? 'Timing the laps from there…' : <>Tap the flag on the straight with the finish line. Beside it: your best lap from there; a few hundredths off the track’s own clock are usual. <button type="button" onClick={() => pickLine('')}>Leave it</button></>}</p> : null}
+        {picking ? <p class="db-ask" role="status">{picking === 'busy' ? 'Timing the laps from there…' : <>Tap the flag on the straight with the finish line. Beside it: your best lap from there, give or take a few hundredths. <button type="button" onClick={() => pickLine('')}>Leave it</button></>}</p> : null}
         <p class="db-key" aria-hidden="true">{speeds[0]}<i />{speeds[1]} {U.speed}</p>
       </div>
       <div class="db-lead">

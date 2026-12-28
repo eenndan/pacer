@@ -34,8 +34,8 @@ move the line at all; and of the two on the new page one pressed a wrong flag an
 ## What they and a second reader found, mended
 - A wrong flag had no way back on the page: "Change it".
 - Flags without corner names, on a computer on a drawing as small as a stamp: the corners have their names while one picks, and the film makes room.
-- The flag of now stood in the middle of its straight and the line elsewhere: both of the last two stopped at it. It stands on the line now, and a flag says that a few hundredths off
-  the track's own clock are usual. Walked by nobody since.
+- The flag of now stood in the middle of its straight and the line elsewhere: both of the last two stopped at it. It stands on the line now, and the times are said to be
+  "give or take a few hundredths". Walked by nobody since.
 - "Done" on the map set a line that nobody had moved (both on the old page).
 - With another piece of track nearer than 12 m the new line would have crossed it too, and half laps would have been the best ones. Now it is as wide as fits, or that straight has no flag.
 - What was kept for next time followed its corner again each time the recording was opened, to a wrong place. Now only when the driver moves the line, and only at a track without a name.
