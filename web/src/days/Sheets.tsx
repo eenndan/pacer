@@ -7,6 +7,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import { linkWords } from '../social/linkWords'
 import { to } from '../social/routes'
 import { WHO, day as dateOf, failed } from '../social/ui'
@@ -37,7 +38,7 @@ function Link({ d }: { d: DayPage }) {
 function Ask({ d, close, done }: { d: DayPage; close: () => void; done: (d: DayPage) => void }) {
   const [on, pick] = useState<ReadonlySet<string>>(new Set(d.askable.filter((x) => import.meta.env.VITE_ONLINE && x.there).slice(0, 20).map((x) => x.user.handle))), [busy, wait] = useState(false)
   const flip = (h: string) => pick((was) => { const s = new Set(was); if (!s.delete(h)) { if (s.size >= 20) { toast('Twenty at a time'); return was } s.add(h) } return s })
-  const send = () => { wait(true); askToDay(d.id, [...on]).then((now) => { done(now); close(); toast(on.size === 1 ? 'Asked' : `${on.size} asked`) }, (e) => { oops(e); wait(false) }) }
+  const send = () => { wait(true); askToDay(d.id, [...on]).then((now) => { done(now); close(); went(d.askable.filter((x) => on.has(x.user.handle)).map((x) => x.user.name)) }, (e) => { oops(e); wait(false) }) }
   return (
     <div class="dy-ask">
       {d.askable.length ? <>

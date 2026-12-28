@@ -56,7 +56,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
     some<{ id: string; title: string }>(ids('analysis'), (l) => sql`SELECT x.id, x.title FROM analyses x WHERE x.id IN ${l} AND x.hidden_at IS NULL AND ${open(c, of('x.author_id'), of('x.visibility'))}
       AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.a_id AND ${seesLap(c)}) AND EXISTS (SELECT 1 FROM laps l WHERE l.id = x.b_id AND ${seesLap(c)})`),
     some<{ id: string; answered: number }>(ids('duel'), (l) => sql`SELECT id, (yes IS NOT NULL OR ends_at <= ${c.now}) AS answered FROM duels WHERE id IN ${l} AND (from_id = ${c.who} OR to_id = ${c.who})`),
-    some<{ id: string; ask: string }>(ids('ask'), (l) => sql`SELECT x.id, x.ask FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
+    some<{ id: string; ask: string; done: number }>(ids('ask'), (l) => sql`SELECT x.id, x.ask, EXISTS (SELECT 1 FROM reviews WHERE ask_id = x.id AND by_id = ${c.who} AND gone_at IS NULL) AS done FROM review_asks x JOIN laps l ON l.id = x.lap_id WHERE x.id IN ${l} AND ${seesLap(c)}`),
     some<{ id: string; summary: string }>(ids('review'), (l) => sql`SELECT id, summary FROM reviews WHERE id IN ${l} AND gone_at IS NULL AND hidden_at IS NULL`),
     ids('challenge').length ? standingsIn(c, ids('challenge')) : new Map<string, never>(),
     countedIn(c, all.flatMap(({ r, d }) => (r.kind === 'passed' && d.challenge && d.by ? [[d.challenge, d.by] as const] : []))),
@@ -82,7 +82,7 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'goal': return mine && d.targetS !== undefined ? { lap: mine, targetS: d.targetS } : null
       case 'reaction': return mine && d.what && d.atM !== undefined ? { lap: mine, text: d.what, place: { atM: d.atM }, open: { kind: 'lap', postId: mine.id, at: { atM: d.atM } } } : null
       case 'analysis': { const x = analyses.get(d.analysis ?? ''); return x ? { text: x.title, open: { kind: 'analysis', id: x.id } } : null }
-      case 'review-asked': { const x = asks.get(d.ask ?? ''); return x ? { text: x.ask, open: { kind: 'review', id: x.id } } : null }
+      case 'review-asked': { const x = asks.get(d.ask ?? ''); return x ? { text: x.ask, open: { kind: 'review', id: x.id }, ...(x.done ? { done: true } : {}) } : null }
       case 'reviewed': { const x = asks.get(d.ask ?? ''), v = reviews.get(d.review ?? ''); return x && v ? { text: v.summary, open: { kind: 'review', id: x.id } } : null }
       case 'duel': { const text = d.text ?? (duel?.answered ? 'answered' : undefined); return duel ? { open: { kind: 'duel', id: duel.id }, ...(text ? { text } : {}) } : null }
       case 'duel-turn': return duel && theirs ? { open: { kind: 'duel', id: duel.id }, by: theirs } : null

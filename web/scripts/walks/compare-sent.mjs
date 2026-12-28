@@ -56,7 +56,7 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
   await on('button', 'Send').first().click()
   await sheet.getByRole('button', { name: 'Send to Mika Marrow' }).click()
   await on('dialog', 'Send to').getByRole('button', { name: 'Send', exact: true }).click()
-  await on('button', 'Open').click()
+  await on('button', 'See it').click()
   await page.locator('.ms-card .cc-open').last().click()
   await same('the message', two)
   step('a post')

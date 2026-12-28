@@ -39,7 +39,7 @@ const named = (ask: string, has: readonly { n: number }[]): number | undefined =
 function One(props: { q: ReviewRequest; me: string }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
-  const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may ? undefined : null))
+  const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may || own ? undefined : null))   // and once it is answered: with that lap gone, what had been sent looked like another thing
   useEffect(() => { if (beside === undefined) void myBest(q.lap).then((p) => put(p?.id ?? null), () => put(null)) }, [])
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
   const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
@@ -67,6 +67,7 @@ function One(props: { q: ReviewRequest; me: string }) {
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}
             {writing ? <Later load={write} with={{ q, laps, lit, stage, onLit: light, onDraft: setDraft, onSent: () => { go('read'); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {q.after ? <Later load={next} with={{ q }} quiet /> : null}
+              {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. New reviews show in their Activity.</p> : null}
               {q.reviews.map((v) => <Answer key={v.id} own={v.by.id === me} q={q} v={v} laps={laps} lit={lit} stage={stage} />)}
               {q.reviews.length ? null : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}

@@ -9,7 +9,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { Segmented, Skeleton } from '../kit/controls'
-import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import type { User, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
 import { to } from '../social/routes'
@@ -55,7 +55,7 @@ function Form(props: DuelStart & { close: () => void }) {
       if (props.instead) await answerDuel(props.instead, false).catch(() => {})
       props.close()
       location.hash = to.duel(d.id)
-      toast(`Sent to ${d.to.user.name}`)
+      went([d.to.user.name])
     } catch (e) { say(lineOf(e)); setBusy(false) }
   }
   if (!who) return <div class="du-form"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
