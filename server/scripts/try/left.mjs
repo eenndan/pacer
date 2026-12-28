@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs'
 import { BASE, as, asNobody, cron, done, ok, sampleDrive } from '../client.mjs'
 
-const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid, A = 'more/account/', D = 'community/drivers/', M = 'community/messages/'
+// Its own, and not of the moment alone: the parts begin together, and one that had the same was found among these people (more/boards/found).
+const run = `${Date.now().toString(36)}${process.pid.toString(36).slice(-1)}z`, at = `${BASE}/cdn-cgi/local/explorer/api`, uuid = (await (await fetch(`${at}/d1/database`)).json()).result[0].uuid, A = 'more/account/', D = 'community/drivers/', M = 'community/messages/'
 const db = async (sql) => { const a = await (await fetch(`${at}/d1/database/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
 const h = (x) => `lv_${x}_${run}`, WORD = `kimword${run}`, mail = `${h('kim')}@example.test`, WHO = ['kim', 'fan', 'mate', 'coach', 'other'], [kim, fan, mate, coach, other] = await Promise.all(WHO.map((x) => as(h(x)))), people = { fan, mate, coach, other, stranger: await as() }
 const given = await sampleDrive(), share = (who, more = {}) => who.ask('social/share', { track: { name: `Left ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
