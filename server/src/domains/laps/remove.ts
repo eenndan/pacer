@@ -36,10 +36,11 @@ export function without(ids: readonly string[]): Sql[] {
 }
 
 export async function remove(c: Ctx, postId: string): Promise<void> {
-  const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = r.kept_by ? [c.who] : await shownTo(c, r.id)
+  const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = r.kept_by || r.visibility === 'private' ? [c.who] : await shownTo(c, r.id)
   await c.batch([...without([r.id]), ...(r.kept_by ? [] : told(c, atOf(r)))])
   tell(c, who, { names: ['activity'], gone: { all: [r.id] } })
-  if (!r.kept_by) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+  // Of one that does not rank a duel has nothing to say, nor is it anybody's to know that there was one (SRV-102).
+  if (!r.kept_by && r.visibility === 'public') tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
 }
 
 /** Everything the reader shared or said, for good (WEB-111): their laps, comments, comparisons, stories, reviews, duels, messages, and the tracks they added where nobody else has anything. Their profile, likes of laps, follows, goals, shelf, and
@@ -76,7 +77,10 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     ...[...first.values()].flatMap((r) => told(c, atOf(r))),
     sql`DELETE FROM goals WHERE user_id = ${me} AND track_id IN (${empty})`, sql`DELETE FROM challenges WHERE made_by = ${me} AND track_id IN (${empty})`, sql`DELETE FROM tracks WHERE id IN (${empty})`,
   ])
-  tell(c, [me, ...who.map((x) => x.id)], { names: ['activity', 'stories', 'messages'], gone: { all: ids.slice(0, 2000) } })
+  // Whoever follows is told of what they could see, not how many there were beside.
+  const names = ['activity', 'stories', 'messages']
+  tell(c, [me], { names, gone: { all: ids.slice(0, 2000) } })
+  tell(c, who.map((x) => x.id), { names, gone: { all: own.filter((r) => r.visibility !== 'private').map((r) => r.id).slice(0, 2000) } })
   tell(c, rivals, { names: ['duels'] })
   return { laps: ids.length, comments: n?.n ?? 0 }
 }

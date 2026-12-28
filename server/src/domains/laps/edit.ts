@@ -41,7 +41,7 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     ])
     if (!done) continue
     tell(c, await hears(c, r.id), { names: ['activity'] })
-    if (tagged) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+    if (tagged && r.visibility === 'public') tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
     return whole(c, r.id)
   }
   throw new SocialError('unavailable', 'Another page is changing the same lap. Try again.')
@@ -63,7 +63,7 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   ])
   if (closes) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
   else tell(c, await hears(c, r.id), { names: ['activity'] })
-  tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+  if (visibility === 'public' || r.visibility === 'public') tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
   return whole(c, r.id)
 }
 
