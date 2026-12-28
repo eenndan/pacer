@@ -1,6 +1,7 @@
 // WEB-172: two panels of the library, fetched when one is asked for: the chart of best laps at a track over time (studio/library_dialog.py's, by
 // analysis/pbChart.ts's rules and words), and the tracks the user saved (studio/track_dialog.py).
 
+import { focusBack } from '../kit/back'
 import { LANG } from '../kit/lang'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './logbook.css'
@@ -93,21 +94,22 @@ function Tracks({ recs, onDone }: Props) {
   const load = () => circuits().then(set, () => { set([]); say("Your tracks couldn't be read.") })
   useEffect(() => { void load(); const on = () => { if (!document.hidden && !document.querySelector('.your-tracks form')) void load() }; document.addEventListener('visibilitychange', on); addEventListener('pacer-restored', on); return () => { document.removeEventListener('visibilitychange', on); removeEventListener('pacer-restored', on) } }, [])
   const failed = (e: unknown) => { if (!(e instanceof NoTrack)) console.error(e); say(e instanceof NoTrack ? e.message : "That wasn't kept: this browser's store refused it. Try again.") }
-  const back = (sel: string) => queueMicrotask(() => (box.current?.querySelector<HTMLElement>(sel) ?? box.current)?.focus())
+  const back = (sel: string, of: Element | null = box.current) => queueMicrotask(() => focusBack(box.current?.querySelector(sel) ?? box.current, of, {}))
   const rename = (old: string) => (e: SubmitEvent) => {
     e.preventDefault()
     say('')
-    renameCircuit(old, String(new FormData(e.currentTarget as HTMLFormElement).get('name'))).then(async (now) => {
+    const form = e.currentTarget as HTMLFormElement
+    renameCircuit(old, String(new FormData(form).get('name'))).then(async (now) => {
       const { session: s, late } = store.get()
       if (s?.track.name === old) { s.track = { ...s.track, name: now }; store.set({ late: (late ?? 0) + 1 }) }
       name('')
-      back(`[data-track="${CSS.escape(old)}"] button`)   // the form goes now, the new name comes with the list
+      back(`[data-track="${CSS.escape(old)}"] button`, form)   // the form goes now, the new name comes with the list
       await load()
       onDone()
-      back(`[data-track="${CSS.escape(now)}"] button`)
+      back(`[data-track="${CSS.escape(now)}"] button`, null)
     }, failed)
   }
-  const drop = (c: Circuit) => { say(''); removeCircuit(c.name).then(async () => { setGone(c); await load(); back('.track-undo') }, failed) }
+  const drop = (c: Circuit) => { const from = document.activeElement; say(''); removeCircuit(c.name).then(async () => { setGone(c); await load(); back('.track-undo', from) }, failed) }
   return (
     <section class="your-tracks" aria-label="Your tracks" ref={box} tabIndex={-1}>
       <div role="status">

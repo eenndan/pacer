@@ -26,7 +26,7 @@ import { More } from './grow'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
 import { draftOf, useDraft } from './draft'
-import { Rewrite, typing } from './Rewrite'
+import { Rewrite } from './Rewrite'
 import { to } from './routes'
 import { useTalk } from './talk'
 import { Edited, Failed, Later, Words, failed, plural } from './ui'
@@ -227,7 +227,7 @@ export default function Comments(props: CommentsProps) {
     put(c.id, { answered: c.answered ? undefined : true })
     markAnswered(post.id, c.id, !c.answered).catch((e) => undo(c.id, e))
   }
-  const remove = async (c: Comment) => {
+  const remove = async (c: Comment, from: Element) => {
     try {
       await api.deleteComment(c.id)
       const was = thread.data?.items ?? [], left = was.filter((x) => x.id !== c.id && x.replyTo !== c.id), more = (under.get(c.id) ?? []).length
@@ -236,7 +236,7 @@ export default function Comments(props: CommentsProps) {
       thread.put((t) => ({ ...t, items: left, total: t.total + left.length - was.length }))
       saidOne()
       toast(more ? `Comment deleted, with ${plural(more, 'reply', 'replies')}` : `${c.replyTo ? 'Reply' : 'Comment'} deleted`, { ms: 8000, action: { label: 'Undo', run: () => { api.restoreComment(c.id).then(saidOne, (e) => toast(failed(e), { bad: true })) } } })
-      if (!typing()) box.current?.querySelector<HTMLElement>('.cm-list')?.focus({ preventScroll: true })
+      focusBack(box.current?.querySelector('.cm-list'), from)
     } catch (e) { toast(failed(e), { bad: true }) }
   }
   const menu = (c: Comment, own: boolean, mine: boolean, from: HTMLElement) => void openSheet({ title: own ? 'Your comment' : `${c.author.name}'s comment` }, (close) => {
@@ -247,7 +247,7 @@ export default function Comments(props: CommentsProps) {
       <>
         {mine && isQuestion(c) ? <SheetRow icon={<Icon name="check" />} title={c.answered ? 'Not answered yet' : 'Mark as answered'} onClick={then(() => tick(c))} /> : null}
         {own && !post.commentsFor ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={then(() => rewrite(c.id))} /> : null}
-        {own || mine ? <SheetRow icon={<Icon name="trash" />} title="Delete" onClick={then(() => { void remove(c) })} /> : null}
+        {own || mine ? <SheetRow icon={<Icon name="trash" />} title="Delete" onClick={then(() => { void remove(c, from) })} /> : null}
         {own ? null : <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={then(report)} />}
       </>
     )

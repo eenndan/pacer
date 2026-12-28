@@ -187,9 +187,9 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const send = () => close(() => posted ? void import('../community/send').then((m) => m.openSend({ kind: 'lap', postId: posted }, document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch(lost) : void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
   const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
   const keepIt = async (): Promise<void> => {
-    const m = await import('./keepNext').catch(lost)
+    const from = document.activeElement, m = await import('./keepNext').catch(lost)
     if (!m || !lead) return
-    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
+    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => focusBack(document.querySelector('.db-kept a'), from)) } catch (e) {
       const { FULL } = await import('../store/card'), { toast } = await import('../kit/toast'), full = (e as Error).message === FULL
       if (!full) console.error(e)
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
