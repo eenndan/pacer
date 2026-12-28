@@ -1,4 +1,4 @@
-// One's own page and laps as others see them (SRV-102.8): the page asks as somebody who follows its reader and nobody else, or as anybody, and gets what the server answers to such a one. There is no such
+// One's own page and laps, and a club, as others see them (SRV-102.8, SRV-98): the page asks as somebody who follows its reader and nobody else, or as anybody, and gets what the server answers to such a one. There is no such
 // person: who asks is still the one signed in, and pays for it. It shows nobody more than they may see: whom they blocked and who blocked them is away from it as from themselves, it follows nobody else, and
 // it is no staff. And it does nothing: only questions that read are answered, of these the ones the two pages ask, and what a question would write down for its reader is refused (`Ctx.at`).
 import { SocialError } from '../../web/src/social/contracts'
@@ -14,6 +14,8 @@ const SHOWN = new Set([
   'social/me', 'social/user', 'social/userFront', 'social/userLaps', 'social/versus', 'social/progress', 'social/post', 'social/telemetry', 'social/comments', 'social/lesson', 'social/standing', 'social/lapClocks', 'social/learnFrom', 'social/unread', 'social/activity', 'social/track', 'social/recordBook', 'social/myLaps', 'social/challengesOf',
   'more/account/state', 'more/circle/reader', 'more/circle/known', 'more/circle/badges', 'more/circle/outline', 'more/circle/telemetries', 'more/circle/bests', 'more/circle/lapsAt', 'more/circle/ownBests',
   'community/analyses/analyses', 'community/analyses/answersTo', 'community/collections/collections', 'community/stories/rings', 'community/stories/highlights', 'community/places/placeReactions', 'community/places/commentsAt', 'community/places/threadAt', 'community/places/gistAt', 'community/beside/beside',
+  // What a club's page and a day of it ask.
+  'social/club', 'social/challenges', 'social/feed', 'social/leaderboard', 'more/clubs/top', 'more/clubs/people', 'more/clubs/ids', 'more/clubs/days', 'more/clubs/notes', 'more/clubs/corner', 'more/clubs/cover', 'more/boards/board', 'more/boards/art', 'more/circle/lapsOf',
   'community/reviews/helped', 'community/days/dayNear', 'community/messages/unreadThreads', 'more/boards/near', 'more/kept/since', 'more/requests/fresh',
 ])
 /** In the place of all ties there are, those of the one who is not there, and no others: whom they follow, and away from them whoever is away from `me`. What a page asks of ties is of its reader and somebody, so
