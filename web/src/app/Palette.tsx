@@ -75,7 +75,7 @@ function own(): Entry[] {
     ...(!est && s.stats?.idealSegs ? REPORTS.map(([id, name]) => e('Export', name, () => { showTab('stats', 'session'); then(`button[data-report=${id}]`) })) : []),
     e('Settings', U.mph ? 'Speeds in km/h' : 'Speeds in mph', () => pickUnits(!U.mph)),
     e('Settings', `Colour-blind colours: turn ${HUE.cb ? 'off' : 'on'}`, () => pickCues(!HUE.cb)),
-    e('Go to', st.demo ? 'Use your own file' : 'Open another recording', () => { location.href = location.pathname }),
+    e('Go to', st.demo ? 'Use your own file' : 'Open another recording', () => { dispatchEvent(new Event('pacer:add')) }),
   ]
 }
 

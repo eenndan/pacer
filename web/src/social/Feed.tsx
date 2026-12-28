@@ -83,7 +83,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
         <Waits />
-        {who?.me ? <Kept me={who.me} /> : null}
+        {who ? <Kept me={who.me ?? 'me'} /> : null}
         {who?.me ? <Later quiet load={aDay} with={{ home: true }} /> : null}
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[
