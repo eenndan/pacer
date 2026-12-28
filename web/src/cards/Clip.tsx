@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, lapTime } from '../app/format'
 import { canExport, runExport, type RunHandle } from '../export/run'
+import { left } from '../export/eta'
+import { uprightS, uprightTook } from '../export/estimate'
 import { leftOf } from '../export/job'
 import type { ExportProgress } from '../export/protocol'
 import { CLIP_H, CLIP_W, type Course, type Crop, cropped, momentAt, paintVertical } from '../export/vertical'
@@ -17,6 +19,8 @@ import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Screen } from './screen'
 import { Strip } from './Strip'
+import { filmAway } from '../analysis/beside'
+import { postedOf } from '../social/posted'
 import { type ClipShown, type Layout, PARTS, CLIP_PARTS, layOut, optional, partsOf } from './paint'
 import { type Reel, openReel, reelOf } from './reel'
 
@@ -31,7 +35,7 @@ type State = { is: 'ready' } | { is: 'making'; p: ExportProgress | null } | { is
 const LAYOUTS: [Layout, string][] = [['over', 'Full'], ['below', 'Split'], ['map', 'Map']]
 
 /** `waiting`: the lap is to have a video, and has not yet. */
-function Clip(props: { reel: Reel; waiting: boolean; /** How far its video is, 0 to 1. */ part?: number | null; busy?: { current: boolean } }) {
+function Clip(props: { reel: Reel; waiting: boolean; /** It has one, which this browser cannot reach. */ away?: boolean; /** How far its video is, 0 to 1. */ part?: number | null; busy?: { current: boolean } }) {
   const { reel } = props, { facts, film } = reel, lap = facts.a.trace
   const canvas = useRef<HTMLCanvasElement>(null), job = useRef<RunHandle | null>(null), main = useRef<HTMLButtonElement>(null)
   const [layout, setLayout] = useState<Layout>(film ? 'over' : 'map')
@@ -91,7 +95,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** How far its video is, 0
         return { job: { type: 'start', mode: 'vertical', chapters, course, look: { ...look, crop }, still: picture, from, to, finish: to === course.at[course.at.length - 1], sound: filmed && sound, out, mph: U.mph, cb: HUE.cb }, move: [picture] }
       },
       onProgress: (p) => set({ is: 'making', p }),
-      said: (m) => `[vertical] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${((to - from) / m.wallS).toFixed(2)}x real time`,
+      said: (m) => (uprightTook((to - from) / m.wallS), `[vertical] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${((to - from) / m.wallS).toFixed(2)}x real time`),
     })
     h.done.then(async (made) => {
       const file = async () => (made instanceof Blob ? made : made.getFile())
@@ -120,7 +124,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** How far its video is, 0
         <Strip film={film} from={start} to={end} trace={lap} at={at} onAt={setAt} cut={cut} off={making} say={(v) => `${(v * whole).toFixed(1)} s`}
           onCut={(c) => { setAt(c[0] !== cut[0] ? c[0] : c[1]); setCut(c); pick(null) }} />
         <div class="k-chips" role="group" aria-label="Part of the lap"><Chip on={cut[0] === 0 && cut[1] === 1} onClick={() => { if (!making) around(null) }}>Whole lap</Chip>{corners.map((c) => <Chip key={c.n} on={which === c.n} label={`Corner ${c.n}`} onClick={() => { if (!making) around(c) }}>C{c.n}</Chip>)}</div>
-        {film ? <Looks value={layout} set={(l) => { if (!making) setLayout(l) }} /> : <p class="k-meta">{props.waiting ? `The lap's video is still being made${props.part ? `, ${Math.round(props.part * 100)}% so far` : ''}. It comes here by itself; until then this is a clip of its map.` : 'No video on this lap: a clip of its map.'}</p>}
+        {film ? <Looks value={layout} set={(l) => { if (!making) setLayout(l) }} /> : <p class="k-meta">{props.waiting ? `The lap's video is still being made${props.part ? `, ${Math.round(props.part * 100)}% so far` : ''}. It comes here by itself; until then this is a clip of its map.` : props.away ? 'The film of this lap is not at hand: a clip of its map. For the picture, choose the film in the analysis first.' : 'No video on this lap: a clip of its map.'}</p>}
         <Shows label="Shown" off={making} of={[
           ...CLIP_PARTS.filter((k) => partsOf(facts).includes(k) && optional(facts)(k)).map((k) => ({ key: k as string, label: PARTS[k], on: show[k], set: (on: boolean) => setShow({ ...show, [k]: on }) })),
           { key: 'speed', label: 'Speed', on: show.speed, set: (speed) => setShow({ ...show, speed }) },
@@ -128,7 +132,7 @@ function Clip(props: { reel: Reel; waiting: boolean; /** How far its video is, 0
           ...(filmed && !facts.demo ? [{ key: 'sound', label: 'Sound', on: sound, set: setSound }] : []),
         ]} />
         {screen?.bad && filmed ? <p class="k-meta">This browser can't show the video here: check the clip once it is saved.</p> : null}
-        {making || state.is === 'saved' ? null : <p class="k-meta">{secs} s of video. How long saving takes shows once it runs.</p>}
+        {making || state.is === 'saved' ? null : <p class="k-meta">{secs} s of video.{((s) => (s === null ? ' How long saving takes shows a few seconds into it.' : ` Saving takes ${left(s).replace(/^(a few seconds|about .*) left$/, '$1')}.`))(uprightS(to - from))}</p>}
         <div class="card-acts">
           {making ? <>
             <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} /><span>{p ? [`${Math.round(part * 100)}%`, leftOf(p)].filter(Boolean).join(' · ') : 'Choose where to save…'}</span></div>
@@ -147,13 +151,16 @@ const Looks = (props: { value: Layout; set: (l: Layout) => void }) => (
   <div class="card-looks" role="radiogroup" aria-label="Style">{LAYOUTS.map(([v, said]) => <button key={v} type="button" role="radio" aria-checked={v === props.value} onClick={() => props.set(v)}><i class={v} />{said}</button>)}</div>
 )
 
-const open = (from: HTMLElement, reel: Reel, waiting = false) => openSheet(from, 'Save a video', () => <Clip reel={reel} waiting={waiting} />)
+const open = (from: HTMLElement, reel: Reel, waiting = false, away = false) => openSheet(from, 'Save a video', () => <Clip reel={reel} waiting={waiting} away={away} />)
 /** Of a post whose video is still on its way: it is taken as soon as it is there, unless the clip of the map is being saved (SRV-100: three of three waited here, closed it and opened it again). */
 function OfPost({ p }: { p: LapPost }) {
-  const { media, fraction } = useMedia(p), busy = useRef(false), had = useRef({ p, n: 0 })
-  if (media && media.state === 'ready' && had.current.p.media?.state !== 'ready' && !busy.current) had.current = { p: { ...p, media }, n: 1 }
+  const { media, fraction } = useMedia(p), busy = useRef(false), had = useRef({ p: { ...p }, n: 0 })   // as it was: `useMedia` writes what comes into the lap itself, and then the two never differed ("No video on this lap" under a film that had just come)
+  if (media && media.state !== had.current.p.media?.state && !busy.current) had.current = { p: { ...p, media }, n: had.current.n + 1 }
   const x = had.current, reel = useMemo(() => reelOf(x.p), [x.p])
   return <Clip key={x.n} reel={reel} waiting={x.p.media?.state === 'preparing'} part={fraction} busy={busy} />
 }
 export const clipOf = (from: HTMLElement, p: LapPost): void => void openSheet(from, 'Save a video', () => <OfPost p={p} />)
-export const clipOfOpen = async (from: HTMLElement, s: Session, files: ChapterFile[], lap: Lap): Promise<void> => open(from, await openReel(s, files, lap))
+export const clipOfOpen = async (from: HTMLElement, s: Session, files: ChapterFile[], lap: Lap): Promise<void> => {
+  const posted = filmAway(s) ? await postedOf(s, lap.n) : null
+  if (posted) clipOf(from, posted); else open(from, await openReel(s, files, lap), false, filmAway(s))
+}

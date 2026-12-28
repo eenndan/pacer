@@ -31,8 +31,8 @@ export async function setOut(then: Session, now: Session, n: number, from: numbe
   return x ? (x.words && !x.theirs ? x.words : x.tip ?? '') : ''
 }
 /** The track was given a name, `was` until then: what was kept of this recording's corners goes along. Others' may lie on the same nameless card. */
-export async function renamed(s: Session, was: string): Promise<void> {
-  const name = s.track.name, by = (await whoReads()).id, own = (s.corners?.list ?? []).map((c) => at(s, c.n)!), old = (await allCards(by)).find((c) => !c.id.startsWith('demo|') && c.name === was)
+export async function renamed(s: Session, was: string, name = s.track.name): Promise<void> {
+  const by = (await whoReads()).id, own = (s.corners?.list ?? []).map((c) => at(s, c.n)!), old = (await allCards(by)).find((c) => !c.id.startsWith('demo|') && c.name === was)
   if (!name || name === was || !old) return
   const mine = old.corners.filter((x) => own.some((k) => k.is(x)))
   if (!mine.length) return

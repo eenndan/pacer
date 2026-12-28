@@ -26,6 +26,7 @@ import {
   EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, StreamTarget,
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
+import { etaOf } from './eta'
 import { setCues, setUnits } from '../app/format'
 import { paintLook } from './looks'
 import { bitsOf, clearOf, frameOf } from './frameShape'
@@ -98,17 +99,15 @@ function oneLine(e: unknown): string {
   return `Export failed: ${s.split('\n')[0]}`
 }
 
-// ---- progress: ~4x a second, ETA from a smoothed rate ------------------------------------------
+// ---- progress: ~4x a second, what is left by eta.ts ------------------------------------------
 function makeProgress(total: number) {
-  let lastAt = performance.now(), lastDone = 0, rate = 0
+  const eta = etaOf(total)
+  let lastAt = performance.now()
   return (done: number, force = false) => {
     const now = performance.now()
     if (!force && now - lastAt < 250) return
-    const inst = ((done - lastDone) * 1000) / Math.max(1, now - lastAt)
-    rate = rate > 0 ? 0.75 * rate + 0.25 * inst : inst
-    lastAt = now; lastDone = done
-    const etaS = rate > 0 ? Math.max(0, total - done) / rate : NaN
-    post({ type: 'progress', done: Math.min(done, total), total, etaS })
+    lastAt = now
+    post({ type: 'progress', done: Math.min(done, total), total, etaS: eta(done, now) })
   }
 }
 

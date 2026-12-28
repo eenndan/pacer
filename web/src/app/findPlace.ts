@@ -3,17 +3,28 @@ import { openSlots } from '../compare/storeLaps'
 import { savePlace } from '../store/sessions'
 import { store } from './store'
 
+/** What a track is called that nobody has named. */
+const NONE = /^(My|Unnamed) track( \d+)?$/
 /** The track that an unnamed recording was driven on, if one here has its line (WEB-308): beside the lap out of a friend's file it was "Unknown track". */
 async function find(s: Session): Promise<void> {
   if (s.track.name || s.videoOnly || s.summary.fastestN === null) return
   const t = (await openSlots(s.summary.fastestN)).slots[0]?.post.track
   // Not the name an unnamed one was given to be sent (keepLap.ts named): it is nobody's.
-  if (t?.id && !/^(My|Unnamed) track( \d+)?$/.test(t.name) && store.get().session === s) {
+  if (t?.id && !NONE.test(t.name) && store.get().session === s) {
     store.set({ place: { s, name: t.name } })
     // For the library, once it is closed. It may not be kept yet: that takes a moment.
     const { files, demo } = store.get(), keep = (): void => void savePlace(s, files, t.name).catch(console.warn)
     if (!demo && !(await savePlace(s, files, t.name))) addEventListener('pacer-kept', keep, { once: true })
   }
+}
+/** SRV-100: a lap of it was posted at a track, by its name: it was driven there. Home called the same drive "My track" the next day. */
+export async function placed(s: Session, name: string): Promise<void> {
+  const { files, demo, session } = store.get()
+  if (demo || s.track.name || session !== s || NONE.test(name)) return
+  const keep = await import('./keepNext'), was = keep.nameOf(s)
+  store.set({ place: { s, name } })
+  await savePlace(s, files, name)
+  await keep.renamed(s, was, name)
 }
 /** Now, and on coming back to it: a file that names the track may have been opened meanwhile. */
 export function findPlace(s: Session): void {

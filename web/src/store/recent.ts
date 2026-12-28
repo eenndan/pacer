@@ -86,6 +86,9 @@ export async function reopen(rec: SessionRecord, say: (line: string) => void, op
   busy = true
   try {
     if (!hasHandles(rec)) {
+      // SRV-100: the driver had the film kept here.
+      const own = await import('./ownFilm').then((m) => m.ownFilm(rec.chapters)).catch(() => null)
+      if (own) return open(own, { cachedId: rec.cached ? rec.id : undefined })
       if (await without()) return
       const n = rec.chapters.length   // one chapter of three opens as another recording (WEB-233)
       say(`Its laps are no longer kept here. Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} to read them again.`)
