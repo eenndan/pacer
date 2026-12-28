@@ -73,6 +73,6 @@ export function whereAt(a: CompareAnswer, me: number, them: number, name: string
   if (t) return { head: `You lose most in the ${t.name} third`, says: t.ms > gap + 5 ? `${s(t.ms)} s against ${name}${elsewhere(t.ms, gap, true)}. No one corner stands out.` : `${s(t.ms)} of the ${s(gap)} s against ${name}. No one corner stands out.`,
     at: { name: `the ${t.name} third`, x: { name: `The ${t.name} third`, from: 0, to: 1, ms: t.ms, level: t.level, rank: 0, tied: false, run: { from: 0, to: 1, name: t.name, span: t.span, ms: t.ms } } } }
   const thin = thinIn(a, me, them)
-  return thin ? { head: `You may lose it ${thin[0]}`, says: `${s(gap)} s against ${name}. ${s(thin[1])} s shows there, too little for GPS to be sure.`, at: null }
+  return thin ? { head: `You may lose it ${thin[0]}`, says: `${s(gap)} s against ${name}. ${s(thin[1])} s shows there, where GPS is sure only from ${s(thin[2])} s.` /* "GPS can tell from 0.07 s" stands above, of the lap */, at: null }
     : { head: 'You lose a little everywhere', says: `${s(gap)} s against ${name}, and no one place is enough for GPS to tell.`, at: null }
 }

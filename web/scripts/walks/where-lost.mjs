@@ -7,7 +7,7 @@ export default {
   // Two laps of one's own, by where the time is: in several corners together, in a third, in one place too small to be sure of; and which of the two is meant.
   'where-it-is-lost': { as: PHONE, walk: async ({ page, go, step }) => {
     const seen = []
-    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, too little for GPS to be sure.']]) {
+    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, where GPS is sure only from 0.15 s.']]) {
       step(pair)
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
@@ -31,7 +31,7 @@ export default {
     if (await run.getAttribute('aria-expanded') !== 'true') await run.click()
     for (const name of ['C1:', 'C1 to C2:', 'C2:', 'C2 to C3:', 'C3:']) await list.locator('.cs-sub button[aria-label^="' + name + '"]').first().waitFor()
     await list.getByRole('button', { name: /^8 more, too close to tell/ }).click()
-    await list.getByText('+ is time you lose there against your other lap, − is time you win.').waitFor()
+    await list.getByText('+ is time you lose there against your other lap, − is time you win.').first().waitFor()
     await on('radio', 'Map').or(on('tab', 'Map')).first().click()
     await page.locator('.cs-map-line').getByText('Too close to tell in 8 of 13 parts').waitFor()
     await on('radio', 'Gain').click()
