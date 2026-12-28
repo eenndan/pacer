@@ -533,7 +533,8 @@ async function exportDialog(page, what) {
 }
 async function exportStart(page, what = 'lap') {
   await exportDialog(page, what)
-  await page.click('[data-export-go]')
+  // As the chip above, and for the same reason: "element is not stable" for 30 s (SRV-99).
+  await page.locator('[data-export-go]:enabled').evaluate((e) => e.click())
   await page.waitForSelector('[data-export=running]', { timeout: 10000 })
 }
 
