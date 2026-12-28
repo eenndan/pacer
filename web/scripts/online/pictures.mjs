@@ -9,19 +9,24 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), errors = []
 page.on('pageerror', (e) => errors.push(`${new URL(page.url()).hash} ${e.stack}`.split('\n').slice(0, 5).join(' ')))
 const ask = (path, ...args) => page.evaluate(async ([p, a]) => (await (await fetch(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) })).json()).value, [path, args])
+/** With no page of the app open: one that hears of another account begins itself anew, and what this walk asked in it was cut off; or it ended on the page of the driver before, who has laps and
+ *  needs no such picture (SRV-105). */
+const signIn = async (handle) => {
+  await page.goto('about:blank')
+  const a = await page.context().request.post(`${BASE}/api/more/account/local`, { headers: { Origin: BASE }, data: { 0: handle } })
+  if (!a.ok()) throw new Error(`${handle} is not signed in: ${a.status()} ${(await a.text()).slice(0, 200)}`)
+}
 await page.goto(`${BASE}/#/`)
 const who = 'lift_n_coast', lap = (await ask('social/userLaps', who)).items[0], month = new Date().toISOString().slice(0, 7)
 for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with laps', who]]) {
-  await ask('more/account/local', handle)
+  await signIn(handle)
   const pages = ['#/', '#/me', '#/me?videos', '#/me?progress', '#/me?goals', '#/me?saved', '#/explore', '#/tracks', '#/records', `#/track/${lap.track.id}`, `#/user/${who}`, `#/lap/${lap.id}`, '#/watch', '#/compare', '#/activity', '#/clubs', '#/challenges', '#/duels', '#/reviews', '#/collections', '#/puzzle', '#/messages', `#/search?q=${encodeURIComponent(lap.track.name)}`, `#/recap/${month}`], was = errors.length
   for (const h of pages) { await page.goto(`${BASE}/${h}`); await page.reload(); await page.waitForTimeout(h === '#/me' ? 5000 : 2200) }
   if (errors.length > was) console.log([...new Set(errors.slice(was))].map((e) => `     ${e}`).join('\n'))
   ok(`${name}: ${pages.length} pages, nothing thrown`, errors.length === was)
 }
-// Signed in with no page of the app open: one that hears of another account begins itself anew, and what this walk asked then went on beside that; it could end on the page of the driver before, who has laps and
-// needs no such picture (SRV-105). Without a graphics chip the painter takes seconds: whether it comes is asked, how long it took is said.
-await page.goto('about:blank')
-await page.context().request.post(`${BASE}/api/more/account/local`, { headers: { Origin: BASE }, data: { 0: `pic_${salt}` } })
+// Without a graphics chip the painter takes seconds: whether it comes is asked, how long it took is said.
+await signIn(`pic_${salt}`)
 const from = Date.now(), painter = []
 page.on('console', (m) => { if (m.text().includes('[world]')) painter.push(m.text().slice(0, 200)) })
 await page.goto(`${BASE}/#/me`)
