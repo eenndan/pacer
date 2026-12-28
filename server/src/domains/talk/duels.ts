@@ -183,6 +183,8 @@ export const duels = {
   /** The last few hundred words, the oldest first. */
   duelTalk: async (c, id: unknown): Promise<DuelWord[]> => {
     const d = await row(c, id), rows = await c.all<{ id: string; by_id: string; text: string; at: number }>(sql`SELECT id, by_id, text, at FROM duel_words w WHERE duel_id = ${d.id} AND ${shownOf(c, 'w')} AND ${unmuted(c, sql`w.by_id`)} ORDER BY at DESC, id LIMIT 300`), people = await peopleOf(c, [d.from_id, d.to_id])
+    // As the duel itself is not there any more: an empty talk said that there had been one (SRV-102).
+    if (!people.get(d.from_id) || !people.get(d.to_id)) throw lost(LOST)
     return rows.reverse().flatMap((w) => { const author = people.get(w.by_id); return author ? [{ id: w.id, duelId: d.id, author, text: w.text, at: w.at, ...(w.by_id === c.who ? { mine: true } : {}) }] : [] })
   },
   /** `key`: the same words asked again are said once. */

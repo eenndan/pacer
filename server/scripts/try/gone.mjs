@@ -40,7 +40,7 @@ const found = async () => (await Promise.all(tables.map(async (t) => {
 }))).flat(2)
 const before = await found()
 ok(`somebody is in ${new Set(before.map((x) => x.split('.')[0])).size} tables`, before.length > 30)
-await me.ask('more/account/close', h)
+await me.ask('more/account/close', h, true)
 await bob.go('/__scheduled?cron=*')
 await new Promise((r) => setTimeout(r, 1500))
 // What was counted goes within the day (cron.ts); a settled report keeps the bare id of what it was about. A file of the lap that bob had taken is bob's own, with the name that stood in it.

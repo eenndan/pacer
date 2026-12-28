@@ -31,7 +31,7 @@ Each stopped three of three, and dearly, but the first two, which were dear for 
 - "Loading the films" lay under the line of where most is lost, on a phone.
 
 ## Left
-- **A fault of the job before (SRV-104.28):** an answer that is turned for its reader is laid anew on the other lap, and so each corner is cut a little elsewhere: its own time is up to 0.1 s another where GPS is metres off. The gap, speeds and verdicts are the same. The question can be asked with the second lap as its base (`CompareAsk.ref`), and then notes and addresses need no turning at all: the next job.
+- *Mended since (SRV-104.31):* an answer turned for its reader was laid anew on the other lap, and each corner was cut a little elsewhere.
 - Against another driver the list still opens on "Usual": "+0.464" large, "This lap +0.48 s" small (three of three stopped, none dearly).
 - The strip over the player is the gap so far. It is green over C4, where time is lost, and red where the map is grey (three of three).
 - "Its 5 parts" opens the list and plays the stretch at half speed (three of three).

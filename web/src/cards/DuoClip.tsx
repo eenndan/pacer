@@ -266,12 +266,12 @@ function DuoClip(props: { of: () => Promise<DuoOf> }) {
 const open = (from: HTMLElement, of: () => Promise<DuoOf>) => openSheet(from, 'Save a clip', () => <DuoClip of={of} />)
 /** Of two laps on the comparison's table, with its own answer. */
 export const duoOf = (from: HTMLElement, of: DuoOf): void => open(from, async () => of)
-/** Of any two laps here, by their names: `ref` is the one the other is held against. */
-export const duoOfIds = (from: HTMLElement, ref: string, lap: string): void => open(from, async () => {
+/** Of any two laps here, by their names: `ref` is the one the other is held against. `base`: as in analyses/compared.ts. */
+export const duoOfIds = (from: HTMLElement, ref: string, lap: string, base: 0 | 1 = 0): void => open(from, async () => {
   const [a, b] = await Promise.all([slotOf(ref), slotOf(lap)])
   if (!a || !b) throw new Error('One of the two laps is not here any more.')
   const no = fits(a, b)
   if (no) throw new Error(no)
   const slots: Pair<Slot> = [a, b], [ta, tb, outline] = await Promise.all([telemetryFor(a), telemetryFor(b), outlineFor(slots)])
-  return { slots, at: [0, 1], answer: await askCompare({ laps: [ta, tb], ref: 0, outline }) }
+  return { slots, at: [0, 1], answer: await askCompare({ laps: [ta, tb], ref: base, outline }) }
 })

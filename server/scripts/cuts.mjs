@@ -123,7 +123,7 @@ const ACTS = {
   'change the profile': { make: (x) => () => ['social/updateMe', { name: 'Other', handle: x.ha, bio: 'Hello' }] },
   'keep records on every device': { make: () => { const id = key(), at = Date.now(); return () => ['more/kept/put', [{ c: 'cut-notes', id, v: { id, text: 'One' }, at }]] } },
   'a lap out of a file': { make: async (x) => { await x.a.ask('social/setMedia', x.one, await ready(x.a)); const { lap } = await x.a.ask('social/exportPost', x.one); return async () => ['social/importPost', lap, { clip: await x.b.put(film) }] }, by: 'b' },
-  'close the account': { make: async (x) => { const h = `cut_z${(++turn).toString(36)}`, z = await as(h), l = await z.ask('social/share', draft(x, { track: { id: x.track } })); await z.ask('social/comment', x.two, 'One'); await z.ask('social/like', x.two, true); x.z = z; void l; return () => ['more/account/close', h] }, by: 'z', again: 'signed-out' },
+  'close the account': { make: async (x) => { const h = `cut_z${(++turn).toString(36)}`, z = await as(h), l = await z.ask('social/share', draft(x, { track: { id: x.track } })); await z.ask('social/comment', x.two, 'One'); await z.ask('social/like', x.two, true); x.z = z; void l; return () => ['more/account/close', h, true] }, by: 'z', again: 'signed-out' },
 }
 
 async function pair(k) {

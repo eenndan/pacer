@@ -101,7 +101,7 @@ async function badges(c: Ctx, handle: unknown) {
   const [at, noted, tried] = await Promise.all([
     regularAt(c, who.id, c.now - 90 * 864e5),
     c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM comments m JOIN laps l ON l.id = m.lap_id WHERE m.author_id = ${who.id} AND m.at_m IS NOT NULL AND m.gone_at IS NULL AND m.hidden_at IS NULL AND l.author_id <> ${who.id} AND ${seesLap(c)}`),
-    who.id === c.who ? c.all<{ lap: string; corners: string; at: number }>(sql`SELECT lap_id AS lap, corners, at FROM tried WHERE user_id = ${c.who} ORDER BY at DESC LIMIT 12`) : [],
+    who.id === c.who ? c.all<{ lap: string; corners: string; at: number }>(sql`SELECT t.lap_id AS lap, t.corners, t.at FROM tried t JOIN laps l ON l.id = t.lap_id WHERE t.user_id = ${c.who} AND ${seesLap(c)} ORDER BY t.at DESC LIMIT 12`) : [],
   ])
   return { regularAt: at, noted: noted?.n ?? 0, tried: tried.map((t) => ({ lap: t.lap, at: t.at, corners: JSON.parse(t.corners) as unknown })) }
 }

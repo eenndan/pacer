@@ -77,7 +77,7 @@ try {
   db.prepare("UPDATE codes SET made_at = made_at - 660000 WHERE purpose = 'texts'").run()
   ok('a ticket left lying for ten minutes opens nothing', await (await as()).fails('invalid', `${A}refuse`, old))
   db.prepare('UPDATE sessions SET made_at = made_at - 660000 WHERE narrow = 1').run()
-  ok('and ten minutes later it is over', !(await f.ask(`${A}state`)).shut && await f.fails('signed-out', `${A}takeOut`) && await f.fails('signed-out', `${A}close`, s.shut.handle))
+  ok('and ten minutes later it is over', !(await f.ask(`${A}state`)).shut && await f.fails('signed-out', `${A}takeOut`) && await f.fails('signed-out', `${A}close`, s.shut.handle, true))
   const g = await as()
   await g.ask(`${A}refuse`, (await enter(g, mail('amy2'))).ticket)
   await g.ask('social/signOut')
@@ -90,7 +90,7 @@ try {
   db.prepare("UPDATE users SET banned_at = NULL WHERE id = ?").run(kept.id)
   const z = await as()
   await z.ask(`${A}refuse`, (await enter(z, mail('amy2'))).ticket)
-  await z.ask(`${A}close`, s.shut.handle)
+  await z.ask(`${A}close`, s.shut.handle, true)
   ok('and the account closed', one('SELECT COUNT(*) AS n FROM users WHERE id = ?', kept.id).n === 0 && !(await z.ask(`${A}state`)).shut)
   await walk?.second()
 

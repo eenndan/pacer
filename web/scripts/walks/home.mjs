@@ -77,6 +77,16 @@ export default {
    }
   } },
   'home-picture': async ({ page, go }) => { await go('#/'); return lapPicture(page) },
+  // A card is gone, and its film says only then that it plays: the corner's name was hung into nothing ('home-puzzle' in Safari's engine, SRV-94).
+  'film-of-a-card-that-is-gone': { as: PHONE, walk: async ({ page, go }) => {
+    await page.addInitScript(() => { addEventListener('playing', (e) => { if (!window.told && e.target.closest?.('.k-media')) { e.stopImmediatePropagation(); window.film = e.target } }, true) })
+    await go('#/')
+    await until(page, () => window.film, 'no film on Home plays', null, 20_000)
+    await page.evaluate(() => { location.hash = '#/explore' })
+    await until(page, () => !window.film.isConnected, 'the card does not go')
+    await page.evaluate(() => { window.told = true; window.film.dispatchEvent(new Event('playing')) })
+    await page.waitForTimeout(300)   // an error in it is one of the page's, and seen by the runner
+  } },
   'home-picture-no-frames': async ({ page, go }) => {
     await page.addInitScript(() => { window.requestAnimationFrame = () => 0 })
     await go('#/')

@@ -6,6 +6,8 @@ import { sql, Sql } from './sql'
 export const DAYS = 90
 /** So long after signing in it counts as shown who one is. */
 export const RECENT = 6e5
+/** Who takes all of theirs along out of a closed account: the films come one after another, and many take longer than that (SRV-102). */
+const LONGER = 72e5
 /** Over https it has the beginning that a browser takes from this very host alone, for all of it and never in the clear: an address beside it under the same domain cannot lay a
  *  session of its own into somebody's browser (SRV-91). Plain http there is on a developer's machine only (ready.ts `inTheClear`). */
 const secured = (req: Request): boolean => new URL(req.url).protocol === 'https:'
@@ -28,7 +30,7 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   c.cost.push(...out.cost)
   c.read = out.read
   // Nobody everywhere but where `shut` is asked for.
-  if (r.banned_at !== null || r.narrow) { if (r.made_at > c.now - RECENT) out.shut = c; return out }
+  if (r.banned_at !== null || r.narrow) { if (r.made_at > c.now - (new URL(req.url).pathname.startsWith('/media/') ? LONGER : RECENT)) out.shut = c; return out }
   if (c.now - r.used_at > 36e5) c.later(c.run(sql`UPDATE sessions SET used_at = ${c.now}, ends_at = ${c.now + DAYS * 864e5} WHERE id = ${id}`))
   return c
 }
