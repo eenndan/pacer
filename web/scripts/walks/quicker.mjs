@@ -35,6 +35,21 @@ export default {
       }
     }
   } },
+  // A duel that was a draw has "Start your own" beside "Compare" on Home: 18 px too wide for 320 with letters as wide as GitHub's machines have. Which card is there goes by the hour, so the row is put here by hand.
+  'draw-has-room-for-both': { as: { ...PHONE, viewport: { width: 320, height: 780 } }, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/duels')
+    await on('heading', 'Duels').first().waitFor()
+    const over = await page.evaluate(() => {
+      document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"')
+      const card = document.createElement('article')
+      card.className = 'fd-card fd-post du-feed'
+      card.innerHTML = '<div class="du-feed-acts"><a class="k-icon-btn"><svg width="24" height="24"></svg></a><a class="k-btn small">Start your own</a><a class="k-btn small"><svg width="18" height="18"></svg>Compare</a></div>'
+      document.querySelector('main').append(card)
+      const row = card.firstElementChild, end = row.getBoundingClientRect().right
+      return getComputedStyle(row).display === 'flex' ? Math.max(...[...row.children].map((e) => e.getBoundingClientRect().right - end)) : 'not laid out: its style is not here'
+    })
+    expect(over <= 0.5, `its buttons go ${over} px over their row`)
+  } },
   // How far ahead a record is, and whether that is sure, are up to four lines in half of 320 px less a scroll bar: the time went up into the two buttons.
   'records-have-room': { as: { ...PHONE, viewport: { width: 305, height: 780 } }, walk: async ({ page, go }) => {
     await go('?social-as=apex_otter#/records')
