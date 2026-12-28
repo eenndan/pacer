@@ -50,7 +50,7 @@ try {
   await shot('choose')
   await page.keyboard.press('Escape')
   await sheet.waitFor({ state: 'detached' })
-  await go('#/me')
+  await go('#/me?laps')
   const locked = page.getByRole('main').getByRole('img', { name: 'Only your followers see it' })
   await locked.first().waitFor()
   ok('her own lap for followers has its sign on her page, the public one has none', await locked.count() === 1, `${await locked.count()}`)

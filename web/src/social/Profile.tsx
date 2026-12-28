@@ -9,7 +9,7 @@ import { startThread } from '../community/api/messages'
 import { BadgeRow } from '../badges/BadgeRow'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Empty, Skeleton } from '../kit/controls'
-import { Icon, type IconName } from '../kit/Icon'
+import { Icon } from '../kit/Icon'
 import { lapTime } from '../app/format'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -30,17 +30,17 @@ import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareALap'
 import { Grid, Pic, Tile, Waiting } from './Tile'
+import { dayOf } from './strive'
 import { Failed, Heading, Later, failed, useAsync } from './ui'
 import { whoSaid } from './quicker'
 import { lapLevel } from '../compare/level'
 
-const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), own2 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnLaps }))
+const own1 = () => import('./OwnRecordings').then((m) => ({ default: m.OwnRecordings })), mine = () => import('./MyTracks')
 const myClubs = () => import('../clubs/MyClubs')
 const friends = () => import('../friends/Mine')
 const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
-const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
-const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
-const THEIRS: readonly (readonly [UserTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['collections', 'Collections', 'bookmark-simple']]
+const MINE: readonly (readonly [MeTab | undefined, string])[] = [[undefined, 'Overview'], ['laps', 'Laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved']]
+const THEIRS: readonly (readonly [UserTab | undefined, string])[] = [[undefined, 'Laps'], ['videos', 'Videos'], ['progress', 'Progress'], ['collections', 'Collections']]
 /** Laps to a page. */
 const STEP = 30
 
@@ -103,15 +103,15 @@ function Between(props: { apart: Apart }) {
 
 /** A page of them at a time (SRV-85), newest first. `turn`: another each time something was done that may change them. */
 function Laps(props: { handle: string; front: UserFront | null; turn: number; own: boolean; film?: boolean; name: string }) {
-  const { own, film, front, turn } = props, [track, pick] = useState<string | null>(null), tracks = (film ? front?.filmed : front?.tracks) ?? [], was = useRef(turn)
+  const { own, film, front, turn } = props, [track, pick] = useState<string | null>(null), only = own && !!front?.filmed.length, tracks = (film ? front?.filmed : front?.tracks) ?? [], was = useRef(turn)
   const all = usePages(`laps ${props.handle} ${film ? 'video' : ''} ${track ?? ''}`, (cursor) => api.userLaps(props.handle, cursor, STEP, { ...(track ? { trackId: track } : {}), ...(film ? { video: true } : {}) }), (p: LapPost) => p.id), laps = all.data?.items
   useEffect(() => { if (was.current !== turn) { was.current = turn; all.retry() } }, [turn])
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   if (!front) return <Waiting />
   return (
     <>
-      {tracks.length > 1 ? <div class="k-chips pf-by" role="group" aria-label="Tracks"><Chip on={!track} onClick={() => pick(null)}>All</Chip>{tracks.map(({ id, name }) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
-      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} />)}</Grid>
+      {tracks.length > 1 || only ? <div class={`k-chips pf-by ${own ? 'all' : ''}`} role="group" aria-label="Tracks">{only ? <Chip icon="video-camera" on={film} onClick={() => { pick(null); location.hash = film ? '#/me?laps' : '#/me?videos' }}>With video</Chip> : null}<Chip on={!track && !(only && film)} onClick={() => { pick(null); if (only && film) location.hash = '#/me?laps' }}>All</Chip>{tracks.map(({ id, name }) => <Chip key={id} on={track === id} onClick={() => pick(id)}>{name}</Chip>)}</div> : null}
+      {!laps ? <Waiting /> : laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.map((p) => <Tile key={p.id} post={p} {...(own ? { under: dayOf(p).said } : {})} />)}</Grid>
         : own && !film && !front.best && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
         : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Nothing shared yet'} action={{ label: 'Post a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}
@@ -139,10 +139,12 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, best = front.data?.best ?? undefined, cover = front.data?.cover ?? best
   const again = () => { refreshFeed(); standing(() => api.user(handle)).then(p.set, p.retry); front.retry(); turned(turn + 1) }
+  /** Those with a video are laps too: `?videos` leads to them, and is no part of its own on one's own page. */
+  const at = own && tab === 'videos' ? 'laps' : tab
   const base = own ? '#/me' : to.user(user.handle)
   const line = [user.vehicleClass, user.kart, homeTrack?.name].filter(Boolean)
   return (
-    <div class="pf">
+    <div class={`pf ${own ? `own ${tab ? 'part' : ''}` : ''}`}>
       <header class="pf-head">
         <div class="pf-cover" data-theme="dark">{cover ? <Pic post={cover} ratio={WIDE.matches ? '3:1' : '16:9'} run photo /> : null}{!cover && own && front.data ? <><Dusk /><span class="k-chip tag fst-tag">Sample</span></> : null}</div>
         {rings.data ? <a class="pf-face" href={to.stories(user.handle)} aria-label={`${user.name}'s hot laps`}><Avatar user={user} size={150} ring={rings.data.unseen ? 'new' : 'seen'} /></a> : <div class="pf-face"><Avatar user={user} size={150} /></div>}
@@ -150,30 +152,37 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           <Heading title={user.name} class="k-title" />
           <p class="k-meta">@{user.handle}{muted || blocked ? <span class="k-chip tag">{blocked ? 'Blocked' : 'Muted'}</span> : null}{apart.data?.sample ? <span class="k-chip tag" title="An invented driver">Sample</span> : null}</p>
           {user.bio ? <p class="pf-bio">{user.bio}</p> : null}
+          {own ? <Later quiet load={myClubs} with={{}} /> : null}
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
-        <dl class="pf-stats">{own && hasRecordings() ? <Later quiet load={own2} with={{}} /> : null}{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
+        <dl class="pf-stats">{([[own ? 'Shared' : stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).filter(([k]) => !byFile(user) || !k.startsWith('Follower')).map(([k, v]) => { const go = !own || !v ? undefined : k === 'Shared' ? () => { location.hash = '#/me?laps' } : import.meta.env.VITE_ONLINE && k.startsWith('Follower') ? () => void import('./Followers').then((m) => m.openFollowers(v)).catch((e) => toast(failed(e), { bad: true })) : undefined; return <div key={k}><dd>{v}</dd><dt>{go ? <button type="button" aria-label={`${v} ${k}`} onClick={go}>{k}</button> : k}</dt></div> })}</dl>
         <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button>{best || hasRecordings() ? <button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Post a lap</button> : null}</div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
         {apart.data?.of ? <Between apart={apart.data.of} /> : null}
         <Later key={`kept ${user.handle}`} quiet load={kept} with={{ handle: user.handle }} />
-        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />{own ? <Later quiet load={myClubs} with={{}} /> : null}
-        </div>
-        {own && !tab ? <Later quiet load={friends} with={{}} /> : null}
+        {own ? null : <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} /></div>}
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>
-          {(own ? MINE : THEIRS).map(([t, name, icon]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined} aria-label={name} title={name}><Icon name={icon} size={24} fill={tab === t} /><span>{name}</span></a>)}
+          {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={at === t ? 'page' : undefined} ref={(a) => { if (a && at === t) a.parentElement!.scrollLeft = a.offsetLeft - 40 }}>{name}</a>)}
         </nav>
-        <section class="pf-body" aria-label={(own ? MINE : THEIRS).find(([t]) => t === tab)?.[1] ?? 'Laps'}>
+        <section class="pf-body" aria-label={(own ? MINE : THEIRS).find(([t]) => t === at)?.[1] ?? 'Laps'}>
           {tab === 'progress' ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} />
             : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
-            : <>{own && !tab ? <Later quiet key="own" load={own1} with={{}} /> : null}{front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={`${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}</>}
+            : own && !tab ? <>
+              <Later key="tracks" quiet load={mine} with={{ handle: user.handle }} />
+              <Later quiet key="analyses" load={analyses} with={{ handle: user.handle, title: 'Your comparisons', most: 3 }} />
+              <Later quiet key="own" load={own1} with={{}} />
+              <Later quiet load={friends} with={{}} />
+              {front.error ? <Failed line={front.error} retry={front.retry} /> : front.data && (!best || best.demo) ? <Laps handle={user.handle} front={front.data} turn={turn} own name={user.name} /> : null}
+              <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} /></div>
+            </>
+            : front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={own ? 'laps' : `${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}
         </section>
-        {own && !tab && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
-        {tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
+        {own && tab === 'progress' && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
+        {own || tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
     </div>
   )
 }
