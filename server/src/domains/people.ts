@@ -13,6 +13,7 @@ export const community = { drivers } satisfies Record<string, Table>
 export const more = {
   staff: reports.staffTable,
   notices,
+  ties: ties.ties,
 } satisfies Record<string, Table>
 
 /** What falls due with time (cron.ts). */

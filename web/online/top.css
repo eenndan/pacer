@@ -4,6 +4,9 @@
   html[data-out] body:not([data-page=me]) #topbar > .sign-in { display: flex; width: auto; padding: 0 10px; } html[data-out] #topbar > .sign-in > svg { display: none; }
   html[data-out] #topbar > .sign-in > span { position: static; width: auto; height: auto; clip-path: none; font-size: 14px; font-weight: 600; }
 }
+/* Somebody waits for an answer (SRV-99): it stays when the number has gone, and is none. */
+:is(#nav, #topbar) .activity.waits:not(.new, [aria-current])::before { content: ""; position: absolute; left: 29px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--flame); box-shadow: 0 0 0 2px var(--bg); }
+@media (max-width: 767px) { #topbar .activity.waits:not(.new, [aria-current])::before { left: 25px; top: 7px; } }
 :is(#nav, #topbar) .messages.asked:not(.new)::before { content: ""; position: absolute; left: 30px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-2); box-shadow: 0 0 0 2px var(--bg); }
 @media (max-width: 767px) { #topbar .messages.asked:not(.new)::before { left: 26px; top: 8px; } }
 /* Who was sent a page is told what this is, and can go in (SRV-101): the head Home has, on every page that is read (Watch, Compare and Messages fill the screen), and

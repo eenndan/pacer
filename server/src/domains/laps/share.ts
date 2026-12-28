@@ -90,7 +90,7 @@ export async function share(c: Ctx, draft: ShareDraft): Promise<LapPost> {
     ...(clock ? [clock] : []),
     ...(tele ? [sql`${used(tele, `lap:${id}`)} AND ${there}`] : []),
     ...mentioned(c, id, named),
-    ...told(c, { id, author: c.who, track: sql`(SELECT id FROM tracks WHERE ${where})`, vehicleClass: lap.vehicleClass, at: c.now }),
+    ...told(c, { id, author: c.who, track: sql`(SELECT id FROM tracks WHERE ${where})`, vehicleClass: lap.vehicleClass, at: c.now, opens: true }),
   ])
   const p = (key ? await made(c, key) : null) ?? await whole(c, id)
   if (p.id === id) tell(c, await hears(c, id), { names: ['activity'] })

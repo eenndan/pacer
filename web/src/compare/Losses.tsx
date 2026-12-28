@@ -22,7 +22,7 @@ const usual = () => import('./Usual')
 export function First({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots), mine = slots[focus]
   if (!focus || !mine) return null
-  const own = mine.post, ref = slots[0]!.post, { says, sure, level } = resultOf(ref, own, { names: [nameIn(slots, slots[0]!, mine), nameIn(slots, mine)], limit: answer ? Math.max(clockLevel(own, ref), slotLevel(answer, 0, focus)) : lapLevel(own, ref), whom: slots.length > 2 })
+  const own = mine.post, ref = slots[0]!.post, when = own.mine && ref.mine ? mineBy(slots, slots[0]!) : '' /* which of the two "You" over it that is */, { says, sure, level } = resultOf(ref, own, { names: [nameIn(slots, slots[0]!, mine) + (when && ` (${when})`), nameIn(slots, mine)], limit: answer ? Math.max(clockLevel(own, ref), slotLevel(answer, 0, focus)) : lapLevel(own, ref), whom: slots.length > 2 })
   return <p class="cr big cs-first" data-near={level || undefined}><b>{says}</b><small>{sure}</small></p>
 }
 

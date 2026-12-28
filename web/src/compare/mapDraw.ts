@@ -72,9 +72,7 @@ export function drawQuickMap(ctx: CanvasRenderingContext2D, size: Size, ink: Ink
   if (sel) { ctx.strokeStyle = ink.fg; ctx.lineWidth = WIDTH + 9; faint(ctx, 0.3, () => ctx.stroke(pathOf(size, v, ref, sel.from, sel.to))) }
   ctx.lineCap = 'butt'
   if (m.mode === 'quicker' && m.parts.length) {
-    const who = winners(m.parts)
-    // Level each, and together not: "most of it from C1 to C2" was said over a map that was grey there (SRV-104.22).
-    for (const r of m.runs ?? []) for (let i = r.from; i <= r.to; i++) who[i] ??= r.ms > 0 ? 0 : 1
+    const who = winners(m.parts, m.runs)
     m.parts.forEach((p, i) => {
       const w = who[i]!, slot = w === null ? null : m.laps[w]!.slot, line = pathOf(size, v, ref, p.from, p.to)
       ctx.lineWidth = WIDTH

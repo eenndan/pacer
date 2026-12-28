@@ -170,7 +170,7 @@ async function ban(c: Ctx, id: string, on: boolean, also: (who: string | null) =
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
   const boards = await firsts(c, id)
   await c.batch([sql`UPDATE users SET banned_at = ${on ? sql`COALESCE(banned_at, ${c.now})` : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
-    sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival', 'mine') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
+    sql`DELETE FROM sessions WHERE user_id = ${id}`, sql`DELETE FROM news WHERE who_id = ${id} AND user_id <> ${id}`, sql`DELETE FROM ties WHERE kind IN ('follow', 'rival', 'bell', 'mine') AND by_id = ${id}`, sql`DELETE FROM reactions WHERE by_id = ${id}`,
     sql`DELETE FROM marks WHERE by_id = ${id} AND what IN ('lap-like', 'comment-like', 'analysis-like')`,
     ...([['laps', 'lap-like'], ['comments', 'comment-like'], ['analyses', 'analysis-like']] as const).map(([table, what]) => sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN ${of(what)}`)] : []),
     ...boards.flatMap((b) => told(c, b)), ...(on ? [] : [sql`UPDATE objections SET done_at = ${c.now}, done_by = ${c.who}, back = 1 WHERE user_id = ${id} AND done_at IS NULL`]), ...also(id)])

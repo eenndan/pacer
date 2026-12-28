@@ -18,6 +18,7 @@
 .ac-dot { position: absolute; right: 6px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--flame); }
 .ac-none { padding: var(--s8) 0; text-align: center; } .ac .ac-more { display: flex; margin: var(--s5) auto 0; }
 .ac-wait { display: flex; align-items: center; gap: var(--s3); min-height: 72px; } .ac-wait > div { flex: 1; display: grid; gap: var(--s2); }
+.ac .ac-asks > h2.k-head { margin-top: 0; } .ac-asks { margin-bottom: var(--s5); }
 .ac-week { overflow: hidden; border-radius: var(--r-l); background: radial-gradient(120% 140% at 100% 0, color-mix(in srgb, var(--flame) 26%, transparent), transparent 60%), var(--sf1); }
 .ac-facts { display: flex; gap: var(--s5); padding: var(--s4) var(--s4) var(--s3); } .ac-facts b { display: block; font-size: 32px; line-height: 34px; font-weight: 800; letter-spacing: -.035em; } .ac-facts span { font-size: 13px; line-height: 17px; color: var(--fg-2); }
 .ac-chase { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4) var(--s4); } .ac-chase p { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; } .ac-chase p > b { display: block; font-weight: 650; } .ac-chase p > span { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }

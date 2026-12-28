@@ -2,7 +2,8 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
-import { SPREAD } from '../compare/spread'
+import { type Run, SPREAD, runsOf } from '../compare/spread'
+import { heldCorner, rowsOf } from '../compare/walk'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
 import type { Aligned, CompareAsk, Part } from '../compare/types'
@@ -24,10 +25,13 @@ export interface Facts {
   compared: Compared
   /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
   laps: Aligned[]; parts: Part[]
+  /** Parts that tell only together, b against a: the map has their colour too. */ runs: Run[]
   /** Where a loses at least the corner's level, the most first. */
   lost: CornerRow[]
   /** And where it gains that much. */
   won: CornerRow[]
+  /** The corner Compare puts first for a, with its way out: a card named another one than the page it was sent from (SRV-104.26). */
+  first?: number | undefined
   /** In one sentence. */
   line: string
 }
@@ -48,7 +52,8 @@ async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => 
   const q: CompareAsk = { laps: [la, lb], ref: 0, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, lapLevel(a, b))   // as Compare has it, of one driver's laps too
-  return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
+  const top = rowsOf(answer, 1).gain[0], part = top ? heldCorner(answer, top) : null
+  return { a, b, dS, level, corners, compared, laps, parts, runs: runsOf(answer, 1), first: answer.corners.find((c) => c.part === part)?.n, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `${secs(dS)} apart, too close for GPS to be sure.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
 /** How far over a corner's own limit it must be to be what a comparison is shown for, and how many such corners make one worth opening first. */
@@ -82,7 +87,7 @@ export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: 
   return `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(r.dMs)} in C${r.n} alone${y && `: ${y}`}`
 }
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
-export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost[0], names) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
+export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost.find((r) => r.n === f.first) ?? f.lost[0], names) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 
