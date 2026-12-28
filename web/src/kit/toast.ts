@@ -110,10 +110,11 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (!apart || innerWidth >= 768) return
     const lift = () => void setTimeout(() => { down = false; moved() }, 350)   // its click comes after the finger has gone
     t.addEventListener('pointerdown', () => { down = true })
+    addEventListener('hashchange', end)   // it was of the page before: on the next it lay over what that one says first
     addEventListener('scroll', moved, { capture: true, passive: true })
     addEventListener('touchend', lift, true)
     addEventListener('touchcancel', lift, true)
-    leave = () => { removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
+    leave = () => { removeEventListener('hashchange', end); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
   }
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()

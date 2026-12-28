@@ -11,6 +11,9 @@ import { moved } from '../moved'
 export interface LapAt { id: string; author: string; track: string | Sql; vehicleClass: string; at: number }
 
 const R = (l: string): Sql => ranks(l)
+/** So many are told that one lap went past them (SRV-99): whoever pinned its driver first, then whom the driver follows as well, then those it came past by the least; whoever switched racing off, or is shut out, after all of them. Each costs eight rows written, and of a driver whom 20,000
+ *  follow who all drive there one lap wrote 156,000: $0.16, and two seconds in which nobody else was answered. To somebody far behind a well-known driver it is no news that they are faster. Who is left out stays so: for the next lap the driver is ahead of them already. */
+export const PASSED_MOST = 1000
 const free = (a: string, b: string): Sql => new Sql(`NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND ((x.by_id = ${a} AND x.to_id = ${b}) OR (x.by_id = ${b} AND x.to_id = ${a})))`, [])
 
 /** Pieces for a batch, after the one that changes the lap: its row says how it is now, or is gone. Of a lap put into another class: for both. */
@@ -37,7 +40,8 @@ export function told(c: Ctx, p: LapAt): Sql[] {
       AND (t.kind = 'rival' OR NOT EXISTS (SELECT 1 FROM ties r WHERE r.kind = 'rival' AND r.by_id = t.by_id AND r.to_id = t.to_id AND r.at <= p.created_at))
       AND NOT EXISTS (SELECT 1 FROM laps e WHERE e.author_id = p.author_id AND ${there('e')} AND (e.created_at < p.created_at OR (e.created_at = p.created_at AND e.id < p.id)) AND e.lap_time_s < m.lap_time_s - CASE WHEN p.lap_time_s < m.lap_time_s - ${LEVEL_S} THEN ${LEVEL_S} ELSE 0 END)
       AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'mute' AND x.by_id = t.by_id AND x.to_id = p.author_id) AND ${free('t.by_id', 'p.author_id')}
-      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.key = 'beaten:' || m.id AND json_extract(n.data, '$.by') = p.id) ON CONFLICT (user_id, key) DO NOTHING`,
+      AND NOT EXISTS (SELECT 1 FROM news n WHERE n.user_id = t.by_id AND n.key = 'beaten:' || m.id AND json_extract(n.data, '$.by') = p.id)
+      ORDER BY EXISTS (SELECT 1 FROM kept q WHERE q.user_id = t.by_id AND q.c = 'my-look' AND q.id = 'quiet' AND instr(json_extract(q.v, '$.v'), 'race')) OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.by_id AND u.banned_at IS NOT NULL), t.kind = 'rival' DESC, EXISTS (SELECT 1 FROM ties b WHERE b.kind = 'follow' AND b.by_id = p.author_id AND b.to_id = t.by_id) DESC, m.lap_time_s, t.by_id LIMIT ${PASSED_MOST} ON CONFLICT (user_id, key) DO NOTHING`,
     // The author's goals there, each with the first lap that reached it; whoever may see that lap.
     sql`DELETE FROM news WHERE user_id = ${p.author} AND key IN (SELECT 'goal:' || id FROM goals WHERE ${its})`,
     sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT g.user_id, 'goal', g.user_id, p.created_at, 'goal:' || g.id, json_object('lap', p.id, 'goal', g.id, 'targetS', g.target_s)

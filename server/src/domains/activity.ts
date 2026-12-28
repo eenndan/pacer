@@ -19,6 +19,8 @@ import type { SocialPart } from './table'
 const PAGE = 20
 /** More are not counted: the page says 99+. */
 const COUNTED = 100, FEW = 10
+/** Nor is looked for further back than among so many of the newest: of a driver who wants no likes and has 15,000 of them, all were read on every page. */
+const AMONG = 3000
 interface Row { id: number; kind: ActivityItem['kind']; who_id: string | null; at: number; key: string; data: string }
 /** What may stand in a row's data; which of it does depends on the kind. */
 type Data = Partial<{ lap: string; by: string; comment: string; analysis: string; duel: string; ask: string; review: string; challenge: string; day: string; post: string; club: string; off: string; text: string; targetS: number; atM: number; what: string; followed: 1 }>
@@ -117,7 +119,7 @@ export const social = {
   /** Of those that would be shown: a like of a lap since deleted is no news. */
   unread: async (c) => {
     if (!c.me) return 0
-    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM news n WHERE ${heardOf(c)} AND ${wanted(c)} AND n.at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY n.at DESC LIMIT ${COUNTED}`)
+    const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news WHERE user_id = ${c.who} AND at > (SELECT seen_at FROM users WHERE id = ${c.who}) ORDER BY at DESC LIMIT ${AMONG}) n WHERE ${heardOf(c)} AND ${wanted(c)} ORDER BY n.at DESC LIMIT ${COUNTED}`)
     // It is asked on every page, and no name of them is shown: of who did it, it is enough that they are not shut out.
     return rows.length ? (await dress(c, rows, present(c, rows))).length : 0
   },
