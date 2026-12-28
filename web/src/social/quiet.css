@@ -1,2 +1,6 @@
-.qu label { padding: var(--s2) 0; } .qu small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--fg-2); } .st-box > .qu + .qu::before { left: var(--s4); }
+.qu label { align-items: center; padding: var(--s2) 0; } .qu small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--fg-2); } .st-box > .qu + .qu::before { left: var(--s4); }
 .qu-all { display: grid; gap: var(--s3); } .qu-all .st-box { background: none; } .qu-all .qu { padding: 0; } .qu-all .st-box > .qu + .qu::before { left: 0; } .qu-all > p { margin: 0; }
+.qu-away { display: grid; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); } .qu-all > .qu-away { padding: 0; } .soc .qu-away h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 650; } .qu-away p { margin: 0; } .qu-away > .k-btn { justify-self: start; }
+.qu-times { display: flex; flex-wrap: wrap; gap: var(--s2); } .qu-times > .k-btn { flex: 1 1 0; min-width: max-content; }
+.set-group .qu-away { margin-bottom: var(--s3); border-radius: var(--r-l); background: var(--sf1); } .set-group .qu-away .k-btn { background: var(--sf3); }
+.ac-away { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4) !important; padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--sf1); font-size: 14px; line-height: 19px; } .ac-away > span { flex: 1; min-width: 0; } .ac-away > :is(.k-icon, .k-btn) { flex: none; } .ac-away > .k-btn { background: var(--sf3); }

@@ -14,7 +14,7 @@ import { toast } from '../kit/toast'
 import { api } from './api'
 import { ago } from '../kit/time'
 import type { User } from './contracts'
-import { Parts } from './Quiet'
+import { Away, Parts } from './Quiet'
 import { InstallEntry } from './Install'
 import { refreshFeed } from './kept'
 import { Group, Line } from './settingsParts'
@@ -127,7 +127,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <div class="st-tick wide-only"><Icon name="video-camera" size={22} /><SmallVideo /></div>
           <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div>
         </Group>
-        {me ? <Group id="st-news" title="Activity"><Parts /></Group> : null}
+        {me ? <Group id="st-news" title="Activity"><Away /><Parts /></Group> : null}
         {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}
         <Kept />
         <Group id="st-app" title="About">

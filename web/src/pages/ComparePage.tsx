@@ -186,6 +186,8 @@ function useAddress(st: Studio, q: string): void {
     const heard = (): void => { known = location.hash }, gone = (): void => { heard(); unread.current = true; soon() }
     const write = (): void => {
       if (unread.current) { unread.current = false; return soon() }   // once more is enough, where the address says no other thing
+      // The options of the player have an entry of their own while they are open (ComparePlayer.tsx): written over that one, what was chosen there would go with it.
+      if ((history.state as { sheet?: true } | null)?.sheet) return soon()
       const href = hrefOf(st)
       if (location.hash === known && /^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(known) && known !== href) { history.replaceState(history.state, '', href); heard() }
     }
