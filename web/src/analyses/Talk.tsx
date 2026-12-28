@@ -12,9 +12,9 @@ import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
 import { ago, noteAt, placeName, spanOf } from './model'
 
-export function Talk(props: { id: string; /** Begun elsewhere (Short.tsx). */ text?: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
+export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
-  const [text, setText] = useState(props.text ?? ''), key = useRef(requestKey()).current, [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const [text, setText] = useState(''), key = useRef(requestKey()).current, [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return

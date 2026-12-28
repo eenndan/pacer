@@ -4,7 +4,7 @@
 import { chromium } from 'playwright'
 import { addresses } from '../addresses.mjs'
 import { sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
-import { everyPage } from '../walks/sight.mjs'
+import { everyPage, everyState } from '../walks/sight.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
 const browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
@@ -32,7 +32,9 @@ try {
   await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
   const drive = await sampleDrive(), lap = (track) => ({ track, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Wide at the hairpin, twice', visibility: 'public' })
   const his = await boss.ask('social/share', lap({ name: `Farm track ${salt}` }))
-  await ann.ask('social/share', lap({ id: his.track.id }))
+  await boss.ask('social/share', lap({ id: his.track.id }))
+  const hers = await ann.ask('social/share', lap({ id: his.track.id }))
+  await boss.ask('more/clubs/tell', club.id, { text: 'Look where the second one loses it', attach: { kind: 'compare', a: his.id, b: hers.id } }, crypto.randomUUID())
   const talk = await ann.ask('community/messages/startThread', [boss.handle])
   await ann.ask('community/messages/send', talk.id, { text: 'I bring the trailer' })
   const duel = await boss.ask('community/duels/askDuel', { handle: ann.handle, trackId: his.track.id, vehicleClass: 'Senior', format: 'best', days: 7 })
@@ -40,12 +42,26 @@ try {
   await ann.ask('community/duels/sayInDuel', duel.id, 'See you at the first corner')
   const from = new Date().setHours(0, 0, 0, 0), day = await boss.ask('community/days/makeDay', { trackId: his.track.id, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
   await boss.ask('community/days/sayInDay', day.id, 'Rain at three')
-  const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
+  const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/club/${club.id}?tab=results`, `#/club/${club.id}?tab=ranking`, `#/club/${club.id}?tab=drivers`, `#/club/${club.id}?tab=more`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
   // One organises, at 320 wide; the other answered, and has large letters.
   await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].filter(([, standard]) => LARGE === standard > 16).map(async ([who, standard, looks]) => {
     // And what they said is there, before it is looked at.
     for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
     await everyPage(who, standard, looks, '', (page) => seen(page, pages)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
+    // What only a server's app has behind a press: the code a club is joined by, and club news among what shows in Activity.
+    if (who === boss) await everyState(who, [
+      ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^Invite/ }).first().click(); await who.page.locator('.inv-code').waitFor() }],
+      ['what a club is told, with laps', async () => {
+        const { page } = who
+        await who.go(`#/club/${club.id}`)
+        await page.getByRole('button', { name: 'Tell everybody' }).first().click()
+        await page.getByLabel('What should everybody know?').fill('Who is quicker here?')
+        await page.getByRole('button', { name: 'Leave it out' }).or(page.getByRole('button', { name: 'Add laps to compare' })).waitFor()
+        if (await page.getByRole('button', { name: 'Add laps to compare' }).count()) { await page.getByRole('button', { name: 'Add laps to compare' }).click(); const pick = page.getByRole('dialog', { name: 'Attach' }); for (const i of [0, 1]) await pick.locator('.ap-list button').nth(i).click(); await pick.getByRole('button', { name: /^Attach/ }).last().click() }
+        await page.getByRole('button', { name: 'Leave it out' }).waitFor()
+      }],
+      ['what shows in Activity', async () => { await who.go('#/activity'); await who.page.getByRole('button', { name: 'What shows in Activity' }).click(); await who.page.getByRole('switch', { name: /Club news/ }).waitFor() }],
+    ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
   }))
 } catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 9).join(' | ')}`) }
 await browser.close()

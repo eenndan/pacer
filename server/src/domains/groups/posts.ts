@@ -1,7 +1,7 @@
 // What the maker of a club says to everybody in it, and what each of them answers (SRV-99, migrations/0090_told.sql). Who may see a club is another matter (`clubRow`): this is for those who are in it, from the moment
 // they are to the moment they leave, and to anybody else it was never there.
 import type { User } from '../../../../web/src/social/contracts'
-import type { ClubAnswer, ClubPost, ClubPosts } from '../../../../web/src/community/types'
+import type { Attach, ClubAnswer, ClubPost, ClubPosts } from '../../../../web/src/community/types'
 import { CLUB_ANSWER_MAX, CLUB_POST_MAX } from '../../../../web/src/community/types'
 import { isDay } from '../../../../web/src/clubs/rules'
 import { KEY_RE } from '../../../../web/src/social/contracts'
@@ -16,17 +16,21 @@ import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack, seesTrack } from '../../tracks'
 import { clubRow, isIn, membersOf } from '../groups'
 import type { Table } from '../table'
+import { attached, attachedOne } from '../talk/attach'
+import { attachIn } from '../talk/given'
 
 const of = (s: string): Sql => new Sql(s, [])
 /** So many are a page. Beside one stand the last few that come and the last few words; who answered is asked for by itself (`who`), so many at most. */
 const PAGE = 5, FACES = 5, LINES = 3, NAMED = 3000, AHEAD = 3, HOUR = 36e5, DAY = 24 * HOUR, AGAIN = 20 * HOUR
+/** What may go with it: what stands by itself to whoever is in the club. */
+const WITH: ReadonlySet<Attach['kind']> = new Set(['lap', 'compare', 'analysis'])
 /** Theirs to read, of `club_posts p`: in the club now, which staff did not hide, said by nobody who is shut out or with whom there is a block. */
 export const readsPost = (c: Ctx): Sql => and(isIn(of('p.club_id'), sql`${c.who}`), sql`(p.hidden_at IS NULL OR p.by_id = ${c.who})`, sql`p.by_id NOT IN ${cut(c)}`, sql`EXISTS (SELECT 1 FROM clubs WHERE id = p.club_id AND (hidden_at IS NULL OR made_by = ${c.who}))`)
 /** An answer `a` to it the reader may know of: of somebody who is in it still. */
 export const readsAnswer = (c: Ctx): Sql => and(sql`EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = p.club_id AND m.user_id = a.user_id AND m.left_at IS NULL)`, sql`(a.hidden_at IS NULL OR a.user_id = ${c.who})`, sql`(a.yes IS NOT NULL OR a.text <> '')`, sql`a.user_id NOT IN ${cut(c)}`)
 
-interface Row { id: string; club_id: string; by_id: string; at: number; text: string; on_date: string | null; at_time: string | null; t_id: string | null; t_name: string | null }
-const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(sql`SELECT p.id, p.club_id, p.by_id, p.at, p.text, p.on_date, p.at_time, t.id AS t_id, t.name AS t_name FROM club_posts p LEFT JOIN tracks t ON t.id = p.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))
+interface Row { id: string; club_id: string; by_id: string; at: number; text: string; on_date: string | null; at_time: string | null; attach: string | null; t_id: string | null; t_name: string | null }
+const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(sql`SELECT p.id, p.club_id, p.by_id, p.at, p.text, p.on_date, p.at_time, p.attach, t.id AS t_id, t.name AS t_name FROM club_posts p LEFT JOIN tracks t ON t.id = p.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))
   WHERE ${and(where, readsPost(c))} ORDER BY p.at DESC, p.id DESC LIMIT ${most}`)
 /** The words of somebody the reader muted are left out; that they come is not. */
 const wordsOf = (c: Ctx): Sql => sql`CASE WHEN a.user_id IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}) THEN '' ELSE a.text END`
@@ -52,10 +56,10 @@ async function fewIn(c: Ctx, posts: readonly string[]): Promise<Map<string, Few>
 const answersOf = (all: readonly Said[], people: ReadonlyMap<string, User>): ClubAnswer[] => all.flatMap((a) => { const user = people.get(a.user_id); return user ? [{ id: a.id, user, at: a.at, ...(a.yes === null ? {} : { yes: !!a.yes }), text: a.text }] : [] })
 async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
   if (!rows.length) return []
-  const few = await fewIn(c, rows.map((r) => r.id)), people = await peopleOf(c, [...rows.map((r) => r.by_id), ...[...few.values()].flatMap((k) => k.some.map((a) => a.user_id))])
+  const few = await fewIn(c, rows.map((r) => r.id)), with_ = rows.filter((r) => r.attach), [people, seen] = await Promise.all([peopleOf(c, [...rows.map((r) => r.by_id), ...[...few.values()].flatMap((k) => k.some.map((a) => a.user_id))]), with_.length ? attached(c, with_.map((r) => JSON.parse(r.attach!) as Attach)) : []]), its = new Map(with_.map((r, i) => [r.id, seen[i]!]))
   return rows.flatMap((r): ClubPost[] => {
     const who = people.get(r.by_id), n = few.get(r.id)!, own = n.some.find((a) => a.user_id === c.who)
-    return who ? [{ id: r.id, by: who, at: r.at, text: r.text, ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no } } : {}), of: n.of, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), text: own.text } } : {}),
+    return who ? [{ id: r.id, by: who, at: r.at, text: r.text, ...(its.has(r.id) ? { attach: its.get(r.id)! } : {}), ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no } } : {}), of: n.of, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), text: own.text } } : {}),
       answers: answersOf(n.some, people) }] : []
   })
 }
@@ -63,6 +67,8 @@ async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
 async function member(c: Ctx, id: unknown) { need(c); const k = await clubRow(c, id); if (!k.member) throw mayNot('Join the club first.'); return k }
 const postAt = async (c: Ctx, id: unknown): Promise<Row> => { need(c); const [r] = await rowsOf(c, sql`p.id = ${wordIn(id)}`, 1); if (!r) throw lost(); return r }
 const words = (v: unknown, most: number): string => { const t = typeof v === 'string' && v.length < 4 * most ? plainText(v).trim() : null; if (t === null || t.length > most) throw no(`Say it in ${most} letters at most.`); return t }
+/** What a club is told has lines, as a result has (SRV-101): each is plain text, and no more than so many. */
+const lined = (v: unknown): string => { const t = typeof v === 'string' && v.length < 4 * CLUB_POST_MAX ? v.split(/\r\n?|\n/).map(plainText).join('\n').replace(/\n{3,}/g, '\n\n').trim() : null; if (t !== null && t.split('\n').length > 30) throw no('Say it in 30 lines at most.'); if (t === null || t.length > CLUB_POST_MAX) throw no(`Say it in ${CLUB_POST_MAX} letters at most.`); return t }
 const keys = <T extends object>(v: unknown, ...of_: (keyof T & string)[]): Partial<Record<keyof T, unknown>> => { if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => !(of_ as string[]).includes(k))) throw no('That could not be read.'); return v }
 const newsOf = (id: string) => ({ post: `club-post:${id}`, answer: `club-answer:${id}`, off: `club-off:${id}` })
 const heard = async (c: Ctx, club: string, ...names: string[]): Promise<void> => tell(c, await membersOf(c, club), { names: ['club-posts', ...names] })
@@ -91,14 +97,16 @@ export const posts = {
     const pid = newId('cp', c, (key as string | null) ?? undefined), had = await rowsOf(c, sql`p.id = ${pid}`, 1)
     if (had.length && had[0]!.club_id !== k.id) throw no('That was said in another club.')
     if (had.length) return (await dressed(c, had))[0]!
-    const w = keys<{ text: 1; on: 1; at: 1; trackId: 1 }>(what, 'text', 'on', 'at', 'trackId'), text = words(w.text, CLUB_POST_MAX), on = w.on ?? null, at = w.at ?? null, track = w.trackId ?? null
+    const w = keys<{ text: 1; on: 1; at: 1; trackId: 1; attach: 1 }>(what, 'text', 'on', 'at', 'trackId', 'attach'), ref = w.attach === undefined || w.attach === null ? null : attachIn(w.attach), text = lined(w.text), on = w.on ?? null, at = w.at ?? null, track = w.trackId ?? null
     if (!text && !on) throw no('Write what everybody should know.')
     if (on !== null && (typeof on !== 'string' || !isDay(on) || Date.parse(on) < c.now - 2 * 864e5 || Date.parse(on) > c.now + 800 * 864e5)) throw no('Pick a day that is still to come.')
     if (at !== null && (on === null || typeof at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at))) throw no('That is no time of day.')
     if (track !== null && (on === null || typeof track !== 'string' || !(track === k.home_track_id || await knowsTrack(c, track)))) throw no("That track isn't here.")
+    if (ref && !WITH.has(ref.kind)) throw no('A club can be shown laps and comparisons.')
+    if (ref && (await attachedOne(c, ref)).gone) throw lost('What you attached')
     await limit(c, 'club-tell', 5, HOUR)
     const [n] = await c.batch([
-      sql`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time, track_id) SELECT ${pid}, id, ${me.id}, ${c.now}, ${text}, ${on}, ${at}, ${track} FROM clubs WHERE id = ${k.id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
+      sql`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time, track_id, attach) SELECT ${pid}, id, ${me.id}, ${c.now}, ${text}, ${on}, ${at}, ${track}, ${ref && JSON.stringify(ref)} FROM clubs WHERE id = ${k.id} AND made_by = ${me.id} ON CONFLICT DO NOTHING`,
       sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT m.user_id, 'club', p.by_id, p.at, ${newsOf(pid).post}, ${JSON.stringify({ post: pid })} FROM club_posts p JOIN club_members m ON m.club_id = p.club_id WHERE p.id = ${pid} AND ${hears(of('m.user_id'))} ON CONFLICT (user_id, key) DO NOTHING`,
     ])
     // Pressed twice at once it was said once.
@@ -184,6 +192,6 @@ export async function postsIn(c: Ctx, ids: readonly string[], answered: readonly
 /** Of these the clubs the reader is in, by id: for what was called off. */
 export const clubsIn = async (c: Ctx, ids: readonly string[]): Promise<Map<string, { id: string; name: string }>> => new Map((ids.length ? await c.all<{ id: string; name: string }>(sql`SELECT k.id, k.name FROM clubs k WHERE k.id IN ${list(ids)} AND (k.hidden_at IS NULL OR k.made_by = ${c.who}) AND ${isIn(of('k.id'), sql`${c.who}`)} AND ${kept(of('k.id'), sql`${c.who}`)}`) : []).map((k) => [k.id, k]))
 /** For a report: the words, and whose they are. */
-export const saidAt = (c: Ctx, kind: 'club-post' | 'club-answer', id: string): Promise<{ id: string; by: string; text: string } | null> => (kind === 'club-post'
-  ? c.one(sql`SELECT p.id, p.by_id AS "by", p.text FROM club_posts p WHERE p.id = ${id} AND ${readsPost(c)}`)
+export const saidAt = (c: Ctx, kind: 'club-post' | 'club-answer', id: string): Promise<{ id: string; by: string; text: string; with?: Attach['kind'] | null } | null> => (kind === 'club-post'
+  ? c.one(sql`SELECT p.id, p.by_id AS "by", p.text, p.attach ->> '$.kind' AS "with" FROM club_posts p WHERE p.id = ${id} AND ${readsPost(c)}`)
   : c.one(sql`SELECT a.id, a.user_id AS "by", a.text FROM club_answers a JOIN club_posts p ON p.id = a.post_id WHERE a.id = ${id} AND ${readsPost(c)} AND ${readsAnswer(c)}`))

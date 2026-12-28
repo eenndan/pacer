@@ -7,6 +7,7 @@
 //   --drop 20       instead: the line is dead for so many seconds in the middle of each page (`--cut`: and what is open breaks off): what the page says, keeps and does after it
 //   --order         instead, and a check: on a first visit the app's other files are asked for only once the page's film has come, and the lap beside its page's files
 // A server that has been asked once keeps the made-up drivers `quick_…`, their laps and films. `first`: a browser that was never here. `return`: the same one with the app kept.
+// The server here speaks HTTP/1.1, six questions at a time, and Cloudflare HTTP/2: each file more costs here what it does not there. A lap's film came 100 ms later for three files more, and over HTTP/2 not at all (SRV-96).
 // Each visit takes 15 to 40 s, for a film at 1.6 Mbit/s takes that; with everything asked for some 20 minutes. Figures to read; `--drop` and `--order` fail where the page does.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'

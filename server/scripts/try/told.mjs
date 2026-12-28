@@ -1,6 +1,6 @@
 // What the maker of a club says to everybody in it, and what they answer (SRV-99, domains/groups/posts.ts): said once, read by those who are in it alone, answered once a person, quiet for who wants it so,
 // hidden by a block and by staff, gone with who said it.
-import { BASE, as, done, ok, monthOld, reportsOf, unbroken } from '../client.mjs'
+import { BASE, as, done, ok, monthOld, reportsOf, sampleDrive, samplePair, unbroken } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a)); return a.result }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
@@ -28,6 +28,8 @@ ok('what cannot be said', (await Promise.all(wrong.map((x) => boss.fails('invali
 
 // ---- read by who is in it
 ok('who is not in it reads none of it, and of one of them hears that it never was', await out.fails('forbidden', `${K}posts`, club) && await nobody.fails('signed-out', `${K}posts`, club) && await out.fails('not-found', `${K}answer`, p1, { yes: true }) && await out.fails('not-found', `${K}answer`, 'cp-never', { yes: true }) && await out.fails('not-found', 'social/report', 'club-post', p1, 'Spam'))
+
+ok('and not without end', await boss.fails('invalid', `${K}tell`, club, { text: Array(40).fill('x').join('\n') }))
 
 // ---- answered
 await Promise.all([answer(ann, p1, { yes: true }), answer(ann, p1, { yes: true }), answer(ben, p1, { yes: false, text: 'At work' })])
@@ -97,7 +99,8 @@ await ann.ask('social/block', ben.h)
 same('blocked: of each other nothing, of a third all', await Promise.all([ann, ben, boss].map(async (p) => { const x = (await posts(p)).items.find((y) => y.id === p1); return [x.day.yes, x.answers.length] })), [[1, 1], [1, 1], [2, 2]])
 await ann.ask('social/block', ben.h, false)
 await cid.ask('social/block', boss.h)
-const p4 = (await tell({ text: 'Fourth' }, `told-${run}-4`)).id
+const fourth = await tell({ text: '1. Ann\t0:32.5\r\n2. Ben +0.02\n\n\n\nWell driven\u0007' }, `told-${run}-4`), p4 = fourth.id   // five an hour: this one shows the lines too
+same('a result keeps its lines, each as plain as any words', fourth.text, '1. Ann 0:32.5\n2. Ben +0.02\n\nWell driven')
 same('who blocked who says it reads none of it', [await sees(p4, cid, ann), (await news(cid)).length, await cid.fails('not-found', `${K}answer`, p4, { text: 'x' })], ['false,true', 0, true])
 await cid.ask('social/block', boss.h, false)
 
@@ -139,6 +142,20 @@ same('and what was said before is answered all the same', (await tell(ask, `told
 await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'told-${run}-' || value, '${club}', '${boss.id}', value, 'old ' || value FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`)
 const first = await posts(ann), next = await ann.ask(`${K}posts`, club, first.next)
 same('by pages', [first.items.length, next.items.length, new Set([...first.items, ...next.items].map((x) => x.id)).size, typeof next.next], [5, 5, 10, 'string'])
+
+// ---- with laps
+const own = await (async () => { const g = await sampleDrive(); return boss.ask('social/share', { track: { name: `Told ${run}` }, lapTimeS: g.lapTimeS, trace: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' }) })(), [la, lb] = await samplePair(7), hour2 = () => db(`DELETE FROM limits WHERE key LIKE 'club-tell%' AND instr(key, '|${boss.id}|')`)
+await hour2()
+const pairIn = await tell({ text: 'Look at the hairpin', attach: { kind: 'compare', a: la.id, b: lb.id } }, `told-${run}-w1`), at2 = async (who, id) => (await posts(who)).items.find((p) => p.id === id)
+same('two laps go with it, and everybody has them', [pairIn.attach.laps.map((l) => l.id), (await at2(ben, pairIn.id)).attach.laps.map((l) => l.id), 'attach' in (await at2(ben, p2) ?? {})], [[la.id, lb.id], [la.id, lb.id], false])
+const shut_ = await tell({ text: 'Mine', attach: { kind: 'lap', postId: own.id } }, `told-${run}-w2`), theirs = (await at2(ben, shut_.id)).attach
+same('of one only its driver may see the others hear that it is not there, and no more', [shut_.attach.laps.length, theirs], [1, { ref: { kind: 'lap', postId: own.id }, gone: true }])
+await ben.ask('social/report', 'club-post', pairIn.id, 'Spam'); const seenBy = (await reportsOf(await as('ties_staff'))).find((r) => r.aboutId === pairIn.id)
+same('staff read that something went with it', [seenBy?.text ?? seenBy?.was?.text, seenBy?.now?.text ?? null], Array(2).fill('Look at the hairpin\n(with a compare)'))
+await ben.ask('social/block', la.author.handle)
+ok('nor has who is parted from a driver in it', (await at2(ben, pairIn.id)).attach.gone === true); await ben.ask('social/block', la.author.handle, false)
+ok('what is not there, or is none of these, is refused, and takes nothing of the hour', await boss.fails('not-found', `${K}tell`, club, { text: 'x', attach: { kind: 'lap', postId: 'nothing' } }) && await boss.fails('invalid', `${K}tell`, club, { text: 'x', attach: { kind: 'duel', id: 'x' } }) && await boss.fails('invalid', `${K}tell`, club, { text: 'x', attach: 'x' }) && await boss.fails('invalid', `${K}tell`, club, { attach: { kind: 'compare', a: la.id, b: lb.id } })
+  && (await db(`SELECT SUM(n) FROM limits WHERE key LIKE 'club-tell|%' AND instr(key, '|${boss.id}|')`))[0].results?.rows?.[0]?.[0] === 2)
 await ann.ask('more/account/close', ann.h)
 ok('nor is any of it left in what was reported', !(await db(`SELECT COUNT(*) AS n FROM reports WHERE kind = 'club-answer' AND was LIKE '%${ann.h}%'`))[0].results.rows[0][0])
 ok('an account that is closed: its answers go with it', !(await posts(boss)).items.some((x) => x.answers.some((a) => a.user.id === ann.id)) && (await db(`SELECT COUNT(*) AS n FROM club_answers WHERE user_id = '${ann.id}'`))[0].results.rows[0][0] === 0)

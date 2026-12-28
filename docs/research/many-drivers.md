@@ -407,6 +407,24 @@ each answer was told to all whose page was open, and each of them read all of it
 
 Now an answer is told to who gave it and who asked; the others look when they come back to the page. `npm run most` (server/) holds what each question may read, on a town of 3,100 drivers, and is red where one comes to read more.
 
+## One lap of a well-known driver
+
+SRV-99, 2026-12-27. Since SRV-101 a lap looks at everybody who follows its driver: whoever has a best there that it is the first to beat is told. A driver's first lap at the largest track, two thousandths behind the second (`x-cost`):
+
+| followers | who drive there | rows read | written | the database | |
+|---|---|---|---|---|---|
+| 10 | 10 or so | 755 | 167 | 14 ms and less | $0.0002 |
+| 1,000 | 880 told | 12,342 | 7,087 | 33 to 480 ms | $0.007 |
+| 20,000 | 1,131, 990 told | 70,467 | 7,983 | 80 to 150 ms | $0.008 |
+| 20,000, all of whom drive there (made so) | 19,500 told | 257,216 | 156,343 | 0.3 to 1.9 s | $0.16 |
+| the same, 1,000 told at most (SRV-99.17) | | 165,521 | 8,031 | 0.15 to 0.7 s | $0.008 |
+
+The first figure of the time is with the rows in memory already. Each one told is eight rows, for `news` has six indexes. A later lap that goes past nobody new writes nothing. Nobody is told late: it is in the statement that saves the lap.
+
+**A club after a race**: 40 drivers, each followed by a thousand, share 200 laps within 50 s, on a board of 20,000, six others look on. None was refused; a lap took 19 ms of the database and half were answered within 130 ms, 19 of 20 within 3 s; $0.32 in all.
+
+**Activity with kinds switched off**: the list reads the same, some 260 to 490 rows a page. The count of unread, asked on every page, looked through all that is unread and switched off: 31,426 rows for a driver with 15,711 unread likes, now 6,017 (SRV-99.18).
+
 ## What gives way next
 
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Activity's dot (`social/unread`) reads 700 rows for each page.

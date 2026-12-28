@@ -3,6 +3,7 @@ import { CAPTION_MAX, CONDITIONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, ty
 import { changed, sameSetup, unweighed } from '../../../../web/src/social/setup'
 import { need, no, type Ctx } from '../../ctx'
 import { tell } from '../../live'
+import { limit } from '../../limit'
 import { sql } from '../../sql'
 import { atOf, isObject, mentioned, names, ownLap, typed, whole, type Named, type OwnRow } from './own'
 import { rivalsOf } from '../talk/duels'
@@ -26,6 +27,8 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     const had = setupOf(r), has = setup === undefined ? had : changed(had, setup), said = caption === undefined ? r.caption : typed(caption, CAPTION_MAX), now = { c: vehicleClass ?? r.vehicle_class, on: conditions ?? r.conditions }
     const tagged = now.c !== r.vehicle_class || now.on !== r.conditions
     if (said === r.caption && !tagged && sameSetup(has, had)) return whole(c, r.id)
+    // As with one opened on and on (below): two boards are told anew each time, and the lap keeps a line of each class it was in.
+    if (tagged && !n) await limit(c, 'tag-lap', 12, 36e5, r.id)
     // Who may not see the weight is not told that it changed.
     const edited = said !== r.caption || tagged || !sameSetup(unweighed(has), unweighed(had)), was = r.mentions ? JSON.parse(r.mentions) as Named[] : [], named = said === r.caption ? was : await names(c, said, was)
     const { weightKg, weightFor, ...drove } = has ?? {}
@@ -52,6 +55,8 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
   // Brought as one's own under a made-up name: whoever added the track names it before others see it.
   if (r.visibility === 'private') { const t = await c.one<{ name: string }>(sql`SELECT name FROM tracks WHERE id = ${r.track_id} AND added_by = ${c.who}`); if (t && NAMELESS.test(t.name)) throw no(`Give ${t.name} its own name first, on the page of the track.`) }
   const closes = VISIBILITIES.indexOf(visibility) > VISIBILITIES.indexOf(r.visibility as Visibility), who = closes ? await shownTo(c, r.id, visibility === 'followers') : []
+  // Each time all it went past are told anew, and two hundred open pages read again: opened and closed four hundred times in eighteen seconds, for nothing (SRV-102). All of one's laps in an hour, and one of them a few times. To close one is never refused.
+  if (!closes) { await limit(c, 'open-lap', 12, 36e5, r.id); await limit(c, 'open', 400, 36e5) }
   await c.batch([
     sql`UPDATE laps SET open_at = ${visibility === 'public' ? sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END, ${c.now})` : sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END)`}, visibility = ${visibility} WHERE id = ${r.id}`,
     ...told(c, atOf(r)),
