@@ -15,6 +15,7 @@ export const COMMUNITY = {
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', nameThread: 'writes', addToThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
   beside: { beside: 'reads' },
+  drivers: { myPeople: 'reads', myDrivers: 'reads', keepDriver: 'writes' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', threadAt: 'reads', gistAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
   puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
   reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },

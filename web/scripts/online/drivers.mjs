@@ -1,0 +1,61 @@
+// The drivers somebody looks after, on one page that nobody else hears of (SRV-97.9; docs/walks/2026-12-28-own-drivers.md), and a review that begins where its writer says (SRV-97.10). Half a minute.
+// PACER_SERVER=http://localhost:8802 npx tsx scripts/online/drivers.mjs [folder for pictures]
+import { chromium } from 'playwright'
+
+const BASE = process.env.PACER_SERVER ??= 'http://localhost:8802', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7)
+const { as, monthOld, sampleDrive } = await import('../../../server/scripts/client.mjs')
+let bad = 0, n = 0
+const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || saw === '' ? '' : `: ${saw}`}`) }, errors = []
+/** One may fail and the next are asked all the same. */
+const line = async (what, f) => { try { const r = await f(); ok(what, r === true || r === undefined, r) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 3).join(' ')) } }
+const drive = await sampleDrive(), h = (x) => `${x}_${salt}`, [rob, mia, jon, eve] = await Promise.all(['rob', 'mia', 'jon', 'eve'].map((x) => as(h(x))))
+await monthOld(rob, mia, jon, eve)
+for (const p of [rob, mia, jon]) await p.ask('social/setPrivacy', { messages: 'everyone' })
+await eve.ask('social/setPrivacy', { messages: 'nobody' })
+const lap = (who, f) => {
+  const trace = structuredClone(drive.trace)
+  trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
+  return who.ask('social/share', { key: `drivers-${salt}-${Math.round(f * 100000)}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+}
+const [, hers] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(jon, 1.25)])
+const q = await mia.ask('community/reviews/askReview', { postId: hers.id, ask: 'Is my line right?', corners: [], to: { handles: [h('rob')] }, key: `drivers-ask-${salt}` })
+{ const t = await jon.ask('community/messages/startThread', [h('rob')]); await jon.ask('community/messages/send', t.id, { key: `drivers-q-${salt}`, text: 'Which tyre pressure on Saturday?' }); await rob.ask('community/messages/readThread', t.id, Date.now()) }
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+try {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), on = (role, name) => page.getByRole(role, { name }), go = (x) => page.evaluate((y) => { location.hash = y }, x)
+  const shot = async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${++n}-${what}.png` }) } }, rows = page.locator('.dv'), sheet = page.getByRole('dialog')
+  page.setDefaultTimeout(8_000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(BASE)
+  await page.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h('rob')); await page.reload()
+  await line('whom one chose is on the list, though the sheet was shut by its cross', async () => {
+    await go('#/drivers'); await on('button', 'Choose your drivers').click()
+    for (const x of ['jon', 'mia', 'eve']) { await sheet.getByRole('searchbox').fill(h(x)); await sheet.locator('.pp-row', { hasText: `@${h(x)}` }).click() }
+    await sheet.getByText('Only you see this list. Nobody is told.').waitFor(); await shot('chosen'); await sheet.getByRole('button', { name: 'Close' }).click(); await rows.nth(2).waitFor()
+  })
+  await line('the quickest first, with how far behind the others are', async () => { const t = await rows.allInnerTexts(); await shot('list'); return (t[0].includes(h('mia')) && t[1].includes(h('jon')) && /s behind mia/.test(t[1]) && t[2].includes(h('eve')) && /No lap you can see yet/.test(t[2])) || t.join(' | ') })
+  await line('what waits is with whom it waits: a review, and a question read and not answered', async () => { await rows.nth(0).getByText('Asks for your review').waitFor(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor() })
+  await line('and in the list of messages that question no longer looks settled', async () => { await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await page.locator('a.ms-row', { hasText: 'My drivers' }).click(); await rows.nth(2).waitFor() })
+  await line('a word to all goes to each alone, and who takes none is named', async () => {
+    await on('button', 'Write to all 3').click(); await sheet.getByText('Nobody sees who else gets it.').waitFor(); await sheet.getByRole('textbox', { name: 'Message' }).fill('Training at ten.'); await shot('write'); await sheet.getByRole('button', { name: 'Send to 3' }).click()
+    await sheet.getByRole('alert').getByText(`Not sent to ${h('eve')}`).waitFor(); await shot('not-all'); await sheet.getByRole('button', { name: `Send to ${h('eve')}` }).waitFor(); await sheet.getByRole('button', { name: 'Close' }).click()
+    const all = await Promise.all([mia, jon].map(async (p) => (await p.ask('community/messages/threads')).items.filter((t) => t.last?.text === 'Training at ten.'))); return all.every((t) => t.length === 1 && !t[0].group && t[0].people.length === 1) || JSON.stringify(all).slice(0, 300)
+  })
+  await line('a word to all answers nobody: the question waits on, here and in the messages', async () => { await page.waitForTimeout(900); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor(); await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await go('#/drivers'); await rows.nth(1).getByText('Asked you').waitFor() })
+  await line('answered, it waits no more', async () => { const t = (await rob.ask('community/messages/threads')).items.find((x) => x.people[0].handle === h('jon')); await rob.ask('community/messages/send', t.id, { key: `drivers-a-${salt}`, text: '0.6, cold.' }); await page.waitForFunction(() => document.querySelectorAll('.dv').length === 3 && !document.body.innerText.includes('Which tyre pressure')) })
+  await line('two of them beside each other', async () => { await on('button', 'Compare two of them').click(); await rows.nth(1).getByRole('button').click(); await rows.nth(0).getByRole('button').click(); await page.waitForURL(/#\/compare/) })
+  await line('off the list again from the driver’s own page', async () => { await go(`#/u/${h('eve')}`); await on('button', /^More about/).first().click(); await sheet.getByText('Take off my drivers').click(); await page.getByText(`${h('eve')} is off your list`).waitFor(); return (await rob.ask('community/drivers/myPeople')).length === 2 })
+
+  await line('no corner chooses itself: a tip where the page happened to begin asks where to', async () => {
+    await go(`#/review/${q.id}`); await page.getByRole('textbox', { name: /^Note at C/ }).fill('Look further ahead'); await on('button', 'Send review, 1 note').click()
+    await page.getByText(/^Where should mia_.* begin\? Choose a corner, then send\.$/).waitFor(); await shot('where'); return !(await mia.ask('community/reviews/reviewRequest', q.id)).reviews.length || 'it went out'
+  })
+  await line('and what the line says is where it begins', async () => {
+    await on('textbox', 'The review in one line').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
+    const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
+  })
+} catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
+ok('no page error', !errors.length, errors.join(' | '))
+await browser.close()
+process.exit(bad ? 1 : 0)

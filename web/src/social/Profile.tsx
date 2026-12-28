@@ -51,6 +51,7 @@ async function pairFor(apart: Apart | null, best: LapPost | undefined): Promise<
   return best ? to.compare(best.id) : null   // the studio finds the lap that says most beside it (storeLaps.ts besides)
 }
 
+const onList = () => import('../drivers/Put')
 const year = () => String(new Date().getFullYear())
 function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: () => void; apart: Apart | null; best?: LapPost }) {
   const { p, set, again } = props, { user } = p, bad = (e: unknown) => toast(failed(e), { bad: true })
@@ -59,6 +60,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
     void openSheet({ title: user.name }, (close) => (
       <>
         <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they beat you" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
+        <Later load={onList} quiet with={{ user, close }} />
         {props.best?.source ? null : <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />}
         <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
         <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />

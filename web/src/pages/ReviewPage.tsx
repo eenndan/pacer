@@ -23,6 +23,7 @@ import { Heading, Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Choose, First, More } from '../reviews/Answer'
 import type { Draft } from '../reviews/drafts'
+import { named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
 import { cornerAt, myBest, useLaps } from '../reviews/useLaps'
@@ -39,15 +40,13 @@ export default function ReviewPage({ args }: PageProps) {
 }
 
 const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
-/** The corner a question names in its words: "Why am I slow in turn 2?" (SRV-101). */
-const named = (ask: string, has: readonly { n: number }[]): number | undefined => { const n = /\b(?:[Tt]urn|[Cc]orner)\s*(\d{1,2})\b|\b[CT](\d{1,2})\b/.exec(ask), at = Number(n?.[1] ?? n?.[2]); return n && has.some((r) => r.n === at) ? at : undefined }
 function One(props: { q: ReviewRequest; me: string }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
   const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may || own ? undefined : null))   // and once it is answered: with that lap gone, what had been sent looked like another thing
   useEffect(() => { if (beside === undefined) void myBest(q.lap).then((p) => put(p?.id ?? null), () => put(null)) }, [])
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
-  const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
+  const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [auto, itself] = useState(true) /* the lit corner is only where the page began: nobody chose it (SRV-97.10) */, [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
   // The newest is what one comes for, or one's own; the others are a press away.
   const answers = [...q.reviews].reverse(), [picked, pick] = useState<string | null>(null), open = answers.find((v) => v.id === picked) ?? answers.find((v) => v.by.id === me) ?? answers[0]
   // It stays the one that is read, whatever comes meanwhile; the films go along when it is another.
@@ -59,7 +58,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null)
   // With the laps, not after them.
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
-  const show = (n: number | null) => { light(n); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
+  const show = (n: number | null) => { light(n); itself(false); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
   useEffect(() => { if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
@@ -86,11 +85,11 @@ function One(props: { q: ReviewRequest; me: string }) {
       <div class="rv-grid">
         {/* Who reads wants the words, then the corner, then the film of it: five of five pupils looked for them under map and curves (SRV-97.8). */}
         {phone && (tabs || with_ || q.after) ? <div key="head" class="rv-head">{tabs}{writing ? null : head}</div> : null}
-        <div key="films" class="rv-stage" ref={films}>{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} fold={phone && !writing && !!open} says={phone && here ? <p class="rv-says"><b>{lit === null ? `${Math.round(here.atM)} m` : `C${lit}`}</b> {here.text}</p> : null} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) light(r.n) }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
+        <div key="films" class="rv-stage" ref={films}>{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} fold={phone && !writing && !!open} says={phone && here ? <p class="rv-says"><b>{lit === null ? `${Math.round(here.atM)} m` : `C${lit}`}</b> {here.text}</p> : null} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) { light(r.n); itself(false) } }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
         <aside key="side" class="rv-side">
           {laps ? <>
             {phone ? null : tabs}
-            {writing ? <Later load={write} with={{ q, laps, lit, stage, onLit: light, onDraft: setDraft, onSent: () => { go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
+            {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}

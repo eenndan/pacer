@@ -20,3 +20,13 @@ export function starters(r: CornerRow, kind: 'keep' | 'try' | 'question'): strin
   if (kind === 'question') return [...(early ? ['What do you brake by here?'] : []), ...(slow ? ['Could you carry more speed in?'] : []), 'What do you look at here?', 'Is there a bump on this line?'].slice(0, 3)
   return [...(early ? ['Brake a little later.'] : []), ...(slow ? ['Keep more speed at the slowest point.'] : []), ...(exit ? ['Leave the corner with more speed.'] : []), ...(is.entry < 0 ? ['Come in with more speed.'] : []), ...(r.dMs >= r.levelMs ? ['Watch both laps here, side by side.'] : [])].slice(0, 3)
 }
+/** The corners words name, each once, as they come: "Why am I slow in turn 2?" (SRV-101); a tip does too, and a review's one line. */
+export const namedAll = (text: string, has: readonly { n: number }[]): number[] => [...new Set([...text.matchAll(/\b(?:[Tt]urn|[Cc]orner)\s*(\d{1,2})\b|\b[CT](\d{1,2})\b/g)].map((m) => Number(m[1] ?? m[2])))].filter((n) => has.some((r) => r.n === n))
+export const named = (ask: string, has: readonly { n: number }[]): number | undefined => namedAll(ask, has)[0]
+/** Where a review says to begin, of what its writer said themselves (SRV-97.10): the corner they pressed, the only one their line names where no tip of theirs is elsewhere, or the only one they gave a tip for. Else null, and it is asked. */
+export function beginsAt(o: { chosen?: number; summary: string; tips: readonly number[] }, has: readonly { n: number }[]): number | null {
+  const line = namedAll(o.summary, has), tips = [...new Set(o.tips)]
+  if (o.chosen !== undefined) return o.chosen
+  if (line.length) return line.length === 1 && (!tips.length || tips.includes(line[0]!)) ? line[0]! : null
+  return tips.length === 1 ? tips[0]! : null
+}
