@@ -108,7 +108,7 @@ export class PairSync implements Clip {
       moved(f)
       if (this.until !== null && f >= this.until) va.pause()
       else if (this.part && f >= this.part[1]) {
-        if (!this.loops) return va.pause()
+        if (!this.loops || (va.paused && !this.ca.went)) return va.pause()
         // Back to the start of the stretch, both: playing on, or from the clip's end, where A has stopped by itself.
         this.go(this.part[0])
         if (va.paused) void this.start()
