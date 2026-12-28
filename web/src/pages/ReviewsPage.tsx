@@ -31,6 +31,8 @@ export default function ReviewsPage({ q }: PageProps) {
   const live = useLive(async (): Promise<Boxes> => { const [open, asked, mine, r, drafts] = await Promise.all([all('open'), all('asked'), all('mine'), whoReads(), drafted()]); return { open, asked, mine, me: r.id, drafts } }, [], REVIEWS), d = live.data
   // It opens where something is: "Nobody is asking just now" stood over two reviews of one's own (SRV-97.11).
   const box: ReviewBox = chosen ?? (!d || d.open.length ? 'open' : d.asked.length ? 'asked' : d.mine.length ? 'mine' : 'open')
+  // And stays there, whoever asks meanwhile.
+  useEffect(() => { if (d && !chosen) go(box) }, [d])
   const ask = (o: { lap?: string; vs?: string } = {}) => void asMe(top.current, () => openAsk(o))
   useEffect(() => {
     const p = new URLSearchParams(q), lap = p.get('ask')

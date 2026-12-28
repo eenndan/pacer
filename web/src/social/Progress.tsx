@@ -3,14 +3,14 @@
 // told from what the day gave (studio/docs/refused-2026-09.md §10, §38).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './progress.css'
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { inkOf } from '../app/ink'
 import { api } from './api'
-import { before, type Day, daySaid, otherDays, near as same, wayOf, type Way } from './came'
+import { before, type Day, daySaid, heldIn, otherDays, risen, sharedNote, near as same, wayOf, type Way } from './came'
 import { lined } from './cameLines'
 import { CameSaid } from './CameSaid'
 import './came.css'
@@ -145,7 +145,7 @@ function Days(props: { t: TrackProgress; w: Way }) {
   return <>
     <ol class="cm-days" aria-label="Each day, with its best lap">{rows.slice(0, all ? undefined : DAYS).map(({ d, was, wet }) => <li key={d.best.id}><a href={was ? to.compare(was.best.id, d.best.id) : to.lap(d.best.id)}>
       <span><b>{d.on}</b><small class={was && !same(d.best, was.best) && d.best.lapTimeS < was.best.lapTimeS ? 'gain' : undefined}>{wet ? `${wet}, so not compared with a ${dry.toLowerCase()} day` : was ? daySaid(d, was, false) : w.rained ? `The first day in the ${d.best.conditions.toLowerCase()}` : 'The first day'}</small></span><LapTime s={d.best.lapTimeS} size="m" /><Icon name="caret-right" size={16} /></a></li>)}</ol>
-    {rows.length > DAYS && !all ? <button type="button" class="k-btn small" onClick={() => more(true)}>All {rows.length} days</button> : null}
+    {rows.length > DAYS && !all ? <button type="button" class="k-btn small" onClick={() => void lined(heldIn(w, w.days.length)).then(() => more(true))}>All {rows.length} days</button> : null}
   </>
 }
 function OnTrack(props: { t: TrackProgress; name: string | null; handle: string | null; me: string; asked: boolean }) {
@@ -153,18 +153,18 @@ function OnTrack(props: { t: TrackProgress; name: string | null; handle: string 
   // It was pressed for: seen, and read out, at once.
   useEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
   const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
-  const { t, name } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length, w = wayOf(laps)!, moved = w.first !== w.top, dry = w.top.best.conditions
+  const { t, name } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length, w = useMemo(() => wayOf(laps)!, [laps]), moved = w.first !== w.top, dry = w.top.best.conditions, up = risen(w), read = useAsync(() => lined(heldIn(w)).then(() => true), [w], 'still')   // those further down than the first few are read as they are shown
   // Whose they are is said where they are not one's own; two that are level say nothing of who got quicker.
-  const said = moved && !same(w.first.best, w.top.best) ? `${name ? `${name} at ` : ''}${track.name}: ${(w.first.best.lapTimeS - w.top.best.lapTimeS).toFixed(3)} s quicker than on ${w.first.on}` : undefined
+  const said = up ? `${name ? `${name} at ` : ''}${track.name}: ${(w.first.best.lapTimeS - up.best.lapTimeS).toFixed(3)} s quicker on ${up.on} than on ${w.first.on}` : undefined
   return (
     <section class="soc-panel soc-progress" ref={here} tabIndex={-1} aria-label={`${track.name}, ${vehicleClass}`}>
       <h2><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></h2>
-      <div><CameSaid way={w} /></div>
-      {moved ? <p class="cm-why">Both days were {dry.toLowerCase()}. Whether it was {name ? 'the driver' : 'you'}, the track or the tyres, lap times cannot tell.</p> : null}
+      {read.data ? <div><CameSaid way={w} /></div> : <div class="soc-skel" style={{ height: '44px' }} aria-busy="true" />}
+      {moved ? <p class="cm-why">Both days were {dry.toLowerCase()}. Whether it was {name ? 'the driver' : 'you'}, the track or the tyres, lap times cannot tell. {sharedNote(w)}</p> : null}
       {props.me ? <Became handle={props.handle} me={props.me} trackId={track.id} vehicleClass={vehicleClass} /> : null}
-      <Days t={t} w={w} />
-      {moved ? <div class="soc-two"><a class="k-btn small" href={to.compare(w.first.best.id, w.top.best.id)}><Icon name="square-split-horizontal" size={18} />{w.first.on} beside {w.top.on}</a>
-        <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: w.top.best.id, b: w.first.best.id }, e.currentTarget, said)}><Icon name="paper-plane-tilt" size={18} />Send the two</button></div> : null}
+      {read.data ? <Days t={t} w={w} /> : null}
+      {moved ? <div class="soc-two"><a class="k-btn small" href={to.compare(w.first.best.id, (up ?? w.top).best.id)}><Icon name="square-split-horizontal" size={18} />{w.first.on} beside {(up ?? w.top).on}</a>
+        <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: (up ?? w.top).best.id, b: w.first.best.id }, e.currentTarget, said)}><Icon name="paper-plane-tilt" size={18} />Send the two</button></div> : null}
       {moved ? <Fold says="Part by part, the first day against the best">{() => <Between t={t} w={w} />}</Fold> : null}
       {n > 1 ? <Fold says={`All ${n} laps`}>{() => <>
         <Chart laps={laps} c={c} name={track.name} />
@@ -179,7 +179,7 @@ function OnTrack(props: { t: TrackProgress; name: string | null; handle: string 
 }
 
 export default function Progress(props: { handle: string; name: string | null }) {
-  const p = useAsync(async () => { const [all, r] = await Promise.all([api.progress(props.handle), whoReads()]); await lined(all.slice(0, FIRST).map((t) => wayOf(t.laps))).catch(() => {}); return { all, me: r.me ? r.id : '' } }, [props.handle]), [all, showAll] = useState(false), [asked] = useState(() => { const k = chartOf.key; chartOf.key = ''; return k })
+  const p = useAsync(async () => { const [all, r] = await Promise.all([api.progress(props.handle), whoReads()]); await lined(all.slice(0, FIRST).flatMap((t) => { const w = wayOf(t.laps); return w ? heldIn(w) : [] })); return { all, me: r.me ? r.id : '' } }, [props.handle]), [all, showAll] = useState(false), [asked] = useState(() => { const k = chartOf.key; chartOf.key = ''; return k })
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
   const mine = props.name === null, none = () => props.name ? <Empty icon="chart-line" title="Nothing to see yet" line={`${props.name} has shared no lap with you.`} />

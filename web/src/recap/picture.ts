@@ -52,7 +52,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
   } else if (card === 'grounds' && t.time) {
     title('Quicker where it counts')
     const rows = t.time.grounds.slice(0, tall ? 4 : 3), rh = (foot - top - 260) / rows.length
-    rows.forEach((g, i) => { const y = top + 250 + i * rh; track(c, g.line, { x: M, y: y + 10, w: 260, h: rh - 60 }, undefined, 8); say(c, g.name, M + 310, y + rh / 2 - 70, { px: 46, most: most - 310 }); time(c, lapTime(g.bestS), M + 310, y + rh / 2 + 20, { px: 82, most: most - 310 }); say(c, g.gainS ? `▲ −${g.gainS.toFixed(3)} s` : 'First time here', M + 310, y + rh / 2 + 76, { px: 40, weight: 700, ink: g.gainS ? '#2ee27d' : FG2, track: 0 }) })
+    rows.forEach((g, i) => { const y = top + 250 + i * rh; track(c, g.line, { x: M, y: y + 10, w: 260, h: rh - 60 }, undefined, 8); say(c, g.name, M + 310, y + rh / 2 - 70, { px: 46, most: most - 310 }); time(c, lapTime(g.bestS), M + 310, y + rh / 2 + 20, { px: 82, most: most - 310 }); say(c, g.gainS ? `▲ −${g.gainS.toFixed(3)} s` : g.laps > 1 || g.two.before ? `${g.laps} ${g.laps === 1 ? 'lap' : 'laps'}` : 'First time here', M + 310, y + rh / 2 + 76, { px: 40, weight: 700, ink: g.gainS ? '#2ee27d' : FG2, track: 0 }) })
   } else if (card === 'time' && t.time) {
     say(c, t.title, M, top + 230, { px: 150, weight: 850, track: -0.04, most })
     if (b) { c.globalAlpha = 0.9; track(c, b.line, { x: M + 20, y: top + 290, w: most - 40, h: h * 0.3 }); c.globalAlpha = 1 }

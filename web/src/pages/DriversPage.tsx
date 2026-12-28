@@ -14,6 +14,7 @@ import { Chip, Empty, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { heldIn } from '../social/came'
 import { lined } from '../social/cameLines'
 import { CameSaid } from '../social/CameSaid'
 import '../social/came.css'
@@ -45,10 +46,10 @@ export default function DriversPage() {
   const list = useLive(myDrivers, [], [...DRIVERS, 'activity']), waits = useLive(openOf, [], ['threads', 'messages', 'reviews', 'review-asks', 'duels', ...STILL]), all = list.data
   const [at, go] = useState<string | null>(null), [two, pick] = useState<string[] | null>(null)
   const edit = (from: HTMLElement) => void asMe(from, () => choose().catch(oops))
-  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.way ?? null, tops = rows.map((r) => r.way?.top.best.id).join(), name = (d: MyDriver) => d.user.name
-  const [, again] = useState(0)
-  // What is level in Compare is level here: said anew once their lines are read.
-  useEffect(() => { let on = true; void lined(rows.map((r) => r.way)).then(() => { if (on) again((n) => n + 1) }, () => {}); return () => { on = false } }, [place?.key, tops])
+  const places = placesOf(all ?? []), place = places.find((p) => p.key === at) ?? places[0], rows = rowsAt(all ?? [], place?.key ?? ''), first = rows[0]?.way ?? null, name = (d: MyDriver) => d.user.name
+  // Nothing is said of who came how far before the lines of those laps are read: what is level in Compare is level here.
+  const held = rows.flatMap(({ way }) => (way ? [...heldIn(way, 1), ...(first && way !== first ? [[first.top.best, way.top.best] as const] : [])] : [])), of = held.map(([a, b]) => `${a.id} ${b.id}`).join(), [read, done] = useState<string | null>(null)
+  useEffect(() => { let on = true; void lined(held).then(() => { if (on) done(of) }); return () => { on = false } }, [of])
   const write = async () => (await import('../drivers/Write')).writeTo(all!.map((d) => d.user))
   /** The two that are ticked, the quicker one first. */
   const tick = (id: string) => { const now = two!.includes(id) ? two!.filter((x) => x !== id) : [...two!, id], [a, b] = rows.flatMap((r) => (r.way && now.includes(r.d.user.id) ? r.way.top.best.id : [])); if (!a || !b) return pick(now); pick(null); location.hash = to.compare(a, b) }
@@ -59,8 +60,8 @@ export default function DriversPage() {
         {two ? <button type="button" class="dv-who" aria-pressed={!!way && two.includes(d.user.id)} disabled={!way} onClick={() => tick(d.user.id)}><Face d={d} /><span class="pp-tick" aria-hidden="true">{way && two.includes(d.user.id) ? <Icon name="check" size={16} /> : null}</span></button>
           : <a class="dv-who" href={to.user(d.user.handle)}><Face d={d} />{way ? <LapTime s={way.top.best.lapTimeS} size="m" /> : null}</a>}
         {!way ? <p class="k-meta">{d.bests.length ? 'No lap you can see here' : 'No lap you can see yet'}</p> : <>
-          {two ? null : <a class="dv-way" href={`${to.user(d.user.handle)}?progress`} onClick={() => { chartOf.key = place!.key }}><span><CameSaid way={way} /></span><Icon name="caret-right" size={16} /></a>}
-          {first && way !== first && !two ? <a class="dv-gap" href={to.compare(first.top.best.id, way.top.best.id)}><Icon name="square-split-horizontal" size={18} />{behindSaid(way, first, name(rows[0]!.d))}<Icon name="caret-right" size={16} /></a> : null}</>}
+          {two ? null : <a class="dv-way" href={`${to.user(d.user.handle)}?progress`} onClick={() => { chartOf.key = place!.key }}><span aria-busy={read === null}>{read === null ? <Skeleton h={40} /> : <CameSaid way={way} />}</span><Icon name="caret-right" size={16} /></a>}
+          {first && way !== first && !two && read !== null ? <a class="dv-gap" href={to.compare(first.top.best.id, way.top.best.id)}><Icon name="square-split-horizontal" size={18} />{behindSaid(way, first, name(rows[0]!.d))}<Icon name="caret-right" size={16} /></a> : null}</>}
         {two ? null : open.map((w) => <a key={w.href} class="dv-waits" href={w.href}><b>{w.says}</b> “{w.text}”<Icon name="caret-right" size={16} /></a>)}
       </li>
     )

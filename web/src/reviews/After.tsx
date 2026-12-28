@@ -7,25 +7,28 @@ import { lapLevel } from '../compare/level'
 import { Icon } from '../kit/Icon'
 import { openSendTo } from '../messages/SendTo'
 import { toast } from '../kit/toast'
+import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { secs, thanSaid } from '../social/quicker'
 import { to } from '../social/routes'
 import { chartOf } from '../social/strive'
 import { lineOf } from '../social/ui'
+import { sinceOf } from './since'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true })
 export default function After(props: { q: ReviewRequest }) {
-  const { q } = props, [got, set] = useState<{ f: Pair; is: LapPost; was: LapPost } | null>(null), after = q.after!
+  const { q } = props, [got, set] = useState<{ f: Pair; is: LapPost; was: LapPost } | null>(null), told = q.reviews[0]?.at
+  // As Progress has it, of the laps this reader may see (since.ts); the server's own is of public ones alone.
   useEffect(() => {
     let on = true
-    void (async () => { const l = await lapsOf([q.lap.id, after.id]), was = l.get(q.lap.id), is = l.get(after.id); if (was && is) { const f = await factsOf(is, was); if (on) set({ f, is, was }) } })().catch(() => {})
+    void (async () => { const then = told === undefined ? null : sinceOf(await api.progress(q.lap.author.handle), q.lap, told) ?? q.after; if (!then) return; const l = await lapsOf([q.lap.id, then.id]), was = l.get(q.lap.id), is = l.get(then.id); if (was && is) { const f = await factsOf(is, was); if (on) set({ f, is, was }) } })().catch(() => {})
     return () => { on = false }
-  }, [after.id])
+  }, [q.id, q.after?.id, told])
   if (!got) return null
-  const { f, is, was } = got, at = (atM: number) => { const s = atM / q.lap.trace.lengthM; return f.compared.rows.find((r) => s >= r.enter - 0.01 && s <= r.exit + 0.01)?.n ?? [] }, /** What was advised before it was driven. */ gave = q.reviews.filter((v) => v.at < after.createdAt), firsts = [...new Set(gave.map((v) => v.first))]
+  const { f, is, was } = got, at = (atM: number) => { const s = atM / q.lap.trace.lengthM; return f.compared.rows.find((r) => s >= r.enter - 0.01 && s <= r.exit + 0.01)?.n ?? [] }, /** What was advised before it was driven. */ gave = q.reviews.filter((v) => v.at < is.createdAt), firsts = [...new Set(gave.map((v) => v.first))]
   const spoke = [...new Set([...firsts, ...gave.flatMap((v) => v.notes.filter((n) => n.kind === 'try').flatMap((n) => at(n.atM)))])], rows = spoke.flatMap((n) => f.compared.rows.find((r) => r.n === n) ?? [])
   // With words that can be changed: sent at once it went without the question one had, and a second message had to follow (SRV-97.11).
-  const show = () => { const v = gave.at(-1)!, far = was.lapTimeS - is.lapTimeS; void openSendTo({ kind: 'compare', a: after.id, b: q.lap.id, ...(rows[0] ? { at: { atM: Math.round(rows[0].apex * q.lap.trace.lengthM) } } : {}) }, undefined, v.by.handle, `My quickest since your review${far >= lapLevel(is, was) ? `, ${secs(far)} quicker` : ''}. `).catch(oops) }
+  const show = () => { const v = gave.at(-1)!, far = was.lapTimeS - is.lapTimeS; void openSendTo({ kind: 'compare', a: is.id, b: q.lap.id, ...(rows[0] ? { at: { atM: Math.round(rows[0].apex * q.lap.trace.lengthM) } } : {}) }, undefined, v.by.handle, `My quickest since your review${far >= lapLevel(is, was) ? `, ${secs(far)} quicker` : ''}. `).catch(oops) }
   return (
     <section class="rb" aria-label="Did it work?">
       <h2 class="k-head">Did it work?</h2>

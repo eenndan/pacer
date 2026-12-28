@@ -137,7 +137,7 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 // ---- between two people (SRV-101) -------------------------------------------------------------------------
 
 /** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
-/** `laps`: the quickest of every quarter of a day and weather, as many as it takes to tell the days apart in whatever part of the world they are read (social/came.ts). */
+/** `laps`: the quickest of every quarter of an hour and weather, so that whoever reads them can make days of them by their own calendar (social/came.ts). */
 export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; laps: Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs'>[] }
 export interface MyDriver { user: User; bests: MyBest[] }
 export const MINE_MAX = 30

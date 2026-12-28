@@ -5,7 +5,7 @@ import { lapTime } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { api } from './api'
-import { firstAlike, near, wayOf } from './came'
+import { firstAlike, near } from './came'
 import { dayOf } from './dayOf'
 import { lined } from './cameLines'
 import type { Goal, TrackProgress } from './contracts'
@@ -25,10 +25,10 @@ function left(goals: readonly Goal[], t: TrackProgress, bestS: number): string {
 export function said(t: TrackProgress, sure: boolean): string {
   const { best, timed } = climbOf(t.laps), first = firstAlike(t.laps), on = dayOf(best).said, by = first ? Math.round((first.lapTimeS - best.lapTimeS) * 1000) : 0
   return t.laps.length < 2 ? `${on}, ${plural(timed, 'lap')}` : !first || !sure || near(first, best) ? `${on}, the best of ${timed} laps`
-    : `${on}, ${s3(by)} quicker than on ${dayOf(first).on}`
+    : `${on}, ${s3(by)} quicker than ${first.droveOn ? 'on' : 'the one shared'} ${dayOf(first).on}`
 }
 /** Which of these may say "quicker": the lines of two laps that are near each other are read first. One that cannot be read leaves it unsaid. */
-const surely = async (tracks: readonly TrackProgress[]): Promise<ReadonlySet<TrackProgress>> => { await lined(tracks.map((t) => wayOf(t.laps))); return new Set(tracks) }
+const surely = async (tracks: readonly TrackProgress[]): Promise<ReadonlySet<TrackProgress>> => { await lined(tracks.flatMap((t) => { const first = firstAlike(t.laps); return first ? [[first, climbOf(t.laps).best] as const] : [] })); return new Set(tracks) }
 
 /** The track of the last lap that was shared first. */
 const last = (t: TrackProgress): number => t.laps[t.laps.length - 1]!.createdAt, newest = (all: readonly TrackProgress[]): TrackProgress[] => all.filter((t) => t.laps.length).sort((a, b) => last(b) - last(a))

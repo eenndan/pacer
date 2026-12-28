@@ -21,6 +21,9 @@ ok('put on at once twice, they stand there once', (await list()).map((d) => d.us
 ok('nobody hears or sees of it, those on it neither', (await seen()) === was)
 const slow = await lap(ana, 1.27, 'public', 2)
 ok('of each day the quickest, the oldest first, and no slower one of the same', await days('ana') === [old.id, now.id].join() && await days('mia') === stays.id && await days('leo') === first.id && !JSON.stringify(await list()).includes(slow.id))
+{ // Late in the evening and after midnight are two days somewhere: of six hours each, one was lost.
+  const x = await lap(mia, 1.36), y = await lap(mia, 1.37), T = Date.UTC(2026, 0, 5, 21, 40); await db(`UPDATE laps SET created_at = ${T} WHERE id = '${x.id}'`); await db(`UPDATE laps SET created_at = ${T + 40 * 6e4} WHERE id = '${y.id}'`)
+  ok('two laps forty minutes apart are both there: midnight may be between them', await days('mia') === [x.id, y.id, stays.id].join()) }
 await coach.ask('social/follow', h('leo'))
 ok('a lap for followers once one follows, and a private one never', await days('leo') === shy.id && !JSON.stringify(await list()).includes(own.id))
 await coach.ask('social/follow', h('leo'), false)

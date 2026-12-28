@@ -11,8 +11,8 @@ import type { Table } from '../table'
 import { someone } from './ties'
 
 interface Best { who: string; cls: VehicleClass; track: string; name: string; id: string; s: number; at: number; weather: Conditions; level: number | null; open: number | null }
-/** A quarter of a day: whatever part of the world it is read in, no two of its days are in one. */
-const QUARTER = 6 * 36e5
+/** A quarter of an hour: every clock in the world is off by a whole number of these, so no two days of anybody's calendar are in one. Of six hours each, Berlin's late evening and the hour after midnight were. */
+const QUARTER = 15 * 6e4
 
 /** Who is on the reader's list, in the order they were put there. `ties.to_id` by its whole name: inside `inSight` a bare one is another table's. */
 const idsOf = async (c: Ctx): Promise<string[]> => (c.me ? (await c.all<{ id: string }>(sql`SELECT ties.to_id AS id FROM ties WHERE ties.kind = 'mine' AND ties.by_id = ${c.who} AND ${inSight(c, new Sql('ties.to_id', []))} ORDER BY ties.at, ties.to_id`)).map((t) => t.id) : [])
@@ -20,7 +20,7 @@ const idsOf = async (c: Ctx): Promise<string[]> => (c.me ? (await c.all<{ id: st
 export const drivers = {
   /** Them alone, for a way to the list. */
   myPeople: async (c): Promise<User[]> => { const ids = await idsOf(c), all = await peopleOf(c, ids); return ids.flatMap((id) => all.get(id) ?? []) },
-  /** Each with the days they drove, at every track, as this reader may see laps: of a quarter of a day and one weather the quickest. The page makes days of them, by its own calendar. */
+  /** Each with the days they drove, at every track, as this reader may see laps: of a quarter of an hour and one weather the quickest. The page makes days of them, by its own calendar. */
   myDrivers: async (c): Promise<MyDriver[]> => {
     const ids = await idsOf(c)
     if (!ids.length) return []

@@ -8,7 +8,8 @@ import type { Attach, Recap } from '../community/types'
 import type { Lap, Session } from '../contracts'
 import { type Cut, cutsOf, type Face, faceOf, faceOff } from '../duels/faceOff'
 import { api } from '../social/api'
-import { firstAlike } from '../social/came'
+import { firstAlike, near as level } from '../social/came'
+import { lined } from '../social/cameLines'
 import type { LapPost, LapTelemetry, LapTrace, SessionLaps, Track, User, VehicleClass } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { driven, ranked, refOf } from '../social/maths'
@@ -124,10 +125,11 @@ export async function taleOfTime(from: number, to: number, handle?: string): Pro
   for (const p of laps) { const k = `${p.track.id}|${p.vehicleClass}`; by.set(k, [...by.get(k) ?? [], p]) }
   const quick = (l: readonly LapPost[]): LapPost => [...l].sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)[0]!
   const bests = [...by.values()].map(quick), whole = await lapsOf(bests.map((p) => p.id), r)
-  const grounds = [...by.values()].map((l): Ground => {
+  const grounds = (await Promise.all([...by.values()].map(async (l): Promise<Ground> => {
     const best = quick(l), before = all.filter((p) => p.track.id === best.track.id && p.vehicleClass === best.vehicleClass && p.conditions === best.conditions && p.createdAt < from), first = before.length ? quick(before) : firstAlike(l) ?? best
-    return { name: best.track.name, id: best.track.id, vehicleClass: best.vehicleClass, bestS: best.lapTimeS, gainS: Math.max(0, (ms(first.lapTimeS) - ms(best.lapTimeS)) / 1000), laps: l.length, line: whole.get(best.id)!.trace, two: { a: first.id, b: best.id, before: !!before.length } }
-  }).sort((a, b) => b.gainS - a.gainS || b.laps - a.laps)
+    await lined([[first, best]])
+    return { name: best.track.name, id: best.track.id, vehicleClass: best.vehicleClass, bestS: best.lapTimeS, gainS: level(first, best) ? 0 : Math.max(0, (ms(first.lapTimeS) - ms(best.lapTimeS)) / 1000), laps: l.length, line: whole.get(best.id)!.trace, two: { a: first.id, b: best.id, before: !!before.length } }
+  }))).sort((a, b) => b.gainS - a.gainS || b.laps - a.laps)
   // The one that stands nearest to its record.
   const top = [...bests].sort((a, b) => (a.toRecordS ?? Infinity) / a.lapTimeS - (b.toRecordS ?? Infinity) / b.lapTimeS)[0], best = top && whole.get(top.id), near = best && await nearOf(r, best), next = nextOf(near), place = best && (await placeOf(r, best))
   const met = who.id === r.id ? recordOf((await duels(who.handle)).filter((d) => d.endsAt >= from && d.endsAt < to)) : []

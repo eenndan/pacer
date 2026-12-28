@@ -59,7 +59,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     <div role="group" aria-label={props.label}>
       <ol class="bd-podium">
         {rows.slice(0, 3).map((e, i) => {
-          const g = go(e)
+          const g = go(e), two = beside(e)
           return (
             <li key={e.post.id}>
               <Avatar user={e.post.author} size={i ? 56 : 72} ring={i ? undefined : 'record'} />
@@ -67,6 +67,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
               <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
               <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Same time') : e.post.vehicleClass}</span>
+              {two ? <a class="bd-two bd-over" href={two.href} aria-label={two.what} title="Compare"><Icon name="arrows-left-right" size={20} /></a> : null}
             </li>
           )
         })}

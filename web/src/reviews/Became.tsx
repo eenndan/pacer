@@ -5,31 +5,41 @@ import { hundredths } from '../app/format'
 import { beside } from '../community/api/beside'
 import { reviewRequest, reviews } from '../community/api/reviews'
 import { factsOf } from '../community/facts'
-import { lapsOf } from '../community/reader'
+import { lapsOf, whoReads } from '../community/reader'
 import type { Review, ReviewRequest } from '../community/types'
 import { Icon } from '../kit/Icon'
 import { api } from '../social/api'
 import { dayOf } from '../social/dayOf'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
+import { sinceOf } from './since'
 
 const MOST = 3, PAGES = 4
 interface Row { q: ReviewRequest; v: Review; says: string; moved: boolean; left?: { ms: number; href: string } }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
-async function asked(handle: string | null): Promise<ReviewRequest[]> {
-  if (handle !== null) return Promise.all([...new Set((await beside(handle)).filter((b) => b.kind === 'review' && b.mine).map((b) => b.of))].slice(-8).map(reviewRequest))
+/** One's own requests, once for all the tracks of a page. */
+let mine: { me: string; at: number; all: Promise<ReviewRequest[]> } | null = null
+const HELD = 10_000
+async function readMine(): Promise<ReviewRequest[]> {
   const out: ReviewRequest[] = []
   for (let at: string | null = null, n = 0; n < PAGES; n++) { const p: Awaited<ReturnType<typeof reviews>> = await reviews('mine', at); out.push(...p.items); if (!(at = p.next)) break }
   return out
 }
+async function asked(handle: string | null, me: string, there: ReadonlySet<string>): Promise<ReviewRequest[]> {
+  if (handle === null) { if (!mine || mine.me !== me || Date.now() - mine.at > HELD) { const all = readMine(); mine = { me, at: Date.now(), all }; all.catch(() => { mine = null }) } return mine.all }
+  // By the laps they are about, before the last few are taken; one that cannot be read takes no other with it.
+  const of = [...new Set((await beside(handle)).filter((b) => b.kind === 'review' && b.mine && b.lap && there.has(b.lap)).map((b) => b.of))].slice(-8)
+  return (await Promise.all(of.map((id) => reviewRequest(id).catch(() => null)))).flatMap((q) => q ?? [])
+}
 /** `handle`: of whom, null for oneself. `but`: a request that is open on the page already. */
 async function rowsOf(o: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string }): Promise<Row[]> {
-  const all = (await asked(o.handle)).filter((q) => q.id !== o.but && q.lap.track.id === o.trackId && q.lap.vehicleClass === o.vehicleClass).flatMap((q) => q.reviews.filter((v) => o.handle === null || v.by.id === o.me).map((v) => ({ q, v }))).sort((a, b) => b.v.at - a.v.at).slice(0, MOST)
+  const days = await api.progress(o.handle ?? (await whoReads()).me!.handle), there = new Set(days.find((t) => t.track.id === o.trackId && t.vehicleClass === o.vehicleClass)?.laps.map((l) => l.id))
+  const all = (await asked(o.handle, o.me, there)).filter((q) => q.id !== o.but && q.lap.track.id === o.trackId && q.lap.vehicleClass === o.vehicleClass).flatMap((q) => q.reviews.filter((v) => o.handle === null || v.by.id === o.me).map((v) => ({ q, v }))).sort((a, b) => b.v.at - a.v.at).slice(0, MOST)
   const bests = new Map<string, Promise<string | undefined>>()
   /** The writer's quickest lap there in the same class and weather. */
   const bestOf = (handle: string, q: ReviewRequest) => { const k = `${handle} ${q.lap.conditions}`, had = bests.get(k) ?? api.userLaps(handle, null, 100, { trackId: o.trackId }).then((p) => p.items.filter((l) => l.vehicleClass === q.lap.vehicleClass && l.conditions === q.lap.conditions && l.visibility !== 'private').sort((a, b) => a.lapTimeS - b.lapTimeS)[0]?.id); bests.set(k, had); return had }
   return Promise.all(all.map(async ({ q, v }): Promise<Row> => {
-    const since = q.after && q.after.createdAt > v.at ? q.after : null, their = await bestOf(v.by.handle, q).catch(() => undefined), laps = await lapsOf([q.lap.id, ...(since ? [since.id] : []), ...(their ? [their] : [])]), was = laps.get(q.lap.id), is = since && laps.get(since.id), it = their ? laps.get(their) : undefined
+    const since = sinceOf(days, q.lap, v.at), their = await bestOf(v.by.handle, q).catch(() => undefined), laps = await lapsOf([q.lap.id, ...(since ? [since.id] : []), ...(their ? [their] : [])]), was = laps.get(q.lap.id), is = since && laps.get(since.id), it = their ? laps.get(their) : undefined
     const at = async (a: typeof was, b: typeof was) => (a && b && a.id !== b.id ? (await factsOf(a, b)).compared.rows.find((r) => r.n === v.first) : undefined)
     const [r, l] = await Promise.all([at(is ?? undefined, was), at(is ?? was, it)]), even = !!r && Math.abs(r.dMs) < r.levelMs
     return { q, v, moved: !!r && !even && r.dMs < 0, says: !since ? 'No lap here since, in the same weather' : !r ? 'No telling: GPS was not good enough there' : even ? 'No quicker there yet, as far as GPS can tell' : `${s2(r.dMs)} ${r.dMs < 0 ? 'quicker' : 'slower'} there since`,

@@ -2,8 +2,11 @@
 import type { MyBest, MyDriver, Thread } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
+import { sinceOf } from '../reviews/since'
+import type { TrackProgress } from '../social/contracts'
 import { beginsAt, namedAll } from '../reviews/facts'
-import { type DayLap, daySaid, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
+import { keepLines } from '../compare/apart'
+import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
 import { waiting, type Still } from './waiting'
 
@@ -17,18 +20,26 @@ const a = driver('a', best('X', [lap('a1', 51)])), b = driver('b', best('X', [la
 same(placesOf(all).map((p) => [p.name, p.n]), [['X', 2], ['Y', 1]], 'first where most of them drive')
 same(rowsAt(all, 'X Senior').map((r) => r.d.user.id), ['b', 'a', 'c'], 'the quickest first, and who has no lap there last')
 same(placesOf([driver('a', best('X', [lap('1', 9)]), best('X', [lap('2', 9)], 'Junior'))]).length, 2, 'a class of its own is a board of its own')
-const way = (...l: DayLap[]) => wayOf(l)!, plain = (x: string | null) => x?.replaceAll('\u00a0', ' ') ?? null, says = (...l: DayLap[]) => [plain(sinceSaid(way(...l)).says), plain(lastSaid(way(...l)))], FAR = ', as far as GPS can tell', on = (l: DayLap) => way(l).first.on, d1 = on(lap('x', 1, 1)), d2 = on(lap('x', 1, 12)), d3 = on(lap('x', 1, 24))
+/** Laps whose lines are read, and say nothing. */
+const way = (...l: DayLap[]) => { for (const x of l) for (const y of l) if (x !== y) keepLines(x.id, y.id, 0); return wayOf(l)! }, plain = (x: string | null) => x?.replaceAll('\u00a0', ' ') ?? null, says = (...l: DayLap[]) => [plain(sinceSaid(way(...l)).says), plain(lastSaid(way(...l)))], FAR = ', as far as GPS can tell', on = (l: DayLap) => way(l).first.on, d1 = on(lap('x', 1, 1)), d2 = on(lap('x', 1, 12)), d3 = on(lap('x', 1, 24))
+keepLines('n', 'o', 0)
 same(plain(behindSaid(way(lap('n', 50.5)), way(lap('o', 50)), 'Mia')), '0.500 s behind Mia', 'how far behind')
 same(/too close for GPS/.test(behindSaid(way(lap('n', 50.01)), way(lap('o', 50)), 'Mia')), true, 'a distance too near to tell says so')
 // How far somebody came (social/came.ts): the month of web/docs/walks/2026-12-28-better-now-tasks.md.
 const mia = [lap('m0', 40.435, 1, 'Dry', 11), lap('m1', 40.108, 1), lap('m2', 39.769, 12), lap('mw', 42.73, 18, 'Wet'), lap('m3', 39.564, 24), lap('m4', 39.997, 24, 'Dry', 13)]
-same(says(...mia), [`0.544 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
+same(says(...mia), [`0.544 s quicker on ${d3} than on ${d1}, the first day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
 same(firstAlike(mia)?.id, 'm1', 'and one\'s own page has the same one')
 same(says(lap('1', 40.277, 1), lap('2', 40.326, 12), lap('3', 40.251, 24)), [`No quicker than on ${d1}, the first day${FAR}`, `Last time, ${d3}: as quick as on ${d1}${FAR}`], 'too near to tell is no way')
 same(says(lap('w', 42.409, 1, 'Wet'), lap('2', 39.184, 12), lap('3', 39.152, 24)), [`No quicker than on ${d2}, the first dry day${FAR}`, null], 'rain against dry is none')
-same(says(lap('1', 40.576, 1), lap('2', 39.696, 12), lap('3', 39.991, 24)), [`0.880 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.295 s slower than on ${d2}`], 'and the last day may be slower')
+same(says(lap('1', 40.576, 1), lap('2', 39.696, 12), lap('3', 39.991, 24)), [`0.880 s quicker on ${d2} than on ${d1}, the first day`, `Last time, ${d3}: 0.295 s slower than on ${d2}`], 'and the last day may be slower')
 same([says(lap('1', 40, 1)), says(lap('1', 40, 1), lap('w', 45, 12, 'Wet')), says(lap('1', 40, 1), lap('2', 41, 12))], [['One day here so far', null], ['Only one day here in the dry so far', null], [`No quicker since ${d1}, the first day`, null]], 'with little to go by')
-same(plain(daySaid(way(lap('1', 39)).first, way(lap('2', 40)).first, false)), `1.000 s quicker than on ${d1}`, 'a day against another')
+same(says(lap('1', 40, 1), lap('2', 39, 12), lap('3', 38.5, 20), lap('w', 45, 24, 'Wet'))[1]?.startsWith('Last dry day, '), true, 'the last dry day is not the last time where it has rained since')
+same(says(lap('p1', 40, 1), lap('p2', 39.6, 12), { ...lap('p3', 39.55, 24), levelS: 0.5 } as DayLap)[0], `0.400 s quicker on ${d2} than on ${d1}, the first day`, 'a best of a poor clock hides no day that is surely quicker')
+same(sinceSaid(wayOf([lap('u1', 40, 1), lap('u2', 39, 12)])!).moved, false, 'and nobody is quicker by lines that were not read')
+same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2, 'before and after midnight are two days')
+{ const at = (d: number) => new Date(2026, 5, d, 12).getTime(), q = { id: 'q', track: { id: 'X' }, vehicleClass: 'Senior', conditions: 'Dry' }, all = [{ track: { id: 'X' }, vehicleClass: 'Senior', laps: [lap('q', 41, 1), lap('s1', 39.7, 10), lap('s2', 39.8, 20), lap('sw', 30, 21, 'Wet')] }] as unknown as TrackProgress[]
+  same([sinceOf(all, q, at(5))?.id, sinceOf(all, q, at(15))?.id, sinceOf(all, q, at(22))?.id], ['s1', 's2', undefined], 'since the first advice, since the second, and since the last lap') }
+same(plain(daySaid(way(lap('1', 39), lap('2', 40, 12)).days[0]!, way(lap('1', 39), lap('2', 40, 12)).days[1]!, false)), `1.000 s quicker than on ${d2}`, 'a day against another')
 
 const t = (text: string, more: object = {}, last: object = {}): Thread => ({ id: 't', people: [{ id: 'a' }], unread: 0, last: { text, at: 10, mine: false, ...last }, ...more }) as unknown as Thread
 same([t('When?'), t('https://a.test/watch?v=1'), t('When?', {}, { mine: true }), t('When?', { group: true }), t('When?', { request: true }), t('When?', {}, { deleted: true }), t('When?', {}, { reacted: { mine: 'yes' } })].map(asked), [true, false, false, false, false, false, false], 'what waits for an answer')
