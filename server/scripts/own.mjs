@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_readRawConfig } from 'wrangler'
 
+/** Free as it is asked; below those that the system gives to whatever goes out, which took one before the server had it (as web/scripts/online.mjs has it). */
+const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.random() * 20_000); if (await new Promise((yes) => { const s = createServer(); s.once('error', () => yes(false)); s.listen(port, '127.0.0.1', () => s.close(() => yes(true))) })) return port } }
 /** Every process below this one. */
 const under = (pid) => spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number).flatMap((p) => [p, ...under(p)])
 /** All that a release needs (src/ready.ts), made up; the secret anew for each run. */
@@ -16,7 +18,7 @@ export const RELEASE = { MAIL_FROM: 'pacer@example.test', CODE_KEY: randomBytes(
 /** `on`: a state that is there already, instead of an empty one; it is not taken away. `main`: another beginning than the server's own (cuts.ts). `PACER_OWN_PORT`: where it is to be. */
 export async function own(on, main = 'src/index.ts') {
   const here = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = on ?? join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
-  const port = +(process.env.PACER_OWN_PORT ?? 0) || await new Promise((yes) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => yes(p)) }) }), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
+  const port = +(process.env.PACER_OWN_PORT ?? 0) || await freePort(), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
   const { rawConfig: { $schema: _, ...base } } = experimental_readRawConfig({ config: join(here, 'wrangler.jsonc') })
   const write = ({ mail = true, rate, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, main), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),
     vars: { ...base.vars, ...Object.fromEntries(Object.entries(vars).filter(([, v]) => v !== undefined)) }, ...(mail ? { send_email: [{ name: 'EMAIL' }] } : {}), ...(rate ? { ratelimits: Object.entries(rate).map(([name, limit], i) => ({ name, namespace_id: String(1001 + i), simple: { limit, period: 60 } })) } : {}) }))
@@ -27,10 +29,15 @@ export async function own(on, main = 'src/index.ts') {
   async function start(settings, more = []) {
     await stop()
     write(settings)
-    log = ''
-    server = spawn(wrangler, ['dev', '--config', config, '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state, '--show-interactive-dev-session=false', ...more], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
-    for (const s of [server.stdout, server.stderr]) s.on('data', (b) => (log += b))
-    for (let i = 0; i < 240 && !(await ask('/')).status; i++) await new Promise((r) => setTimeout(r, 250))
+    // An address of its own or of wrangler's inspector may be somebody else's at that moment: again, three times at most. It was waited for a minute, dead.
+    for (let n = 1; ; n++) {
+      log = ''
+      const p = server = spawn(wrangler, ['dev', '--config', config, '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state, '--show-interactive-dev-session=false', ...more], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      for (const s of [p.stdout, p.stderr]) s.on('data', (b) => (log += b))
+      for (let i = 0; i < 240 && p.exitCode === null && !(await ask('/')).status; i++) await new Promise((r) => setTimeout(r, 250))
+      if (p.exitCode === null || n === 3 || !/address already in use|EADDRINUSE/i.test(log)) return
+      await new Promise((r) => setTimeout(r, 2000))
+    }
   }
   const end = async () => { await stop(); rmSync(dir, { recursive: true, force: true }) }
   write({})
