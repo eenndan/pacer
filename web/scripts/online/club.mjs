@@ -73,6 +73,7 @@ try {
     await say.waitFor()
     const words = await say.inputValue()
     await boss.page.locator('.to-with .cc').waitFor()
+    await boss.shot('told')
     await boss.dialog.getByRole('button', { name: /^Send to/ }).click()
     await boss.page.getByRole('button', { name: 'See it' }).click()
     await boss.page.getByRole('region', { name: 'Club news' }).locator('.to-one:focus .cc-map, .to-one:focus canvas, .to-one:focus img').first().waitFor()

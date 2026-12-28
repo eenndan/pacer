@@ -29,10 +29,13 @@ export default {
     expect(first, 'it was never said, though the top of Home has a place for it')
     return `there for ${last - first} ms`
   } },
-  // "level with 22nd" was not understood: it says who that is.
-  'level-with-whom': async ({ page, go }) => {
+  // "level with 22nd" was not understood, nor was "level with Pit Lane Pixel": that places so near could be the other way round is said once, under the list (SRV-101.26).
+  'near-is-said-once': async ({ page, go }) => {
     await go('#/track/cinder-point')
-    await page.locator('.bd-podium li').filter({ hasText: 'Chicane Moth' }).getByText('level with Pit Lane Pixel').waitFor()
+    await page.locator('.bd-podium li').filter({ hasText: 'Chicane Moth' }).waitFor()
+    const near = page.getByText('GPS measures no closer')
+    await near.waitFor()
+    expect(await near.count() === 1 && !(await page.getByRole('main').getByText(/level with/i).count()), 'it is said more than once, or beside a name')
   },
   // A finger or a voice's double tap presses "Show all", the button goes, and the focus was on nothing: keepPlace.ts sees to keys alone.
   'show-all-goes-on': async ({ page, go, on, step }) => {
