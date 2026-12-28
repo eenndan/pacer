@@ -1,5 +1,5 @@
 .cs-head { display: flex; flex-direction: column; gap: var(--s2); }
-.cs-phone > .cs-first { min-height: 47px; align-content: start; } .cs-phone > .cs-first[data-near] { gap: 0; } .cs-phone > .cs-first[data-near] b { font-size: 16px; line-height: 19px; }   /* "by the clock" on one line where the name lets it: what is under it holds still as the answer comes in (SRV-83) */
+.cs-phone > .cs-top > .cs-first { min-height: 47px; align-content: start; } .cs-phone > .cs-top > .cs-first[data-near] { gap: 0; } .cs-phone > .cs-top > .cs-first[data-near] b { font-size: 16px; line-height: 19px; }   /* "by the clock" on one line where the name lets it: what is under it holds still as the answer comes in (SRV-83) */
 .cs-say { margin: 0; font-size: 15px; line-height: 21px; color: var(--fg-2); }
 .cs-apart { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); margin: 0; } .cs-where { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--fg-2); font-size: 14px; font-weight: 600; } .cs-apart > span:not(.k-chip) { padding: 3px 10px; border-radius: 99px; background: color-mix(in srgb, var(--amber) 20%, transparent); color: var(--fg); font-size: 12px; font-weight: 650; }
 .cs-loss ol { list-style: none; margin: 0 calc(-1 * var(--s3)); padding: 0; } .cs-loss h2 { margin: 0; }
@@ -20,5 +20,7 @@
 /* As tall as what is said mostly is: two lines, three on a phone. */
 .cs-say > .k-skel { height: 42px; } .cs-side .cs-say { min-height: 84px; } .cs-wide .cs-side .cs-say { min-height: 63px; } @media (max-width: 767px) { .cs-say > .k-skel { height: 63px; } }
 /* A low phone: the sentence takes its room from what is round it, for what to do about it is to stay on the first screen (SRV-104.17). */
-.cs-phone[data-short] > .cs-first { min-height: 38px; gap: 0; } .cs-phone[data-short] > .cs-first b { font-size: 16px; line-height: 20px; } .cs-phone[data-short] > .cs-first small { font-size: 12px; line-height: 16px; } .cs-phone[data-short] > .cs-first[data-near] b { font-size: 14px; line-height: 20px; }
+.cs-phone[data-short] > .cs-top > .cs-first { min-height: 38px; gap: 0; } .cs-phone[data-short] > .cs-top > .cs-first b { font-size: 16px; line-height: 20px; } .cs-phone[data-short] > .cs-top > .cs-first small { font-size: 12px; line-height: 16px; } .cs-phone[data-short] > .cs-top > .cs-first[data-near] b { font-size: 14px; line-height: 20px; }
 .cs-phone[data-short] :is(.cs-lap-go, .cs-lap, .cs-add) { min-height: 44px; } .cs-phone[data-short] .cs-lap-go { padding-block: 3px; } .cs-phone[data-short] .cmp:not([data-full]) .cmp-stage { --c-h: 188px; }
+/* Its place is kept until the button is there. */
+.cs-top { position: relative; padding-right: 48px; } .cs-phone:not([data-short]) > .cs-top > .cs-first:not([data-near]) b { font-size: 18px; } .cs-top > .cs-send { position: absolute; top: 0; right: 0; }

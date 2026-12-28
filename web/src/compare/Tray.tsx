@@ -41,7 +41,7 @@ export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewh
       {slots.some((x) => x.key.startsWith('open-')) ? <a class={props.bare ? 'k-icon-btn cs-back' : 'cs-add'} href="#/analyse" aria-label="Back to the recording"><Icon name="arrow-left" size={props.bare ? 24 : 20} />{props.bare ? null : <span>Recording</span>}</a> : null}
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
-        const d = st.gapOf(i), { post } = x, mine = mineBy(slots, x), name = x.local ? nameIn(slots, x) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
+        const d = st.gapOf(i), { post } = x, mine = mineBy(slots, x), name = x.local ? nameIn(slots, x) : slots.length === 2 && !mine ? nameIn(slots, x, slots[focus]) : nameOf(post), odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
           <div key={x.key} class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop}>
             <button type="button" class="cs-lap-go" {...(x.local && slots.length < 3 ? near : menu.near)} onClick={() => (x.local && slots.length < 3 ? openPicker(st, i) : void menu().then((m) => m.menu(st, i, act)).catch(failed))}>

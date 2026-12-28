@@ -83,3 +83,6 @@
 - A driver's laps show their track and day.
 - What a first lap takes also says how with a phone alone: a timing app and its file.
 - Blocking somebody asks in red, and the letters of your name are whole in their field.
+- Compare says in one place where you lose: also "all along the lap", with its three thirds.
+- Ahead of somebody, Compare says where they are quicker, or that they are quicker nowhere.
+- On a phone that answer is right under the films; the map's switches are at the page's end.

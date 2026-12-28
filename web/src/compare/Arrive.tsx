@@ -8,7 +8,8 @@ import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
 import { nameIn } from './names'
-import { elsewhere, gapOf } from './say'
+import { elsewhere, gapOf, lapMs } from './say'
+import { answerAt } from './toTry'
 import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
 import './Arrive.css'
@@ -17,7 +18,9 @@ interface Most extends Holds { most: string; says: string }
 /** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
  *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
-  const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
+  const { answer, focus } = st.s, usual = shown(st), where = answer && focus && !usual ? answerAt(answer, focus, 0, nameIn(st.s.slots, st.s.slots[0]!)) : null
+  // Where the loss is in no one row of the list, what is said under the films is said over them too; and where it is all along the lap they play the lap (SRV-101).
+  const x = !answer || !focus ? null : where && gapOf(answer, focus) >= lapMs(answer, focus, 0) ? where.at?.x ?? null : first(answer, focus, usual)
   if (!x || !answer) return null
   // Who, too: "Most lost: C8, 0.20 s, won back" was understood by none of five (SRV-104.23).
   const me = nameIn(st.s.slots, st.s.slots[focus]!)   // not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
