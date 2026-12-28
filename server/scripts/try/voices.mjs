@@ -1,11 +1,11 @@
 // Between people (SRV-12): who hears a message's voice, what a request shows, how a poll went, what is kept of a person.
-import { as, done, ok } from '../client.mjs'
+import { as, done, ok, samplePair } from '../client.mjs'
 import { webm } from '../files.mjs'
 
 const run = Date.now().toString(36), M = 'community/messages/', T = 'community/stories/', K = 'more/kept/', h = ['ann', 'bob', 'cat', 'dan', 'eve'].map((x) => `vc_${x}_${run}`), [ann, bob, cat, dan, eve] = await Promise.all(h.map((x) => as(x))), nobody = await as()
-const feed = [], look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }
-for (let at = null, n = 0; n < 60; n++) { const p = await nobody.ask('social/feed', at); feed.push(...p.items); if (!(at = p.next)) break }
-const [a, b] = feed.flatMap((x) => feed.filter((y) => x.track.id === y.track.id && x.id !== y.id).map((y) => [x, y]))[0], sound = webm()
+const look = { view: 'wipe', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'tl', big: 0 }, zoom: { k: 1, x: 0.5, y: 0.5 } }
+// Not the newest of the feed: another part takes its laps away meanwhile.
+const [a, b] = await samplePair(2), sound = webm()
 const spoken = async (who) => ({ text: 'Listen', attach: { kind: 'compare', a: a.id, b: b.id }, talk: { v: 1, ms: 4000, first: { f: 0, playing: true, rate: 1, lock: 'place', span: [0, 1], look, ink: [] }, events: [], words: 'Secret words', sound: 'audio/webm' }, sound: await who.put(sound) })
 const hears = async (who, id) => (await Promise.all([{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-9' } }].map(async (w) => { const r = await who.go(`/media/talk/message/${id}`, w); await r.arrayBuffer(); return r.status }))).join()
 const YES = '200,200,206', NO = '404,404,404', people = { ann, bob, cat, dan, eve, nobody }, who = async (id) => (await Promise.all(Object.entries(people).map(async ([n, p]) => { const s = await hears(p, id); return s === YES ? n : s === NO ? '' : `${n}?${s}` }))).filter(Boolean).join(' ')

@@ -29,6 +29,7 @@ const WALKS = {
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
+  calls: { s: 30 },
   club: { s: 30 },
   went: { s: 35 },
   beside: { s: 30 },

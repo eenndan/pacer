@@ -78,6 +78,8 @@ export interface UserProfile {
   blocked?: boolean
   /** Pinned as a rival (WEB-119); absent: not. The reader's own business: nobody else is told, they included. */
   rival?: boolean
+  /** The reader is told of each day on which they share (SRV-99), from a server; absent: not. Nobody else is told that. */
+  bell?: boolean
 }
 
 // ---- keeping others out (WEB-111) ---------------------------------------------------------------
@@ -695,6 +697,8 @@ export interface ActivityItem {
     | 'day'
     // SRV-99, from a server: the maker of a `club` the reader is in says `text` to everybody (`asks`: whether they come that day, and they have not said); and of the reader's own word, that `who` answered, the last of `of`; `yes` come.
     | 'club' | 'club-answer'
+    // SRV-99, from a server: `who`, for whom the reader rang the bell, shared `of` laps on a day, the last of them `lap`.
+    | 'posted'
   wasS?: number
   followed?: true
   trackName?: string
@@ -736,7 +740,7 @@ export interface ActivityItem {
   sample?: boolean
 }
 /** `seenAt`: how far the user had read before this answer. */
-export interface ActivityPage { items: ActivityItem[]; next: string | null; seenAt: number }
+export interface ActivityPage { items: ActivityItem[]; next: string | null; seenAt: number; /** With the first page, from a server (SRV-99): what somebody waits for the reader's answer to, newest first, on this page or further back. Absent: nothing. */ waiting?: ActivityItem[] }
 
 /** What a search finds, best match first: a word of the name (or the handle, or the country) that begins so, then any
  *  place in it. Accents and capitals do not count. An empty question finds everyone and every track. */
