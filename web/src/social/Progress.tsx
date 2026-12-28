@@ -2,7 +2,7 @@
 // steps down, and what differs between the first lap and the best, part by part. Two laps compared, and said to be no more: what a
 // driver learned is not told from what the day gave (studio/docs/refused-2026-09.md §10, §38). strive.ts does the counting.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './progress.css'
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
@@ -138,7 +138,7 @@ function Between(props: { t: TrackProgress; c: Climb; name: string | null }) {
 function OnTrack(props: { t: TrackProgress; name: string | null; asked: boolean }) {
   const here = useRef<HTMLElement>(null)
   // It was pressed for: seen, and read out, at once.
-  useEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
+  useLayoutEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
   const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
   const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>

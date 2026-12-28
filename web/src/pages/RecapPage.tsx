@@ -1,6 +1,6 @@
 // A recap (WEB-221): the day, the month or the season in five full screens, to be swiped through and posted. `#/recap/<session>`, `open`, `r.<recording>`,
 // `2026-12`, `2026`; `?of=<handle>`: another driver's month.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { action } from '../community/actions'
 import { openSend } from '../community/send'
@@ -98,7 +98,7 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
   const leave = () => { if (touch.current) history.back(); else location.hash = '#/me' }
   useEffect(() => { touch.current = history.length > 1; document.body.classList.add('rc-open'); return () => document.body.classList.remove('rc-open') }, [])
   // The keys are the page's while something in it has the focus (social/nav.ts).
-  useEffect(() => { if (t && !row.current?.closest('.rc')?.contains(document.activeElement)) document.querySelector<HTMLElement>('.rc h1')?.focus({ preventScroll: true }) }, [!t])
+  useLayoutEffect(() => { if (t && !row.current?.closest('.rc')?.contains(document.activeElement)) document.querySelector<HTMLElement>('.rc h1')?.focus({ preventScroll: true }) }, [!t])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return

@@ -231,7 +231,7 @@ export default function Watch(props: { id: string | null }) {
   }, [])
   // What had the focus may have gone with its lap.
   const first = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (first.current) { first.current = false; return }
     if (!root.current!.contains(document.activeElement) || document.activeElement!.closest('.w-item')) root.current!.focus({ preventScroll: true })
   }, [row?.key])

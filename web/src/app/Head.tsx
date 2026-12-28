@@ -3,7 +3,7 @@
 
 import { Icon as Kit } from '../kit/Icon'
 import type { VNode } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
 import { wanderLevel } from '../analysis/wander'
 import type { Session } from '../contracts'
@@ -105,7 +105,7 @@ export function IconButton(props: { n: IconName; label: string; keys?: string; p
 /** The picker's box under the head: its own chunk, there while it is open. */
 export function PickerHost({ session }: { session: Session }) {
   const { picker } = usePanels(), [P, set] = useState<typeof import('./ComparePicker') | null>(null), was = useRef<Element | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (picker) { was.current = document.activeElement; void import('./ComparePicker').then((m) => set(() => m)) }
     else if (was.current instanceof HTMLElement && was.current.isConnected && (document.activeElement === document.body || !document.activeElement)) was.current.focus({ preventScroll: true })
   }, [picker])

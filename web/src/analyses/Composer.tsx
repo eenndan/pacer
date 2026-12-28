@@ -87,7 +87,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
 
   const put = (notes: AnalysisNote[], select?: string) => { const all = inOrder(notes); change({ notes: all }); if (select) pick(Math.max(0, all.findIndex((n) => n.id === select))) }
   const set = (c: Partial<AnalysisNote>) => { if (note) put(d.notes.map((n) => (n.id === note.id ? { ...n, ...c } : n)), note.id) }
-  const focusNote = (id: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLTextAreaElement>(`[data-id="${id}"] textarea`)?.focus())
+  const focusNote = (id: string) => queueMicrotask(() => list.current?.querySelector<HTMLTextAreaElement>(`[data-id="${id}"] textarea`)?.focus())
   const add = (n: Omit<AnalysisNote, 'id'>, focus = true) => {
     if (full) return void toast(`${NOTES_MAX} notes at most.`)
     const x = fresh(n)

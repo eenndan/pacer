@@ -4,7 +4,7 @@
 
 import { dragDown, thrown } from '../kit/drag'
 import { reducedMotion } from '../kit/theme'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { comparable } from '../analysis/compare'
 import type { Session } from '../contracts'
 import type { LapPost, LeaderboardEntry } from '../social/contracts'
@@ -93,7 +93,7 @@ export default function ComparePicker({ session }: { session: Session }) {
   const [from, pick] = useState<From>(last), a = useStore((x) => x.selectedLapN), cross = useStore((x) => !!x.cross), had = useRef(cross)
   const lapA = session.laps.find((l) => l.n === a), demo = !!store.get().demo
   const box = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     box.current?.focus({ preventScroll: true })
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Tab' && box.current?.contains(document.activeElement)) {   // round and round in it

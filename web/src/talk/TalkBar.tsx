@@ -1,7 +1,7 @@
 // "Talk over it" (WEB-252): the recorder at the foot of the Compare studio. It stands clear of the player, because the player is what is talked
 // with: every press on it, on the charts and on the lists is written down on the sound's clock (clock.ts). Nothing of the screen is recorded.
 import { render } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { attachOf, post } from '../compare/attachOf'
 import { composeHref, spokenAnswer } from '../analyses/compose'
 import { mayGo } from '../friends/names'
@@ -33,7 +33,7 @@ function Bar(props: { st: Studio; close: () => void }) {
   const mic = useRef<Mic | null>(null), rec = useRef<{ stop: () => Promise<void> } | null>(null), alive = useRef(true), level = useRef<HTMLElement>(null), left = useRef<HTMLSpanElement>(null), first = useRef<HTMLButtonElement>(null)
   const free = () => { mic.current?.close(); mic.current = null }
   useEffect(() => () => { alive.current = false; rec.current = null; take(null); free() }, [])
-  useEffect(() => { first.current?.focus({ preventScroll: true }) }, [phase])
+  useLayoutEffect(() => { first.current?.focus({ preventScroll: true }) }, [phase])
   const leave = () => { if (phase === 'done' && made) toast('Talk thrown away', { action: { label: 'Undo', run: () => openBar(st, made) } }); close(); if (phase === 'ask' && aim) location.hash = backTo(aim) }
 
   // A press on another way while the browser still asks: the microphone that is given after all is let go at once.
@@ -74,7 +74,7 @@ function Bar(props: { st: Studio; close: () => void }) {
     take(hands)
     be('on')
     // Off the bar: Space is the player's, and would stop the recording from here.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.cs-stage .cmp')?.focus({ preventScroll: true }))
+    queueMicrotask(() => document.querySelector<HTMLElement>('.cs-stage .cmp')?.focus({ preventScroll: true }))
     let loud = !mic.current, ended = false
     const look = () => {
       const now = ms(), l = mic.current?.level() ?? 0

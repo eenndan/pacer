@@ -2,7 +2,7 @@
 // driver wrote, with the toolbar that adds, edits, extends and deletes his. A row goes to its second. Its own chunk,
 // fetched when the tab is first shown; the marks themselves are app/myMarks.ts's.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { clockOf, FILTERS, merged, rowsOf, shown, sorted, type Row } from '../analysis/ownMarks'
 import { plainOut } from '../analysis/joined'
@@ -11,11 +11,11 @@ import { Card } from './statsParts'
 import { line, shortNote, words } from '../video/marksBand'
 import { add, edit, extend, goTo, now, putBack, remove, select, subscribe } from './myMarks'
 
-/** The button just pressed is disabled now: the keyboard stays in the bar. */
-const focus = (what: string): void => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`.mark-bar [data-do=${what}]`)?.focus())
 
 export default function Marks({ session: s }: { session: Session }) {
-  const [, again] = useState(0)
+  const [, again] = useState(0), want = useRef('')
+  // The button just pressed is off now, before what it did is written: the keyboard stays in the bar.
+  useLayoutEffect(() => { const b = want.current ? document.querySelector<HTMLElement>(`.mark-bar [data-do=${want.current}]:not(:disabled)`) : null; if (b) { want.current = ''; b.focus() } })
   useEffect(() => { again((n) => n + 1); return subscribe(() => again((n) => n + 1)) }, [])
   const [filter, setFilter] = useState('all'), [search, setSearch] = useState(''), [late, setLate] = useState(true)   // as the desktop's table opens
   const st = now(), derived = s.stats?.marks
@@ -29,7 +29,7 @@ export default function Marks({ session: s }: { session: Session }) {
   return <Card id="marks" title="Marks" about="What you wrote down about a moment, and what Pacer found. A row goes to its moment in the video. Yours stay in this browser: a shared lap never carries them.">
     <div class="mark-bar" role="toolbar" aria-label="Marks">
       <button type="button" class="mark-add" disabled={!st.drives} onClick={() => void add()} title="Add a mark at the playhead (B): the video pauses while you say what happened"><Icon name="plus" size={18} />Mark this moment</button>
-      <button type="button" disabled={!st.undo} hidden={!st.undo} data-do="undo" onClick={() => void putBack().then(() => focus('delete'))} title="Bring back the mark deleted last"><Icon name="arrow-counter-clockwise" size={18} />Undo delete</button>
+      <button type="button" disabled={!st.undo} hidden={!st.undo} data-do="undo" onClick={() => { want.current = 'delete'; void putBack() }} title="Bring back the mark deleted last"><Icon name="arrow-counter-clockwise" size={18} />Undo delete</button>
     </div>
     {all.length > 1 ? <div class="mark-bar">
       <div class="seg" role="group" aria-label="Which marks">{FILTERS.map(([v, l]) => <button key={v} type="button" aria-pressed={v === filter} onClick={() => setFilter(v)}>{l.replace(' marks', '').replace('Found by ', 'By ')}</button>)}</div>
@@ -48,7 +48,7 @@ export default function Marks({ session: s }: { session: Session }) {
           {r === sel && own ? <div class="mark-does">
             <button type="button" onClick={() => void edit(own, r.t)} title="Its type, colour or note"><Icon name="pencil-simple" size={16} />Edit</button>
             <button type="button" disabled={!r.mark || !st.drives} onClick={() => void extend(own)} title="Make it last until the playhead: for something that took a while rather than happened"><Icon name="arrows-left-right" size={16} />Extend to here</button>
-            <button type="button" data-do="delete" onClick={() => void remove(own).then(() => focus('undo'))} title="Undo delete brings back the last one while this recording is open"><Icon name="trash" size={16} />Delete</button>
+            <button type="button" data-do="delete" onClick={() => { want.current = 'undo'; void remove(own) }} title="Undo delete brings back the last one while this recording is open"><Icon name="trash" size={16} />Delete</button>
           </div> : null}
         </li>
       ))}

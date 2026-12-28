@@ -164,7 +164,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
     setBusy(false)
   }
   /** Puts the focus on a note's own button, once it is drawn. */
-  const back = (id: string) => requestAnimationFrame(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
+  const back = (id: string) => queueMicrotask(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
   const remove = async (c: Comment) => {
     say(null)
     try {

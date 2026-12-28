@@ -190,7 +190,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   )
   const moderate = () => { open(null); void import('./Moderate').then((m) => m.openModeration(dots.current!, { user: post.author, post }, onHidden), (e) => toast(failed(e), { bad: true })) }
   // The focus goes with the fold: the button that was pressed is no longer there.
-  const turn = (on: boolean) => { unfold(on); requestAnimationFrame(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
+  const turn = (on: boolean) => { unfold(on); queueMicrotask(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
     <article ref={root} class="lp">
       {title}

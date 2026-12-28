@@ -1,6 +1,6 @@
 // Every corner as a card (WEB-212): how each lap went through it. The chosen one is above them in full (CornerPanel.tsx).
 import { gently } from '../kit/theme'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { U, hundredths, kmh } from '../app/format'
 import { DeltaPill } from '../kit/marks'
 import { nameIn, nameOf } from './names'
@@ -56,7 +56,7 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
     if (b && el) b.scrollTo({ left: el.offsetLeft - (b.clientWidth - el.clientWidth) / 2, behavior: gently() })
   }, [part])
   // The card that was pressed is the panel now: who came by keys goes on from there.
-  useEffect(() => { if (!pressed.current) return; pressed.current = false; all.current?.querySelector<HTMLElement>('.cs-panel')?.focus({ preventScroll: true }) }, [part])
+  useLayoutEffect(() => { if (!pressed.current) return; pressed.current = false; all.current?.querySelector<HTMLElement>('.cs-panel')?.focus({ preventScroll: true }) }, [part])
   if (!answer) return <div class="cs-cards" aria-busy="true">{[0, 1, 2, 3, 4].map((i) => <span key={i} class="k-skel cs-card" />)}</div>
   if (!answer.corners.length) return null
   const chosen = answer.corners.find((c) => c.part === part)

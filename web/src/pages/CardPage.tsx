@@ -1,6 +1,6 @@
 // The card for the next session (WEB-282): one to three corners, each with the other driver's picture there, the measured difference and the driver's own
 // words. To be read at arm's length: a corner to a swipe on a phone, side by side on a computer, all on one sheet of paper.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
 import { measured, momentOf, type Measured, type Own, type Shown, type Since } from '../compare/cardMeasure'
@@ -106,7 +106,7 @@ export default function CardPage({ args, q }: PageProps) {
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
   // Come to write on one corner (social/ownNote.ts): it is in front, with the caret in its words.
   const come = new URLSearchParams(q).get('c'), there = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = come && d?.of && !there.current ? list.current?.children[d.of.shown.findIndex((x) => x.c.id === come)] as HTMLElement | undefined : undefined
     if (!el) return
     there.current = true

@@ -3,7 +3,7 @@
 // painted by the function the export worker paints with (export/duo.ts). The person saves the file; nothing is sent.
 
 import { slotLevel } from '../compare/level'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, gap } from '../app/format'
 import { askCompare } from '../compare/ask'
 import { ElementEngine } from '../compare/elementEngine'
@@ -195,7 +195,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   // What is chosen now is not what was saved: its size is said again.
   useEffect(() => set((s) => (s.is === 'saved' || s.is === 'failed' ? { is: 'ready' } : s)), [made, at60])
   const was = useRef(false)
-  useEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
+  useLayoutEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
 
   const chips = useRef<HTMLDivElement>(null)
   useEffect(() => { chips.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [part])
