@@ -13,6 +13,9 @@ export const open = (c: Ctx, by: Sql, visibility: Sql, met = unblocked(c, by)): 
 export const seesLap = (c: Ctx, l = 'l', met?: Sql): Sql => { const t = (x: string) => new Sql(`${l}.${x}`, []); return and(sql`${t('gone_at')} IS NULL`, sql`(${t('kept_by')} IS NULL OR ${t('kept_by')} = ${c.who})`, sql`(${t('hidden_at')} IS NULL OR ${t('author_id')} = ${c.who})`, sql`(${t('kept_by')} = ${c.who} OR ${open(c, t('author_id'), t('visibility'), met)})`) }
 /** Laps that are ranked, the same for every reader: public, there, not out of a file, not of the demo, not hidden. */
 export const ranks = (l = 'l'): Sql => new Sql(`(${l}.visibility = 'public' AND ${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0 AND ${l}.hidden_at IS NULL)`, [])
+/** The laps that count as one's own best for oneself, whoever else sees them (SRV-102.9): all one drove and shared here, also for followers or oneself alone. For the reader's own view and no other: nobody else is to
+ *  learn that there is such a lap. In the words of `laps_own` (0005_tracks_own.sql). */
+export const counts = (l = 'l'): Sql => new Sql(`(${l}.gone_at IS NULL AND ${l}.kept_by IS NULL AND ${l}.demo = 0)`, [])
 /** Whom the reader blocked, and who blocked them: `unblocked` read once, for a question about many people. */
 export const barred = (c: Ctx): Sql => sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
 /** Not shut out by staff. `whom`: a column with a user's id. Looked for among those who are, in an index of these alone: of anybody else nothing is found there, and so no row is read, however many were ever shut out. */
@@ -54,7 +57,7 @@ export async function reach(c: Ctx, whom: string, rule: 'comments' | 'compare' |
   if (whom === c.who) return
   if (await isBlocked(c, whom)) throw new SocialError('not-found', "They aren't here any more.")
   const r = (await c.one<{ r: Commenters | Messagers }>(sql`SELECT ${new Sql(`${rule}_for`, [])} AS r FROM users WHERE id = ${whom}`))?.r
-  const may = r === 'everyone' || (r === 'followers' && (await ties(c, c.who, whom))) || (r === 'following' && (await ties(c, whom, c.who)))
+  const may = r === 'everyone' || (r === 'followers' && (await ties(c, c.who, whom))) || ((r === 'following' || r === 'only') && (await ties(c, whom, c.who)))
   if (!may) throw new SocialError('forbidden', 'They do not take this from everybody.')
 }
 

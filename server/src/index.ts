@@ -8,6 +8,7 @@ import { community, more, social } from './domains'
 import { FILE, FREE, admit, charge, dear, layIn, limit, writes } from './limit'
 import { ASKS_LINES, READS_WHOLE, packing } from './lines'
 import { tell } from './live'
+import { LOOKS, lookOf, only } from './look'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
 import { inTheClear, shutHere } from './ready'
@@ -35,16 +36,18 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
     return c.me ? c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).fetch(c.req) : json({ error: { code: 'signed-out', message: 'Sign in first.' } }, 401)
   }
   if (!fromHere(c.req, url)) throw new SocialError('forbidden', 'Only the page itself may ask.')
+  if (kind === 'blob' && c.req.headers.has(LOOKS)) throw only()
   if (kind === 'blob' && c.req.method === 'PUT') { await admit(c); return json({ value: await takeBlob(c) }) }
   if (c.req.method !== 'POST' || !c.req.headers.get('content-type')?.startsWith('application/json') || more1 !== undefined) throw new SocialError('invalid', 'That could not be read.')
   const f = kind === 'social' && b === undefined ? own(social, a) : kind === 'community' ? own(own(community, a) ?? {}, b) : kind === 'more' ? own(own(more, a) ?? {}, b) : undefined
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
   const path = url.pathname.slice(5)
-  await admit(c, { free: FREE.has(path), writes: writes(path) })
+  const seen = lookOf(c, path)
+  await admit(c, { free: FREE.has(path) && !seen, writes: writes(path) })
   const args = await argsOf(c, c.req)
   await dear(c, path, args)
   if (writes(path)) await layIn(c)
-  const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(c, ...args), took = Date.now() - from
+  const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(seen ?? c, ...args).finally(() => { if (seen) c.add(seen) }), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (c.me && kind === 'social' && OTHER.has(a!)) tell(c, [c.who], { names: ['reader'] })
   if (c.told.size) tell(c, c.told, { names: ['activity'] })
