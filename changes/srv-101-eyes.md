@@ -79,3 +79,7 @@
 - Before your first lap, Pacer says what it takes: a GoPro with GPS or a lap timer's file.
 - A limit that is reached says when it goes again: in an hour, or tomorrow.
 - A third lap picked for a message no longer pushes out the second: two are the most.
+- "Following" on a driver's page asks before it ends, and says where their new laps are.
+- A driver's laps show their track and day.
+- What a first lap takes also says how with a phone alone: a timing app and its file.
+- Blocking somebody asks in red, and the letters of your name are whole in their field.

@@ -154,7 +154,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     toast(`Welcome back, ${s.me!.name}`)
     if (step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
   }
-  const welcome = () => { toast('Welcome'); props.done() }
+  const welcome = () => { toast('Welcome. Your account is made'); props.done() }
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut) return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
