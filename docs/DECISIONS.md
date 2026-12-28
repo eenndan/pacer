@@ -923,6 +923,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | SRV-101.35 | A conversation deleted | comes back into the list by what is newer than that, words or not; not by what was before | default applied 2026-12-28 | An old duel brought it back at once |
 | SRV-101.36 | Where one writes a note to oneself | on the card for the next session, by a button under the notes of a corner and from Goals; a corner may stand there without another lap beside it; no new kind of note, and Goals still takes a time | default applied 2026-12-28 | Four of four who had to note something for next time went to Goals and to the corner notes, which are for others; the card with one's own words was there, and none found it |
 | SRV-101.37 | What a first lap takes, as said where one adds a video | a GoPro with GPS (Hero 5 to 11, or 13), or a CSV, VBO or GPX file out of a lap timer such as AiM or RaceChrono; a phone's film has no lap times in it | default applied 2026-12-28 | The button opens the files without a word, and the Create sheet named the phone beside them: two of two strangers gave up on whether a phone will do |
+| SRV-101.38 | What "Following" on a driver's page does | opens what it gives and "Unfollow"; beside a name in a list a press still ends it, with the button there to follow again | default applied 2026-12-28 | Three of four strangers pressed it for a bell, as they know it from elsewhere, and followed no more without noticing |
 
 SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) has every figure):
 
