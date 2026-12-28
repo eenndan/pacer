@@ -19,3 +19,9 @@
 .to-with { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; } .to-with > span { display: block; width: 100%; } .to-card { max-width: 440px; }
 .to-link { flex-wrap: wrap; } .to-link > button { margin-left: auto; }
 .to-one > header > p { min-width: 0; } .to-one > header > p > span { display: block; overflow: hidden; text-overflow: ellipsis; } .to-one > header > button { flex: none; }
+.to-when { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; } .to-when > span { font-size: 13px; color: var(--fg-2); }
+.to-month { display: flex; flex-direction: column; gap: var(--s2); max-width: 360px; padding: var(--s2); border-radius: var(--r-m); background: var(--sf2); } .to-month > div:first-child { display: flex; align-items: center; justify-content: space-between; }
+.to-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: 13px; color: var(--fg-2); } .soc .to-days button { height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--fg); font: inherit; font-size: 16px; } .soc .to-days button:disabled { opacity: .35; } .soc .to-days button[aria-pressed=true] { background: var(--fg); color: var(--bg); font-weight: 700; }
+/* As the fields beside it. */
+.cb-form select { width: 100%; height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; }
+.to-is > span { display: block; font-size: 15px; line-height: 21px; color: var(--fg-2); } .to-is { margin: 0; font-size: 20px; line-height: 26px; } .soc .to-day .to-was { display: block; padding: var(--s3); border-radius: var(--r-m); background: var(--sf2); font-size: 15px; line-height: 21px; } .soc .to-day .to-was b { font-size: 15px; line-height: 21px; letter-spacing: 0; }
