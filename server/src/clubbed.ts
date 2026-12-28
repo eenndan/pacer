@@ -3,24 +3,14 @@
 import { VEHICLE_CLASSES, type User, type VehicleClass } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
 import { USER, userOf, type UserRow } from './dress'
-import { away, barred, seesLap } from './see'
+import { away, unblocked, inSight, seesLap } from './see'
 import { list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
 const col = (s: string): Sql => new Sql(s, [])
-/** Those of a club this reader may know of, the first first: `what` of the member `m`. Whom they do not see comes with them, read once, and is left out here: asked of the store at each of a thousand it is a row
- *  each time. In the same statement, and so of the same moment: somebody who blocks the reader and then does something is not told of by an answer that knows only the one. */
-async function inIt<T extends { user_id: string }>(c: Ctx, club: string, most: number, what: readonly string[] = []): Promise<T[]> {
-  const first = (n: number) => c.all<T & { off: number }>(sql`SELECT * FROM (SELECT m.user_id, 0 AS off${col(what.map((k) => `, u.${k}`).join(''))} FROM club_members m ${col(what.length ? 'CROSS JOIN users u ON u.id = m.user_id' : '')} WHERE m.club_id = ${club} AND m.left_at IS NULL ORDER BY m.joined_at, m.user_id LIMIT ${n})
-    UNION ALL SELECT id, 1${col(', NULL'.repeat(what.length))} FROM ${away(c)}`)
-  for (let n = most + SPARE; ;) {
-    const all = await first(n), off = new Set(all.flatMap((r) => (r.off ? [r.user_id] : []))), rows = all.filter((r) => !r.off), some = rows.filter((r) => !off.has(r.user_id)).slice(0, most)
-    // Fewer, and more were there than are looked at: very many of the first are not theirs to see. Now it is known how many that may be.
-    if (some.length === most || rows.length < n) return some
-    n = Math.max(2 * n, most + off.size)
-  }
-}
-const SPARE = 20
+/** Those of a club this reader may know of, the first first: `what` of the member `m`. */
+const inIt = <T extends { user_id: string }>(c: Ctx, club: string, most: number, what: readonly string[] = []): Promise<T[]> =>
+  c.all<T>(sql`SELECT m.user_id${col(what.map((k) => `, u.${k}`).join(''))} FROM club_members m ${col(what.length ? 'CROSS JOIN users u ON u.id = m.user_id' : '')} WHERE m.club_id = ${club} AND m.left_at IS NULL AND ${inSight(c, col('m.user_id'))} ORDER BY m.joined_at, m.user_id LIMIT ${most}`)
 export const idsIn = async (c: Ctx, club: string, most: number): Promise<string[]> => (await inIt(c, club, most)).map((r) => r.user_id)
 /** As `peopleOf` (dress.ts) has people. Many have the same home track: whether the reader knows of it is asked once a track. */
 export async function peopleIn(c: Ctx, club: string, most: number): Promise<User[]> {
@@ -52,7 +42,7 @@ export async function newestIn(c: Ctx, club: string, most: number): Promise<stri
   const [theirs, kept] = await Promise.all([
     c.all<Row>(sql`WITH RECURSIVE q(who, at, r, id) AS (
         SELECT m.user_id, n.created_at, n.rowid, n.id FROM club_members m CROSS JOIN laps n ON n.rowid = ${next('m.user_id', col('1'))}
-          WHERE m.club_id = ${club} AND m.left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL) AND m.user_id NOT IN ${barred(c)}
+          WHERE m.club_id = ${club} AND m.left_at IS NULL AND EXISTS (SELECT 1 FROM clubs WHERE id = ${club} AND hidden_at IS NULL) AND ${unblocked(c, col('m.user_id'))}
         UNION ALL SELECT q.who, n.created_at, n.rowid, n.id FROM q CROSS JOIN laps n ON n.rowid = ${next('q.who', col('l.created_at <= q.at AND (l.created_at < q.at OR l.rowid > q.r)'))}
         ORDER BY 2 DESC LIMIT ${most}) SELECT id, at FROM q`),
     c.me ? c.all<Row>(sql`SELECT l.id, l.created_at AS at FROM laps l WHERE l.kept_by = ${c.who} AND ${seesLap(c)} ORDER BY l.created_at DESC LIMIT ${most}`) : [],

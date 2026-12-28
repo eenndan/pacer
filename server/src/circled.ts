@@ -2,7 +2,7 @@
 import type { User } from '../../web/src/social/contracts'
 import type { Ctx } from './ctx'
 import { USER, userOf, type UserRow } from './dress'
-import { goneFor } from './held'
+import { inSight } from './see'
 import { list, sql, Sql } from './sql'
 import { seesTrack } from './tracks'
 
@@ -19,8 +19,8 @@ export function tiedTo(c: Ctx, kind: 'follow' | 'mute', back: boolean, most: num
 async function read(c: Ctx, kind: string, back: boolean, most: number): Promise<string[]> {
   if (!c.me) return []
   // Who follows is in an index by when, so that of very many only the last are read; whom one follows is not, and is no more than one can press.
-  const gone = await goneFor(c), rows = await c.all<{ id: string; at: number }>(back ? sql`SELECT by_id AS id, at FROM ties WHERE to_id = ${c.who} AND kind = ${kind} ORDER BY at DESC LIMIT ${most + gone.size}` : sql`SELECT to_id AS id, at FROM ties WHERE by_id = ${c.who} AND kind = ${kind}`)
-  return rows.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).flatMap((r) => (gone.has(r.id) ? [] : [r.id])).slice(0, most)
+  const rows = await c.all<{ id: string; at: number }>(back ? sql`SELECT by_id AS id, at FROM ties WHERE to_id = ${c.who} AND kind = ${kind} AND ${inSight(c, new Sql('ties.by_id', []))} ORDER BY at DESC LIMIT ${most}` : sql`SELECT to_id AS id, at FROM ties WHERE by_id = ${c.who} AND kind = ${kind} AND ${inSight(c, new Sql('ties.to_id', []))}`)
+  return rows.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).map((r) => r.id).slice(0, most)
 }
 /** These as people, by id; they are of those above, so whom the reader does not see is not among them. A home track is asked about once for all whose it is. */
 export async function peopleAmong(c: Ctx, ids: readonly string[]): Promise<User[]> {

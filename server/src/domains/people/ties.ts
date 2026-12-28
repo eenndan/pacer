@@ -20,7 +20,7 @@ export async function someone(c: Ctx, handle: unknown): Promise<User> {
 }
 const profile = async (c: Ctx, u: User): Promise<UserProfile> => { const p = (await profilesOf(c, [u.id])).get(u.id); if (!p) throw lost('That driver'); return p }
 const has = async (c: Ctx, kind: Kind, to: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = ${to}`))
-const free = (a: Sql, b: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND ((by_id = ${a} AND to_id = ${b}) OR (by_id = ${b} AND to_id = ${a})))`
+const free = (a: Sql, b: Sql): Sql => sql`(NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${a} AND x.to_id = ${b}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${b} AND x.to_id = ${a}))`
 /** The last laps of theirs that others may have on the page. */
 const lapsOfTheirs = async (c: Ctx, by: string, only: Sql = sql`l.visibility <> 'private'`): Promise<string[]> => (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${by} AND l.kept_by IS NULL AND ${only} ORDER BY l.created_at DESC LIMIT 1000`)).map((l) => l.id)
 

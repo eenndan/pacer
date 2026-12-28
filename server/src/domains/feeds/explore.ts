@@ -3,7 +3,7 @@ import { SAVES_TOLD, type Explore, type LapPost } from '../../../../web/src/soci
 import type { Ctx } from '../../ctx'
 import { laps, refs } from '../../dress'
 import { profilesOf } from '../../profile'
-import { away, ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
+import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted } from '../../see'
 import { list, sql, Sql } from '../../sql'
 import { classes, unsure } from '../../held'
 import { trackPagesOf } from '../../tracks'
@@ -24,7 +24,7 @@ async function records(c: Ctx, held: readonly Held[]): Promise<Explore['records'
 /** A driver's best of a class at a track, but for the one that holds the record. */
 const near = async (c: Ctx): Promise<LapPost[]> => {
   // The nearest of each board is its second; nobody at a board whose second is further off than six others' can be among the six.
-  const far = await c.one<{ r: number }>(sql`SELECT second_s / best_s AS r FROM held WHERE second_s IS NOT NULL AND steps IS NOT NULL AND second_by NOT IN ${away(c)} AND author_id NOT IN ${away(c)} AND ${unmuted(c, col('second_by'))} ORDER BY second_s / best_s LIMIT 1 OFFSET ${col(String(SHORT - 1))}`)
+  const far = await c.one<{ r: number }>(sql`SELECT second_s / best_s AS r FROM held WHERE second_s IS NOT NULL AND steps IS NOT NULL AND ${inSight(c, col('second_by'))} AND ${inSight(c, col('author_id'))} AND ${unmuted(c, col('second_by'))} ORDER BY second_s / best_s LIMIT 1 OFFSET ${col(String(SHORT - 1))}`)
   return offs(c, await paces(c, sql`${ranksFor(c)} AND l.id <> g.holds AND ${unmuted(c, col('l.author_id'))} AND l.id = (SELECT e.id FROM laps e WHERE e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND e.author_id = l.author_id AND ${ranks('e')} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`, null, SHORT, undefined, undefined, far ? sql`SELECT track_id, vehicle_class FROM held WHERE second_s IS NOT NULL AND second_s / best_s <= ${far.r} UNION ALL ${unsure(c)}` : sql`SELECT track_id, vehicle_class FROM held`))
 }
 async function studied(c: Ctx): Promise<Explore['studied']> {
@@ -61,11 +61,11 @@ async function drivers(c: Ctx, held: Map<string, number>): Promise<Explore['driv
 /** Who holds what, as Explore's records and drivers are made of it. */
 async function holding(c: Ctx): Promise<{ held: Held[]; holds: Map<string, number> }> {
   // The book as it is kept, and what of it this reader has another way.
-  const kept = sql`steps IS NOT NULL AND author_id NOT IN ${away(c)}`, holds = new Map<string, number>()
+  const kept = sql`steps IS NOT NULL AND ${inSight(c, col('author_id'))}`, holds = new Map<string, number>()
   const [top, counts, others] = await Promise.all([
     c.all<Held>(sql`SELECT lap_id AS id, author_id, at AS created_at FROM held WHERE ${kept} ORDER BY at DESC, lap_id DESC LIMIT ${SHORT}`),
     // Of who holds how many (migrations/0088_order.sql) those who may be among `drivers`: as many as the sixth of whom the reader does not follow yet, or all where there are fewer.
-    c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE n >= COALESCE((SELECT n FROM holders WHERE author_id <> ${c.who} AND author_id NOT IN (SELECT to_id FROM ties WHERE kind IN ('follow', 'mute') AND by_id = ${c.who}) AND author_id NOT IN ${away(c)} ORDER BY n DESC LIMIT 1 OFFSET ${SHORT - 1}), 0) AND author_id NOT IN ${away(c)}`),
+    c.all<{ author_id: string; n: number }>(sql`SELECT author_id, n FROM holders WHERE n >= COALESCE((SELECT n FROM holders WHERE author_id <> ${c.who} AND author_id NOT IN (SELECT to_id FROM ties WHERE kind IN ('follow', 'mute') AND by_id = ${c.who}) AND ${inSight(c, col('author_id'))} ORDER BY n DESC LIMIT 1 OFFSET ${SHORT - 1}), 0) AND ${inSight(c, col('author_id'))}`),
     c.all<Held>(sql`SELECT x.* FROM (SELECT holds AS id, holder AS author_id, at AS created_at FROM (${classes(c, undefined, undefined, sql`SELECT track_id, vehicle_class FROM held WHERE steps IS NULL UNION ALL SELECT track_id, vehicle_class FROM held WHERE steps IS NOT NULL AND author_id IN ${away(c)}`)}) WHERE holds IS NOT NULL) x`),
   ])
   // Whoever has one more besides may have been just under those. In the order of their ids: of more than sixty that are level the first are looked at.

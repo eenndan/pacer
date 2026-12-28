@@ -6,7 +6,7 @@ import { plainText } from '../../../../web/src/social/outside'
 import type { Reacted, Reaction } from '../../../../web/src/community/types'
 import { readDrawing, type Drawing, type Shape } from '../../../../web/src/compare/drawing'
 import { type Ctx, cursorIn, cursorOf, lost, mayNot, need, newId, no } from '../../ctx'
-import { peopleOf, userFor, userOf, type UserRow } from '../../dress'
+import { peopleOf, unseenOn, userFor, userOf, type UserRow } from '../../dress'
 import { offered } from '../../finds'
 import { limit } from '../../limit'
 import { tell } from '../../live'
@@ -84,13 +84,8 @@ const ORDERS: Record<Order, { by: Sql; after: (at: (string | number)[]) => Sql; 
 }
 /** How many there are on a lap, as everybody has it: which way to ask. */
 const manyOn = async (c: Ctx, lap: string): Promise<number> => (await c.one<{ n: number }>(sql`SELECT comments AS n FROM laps WHERE id = ${lap}`))?.n ?? 0
-/** What this reader does not see of them: whom they blocked, or who blocked them, and the answers to those. */
-const unseenOn = async (c: Ctx, lap: string): Promise<number> => {
-  const cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
-  return !c.who || !(await c.one(sql`SELECT 1 FROM ${cut} LIMIT 1`)) ? 0 : (await c.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM comments x LEFT JOIN comments o ON o.id = x.reply_to
-    WHERE x.id IN (SELECT id FROM comments WHERE author_id IN ${cut} AND +lap_id = ${lap} UNION SELECT a.id FROM comments t JOIN comments a ON a.reply_to = t.id WHERE t.author_id IN ${cut} AND +t.lap_id = ${lap})
-    AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))`))!.n
-}
+/** What this reader does not see of them. */
+const missing = async (c: Ctx, lap: string): Promise<number> => (await c.one<{ n: number }>(sql`SELECT ${unseenOn(c, new Sql('l.id', []), new Sql('l.comments', []))} AS n FROM laps l WHERE l.id = ${lap}`))?.n ?? 0
 /** A lap's comments: all of them, the oldest first, or where there are many a page of threads in an order. `also`: one that has to be there (a link to it, a pin), with its thread. */
 export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: unknown, also?: unknown): Promise<CommentPage> {
   const l = await lapOf(c, lapId), in_ = order ?? 'top'
@@ -98,7 +93,7 @@ export async function threadOf(c: Ctx, lapId: unknown, order: unknown, cursor: u
   const by = ORDERS[in_ as Order], at = cursorIn(cursor as string, 3), n = await manyOn(c, l.id)
   if (!at && n <= WHOLE) { const items = await shown(c, await rows(c, sql`x.lap_id = ${l.id}`)); return { items, total: items.length, next: null } }
   const ask = also === undefined || also === null || at ? null : text(also)
-  const [tops, unseen, one] = await Promise.all([c.all<Row & { worth: number }>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, at && by.after(at)), sql`ORDER BY ${by.by} LIMIT ${TOPS + 1}`)), unseenOn(c, l.id),
+  const [tops, unseen, one] = await Promise.all([c.all<Row & { worth: number }>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, at && by.after(at)), sql`ORDER BY ${by.by} LIMIT ${TOPS + 1}`)), missing(c, l.id),
     ask === null ? [] : c.all<Row & { worth: number }>(ofLap(c, sql`x.lap_id = ${l.id} AND x.id IN (SELECT COALESCE(reply_to, id) FROM comments WHERE id = ${ask})`, sql``))])
   const page = tops.slice(0, TOPS), below = await rows(c, sql`+x.lap_id = ${l.id} AND x.reply_to IN ${list([...one, ...page].map((r) => r.id))}`), of = new Map<string, number>()
   for (const r of below) of.set(r.reply_to!, (of.get(r.reply_to!) ?? 0) + 1)
@@ -113,7 +108,7 @@ export async function gistOf(c: Ctx, lapId: unknown): Promise<Omit<CommentPage, 
   const l = await lapOf(c, lapId), n = await manyOn(c, l.id)
   if (n <= WHOLE) { const items = await shown(c, await rows(c, sql`x.lap_id = ${l.id}`)); return { items, total: items.length } }
   const tops = (where: Sql, most: number): Promise<Row[]> => c.all<Row>(ofLap(c, and(sql`x.lap_id = ${l.id} AND x.reply_to IS NULL`, where), sql`ORDER BY ${ORDERS.top.by} LIMIT ${most}`))
-  const [best, placed, own, unseen] = await Promise.all([tops(sql`1`, 20), tops(sql`x.at_m IS NOT NULL`, 60), tops(sql`x.at_m IS NOT NULL AND x.author_id IN (${l.author_id}, ${c.who})`, 100), unseenOn(c, l.id)])
+  const [best, placed, own, unseen] = await Promise.all([tops(sql`1`, 20), tops(sql`x.at_m IS NOT NULL`, 60), tops(sql`x.at_m IS NOT NULL AND x.author_id IN (${l.author_id}, ${c.who})`, 100), missing(c, l.id)])
   return { items: await shown(c, [...new Map([...best, ...placed, ...own].map((r) => [r.id, r])).values()].sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1))), total: n - unseen }
 }
 

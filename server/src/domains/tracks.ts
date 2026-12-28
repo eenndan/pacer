@@ -18,8 +18,8 @@ import { tell } from '../live'
 import { unsay } from '../news'
 import { profilesOf } from '../profile'
 import { artOf, recordsPage, tracksPage, wherePage } from '../pages'
-import { away, ranks, ranksFor, seesLap, unmuted } from '../see'
-import { and, list, sql } from '../sql'
+import { inSight, ranks, ranksFor, seesLap, unmuted } from '../see'
+import { and, list, sql, Sql } from '../sql'
 import { byName, less, recordsNow, trackPagesOf, trackRows } from '../tracks'
 import { meet } from './feeds/explore'
 import type { SocialPart, Table } from './table'
@@ -71,7 +71,7 @@ export const social = {
     // As they are counted (migrations/0022_many.sql), with the first of each one's laps of a class.
     const by = new Map<string, { n: number; best: [s: number, at: number, id: string] }>()
     for (const r of await c.all<{ author_id: string; n: number; best: string }>(sql`SELECT d.author_id, d.n, (SELECT json_array(l.lap_time_s, l.created_at, l.id) FROM laps l WHERE l.track_id = d.track_id AND l.vehicle_class = d.vehicle_class AND l.author_id = d.author_id AND ${ranks()} ORDER BY ${BY_TIME} LIMIT 1) AS best
-      FROM drove d WHERE d.track_id = ${word(trackId)} AND d.author_id NOT IN ${away(c)}`)) {
+      FROM drove d WHERE d.track_id = ${word(trackId)} AND ${inSight(c, new Sql('d.author_id', []))}`)) {
       const best = JSON.parse(r.best) as [number, number, string], had = by.get(r.author_id)
       by.set(r.author_id, { n: r.n + (had?.n ?? 0), best: had && first(had.best, best) < 0 ? had.best : best })
     }
@@ -80,7 +80,7 @@ export const social = {
   },
   async lapClocks(c, trackId, vehicleClass) {
     const v = classOf(vehicleClass), there = sql`l.track_id = ${word(trackId)} AND l.vehicle_class = ${v ?? ''} AND ${ranksFor(c)}`
-    const rows = await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} ORDER BY ${BY_TIME} LIMIT ${CLOCKS}) UNION SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} AND l.author_id = ${c.who} ORDER BY ${BY_TIME} LIMIT ${CLOCKS})`)
+    const rows = await c.all<{ id: string }>(sql`SELECT id FROM (SELECT l.id FROM laps l WHERE ${there} ORDER BY ${BY_TIME} LIMIT ${CLOCKS}) UNION SELECT id FROM (SELECT l.id FROM laps l INDEXED BY laps_own WHERE ${there} AND l.author_id = ${c.who} ORDER BY ${BY_TIME} LIMIT ${CLOCKS})`)
     const all = [...(await refs(c, rows.map((r) => r.id))).values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), short = readsWhole(c), t = await clocksOf(c, all, short)
     const is = all.flatMap(({ id, author, lapTimeS, createdAt }) => (t.has(id) ? [{ id, author, lapTimeS, createdAt, t: t.get(id)! }] : []))
     return (short ? clocksWhole(is) : is) as LapClock[]
@@ -196,7 +196,7 @@ async function placesOf(c: Ctx, trackId: unknown, filters: unknown, most: number
   }
   const rows = [...best.values()], first = rows[0]?.lap_time_s ?? 0, rank = new Map<string, number>()
   rows.forEach((r, i) => rank.set(r.id, r.lap_time_s === rows[i - 1]?.lap_time_s ? rank.get(rows[i - 1]!.id)! : i + 1))
-  const own = c.who && rows.length === most && !best.has(c.who) ? await c.one<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms FROM laps l WHERE ${and(on, sql`l.author_id = ${c.who}`)} ORDER BY ${BY_TIME} LIMIT 1`) : null
+  const own = c.who && rows.length === most && !best.has(c.who) ? await c.one<At>(sql`SELECT l.id, l.author_id, l.lap_time_s, l.created_at, l.level_s, l.open_ms FROM laps l INDEXED BY laps_own WHERE ${and(on, sql`l.author_id = ${c.who}`)} ORDER BY ${BY_TIME} LIMIT 1`) : null
   if (own) { rows.push(own); rank.set(own.id, 1 + (await c.one<{ n: number }>(sql`SELECT COUNT(DISTINCT l.author_id) AS n FROM laps l WHERE ${and(on, sql`l.lap_time_s < ${own.lap_time_s}`)}`))!.n) }
   return { rows, of: (posts) => posts.map((post) => ({ rank: rank.get(post.id)!, gapS: less(post.lapTimeS, first), post })) }
 }
@@ -253,7 +253,7 @@ export const more = {
     /** The closest records there are, but not those that are level. (`unsure`, said of the row itself: looked for in its list, that was read again for each board, half a million rows for somebody with blocks.) */
     async close(c) {
       const [rows, open] = await Promise.all([
-        c.all<{ track: string; vehicleClass: string; marginS: number }>(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, ROUND(second_s * 1000 - best_s * 1000) / 1000 AS marginS FROM held WHERE second_s IS NOT NULL AND steps IS NOT NULL AND author_id NOT IN ${away(c)} AND second_by NOT IN ${away(c)} AND ROUND(second_s * 1000 - best_s * 1000) >= 150 ORDER BY second_s * 1000 - best_s * 1000 LIMIT ${CLOSE}`),
+        c.all<{ track: string; vehicleClass: string; marginS: number }>(sql`SELECT track_id AS track, vehicle_class AS vehicleClass, ROUND(second_s * 1000 - best_s * 1000) / 1000 AS marginS FROM held WHERE second_s IS NOT NULL AND steps IS NOT NULL AND ${inSight(c, new Sql('author_id', []))} AND ${inSight(c, new Sql('second_by', []))} AND ROUND(second_s * 1000 - best_s * 1000) >= 150 ORDER BY second_s * 1000 - best_s * 1000 LIMIT ${CLOSE}`),
         c.all<{ track_id: string }>(sql`SELECT DISTINCT track_id FROM (${unsure(c)}) LIMIT 50`)])
       // What is not kept for this reader is worked out, by track.
       const others = (await Promise.all(open.map((t) => recordsNow(c, t.track_id)))).flat().flatMap((t) => t.classes.flatMap((r) => (r.marginS !== null && r.marginS >= 0.15 ? [{ track: t.track.id, vehicleClass: r.vehicleClass as string, marginS: r.marginS }] : [])))
