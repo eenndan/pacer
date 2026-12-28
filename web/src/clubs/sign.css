@@ -1,0 +1,2 @@
+/* A club among people (SRV-101). */
+.cb-sign { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 18px; background: var(--sf2); color: var(--fg-2); }
