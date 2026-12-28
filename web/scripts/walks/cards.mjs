@@ -104,8 +104,9 @@ export default {
     await undo.click()
     await words.waitFor()
     step('and is told of afterwards')
-    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94).
-    await page.evaluate(() => { location.hash = '#/about' })
+    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94). Nor on
+    // words (SRV-99), of which "About" is full: Settings has the same room every day.
+    await page.evaluate(() => { location.hash = '#/settings' })
     await news.waitFor()
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {
