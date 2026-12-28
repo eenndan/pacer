@@ -15,6 +15,8 @@ const core = await loadCore(readFileSync(new URL('../../public/core.wasm', impor
 const run = (c: ReturnType<typeof circuitOf>, seed: number, tracks: TrackSeed[], roamM = 0, laps = 6, through?: (raw: ReturnType<typeof recorded>) => ReturnType<typeof recorded>) => analyzeDetailed(recorded(driveOf(c, seed, { pace: 1 + 0.01 * (seed % 2), brake: 1, lineM: 1, swingM: 1.5 }, laps), seed,
   { gps: 'GPS9', noise: 1.9, driftS: roamM ? 30 : 90, lagS: 0.46, ...(roamM ? { roamM } : {}), ...(through ? { through } : {}) } as Parameters<typeof recorded>[2]), core, { key: `${seed}`, name: '', bytes: 0 }, { gpsLagS: 0.46, deferG: true, tracks })
 const all = Object.entries(TRACKS).map(([name, legs]) => { const c = circuitOf(legs), a = run(c, 3, [seedOf(c)]); return { name, c, saved: { ...a.analysis.asTrack(a.session.track.line, []), name } as TrackSeed } })
+// Read to its end, the recording lets go of its laps; it may still be saved as a track then.
+{ const { analysis: x, session: s } = analyzeDetailed(recorded(driveOf(all[0]!.c, 3, { pace: 1, brake: 1, lineM: 1, swingM: 1.5 }, 6), 3, { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }), core, { key: 'x', name: '', bytes: 0 }, { gpsLagS: 0.46 }); is(x.asTrack(s.track.line, []).shape?.outline.length, 64, 'saved once it is read to its end') }
 for (const a of all) {
   is(a.saved.shape?.outline.length, 64, `${a.name} is saved with its shape`)
   for (const [seed, roam] of [[4, 0], [5, 4], [6, 8]] as const) {

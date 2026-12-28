@@ -274,17 +274,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
 
     const fitted0 = line
+    let drawn: Shape | undefined   // taken as the laps are cut: they may be let go of before a track is saved
     const asTrack: Analysis['asTrack'] = (start, sectors) => {
       let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity]
       for (let i = 0; i < f.lat.length; i++) { a = Math.min(a, f.lat[i]); b = Math.min(b, f.lon[i]); c = Math.max(c, f.lat[i]); d = Math.max(d, f.lon[i]) }
       const [first, ...rest] = latLonLines(core, origin, [start, ...sectors])
-      const [shape] = outlines(1)
-      return { centroid: [origin.lat, origin.lon], bbox: [a, b, c, d], start: first, sectors: rest, ...(shape ? { shape } : {}) }
+      return { centroid: [origin.lat, origin.lon], bbox: [a, b, c, d], start: first, sectors: rest, ...(drawn ? { shape: drawn } : {}) }
     }
     const toLocal: Analysis['toLocal'] = (ls) => ls.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }))
     return cut(line)
     function cut(line: Line, confirmed?: boolean): { session: Session; analysis: Analysis } {
     const recut = confirmed !== undefined, kept = opts.kept
+    drawn = outlines(1)[0]
     const provisional = !(confirmed || (seed && near(line, fitted0)))
     const cols = laps.trackColumns()
     const info = laps.laps()
