@@ -74,6 +74,10 @@ try {
   const b = await lapOf(ann, 'ben'), tracks = await ben.ask('social/tracks')
   ok('one track, though each line was guessed', tracks.length === 1 && b.track.id === a.track.id, JSON.stringify(tracks.map((t) => t.name)))
 
+  // The films are made after the laps are there. On a machine with others at work his was not (4 %) as all that follows was done, and there was nothing to match: red on five pull requests.
+  const filmed = async (p, id) => { for (let i = 0; i < 300; i++) { if ((await p.ask('social/post', id))?.media?.video) return true; await p.wait(1000) } return false }
+  ok('both laps have their film', await filmed(ann, a.id) && await filmed(ben, b.id), 'not in 5 minutes')
+
   now('the same difference everywhere')
   // Compare says it in words, with who was quicker (SRV-104).
   const s = (b.lapTimeS - a.lapTimeS).toFixed(3), by = `+${s}`
@@ -128,9 +132,7 @@ try {
   const c = await lapOf(ann, 'ben', 2)
   await ben.go('#/tracks')
   ok('it is on Home once the line is back', cut && (await ben.look('#/', 3500)).includes('On a bad line'))
-  let film = null
-  for (let i = 0; i < 40 && !film; i++) { film = (await ann.ask('social/post', c.id)).media?.video; if (!film) await ben.wait(1000) }
-  ok('and its film went up by itself', !!film)
+  ok('and its film went up by itself', await filmed(ann, c.id))
   await ben.page.reload()
   const lib = await ben.look('#/library', 3500)
   ok('the recording has the track\'s name', lib.includes('Mira Ring') && !lib.includes('My track'), lib.slice(0, 300))
