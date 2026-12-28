@@ -162,7 +162,7 @@ try {
 
   now('Dee is not in it')
   await dee.go(`#/club/${club.id}`)
-  await dee.button('Join the club').waitFor(); await dee.page.getByText('Its dates and its news are for its drivers').waitFor()
+  await dee.button('Join the club').waitFor(); await dee.page.getByText('Join to see its dates and its news').waitFor()
   ok('and sees none of it, until she is', !(await dee.news.count()))
   await dee.button('Join the club').click()
   await dee.news.getByText('New colours').waitFor()
