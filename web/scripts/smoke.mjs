@@ -52,9 +52,12 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
     WALKS[n] = w; FILE[n] = f
   }
 }
-/** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 26 December): so are the parts of --shard made
+/** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 28 December, of 30 runs): so are the parts of --shard made
  *  even, and the longest begin first. One that is not here is dealt out all the same. */
-const DEFAULT_S = 12, LONG = { 'days-go-by': 164, 'every-route-keys': 125, 'puzzle-by-day': 87, 'every-route-large': 65, 'every-page-in-the-sun': 190, 'every-page-large': 170, 'new-states-in-the-sun': 160, 'every-page-320': 90, 'three-people': 48, 'compare-plays-on-arrival': 46, 'friend-returns': 44, 'compare-three-and-freeze': 42, 'readable': 42, 'compare-phone-films': 35, 'compare-slow-machine': 35, 'own-laps': 33, 'compare-send-stays': 28, 'link-says-where': 26, 'every-route-phone': 45, 'every-route-computer': 45, 'phone-sheets': 25 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 135, 'every-route-keys': 119, 'every-page-320': 87, 'every-route-large': 85, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
+/** How long one may take before it is called stuck: twice its time, in no less than three minutes. The slowest of 30 runs took 1.7 times its own. Without an end 'days-go-by' once stood for nine
+ *  minutes, until GitHub cut the machine off, and nobody was told which walk it was, nor where (SRV-94). */
+const most = (n) => Math.max(180, 2 * secs(n)) * throttle
 const ALL = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
 if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
 const NAMES = deal(ALL, parts, secs)[part - 1]   // --shard 1/2: each walk is in exactly one part
@@ -112,7 +115,7 @@ async function shaders() {
   await c.close()
   console.log(`      the first page ${how} ${s(Date.now() - from)}`)
 }
-let bad = 0, asked = 0
+let bad = 0, asked = 0, cut = false
 const abroad = new Set()
 
 /** In the page, once its walk has failed: where it is, what still loads, and its first words. */
@@ -124,6 +127,9 @@ const shown = () => {
 
 /** How often it draws in a second: with none the browser stands still, whatever the page does, and no press comes through (SRV-94). */
 const frames = () => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) })
+
+/** `f`'s answer, or null after `ms`. */
+const within = (ms, f) => Promise.race([f, new Promise((ok) => setTimeout(ok, ms, null))]).catch(() => null)
 
 /** What each walk under way has found wrong, by its name. */
 const under = []
@@ -142,9 +148,9 @@ function lost(e) {
 process.on('uncaughtException', lost)   // of a promise too
 
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong }
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong, from, at: '' }
   under.push(mine)
-  let at = '', page
+  let page, told
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
@@ -168,6 +174,9 @@ async function run(name) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
     if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
     all.push(ctx)
+    // One a walk opens by itself is looked at and closed with the rest: stuck in there, it was neither told of nor ended.
+    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); return c } } })
+    ctx.browser = () => its
     ctx.on('page', watched)
     ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
     await ctx.addInitScript(() => {
@@ -186,41 +195,48 @@ async function run(name) {
   }
   const hands = (page) => ({ page, go: (to) => reach(page, to), on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
-    const ctx = await open()
-    page = guardWaits(await ctx.newPage())
-    if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
-    const said = await walk({
-      ctx, url, ...hands(page), person: async () => hands(page = await (await open()).newPage()),
-      step: (what) => { at = what },
-    })
-    await Promise.all(waits)
+    const over = new Promise((_, no) => { told = setTimeout(() => no(new Error(`it is stuck: not at its end after ${most(name)} s`)), most(name) * 1000) })
+    const said = await Promise.race([over, (async () => {
+      const ctx = await open()
+      page = guardWaits(await ctx.newPage())
+      if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
+      const said = await walk({
+        ctx, url, ...hands(page), person: async () => hands(page = await (await open()).newPage()),
+        step: (what) => { mine.at = what },
+      })
+      await Promise.all(waits)
+      return said
+    })()])
     // What it has set to answer for the server may be at it still: that is over with the walk.
     for (const c of all) await Promise.all([c, ...c.pages()].map((x) => x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})))   // it may have closed one itself
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
+    if (cut) return   // its page was closed under it, and it has been named
     const known = pending
     if (!known) bad++
     // The end of a long log too: cut after "retrying click action", it hid that the button was taken away (SRV-86).
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /(walks\/[\w-]+\.mjs):(\d+)/.exec(e.stack ?? '')
-    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
+    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${mine.at && `[${mine.at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
     // The pictures are not always to be had, and the log is: what each page showed then.
     for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
-      const is = await Promise.race([p.evaluate(shown), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null), drew = await Promise.race([p.evaluate(frames), new Promise((ok) => setTimeout(ok, 3000))]).catch(() => null)
+      const is = await within(3000, p.evaluate(shown)), drew = await within(3000, p.evaluate(frames))
       console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally {
+    clearTimeout(told)
     under.splice(under.indexOf(mine), 1)
-    for (const c of all) { for (const x of [c, ...c.pages()]) await x.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await c.close() }
+    for (const c of all) { for (const x of [c, ...c.pages()]) await within(5000, x.unrouteAll({ behavior: 'ignoreErrors' })); await within(15_000, c.close()) }
   }
 }
-const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
-for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
+const end = async (code) => { await within(5000, browser.close()); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { cut = true; for (const u of under) console.log(`CUT   ${u.name}  after ${s(Date.now() - u.from)}${u.at && `  [${u.at}]`}`); void end(130) })
 const left = Array.from({ length: times }, () => NAMES).flat()
 try {
   if (engine === 'webkit' && process.platform === 'linux') await shaders()
   await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
+  if (cut) await new Promise(() => {})   // it ends as one that was cut off, and not as all well
   console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
 } catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)
