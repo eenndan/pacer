@@ -19,8 +19,13 @@ async function person(name, viewport) {
   return { page, handle, ask, go: (h) => page.evaluate((x) => { location.hash = x }, h), shot: async (n) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${n}-${name}.png` }) } } }
 }
 const BY = /Placed by the two films[.,]/, GPS = /GPS drift taken out|go by GPS, which drifted/
-/** The corner times of the page's table, as they stand there. */
-const corners = (p) => p.page.locator('main table').first().innerText()
+/** The page's table: of each figure the first lap's, the second's, and whether the second is told to be better or worse in it. */
+const corners = (p) => p.page.locator('main table').first().evaluate((t) => [...t.querySelectorAll('tbody td')].map((d) => [...[...d.querySelectorAll('.an-two > span')].map((x) => x.textContent), d.className]))
+/** The same, read by the driver of the other lap: theirs is always the second (SRV-104.28). */
+const TURNED = { gain: 'loss', loss: 'gain' }, turned = (all) => all.map((c) => (c.length === 3 ? [c[1], c[0], TURNED[c[2]] ?? c[2]] : c))
+/** One figure of a corner told to both: the same gap and the same verdict, and the same speeds. A corner is cut where the other's lap bends, and GPS had these two metres
+ *  apart: its own time and where the brake point lies before it are up to 0.1 s and 4 m others, the gap is not. */
+const same = (a, b, what) => { const n = (c) => c.slice(0, 2).map((x) => Number(x.replace(/[^\d.]/g, ''))), [p, q] = [n(a), n(b)], by = what === 0 ? 0.03 : 1.01; return a.length === b.length && a[2] === b[2] && Math.abs(p[1] - p[0] - (q[1] - q[0])) < by && (what === 0 || what === 2 || String(p) === String(q)) && Math.abs(p[0] - q[0]) < (what === 0 ? 0.15 : 6) }
 try {
   const [amy, bob] = await Promise.all([person('amy', { width: 1440, height: 900 }), person('bob', { width: 390, height: 844 })])
   const a = await share(amy.page, amy.ask, lap(1, 4), 'one', { name: `Laid Ring ${salt}` }, `one ${salt}`), b = await share(bob.page, bob.ask, lap(1.03, -3), 'two', { id: a.track.id }, `two ${salt}`)
@@ -44,8 +49,9 @@ try {
   await amy.page.reload(); await bob.page.reload()
   await Promise.all([amy, bob].map((p) => p.page.getByText(BY).waitFor()))
   const [hers, his] = [await corners(amy), await corners(bob)]
-  ok('then both go by the films, his at once', his !== plain)
-  ok('and every corner is the same to both', hers === his)
+  ok('then both go by the films, his at once', String(his) !== String(plain))
+  const his2 = turned(his), at = hers.findIndex((c, i) => !his2[i] || !same(c, his2[i], i % 4))
+  ok(`and every corner has the same gap to both, each with their own lap second${at < 0 ? '' : `: figure ${at} is ${hers[at]} to her, ${his[at]} to him`}`, hers.length > 8 && hers.length === his.length && at < 0)
   await amy.shot('2-films'); await bob.shot('2-films')
   const kept = await bob.page.evaluate(() => new Promise((yes) => { const r = indexedDB.open('pacer'); r.onsuccess = () => { try { const q = r.result.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => yes(q.result.filter((k) => String(k).startsWith('~place:')).length) } catch { yes(0) } } }))
   ok('nothing was worked out in his browser', kept === 0)

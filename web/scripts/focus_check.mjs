@@ -8,6 +8,7 @@ const web = new URL('..', import.meta.url).pathname
 const WAITS = [
   ['src/app/App.tsx', 'heading.current', 'a recording opens: until then its page is hidden'],
   ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],
+  ['src/app/FilmAgain.tsx', '.slot-video .player-btn', 'the film is opened first, and brings its own buttons'],
   ['src/app/panels.ts', '.steadier .switch', 'as above'],
   ['src/compare/DrawLayer.tsx', 'e.focus()', 'the press that wants the field takes the focus away itself, after it'],
   ['online/signin.tsx', 'box.current?.focus()', 'the field is off until the wrong code is dealt with'],

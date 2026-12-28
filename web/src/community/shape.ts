@@ -55,6 +55,7 @@ export const SHAPES: Record<string, Of> = {
   'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
   analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any, ...table })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
+  'my-drivers': of(liked),
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
   'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),
   'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'from?': (v) => personOf(v) ?? no(), 'analysis?': talked(of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes, 'talk?': any })) }),

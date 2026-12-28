@@ -8,7 +8,7 @@ import { ANALYSES, ASKS, open, seesAnalysis, seesAsk, stays, unblocked } from '.
 import { list, sql } from '../../sql'
 import { duelsBy } from './duels'
 
-interface Found { laps: string[]; title: string | ((laps: LapPost[]) => string); /** Nothing without all of these. */ all?: boolean; /** Of a posted comparison: the table it was posted from. */ stood?: Stood }
+interface Found { laps: string[]; title: string | ((laps: LapPost[]) => string); /** Nothing without all of these. */ all?: boolean; /** Of a posted comparison: the table it was posted from. */ stood?: Stood; /** Whoever drove the second has their own first: as on the post's page (web/src/analyses/turned.ts `turns`). */ turns?: boolean }
 /** `bare`: the laps without their lines, where it is only told whether they are there. */
 export async function attached(c: Ctx, refs: readonly Attach[], bare = false): Promise<Attached[]> {
   const of = (k: Attach['kind']): string[] => [...new Set(refs.flatMap((r) => (r.kind === k && 'id' in r ? r.id : [])))], found = new Map<string, Found>(), done = new Map<string, Attached>()
@@ -19,8 +19,8 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
   }
   const analyses = of('analysis'), duels = of('duel'), reviews = of('review'), collections = of('collection'), stories = of('story'), challenges = of('challenge').slice(0, 10)
   await Promise.all([
-    analyses.length && c.all<{ id: string; a_id: string; b_id: string; title: string; stood: string | null }>(sql`SELECT x.id, x.a_id, x.b_id, x.title, x.stood FROM ${ANALYSES} WHERE x.id IN ${list(analyses)} AND ${seesAnalysis(c)}`)
-      .then((l) => l.forEach((x) => put('analysis', x.id, { laps: [x.a_id, x.b_id], title: x.title, all: true, ...(x.stood?.includes('"seat"') ? { stood: JSON.parse(x.stood) as Stood } : {}) }))),
+    analyses.length && c.all<{ id: string; a_id: string; b_id: string; title: string; stood: string | null; author_id: string; spoken: number }>(sql`SELECT x.id, x.a_id, x.b_id, x.title, x.stood, x.author_id, x.talk IS NOT NULL AS spoken FROM ${ANALYSES} WHERE x.id IN ${list(analyses)} AND ${seesAnalysis(c)}`)
+      .then((l) => l.forEach((x) => put('analysis', x.id, { laps: [x.a_id, x.b_id], title: x.title, all: true, turns: !x.spoken && x.author_id !== c.who && !x.stood?.includes('"more"'), ...(x.stood?.includes('"seat"') ? { stood: JSON.parse(x.stood) as Stood } : {}) }))),
     duels.length && duelsBy(c, duels).then((l) => l.forEach((d) => put('duel', d.id, { laps: [d.from.lap?.id, d.to.lap?.id].flatMap((x) => x ?? []), title: `${d.from.user.name} against ${d.to.user.name}` }))),
     reviews.length && c.all<{ id: string; lap_id: string; vs_id: string | null; ask: string }>(sql`SELECT k.id, k.lap_id, k.vs_id, k.ask FROM ${ASKS} WHERE k.id IN ${list(reviews)} AND ${seesAsk(c)}`)
       .then((l) => l.forEach((x) => put('review', x.id, { laps: [x.lap_id, ...(x.vs_id ? [x.vs_id] : [])], title: x.ask }))),
@@ -42,6 +42,7 @@ export async function attached(c: Ctx, refs: readonly Attach[], bare = false): P
     const got = f?.laps.flatMap((id) => laps.get(id) ?? []) ?? []
     // A request for a review is about its first lap: without it there is nothing to show.
     if (!f || (f.all && got.length < f.laps.length) || (ref.kind === 'review' && !laps.has(f.laps[0]!))) return { ref: bareOf(ref), gone: true }
+    if (f.turns && got[1]?.mine && !got[0]!.mine) got.reverse()
     // Of further laps on the table a reader hears only where they may see them.
     if (ref.kind === 'compare' && (ref.more || ref.standsM !== undefined)) ref = { ...bareOf(ref), ...tableSeen(ref, further, laps.get(ref.b)!.track.id) } as Attach
     const { seat } = f.stood ? tableSeen(f.stood, further, got[1]!.track.id) : {}

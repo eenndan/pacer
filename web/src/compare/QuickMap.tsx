@@ -15,7 +15,7 @@ import { runsOf } from './spread'
 import './QuickMap.css'
 
 /** Only while a race runs. */
-const ladder = () => import('./RaceLadder').then((m) => ({ default: m.RaceLadder }))
+const ladder = () => import('./RaceLadder')
 
 type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
@@ -102,4 +102,4 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
     </section>
   )
 }
-
+export default QuickMap

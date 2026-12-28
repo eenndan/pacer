@@ -121,6 +121,9 @@ function seek(y: number): void {
   at()
 }
 
+/** The same page under another address, a step of its own (a lap laid over a lap): where it is left, and whether one comes back to it, goes by that step. */
+export function stayed(): void { was = place(); on = entry() }
+
 /** The address has changed: `show` draws its page, from its top or, back at it, from where it was left. Back from a lap, its picture goes to where it came from. */
 export function turnPage(leftLap: string | null, home: boolean, show: () => void): void {
   if (landed) skip()

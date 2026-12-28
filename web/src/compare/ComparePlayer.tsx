@@ -112,7 +112,7 @@ export interface ComparePlayerProps {
   pinned?: boolean
 }
 
-const seam = () => import('./Wipe').then((m) => ({ default: m.Wipe }))
+const seam = () => import('./Wipe'), waits = () => import('./Still')
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
 const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
@@ -791,6 +791,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {picture(1, b, vb, chipB)}
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
+          <Later quiet load={waits} with={{ engine, holding }} />
           {b ? <div ref={pill} class="cmp-delta"><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
