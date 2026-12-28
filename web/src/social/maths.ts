@@ -215,6 +215,12 @@ export function honoursOf(posts: readonly LapPost[], by: Between = NONE): { hono
   return { honours, book }
 }
 
+/** What a lap is marked with: a record is one over somebody (SRV-100: whoever named a new track had one, and was 1st of 1). Alone there, it is the driver's own best, once there was a lap before it. */
+export const markOf = (p: Pick<LapPost, 'honour' | 'toRecordS' | 'alone' | 'demo'>): 'record' | 'pb' | null => {
+  const h = p.honour?.stands ? p.honour : undefined
+  return p.demo ? (h ? 'pb' : null) : p.toRecordS === 0 || h?.kind === 'record' ? (p.alone ? (h && h.byS !== null ? 'pb' : null) : 'record') : h ? 'pb' : null
+}
+
 /** `by`: what their lines say of two (boards/lined.ts). */
 export function recordBook(posts: readonly LapPost[], by: Between = NONE): TrackRecords[] {
   const { book } = honoursOf(posts, by)

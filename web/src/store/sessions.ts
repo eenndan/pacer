@@ -102,7 +102,7 @@ export const partOf = (a: Pick<SessionRecord, 'key' | 'chapters'>, b: SessionRec
 /** SRV-100: the open recording's files where this browser cannot reach them: their names, sizes and dates, which is all that its record is found by. So what is set or
  *  written on it is kept as ever, though the page has no film (`store.files` is empty). Nothing may be read out of them. */
 let unheld: ChapterFile[] = []
-export const holdNone = (rec: SessionRecord | null): void => { unheld = rec?.chapters.map((c) => ({ name: c.name, handle: c.handle, file: { name: c.name, size: c.size, lastModified: c.lastModified } as File })) ?? [] }
+export const holdNone = (rec: Pick<SessionRecord, 'chapters'> | null): void => { unheld = rec?.chapters.map((c) => ({ name: c.name, handle: c.handle, file: { name: c.name, size: c.size, lastModified: c.lastModified } as File })) ?? [] }
 /** SRV-41: a film beside another logger's file is kept after that file: by it the recording is known. */
 export const wholeOf = (chapters: ChapterFile[]): ChapterFile[] => { const all = chapters.length ? chapters : unheld; return all[0]?.of ? [all[0].of, ...all] : all }
 export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => wholeOf(chapters).map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle, ...(c.fileDate === undefined ? {} : { fileDate: c.fileDate }) }))

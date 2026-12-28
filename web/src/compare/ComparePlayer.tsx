@@ -80,7 +80,7 @@ export interface ComparePlayerProps {
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
   /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
-  /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
+  /** Under this many ms the two are level through the window (spread.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
   /** The mark that goes round by itself on arrival, the whole lap still the window (Arrive.tsx). */ round?: string
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void

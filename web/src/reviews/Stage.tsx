@@ -1,12 +1,11 @@
 // The two laps of a review (WEB-220): the comparison's player over the map and the trace, one cursor for all of them. What moves is painted.
-import { stretchLevel } from '../compare/say'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { MutableRef } from 'preact/hooks'
 import type { ComponentChildren, RefObject } from 'preact'
 import { lapLevel, ownLevel } from '../compare/level'
 import ComparePlayer, { type Pin } from '../compare/ComparePlayer'
 import { chartHands, drawCharts, drawCursor, layoutChart, type ChartLayout, type ChartModel } from '../compare/chartDraw'
-import { outsOn } from '../compare/spread'
+import { outsOn, stretchLevel } from '../compare/spread'
 import { drawDots, drawQuickMap, partAt, viewOf, type MapAt, type MapModel } from '../compare/mapDraw'
 import { useCanvas } from '../compare/useCanvas'
 import type { CompareEngine, Span } from '../compare/types'

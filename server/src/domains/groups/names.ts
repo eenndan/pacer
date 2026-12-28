@@ -1,0 +1,2 @@
+/** Whether what was typed of a driver is this account's own name, by a word they share: "Hana" and "Hana Ito" (SRV-98). Whoever leaves takes that along, and not the name of somebody they said they were. */
+export const alike = (typed: string, own: string): boolean => { const all = new Set(own.toLowerCase().split(/\s+/)); return typed.toLowerCase().split(/\s+/).some((w) => w !== '' && all.has(w)) }

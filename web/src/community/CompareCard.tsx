@@ -12,6 +12,7 @@ import { LapTime } from '../kit/marks'
 import type { LapPost } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { compareHref, hrefOf } from './attach'
+import { firstCorner } from '../compare/walk'
 import { factsOf, keyCorner, lossLine, type Facts } from './facts'
 import { CornerMap, cornerAt } from './CornerMap'
 import { Shot } from './Shot'
@@ -79,7 +80,7 @@ function PairMap(props: { small: boolean; /** Where a lay on the table (communit
 export function CompareCard(props: CompareCardProps) {
   const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.ref.kind === 'collection' ? [of.laps[0]] : of.laps, post = of.ref.kind === 'compare' ? props.from : of.ref.kind === 'analysis' || of.ref.kind === 'duel' ? of.ref.id : undefined
   const href = of.ref.kind === 'compare' ? compareHref(of.ref, post) : hrefOf(of.ref), table = of.ref.kind === 'compare' ? of.ref : undefined, more = table?.more?.length ?? 0, seat = table?.seat ?? (of.gone ? undefined : of.seat) ?? 1
-  const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
+  const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null), /** What Compare puts first. */ lead = useRef<number>()
   // Sent with a place it says that place: "Spread over the lap" stood under a corner that was meant.
   const at = of.ref.kind === 'compare' || of.ref.kind === 'lap' ? of.ref.at?.atM : undefined, placed = !b && at !== undefined
   // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
@@ -92,7 +93,7 @@ export function CompareCard(props: CompareCardProps) {
     const io = new IntersectionObserver((all) => {
       if (!all.some((e) => e.isIntersecting)) return
       io.disconnect()
-      factsOf(a, b ?? a, post).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
+      factsOf(a, b ?? a, post, b && !(!of.gone && of.turned) && of.ref.kind !== 'review' /* its page lays both on the lap that was asked about */ ? 1 : 0).then((x) => { if (on) { lead.current = firstCorner(x.answer); set(x) } }).catch(() => { if (on) fail(true) })
     }, { rootMargin: '300px' })
     io.observe(box.current!)
     return () => { on = false; io.disconnect() }
@@ -102,9 +103,9 @@ export function CompareCard(props: CompareCardProps) {
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
   // A collection is not its first two laps (SRV-101): those stood there, compared, and its name nowhere.
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
-  const meant = at === undefined ? undefined : cornerAt(f, at, a.trace.lengthM)
+  const meant = at === undefined ? undefined : cornerAt(f, at, (b ?? a).trace.lengthM)
   const called = (p: LapPost) => (props.sent ? p.author.name : nameOf(p)), names = b ? (two(b, a, called, [1, seat + 1]).reverse() as [string, string]) : undefined
-  const key = meant && f ? lossLine(f, meant, names) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f, names) : null
+  const key = meant && f ? lossLine(f, meant, names) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f, lead.current, names) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${placed ? 'placed' : ''} ${props.class ?? ''}`}>
       <div class="cc-media" onClick={() => box.current!.querySelector<HTMLElement>('.cc-open')!.click()}>

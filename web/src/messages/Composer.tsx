@@ -56,7 +56,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
     void resolve(ref).then((a) => {
       if (!on) return
       see(a)
-      if (!a.gone && !spots.length && (ref.kind === 'lap' || ref.kind === 'compare')) void spotsOf(a.laps).then((s) => { if (on) setSpots(s) }, () => {})
+      if (!a.gone && !spots.length && (ref.kind === 'lap' || ref.kind === 'compare')) void spotsOf(a.laps, ref.kind === 'compare').then((s) => { if (on) setSpots(s) }, () => {})
     })
     return () => { on = false }
   }, [ref])

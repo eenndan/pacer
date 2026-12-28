@@ -47,7 +47,7 @@ export function When({ on, at, was, set }: { on: string; at: string; was?: strin
     <>
       <div class="to-when" role="group" aria-label="Day" ref={box}><span>Day</span>
         <div class="to-asks">{all.map((d) => <Chip key={d} on={d === on} onClick={() => { set({ on: d }); show(false) }}>{d === today ? 'Today' : shortDay(d)}</Chip>)}<button type="button" class="k-chip" aria-expanded={open} onClick={() => show(!open)}><Icon name="calendar-blank" size={18} />Another day</button></div>
-        {open ? <Month on={on} first={today} pick={(d) => { set({ on: d }); show(false); setTimeout(() => box.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus()) }} /> : null}</div>
+        {open ? <Month on={on} first={today} pick={(d) => { set({ on: d }); show(false); queueMicrotask(() => box.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus()) }} /> : null}</div>
       <label>Time<select aria-label="Time" value={at} onChange={(e) => set({ at: e.currentTarget.value })}><option value="">Not known yet</option>{[...new Set([...QUARTERS, ...(at ? [at] : [])])].sort().map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
     </>
   )

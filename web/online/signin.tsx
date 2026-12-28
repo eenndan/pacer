@@ -1,5 +1,5 @@
 // Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Skeleton } from '../src/kit/controls'
 import { Icon } from '../src/kit/Icon'
@@ -32,8 +32,8 @@ function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promis
   }
   return [busy, error, run, say]
 }
-/** The first field of a step, once it is there: a sheet looks for one only as it opens. */
-const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null); useEffect(() => r.current?.focus({ preventScroll: true }), []); return r }
+/** The first field of a step, with the step; and once more behind a sheet that opens with it, for that takes the focus to itself as it opens. */
+const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null), go = () => { if (document.activeElement?.matches('body, dialog')) r.current?.focus({ preventScroll: true }) }; useLayoutEffect(go, []); useEffect(go, []); return r }
 
 /** Where the server asks for it: that a person wants the code, shown in a window of its own. */
 export async function person(line = 'A small window asks once, then the code is sent.'): Promise<string | null> {

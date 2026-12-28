@@ -13,6 +13,7 @@ const CHECKS = {
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
+  focus: ['node', 'scripts/focus_check.mjs'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
@@ -29,6 +30,7 @@ const CHECKS = {
   strays: [tsx, 'src/compare/stray_check.ts'],
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
+  eta: [tsx, 'src/export/eta_check.ts'],
   finish: [tsx, 'src/app/finish_check.ts'],
   lead: [tsx, 'src/app/lead_check.ts'],
   runs: [tsx, 'src/app/runs_check.ts'],
@@ -51,6 +53,7 @@ const CHECKS = {
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
   clubs: [tsx, 'src/clubs/check.ts'],
+  race: [tsx, 'src/clubs/race_check.ts'],
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],

@@ -30,7 +30,7 @@ Both were faults of the page, on `web/main` at 551e800e, where it drew 18 to 42 
 - `compare-told-on-a-phone`: the comments came and pushed the row under them down by 30 px, and a press that was under way then was lost. That is what I could bring about on purpose, and it gives what the machine showed; I did not see the machine's own press. The row comes with the comments now, and the walk watches that it stays.
 
 ## Left
-- A corner is cut where the other's lap bends, and the other is another to each reader. The gap, the speeds and the verdicts are the same to both; the corner's own time is not quite. With GPS several metres off (the made-up pair of the online walk `laid`): 4.17 and 4.29 s to one, 4.25 and 4.37 s to the other. To have them alike, an answer would have to keep the post's corners and only change the sides.
+- *Mended since (SRV-104.31):* a corner's own time was up to 0.1 s another to each of the two, as the answer was laid anew on the other lap. It keeps the post's lap now, to the millisecond.
 - Talks, and a friend's answer that came in a file, are not turned: they go by the two laps as they were. (The second reader's seventh.)
 - "I do not lift, I roll through" over a corner in which the reader is the quicker, without a word of its author there: dear for one. A marked place without words could say who marked it.
 - "0.85× to stay level" on a film is not understood by two of three.

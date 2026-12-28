@@ -98,7 +98,8 @@ export const to = {
   duel: (id: string) => at('duel', id),
   duels: () => '#/duels',
   reviews: () => '#/reviews',
-  review: (id: string) => at('review', id),
+  /** `note`: it opens where that note is. */
+  review: (id: string, note?: string) => at('review', id) + (note ? `?n=${encodeURIComponent(note)}` : ''),
   analysis: (id: string) => at('analysis', id),
   stories: (handle: string) => at('stories', handle),
   recap: (session: string) => at('recap', session),

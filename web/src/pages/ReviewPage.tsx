@@ -5,7 +5,7 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
-import { SheetRow, openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { openSend } from '../community/send'
 import { REVIEWS, closeReview, reviewRequest } from '../community/api/reviews'
@@ -31,16 +31,16 @@ import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
-const write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
+const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
 
-export default function ReviewPage({ args }: PageProps) {
+export default function ReviewPage({ args, q: after }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
-  return live.data ? <One q={live.data.q} me={live.data.me} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
+  return live.data ? <One q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 
 const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
-function One(props: { q: ReviewRequest; me: string }) {
+function One(props: { q: ReviewRequest; me: string; /** One came for that note (SRV-104.32): pressed in Compare on C5, the page opened at "C6. Work on this first". */ note: string | null }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
   const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may || own ? undefined : null))   // and once it is answered: with that lap gone, what had been sent looked like another thing
@@ -48,23 +48,23 @@ function One(props: { q: ReviewRequest; me: string }) {
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
   const [mode, go] = useState<'write' | 'read'>(may && !q.reviews.length ? 'write' : 'read'), [lit, light] = useState<number | null>(null), [auto, itself] = useState(true) /* the lit corner is only where the page began: nobody chose it (SRV-97.10) */, [window_, zoom] = useState<Span>([0, 1]), [draft, setDraft] = useState<Draft | null>(null), stage = useRef<StageHandle>(null)
   // The newest is what one comes for, or one's own; the others are a press away.
-  const answers = [...q.reviews].reverse(), [picked, pick] = useState<string | null>(null), open = answers.find((v) => v.id === picked) ?? answers.find((v) => v.by.id === me) ?? answers[0]
+  const answers = [...q.reviews].reverse(), asked = answers.flatMap((v) => v.notes).find((n) => n.id === props.note), [picked, pick] = useState<string | null>(() => answers.find((v) => v.notes.some((n) => n === asked))?.id ?? null), open = answers.find((v) => v.id === picked) ?? answers.find((v) => v.by.id === me) ?? answers[0]
   // It stays the one that is read, whatever comes meanwhile; the films go along when it is another.
   useEffect(() => { if (open && picked !== open.id) pick(open.id); if (laps && open && !writing && lit !== null) show(open.first) }, [open?.id])
   // The only answer taken back: there is one to write again.
   const had = useRef(q.reviews.length)
   useEffect(() => { if (had.current && !q.reviews.length && may) { go('write'); itself(true) } had.current = q.reviews.length }, [q.reviews.length])
   const [off, setOff] = useState('')   // the note between corners that was pressed
-  const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null)
+  const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null), opens = useRef(false)
   // With the laps, not after them.
   useEffect(() => { if (may) void write().catch(() => {}) }, [may])
   const show = (n: number | null) => { light(n); itself(false); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
-  useEffect(() => { if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
+  useEffect(() => { if (laps && asked && !writing) { const f = asked.atM / laps.lengthM, c = cornerAt(laps, f); if (c) show(c.n); play(c ? { corner: c.n } : { f, id: asked.id }, true) } else if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
-  const play = (at: { corner: number } | { f: number; id: string }) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
-  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.kind === 'try') ?? near[0]
+  const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
+  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
@@ -81,7 +81,12 @@ function One(props: { q: ReviewRequest; me: string }) {
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
         {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
-        <button type="button" class="k-icon-btn" aria-label="More" onClick={(e) => void menu(q, e.currentTarget)}><Icon name="dots-three" /></button>
+        <button type="button" class="k-icon-btn" aria-label="More" {...sheet.near} onClick={(e) => {
+          const b = e.currentTarget
+          if (opens.current) return   // pressed again while it is on its way: one opens, and none over another page
+          opens.current = true
+          sheet().then((m) => { if (b.isConnected) void menu(m, q, b) }, () => toast("That didn't load. Try again.", { bad: true })).finally(() => { opens.current = false })
+        }}><Icon name="dots-three" /></button>
       </header>
       <div class="rv-grid">
         {/* Who reads wants the words, then the corner, then the film of it: five of five pupils looked for them under map and curves (SRV-97.8). */}
@@ -102,7 +107,7 @@ function One(props: { q: ReviewRequest; me: string }) {
     </div>
   )
 }
-function menu(q: ReviewRequest, from: HTMLElement): Promise<void> {
+function menu({ SheetRow, openSheet }: typeof import('../kit/Sheet'), q: ReviewRequest, from: HTMLElement): Promise<void> {
   return openSheet({ title: q.mine ? 'Your request' : `${q.lap.author.name}’s request` }, (close) => <>
     <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Send this request to somebody" line="The question and the laps" onClick={() => { close(); void openSend({ kind: 'review', id: q.id }, from) }} />
     <SheetRow icon={<Icon name="path" />} title="Open the lap" href={to.lap(q.lap.id)} />

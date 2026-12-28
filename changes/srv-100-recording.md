@@ -5,6 +5,8 @@
 - Web: a recording from another day says what became of the corner that cost you most last time.
 - Web: the first page of a recording says on which straight laps begin; where that is wrong, one
   press puts it right, with your best lap from each straight beside it.
+- Web: on an iPhone and in Firefox a recording's film can be kept in Pacer with one press, and
+  need not be chosen again on each visit. Settings says how much room films take, and frees it.
 
 ### Changed
 
@@ -29,3 +31,7 @@
 - Web: a phone opens yesterday's recording with all its laps without asking for the film; the film
   comes back once you choose its file.
 - Web: "Done" under Edit track no longer sets a start line that nobody has moved.
+- Web: "Save a video" sees the lap's video as soon as it is there, not "No video on this lap".
+- Web: the time a film still takes never goes up while it is made.
+- Web: a lap at a track where nobody else has one is marked as no record.
+- Web: on a phone the time at the head of a recording says that it is your best lap's.

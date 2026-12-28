@@ -1,6 +1,9 @@
 // WEB-289: the one step a debrief offers: the nearest driver here who is truly quicker, in a comparison, or this lap sent to a friend. The social pages'
 // modules are asked for when the page is there already.
+import { filmAway } from '../analysis/beside'
+import { postedOf } from '../social/posted'
 import type { LapMedia } from '../social/contracts'
+import { store } from './store'
 
 export interface Next {
   film: NonNullable<LapMedia['video']> | null
@@ -10,8 +13,8 @@ export interface Next {
 /** `corner`: the one that costs the most, as the recording calls it. */
 export async function nextOf(n: number, corner: number | null): Promise<Next> {
   const [{ openSlots }, { aimOf }] = await Promise.all([import('../compare/storeLaps'), import('../compare/aim')])
-  const mine = (await openSlots(n)).slots[0]
-  return { film: mine?.post.media?.video ?? null, rival: mine ? await aimOf(mine, corner) : null }
+  const mine = (await openSlots(n)).slots[0], s = store.get().session
+  return { film: mine?.post.media?.video ?? (s && filmAway(s) ? (await postedOf(s, n))?.media?.video ?? null : null), rival: mine ? await aimOf(mine, corner) : null }
 }
 
 const KEY = 'pacer.land'

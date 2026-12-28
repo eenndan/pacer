@@ -1,6 +1,7 @@
 // A lap on Home (WEB-98, WEB-213): the picture first, its own video or the line it drove, with what matters written on it; then what to do
 // about it, of which Compare is the one that has a word. A session is a row of three pictures: the lap, the day, what was found in it.
 
+import { markOf } from './maths'
 import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -95,11 +96,11 @@ function speedLine(t: LapTrace): string {
 export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={`${speedLine(props.trace)}V28H0Z`} /><path d={speedLine(props.trace)} /></svg>
 
 function Over(props: { post: LapPost; film: boolean; note?: string; /** Who was quicker, this driver or the reader; without a lap of the reader's, how far from the record. */ beside?: ComponentChildren }) {
-  const { post } = props, h = post.honour, record = post.toRecordS === 0 || (h?.kind === 'record' && h.stands)
+  const { post } = props, mark = markOf(post)
   return (
     <>
       <span class={`fd-top ${post.demo && props.film ? 'low' : ''}`}>
-        {record && !post.demo ? <RankChip rank="record">Record</RankChip> : h?.kind === 'best' && h.stands ? <RankChip rank="pb" /> : null}
+        {mark ? <RankChip rank={mark} /> : null}
         {post.demo && !props.film ? <span class="fd-glass">Demo</span> : null}
         {post.visibility === 'public' || post.source ? null : <span class="fd-glass"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
         {post.source ? <span class="fd-glass"><Icon name="file-arrow-up" size={14} />From a file</span> : null}

@@ -1,5 +1,7 @@
 // A review as the driver reads it who asked (SRV-97.8). Loaded by ../smoke.mjs, which says how to run them; with a server behind it: ../online/answered.mjs.
-import { expect, PHONE } from '../smoke-kit.mjs'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { dist, expect, PHONE, until } from '../smoke-kit.mjs'
 
 /** A question of one's own at Corrie Pass with three answers, two of them by one driver who changed their mind, in this browser's own store. */
 export const asked = async (page, go) => {
@@ -43,9 +45,39 @@ export default {
     await main.getByRole('button', { name: 'Keep C8 for next session' }).click()
     await main.getByRole('link', { name: 'See what is kept' }).click()
     await page.waitForURL(/#\/card/)
-    await main.getByText('C8', { exact: true }).first().waitFor()
-    const card = await main.evaluate((e) => e.innerText + [...e.querySelectorAll('textarea, input')].map((x) => x.value).join(' '))
+    // The words themselves are waited for: the review says "C8" too, and stands there until the card has come (red in Safari's engine, SRV-94).
+    const read = () => main.evaluate((e) => e.innerText + [...e.querySelectorAll('textarea, input')].map((x) => x.value).join(' ')).catch(() => '')
+    let card = await read()
+    for (let i = 0; i < 100 && !/Wet: Open the wheel sooner\./.test(card); i++) { await page.waitForTimeout(200); card = await read() }
     expect(/Wet: Open the wheel sooner\./.test(card), `the card is without the words: ${card.slice(0, 300)}`)
     return says[0]
+  } },
+  // The page stood at the very edge of what a page may bring: sheets that a press opens, and the words of the whole comparison for one figure, came before its films (SRV-94).
+  'review-first-things-first': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, on, step }) => {
+    const late = ['Sheet', 'say', 'walk'], held = [], files = readdirSync(join(dist, 'assets'))
+    // Under another name none of them would be missed here.
+    for (const n of late) expect(files.some((f) => f.startsWith(`${n}-`) && f.endsWith('.js')), `the build has no ${n}`)
+    let hold = true
+    await page.route((u) => /\/assets\/(Sheet|say|walk)-[\w-]+\.js$/.test(u.pathname), (r) => (hold ? void held.push(r) : r.continue()))
+    await go('?social-as=chicane_moth#/review/rq-s9')
+    step('films, map and a note without them')
+    await page.locator('.rs-player .cmp-pic').nth(1).waitFor()
+    await until(page, () => { const c = document.querySelector('.rs-map canvas'); return !!c?.width && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v) }, 'the map is blank')
+    await page.getByRole('textbox', { name: /^Note at/ }).fill('Brake later')
+    await on('button', /^Add note/).click()
+    await on('button', /^Send review, 1 note/).waitFor()
+    step('the menu, pressed twice before its sheet is there')
+    const more = on('button', 'More').first(), sheets = page.locator('dialog[open]')
+    await more.click()
+    await more.click()
+    await until(page, () => !document.querySelector('dialog[open]'), 'a sheet stands there, and was held back')
+    expect(held.some((r) => /\/Sheet-/.test(r.request().url())), 'the sheet came before it was let through')
+    hold = false
+    for (const r of held.splice(0)) await r.continue()
+    await on('dialog').getByText('Send this request to somebody').waitFor()
+    await page.waitForTimeout(300)
+    expect(await sheets.count() === 1, `${await sheets.count()} sheets`)
+    await page.keyboard.press('Escape')
+    await until(page, () => !document.querySelector('dialog[open]') && document.activeElement?.ariaLabel === 'More', 'after the menu the focus is not on its button')
   } },
 }

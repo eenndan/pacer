@@ -1,5 +1,5 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
@@ -66,14 +66,14 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   const { pair: { ref, own }, big } = props, name = `${nameOf(own)} and ${nameOf(ref)} at ${ref.track.name}`
   const side = (p: LapPost, slot: 0 | 1) => <span class="cv-side" data-slot={slot}><Avatar user={p.author} size={big ? 40 : 28} /><span><b>{nameOf(p)}</b><LapTime s={p.lapTimeS} /></span></span>
   return (
-    <a class={`cv-card ${big ? 'big' : ''}`} href={to.compare(ref.id, own.id)} aria-label={`Compare ${name}`}>
+    <a class={`cv-card ${big ? 'big' : ''}`} href={to.compare(ref.id, own.id)} aria-label={`Compare ${name}${isSample(ref) || isSample(own) ? ', sample' : ''}`}>
       <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={lapLevel(own, ref)} size={big ? 'l' : 'm'} class="cv-gap" /></span>
-      <span class="cv-foot"><b>{ref.track.name}</b><small>{ref.vehicleClass === own.vehicleClass ? ref.vehicleClass : `${own.vehicleClass} v ${ref.vehicleClass}`}</small></span>
+      <span class="cv-foot"><b>{ref.track.name}</b><small>{ref.vehicleClass === own.vehicleClass ? ref.vehicleClass : `${own.vehicleClass} v ${ref.vehicleClass}`}{/* On the card it is of: beside the title it was asked whose laps are made up (SRV-101) */}{isSample(ref) || isSample(own) ? ' · Sample' : ''}</small></span>
     </a>
   )
 }
 export default function CompareStart() {
-  useEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
+  useLayoutEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
   // A video without telemetry that was opened as a recording (WEB-307).
   useEffect(() => { const { session, files, plain = [] } = store.get(); if (session?.videoOnly && location.hash.endsWith('?video')) openOne((x) => openVideo(x, [...files, ...plain].map((f) => f.file))) }, [])
   const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close[0] : null
@@ -81,7 +81,7 @@ export default function CompareStart() {
   return (
     <div class="k-page cv">
       <header class="k-top">
-        <h1 class="k-title" tabIndex={-1}>Compare{hero && isSample(hero.ref) ? <span class="k-chip tag">Sample</span> : null}</h1>
+        <h1 class="k-title" tabIndex={-1}>Compare</h1>
         <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
       <Ways />

@@ -4,14 +4,14 @@
 import type { ComponentChildren } from 'preact'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './backupSheets.css'
 import { download } from '../export/saveTo'
 import { Refused, backUp, counted, look, nameNow, open, preview, restore, tidy, type Held, type Here, type Plan } from './backup'
 import { Unreadable } from './backupFile'
 import { ONLINE, another, notInIt } from './whose'
 import { SocialError } from './contracts'
-import { size } from './Library'
+import { size } from './bytes'
 import { day, plural } from './ui'
 
 const closed = (e: unknown) => (e as Error).name === 'AbortError'
@@ -107,7 +107,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       step(null)
     })()
   }, [])
-  useEffect(() => { if (held) go.current?.focus() }, [held])
+  useLayoutEffect(() => { if (held) go.current?.focus() }, [held])
   const choose = (on: boolean) => { setTake(on); void preview(held!, on).then(setPlan, () => {}) }
   const put = async (e: Event) => {
     e.preventDefault()

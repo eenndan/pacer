@@ -51,7 +51,7 @@ export function Away() {
   return (
     <section class="qu-away" aria-labelledby="qu-away">
       <h3 id="qu-away">{until === null ? 'Going away?' : `Away until ${day(until)}`}</h3>
-      <p class="k-meta">No number on the bell. Messages from people still show, on the speech bubble. The rest waits in Activity, and is counted when you are back. It ends by itself{until === null ? '' : ', and the switches below stay as they are'}.</p>
+      <p class="k-meta">Only messages show meanwhile. The rest waits in Activity until you are back{until === null ? '' : '; the switches below stay as they are'}.</p>
       {until === null ? <div class="qu-times" role="group" aria-label="Away for">{TIMES.map(([n, label]) => <button key={n} type="button" class="k-btn small" onClick={() => go(n)}>{label}</button>)}</div>
         : <button type="button" class="k-btn small" onClick={() => go(null)}>I'm back</button>}
     </section>

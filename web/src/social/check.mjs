@@ -222,6 +222,13 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
       const say = (w, s) => CS.lapSaid(w, 'Mika', 40 + s, 40).replaceAll('\u00a0', ' '), five = of(Array(5).fill([60, 0])), out = of([[300, 0], [0, 0]]), hole = of([[0, 0], [0, 0]], [[2.1 / 5, 2.9 / 5]])
       out.parts[2].ms = [1000, 1290, 1000]; hole.parts[2].ms = [1600, 1000, 1000]
       eq('...all of it in words, the whole gap first', say(w, 0.49), '0.490 s slower than Mika. Lost in C1 (0.27 s). Won in C2 (0.15 s). As quick in C3, the last.')
+      const short = (w, s, gap = false) => CS.shortSaid(w, 'Mika', 40 + s, 40, gap).replaceAll('\u00a0', ' ')
+      eq('on the first screen: where the most is lost, and the last corner', [short(w, 0.49), short(w, 0.49, true), short(five, 0.3), short(of([[20, 0], [-30, 0]]), -0.01), short(of([[-200, 0], [-20, 0]]), -0.2), short(of([[270, 0], [0, 0], [300, 0]]), 0.6), short(of([[270, 0], [-150, 0]]), 0.12)],
+        ['Lost most in C1 (0.27 s) to Mika. Last corner: as quick.', '0.490 s slower than Mika. Lost most in C1 (0.27 s). Last corner: as quick.', 'A little lost all along the lap to Mika, in no one corner. Last corner: as quick.', 'As quick as Mika in every corner.', 'Nowhere slower than Mika, and quicker in C1 (0.20 s). Last corner: as quick.', 'Lost most in C3, the last (0.30 s) and C1 (0.27 s) to Mika.', 'Lost most in C1 (0.27 s) to Mika. Last corner: 0.15 s quicker.'])
+      // What a second reader found untrue: a corner won back, one that nobody saw, and more on a straight than in any corner.
+      const road = (rows, k, ms, holes) => { const x = of(rows, holes); x.parts[k].ms = [1000, 1000 - ms, 1000]; return x }, seen = [[1.1 / 5, 1.9 / 5]], every = [[0, 1]]
+      eq('...and nothing that is not so', [short(out, 0.01), short(road([[0, 0], [300, 0]], 4, -290), 0.01), short(road([[-200, 0], [0, 0]], 2, 500), 0.3, true), short(road([[0, 0], [0, 0]], 2, 600), 0.6), short(road([[120, 0], [0, 0]], 2, 600), 0.72), short(of([[0, 0], [0, 0]], seen), 0), short(of([[0, 0], [0, 0]], every), 0, true)],
+        ['As quick as Mika in the end. Last corner: as quick.', 'As quick as Mika in the end. Last corner: slower, but quicker out.', '0.300 s slower than Mika. Lost most after C1 (0.50 s). Last corner: as quick.', 'Lost most after C1 (0.60 s) to Mika. Last corner: as quick.', 'Lost most after C1 (0.60 s) and in C1 (0.12 s) to Mika. Last corner: as quick.', 'As quick as Mika in every corner with GPS.', 'The same time as Mika. No GPS in its corners.'])
       eq('...a little in every corner is not "as quick"', say(five, 0.3).startsWith('0.300 s slower than Mika. ') && say(five, 0.3).length > 60, true)
       eq('...two that are level everywhere', say(of([[20, 0], [-30, 0]]), -0.01), '0.010 s quicker than Mika, too close for GPS to be sure. As quick in every single corner.')
       eq('...what is won back on the way out is said with its corner', [/C1 \(0\.30 s\)/.test(say(out, 0.01)), /between the corners/.test(say(out, 0.01))], [true, false])
@@ -518,6 +525,15 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   console.log(`social: two laps of one's own, told apart by shape: ${JSON.stringify(kinds)}`)
   console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
+}
+
+// ---- SRV-100: a record is one over somebody ----
+{
+  const { markOf } = await import('../social/maths.ts'), of = (kind, byS, o = {}) => ({ honour: { kind, byS, stands: true }, toRecordS: kind === 'record' ? 0 : 1, ...o })
+  for (const [what, p, mark] of [
+    ['over somebody', of('record', 0.2), 'record'], ['the first lap there, and others came after it', of('record', null), 'record'], ['the first lap at a new track', of('record', null, { alone: true }), null],
+    ['quicker than one\u2019s own, and nobody else there', of('record', 0.2, { alone: true }), 'pb'], ['a best that is no record', of('best', 0.2), 'pb'], ['beaten since', { honour: { kind: 'record', byS: 0.2, stands: false }, toRecordS: 0.1 }, null], ['a slower lap', {}, null],
+  ]) if (markOf(p) !== mark) fail(`the mark of a lap, ${what}: ${markOf(p)}, not ${mark}`)
 }
 
 // ---- WEB-332: the one thing said of a lap as it is posted, and never praise it has not earned ----
