@@ -64,8 +64,8 @@ export async function thing(c: Ctx, kind: unknown, id: string): Promise<{ id: st
   if (kind === 'club-post' || kind === 'club-answer') {
     const x = await saidAt(c, kind, id)
     if (!x) throw lost()
-    const who = (await peopleOf(c, [x.by])).get(x.by)
-    return { id, by: x.by, was: { ...(who ? { who } : {}), ...(x.text ? { text: x.text } : {}) } }
+    const who = (await peopleOf(c, [x.by])).get(x.by), words = lines(x.text, x.with ? `(with a ${x.with})` : '')
+    return { id, by: x.by, was: { ...(who ? { who } : {}), ...(words ? { text: words } : {}) } }
   }
   if (kind !== 'club' && kind !== 'challenge') throw no('That cannot be reported.')
   const t = GROUPS[kind], g = await c.one<{ name: string; about: string | null; made_by: string | null }>(sql`SELECT ${new Sql(`${t.name} AS name, ${t.about} AS about, made_by FROM ${t.table}`, [])} WHERE id = ${id} AND hidden_at IS NULL AND (made_by IS NULL OR ${unblocked(c, new Sql('made_by', []))})`)
@@ -200,7 +200,7 @@ async function asNow(c: Ctx, rows: readonly Pick<Row, 'kind' | 'about_id'>[]): P
     ask('analysis', sql`SELECT x.id, json_array(x.title, x.text, x.talk) AS what, NULL AS label, x.hidden_at, 'private' IN (x.visibility, a.visibility, b.visibility) AS closed, u.banned_at FROM ${ANALYSES} JOIN users u ON u.id = x.author_id WHERE x.id IN ${of('analysis')}`, (w) => { const [title, said, talk] = JSON.parse(w) as (string | null)[]; return lines(title, said, ...spokenIn(talk)) }),
     ask('analysis-comment', sql`SELECT w.id, w.text AS what, NULL AS label, w.hidden_at, 'private' IN (x.visibility, a.visibility, b.visibility) AS closed, u.banned_at FROM ${ANALYSES} JOIN analysis_comments w ON w.analysis_id = x.id JOIN users u ON u.id = w.author_id WHERE w.id IN ${of('analysis-comment')}`),
     ...([['duel-word', 'duel_words', 'by_id'], ['day-word', 'day_words', 'by_id']] as const).map(([k, table, by]) => ask(k, sql`SELECT w.id, w.text AS what, NULL AS label, w.hidden_at, 0 AS closed, u.banned_at FROM ${new Sql(`${table} w JOIN users u ON u.id = w.${by}`, [])} WHERE w.id IN ${of(k)}`)),
-    ask('club-post', sql`SELECT p.id, p.text AS what, NULL AS label, p.hidden_at, 0 AS closed, u.banned_at FROM club_posts p JOIN users u ON u.id = p.by_id WHERE p.id IN ${of('club-post')}`),
+    ask('club-post', sql`SELECT p.id, json_array(p.text, p.attach ->> '$.kind') AS what, NULL AS label, p.hidden_at, 0 AS closed, u.banned_at FROM club_posts p JOIN users u ON u.id = p.by_id WHERE p.id IN ${of('club-post')}`, (w) => { const [said, kind] = JSON.parse(w) as (string | null)[]; return lines(said, kind ? `(with a ${kind})` : '') }),
     ask('club-answer', sql`SELECT a.id, a.text AS what, NULL AS label, a.hidden_at, 0 AS closed, u.banned_at FROM club_answers a JOIN users u ON u.id = a.user_id WHERE a.id IN ${of('club-answer')}`),
     ask('review', sql`SELECT v.id, json_object('summary', v.summary, 'notes', v.notes, 'spoken', v.spoken) AS what, NULL AS label, v.hidden_at, l.visibility = 'private' AS closed, u.banned_at FROM reviews v JOIN users u ON u.id = v.by_id JOIN review_asks k ON k.id = v.ask_id JOIN laps l ON l.id = k.lap_id WHERE v.id IN ${of('review')} AND v.gone_at IS NULL`, (w) => wordsOf(JSON.parse(w) as Parameters<typeof wordsOf>[0])),
     ask('driver', sql`SELECT ${new Sql(USER, [])}, bio AS what, NULL AS label, NULL AS hidden_at, 0 AS closed, banned_at FROM users WHERE id IN ${of('driver')}`),
