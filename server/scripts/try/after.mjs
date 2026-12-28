@@ -1,6 +1,6 @@
 // What somebody was told of, or finds in a list, after the lap behind it was closed to them (SRV-102). Nine drivers one follows go past one's best; then each is out of reach another way. Whatever tells of a lap
 // (news, their number, feeds, boards, what one is to beat, figures) is held against whether that reader can open it: nothing by name, and nothing by a number either.
-import { BASE, as, cron, done, ok, monthOld, sampleDrive } from '../client.mjs'
+import { BASE, as, cron, done, ok, monthOld, sampleDrive, unbroken } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a.errors)); return a.result[0].results.rows }
 const run = Date.now().toString(36).slice(-6), h = (x) => `aft_${x}_${run}`, KINDS = ['open', 'fans', 'left', 'own', 'gone', 'hid', 'shut', 'barred', 'bars', 'mute', 'closed'], given = await sampleDrive(), T = given.lapTimeS
@@ -73,8 +73,22 @@ for (const when of ['at once', 'after the clean-up']) {
   ok('and stands in the list all the same', it?.lap.id === l.id)
   const mine = await share(v, -1, more); await share(d, -1.5, more)
   ok('a new best of one’s own that somebody goes past is news', await v.ask('social/unread') === 1 && !!mine)
+  // One that stands is dated anew where a lap before it comes or goes: that rings no more either.
+  const four = { track: { name: `Bell two ${run}` } }, base = await share(v, 2, four), slow = await share(d, 4, four), unread = async () => { const n = await v.ask('social/unread'); await v.ask('social/seen', Date.now() + 1); await new Promise((f) => setTimeout(f, 5)); return n }
+  await unread(); const x1 = await share(d, 1, four), first = await unread(); await d.ask('social/remove', x1.id)
+  // Not looked at in between: it is dated by the new lap then, and would count.
+  await share(d, 0.9, four); await d.ask('social/setVisibility', slow.id, 'private'); const closed = await unread()
+  await d.ask('social/setVisibility', slow.id, 'public')
+  same('nor where a slower lap of theirs is closed and opened', [first, closed, await unread(), !!base], [1, 0, 0, true])
+  // What somebody did more than a day ago is another matter: a lap with a fault in its clock was taken back, and this one is true.
+  await db(`UPDATE rung SET at = at - 90000000 WHERE user_id = (SELECT id FROM users WHERE handle = '${h('v')}')`)
+  await d.ask('social/like', l.id, false); await db(`UPDATE rung SET at = at - 90000000 WHERE what LIKE 'like:${l.id}%'`); await d.ask('social/like', l.id)
+  same('a day later it is news', await unread(), 1)
   // Open and shut: a few times; and shut whenever they like.
+  await unbroken(36e5, 20)
   const shut = await share(d, 3, more), said = { public: [], private: [] }; for (let i = 0; i < 28; i++) { const to = i % 2 ? 'public' : 'private'; said[to].push((await d.once('social/setVisibility', shut.id, to)).error?.code ?? 'done') }
+  const tags = []; for (let i = 0; i < 13; i++) tags.push((await d.once('social/editPost', shut.id, { vehicleClass: i % 2 ? 'Senior' : 'Junior' })).error?.code ?? 'done')
+  same('nor is it put from one class into another on and on', [tags.filter((x) => x === 'done').length, tags.at(-1)], [12, 'unavailable'])
   same('one lap opened on and on is told to wait; closed it is each time', [said.public.filter((x) => x === 'done').length, said.public.at(-1), said.private.every((x) => x === 'done'), (await r.raw('social/post', shut.id)).error?.code], [12, 'unavailable', true, 'not-found'])
 }
 done()

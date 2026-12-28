@@ -27,6 +27,8 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     const had = setupOf(r), has = setup === undefined ? had : changed(had, setup), said = caption === undefined ? r.caption : typed(caption, CAPTION_MAX), now = { c: vehicleClass ?? r.vehicle_class, on: conditions ?? r.conditions }
     const tagged = now.c !== r.vehicle_class || now.on !== r.conditions
     if (said === r.caption && !tagged && sameSetup(has, had)) return whole(c, r.id)
+    // As with one opened on and on (below): two boards are told anew each time, and the lap keeps a line of each class it was in.
+    if (tagged && !n) await limit(c, 'tag-lap', 12, 36e5, r.id)
     // Who may not see the weight is not told that it changed.
     const edited = said !== r.caption || tagged || !sameSetup(unweighed(has), unweighed(had)), was = r.mentions ? JSON.parse(r.mentions) as Named[] : [], named = said === r.caption ? was : await names(c, said, was)
     const { weightKg, weightFor, ...drove } = has ?? {}
