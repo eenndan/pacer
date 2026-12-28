@@ -2,7 +2,7 @@
 import { stretchLevel } from '../compare/say'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { MutableRef } from 'preact/hooks'
-import type { RefObject } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 import { lapLevel, ownLevel } from '../compare/level'
 import ComparePlayer, { type Pin } from '../compare/ComparePlayer'
 import { chartHands, drawCharts, drawCursor, layoutChart, type ChartLayout, type ChartModel } from '../compare/chartDraw'
@@ -13,7 +13,7 @@ import { atFraction } from '../social/maths'
 import type { Laps } from './useLaps'
 
 export interface StageHandle { play: (corner: number) => void; seek: (f: number) => void; at: () => number }
-export function Stage(props: { laps: Laps; window: Span; lit: number | null; pins: readonly Pin[]; onPin?: (id: string) => void; onCorner: (n: number) => void; onAt: (f: number) => void; onWindow: (w: Span) => void; handle: RefObject<StageHandle> }) {
+export function Stage(props: { laps: Laps; window: Span; lit: number | null; pins: readonly Pin[]; onPin?: (id: string) => void; onCorner: (n: number) => void; onAt: (f: number) => void; onWindow: (w: Span) => void; handle: RefObject<StageHandle>; /** Map and curves behind a press: for who came to read. */ fold?: boolean; /** Under the films. */ says?: ComponentChildren }) {
   const { laps, window, lit } = props, { answer } = laps, sync = useRef<CompareEngine | null>(null), place = useRef(window[0]), now = useRef(props)
   now.current = props
   // With no video the map is the picture.
@@ -54,10 +54,13 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
   // The corner that is played: what it comes to by itself stands on the films before they run, as on Compare. By there alone "−0.420" stood over "C2 +0.17".
   const row = laps.vs && (window[0] > 0 || window[1] < 1) && laps.rows.find((r) => r.n === lit && r.apex > window[0] && r.apex < window[1]), gap = row ? { name: `C${row.n}`, d: -row.dMs / 1000 } : undefined
   const drawn = <div class="rs-map" onClick={press}><canvas ref={m.still} role="img" aria-label="The track: who is quicker where, and what the lap loses in each corner" /><canvas ref={m.moving} aria-hidden="true" /></div>
+  const data = <div class="rs-data">{film && !half ? drawn : null}<div class="rs-chart" ref={chart}><canvas ref={c.still} role="img" aria-label="Gap and speed along the lap" /><canvas ref={c.moving} aria-hidden="true" /></div></div>
   return (
     <div class={`rs ${film && !half ? 'film' : ''}`}>
       <div class="rs-player"><ComparePlayer a={laps.a.clip || (film && !half) ? laps.a : { ...laps.a, empty: drawn }} b={half && laps.b && !laps.b.clip ? { ...laps.b, empty: drawn } : laps.b} sync={sync as MutableRef<CompareEngine | null>} onPlace={moved} window={window} part={gap} onWindow={props.onWindow} marks={laps.marks} pins={props.pins} onPin={(p) => props.onPin?.(p.id)} focus={0} levelHere={row ? row.levelMs : laps.vs && window ? stretchLevel(laps.answer, window, 0, 1) : undefined} level={(laps.vs?.author.id === laps.lap.author.id ? ownLevel : lapLevel)(laps.lap, laps.vs)} hotkeys /></div>
-      <div class="rs-data">{film && !half ? drawn : null}<div class="rs-chart" ref={chart}><canvas ref={c.still} role="img" aria-label="Gap and speed along the lap" /><canvas ref={c.moving} aria-hidden="true" /></div></div>
+      {props.says}
+      {/* One element in both ways: the canvases are watched from when they come, and made anew they stayed blank. */}
+      <details class={`rs-fold ${props.fold ? '' : 'all'}`} open={!props.fold}><summary>Map and curves</summary>{data}</details>
     </div>
   )
 }

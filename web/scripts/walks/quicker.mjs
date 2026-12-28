@@ -1,5 +1,6 @@
 // Who was quicker, and by how much (SRV-97.6): a sentence with a name, and no sign to be read. Loaded by ../smoke.mjs, which says how to run them.
 import { engine, expect, PHONE } from '../smoke-kit.mjs'
+import { asked } from './review-read.mjs'
 
 export default {
   // "Compare −0.146": four of four asked whose the minus is. On a card it is a sentence; near ones say that it is not sure, and a card of somebody to follow does not cut that off.
@@ -93,10 +94,11 @@ export default {
   // Four times the size on a phone: both pages were wider than it, a name went under the other half and the figure over the map was cut off.
   'review-and-duel-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await asked(page, go)
     const cdp = await ctx.newCDPSession(page)
     for (const standard of [32, 64]) for (const width of [320, 390]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } }); await page.setViewportSize({ width, height: 844 })
-      for (const at of ['#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
+      for (const at of ['#/review/rq-own', '#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
         await page.goto('about:blank'); await go(`?social-as=apex_otter${at}`)
         await page.locator(at.includes('duel') ? '.du-gap' : '.rs-player').waitFor(); await page.waitForTimeout(400)
         // At the end of the lap the map says most.
