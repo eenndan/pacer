@@ -7,7 +7,7 @@ import { hundredths } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
-import { gapOf } from './say'
+import { gapOf, lapMs } from './say'
 import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
 import './Arrive.css'
@@ -20,7 +20,7 @@ function mostOf(st: Studio): Most | null {
   if (!x || !answer) return null
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: x.ms > 0 ? 'Most lost' : 'Most won', says: told ? `${hundredths(usual ? own : x.ms)} s${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? `, ${gapOf(answer, focus) > 0 ? 'partly ' : ''}won back` : ''}` : `usually ${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: x.ms > 0 ? 'Most lost' : 'Most won', says: told ? `${hundredths(usual ? own : x.ms)} s${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? `, ${gapOf(answer, focus) >= lapMs(answer, 0, focus) ? 'partly ' : ''}won back` : ''}` : `usually ${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500

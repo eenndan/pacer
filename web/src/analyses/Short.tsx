@@ -77,7 +77,7 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length
   return (
     <article class="an-page an-got" data-seat={x.seat}>
-      <p class="an-got-from"><Avatar user={x.author} size={36} /><span class="cr"><b>{resultOf(b, a).says}</b><small>Over the whole lap at {b.track.name}. From {who}</small></span></p>
+      <p class="an-got-from"><Avatar user={x.author} size={36} /><span class="cr"><b>{resultOf(b, a).says}</b><small>The whole lap, {b.track.name}. From {who}</small></span></p>
       {all.length > 1 ? <div class="an-got-others" role="group" aria-label="Corners">{all.map((o, i) => <button key={o.c.n} type="button" class="k-chip" aria-pressed={o === told} onClick={() => show(i)}><b>C{o.c.n}</b><span class={o.none ? '' : o.ms < 0 ? 'gain' : 'loss'}>{o.none ? (/nothing certain/.test(o.none) ? '–' : 'level') : signed(o.ms)}</span></button>)}</div> : null}
       <div class="an-got-say" aria-live="polite">
         <Where cmp={cmp} c={c} won={told.ms < 0} />
