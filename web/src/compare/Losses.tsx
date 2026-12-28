@@ -34,10 +34,10 @@ export function Headline(props: { st: Studio; /** false: a phone has it over the
   if (!focus || !slots[focus]) return null
   const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
+  const line = answer ? headSays(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your (?=other|posted)/, 'your ')), focus }).replace(/(\d) (?=(?:s|m|km\/h|mph)\b)/g, '$1\u00a0') : null   // a figure keeps its unit on its line
   return (
     <header class="cs-head">
-      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={[nameOf(x.post), mineBy(slots, x)].filter(Boolean).join(', ')} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : [nameIn(slots, x).split(' ')[0], mineBy(slots, x)].filter(Boolean).join(', ')}</button> : null))}</div> : null}
+      {slots.length > 2 ? <div class="k-chips cs-whose" role="group" aria-label="Whose losses">{slots.map((x, i) => (i ? <button key={x.key} type="button" class="k-chip" aria-pressed={i === focus} aria-label={[nameOf(x.post), mineBy(slots, x)].filter(Boolean).join(', ')} onClick={() => st.look(i)}><i class="cs-dot" data-slot={i}>{i + 1}</i>{x.local ? nameIn(slots, x) : [nameIn(slots, x).replace(/^Your p/, 'P').split(' ')[0], mineBy(slots, x)].filter(Boolean).join(', ')}</button> : null))}</div> : null}
       {props.first === false ? null : <First st={st} />}
       {props.children}
       {mostly || line === '' ? null : <p class="cs-say">{line ?? <span class="k-skel" />}</p>}

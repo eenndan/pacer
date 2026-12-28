@@ -56,7 +56,7 @@ export function partsBetween({ rows, straightsMs, straightsLevelMs, lapMs }: Com
 }
 
 /** Of two laps that were not matched by place (WEB-320) only the lap time is known: a corner's figure would be of its moved edges. */
-export const lapAlone = ({ lapMs, lapLevelMs }: Compared): Compared => ({ rows: [], straightsMs: 0, straightsLevelMs: Infinity, lapMs, lapLevelMs })
+export const lapAlone = ({ lapMs, lapLevelMs, rest }: Compared): Compared => ({ rows: [], straightsMs: 0, straightsLevelMs: Infinity, lapMs, lapLevelMs, rest })
 /** Of an answer of askCorners.ts for two laps: Progress, and Goals (null: they were not matched by place). */
 type Laid = { compared: Compared | null; b: { real: boolean } | null }
 export const partsFound = ({ compared, b }: Laid): { name: string; ms: number }[] => partsBetween(b!.real ? compared! : lapAlone(compared!))
