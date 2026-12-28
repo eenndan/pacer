@@ -112,7 +112,7 @@ const often = await there('cost_n', `${far}.9`), nid = (await often.ask('social/
 let wrote = 0
 for (let i = 0; i < 30; i++) wrote += (await Promise.all(Array.from({ length: 10 }, () => often.go('/api/more/kept/since', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })))).reduce((n, r) => n + JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((m, x) => m + x[1], 0), 0)
 const counted = await count() - had
-ok(`three hundred questions are counted as so many, on the whole, and are not a row written each (${counted}, ${wrote} written)`, counted > 60 && counted < 600 && wrote < 100)
+ok(`three hundred questions are counted by tens, never as more than they are, and are not a row written each (${counted}, ${wrote} written)`, counted <= 310 && counted > 200 && wrote < 60)
 for (const m of [0, 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('ask|${nid}|${Math.floor(Date.now() / 6e4) + m}', 1200, ${Date.now() + 12e4}) ON CONFLICT (key) DO UPDATE SET n = 1200`)
 ok('and past what a minute has, not one more is answered', (await Promise.all(Array.from({ length: 30 }, () => often.once('social/feed')))).every((r) => r.error))
 const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)

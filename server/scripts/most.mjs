@@ -64,11 +64,12 @@ try {
     if (kind === 'few') {
       const all = async () => { let n = 0; for (const l of Object.values(ASKED)) for (const [path, ...a] of l) n += +(await count(path, a))[0] || 0; return n }, before = await all()
       const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, db = async (sql) => { const r = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message); return r.result[0].results.rows }
+      const gone = () => db(`DELETE FROM users WHERE id LIKE 'most-out-%'`)
+      await gone()   // of a run that broke off, in a store that is kept
       await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at, banned_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${OUT}) SELECT 'most-out-' || i, 'zz_out_' || i, 'Zz Out', 1, 1, 1 FROM s`)
-      const grown = (await all() - before) / OUT, is = grown <= READ_OUT
+      const grown = (await all().finally(gone) - before) / OUT, is = grown <= READ_OUT
       if (!is) bad++
       console.log(`${is ? 'ok  ' : 'FAIL'} with ${OUT} more who are shut out: all of them read ${grown.toFixed(0)} times by all questions together, ${READ_OUT} at most`)
-      await db(`DELETE FROM users WHERE id LIKE 'most-out-%'`)
     }
   }
   const none = reads.filter((p) => !seen.has(p) && !Object.values(NOT).some((r) => r.test(p)))

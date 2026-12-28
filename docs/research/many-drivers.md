@@ -418,6 +418,8 @@ Watch, Explore, records, challenges, clubs, Activity, a conversation, one's own 
 | knows many | 213,783 | 107,734 | 543 → 272 | 397 | 46 |
 | follows hundreds | 319,377 | 167,614 | 836 → 443 | 385 | 45 |
 
+(Written as each answer says it, without what is counted after it, `charge` in limit.ts: some 15 to 30 rows more an evening, before and after.)
+
 **No question that was there before reads more than on 2026-12-27**, to the row. What is new reads little: `community/beside` 8 to 1,382 rows, a driver's progress 3,089. What stood out was in nearly all of them, and in none of the lists, for it was a little each time:
 
 - **Whoever was ever shut out was read by every question**, all of them, some twice a question, and as often again with whom one blocked. With 19 of 20,000 it did not show; they only become more. With 1,000 a question list as `cost.mjs` asks it read 2.56, 2.07 and
@@ -426,7 +428,7 @@ Watch, Explore, records, challenges, clubs, Activity, a conversation, one's own 
 - **One's own best at a track** was looked for from the top of its leaderboard: 4,031 rows for whoever never drove at the largest. Now 1.
 - **The count of comments beside a lap**, for whoever has a block, went through all that is said there: 5,590 rows for a lap with 4,130. Of 50 and more they are found by who said them (0106).
 - **Laps and drivers at a track**: whom the reader does not see was counted off by all they ever drove anywhere, 816 rows each time; of three tracks and fewer now by those tracks, 152 at the largest.
-- **Each question wrote a row** to be counted, which costs as much as a thousand read: more than all that the questions read. One in ten is written, for all ten (SRV-99.23).
+- **Each question wrote a row** to be counted, which costs as much as a thousand read: more than all that the questions read. Every tenth is written, for all ten (SRV-99.23).
 
 Asked most: laps' lines (`circle/telemetries`) and who one is (`social/me`), 26 to 33 times each; a lap, a track, its records and one's own best there, about 25 each, most of them in Watch, four or five for each lap that is swiped to. Read most now: a club's laps,
 11,000 to 14,000 rows once an evening, for 600 of them are sent.

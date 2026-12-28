@@ -82,7 +82,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
 | `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by `wrangler d1 execute --remote`, by hand; backups as in section 7 |
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it |
-| `server/src/limit.ts` | each question writes a row in D1 | something in front of it (sections 5 and 8) |
+| `server/src/limit.ts` | every tenth question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; `#/staff?health` says when it has stopped or a step of it failed, but somebody has to look: nothing calls anybody |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
@@ -105,7 +105,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | *estimate*, a month | 1,000 drivers | 10,000 drivers |
 |---|---|---|
 | plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
-| D1: rows read (260 to 440 a question, before 400 to 840), written (one in nine questions, before each), stored: SRV-99, 2026-12-28 | within the plan | about $0 to $5 |
+| D1: rows read (260 to 440 a question, before 400 to 840), written (one or two for ten questions, before one for each), stored: SRV-99, 2026-12-28 | within the plan | about $0 to $5 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
 | clips and their small ones, with their sound, first month (0.4 TB / 4 TB) | about $7 | about $75 |
 | the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
@@ -117,8 +117,8 @@ more than a race day would be, and at 20 visits a month of 150 questions or file
 | all of them together | on web/main that morning | now |
 |---|---|---|
 | rows read | 2.9 to 6.4 thousand million, $2.90 to $6.40 | 1.9 to 3.4 thousand million, $1.90 to $3.40 |
-| rows written, but for what they post | 7.3 to 7.9 million, $7.30 to $7.90 | 0.6 to 0.9 million, $0.60 to $0.90 |
-| **in all** | **$10 to $14** | **$3 to $4** |
+| rows written, but for what they post | 7.6 to 8.6 million, $7.60 to $8.60 | 0.9 to 1.5 million, $0.90 to $1.50 |
+| **in all** | **$10 to $15** | **$3 to $5** |
 | the one database busy, by the simulator's time | 11 to 16 % of the day | 11 to 14 % |
 
 The last figure hardly moved: what was read in vain was quickly read. It is what ends first (docs/research/many-drivers.md, "What gives way next"), not the money.
