@@ -35,7 +35,10 @@ const plain = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && 
 /** What is of a reader's own: their name, their settings, what they wrote and pressed. A real one has some; the one who is not there has none. */
 const own = (path, s) => (path === 'social/me' || /^more\/(account|circle\/(reader|known))/.test(path) ? /^\{"error/.test(s) ? s : '' : s.replace(/"(likedByMe|mine)":true/g, '"$1":false'))
 const same = async (who, real) => { const odd = []; let held = 0
-  for (const [p, ...a] of ASKS) { const [x, y] = await Promise.all([looks(me, who, p, ...a), real.raw(p, ...a)]); if (!y.error && y.value !== null) held++; if (own(p, plain(x)) !== own(p, plain(y))) odd.push(`${p} ${plain(a).slice(0, 60)}\n         as ${who}: ${plain(x).slice(0, 300)}\n         really: ${plain(y).slice(0, 300)}`) }
+  for (const [p, ...a] of ASKS) { let x, y, alike = false
+    // Others write meanwhile, so a list of everybody's may move between the two that ask: one that is really another stays so.
+    for (let n = 0; n < 6 && !alike; n++) { [x, y] = await Promise.all([looks(me, who, p, ...a), real.raw(p, ...a)]); alike = own(p, plain(x)) === own(p, plain(y)) }
+    if (!y.error && y.value !== null) held++; if (!alike) odd.push(`${p} ${plain(a).slice(0, 60)}\n         as ${who}: ${plain(x).slice(0, 300)}\n         really: ${plain(y).slice(0, 300)}`) }
   if (odd.length) console.log(`     ${odd.join('\n     ')}`)
   console.log(`     ${ASKS.length} questions, ${held} with an answer`)
   return !odd.length }
