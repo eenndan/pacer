@@ -103,9 +103,10 @@ try {
     const promised = /See quick\S* in (C\d+) (0\.\d\d) s quicker/.exec(said), told = page.locator('.cmp-delta[data-part]'), stands = () => page.evaluate(() => { const [, part] = /[?&]p=(c\d+)/.exec(location.hash) ?? []; return { part, films: [...document.querySelectorAll('.cmp-stage video')].map((v) => (v.paused ? v.seeking || v.readyState < 2 ? 'on its way' : 'still' : 'runs')).join() } })
     const pair = new URL(page.url()).hash.split('?')[0]
     await told.waitFor()
-    // Both, and at rest: one that had its picture was sent to its place a moment later, and that was asked for in between (SRV-94).
-    for (let i = 0; i < 100 && !/^still(,still)*$/.test((await stands()).films); i++) await page.waitForTimeout(200)
-    const seen = (await told.innerText()).replace(/\s+/g, ' '), now = await stands()
+    // Both, and at rest: they have their picture, and are sent to their place once more a moment later, so one look found them on their way, or just before it (SRV-94). For a whole second they stand.
+    let now = await stands()
+    for (let i = 0, rests = 0; i < 100 && rests < 5; i++) { await page.waitForTimeout(200); now = await stands(); rests = /^still(,still)*$/.test(now.films) ? rests + 1 : 0; if (i === 99) now.films += ', and never for a second' }
+    const seen = (await told.innerText()).replace(/\s+/g, ' ')
     ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && /^still(,still)*$/.test(now.films) && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
     ok('and says what the way back and the way on are', await page.getByRole('link', { name: 'Back to the recording' }).isVisible() && await on('Keep for next session').isVisible() && (phone || /Recording/.test(await page.getByRole('link', { name: 'Back to the recording' }).innerText())) && !/\bcard\b/i.test(await p.says(p.main)))
