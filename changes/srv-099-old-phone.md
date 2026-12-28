@@ -4,3 +4,4 @@
 
 ### Fixed
 - A lap still opens when the record it is held to was deleted a moment before.
+- A line of news that a change of page took away before it could be read comes once more.

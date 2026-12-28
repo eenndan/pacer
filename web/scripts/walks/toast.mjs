@@ -47,8 +47,7 @@ const main = document.querySelector('main'), put = (tag, css) => { const e = doc
     if (!(await line.count())) throw new Error('it went though nothing came under it')
     step('buttons come under it')
     await page.evaluate(() => scrollBy({ top: 1700, behavior: 'instant' }))
-    await page.waitForTimeout(200)
-    if (await line.count()) throw new Error('it lies on a button that scrolling brought under it')
+    await line.waitFor({ state: 'detached', timeout: 2000 }).catch(() => { throw new Error('it lies on a button that scrolling brought under it') })   // well before its own end, 6 s: a busy machine needs a moment
     step('back where there is room: said again, for it was hardly there')
     await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' }))
     await line.waitFor({ timeout: 8000 })
@@ -58,7 +57,6 @@ const main = document.querySelector('main'), put = (tag, css) => { const e = doc
     await page.waitForTimeout(200)
     if (!(await line.count())) throw new Error('it went from under the finger that presses it')
     await page.evaluate(() => dispatchEvent(new Event('touchend')))
-    await page.waitForTimeout(600)
-    if (await line.count()) throw new Error('it stays on a button once the finger has gone')
+    await line.waitFor({ state: 'detached', timeout: 2000 }).catch(() => { throw new Error('it stays on a button once the finger has gone') })   // well before its own end, 6 s: a busy machine needs a moment
   } },
 }
