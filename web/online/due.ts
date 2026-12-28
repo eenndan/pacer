@@ -10,7 +10,7 @@ const OLD_MS = 864e5
 const ONCE = /^(social\/(seen|setMedia|signIn|signOut|importPost|removeAll)|community\/(messages\/(typing|readThread)|stories\/seenStory|days\/dayLink)|more\/(account|films|kept|laid|requests|notices|staff)\/.*)$/
 export const again = (path: string): boolean => !ONCE.test(path)
 /** What says how a thing is to be from now on is right now, and may be wrong tomorrow: an old "Public" over a newer "Only me". Closed on the way, the page shows it as it was. */
-const NOW = /\/(set|update|edit|rename|close|putHighlight)[A-Za-z]*$/
+const NOW = /\/(set|update|edit|change|rename|close|putHighlight)[A-Za-z]*$/
 /** Asked for the second time it is not there: then the first was heard. */
 export const isGone = (path: string): boolean => /\/(delete|remove|drop|unsay|closeClub)[A-Za-z]*$/.test(path)
 
