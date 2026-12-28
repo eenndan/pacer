@@ -31,12 +31,9 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
   // More than one page of it is there: it was looked through, and is come back to.
   const { rows, me } = props, { of, total, slowestS, upTo } = props.rest ?? { total: props.rows.length, slowestS: props.rows.at(-1)!.gapS, upTo: props.rows.length }, [all, showAll] = useState(() => upTo > PAGE && (total > upTo || total > WHOLE)), [error, say] = useState<string | null>(null)
   const at = rows.findIndex((r) => r.post.author.id === me?.id), mine = rows[at], lead = rows[0]!, slowest = Math.max(0.001, slowestS), rest = rows.slice(3)
-  const go = (e: Placed): { href: string; what: string } => {
-    const t = `${e.post.author.name}, ${nth(e.rank)}`
-    if (e === mine) return { href: to.lap(e.post.id), what: `Your lap, ${nth(e.rank)}` }
-    if (mine) return { href: compareHref(mine.post.id, e.post.id), what: `${t}: compare with my lap` }
-    return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
-  }
+  /** A row is its driver's lap: a press on Leo opened a comparison with oneself, and four of four who looked for Leo's lap stopped there (SRV-97.12). What it is held against has the arrows at its end. */
+  const go = (e: Placed): { href: string; what: string } => ({ href: to.lap(e.post.id), what: e === mine ? `Your lap, ${nth(e.rank)}` : `${e.post.author.name}, ${nth(e.rank)}: open the lap` })
+  const beside = (e: Placed): { href: string; what: string } | null => (e === mine ? null : mine ? { href: compareHref(mine.post.id, e.post.id), what: `${e.post.author.name}: compare with my lap` } : e === lead ? null : { href: compareHref(e.post.id, lead.post.id), what: `${e.post.author.name}: compare with the leader` })
   const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
   /** Too near for GPS to the first, or to the place above: the order is of the times as they were measured. Said once under the list (SRV-101.26): "Level with …" beside nearly every name was read twice, or for "as quick as", by every organiser who walked. */
   const near = (e: Placed): boolean => {
@@ -45,15 +42,15 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     return !!above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0))
   }
   const row = (e: Placed, i: number) => {
-    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
+    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e), two = beside(e)
     return (
       <li key={post.id} class={e === mine ? 'bd-row me' : 'bd-row'} aria-current={e === mine ? 'true' : undefined}>
         <span class="bd-pos">{rank}</span>
         <a class="bd-over" href={to.user(post.author.handle)} aria-label={`${post.author.name}'s profile`}><Avatar user={post.author} size={40} /></a>
-        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s ${near(e) /* level: not said to be behind */ ? 'from' : 'behind'} ${next.post.author.name}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
+        <span class="bd-who"><a class="bd-go" href={g.href} aria-label={g.what}><b>{name(e)}</b></a><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s ${near(e) /* level: not said to be behind */ ? 'from' : 'behind'} ${next.post.author.name}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
         <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? gap(gapS) : 'Same time'}</span></span>
         <span class="bd-aim bd-over">{post.goal || !mine || (e !== mine && post.vehicleClass === mine.post.vehicleClass && post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={say} /> : null}</span>
-        <a class="bd-go bd-to" href={g.href} aria-label={g.what} title={e === mine ? 'Open' : 'Compare'}><Icon name={e === mine ? 'caret-right' : 'arrows-left-right'} size={20} /></a>
+        {two ? <a class="bd-to bd-over" href={two.href} aria-label={two.what} title="Compare"><Icon name="arrows-left-right" size={20} /></a> : <span class="bd-to" aria-hidden="true"><Icon name="caret-right" size={20} /></span>}
         <span class="bd-bar" aria-hidden="true"><i style={{ width: `${(100 * gapS) / slowest}%` }} /></span>
       </li>
     )
@@ -62,7 +59,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     <div role="group" aria-label={props.label}>
       <ol class="bd-podium">
         {rows.slice(0, 3).map((e, i) => {
-          const g = go(e)
+          const g = go(e), two = beside(e)
           return (
             <li key={e.post.id}>
               <Avatar user={e.post.author} size={i ? 56 : 72} ring={i ? undefined : 'record'} />
@@ -70,6 +67,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
               <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
               <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Same time') : e.post.vehicleClass}</span>
+              {two ? <a class="bd-two bd-over" href={two.href} aria-label={two.what} title="Compare"><Icon name="arrows-left-right" size={20} /></a> : null}
             </li>
           )
         })}
