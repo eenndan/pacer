@@ -12,7 +12,7 @@ export const againstOf = (lap: LapPost, ref: LapPost): string => `${nameOf(lap)}
 export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? numbered(slots, x)
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : x.post.mine ? 'You' : ofOne(slots, x))
 
-const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+export const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 /** The day it was driven, where that is known (WEB-306); of a lap out of a file that does not say, the day it was sent, called so. */
 const dayOf = (x: Slot): string => (x.drivenOn ? day(Date.parse(`${x.drivenOn}T12:00`)) : `${x.post.source ? 'sent ' : ''}${day(x.post.createdAt)}`)
 /** Two of one day: by the hour, of laps out of files, which have none, by the lap time. */

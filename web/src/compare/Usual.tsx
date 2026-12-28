@@ -81,6 +81,8 @@ async function show(st: Studio, x: Better): Promise<void> {
 
 export default function Usual({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), slots = useStudio(st, (s) => s.slots), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), matching = useStudio(st, (s) => s.matching), [got, set] = useState<{ of: unknown; focus: number; odd: Odd[]; most: number; usual: Usually | null } | null>(null), [next, lead] = useState<{ of: unknown; focus: number; x: Do } | null>(null), [reads, reading] = useState(false)
+  /** Of two laps of one driver the same is said once: twice over, it was read three times by three of three (SRV-104.29). */
+  const told = (all: readonly Odd[], o: Odd) => (all.some((x) => x !== o && x.part === o.part && x.there === o.there && x.u.n === o.u.n && Math.round(x.u.byMs / 10) === Math.round(o.u.byMs / 10)) ? says(o).replace(/^.* pass is (a one-off|unusual)/, (_, x: string) => `Both passes are ${x.replace('a one-off', 'one-offs')}`) : says(o))
   const says = (o: Odd) => unusualSays(nameIn(slots, slots[o.slot]!, slots[focus]), o.u, o.there), here = got && got.of === answer && got.focus === focus ? got : null
   useEffect(() => {
     if (!answer || !focus || answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return
@@ -91,7 +93,7 @@ export default function Usual({ st }: { st: Studio }) {
       if (!on) return
       set({ of: answer, focus, ...x, usual })
       // A list somebody has begun with, or chose, or was sent, stays the one it is; so it does once the films play the first of it on arrival.
-      st.set({ usual, ranked: { of: answer, focus }, ...(st.chose || st.s.part !== null || st.s.playing || st.s.holds ? {} : { by: opens(usual) }) })
+      st.set({ usual, ranked: { of: answer, focus }, ...(st.chose || st.s.part !== null || st.s.playing || st.s.holds ? {} : { by: slots[0]!.post.author.id === slots[focus]!.post.author.id ? 'lap' : opens(usual) } /* of two laps of one driver the question is what this one lost, and what is usual is one press away (SRV-104.29) */) })
     })().catch((e) => { console.warn('[compare]', e); if (on) st.set({ ranked: { of: answer, focus } }) })
     return () => { on = false }
   }, [answer, focus])
@@ -106,7 +108,7 @@ export default function Usual({ st }: { st: Studio }) {
   useEffect(() => {
     if (!here) return
     const all: Record<number, string> = {}
-    for (const o of here.odd) all[o.part] = all[o.part] ? `${all[o.part]}. ${says(o)}` : says(o)
+    for (const o of here.odd) { const t = told(here.odd, o); all[o.part] = all[o.part] && all[o.part] !== t ? `${all[o.part]}. ${t}` : t }
     st.set({ odd: all })
   }, [here, slots])
   // Beside what is usual, a pass of the reference that is not is still news; one of the driver's own is one lap among those counted.
@@ -115,7 +117,7 @@ export default function Usual({ st }: { st: Studio }) {
   return (
     <div class="us">
       {usual ? <p class="cs-say">{usuallySays(usual, nameOf(slots[focus]!.post)).replace(/(\d) s /g, '$1\u00a0s ')}</p> : null}
-      {first ? <p><b>C{first.n}</b> {says(first)}.</p> : null}
+      {first ? <p><b>C{first.n}</b> {told(here!.odd, first)}.</p> : null}
       {reads ? <p class="k-meta">Your other laps’ films are being read, for one that was quicker in a corner.</p> : null}
       {/* To the tenth: with that lap on the table the corner is measured anew, and comes out a few hundredths off. */}
       {x && own ? 'lap' in x ? <button type="button" class="k-btn small" onClick={() => void show(st, x.lap)}><Icon name="play" fill size={16} />Lap {x.lap.key.slice(5)} was {(x.lap.by[1]! / 1000).toFixed(1)}{'\u00a0'}s quicker in C{x.lap.n} than {nameIn(slots, own)}</button>

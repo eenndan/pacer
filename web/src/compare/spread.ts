@@ -78,6 +78,8 @@ function pairsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: 
       ? [{ from: k, to: k + 1, name: outName(p.name), span: [p.from, q.to] as const, ms: x + y, even }] : []
   })
 }
+/** The same for a map: the figure beside a corner is that of its row in the list. By itself it was another one, a few centimetres from "0.48 s" (SRV-104.29). */
+export const outsOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => { const runs = runsOf(a, focus, ref); return outsOf(a, focus, ref).filter((o) => wholeIn(runs, o)) }
 export const outName = (corner: string): string => `${corner} and out of it`
 function nameOf(ps: CompareAnswer['parts']): string {
   const cs = ps.filter((p) => p.corner), at = ps.indexOf(cs[0]!)
@@ -106,3 +108,7 @@ export function thinIn(a: Pick<CompareAnswer, 'parts' | 'spans'>, focus: number,
   return k < 0 || Math.abs(d[k]!) <= Math.abs(gap) / 2 || Math.abs(d[k]!) >= partLevel(a.parts[k]!, focus, ref) /* told as it is */ || [focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < a.parts[k]!.to && y > a.parts[k]!.from)) ? null : [/ to /.test(a.parts[k]!.name) ? `on the way from ${a.parts[k]!.name.replace(/\bline\b/i, 'the line')}` : `in ${a.parts[k]!.name}`, Math.abs(d[k]!), partLevel(a.parts[k]!, focus, ref)]
 }
 export const thinSays = ([where, ms]: readonly [string, number, number]): string => `${hundredths(ms)} s shows ${where}, too little for GPS to be sure there`
+/** In one line of a card, of a gap that no corner and no parts together tell: where it is all the same, by a third of the lap, or that it is spread. */
+export const restOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): string => { const thin = thinIn(a, focus, ref), third = thin ? null : thirdOf(a, focus, ref); return thin ? thinSays(thin) : third ? `Most of it in the ${third} third` : SPREAD }
+/** Within a sentence. */
+export const within = (s: string): string => s[0]!.toLowerCase() + s.slice(1)

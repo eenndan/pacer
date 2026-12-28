@@ -33,9 +33,32 @@ export default {
     await list.getByRole('button', { name: /^8 more, too close to tell/ }).click()
     await list.getByText('+ is time you lose there against your other lap, − is time you win.').first().waitFor()
     await on('radio', 'Map').or(on('tab', 'Map')).first().click()
-    await page.locator('.cs-map-line').getByText('Too close to tell in 8 of 13 parts').waitFor()
+    await page.locator('.cs-map-line').getByText('Grey: too close to tell in 8 of 13 parts').waitFor()
     await on('radio', 'Gain').click()
     await page.locator('.cs-map-line').getByText('Red: you lose time to your other lap there. Green: you win it.').waitFor()
+  } },
+  // The figure on the map is that of the same place in the list; it says in words where one is slower; and the whole lap is in one list, in the order it is driven, which comes to the gap (SRV-104.29).
+  'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { window.__drawn = new Set(); const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn.add(String(t)); return was.call(this, t, ...at) } })
+    await go('?social-as=velvet_vole#/compare/s88/s127?t=map')
+    await page.locator('.cs-map-line').getByText('you are slower in C1 to C2, C4, C6 to the line').waitFor()
+    await page.locator('.cs-map-line').getByText(/you are quicker in C1$/).waitFor()
+    await page.waitForFunction(() => window.__drawn.has('C6 and out') && window.__drawn.has('+0.48'))
+    expect(!(await page.evaluate(() => window.__drawn.has('+0.29'))), 'the map has the corner alone as well')
+    step('in one list')
+    await on('radio', 'Corners').or(on('tab', 'Corners')).first().click()
+    const list = page.locator('.cs-all')
+    await list.getByText('+ is time you lose against Hopper Hex, − is time you win. Grey: too close for GPS to tell.').waitFor()
+    const [rows, sum] = await list.evaluate((e) => [[...e.querySelectorAll('tbody tr')].map((r) => [r.querySelector('th').textContent, Number(r.lastElementChild.textContent.replace('−', '-'))]), Number(e.querySelector('tfoot tr').lastElementChild.textContent)])
+    expect(rows.length === 13 && rows[0][0] === 'Line – C1' && rows[12][0] === 'C6 – line', `the parts: ${rows.map((r) => r[0]).join(', ')}`)
+    expect(sum === 0.47 && Math.abs(rows.reduce((s, r) => s + r[1], 0) - sum) < 0.08, `${rows.map((r) => r[1]).join(' ')} come to ${sum}`)
+    await list.getByRole('button', { name: 'C4', exact: true }).click()
+    await page.waitForURL(/[?&]p=c4(&|$)/)
+  } },
+  // Two laps of one driver, of two days: the post says which is which; "Lap 1 was quicker than Lap 2" stood there.
+  'two-days-by-their-days': { as: PHONE, walk: async ({ page, go }) => {
+    await go('?social-as=velvet_vole#/analysis/new?a=s37&b=s13')
+    await page.getByText(/^The lap of \S+ \S+ was 0\.084\ss quicker than the lap of \S+ \S+$/).first().waitFor()
   } },
   // Back on a phone closed the comparison, and not what lay over it; and closed by hand it leaves nothing behind to go back over.
   'back-closes-the-options': { as: PHONE, walk: async ({ page, go, on }) => {

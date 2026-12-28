@@ -2,7 +2,6 @@
 // part, the difference, and the corner that says most. "Play" runs both laps on the map; the card itself opens the full comparison.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
-import { SPREAD } from '../compare/spread'
 import { nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
 import { called as two, resultOf } from '../compare/whoQuicker'
@@ -115,7 +114,7 @@ export function CompareCard(props: CompareCardProps) {
       <a class="cc-open" href={href} onClick={open} aria-label={b ? `${resultOf(b, a, { names: two(b, a, called, [1, seat + 1]) }).says}. Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         {b ? <Result a={a} b={b} called={called} no={[1, seat + 1]} /> : null}
         <span class="cc-sides">{b ? <><Side p={b} slot={0} sent={props.sent} /><Side p={a} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
+        {b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : f.compared.rest) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>
   )

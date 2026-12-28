@@ -7,7 +7,7 @@ import { hundredths } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
 import type { Holds, Studio } from './store'
-import { nameIn } from './names'
+import { nameIn, nameOf } from './names'
 import { elsewhere, gapOf } from './say'
 import { partLevel } from './types'
 import { first, shown, spanOf } from './walk'
@@ -20,10 +20,10 @@ function mostOf(st: Studio): Most | null {
   const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
   if (!x || !answer) return null
   // Who, too: "Most lost: C8, 0.20 s, won back" was understood by none of five (SRV-104.23).
-  const me = nameIn(st.s.slots, st.s.slots[focus]!)   // not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
+  const me = usual ? nameOf(st.s.slots[focus]!.post) : nameIn(st.s.slots, st.s.slots[focus]!)   // what is usual is the driver's: "Lap 5 usually loses most in C4" (SRV-104.29). Else not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !x.run && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s, but not on this lap`, span: spanOf(st, x), from: x.from, to: x.to }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500

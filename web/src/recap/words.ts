@@ -1,5 +1,6 @@
 import type { Tale } from './work'
 import { nth } from '../social/ui'
+import { SPREAD, restOn, within } from '../compare/spread'
 export type CardKind = 'time' | 'best' | 'laps' | 'gain' | 'grounds' | 'near' | 'next'
 /** Which cards there is something to say on. */
 export function cardsOf(t: Tale): CardKind[] {
@@ -7,6 +8,8 @@ export function cardsOf(t: Tale): CardKind[] {
   const few = (t.session?.laps.filter((l) => !l.off).length ?? 0) < 3
   return ['best', ...(few ? [] : ['laps' as const, 'gain' as const]), ...(t.near ? ['near' as const] : []), 'next']
 }
+/** Of the nearest driver, where no corner tells: whom it is against, too, for a minute before the recording itself had named a corner (SRV-104.29). */
+export const againstSays = (n: NonNullable<Tale['near']>): string => `Against ${n.user.name}: ${within(n.face ? restOn(n.face.answer, 0, 1) : SPREAD)}`
 export const whose = (t: Tale): string => (t.mine ? 'Your' : `${t.who.name}'s`)
 export function placeLine(t: Tale): string {
   const p = t.place

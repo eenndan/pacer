@@ -2,7 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
-import { type Run, SPREAD, runsOf } from '../compare/spread'
+import { type Run, runsOf } from '../compare/spread'
 import { heldCorner, rowsOf } from '../compare/walk'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
@@ -99,7 +99,7 @@ export function say(voice: Voice, f: Facts, n = 0): string {
   const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
   if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Nothing between us. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
   if (!top && f.dS > 0 && f.compared.run) return { coach: `Look at ${f.compared.run.name}: ${s2(f.compared.run.ms)} goes there.`, rival: `${s2(f.compared.run.ms)} in ${f.compared.run.name}. Nice.`, newcomer: `Is it one long thing, ${f.compared.run.name}?`, joker: `A little here, a little there: ${s2(f.compared.run.ms)} in ${f.compared.run.name}.` }[voice]
-  if (!top) return { coach: `${SPREAD}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
+  if (!top) return { coach: `${f.compared.rest}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, and no corner owns up to it.` }[voice]
   const all: Record<Voice, string[]> = {
     coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],
     rival: [`${t} in ${c} alone. I'll take that.`, `${quick} owns ${c}. For now.`],
