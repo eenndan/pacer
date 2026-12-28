@@ -72,8 +72,9 @@ let gave = false
 export const gaveUp = (): void => { gave = true }
 addEventListener('hashchange', () => { gave = false })
 /** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
- *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words. */
-const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going]') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+ *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
+ *  Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
+const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {
   const y = scrollY, end = Date.now() + 4000
@@ -84,6 +85,13 @@ function anew(): void {
   for (const e of ['wheel', 'touchstart', 'keydown', 'hashchange']) addEventListener(e, stop, { once: true, passive: true })
   requestAnimationFrame(back)
 }
+/** The page is made anew when a question asked now is answered. What was on its way as the line went may still come, and was taken for its return: a conversation was made anew, did not load, and stood there without
+ *  its words and the field for the next ones (SRV-102). */
+async function sure(): Promise<void> {
+  if (!(await there())) { gave = true; return reached(false) }
+  if (!out && free()) anew()
+}
+const there = (): Promise<boolean> => fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
 function draw(): void {
   if (!out && !slow && !going) return void bar?.remove()
   bar ??= Object.assign(document.createElement('button'), { type: 'button', className: 'off-line', title: 'Hide this line' })
@@ -106,7 +114,7 @@ function fetchAgain(): void {
     ran = Date.now()
     pause = Math.min(pause * 2 || 2000, 6e4)
     for (const f of run) f()
-    if (all) anew()
+    if (all) void sure()
   }
   if (Date.now() - ran > pause * 2 + 1e4) pause = 0
   if (pause) next = window.setTimeout(go, pause); else go()
@@ -131,8 +139,8 @@ let looking: Promise<void> | null = null
 const probe = (): Promise<void> => (looking ??= looks().finally(() => { looking = null }))
 async function looks(): Promise<void> {
   if (!out) return
-  const there = navigator.onLine && await fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
-  if (there) reached(true)
+  const is = navigator.onLine && await there()
+  if (is) reached(true)
   else if (out) { if (bar?.isConnected) bar.textContent = words(); look() }
 }
 addEventListener('online', () => { if (out) { clearTimeout(timer); timer = 0; wait = 1000; looking = null; void probe() } })   // one that hangs from before does not stand in its way

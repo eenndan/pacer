@@ -19,11 +19,11 @@ ok('three follow, three are unread', JSON.stringify(await count()) === '[3,3]')
 await d.ask('social/block', h[0], true)
 await d.ask('social/mute', h[1], true)
 ok('nothing of whom one blocked; of a muted one what they did with one\'s own', JSON.stringify(await count()) === '[2,2]')
-await c.ask('more/account/close', h[2])
+await c.ask('more/account/close', h[2], true)
 ok('and nothing of whoever is gone', JSON.stringify(await count()) === '[1,1]')
 // Both at the same moment: mostly each is kept, and whoever is away twice was taken off twice.
 await Promise.all([b.once('social/block', h[3], true), d.once('social/block', h[1], true)])
 const both = [await seen(b), await seen(d)]
 ok('two that block each other: everywhere the same', both.every((x) => x[0] !== null && new Set(x).size === 1))
-await Promise.all([[a, 0], [b, 1], [d, 3]].map(([p, i]) => p.ask('more/account/close', h[i])))
+await Promise.all([[a, 0], [b, 1], [d, 3]].map(([p, i]) => p.ask('more/account/close', h[i], true)))
 done()

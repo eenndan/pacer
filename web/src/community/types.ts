@@ -1,6 +1,6 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
-import type { Club, Comment, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Club, Comment, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, ProgressLap, Teacher, Track, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
 import type { Talk } from '../talk/clock'
 
@@ -137,8 +137,8 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 // ---- between two people (SRV-101) -------------------------------------------------------------------------
 
 /** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
-export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; lap: MyLap; /** Their quickest there a week ago: the same lap where nothing is new, absent where they had none yet. */ was?: MyLap }
-export interface MyLap { id: string; lapTimeS: number; createdAt: number; levelS?: number }
+/** `laps`: the quickest of every quarter of an hour and weather, so that whoever reads them can make days of them by their own calendar (social/came.ts). */
+export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; laps: Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs'>[] }
 export interface MyDriver { user: User; bests: MyBest[] }
 export const MINE_MAX = 30
 /** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */

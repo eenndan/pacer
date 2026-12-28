@@ -20,7 +20,16 @@ for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with l
 }
 await page.goto(`${BASE}/#/`)
 await ask('more/account/local', `pic_${salt}`)
+// What draws it is a worker, and says in the console alone that it cannot (world/poster.ts): red twice on the 28th of December, and nobody knew why (SRV-94).
+const said = [], from = Date.now()
+page.on('console', (m) => { if (/warning|error/.test(m.type()) && !/Permissions-Policy/.test(m.text())) said.push(`${((Date.now() - from) / 1000).toFixed(1)} s ${m.text().slice(0, 160)}`) })
+page.on('requestfailed', (r) => r.failure()?.errorText === 'net::ERR_ABORTED' || said.push(`${((Date.now() - from) / 1000).toFixed(1)} s ${r.failure()?.errorText} ${r.url().split('/').pop().slice(0, 60)}`))
 await page.goto(`${BASE}/#/me`); await page.reload()
-ok('and somebody new has a picture at the head of their page', await page.locator('.fst-dusk.on').waitFor({ timeout: 15000 }).then(() => true, () => false))
+const drawn = await page.locator('.fst-dusk.on').waitFor({ timeout: 15000 }).then(() => true, () => false)
+ok('and somebody new has a picture at the head of their page', drawn)
+if (!drawn) {
+  console.log(`     its place is ${await page.locator('.fst-dusk').count() ? 'there, and empty' : 'not there'}; said: ${said.slice(0, 8).join(' · ') || 'nothing'}`)
+  console.log(`     ${await page.locator('.fst-dusk.on').waitFor({ timeout: 20000 }).then(() => `it came after ${((Date.now() - from) / 1000).toFixed(1)} s`, () => 'nor did it come in 20 s more')}; ${said.slice(8, 14).join(' · ')}`)
+}
 await browser.close()
 process.exit(bad ? 1 : 0)
