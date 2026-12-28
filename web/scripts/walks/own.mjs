@@ -296,7 +296,7 @@ export default {
     const now = await laps()
     expect(asked === 0 && now.length === was.length && now.every((l, i) => l === was[i]), `${asked} times asked for the file; laps ${now}, they were ${was}`)
     expect(await page.locator('video').count() === 0 && await page.getByText('Without its film').count() === 1, 'it does not say that the film is not there')
-    // Home scrolled while the recording lay hidden, and it came back with its film small under an empty place (SRV-100: three of four).
+    // Home scrolled while the recording lay hidden, and it came back with its film small under an empty place (SRV-100: two of four).
     step('back from Home the film has its place')
     await page.evaluate(() => { location.hash = '#/' })
     await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 700)

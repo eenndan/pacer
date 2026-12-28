@@ -9,7 +9,7 @@ import { Card, CornerName, Grid, placeOf } from './statsParts'
 import { useStore } from './store'
 
 const sec = (v: number): string => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)} s`
-/** SRV-100: the corners add up to less than the lap, and nothing said where the rest went (four of four asked). */
+/** SRV-100: the corners add up to less than the lap, and nothing said where the rest went (three of four asked). */
 function between(s: Session, lapN: number): string {
   const lap = s.laps.find((l) => l.n === lapN), best = s.laps.find((l) => l.n === s.corners?.refLapN)
   if (!lap?.corners || !best?.corners || lap.corners.length !== best.corners.length) return ''
