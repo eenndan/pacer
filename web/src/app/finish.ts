@@ -1,0 +1,47 @@
+// SRV-100: whether it matters where a lap begins, and where it could. A line that Pacer guessed was asked about on every first page, and seven of eight new people stopped at that and none
+// answered. On 92 made-up drives at 46 tracks (docs/walks/2026-12-28-start-line.md) a guess on the right straight never moved the best lap by more than 0.042 s, wherever on it the
+// line lies; on another straight it did by up to 0.34 s. So there is one thing to ask, on which straight it is, and that only where the best lap would be another one. Pure, no DOM.
+import type { Session } from '../contracts'
+
+export interface Straight { /** The corner before it and the one after it. */ from: number; to: number; /** Its middle, square to the way driven, in the Session's metres. */ line: [number, number, number, number]
+  /** The middle, and how long it is, m. */ x: number; y: number; lengthM: number; /** The best lap if the laps began there, s. */ bestS: number; /** The line lies on it now. */ here: boolean }
+/** Shorter than this nobody puts a finish line on it. */
+const LEAST_M = 40, HALF_M = 12
+/** What GPS cannot tell of two laps. */
+export const LEVEL_S = 0.07
+
+/** The moments the drive passes the line the way of the best lap, s of the GPS clock. */
+function passes(s: Session, [x0, y0, x1, y1]: Straight['line'], ux: number, uy: number): number[] {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, out: number[] = []
+  for (let i = 1, was = NaN; i < s.x.length; i++) {
+    const at = (s.x[i]! - cx) * ux + (s.y[i]! - cy) * uy
+    if (was < 0 && at >= 0) {
+      const f = was / (was - at), x = s.x[i - 1]! + f * (s.x[i]! - s.x[i - 1]!), y = s.y[i - 1]! + f * (s.y[i]! - s.y[i - 1]!)
+      if (Math.hypot(x - cx, y - cy) <= HALF_M) out.push(s.t[i - 1]! + f * (s.t[i]! - s.t[i - 1]!))
+    }
+    was = at
+  }
+  return out
+}
+/** The straights a lap could begin on, in the order they are driven; none where the laps are too few to say. */
+export function straightsOf(s: Session): Straight[] {
+  const c = s.corners, best = s.laps.find((l) => l.n === c?.refLapN)
+  if (!c || !best || c.list.length < 2 || !(c.refDistM > 0)) return []
+  const d0 = s.dist[best.startIdx]!, whole = s.dist[best.endIdx]! - d0, k = whole / c.refDistM
+  const place = (m: number): number => { const d = d0 + (((m * k) % whole) + whole) % whole; let i = best.startIdx; while (i < best.endIdx && s.dist[i]! < d) i++; return i }
+  const usual = best.timeS
+  return c.list.flatMap((a, i): Straight[] => {
+    const b = c.list[(i + 1) % c.list.length]!, last = i === c.list.length - 1, end = last ? b.startDist + c.refDistM : b.startDist, lengthM = (end - a.endDist) * k
+    if (lengthM < LEAST_M) return []
+    const at = place((a.endDist + end) / 2), p = Math.max(best.startIdx, at - 3), q = Math.min(best.endIdx, at + 3), h = Math.hypot(s.x[q]! - s.x[p]!, s.y[q]! - s.y[p]!)
+    if (!(h > 0)) return []
+    const ux = (s.x[q]! - s.x[p]!) / h, uy = (s.y[q]! - s.y[p]!) / h, x = s.x[at]!, y = s.y[at]!, line: Straight['line'] = [x + uy * HALF_M, y - ux * HALF_M, x - uy * HALF_M, y + ux * HALF_M]
+    const t = passes(s, line, ux, uy), laps = t.slice(1).map((v, j) => v - t[j]!).filter((v) => v > 0.8 * usual)
+    return laps.length < 2 ? [] : [{ from: a.n, to: b.n, line, x, y, lengthM, bestS: Math.min(...laps), here: last }]
+  })
+}
+/** The most the best lap would change by, were the line on another straight; 0: by nothing GPS can tell. */
+export function matters(all: readonly Straight[]): number {
+  const now = all.find((x) => x.here), by = now ? Math.max(0, ...all.map((x) => Math.abs(x.bestS - now.bestS))) : 0
+  return by >= LEVEL_S ? by : 0
+}
