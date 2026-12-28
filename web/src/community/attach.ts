@@ -17,7 +17,7 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
       }
       case 'compare': {
         const got = await lapsOf([ref.a, ref.b, ...(ref.more ?? [])], r), a = got.get(ref.a), b = got.get(ref.b)
-        return a && b ? { ref: seenBy(ref, got), laps: [a, b], title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
+        return a && b ? { ref: seenBy(ref, got), laps: [a, b], ...(ref.more?.length ? { more: ref.more.flatMap((id) => got.get(id) ?? []) } : {}), title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref: bareOf(ref), gone: true }
       }
       case 'analysis': { const [{ analysis }, { turned, turns }] = await Promise.all([import('./api/analyses'), import('../analyses/turned')]), kept = await analysis(ref.id), x = turned(kept); return { ref, laps: [x.a, x.b], title: x.title, ...(turns(kept) ? { turned: true as const } : {}), ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
