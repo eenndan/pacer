@@ -111,7 +111,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
           <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
             {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
-            {is && laps.length && laps.every((x) => x.post.mine) ? <p class="k-meta">Nobody else has a public lap here yet</p> : laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => { props.onPick(x); ask('') }} />)}
+            {is && !q && !cls && !part && laps.length && laps.every((x) => x.post.mine) ? <p class="k-meta">Nobody else has a public lap here yet</p> : laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => { props.onPick(x); ask('') }} />)}
             {is && !q && (every.length > laps.length || part) ? <p class="k-meta">Slower laps: type the driver’s name</p> : null}
           </section>
         ) : null

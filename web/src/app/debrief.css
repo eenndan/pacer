@@ -108,4 +108,3 @@
 .db-said { gap: 0 14px; } .db-said span { flex: 1 0 100%; }
 .debrief:has(.db-ask) .db-laps { position: static; } .db-ask { scroll-margin: 12px; }
 .debrief .db-film .film-chip { left: auto; right: 12px; top: auto; bottom: 12px; width: auto; height: auto; min-height: 44px; padding: 0 14px; border-radius: 99px; font-size: 13px; white-space: nowrap; }
-.db-note { display: grid; gap: 14px; } .db-note textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2, #0000); color: var(--fg); font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }

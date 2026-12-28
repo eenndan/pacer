@@ -10,7 +10,7 @@ import { Busy, canKeep, copying, dropFilm, keepFilm, onCopying, stopCopying } fr
  *  what the browser allows, nor over 4 GB; there it is offered as before. */
 export async function keepAgain(files: ChapterFile[]): Promise<void> {
   const bytes = files.reduce((n, f) => n + f.file.size, 0), { quota = 0, usage = 0 } = await navigator.storage.estimate()
-  if (bytes > 4e9 || bytes > (quota - usage) / 10 || !(await canKeep(files)) || !(await keepFilm(files))) return
+  if (copying() || bytes > 4e9 || bytes > (quota - usage) / 10 || !(await canKeep(files)) || !(await keepFilm(files))) return
   toast(`Kept in Pacer, so that you need not choose it again: ${size(bytes)}`, { ms: 10_000, action: { label: 'Take out', run: () => void dropFilm(files).catch(() => toast("It wasn't taken out. Settings, Storage does it too", { bad: true })) } })
 }
 

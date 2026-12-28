@@ -191,7 +191,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     const is: Known = { tracks: all, track: there.track, name: named || unnamed(all), mine: there,
       start: { ...last, vehicleClass: chosen ? last.vehicleClass : me?.vehicleClass ?? last.vehicleClass, visibility: audience(who, latest?.items.find(driven)?.visibility) } }
     setTracks(all)
-    setFits(((best && trackOfLine(best, all)) ?? like)?.id ?? null)
+    setFits((best && trackOfLine(best, all))?.id ?? null)
     setTrack(is.track)
     setName(is.name)
     setMine(there)
@@ -376,6 +376,8 @@ function TrackPanel(props: { tracks: Track[]; /** The one that has the lap's lin
       <label class="mk-find"><Icon name="magnifying-glass" size={18} /><input type="text" aria-label="Track's name" aria-describedby={props.due ? 'mk-due' : undefined} placeholder="Find a track, or name a new one" maxLength={60} autocomplete="off" enterkeyhint="done" value={text} onInput={(e) => find(e.currentTarget.value)} /></label>
       {/* SRV-100: ten names, and not a word which of them the lap fits (two of two). */}
       {props.fits ? null : words ? null : <p class="k-meta mk-due">{props.tracks.length ? 'Your lap has the shape of none of these. Type the name of your track.' : 'Type the name of your track.'}</p>}
+      {/* Nobody found a place to say "the long one" (two of two). */}
+      {fresh && words ? <p class="k-meta mk-due">More than one layout there? Put yours in the name, such as “long”.</p> : null}
       {list.length && words ? null : fresh}
       {list.map((t) => <SheetRow key={t.id} icon={<TrackArt line={{ x: t.outline.map((p) => p[0]), y: t.outline.map((p) => p[1]) }} bare width={2} />} title={t.name} line={[t.id === props.fits ? 'Your lap fits it' : '', t.country, `${Math.round(t.lengthM)} m`].filter(Boolean).join(' · ')} on={t.id === props.on} onClick={() => pick(t.id)} />)}
       {list.length && words ? fresh : null}

@@ -63,11 +63,11 @@ export function detectTrack(lat: number, lon: number, seeds: readonly TrackSeed[
   return best
 }
 
-/** SRV-100: those the drive may be on, the likeliest first: that lies there and has a shape, then the nearest without one, as ever. By the place alone the second layout of a venue was the first one's in
+/** SRV-100: those the drive may be on: all that lie there and have a shape, the nearest first, and the nearest without one, as ever. By the place alone the second layout of a venue was the first one's in
  *  90 of 90 made-up drives, and in 42 its best. */
-export function tracksAt(lat: number, lon: number, seeds: readonly TrackSeed[]): TrackSeed[] {
-  const far = (e: TrackSeed): number => equirectMetres(lat, lon, e.centroid[0], e.centroid[1]), bare = detectTrack(lat, lon, seeds.filter((e) => !e.shape))
-  return [...seeds.filter((e) => e.shape && far(e) <= DETECT_RADIUS_M).sort((a, b) => far(a) - far(b)), ...(bare ? [bare] : [])]
+export function tracksAt(lat: number, lon: number, seeds: readonly TrackSeed[]): { shaped: TrackSeed[]; bare: TrackSeed | null } {
+  const far = (e: TrackSeed): number => equirectMetres(lat, lon, e.centroid[0], e.centroid[1])
+  return { shaped: seeds.filter((e) => e.shape && far(e) <= DETECT_RADIUS_M).sort((a, b) => far(a) - far(b)), bare: detectTrack(lat, lon, seeds.filter((e) => !e.shape)) }
 }
 
 /** track_db.all_tracks: the built-in ones with the user's over them; one of the same name takes its place. */

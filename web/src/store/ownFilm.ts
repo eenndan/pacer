@@ -48,6 +48,7 @@ export class Busy extends Error {}
 
 /** Copies them in; false: it was stopped. Throws a QuotaExceededError where they do not fit. What it had begun is taken out then, and nothing else. */
 export async function keepFilm(files: readonly ChapterFile[]): Promise<boolean> {
+  if (now) throw new Busy()   // whose progress and Stop these are
   await sweepFilms().catch(() => 0)   // first: what is left of others may be the room it needs
   const c = stop = new AbortController(), made: string[] = [], refs = files.map(refOf)
   now = { files, part: 0 }

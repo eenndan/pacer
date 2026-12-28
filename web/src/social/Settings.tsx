@@ -84,6 +84,8 @@ async function roomOf(): Promise<Room | null> {
   const parts = [{ key: 'own', name: 'Films of recordings', bytes: own }, { key: 'films', name: ROOM_FILMS, bytes: films }, { key: 'data', name: 'Laps, telemetry and messages', bytes: data }, { key: 'app', name: 'Pacer itself, to work offline', bytes: app }, { key: 'rest', name: films + data + app ? 'Other' : 'Laps, videos and Pacer itself', bytes: rest }]
   return { used, of: e.quota ?? 0, parts: parts.filter((p) => p.bytes >= 1000), safe: 'persist' in navigator.storage ? await navigator.storage.persisted().catch(() => false) : null, made }
 }
+/** The lighter copy that the open recording plays from stays. */
+const takeCopies = async (): Promise<number> => { const { files } = store.get(); return sweepTemp(true, files.length ? (await import('../video/proxy')).proxyKey(files) : '') }
 function Kept() {
   const [room, set] = useState<Room | null | undefined>(undefined), [last, setLast] = useState(0)
   const look = () => {
@@ -107,7 +109,7 @@ function Kept() {
       )}
       {room && room.safe !== null ? <Line icon="lock-simple" title={room.safe ? 'Kept until you clear it' : 'Keep it when space runs low'} line={room.safe ? undefined : 'A full browser may clear it by itself'}>{room.safe ? <Icon name="check" size={20} class="st-yes" label="On" /> : <button type="button" class="k-btn small" onClick={hold}>Keep</button>}</Line> : null}
       {room?.parts.some((p) => p.key === 'own') ? <Line icon="video-camera" title="Films of recordings" line="Laps and times stay. To see a film again you choose its file. A backup has no films"><button type="button" class="k-btn small" onClick={() => void takeOutFilms().then(() => toast('The films are out of this browser'), (e) => toast(e instanceof Busy ? 'A film is being kept just now. Try again after it' : "Not all of them went. Close the recording that is open, and try again", { bad: true })).finally(look)}>Take out</button></Line> : null}
-      {room && room.made >= 1000 ? <Line icon="video-camera" title={ROOM_FILMS} line={`${size(room.made)} are copies. The files you saved, your posts and your lap times stay`}><button type="button" class="k-btn small" onClick={() => void sweepTemp(true).then((left) => { look(); toast(left < 1000 ? 'The copies are out of this browser' : 'Not all of them went. One is being made just now', { bad: left >= 1000 }) })}>Take out</button></Line> : null}
+      {room && room.made >= 1000 ? <Line icon="video-camera" title={ROOM_FILMS} line={`${size(room.made)} are copies. The files you saved, your posts and your lap times stay`}><button type="button" class="k-btn small" onClick={() => void takeCopies().then((left) => { look(); toast(left < 1000 ? 'The copies are out of this browser' : `${size(left)} stay for now: made in the last minute, or of the recording that is open`) })}>Take out</button></Line> : null}
       <Line icon="download-simple" title="Back up" line={last ? `Last ${ago(last)}` : import.meta.env.VITE_ONLINE ? 'None yet. Your recordings here, with marks and notes, in one file' : 'None yet. One file, on your disk'}><button type="button" class="k-btn small" onClick={press('openBackup')}>Back up</button></Line>
       <Line icon="upload-simple" title="Restore" line="From a .pacerbackup file"><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></Line>
       <a class="st-line" href="#/library"><Icon name="folder-open" size={22} /><span><b>Library</b><small>Remove what you no longer need</small></span><Icon name="caret-right" size={18} class="st-go" /></a>

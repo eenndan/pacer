@@ -47,6 +47,11 @@ export async function moved(s: Session, had: NonNullable<Session['corners']>): P
   const { of, had: card } = await cardOf(s), to = card && s.corners && follow(had, s.corners)
   if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined || x.base || x.pair ? null : to(x.spot, x.left); return k ? { ...x, ...k } : x }))
 }
+/** What the driver has written of this recording's corners already, by their numbers here: a note opens with it. */
+export async function noted(s: Session): Promise<Map<number, string>> {
+  const { had } = await cardOf(s)
+  return new Map((s.corners?.list ?? []).flatMap((c) => { const k = at(s, c.n), x = k && had?.corners.find(k.is); return x?.words && !x.theirs ? [[c.n, x.words] as const] : [] }))
+}
 /** What the driver writes of corner `n` to do there; answers with the card's name. Throws `FULL` as well. */
 export async function noteNext(s: Session, n: number, words: string): Promise<string> {
   const k = at(s, n), { of } = await cardOf(s)
@@ -55,7 +60,7 @@ export async function noteNext(s: Session, n: number, words: string): Promise<st
     const there = was.find(k.is)
     if (!there) return joined(was, newCorner({ n, left: k.left, spot: k.spot, words: words.slice(0, WORDS) }), k.is)
     const { auto: _, theirs: __, ...old } = there
-    return was.map((x) => (x === there ? { ...old, words: words.slice(0, WORDS) } : x))
+    return was.map((x) => (x === there ? { ...old, at: Date.now(), words: words.slice(0, WORDS) } : x))   // meant from now on: a drive before it had not set out to do it
   })
   return of.name
 }

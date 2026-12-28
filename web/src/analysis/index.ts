@@ -45,8 +45,8 @@ import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
 import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
 import { idealSection } from './statsIdeal'
-import { type Shape, layouts, shapeOf } from '../social/layouts'
-import { fitStartLine, latLonLines, placeUnknownStartLine, seedLine, tracksAt, withSaved, type TrackSeed } from './track'
+import { type Shape, offBy, shapeOf } from '../social/layouts'
+import { detectTrack, fitStartLine, latLonLines, placeUnknownStartLine, seedLine, tracksAt, withSaved, type TrackSeed } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
 
@@ -197,6 +197,9 @@ function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
   }
 }
 
+/** Between two fixes of a lap, s: past it the way between them is not known. */
+const GAP_S = 1
+
 /** Run the whole pipeline; also returns what the Session has no field for. */
 export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   meta: { key: string; name: string; bytes: number }, opts: AnalyzeOptions = {}):
@@ -238,29 +241,30 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const origin = laps.centreOrigin()
     laps.setOrigin(origin)
     let seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home?.name ? { name: opts.home.name } : null, unlike: string | undefined
-    /** The quickest lap there is by the lines as they are now, as an outline. */
-    const outline = (): Shape | null => {
-      let best = -1, least = Infinity
-      for (const i of classifyLaps(laps).valid) { const { timeS } = laps.lap(i); if (timeS < least) { least = timeS; best = i } }
-      const c = best < 0 ? null : laps.lapColumns(best), m = c?.x.length ?? 0
-      return c && m > 8 ? shapeOf({ lengthM: laps.lap(best).distanceM, x: Array.from(c.x), y: Array.from(c.y) }) : null
+    /** The outlines of the quickest laps by the lines as they are now, of those that GPS followed all the way: over a gap the lap went straight on, and is of another shape. */
+    const outlines = (most = 3): Shape[] => {
+      const all: Shape[] = []
+      for (const i of [...classifyLaps(laps).valid].sort((a, b) => laps.lap(a).timeS - laps.lap(b).timeS)) {
+        const c = laps.lapColumns(i), m = c.x.length
+        if (m <= 8 || c.t.some((t, k) => k > 0 && t - c.t[k - 1]! > GAP_S)) continue
+        if (all.push(shapeOf({ lengthM: laps.lap(i).distanceM, x: Array.from(c.x), y: Array.from(c.y) })) >= most) break
+      }
+      return all
     }
+    /** How far this drive is from a saved track: any of its laps will do. null: it has none whole by the lines there are, and that says nothing. */
+    const off = (t: TrackSeed): number | null => { const all = outlines(); return all.length ? Math.min(...all.map((o) => offBy(t.shape!, o))) : null }
     let line: Line
     try {
       if (opts.home) laps.setLines(line = opts.home.line)
       else {
-        let at: Line | null = null
-        // SRV-100: a saved track by its lap's shape, not by its place alone. One without a shape is known as ever; and where this drive has no lap by its line, that says nothing either way.
-        for (const t of tracksAt(origin.lat, origin.lon, withSaved(opts.tracks ?? []))) {
-          const l = fitStartLine(laps, seedLine(core, origin, t)), is = t.shape && outline()
-          if (!t.shape || (is && layouts(t.shape, is, 'said') !== 'other')) { seed = t; at = l; unlike = undefined; break }
-          unlike ??= t.name
-        }
-        if (at) line = at
-        else {
-          const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
-          line = placeUnknownStartLine(laps, x, y, f.speed3d)
-        }
+        // SRV-100: a saved track by its lap's shape, not by its place alone. One without a shape is known as ever.
+        const guess = (): Line => { const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt); return placeUnknownStartLine(laps, x, y, f.speed3d) }
+        const fitted = (t: TrackSeed): Line => fitStartLine(laps, seedLine(core, origin, t)), { shaped, bare } = tracksAt(origin.lat, origin.lon, withSaved(opts.tracks ?? []))
+        let by = shaped.map((t) => { fitted(t); return { t, m: off(t) } })
+        // Not once round by a track's own line: by any line then. And where there is no whole lap at all, the place is all that is known of it.
+        if (by.some((x) => x.m === null)) { guess(); by = by.map((x) => ({ ...x, m: x.m ?? off(x.t) })) }
+        const is = by.length && by.every((x) => x.m === null) ? detectTrack(origin.lat, origin.lon, [...shaped, ...(bare ? [bare] : [])]) : by.filter((x) => x.m !== Infinity).sort((a, b) => (a.m ?? 1e9) - (b.m ?? 1e9))[0]?.t ?? bare
+        if (is) { seed = is; line = fitted(is) } else { unlike = shaped[0]?.name; line = guess() }
       }
     } catch (e) {
       // Fixes that differ only in the last bits (a kart parked with the camera on): the line
@@ -274,7 +278,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity]
       for (let i = 0; i < f.lat.length; i++) { a = Math.min(a, f.lat[i]); b = Math.min(b, f.lon[i]); c = Math.max(c, f.lat[i]); d = Math.max(d, f.lon[i]) }
       const [first, ...rest] = latLonLines(core, origin, [start, ...sectors])
-      const shape = outline()
+      const [shape] = outlines(1)
       return { centroid: [origin.lat, origin.lon], bbox: [a, b, c, d], start: first, sectors: rest, ...(shape ? { shape } : {}) }
     }
     const toLocal: Analysis['toLocal'] = (ls) => ls.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }))
