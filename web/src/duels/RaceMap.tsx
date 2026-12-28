@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, type Dot, viewOf } from '../compare/mapDraw'
 import type { Span } from '../compare/types'
 import { still, useCanvas } from '../compare/useCanvas'
+import { isLevel } from '../compare/level'
 import { groundOf, initialsOf } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { reducedMotion } from '../kit/theme'
 import type { User } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
+import { thanSaid } from '../social/quicker'
 import type { Face } from './faceOff'
 import './duels.css'
 
@@ -26,11 +28,13 @@ function faceOf(u: Pick<User, 'name' | 'avatarSeed'>): HTMLCanvasElement {
 }
 
 export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' | 'avatarSeed'>, Pick<User, 'name' | 'avatarSeed'>]; /** A stretch to go round and round in; none: the whole lap. */ window?: Span | null
-  part?: number | null; /** What each is called beside the gap. */ names: readonly [string, string]; auto?: boolean; bare?: boolean; class?: string }) {
+  part?: number | null; /** What each is called beside the gap. */ names: readonly [string, string]; /** What it comes to once both are through, as the page says it: the first less the second, s. */ end?: { s: number; level?: number; at?: string }; auto?: boolean; bare?: boolean; class?: string }) {
   const { face, window: win } = props, [a, b] = face.answer.laps.map((l) => l.lap) as [Face['laps'][0], Face['laps'][0]], from = win?.[0] ?? 0, to = win?.[1] ?? 1
   const [playing, play] = useState(!!props.auto && !reducedMotion()), [rate, setRate] = useState(1)
   const gap = useRef<HTMLSpanElement>(null), slider = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null)
   const faces = useMemo(() => props.users.map(faceOf) as [HTMLCanvasElement, HTMLCanvasElement], [props.users[0].name, props.users[1].name])
+  /** It stands because the lap was over, and not because somebody stopped it: a corner that is chosen then is played. */
+  const ended = useRef(false)
   const run = useRef({ s: 0, seen: true }).current, laps = [a, b]
   const at0 = laps.map((l) => atFraction(l.t, from)), whole = Math.max(...laps.map((l, i) => atFraction(l.t, to) - at0[i]!))
   const place = (i: number, s: number): number => Math.min(to, fractionAt(laps[i]!.t, at0[i]! + s))
@@ -52,12 +56,14 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
     if (slider.current) slider.current.value = String(Math.round((1000 * run.s) / whole))
     if (!gap.current) return
     const p = Math.min(place(0, run.s), place(1, run.s)), d = atFraction(b.t, p) - at0[1]! - (atFraction(a.t, p) - at0[0]!), ahead = Math.abs(d) < 0.005 ? null : d > 0 ? 0 : 1
-    gap.current.textContent = ahead === null ? 'Level' : `${props.names[ahead]} +${Math.abs(d).toFixed(2)}`
-    gap.current.className = `du-gap tnum ${ahead === null ? '' : `s${ahead}`}`
+    // No sign beside a name: "You +0.48" was asked whether that is good, beside a lead of 0.693 (SRV-97.6). On the way it is so far; at the end the figure the page has, not a second one.
+    const { end } = props, done = run.s >= whole - 0.01, s = done && end ? end.s : -d, close = done && !!end?.at && isLevel(s, end.level), by = close ? null : done && end ? (s ? (s < 0 ? 0 : 1) : null) : ahead
+    gap.current.textContent = by === null ? (close ? `Too close for GPS to tell ${end!.at}` : done ? 'The same time' : 'Level so far') : `${props.names[by]} ${done ? (end?.at ? `${Math.abs(s).toFixed(2)}\u00a0s quicker ${end.at}` : thanSaid(-Math.abs(s), end?.level)) : `${Math.abs(d).toFixed(2)}\u00a0s ahead so far`}`
+    gap.current.className = `du-gap tnum ${by === null ? '' : `s${by}`}`
   }
   const now = useRef(show)
   now.current = show
-  useEffect(() => { run.s = reducedMotion() && !win ? whole : 0; now.current() }, [face, from, to])
+  useEffect(() => { run.s = reducedMotion() && !win ? whole : 0; now.current(); if (ended.current) { ended.current = false; play(true) } }, [face, from, to])
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => { run.seen = !!e?.isIntersecting })
     io.observe(box.current!)
@@ -72,7 +78,11 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
       if (run.seen && !document.hidden) {
         run.s += dt * rate * (win ? 0.6 : 1)
         // A moment at the end, to see who is there.
-        if (run.s > whole + (win ? 0.5 : 1.6)) run.s = 0
+        if (run.s > whole + (win ? 0.5 : 1.6)) {
+          // On a page the whole lap stands at its end, where the result is: it began again under whoever waited for that (SRV-97.7).
+          if (!win && !props.bare) { run.s = whole; now.current(); ended.current = true; play(false); return }
+          run.s = 0
+        }
         now.current()
       }
       id = requestAnimationFrame(step)
@@ -86,8 +96,8 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
         <span ref={gap} class="du-gap tnum">Level</span></div>
       {props.bare ? null : (
         <div class="du-race-bar">
-          <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill /></button>
-          <input ref={slider} type="range" min={0} max={1000} defaultValue="0" aria-label="Moment of the lap" onInput={(e) => { play(false); run.s = (Number(e.currentTarget.value) / 1000) * whole; layers.over(); now.current() }} />
+          <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && run.s >= whole) run.s = 0; ended.current = false; play(!playing) }}><Icon name={playing ? 'pause' : 'play'} fill /></button>
+          <input ref={slider} type="range" min={0} max={1000} defaultValue="0" aria-label="Moment of the lap" onInput={(e) => { ended.current = false; play(false); run.s = (Number(e.currentTarget.value) / 1000) * whole; layers.over(); now.current() }} />
           <button type="button" class="du-rate" aria-label={`Speed ${rate} times`} onClick={() => setRate(rate === 1 ? 2 : rate === 2 ? 4 : 1)}>{rate}×</button>
         </div>
       )}

@@ -4,7 +4,7 @@ export function CornerStrip(props: { cuts: readonly Cut[]; names: readonly [stri
   const { cuts, names } = props, most = Math.max(100, ...cuts.map((c) => Math.abs(c.ms))), won = (w: 0 | 1) => cuts.filter((c) => c.by === w).length
   return (
     <div class="du-strip">
-      <p class="du-strip-who s0"><i aria-hidden="true">▲</i><b>{names[0]}</b><span class="tnum">{won(0)}</span></p>
+      <p class="du-strip-who s0"><i aria-hidden="true">▲</i><b>{names[0]}</b><small>quicker in</small><span class="tnum">{won(0)}</span></p>
       <div class="du-strip-row" role="group" aria-label="Corner by corner">
         {cuts.map((c) => {
           const said = c.by === null ? 'level' : `${names[c.by]} by ${(Math.abs(c.ms) / 1000).toFixed(2)} seconds`, h = `${c.by === null ? 4 : 14 + (Math.abs(c.ms) / most) * 86}%`
@@ -16,7 +16,7 @@ export function CornerStrip(props: { cuts: readonly Cut[]; names: readonly [stri
           )
         })}
       </div>
-      <p class="du-strip-who s1"><i aria-hidden="true">▼</i><b>{names[1]}</b><span class="tnum">{won(1)}</span></p>
+      <p class="du-strip-who s1"><i aria-hidden="true">▼</i><b>{names[1]}</b><small>quicker in</small><span class="tnum">{won(1)}</span></p>
     </div>
   )
 }

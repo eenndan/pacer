@@ -1,5 +1,5 @@
 // Who was quicker, and by how much (SRV-97.6): a sentence with a name, and no sign to be read. Loaded by ../smoke.mjs, which says how to run them.
-import { expect, PHONE } from '../smoke-kit.mjs'
+import { engine, expect, PHONE } from '../smoke-kit.mjs'
 
 export default {
   // "Compare −0.146": four of four asked whose the minus is. On a card it is a sentence; near ones say that it is not sure, and a card of somebody to follow does not cut that off.
@@ -37,5 +37,85 @@ export default {
     await page.locator('.rcd-held').nth(3).waitFor()
     const met = await page.locator('.rcd').evaluateAll((all) => all.filter((c) => { const t = c.querySelector('.rcd-foot .k-time')?.getBoundingClientRect(), b = c.querySelector('.rcd-acts')?.getBoundingClientRect(); return t && b?.width && t.top < b.bottom - 4 }).map((c) => c.innerText.replace(/\s+/g, ' ')))
     expect(!met.length, `the time is among the buttons: ${met.join(' / ')}`)
+  } },
+  // Four of four coaches stopped where "C2 Level" stood under "+0.317, You ahead" at C2, did not know what "the cursor's place" is, and saw two planes to send with (SRV-97.7).
+  'review-says-of-what': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/review/rq-s9')
+    await page.getByText(/^Hopper Hex was 0\.205\ss quicker than Gravel Gecko\.$/).waitFor()
+    await page.getByText('Gravel Gecko, against Hopper Hex, in C2 alone').waitFor()
+    await page.locator('.rn-facts').getByText(/^0\.\d\d s slower$/).waitFor()
+    expect(!(await page.getByRole('main').getByRole('button', { name: /^Send to/ }).count()), 'a second button to send with, at the top')
+    // By there, and with a name: no sign beside it.
+    await page.locator('input[type=range]').first().evaluate((e) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, String(Number(e.max) * 0.2)); e.dispatchEvent(new Event('input', { bubbles: true })) })
+    const told = page.locator('.cmp-delta').filter({ hasText: /ahead so far/ })
+    await told.waitFor()
+    const says = (await told.innerText()).replace(/\s+/g, ' ')
+    expect(/^0\.\d{3} s (Gravel Gecko|Hopper Hex) ahead so far$/.test(says), `on the films: ${says}`)
+    await on('button', /^Move to where the film is$/).click()
+    const note = page.getByRole('textbox', { name: /^Note at .*\d+ m$/ })
+    // Put there it stays there: the metre was gone once the note was added, and off a corner the next one stood at "0 m" and Send was grey with no word why.
+    const at = (await note.getAttribute('aria-label')).replace('Note at ', '')
+    await note.fill('Look further ahead here')
+    await on('button', `Add note at ${at}`).click()
+    await page.locator('.rn-at').getByText(at).waitFor()
+    // Of the two that were asked about and cost time, not of one too close to tell where the note happens to be.
+    await page.getByText(/^Gravel Gecko reads “C[29]: work on this first”/).waitFor()
+    expect(await on('button', 'Send review, 1 note').isEnabled(), 'a note is written, and Send does nothing')
+    // Another corner, chosen under the films: the note goes there, and the films say what it comes to before they run.
+    await on('button', 'C9').first().click()
+    await page.getByRole('textbox', { name: 'Note at C9' }).waitFor()
+    await page.locator('.cmp-delta').getByText(/^Hopper Hex quicker in C9$/).waitFor()
+    await on('button', 'More').click()
+    await on('dialog', 'Gravel Gecko’s request').getByRole('button', { name: /^Send this request to somebody/ }).click()
+    await page.getByRole('dialog', { name: /^Send/ }).waitFor()
+    return says
+  } },
+  // "You +0.48" on the map of a duel that is led by 0.693: a plus for who leads. On the way it is so far, and at the end the lead itself.
+  'duel-says-one-lead': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go, on }) => {
+    await go('?social-as=apex_otter#/duel/dm-5947-won')
+    const gap = page.locator('.du-gap'), top = (await page.locator('.du-lead strong').innerText()).match(/\d\.\d{3}/)[0], at = (share) => on('slider', 'Moment of the lap').evaluate((e, s) => { e.value = String(1000 * s); e.dispatchEvent(new Event('input', { bubbles: true })) }, share)
+    await gap.waitFor()
+    await at(1)
+    await gap.getByText(new RegExp(`^You ${top}\\ss quicker$`)).waitFor()
+    const seen = []
+    for (const s of [0.2, 0.4, 0.6, 0.8]) { await at(s); seen.push(await gap.innerText()) }
+    expect(seen.every((t) => /^(Level so far|.+ \d+\.\d\d\ss ahead so far)$/.test(t)), `on the way: ${seen.join(' / ')}`)
+    // A corner played alone comes to what the row above says of it. It stands at the end by itself now: a corner that is chosen then is played all the same.
+    const c = page.locator('.du-strip-row button:not(.level)').first(), by = await c.locator('small').innerText()
+    await c.click()
+    await page.locator('.du-cut').getByText(`${by} s`).waitFor()
+    await at(1)
+    await gap.getByText(new RegExp(`${by.replace('.', '\\.')}\\ss quicker in C\\d+$`)).waitFor().catch(async () => { throw new Error(`the row says ${by}, the map ${await gap.innerText()}`) })
+    return seen.join(' / ')
+  } },
+  // Four times the size on a phone: both pages were wider than it, a name went under the other half and the figure over the map was cut off.
+  'review-and-duel-large': { as: PHONE, walk: async ({ page, ctx, go }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    const cdp = await ctx.newCDPSession(page)
+    for (const standard of [32, 64]) for (const width of [320, 390]) {
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard } }); await page.setViewportSize({ width, height: 844 })
+      for (const at of ['#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
+        await page.goto('about:blank'); await go(`?social-as=apex_otter${at}`)
+        await page.locator(at.includes('duel') ? '.du-gap' : '.rs-player').waitFor(); await page.waitForTimeout(400)
+        // At the end of the lap the map says most.
+        if (at.includes('duel')) await page.getByRole('slider', { name: 'Moment of the lap' }).evaluate((e) => { e.value = '1000'; e.dispatchEvent(new Event('input', { bubbles: true })) })
+        // GitHub's letters are a sixth wider than those here: both are looked at, and what sticks out is named.
+        for (const font of ['its own font', 'a wide font']) {
+          if (font === 'a wide font') { await page.evaluate(() => document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"')); await page.waitForTimeout(300) }
+          const { over, out } = await page.evaluate((w) => {
+            const slides = (e) => { for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) if (getComputedStyle(q).overflowX !== 'visible') return true; return false }, out = []
+            for (const e of document.querySelectorAll('main *')) {
+              const words = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()), told = e.matches('.du-gap, .du-lead strong, .du-name, .du-race-map, .du-race-map canvas')   // these lie in a box that cuts
+              if (!e.checkVisibility() || (slides(e) && !told)) continue
+              const r = document.createRange(); r.selectNodeContents(e)
+              const b = (words ? r : e).getBoundingClientRect()
+              if (b.width && (b.right > w + 1 || b.left < -1)) out.push(`${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${e.textContent.trim().slice(0, 30)}" from ${Math.round(b.left)} to ${Math.round(b.right)}`)
+            }
+            return { over: document.documentElement.scrollWidth - w, out }
+          }, width)
+          expect(over <= 0 && !out.length, `${at} at ${width} px, letters of ${standard}, ${font}: ${over} px too wide: ${out.slice(-6).join(' / ')}`)
+        }
+      }
+    }
   } },
 }

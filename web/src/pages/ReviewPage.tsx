@@ -1,9 +1,9 @@
 // One request for a review (WEB-220): the two laps, and beside them what is written: by whoever reviews, or for the driver who asked.
-import { lapLevel } from '../compare/level'
+import { lapLevel, ownLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { Apart, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -14,7 +14,9 @@ import type { ReviewRequest } from '../community/types'
 import { useLive } from '../community/use'
 import type { Span } from '../compare/types'
 import type { Pin } from '../compare/ComparePlayer'
+import type { LapPost } from '../social/contracts'
 import { NotHere } from '../social/NotHere'
+import { whoSaid } from '../social/quicker'
 import { to } from '../social/routes'
 import { Heading, Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
@@ -34,6 +36,7 @@ export default function ReviewPage({ args }: PageProps) {
   return live.data ? <One q={live.data.q} me={live.data.me} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 
+const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
 /** The corner a question names in its words: "Why am I slow in turn 2?" (SRV-101). */
 const named = (ask: string, has: readonly { n: number }[]): number | undefined => { const n = /\b(?:[Tt]urn|[Cc]orner)\s*(\d{1,2})\b|\b[CT](\d{1,2})\b/.exec(ask), at = Number(n?.[1] ?? n?.[2]); return n && has.some((r) => r.n === at) ? at : undefined }
 function One(props: { q: ReviewRequest; me: string }) {
@@ -56,12 +59,12 @@ function One(props: { q: ReviewRequest; me: string }) {
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
         <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
-        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><Apart s={q.lap.lapTimeS - vs.lapTimeS} level={lapLevel(q.lap, vs)} /></> : null}</div>
-        <button type="button" class="k-icon-btn" aria-label="Send to" title="Send to" onClick={(e) => void openSend({ kind: 'review', id: q.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-        {q.mine ? <button type="button" class="k-icon-btn" aria-label="More" onClick={() => void menu(q)}><Icon name="dots-three" /></button> : null}
+        <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
+        {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
+        <button type="button" class="k-icon-btn" aria-label="More" onClick={(e) => void menu(q, e.currentTarget)}><Icon name="dots-three" /></button>
       </header>
       <div class="rv-grid">
-        <div class="rv-stage">{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} onCorner={show} onAt={() => {}} onWindow={zoom} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
+        <div class="rv-stage">{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) light(r.n) }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
         <aside class="rv-side">
           {laps ? <>
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}
@@ -77,10 +80,11 @@ function One(props: { q: ReviewRequest; me: string }) {
     </div>
   )
 }
-function menu(q: ReviewRequest): Promise<void> {
-  return openSheet({ title: 'Your request' }, (close) => <>
+function menu(q: ReviewRequest, from: HTMLElement): Promise<void> {
+  return openSheet({ title: q.mine ? 'Your request' : `${q.lap.author.name}’s request` }, (close) => <>
+    <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Send this request to somebody" line="The question and the laps" onClick={() => { close(); void openSend({ kind: 'review', id: q.id }, from) }} />
     <SheetRow icon={<Icon name="path" />} title="Open the lap" href={to.lap(q.lap.id)} />
     {q.vs ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Open in Compare" href={to.compare(q.vs.id, q.lap.id)} /> : null}
-    {q.state !== 'closed' ? <SheetRow icon={<Icon name="x" />} title="Close the request" line="No more reviews; those written stay" onClick={() => { close(); void closeReview(q.id).then(() => toast('Closed'), (e) => toast(lineOf(e), { bad: true })) }} /> : null}
+    {q.mine && q.state !== 'closed' ? <SheetRow icon={<Icon name="x" />} title="Close the request" line="No more reviews; those written stay" onClick={() => { close(); void closeReview(q.id).then(() => toast('Closed'), (e) => toast(lineOf(e), { bad: true })) }} /> : null}
   </>)
 }
