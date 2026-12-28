@@ -22,7 +22,7 @@
   "community/days/dayTalk \"dy-none\"": {"few":"refused, 404","nobody":"refused, 401"},
   "community/days/dayTalk \"many-9~t\"": {"most":"refused, 404"},
   "community/days/days [midnights]": {"most":1274,"few":15,"nobody":4},
-  "community/drivers/myDrivers": {"most":3276,"few":6,"nobody":3},
+  "community/drivers/myDrivers": {"most":1871,"few":6,"nobody":3},
   "community/drivers/myPeople": {"most":157,"few":6,"nobody":3},
   "community/duels/duel \"many-1\"": {"most":23,"few":23,"nobody":21},
   "community/duels/duelTalk \"many-1\"": {"most":14,"few":14,"nobody":12},

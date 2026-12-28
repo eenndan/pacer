@@ -24,8 +24,10 @@ export { Always }
 const s2 = (ms: number) => `${hundredths(ms)}\u00a0s`
 export interface Odd { part: number; n: number; slot: number; u: Unusual; /** Of how many laps, this one too. */ there: number }
 export async function oddIn(t: Table, slots: readonly number[]): Promise<{ odd: Odd[]; most: number }> {
-  const odd: Odd[] = []
+  const odd: Odd[] = [], own = slots.length === 2 && new Set(slots.map((i) => t.slots[i]!.post.author.id)).size === 1 && !slots.every((i) => t.slots[i]!.key.startsWith('open-'))
   let most = 1
+  // One driver's laps of two days: what they usually do is of both days together, and called the lap of a month ago "unusual" for being slower. That is what is asked, and no doubt about it (SRV-97.11).
+  if (own) return { odd, most }
   for (const i of slots) {
     const d = await theirLaps(t, i, slots.find((k) => k !== i) ?? i)
     most = Math.max(most, d.there)
