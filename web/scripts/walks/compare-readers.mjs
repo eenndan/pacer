@@ -7,7 +7,7 @@ const at = (page) => page.evaluate(() => Number(document.querySelector('.cmp-scr
 const still = (page) => until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length > 1 && v.every((x) => x.paused && !x.seeking && x.readyState > 1) }, 'the films do not come to rest')
 /** The names of a page's rows that lie over one another there. */
 const onEachOther = (page, q) => page.evaluate((q) => { const all = [...document.querySelectorAll(q)].filter((e) => e.offsetWidth).map((e) => [e.innerText.replace(/\s+/g, ' '), e.getBoundingClientRect()]); return all.flatMap(([a, r], i) => all.slice(i + 1).flatMap(([b, s]) => (r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1 ? [`"${a}" and "${b}"`] : []))) }, q)
-const chosen = async (page, on, name) => { const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name, exact: true }); if (await part.isVisible()) await part.click(); else { await on('button', `${name}; stay in it`).click() } }
+const chosen = async (page, on, name) => { const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name, exact: true }); if (await part.isVisible()) await part.click(); else for (let i = 0; i < 12 && !(await on('button', `${name}; back to the whole lap`).count()); i++) { await on('button', 'Next corner').first().click(); await page.waitForTimeout(150) } }
 
 export default {
   // The films begin by themselves; "Pause" pressed just then is a pause, and the place gone to next is where the post begins.
