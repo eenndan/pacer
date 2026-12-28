@@ -25,6 +25,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { AWAKE, awake } from './awake.mjs'
 import { deal } from './edge-runner.mjs'
 import { firefox, webkit } from './quiet.mjs'
 import { after, args, dist, engine, show, web } from './smoke-kit.mjs'
@@ -77,8 +78,9 @@ const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 if (by) console.log(`      as at ${new Date().toISOString().slice(0, 16)}`)
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
+const plain = args.includes('--plain')
 const browser = engine === 'chrome'
-  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
+  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(plain ? ['--disable-gpu', '--disable-software-rasterizer', ...AWAKE] : [])] })
   : engine === 'webkit' ? await ownProfiles() : await firefox.launch({ headless: !show })
 // In each context, also of a browser that a walk opens itself.
 if (by) { const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.addInitScript(clock, by); return c } }
@@ -115,7 +117,15 @@ async function shaders() {
   await c.close()
   console.log(`      the first page ${how} ${s(Date.now() - from)}`)
 }
-let bad = 0, asked = 0, cut = false
+let bad = 0, asked = 0, cut = false, woken = 0
+/** Which walk under way each page is of. */
+const whose = new WeakMap()
+const lookAfter = engine === 'chrome' && plain ? awake(browser, (p) => {
+  const w = whose.get(p)
+  woken++
+  console.log(`      ${w.name}: Chrome drew nothing more, and its drawing was begun anew (awake.mjs)`)
+  if (++w.woken > 1) w.wrong.push(`Chrome stopped drawing ${w.woken} times in this walk alone: once is Chrome's, more is what the page asks of it`)
+}) : null
 const abroad = new Set()
 
 /** In the page, once its walk has failed: where it is, what still loads, and its first words. */
@@ -148,10 +158,12 @@ function lost(e) {
 process.on('uncaughtException', lost)   // of a promise too
 
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong, from, at: '' }
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = [], mine = { name, wrong, from, at: '', woken: 0 }
   under.push(mine)
   let page, told
+  const cared = (p) => { whose.set(p, mine); void lookAfter?.(p) }
   const watched = (p) => {
+    cared(p)
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
@@ -175,7 +187,7 @@ async function run(name) {
     if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
     all.push(ctx)
     // One a walk opens by itself is looked at and closed with the rest: stuck in there, it was neither told of nor ended.
-    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); return c } } })
+    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); c.on('page', cared); return c } } })
     ctx.browser = () => its
     ctx.on('page', watched)
     ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
@@ -237,6 +249,6 @@ try {
   if (engine === 'webkit' && process.platform === 'linux') await shaders()
   await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n).catch(lost) }))
   if (cut) await new Promise(() => {})   // it ends as one that was cut off, and not as all well
-  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+  console.log(`${NAMES.length} walks${times > 1 ? `, ${times} times each` : ''}, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address${woken ? `; Chrome woken ${woken} times` : ''}; ${s(Date.now() - t0)}`)
 } catch (e) { bad++; console.error(e) }   // not left to `lost`: with a browser and a server open the run would never end
 await end(bad ? 1 : 0)
