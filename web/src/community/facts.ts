@@ -87,7 +87,7 @@ export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: 
   return `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(r.dMs)} in C${r.n} alone${y && `: ${y}`}`
 }
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
-export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost.find((r) => r.n === f.first) ?? f.lost[0], names) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
+export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost.find((r) => r.n === f.first) ?? f.lost[0], names) : !f.level && f.dS < 0 && f.won[0] ? lossLine(f, f.won[0], names) /* the first is the quicker one: "Spread over the lap" stood on a card where the page had the corner (SRV-97.11) */ : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 

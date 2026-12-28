@@ -47,7 +47,7 @@ export default function Became(props: { handle: string | null; me: string; track
         return (
           <li key={v.id}>
             <a class="cm-what" href={to.review(q.id)}><span class="cm-c">C{v.first}</span><span><b class={moved ? 'gain' : undefined}>{says}</b><small>{props.handle === null ? `${v.by.name}, ` : ''}{dayOf({ createdAt: v.at }).on}{words ? `: “${words}”` : ''}</small></span><Icon name="caret-right" size={16} /></a>
-            {left ? <a class="cm-left" href={left.href}><Icon name="square-split-horizontal" size={18} />{props.handle === null ? `${v.by.name} is ${s2(left.ms)} quicker there` : `You are ${s2(left.ms)} quicker there`}<Icon name="caret-right" size={16} /></a> : null}
+            {left ? <a class="cm-left" href={left.href}><Icon name="square-split-horizontal" size={18} />Still {s2(left.ms)} slower there than {props.handle === null ? v.by.name : 'you'}<Icon name="caret-right" size={16} /></a> : null}
           </li>
         )
       })}</ul>

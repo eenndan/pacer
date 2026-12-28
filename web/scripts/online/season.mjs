@@ -115,12 +115,12 @@ try {
     for (let i = 0; i < 20 && !all; i++) { all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1); if (!all) await page.waitForTimeout(150) }
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
-    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
+    return words.includes(`${byS.toFixed(3)} s quicker than on the first day`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
   })
   await go('#/me?progress')
-  await line('and from Progress, which says from the first lap to the best', async () => {
-    await page.getByText('First lap to best').waitFor()
-    await page.getByRole('button', { name: 'Send them' }).click()
+  await line('and from Progress, which says how much since the first day', async () => {
+    await page.getByText(/quicker than on .*, the first (dry |)day/).first().waitFor()
+    await page.getByRole('button', { name: 'Send the two' }).first().click()
     await dialog.getByRole('button', { name: 'Send to somebody else' }).waitFor()
     await page.waitForTimeout(300); await close()
   })

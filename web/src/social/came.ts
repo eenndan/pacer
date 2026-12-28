@@ -12,7 +12,7 @@ export interface Way {
   /** Oldest first, all in one weather. */
   days: Day[]; first: Day; /** With the best lap. */ top: Day; last: Day
   /** There were days in other weather, which are held against none of these. */
-  others: boolean
+  others: boolean; /** One of them was before the first of these. */ rained: boolean
 }
 /** The day a lap is told with: the one it was driven where the driver said so, else the one it was shared, and called that. The year only where it is another than this one. */
 export function dayOf(l: { createdAt: number; droveOn?: string }): { at: number; on: string; said: string } {
@@ -29,7 +29,7 @@ export function daysOf(laps: readonly DayLap[]): Day[] {
 export function wayOf(laps: readonly DayLap[]): Way | null {
   if (!laps.length) return null
   const best = [...laps].sort(quicker)[0]!, days = daysOf(laps.filter((l) => l.conditions === best.conditions))
-  return { days, first: days[0]!, top: days.find((d) => d.best === best)!, last: days.at(-1)!, others: laps.some((l) => l.conditions !== best.conditions) }
+  return { days, first: days[0]!, top: days.find((d) => d.best === best)!, last: days.at(-1)!, others: laps.some((l) => l.conditions !== best.conditions), rained: laps.some((l) => l.conditions !== best.conditions && dayOf(l).at < days[0]!.at) }
 }
 /** Those in other weather. */
 export const otherDays = (laps: readonly DayLap[], w: Way): Day[] => { const by = new Map<string, DayLap[]>(); for (const l of laps) if (l.conditions !== w.top.best.conditions) by.set(l.conditions, [...by.get(l.conditions) ?? [], l]); return [...by.values()].flatMap(daysOf) }
@@ -41,7 +41,7 @@ export const near = (a: DayLap, b: DayLap): boolean => isLevel(a.lapTimeS - b.la
 const FAR = ', as far as GPS can tell'
 /** From the first day to the best one. `moved`: by more than GPS leaves open. */
 export function sinceSaid(w: Way): { says: string; moved: boolean } {
-  const day = w.others ? `first ${w.top.best.conditions.toLowerCase()} day` : 'first day', then = `${w.first.on}, the ${day}`
+  const day = w.rained ? `first ${w.top.best.conditions.toLowerCase()} day` : 'first day', then = `${w.first.on}, the ${day}`
   if (w.days.length < 2) return { says: w.others ? `Only one day here in the ${w.top.best.conditions.toLowerCase()} so far` : 'One day here so far', moved: false }
   if (w.top === w.first) return { says: `No quicker since ${then}`, moved: false }
   return near(w.first.best, w.top.best) ? { says: `No quicker than on ${then}${FAR}`, moved: false } : { says: `${secs(w.first.best.lapTimeS - w.top.best.lapTimeS)} quicker than on ${then}`, moved: true }

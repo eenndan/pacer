@@ -22,7 +22,7 @@ same(plain(behindSaid(way(lap('n', 50.5)), way(lap('o', 50)), 'Mia')), '0.500 s 
 same(/too close for GPS/.test(behindSaid(way(lap('n', 50.01)), way(lap('o', 50)), 'Mia')), true, 'a distance too near to tell says so')
 // How far somebody came (social/came.ts): the month of web/docs/walks/2026-12-28-better-now-tasks.md.
 const mia = [lap('m0', 40.435, 1, 'Dry', 11), lap('m1', 40.108, 1), lap('m2', 39.769, 12), lap('mw', 42.73, 18, 'Wet'), lap('m3', 39.564, 24), lap('m4', 39.997, 24, 'Dry', 13)]
-same(says(...mia), [`0.544 s quicker than on ${d1}, the first dry day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
+same(says(...mia), [`0.544 s quicker than on ${d1}, the first day`, `Last time, ${d3}: 0.205 s quicker than on ${d2}`], 'from the best of the first day, not its slower lap')
 same(firstAlike(mia)?.id, 'm1', 'and one\'s own page has the same one')
 same(says(lap('1', 40.277, 1), lap('2', 40.326, 12), lap('3', 40.251, 24)), [`No quicker than on ${d1}, the first day${FAR}`, `Last time, ${d3}: as quick as on ${d1}${FAR}`], 'too near to tell is no way')
 same(says(lap('w', 42.409, 1, 'Wet'), lap('2', 39.184, 12), lap('3', 39.152, 24)), [`No quicker than on ${d2}, the first dry day${FAR}`, null], 'rain against dry is none')

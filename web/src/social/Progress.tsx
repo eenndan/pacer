@@ -141,10 +141,10 @@ function Fold(props: { says: string; children: () => ComponentChildren }) {
 const DAYS = 6
 /** Each day with its best lap, the newest first, against the best before it in the same weather. */
 function Days(props: { t: TrackProgress; w: Way }) {
-  const { t, w } = props, [all, more] = useState(false), rows: { d: Day; was: Day | null; wet: string | null }[] = [...w.days.map((d) => ({ d, was: before(w, d), wet: null })), ...otherDays(t.laps, w).map((d) => ({ d, was: null, wet: d.best.conditions }))].sort((a, b) => b.d.at - a.d.at)
+  const { t, w } = props, dry = w.top.best.conditions, [all, more] = useState(false), rows: { d: Day; was: Day | null; wet: string | null }[] = [...w.days.map((d) => ({ d, was: before(w, d), wet: null })), ...otherDays(t.laps, w).map((d) => ({ d, was: null, wet: d.best.conditions }))].sort((a, b) => b.d.at - a.d.at)
   return <>
     <ol class="cm-days" aria-label="Each day, with its best lap">{rows.slice(0, all ? undefined : DAYS).map(({ d, was, wet }) => <li key={d.best.id}><a href={was ? to.compare(was.best.id, d.best.id) : to.lap(d.best.id)}>
-      <span><b>{d.on}</b><small class={was && !same(d.best, was.best) && d.best.lapTimeS < was.best.lapTimeS ? 'gain' : undefined}>{wet ? `${wet}: held against no other day` : was ? daySaid(d, was, false) : w.others ? `The first day in the ${d.best.conditions.toLowerCase()}` : 'The first day'}</small></span><LapTime s={d.best.lapTimeS} size="m" /><Icon name="caret-right" size={16} /></a></li>)}</ol>
+      <span><b>{d.on}</b><small class={was && !same(d.best, was.best) && d.best.lapTimeS < was.best.lapTimeS ? 'gain' : undefined}>{wet ? `${wet}, so not compared with a ${dry.toLowerCase()} day` : was ? daySaid(d, was, false) : w.rained ? `The first day in the ${d.best.conditions.toLowerCase()}` : 'The first day'}</small></span><LapTime s={d.best.lapTimeS} size="m" /><Icon name="caret-right" size={16} /></a></li>)}</ol>
     {rows.length > DAYS && !all ? <button type="button" class="k-btn small" onClick={() => more(true)}>All {rows.length} days</button> : null}
   </>
 }
