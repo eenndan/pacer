@@ -98,7 +98,7 @@ export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
     </div> : null}
     <List close={close} items={[
       l.valid ? { icon: 'download-simple', text: 'Export this lap', run: () => { pick(); exported({ lap: l.n }) } } : null,
-      l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body)).catch(failed) }, no: st.session?.laps.some((x) => x.n === l.n && x.valid) ? null : 'GPS did not measure it' } : null,
+      l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body, false, l.n)).catch(failed) }, no: st.session?.laps.some((x) => x.n === l.n && x.valid) ? null : 'GPS did not measure it' } : null,
       made ? { icon: 'info', text: split ? `Inspect the S${k + 1} split` : 'Inspect this time', run: () => inspect(made) } : null,
     ]} />
   </>)
