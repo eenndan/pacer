@@ -85,6 +85,10 @@ is(whyOf(row('back to throttle sooner (~0.90 s longer coasting)\nBraking earlier
 is(firstOf({ ...page({ ...none, exit: note }), laps: [{ clean: true }, { clean: true }] } as unknown as Session, []).lead, null, 'a slow way out over two laps is none')
 is(says([[5, '+0.17 s', '', 'back to throttle sooner (~1.80 s longer coasting), and it carries to entry', 1]], { ...none, exit: note.replace('7.0', '3.4') }), [5, 'You are off both pedals ~1.8'.slice(0, 27)], 'braking early for a corner is not the way out of the one before')
 is(firstOf(page({ ...none, exit: note.replace('7.0', '2.1') }), []).lead, null, 'nor is a straight lost by 2 km/h')
+{ // One corner driven right once, and the straight after it with it: 0.13 s stood over 0.38 s of the same corner, and Compare said 0.50 (SRV-100).
+  const n = Number(/most: C(\d+)/.exec(note)![1]), s = Number(/takes ([\d.]+) s/.exec(note)![1]), f = (lost: string) => firstOf(page({ ...none, exit: note }), [[n, lost, once[2], once[3], 0]]).lead
+  is([f('+0.20 s')?.lost, f('+0.20 s')?.whole, f('+0.20 s')?.n, f('+0.08 s')?.whole], [`${(s + 0.2).toFixed(2)} s`, true, n, undefined], 'what is lost in a corner and after it is one figure, where both are worth naming')
+}
 is(says([], { ...none, exit: "Slow exit costing the most: C7. Your usual exit is 8.0 km/h under your best lap's, and the C7 → S/F straight after it takes 0.35 s longer than its best." }), [7, 'You usually leave it 8 km/h'], 'the straight to the line has no corner at its end')
 is(straightsSays(`${note} C4 is also where the Coaching tab starts.`, firstOf(page(none), [[4, '+0.08 s', '', 'x', 1]])), note, 'nor to one Coaching no longer starts with')
 const long = `${note} The Coaching tab starts with C5: it ranks the time lost inside the corners, and a straight is outside every corner.`

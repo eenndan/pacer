@@ -86,7 +86,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <MoreTools class="act tools" />
         <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
         <IconButton n="gear" label="Settings" onClick={open('gear')} />
-        <a class="act round" href={location.pathname} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>
+        <a class="act round" href={location.pathname} onClick={(e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); dispatchEvent(new Event('pacer:add')) }} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>
       </div>
     </header>
   )

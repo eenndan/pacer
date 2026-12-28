@@ -15,6 +15,7 @@ import type { Lap, Session } from '../contracts'
 import { ownTime } from '../analysis/ownLaps'
 import './lapTable.css'
 import { about, gapTo, kmh, lapTime, U } from './format'
+import { plainSlow } from './plain'
 import { useLapCols } from './lapColumns'
 import { besideLap, lapRows, store, useStore } from './store'
 import { LazyLapPlus } from './lazySlots'
@@ -34,6 +35,11 @@ const BY = { film: 'Timed from the film', drift: 'The film was not sure here: es
 const Dots = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18.500" cy="12" r="1.8" /></svg>
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) }
 
+/** The slowest speed of a lap in a corner, and of the usual pass there; null where they are near each other. */
+function downTo(s: Session, l: Lap, n: number): [string, string] | null {
+  const k = s.corners?.list.findIndex((c) => c.n === n) ?? -1, v = l.corners?.[k]?.minSpeed, all = s.laps.filter((x) => x.clean && x !== l).flatMap((x) => x.corners?.[k]?.minSpeed ?? []).sort((a, b) => a - b), usual = all[all.length >> 1]
+  return v === undefined || usual === undefined || (usual - v) * 3.6 < 5 ? null : [`${Math.round(v * U.kmh)} ${U.speed}`, `${Math.round(usual * U.kmh)}`]
+}
 export function LapTable(props: { session: Session }) {
   const s = props.session, { summary, track } = s
   // WEB-289: every lap is cut at one line, a guessed one too, so the differences are there from the start (the debrief printed them, this table "—", as
@@ -89,7 +95,7 @@ export function LapTable(props: { session: Session }) {
     if (!note) return null
     const cid = Number(/\d+/.exec(note[1])?.[0])
     return <>
-      <p>{note[2]}</p>
+      <p>{plainSlow(note[2], (n) => downTo(s, l, n))}</p>
       {cid && note[4] ? <button type="button" onClick={() => void import('./pass').then((m) => m.playCue(s, l.n, cid, note[4]!)).catch(failed)}>Play C{cid}</button> : null}
       {cid ? <button type="button" onClick={() => void import('./atPass').then((m) => m.compareTypical(s, l.n, cid)).catch(failed)}>Against my typical C{cid}</button> : null}
     </>
