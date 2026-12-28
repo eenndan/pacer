@@ -3,7 +3,6 @@ import { api } from '../social/api'
 import type { Regular, Track, User, UserProfile } from '../social/contracts'
 import { score } from '../social/score'
 import { cut } from './cut'
-import { daysOf } from '../clubs/rules'
 import { firstOf, nearBy, OTHERS, placeOf } from './layout'
 import type { Found, Here, VersusPage } from './rows'
 
@@ -24,10 +23,9 @@ export const drivers = async (text: string): Promise<UserProfile[]> => (await ap
 export const people = async (text: string): Promise<User[]> => (await drivers(text)).map((d) => d.user)
 /** Who drives there most. */
 export const regulars = async (track: string): Promise<Regular[]> => (await api.regulars(track)).slice(0, NAMES)
-/** The clubs at home there or with a day planned there, and the other layouts of the place. What a club tells its people is only online. */
+/** The clubs at home there, and the other layouts of the place. Days are told online alone, where others are who could come. */
 export async function here({ id, name, country }: Track): Promise<Here> {
-  const [clubs, tracks, { daysIn }] = await Promise.all([api.clubs(), api.tracks(), import('../clubs/records')]), place = placeOf(name)
-  const all = await Promise.all(clubs.filter((c) => !c.hidden).map(async (club) => ({ club, days: daysOf(id, await daysIn(club.id)).map((on) => ({ on })) })))
-  return { clubs: all.filter((k) => k.days.length || k.club.homeTrack?.id === id).sort((a, b) => Number(!!b.days.length) - Number(!!a.days.length) || Number(b.club.member) - Number(a.club.member) || b.club.members - a.club.members).slice(0, 3),
+  const [clubs, tracks] = await Promise.all([api.clubs(), api.tracks()]), place = placeOf(name)
+  return { clubs: clubs.filter((c) => !c.hidden && c.homeTrack?.id === id).sort((a, b) => Number(b.member) - Number(a.member) || b.members - a.members).slice(0, 3).map((club) => ({ club })),
     others: !place ? [] : tracks.filter((t) => t.id !== id && nearBy(t.country, country) && firstOf(t.name) === firstOf(name) && placeOf(t.name) === place).slice(0, OTHERS) }
 }

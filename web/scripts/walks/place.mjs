@@ -2,7 +2,7 @@
 
 import { expect, PHONE, until } from '../smoke-kit.mjs'
 
-const row = (page, name) => page.locator('.tp-place > div').filter({ has: page.locator('dt', { hasText: name }) }).locator('dd')
+const row = (page, name) => page.locator('.tp-place > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${name}$`) }) }).locator('dd')
 
 export default {
   'a-track-says-what-it-is': { as: PHONE, walk: async ({ page, go, step }) => {
@@ -11,6 +11,8 @@ export default {
     await row(page, 'Track').filter({ hasText: /^754 m, 8 corners, 6 left and 2 right, anticlockwise/ }).waitFor()
     step('what is usual, in the class it shows')
     expect(/^0:3\d\.\d to 0:3\d\.\d\s*Best laps of the middle \d+ of \d+ Senior drivers$/.test(await row(page, 'Usual').innerText()), await row(page, 'Usual').innerText())
+    step('where the reader stands')
+    expect(/^\d+(st|nd|rd|th) of \d+, \d\.\d{3}\ss (behind|ahead of) \S/.test(await row(page, 'You').innerText()), await row(page, 'You').innerText())
     step('where the reader loses the most, what to do there, and beside whom')
     await row(page, 'Quicker').locator('b').waitFor()
     const find = await row(page, 'Quicker').innerText()
@@ -18,7 +20,7 @@ export default {
     step('who drives there')
     expect(/Quillmere Early Grid[^]*Most often: \S/.test(await row(page, 'Here').innerText()), await row(page, 'Here').innerText())
     step('and the leaderboard begins on the first screen')
-    expect((await page.locator('.tp-tabs').boundingBox()).y < 600, `the lists begin at ${(await page.locator('.tp-tabs').boundingBox()).y}`)
+    expect((await page.locator('.tp-tabs').boundingBox()).y < 640, `the lists begin at ${(await page.locator('.tp-tabs').boundingBox()).y}`)
     step('another part begins at its beginning')
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
     await page.locator('.tp-tabs button', { hasText: 'About' }).click()

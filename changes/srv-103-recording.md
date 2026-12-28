@@ -4,6 +4,8 @@
 - After your second run of a day: quicker or slower than the run before, and in which corners.
 - What became of the last advice: whether you did it, by what you drove, and what it brought you.
 - Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
+- A track's page says how many corners it has and which way round, what a usual lap is, where you
+  stand, the one corner to work on, your club's next day there, and the place's other layouts.
 
 ### Changed
 - A lap's page says how good each corner was, against the quickest lap there and your lap before,
@@ -17,6 +19,8 @@
 - A lap's comments stand beside it on a tablet and on a phone held across, not over the film; a
   second remark is about the same corner. The ranking says of how many, and the map which is fast.
 - Share in a recording offers your best lap, not the one you looked at last.
+- "The best of everyone", a lap that nobody drove, is gone from a track's corners; who is quickest
+  in each corner stays.
 
 ### Fixed
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
@@ -26,3 +30,5 @@
 - A phone that locks while a recording opens: it is read again as you look, or says why not.
 - Your own page with large letters: the figures and a club's name no longer run off the screen.
 - Back from a lap laid over another leads to that other, and no longer out of the app.
+- On a track's page the names in a record's history are whole on a phone, and Corners, Laps and
+  About open at their beginning.

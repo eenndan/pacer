@@ -440,11 +440,11 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('its address', ['#/learn/a%2Fb', '#/learn/a/vs/open-2?c=4', '#/learn', '#/learn/a/vs', '#/learn/a/vs/b/c'].map((h) => RT.parseRoute(h)), [{ page: 'learn', id: 'a/b', vs: null, q: '' }, { page: 'learn', id: 'a', vs: 'open-2', q: 'c=4' }, { page: 'lost' }, { page: 'lost' }, { page: 'lost' }])
   console.log(`social: ${nSteps} steps of ${full.size} laps to learn from, each holding its corner and the braking for it; no GPS gap where there is none, ${nHoles} of ${nCut} gaps of 1.5 s noticed; a lap turned about noticed on every one`)
   // SRV-103: which way round a track goes, and what is usual there. A square walked both ways, with a point twice; an eight, which goes neither; and the middle half of so many drivers.
-  const SH = await import('../social/shape.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts'), LY = await import('../boards/layout.ts')
+  const SH = await import('../social/shape.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts'), PO = await import('../boards/layout.ts')
   const square = [[0, 0], [50, 0], [50, 0], [100, 0], [100, 100], [0, 100], [0, 0]]
   eq('which way round', [square, [...square].reverse(), [[0, 0], [100, 100], [100, 0], [0, 100]], []].map(SH.turnsOf), ['anticlockwise', 'clockwise', '', ''])
   eq('what is usual', [[1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7, 9]].map(SH.middleOf), [null, { from: 2, to: 3, n: 2, of: 4 }, { from: 2, to: 6, n: 5, of: 7 }, { from: 3, to: 6, n: 4, of: 8 }])
-  eq('one place by its name', ['Quillmere Park', 'Quillmere Park Short', 'QUILLMERE PARK (International Circuit)', 'Quillmere', 'Hall One Leeds', 'Hall One York', 'Short', 'Österreichring Short'].map(LY.placeOf), ['quillmere park', 'quillmere park', 'quillmere park', 'quillmere', 'hall one leeds', 'hall one york', '', 'osterreichring'])
+  eq('one place by its name', ['Quillmere Park', 'Quillmere Park Short', 'QUILLMERE PARK (International Circuit)', 'Quillmere', 'Hall One Leeds', 'Hall One York', 'Short', 'Österreichring Short'].map(PO.placeOf), ['quillmere park', 'quillmere park', 'quillmere park', 'quillmere', 'hall one leeds', 'hall one york', '', 'osterreichring'])
   // WEB-195: a lap's clock kept apart gives back every digit, or is not taken for one.
   const LC = await import('../social/clocks.ts')
   for (let k = 0; k < 200; k++) {

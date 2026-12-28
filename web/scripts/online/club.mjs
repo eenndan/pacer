@@ -93,6 +93,10 @@ try {
   await line('whoever is not in it is told that plans are for its drivers, and sees none', async () => { await out.page.getByText('Join to see its dates and its news').waitFor(); const all = await out.page.getByRole('main').innerText(); return !all.includes('Drive on') && !/Runs the club/.test(all) || all })
   const top = await out.page.evaluate(async (id) => (await (await fetch('/api/more/clubs/top', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: id }) })).json()).value, club.id)
   ok('nor does the server say who runs it', top.id === club.id && !('by' in top))
+  // SRV-103: the club at its track, and its next day there for whoever is in it.
+  const here = async (p) => { await p.go(`#/track/${drive.track.id}`); const row = p.page.locator('.tp-place > div', { hasText: `Kerb ${salt}` }); await row.waitFor(); return (await row.innerText()).replace(/\s+/g, ' ') }
+  await line('the track’s page has the next day of one’s club', async () => { const t = await here(sam); return new RegExp(`^Here [A-Z][^,]*,? .*with your club, Kerb ${salt}`).test(t) && !/Clubs?: Kerb/.test(t) || t })
+  await line('and to anybody else the club, and no day', async () => { const t = await here(out); return /Members see (its|their) days/.test(t) && !t.includes('your club') && !/, with/.test(t) || t })
   await out.shot('out')
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))
