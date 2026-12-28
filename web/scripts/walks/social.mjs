@@ -267,7 +267,7 @@ export default {
     step('gone, and one is where one was')
     const was = page.url()
     await menu.getByRole('button', { name: 'Delete', exact: true }).click()
-    await menu.getByRole('button', { name: /for good\?$/ }).click()
+    await menu.getByRole('button', { name: /for good\?/ }).click()
     await page.getByText('Post deleted').waitFor()
     await menu.waitFor({ state: 'hidden' })
     expect(!(await page.getByText('Later on the brakes').count()), 'the lap that is gone is still in sight')

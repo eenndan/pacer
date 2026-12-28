@@ -56,7 +56,8 @@ async function mayHave(c: Ctx, key: string): Promise<{ size: number; type: strin
   const b = await c.one<{ size: number; type: string; user_id: string; used_by: string | null; seen_at: number | null; spent: number }>(sql`SELECT size, type, user_id, used_by, ${over(c)} AS spent, CASE WHEN type = 'video/mp4' THEN (SELECT seen_at FROM films WHERE lap_id = substr(used_by, 5)) END AS seen_at FROM blobs WHERE key = ${key}`)
   if (!b) return null
   if (b.spent) throw new SocialError('unavailable', 'That was more than one day has. It goes on tomorrow.')
-  if (b.user_id === c.who) return b
+  // Whose account is closed or shut takes their films along while it is not long ago that they showed who they are, as all else of theirs (SRV-102).
+  if (b.user_id === (c.shut ?? c).who) return b
   const [kind, what, id] = (b.used_by ?? '').split(':')
   if (kind === 'lap') return (await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${what} AND ${seesLap(c)}`)) ? b : null
   if (kind === 'talk') return (await (await import('./domains/sounds')).mayHear(c, what ?? '', id ?? '')) ? b : null

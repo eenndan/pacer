@@ -45,5 +45,7 @@ export default {
     return `${pages} pages in ${WINDOWS.length} windows`
   } },
   /** Words that lie on each other, are cut, are too faint or run over, and what has no name: as on a phone (sight.mjs). */
-  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 678, height: 844 } }, walk: (w) => everyPage(w, 16, [['light', 678], ['dark', 820]], '?social-as=apex_otter') },
+  // Two, a look each: in one they took 196 and 201 s of the 220 there are on GitHub's machine, and once more (SRV-102).
+  'every-page-tablet': { as: { ...TOUCH, viewport: { width: 678, height: 844 } }, walk: (w) => everyPage(w, 16, [['light', 678]], '?social-as=apex_otter') },
+  'every-page-tablet-dark': { as: { ...TOUCH, viewport: { width: 820, height: 844 } }, walk: (w) => everyPage(w, 16, [['dark', 820]], '?social-as=apex_otter') },
 }

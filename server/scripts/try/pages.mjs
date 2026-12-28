@@ -77,5 +77,5 @@ await b.ask('social/block', `pages_a${run}`, true)
 ok('and none of whom one blocked', flat(await seenIn(b)) === flat([shut.id, pub.id, own.id]))
 const two = [(await a.ask('more/circle/lapsAt', { track: given.track.id })).tracks[0], await a.ask('more/circle/outline', given.track.id), await a.ask('more/circle/outline', own.track.id), await b.ask('more/circle/outline', own.track.id)]
 ok('a track comes without its outline, which is there when asked for, to whoever may know the track', !('outline' in two[0]) && flat(two[1]) === flat((await a.ask('social/track', given.track.id)).track.outline) && two[2].length === 0 && two[3].length > 1)
-await Promise.all([a.ask('more/account/close', `pages_a${run}`), b.ask('more/account/close', `pages_b${run}`)])
+await Promise.all([a.ask('more/account/close', `pages_a${run}`, true), b.ask('more/account/close', `pages_b${run}`, true)])
 done()

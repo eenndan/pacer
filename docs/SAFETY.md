@@ -67,7 +67,7 @@ Each with a test that failed before. None was used by anybody: the app has never
   the type they were found to be, and browsers may not guess another.
 - **The database.** Every value goes beside the statement, never into it (`server/src/sql.ts`).
 - **The log** has the name of the question and the kind of the error. No address, no handle, no text, nothing of what was asked.
-- **Closing an account** leaves nothing of the person in any table (`gone.mjs`). Of an account staff shut, a code made from its address for 180 days.
+- **Closing an account** takes all of the person out of everybody's sight at once; for 14 days they alone can bring it back (SRV-102.13), then nothing of them is in any table (`gone.mjs`, `left.mjs`: five other readers, every question that is read, at each step). Of an account staff shut, a code made from its address for 180 days.
 - **Deleting a lap** takes its film, its telemetry and all that was said about it at once, the file with the next clean-up. What names it stays with an id that leads nowhere: a message or story it was sent in, somebody's
   goal, a settled duel with its times, and a report with what was reported.
 - **Packages.** `npm audit` on 2026-12-26: none known in `web/`, none in `server/`.

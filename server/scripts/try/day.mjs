@@ -104,7 +104,7 @@ same('a lap shared later comes in by its driver\'s hand alone', [ids(await a.ask
 await b.ask(`${Q}joinDay`, id, false)
 ok('b leaves: with the words, and the link is worth nothing', (await a.ask(`${Q}day`, id)).drivers === 3 && (await a.ask(`${Q}dayTalk`, id)).length === 0 && await nobody.fails('not-found', `${Q}day`, ...L) && await e.fails('not-found', `${Q}joinDay`, id, true, key))
 same('b may come back: a asked once, and is still in', [(await b.ask(`${Q}day`, id)).me, (await b.ask(`${Q}joinDay`, id, true)).me], ['left', 'in'])
-await c.ask('more/account/close', c.me.handle)
+await c.ask('more/account/close', c.me.handle, true)
 ok('an account closed is out of it', (await a.ask(`${Q}day`, id)).drivers === 3)
 const out = await (await a.go('/api/more/account/takeOut', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()
 ok('it is in "Take everything out"', out.value.days.some((x) => x.id === id && x.made_by_me) && out.value.dayLaps.length === 1)

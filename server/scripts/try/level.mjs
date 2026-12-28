@@ -68,7 +68,7 @@ await Promise.all(Array.from({ length: 4 }, async (_, k) => {
   const who = await as(`level_r${k}${run}`), bare = new Map()
   await few(reads, async (p) => { const r = await who.once(p); bare.set(p, JSON.stringify(r)); heard(p, r) })
   for (const args of about.filter((x, i) => x.length && i % 4 === k)) await few(reads, async (p) => { const r = await who.once(p, ...args); if (JSON.stringify(r) !== bare.get(p) && heard(p, r) && has(r)) worth.push([p, args]) })
-  await who.ask('more/account/close', `level_r${k}${run}`)
+  await who.ask('more/account/close', `level_r${k}${run}`, true)
 }))
 await Promise.all([a, b].map((who) => few([...reads.map((p) => [p, []]), ...reads.filter((p) => !answered.has(p)).flatMap((p) => about.slice(1).map((args) => [p, args])), ...worth], async ([p, args]) => heard(p, await who.once(p, ...args)))))
 const unasked = reads.filter((p) => !answered.has(p))
@@ -79,5 +79,5 @@ if (process.env.SAY) console.log([...told].map(([p, n]) => `${silent.has(p) ? 'q
 // The list says of a challenge what its own page does: both share the first place there, and the third does not (SRV-97).
 const listed = await Promise.all([a, b, c].map(async (p) => (await p.ask('social/challenges')).find((x) => x.id === cup.id)?.me)), paged = await Promise.all([a, b, c].map(async (p) => (await p.ask('social/challenge', cup.id)).me))
 ok('a challenge, listed and by itself: who shares the first place', [listed, paged].every((l) => JSON.stringify(l.map((m) => [m?.rank, !!m?.level])) === '[[2,true],[1,true],[3,false]]'))
-await Promise.all([a, b, c].map((p, i) => p.ask('more/account/close', h[i])))
+await Promise.all([a, b, c].map((p, i) => p.ask('more/account/close', h[i], true)))
 done()

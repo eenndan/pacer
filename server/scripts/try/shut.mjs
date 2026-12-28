@@ -22,7 +22,7 @@ ok('but by who has just shown who they are', (await bad.ask(`${A}removePasskey`,
 await db(`UPDATE sessions SET made_at = made_at - 660000 WHERE user_id = '${id}'`)
 await boss.ask('more/staff/ban', h[0])
 const st = await bad.ask(`${A}state`)
-ok('shut out: an old session is nobody’s', st.me === null && !st.shut && await bad.fails('signed-out', `${A}takeOut`) && await bad.fails('signed-out', `${A}close`, h[0]))
+ok('shut out: an old session is nobody’s', st.me === null && !st.shut && await bad.fails('signed-out', `${A}takeOut`) && await bad.fails('signed-out', `${A}close`, h[0], true))
 const back = await as(), r = await enter(back), now = await back.ask(`${A}state`)
 ok('who shows that it is theirs is told so, and is signed in as nobody', r.fresh === false && now.me === null && now.shut?.handle === h[0] && (await back.ask('social/me')) === null)
 const { odd, of: every } = await asNobody(back, lap.id)
@@ -31,7 +31,7 @@ const line = (who) => new Promise((yes, no) => { const r = request(`${BASE}/api/
 ok('no file, and no live line', (await back.go('/api/blob', { method: 'PUT', body: new Uint8Array(20) })).status !== 200 && await line(back) === 401 && await line(bob) === 101)
 const took = await back.ask(`${A}takeOut`)
 ok('everything may be taken out', took.account[0].handle === h[0] && took.laps.some((l) => l.id === lap.id))
-ok('and the account closed', await back.fails('invalid', `${A}close`, 'somebody') && (await back.raw(`${A}close`, h[0])).error === undefined && (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE author_id = '${id}'`))[0][0] === 0 && !(await back.ask(`${A}state`)).shut)
+ok('and the account closed', await back.fails('invalid', `${A}close`, 'somebody', true) && (await back.raw(`${A}close`, h[0], true)).error === undefined && (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE author_id = '${id}'`))[0][0] === 0 && !(await back.ask(`${A}state`)).shut)
 
 // ---- and no new one with the same address
 const rows = async () => (await db(`SELECT hash, ends_at FROM shut_out`)), hashes = await rows(), days = (Math.max(...hashes.map((x) => x[1])) - Date.now()) / 864e5
@@ -46,7 +46,7 @@ const later = await as(), of2 = await later.ask(`${A}sendCode`, mail)
 ok('when the time is over it opens one again', (await later.ask(`${A}enterCode`, mail, /\d{6}/.exec((await later.ask(`${A}outbox`, mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], 'sign-in', of2)).fresh === true)
 await cron()
 ok('and is forgotten', !(await rows()).some((x) => x[1] === 1))
-const his = await later.ask('social/me'); await later.ask(`${A}close`, his.handle)
+const his = await later.ask('social/me'); await later.ask(`${A}close`, his.handle, true)
 ok('who closes without having been shut out leaves nothing', (await rows()).length === hashes.length - 1)
 
 // ---- shut by two of staff at once, and let in again

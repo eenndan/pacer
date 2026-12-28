@@ -27,6 +27,6 @@ ok('and so is where they could have one', g.levelS === items[1].lined[0] && g.mi
 const now = await share(b, at(base - 0.1), 3, { id: track })
 r = await book()
 ok('a record by less than the lines show: the quicker one has it, level with the one before', r.lap.id === now.id && now.honour.kind === 'record' && r.history[0].byS === 0.1 && r.history[0].levelS > 0.1)
-await Promise.all([a, b, c].map((p, i) => p.ask('more/account/close', h[i])))
+await Promise.all([a, b, c].map((p, i) => p.ask('more/account/close', h[i], true)))
 ok('gone with their drivers', !(await nobody.ask('social/recordBook')).some((x) => x.track.id === track))
 done()

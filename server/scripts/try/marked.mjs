@@ -127,7 +127,7 @@ await after('which goes', 'own', () => a.ask(S('remove'), copy.id))
 const film = await after('one whose video is on its way', 'own', () => share(a, 59.5, { video: true }))
 await after('and does not come', 'own', () => a.ask(S('setMedia'), film.id, { state: 'failed', line: 'It stopped.' }))
 await after('is deleted', 'own', () => a.ask(S('remove'), film.id))
-await after('whoever is named closes their account, and with it goes the record', 'own', () => b.ask('more/account/close', b.h))
+await after('whoever is named closes their account, and with it goes the record', 'own', () => b.ask('more/account/close', b.h, true))
 
 await after('all else a lap can have, and its driver', 'own', async () => { await a.ask(S('updateMe'), { handle: a.h, name: 'Marked A', bio: 'Here', vehicleClass: 'Senior', kart: 'A kart' }); await db(`UPDATE laps SET drove_on = '2026-05-01', level_s = 0.2, open_ms = 300, poster_key = 'none', media_state = 'ready', setup = '{"tyres":"New"}', session = '{"bestN":1,"laps":[{"n":1,"timeS":60},{"n":2,"timeS":61}]}' WHERE id = '${L.id}'`) })
 await after('one of the demo', 'own', () => db(`UPDATE laps SET demo = 1 WHERE id = '${L.id}'`))
