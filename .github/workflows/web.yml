@@ -251,12 +251,13 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    # Three machines (SRV-94), dealt out by the seconds each walk takes: with two, and the contract after the first, this was what 76 of 95 runs waited for.
-    # Not more: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
+    # Dealt out by the seconds each walk takes: with two machines, and the contract after the first, this was what 76 of 95 runs waited for (SRV-94).
+    # Four since there are 200 walks: each of three took 420 to 576 s, and on a slow one the 10 minutes were over before the walks were (four runs on 28 December). No more than it
+    # needs: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     timeout-minutes: 10
     defaults:
       run:
@@ -271,7 +272,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       # `npm run smoke`, without the two shells between: cut off, it is told so, and says which walks were under way. They kept that to themselves.
-      - run: exec node scripts/smoke.mjs --plain --shard ${{ matrix.part }}/3
+      - run: exec node scripts/smoke.mjs --plain --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
