@@ -132,8 +132,8 @@ const LATE_MS = 150, LATE_AWAY_MS = 400
 const AT_ONCE_MS = 8
 let burst = 0, spent = 0, one = 0
 /** What the first will take nobody knows, and at six times slower it was 90 ms of the page's own time (SRV-99). While the machine is at something this long,
- *  that one is the worker's too. */
-const STOOD_MS = 100
+ *  that one is the worker's too, and that is given its time: it has to start first. */
+const STOOD_MS = 60
 let stood = -Infinity
 try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > STOOD_MS) stood = e.startTime + e.duration }).observe({ type: 'longtask' }) } catch { /* it does not say: the first one tells */ }
 
@@ -174,7 +174,7 @@ export function TrackArt(props: TrackArtProps) {
     const { line } = p, was = keyOf(p, w, h, dpr), mine = () => !!id && due.current === id && !!art.current
     const id = (due.current = drawAway(p, w, h, dpr, away, (s) => { if (!mine()) return; if (!s) later(draw); else if (now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s); else paint() }))
     if (!id) { if (away) later(draw); else paint(); return }
-    const wait = away ? LATE_AWAY_MS : LATE_MS, look = () => {
+    const wait = away || t - stood < 500 ? LATE_AWAY_MS : LATE_MS, look = () => {
       if (!mine()) return
       const quiet = performance.now() - heard
       if (quiet < wait - 30) return void setTimeout(look, wait)   // it is at work: this one's turn comes

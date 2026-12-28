@@ -232,7 +232,7 @@ export const WORDS = [
   ['social/nav.ts', "import './nav.css'", "import './nav.css'\nimport '../../online/top'"],
   ['social/unread.ts', '.then(showMessages, () => {})', '.then((n) => { showMessages(n); return dot(n) }).catch(() => {})'],
   ['social/SocialApp.tsx', '    askUnread()\n    const t', '    askAfterPage()\n    const t'],
-  ['social/SocialApp.tsx', "import { askUnread } from './unread'", "import { askUnread } from './unread'\nimport { askAfterPage } from '../../online/bell'"],
+  ['social/SocialApp.tsx', "import { askUnread } from './unread'", "import { askUnread } from './unread'\nimport { askAfterPage } from '../../online/bellAsks'"],
   ['social/unread.ts', "import { isLater }", "import { dot } from '../../online/requests'\nimport { isLater }"],
   ['messages/Threads.tsx', '  return (\n    <section class="ms-list"', '  useLooked(shown === asks ? asks : [], open)\n  return (\n    <section class="ms-list"'],
   ['messages/Threads.tsx', "import { Starters }", "import { useLooked } from '../../online/requests'\nimport { Starters }"],
