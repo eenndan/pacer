@@ -189,7 +189,7 @@ export default {
     const now = await db.locator('.db-flag[aria-pressed=true]').innerText(), other = db.locator('.db-flag[aria-pressed=false]').first(), there = await other.innerText()
     expect((await big()).startsWith(now), `the flag of now says ${now}, the page ${await big()}`)
     await other.click()
-    await db.getByText(/^Laps begin on the straight after corner \d+, you said/).waitFor()
+    await db.getByText(/^Laps begin where you said/).waitFor()
     expect(Math.abs(parseFloat((await big()).split(':')[1]) - parseFloat(there.split(':')[1])) < 0.05, `the flag said ${there}, the page ${await big()}`)
     step('and its name')
     await db.getByRole('button', { name: 'Name the track' }).click()

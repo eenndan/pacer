@@ -6,7 +6,8 @@ import { follow, matters, straightsOf } from './finish'
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`finish: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
 
-const W = 120, H = 60, ROUND = 2 * (W + H), HZ = 10
+const W = 120, HZ = 10
+let H = 60, ROUND = 2 * (W + H)
 const at = (d: number): [number, number] => { const m = ((d % ROUND) + ROUND) % ROUND, q = m + W / 2; return q < W ? [q, 0] : q < W + H ? [W, q - W] : q < 2 * W + H ? [2 * W + H - q, H] : q < ROUND ? [0, ROUND - q] : [q - ROUND, 0] }
 /** The speed by half lap: with the line in the middle of the first side, the halves of one lap make a lap of another line together with those of the next. */
 function drive(halves: number[]): Session {
@@ -34,7 +35,12 @@ is(straightsOf({ ...s, corners: null } as unknown as Session), [], 'no corners, 
 is(straightsOf(drive([15, 15])).length, 0, 'one lap is too few to say')
 // The line goes to the far side: corner 3 is the first now.
 const had = s.corners!, now = { ...had, list: had.list.map((c) => ({ ...c, n: ((c.n + 1) % 4) + 1, apexDist: (c.apexDist + HALF) % ROUND })) }, to = follow(had, now)
-is(to(had.list[2]!.apexDist / ROUND), { n: 1, spot: (W / 2) / ROUND }, 'what was kept for corner 3 is kept for corner 1')
-is(to(0.99), null, 'no corner lay there')
+is(to(had.list[2]!.apexDist / ROUND, true), { n: 1, spot: (W / 2) / ROUND }, 'what was kept for corner 3 is kept for corner 1')
+is(to(had.list[2]!.apexDist / ROUND, false), null, 'one the other way is another corner')
+is(to(0.99, true), null, 'no corner lay there')
+// The way back 9 m beside the way there, as at a hairpin: a line over both would cut every lap in two, and the core counts either way. 7 m is under the least width.
+const across = (h: number) => { H = h; ROUND = 2 * (W + H); const d = drive(Array(14).fill(15)); d.corners!.list.forEach((c) => (c.startDist = c.apexDist - 3, c.endDist = c.apexDist + 3)); return straightsOf(d) }
+is(across(9).filter((x) => x.lengthM > 60).map((x) => [Math.hypot(x.line[0] - x.line[2], x.line[1] - x.line[3]).toFixed(0), Math.abs(x.bestS - ROUND / 15) < 0.03]), [['16', true], ['16', true]], 'the line ends before the way back')
+is(across(4).length, 0, 'no line where it could not')
 if (failed) { console.error(`finish: ${failed} of ${held} failed`); process.exit(1) }
 console.log(`finish: ${held} passed`)

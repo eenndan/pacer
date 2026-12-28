@@ -39,10 +39,12 @@ export async function renamed(s: Session, was: string): Promise<void> {
   await edit({ id: cardId(by, name), by, name }, (has) => [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length)))
   await edit({ id: old.id, by, name: old.name }, (has) => has.filter((x) => !mine.some((y) => y.id === x.id)))
 }
-/** The laps begin elsewhere now, and with that every corner has another number and lies elsewhere on the lap: `had` are those of before. What is kept goes with its corner. */
+/** The laps begin elsewhere now, and with that every corner has another number and lies elsewhere on the lap: `had` are those of before. What is kept goes with its corner;
+ *  not at a track with a name, whose card is of all its recordings, nor what is measured between two places of the lap. */
 export async function moved(s: Session, had: NonNullable<Session['corners']>): Promise<void> {
+  if (s.track.name) return
   const { of, had: card } = await cardOf(s), to = card && s.corners && follow(had, s.corners)
-  if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined ? null : to(x.spot); if (!k) return x; const { base: _, ...rest } = x; return { ...rest, ...k } }))
+  if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined || x.base || x.pair ? null : to(x.spot, x.left); return k ? { ...x, ...k } : x }))
 }
 /** Puts it there; answers with the card's name. Throws `FULL` where three are chosen already. */
 export async function keepNext(s: Session, lead: Lead, tip: string): Promise<string> {

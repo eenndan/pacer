@@ -124,25 +124,26 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
   useEffect(() => { setDid(null); if (!lead?.exit) return; const t = setTimeout(() => setDid(onBest(s, lead.n)), 30); return () => clearTimeout(t) }, [s, s.laps, lead?.n, lead?.exit])
-  useEffect(() => { let live = true; setKeeps(null); if (lead) void import('./keepNext').then((m) => m.keptAs(s, lead, did?.[1] ?? lead.why)).then((is) => { if (live) setKeeps(is) }, (e) => console.warn('[debrief]', e)); return () => { live = false } }, [s, lead?.n, did])
   // Where laps begin, of a line that Pacer chose: said, with a press to put it right (SRV-100). "Pacer guessed the start line. Check it" stopped seven of eight, and none of them checked it.
   const [picking, pickLine] = useState<'' | 'pick' | 'busy'>(''), begins = useMemo(() => (s.track.provisional || asked || !s.track.name ? straightsOf(s) : []), [s, s.laps, s.track.provisional, s.track.name, asked]), now_ = begins.find((x) => x.here), wrong = matters(begins)
+  useEffect(() => { let live = true; setKeeps(null); if (lead) void import('./keepNext').then((m) => m.keptAs(s, lead, did?.[1] ?? lead.why)).then((is) => { if (live) setKeeps(is) }, (e) => console.warn('[debrief]', e)); return () => { live = false } }, [s, lead?.n, did, picking])
   useEffect(() => { if (asked && begins.length) pickLine('pick') }, [])
   // On a phone the drawing is under what is said. And back to what is said of it, once it is done.
-  const chose = useRef(false)
-  useEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]')?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }) } }, [picking])
+  const chose = useRef(false), fixed = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); (rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]') ?? rings.current?.querySelector<HTMLElement>('.db-flag'))?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }); fixed.current?.querySelector('button')?.focus({ preventScroll: true }) } }, [picking])
   const begin = (x: Straight): void => {
     pickLine('busy')
-    void import('./Sectors').then((m) => m.setLine(s, x.here ? s.track.line : x.line, (ok) => { pickLine(''); if (!ok) store.set({ error: "Laps couldn't be timed from there. The line stays where it was." }) })).catch((e) => { pickLine(''); lost(e) })
+    void import('./Sectors').then((m) => m.setLine(s, x.here ? s.track.line : x.line, (ok) => { pickLine(ok === null ? 'pick' : ''); if (ok) return; void import('../kit/toast').then(({ toast }) => toast(ok === null ? 'The laps are still being timed. Try again in a moment.' : "Laps couldn't be timed from there. The line stays where it was.", { bad: true })) })).catch((e) => { pickLine(''); lost(e) })
   }
   // Said by the driver, it holds for this recording; under a name it holds for the next ones here too.
-  const name = (e: { currentTarget: HTMLElement }): void => { const from = e.currentTarget; void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch(lost) }
+  const name = (e: { currentTarget: HTMLElement }): void => { const from = e.currentTarget.closest('dialog')!.querySelector<HTMLElement>('.db-x')!; void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch(lost) }
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
-      const all = [...rings.current?.children ?? []].flatMap((el) => { const { n, k } = (el as HTMLElement).dataset, c = k === undefined ? s.corners!.list.find((q) => `${q.n}` === n) : begins[Number(k)]; return c ? [{ el: el as HTMLElement, at: at(c.x, c.y) }] : [] })
+      const all = [...rings.current?.children ?? []].flatMap((el) => { const { n, k, c: is } = (el as HTMLElement).dataset, c = is ? s.corners!.list.find((q) => `${q.n}` === is) : k === undefined ? s.corners!.list.find((q) => `${q.n}` === n) : begins[Number(k)]; if (!c) return []; const [x, y] = at(c.x, c.y), r = Math.atan2(y - cy, x - cx); return [{ el: el as HTMLElement, at: is ? [x + 20 * Math.cos(r), y + 20 * Math.sin(r)] as [number, number] : [x, y] as [number, number], is }] })
       const names: [number, number][] = [], wide = canvas.current!.clientWidth
-      for (const { el, at: [x, y] } of all) {
+      for (const { el, at: [x, y], is } of all) {
+        if (is) { el.style.translate = `${x}px ${y}px`; continue }
         // Its name outside the track, unless a ring or a name is there already (two corners of a real hairpin are 30 px apart on a phone):
         // then the nearest side that is free (WEB-233).
         const out = Math.atan2(y - cy, x - cx), free = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => out + (k * Math.PI) / 4).map((r) => ({ r, nx: x + 38 * Math.cos(r), ny: y + 34 * Math.sin(r) }))
@@ -204,6 +205,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       <div class="db-art" ref={art}>
         <canvas ref={canvas} role="img" aria-label={`Lap ${best.n}, your best, drawn by its speed: ${speeds[0]} to ${speeds[1]} ${U.speed}`} />
         <div class="db-rings" ref={rings}>
+          {picking ? s.corners!.list.map((c) => <b key={`c${c.n}`} class="db-cn" data-c={c.n} aria-hidden="true">C{c.n}</b>) : null}
           {picking ? begins.map((x, k) => (
             <button key={`k${k}`} type="button" class="db-flag" data-k={k} aria-pressed={x.here} disabled={picking === 'busy'} aria-label={`Laps begin between corner ${x.from} and corner ${x.to}: best lap ${lapTime(x.bestS)}${x.here ? ', as now' : ''}`} onClick={() => begin(x)}><i><Icon name="flag-checkered" size={18} /></i><span>{lapTime(x.bestS).slice(0, -1)}</span></button>
           )) : ringed.filter((n) => s.corners?.list.some((c) => c.n === n)).map((n) => (
@@ -223,7 +225,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
-        {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line">Laps begin on the straight after corner {now_!.from}, you said. <button type="button" onClick={name}>Name the track</button> and it stays so next time.</p> : now_ && begins.length > 1 ? <p class="db-weak db-line">Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
+        {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
         {s.track.provisional && !demo && !before ? <Elsewhere /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
