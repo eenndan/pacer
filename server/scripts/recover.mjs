@@ -118,7 +118,7 @@ try {
     const h2 = `rc_all_${i}`, who = await as(h2)
     for (let k = 0; k < 4; k++) await share(who, `${k}`, { video: false })
     const id = (await who.ask('social/me')).id, count = () => ['laps WHERE author_id', 'news WHERE who_id', 'users WHERE id', 'sessions WHERE user_id'].map((w) => sql(`SELECT COUNT(*) AS n FROM ${w} = ?`, id)[0].n), full = count(), strike = server.aim()
-    void who.go('/api/more/account/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h2 }) }).catch(() => {})
+    void who.go('/api/more/account/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: h2, 1: true }) }).catch(() => {})
     await rest(ms)
     await strike()
     const c = count(), data = sql('SELECT COUNT(*) AS n FROM lap_data WHERE lap_id NOT IN (SELECT id FROM laps)')[0].n

@@ -96,7 +96,7 @@ export function over(c: Ctx, writes = false): Sql {
 /** Whether a question may change something; one there is not may not. */
 export const writes = (path: string): boolean => { const [kind, a = '', b = ''] = path.split('/'), all: Record<string, Record<string, string>> = kind === 'community' ? COMMUNITY : kind === 'more' ? MORE : { [a]: SOCIAL }; return Object.hasOwn(all, a) && Object.hasOwn(all[a]!, kind === 'social' ? a : b) && all[a]![kind === 'social' ? a : b] === 'writes' }
 /** What signing in, looking after the account and leaving need, and to report a problem: they go on when the day is over for whoever asks (limit.ts). */
-export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
+export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close', 'comeBack'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
 /** Of the questions of a minute every tenth is written down, for all ten: counted here in between, by each instance for itself, so that one has at most nine more a minute with each, and nobody is turned away before their time. (By
  *  chance, as `charge` does it, somebody who asked 514 was taken for 600.) Each was a row written, which costs as much as a thousand read: more than all that the questions themselves read (SRV-99.23). */
 const ASKED_IN = 10, asked = { min: 0, n: new Map<string, number>() }

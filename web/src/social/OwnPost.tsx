@@ -16,7 +16,7 @@ export function Own(props: { post: LapPost; onChange: () => void; vs?: LapPost; 
 }
 
 /** A row of the "Your lap" sheet, or the word alone. */
-const Face = (props: { icon?: IconName; text: string }) => (props.icon ? <><span class="k-row-icon"><Icon name={props.icon} size={22} /></span><span class="k-row-what"><b>{props.text}</b></span></> : <>{props.text}</>)
+const Face = (props: { icon?: IconName; text: string; note?: string }) => (props.icon ? <><span class="k-row-icon"><Icon name={props.icon} size={22} /></span><span class="k-row-what"><b>{props.text}</b>{props.note ? <span class="k-meta">{props.note}</span> : null}</span></> : <>{props.text}{props.note ? <small> {props.note}</small> : null}</>)
 
 /** Opens a dialog that is a chunk of its own, from a button that keeps the focus for it: on what the page shows by the time the
  *  chunk is here. A lap may have gone from it since the press, or the page with its button (WEB-156). */
@@ -52,6 +52,8 @@ export const FromFile = (props: { post: LapPost }) => (props.post.source ? <span
 export function Remove(props: { post: LapPost; row?: boolean; /** Where it was one of many: they stay in sight. */ onGone?: () => void }) {
   const [sure, setSure] = useState(false)
   const [error, say] = useState<string | null>(null)
+  /** What hangs on it goes with it, whosever it is (SRV-102): said before the press that does it. */
+  const n = props.post.source ? 0 : props.post.commentCount, note = sure && !props.post.source ? `${n ? `${n > 1 ? `The ${n} comments` : 'The comment'} under it, comparisons and reviews go too` : 'Comparisons and reviews of it go too'}, for everybody. Nobody can bring it back` : undefined
   const go = async () => {
     if (!sure) return setSure(true)
     try {
@@ -66,7 +68,7 @@ export function Remove(props: { post: LapPost; row?: boolean; /** Where it was o
   }
   return (
     <>
-      <button type="button" class={props.row ? 'k-row danger' : 'soc-act'} onClick={go} tabIndex={0} onBlur={() => setSure(false)}><Face icon={props.row ? 'trash' : undefined} text={!sure ? 'Delete' : props.post.session ? 'Delete the session for good?' : 'Delete for good?'} /></button>
+      <button type="button" class={props.row ? 'k-row danger' : 'soc-act'} onClick={go} tabIndex={0} onBlur={() => setSure(false)}><Face icon={props.row ? 'trash' : undefined} text={!sure ? 'Delete' : props.post.session ? 'Delete the session for good?' : 'Delete for good?'} note={note} /></button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )
