@@ -5,11 +5,12 @@ import { Empty, Segmented, Skeleton } from '../kit/controls'
 import type { Message, Thread } from '../community/types'
 import { More } from '../social/grow'
 import { to } from '../social/routes'
-import { Heading } from '../social/ui'
+import { Heading, Later } from '../social/ui'
 import { Faces, first, nameOf } from './faces'
 import { Starters } from './Starters'
 import { ago, full } from './when'
 
+const clubs = () => import('../clubs/MyRows')
 function lineOf(t: Thread, m: Message | null): string {
   if (!m) return 'Say hello'
   const who = m.mine ? 'You: ' : t.people.length > 1 ? `${first(m.from)}: ` : ''
@@ -41,6 +42,7 @@ export function Threads(props: { all: Thread[] | null; error: string | null; ret
         {props.error ? null : <Starters look="strip" onReady={() => meet(true)} />}
         {props.error ? <Empty title={props.error} icon="warning-circle" action={{ label: 'Try again', onClick: props.retry }} /> : null}
         {!all && !props.error ? [0, 1, 2, 3, 4].map((i) => <div key={i} class="ms-row"><Skeleton w={56} h={56} radius="50%" /><span class="ms-what"><Skeleton w="42%" h={14} /><Skeleton w="70%" h={12} /></span></div>) : null}
+        {props.signedIn && !props.error && box !== 'asks' ? <Later quiet load={clubs} with={{}} /> : null}
         {shown.map((t) => <Row key={t.id} t={t} on={t.id === open} />)}
         {all && props.more ? <><More more={props.more} /><div class="ms-row" aria-hidden="true"><Skeleton w={56} h={56} radius="50%" /><span class="ms-what"><Skeleton w="42%" h={14} /><Skeleton w="70%" h={12} /></span></div></> : null}
         {all && !all.length ? props.signedIn === false

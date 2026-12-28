@@ -15,4 +15,5 @@
 .to-people a { display: flex; align-items: center; gap: var(--s3); min-height: 48px; color: var(--fg); text-decoration: none; } .to-people a > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .to-one > header .k-meta { white-space: nowrap; } .to-who p { margin: var(--s2) 0 0; }
 .soc :is(.to-text, .to-lines) a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.to-part { margin: var(--s4) 0 var(--s2); font-size: 15px; font-weight: 650; color: var(--fg-2); } .to-link { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; color: var(--fg-2); }
 .to-with { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; } .to-with > span { display: block; width: 100%; } .to-card { max-width: 440px; }

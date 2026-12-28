@@ -16,7 +16,7 @@ import { type Pages, Rest, usePages } from '../social/pages'
 import { nth } from '../social/ui'
 import { boardPage } from './places'
 import type { BoardPage, Placed } from './rows'
-import { ago } from './words'
+import { ago, NEAR } from './words'
 
 /** So many at first. `WHOLE`: so many places are all there at once, of more PAGE at a time (server/src/domains/tracks.ts). */
 const FIRST = 40, WHOLE = 100, PAGE = 60
@@ -37,20 +37,20 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
   const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
-  /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
-  const near = (e: Placed): string => {
-    if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return 'level'
+  /** Too near for GPS to the first, or to the place above: the order is of the times as they were measured. Said once under the list (SRV-101.26): "Level with …" beside nearly every name was read twice, or for "as quick as", by every organiser who walked. */
+  const near = (e: Placed): boolean => {
+    if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return e !== lead
     const above = rows[rows.indexOf(e) - 1]
-    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? `level with ${above === mine ? 'you' : name(above)}` : ''
+    return !!above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0))
   }
   const row = (e: Placed, i: number) => {
-    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e), even = near(e)
+    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
     return (
       <li key={post.id} class={e === mine ? 'bd-row me' : 'bd-row'} aria-current={e === mine ? 'true' : undefined}>
         <span class="bd-pos">{rank}</span>
         <a class="bd-over" href={to.user(post.author.handle)} aria-label={`${post.author.name}'s profile`}><Avatar user={post.author} size={40} /></a>
-        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s to ${nth(next.rank)}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span>{even.length > 5 ? <span class="k-meta bd-even">{even[0]!.toUpperCase() + even.slice(1)}</span> : null}</span>
-        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? `${gap(gapS)}${even === 'level' ? ', level' : ''}` : 'Level'}</span></span>
+        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s ${near(e) /* level: not said to be behind */ ? 'from' : 'behind'} ${next.post.author.name}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
+        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? gap(gapS) : 'Same time'}</span></span>
         <span class="bd-aim bd-over">{post.goal || !mine || (e !== mine && post.vehicleClass === mine.post.vehicleClass && post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={say} /> : null}</span>
         <a class="bd-go bd-to" href={g.href} aria-label={g.what} title={e === mine ? 'Open' : 'Compare'}><Icon name={e === mine ? 'caret-right' : 'arrows-left-right'} size={20} /></a>
         <span class="bd-bar" aria-hidden="true"><i style={{ width: `${(100 * gapS) / slowest}%` }} /></span>
@@ -68,7 +68,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
               <span class="bd-place">{e.rank}</span>
               <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
-              <span class="k-meta bd-gap">{i ? (e.gapS ? `${gap(e.gapS)}${near(e) && ', '}${near(e)}` : 'Level') : e.post.vehicleClass}</span>
+              <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Same time') : e.post.vehicleClass}</span>
             </li>
           )
         })}
@@ -76,6 +76,7 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
       {rest.length ? <ol class="bd-rows" start={4}>{rest.map((e, i) => ((i + 3 < upTo ? all || i < FIRST || e === mine : e === mine) ? row(e, i + 3) : null))}</ol> : null}
       {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={(e) => onward(e, () => showAll(true))}>Show all {total}</button> : null}
       {all && of ? <Rest of={of} /> : null}
+      {rows.slice(0, all ? undefined : FIRST).some(near) ? <p class="k-meta bd-near">{NEAR}</p> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
     </div>
   )
