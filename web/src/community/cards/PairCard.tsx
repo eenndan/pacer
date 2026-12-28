@@ -14,6 +14,7 @@ import { openWith } from '../../social/openLap'
 import { invented } from '../../friends/names'
 import { to } from '../../social/routes'
 import { openSend } from '../send'
+import { firstCorner } from '../../compare/walk'
 import { factsOf, keyCorner } from '../facts'
 import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
@@ -23,7 +24,7 @@ export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f) ?? f.compared.rest) }, () => {}), 300)
+    const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f, firstCorner(f.answer)) ?? f.compared.rest) }).catch(() => {}), 300)
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id, of])
   return isLevel(gap, lapLevel(a, b)) || corner === null ? '' : `${corner}.`
