@@ -265,7 +265,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/3
+      # `npm run smoke`, without the two shells between: cut off, it is told so, and says which walks were under way. They kept that to themselves.
+      - run: exec node scripts/smoke.mjs --plain --shard ${{ matrix.part }}/3
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
@@ -339,7 +340,7 @@ jobs:
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npm run smoke -- --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
+      - run: exec node scripts/smoke.mjs --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
