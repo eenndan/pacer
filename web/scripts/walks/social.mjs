@@ -92,7 +92,7 @@ export default {
     await go('?social-as=apex_otter#/lap/s3')
     await on('button', 'Send').click()
     await on('dialog', 'Send').getByRole('button', { name: 'Send to Sunday crew' }).waitFor()
-    await on('button', 'Write a message with it').click()
+    await on('button', 'Send to somebody else').click()
     const sheet = on('dialog', 'Send to'), rows = sheet.getByRole('group', { name: 'Drivers and groups' }).getByRole('button'), find = sheet.getByRole('searchbox', { name: 'Search drivers and groups' })
     await rows.nth(5).waitFor()
     const crew = rows.filter({ hasText: 'Sunday crew' }), within = (await crew.locator('.k-meta').innerText()).split(/[ ,]/)[0]
@@ -210,7 +210,7 @@ export default {
   } },
   // One track was drawn turned and cropped anew in every tile, so that it was another track to four of six.
   'one-track-one-way-up': { as: PHONE, walk: async ({ page, go, step }) => {
-    await go('?social-as=apex_otter#/me')
+    await go('?social-as=apex_otter#/me?laps')
     step('the tiles of one driver')
     /** How wide the line lies for its height, by the track, in each drawing there is. */
     const shapes = () => page.locator('.pt').evaluateAll((l) => l.flatMap((tile) => {
@@ -233,7 +233,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
@@ -252,12 +252,16 @@ export default {
     await form.getByRole('button', { name: 'Save', exact: true }).click()
     await card.getByText('Later on the brakes').waitFor()
     step('who sees it, and it is still so')
-    await menu.getByRole('radio', { name: 'Only me' }).click()
+    await menu.getByRole('button', { name: /^Who can see it/ }).click()
+    const who = page.locator('dialog.k-sheet').filter({ has: page.getByRole('heading', { name: 'Who can see it' }) })
+    await who.getByRole('button', { name: /^Only me.*counts on no leaderboard/ }).click()
     await page.getByText('Only you can see it').waitFor()
+    await who.waitFor({ state: 'hidden' })
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
     await card.getByRole('button', { name: /^More about/ }).first().click()
-    expect(await menu.getByRole('radio', { name: 'Only me' }).getAttribute('aria-checked') === 'true', 'opened again it says that everybody sees it')
+    await menu.getByRole('button', { name: /^Who can see it/ }).waitFor()
+    expect(/Only me/.test(await menu.getByRole('button', { name: /^Who can see it/ }).innerText()), 'opened again it says that everybody sees it')
     const inks = await Promise.all(['Edit', 'Delete'].map((n) => menu.getByRole('button', { name: n, exact: true }).evaluate((e) => getComputedStyle(e).color)))
     expect(inks[0] !== inks[1], 'Delete looks as Edit does: the menu came without its look')
     step('gone, and one is where one was')
@@ -282,7 +286,7 @@ export default {
     await post.click()
     const sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
     await sheet.getByRole('button', { name: 'Post', exact: true }).waitFor({ timeout: 8000 })
-    await sheet.getByText(/guessed the start line/).waitFor()
+    await sheet.getByText(/where Pacer put the start line/).waitFor()
   } },
   // The film runs by itself, and where it was is no place one meant; where one drew the lap to is.
   'comment-where-one-went': { as: PHONE, walk: async ({ page, go, on, step }) => {
@@ -301,6 +305,28 @@ export default {
     await page.waitForTimeout(400)
     expect(await lap.getAttribute('aria-checked') === 'false', 'drawn to a place, the whole lap is meant')
   } },
+  // SRV-101: pressed for what it gives one, "Following" followed no more, without a word: three of four strangers. And a driver's laps had neither day nor track.
+  'following-is-a-choice': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/u/hopper_hex')
+    const main = page.getByRole('main'), follow = main.getByRole('button', { name: /^Follow(ing)?$/ })
+    await follow.waitFor()
+    if (await follow.innerText() === 'Follow') { await follow.click(); await page.getByText('Their new laps are on Home, under Following').waitFor() }
+    step('it asks before it ends')
+    await main.getByRole('button', { name: 'Following', exact: true }).click()
+    await on('dialog', /^You follow /).getByRole('link', { name: /New laps/ }).waitFor()
+    expect(await main.getByRole('button', { name: 'Following', exact: true, includeHidden: true }).count() === 1, 'one press ended it')
+    await on('dialog', /^You follow /).getByRole('button', { name: 'Unfollow' }).click()
+    await main.getByRole('button', { name: 'Follow', exact: true }).waitFor()
+    step('each lap with its track and day')
+    const lap = main.locator('a.pt').first()
+    await lap.waitFor()
+    expect(/[A-Za-z]{3,}[^]*\d/.test(await lap.locator('.pt-what').innerText()) && await lap.locator('.pt-what small').nth(1).isVisible(), `a lap says ${await lap.innerText()}`)
+    step('letters are whole in a field')
+    await go('?social-as=apex_otter#/me')
+    await on('button', 'Edit profile').click()
+    const low = await page.getByRole('dialog').locator('input:not([type=radio], [type=checkbox]), textarea').evaluateAll((l) => l.filter((e) => { const s = getComputedStyle(e); return parseFloat(s.lineHeight) < 1.25 * parseFloat(s.fontSize) }).map((e) => e.name))
+    expect(!low.length, `the lines of ${low} are lower than their letters`)
+  } },
   // What one sends in a chat is one's own lap: theirs stood there, and one's own behind a tab.
   'own-laps-first-in-a-chat': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/u/kerb_heron')
@@ -309,6 +335,12 @@ export default {
     const sheet = on('dialog', 'Attach'), first = sheet.locator('.ap-list button').first()
     await first.waitFor()
     expect(!/Kerb Heron/.test(await sheet.locator('.ap-list').innerText()), 'theirs come first')
+    step('a third lap does not push out the second')
+    const some = sheet.locator('.ap-list button')
+    for (const i of [0, 1, 2]) await some.nth(i).click()
+    await sheet.getByText('Two laps are the most.').waitFor()
+    expect((await some.evaluateAll((b) => b.slice(0, 3).map((x) => x.getAttribute('aria-pressed')))).join() === 'true,true,false', 'not the first two are chosen')
+    await sheet.getByRole('button', { name: 'Choose again' }).click()
     step('and it goes')
     await first.click()
     await on('button', 'Attach lap').click()

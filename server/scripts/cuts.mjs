@@ -110,10 +110,13 @@ const ACTS = {
   'a note of a club': { make: async (x) => { const c = await x.a.ask('social/makeClub', { name: `Cut #${++turn}`, homeTrackId: null }), k = key(); return () => ['more/clubs/pinNote', c.id, { track: x.track, vehicleClass: 'Senior', corner: 2, text: 'Late' }, k] } },
   'tell everybody in a club': { make: async (x) => { const c = await toldIn(x), k = key(); return () => ['more/clubs/tell', c.id, { text: 'Practice', on: tomorrow() }, k] } },
   'answer in a club': { make: async (x) => { const c = await toldIn(x), p = await x.b.ask('more/clubs/tell', c.his, { text: 'Practice', on: tomorrow() }); return () => ['more/clubs/answer', p.id, { yes: true, text: 'With a van' }] } },
+  'change what a club was told': { make: async (x) => { const c = await toldIn(x), p = await x.a.ask('more/clubs/tell', c.id, { text: 'Practice', on: tomorrow() }); await x.b.ask('more/clubs/answer', p.id, { yes: true }); return () => ['more/clubs/change', p.id, { text: 'Practice, later', at: '11:00' }] } },
   'take back what a club was told': { make: async (x) => { const c = await toldIn(x), p = await x.a.ask('more/clubs/tell', c.id, { text: 'Practice' }); await x.b.ask('more/clubs/answer', p.id, { text: 'Good' }); return () => ['more/clubs/dropPost', p.id] } },
   'make a challenge': { make: (x) => { const k = key(), startsAt = Date.now(); return () => ['social/makeChallenge', { key: k, title: 'Cut', trackId: x.track, vehicleClass: 'Senior', conditions: null, startsAt, endsAt: startsAt + 864e5 }] } },
   'set a goal': { make: (x) => () => ['social/setGoal', { trackId: x.track, vehicleClass: 'Senior', timeS: T - 1 }] },
   'follow somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, false); return () => ['social/follow', x.hb, true] } },
+  'ring the bell for somebody': { make: async (x) => { await x.a.ask('social/follow', x.hb, true); await x.a.ask('more/ties/bell', x.hb, false); return () => ['more/ties/bell', x.hb, true] }, after: (x) => x.a.ask('more/ties/bell', x.hb, false) },
+  'follow somebody no more, with their bell': { make: async (x) => { await x.a.ask('social/follow', x.hb, true); await x.a.ask('more/ties/bell', x.hb, true); return () => ['social/follow', x.hb, false] } },
   'block somebody': { make: async (x) => { await x.a.ask('social/comment', x.two, 'One'); return () => ['social/block', x.hb, true] }, after: (x) => x.a.ask('social/block', x.hb, false) },
   'report somebody': { make: async (x) => { await x.a.ask('social/unreport', 'lap', x.two).catch(() => {}); return () => ['social/report', 'lap', x.two, 'Spam'] } },
   'change the profile': { make: (x) => () => ['social/updateMe', { name: 'Other', handle: x.ha, bio: 'Hello' }] },
@@ -153,7 +156,7 @@ for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
     await act.after?.(x)
     // The next one begins as this one did.
     for (const w of [x.a, x.b]) for (const l of db('SELECT id FROM laps WHERE author_id = ? AND id <> ?', w.id, x.base)) await w.raw('social/remove', l.id)
-    for (const t of ['threads', 'duels', 'days', 'clubs', 'challenges', 'collections', 'goals', 'stories', 'highlights', 'reports', 'news', 'marks', 'kept']) db(`DELETE FROM ${t}`)
+    for (const t of ['threads', 'duels', 'days', 'clubs', 'challenges', 'collections', 'goals', 'stories', 'highlights', 'reports', 'news', 'rung', 'marks', 'kept']) db(`DELETE FROM ${t}`)
     x.reset()
     return { answer, left }
   }

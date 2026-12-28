@@ -10,6 +10,8 @@ export const LOOK: Record<string, RegExp> = {
   chart: /^\{("(ideal|brakes|band)":(true|false),?){0,3}\}$/, watch: /^\{("(sound|fit|hud|said)":(true|false),?){0,4}\}$/, 'laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){0,3}\}$/,
   // What they want none of in Activity (SRV-101; web/src/social/shelves.ts has the parts, and domains/activity.ts counts none of it).
   quiet: /^(race|talk|laps|who|club)( (race|talk|laps|who|club)){0,4}$/,
+  // They are away until then (SRV-99), as a time: nothing calls them but what people write to them, and staff.
+  away: /^\d{13}$/,
   export: /^\d [01] [01]$/, 'compare-export': /^\d( \d){0,9}$/, 'compare.view': /^[a-z]{1,12}$/, 'compare.axis': /^[sm]$/, 'compare.channels': words(6, '\\[("[a-z]{1,8}",?){0,MAX}\\]'),
   'export-studio': /^\{("[a-z]{1,10}":("[a-z0-9:]{0,10}"|\d{1,5}|\[("[a-z]{1,8}",?){0,5}\]|\{("[a-z]{1,10}":\[("[a-z]{1,8}",?){0,5}\],?){0,4}\}),?){0,10}\}$/,
 }
@@ -17,7 +19,7 @@ export const MARKS: Record<string, RegExp> = { visit: /^\{"at":\d{1,15},"since":
 /** Fields a draft may have, however deep: what it is about by id, places in metres along a lap, words, and lines drawn on the picture. */
 const TYPED = new Set('text ref re kind postId a b id at atM toM more standsM seat look'.split(' '))
 const COMPARED = new Set('key d title notes visibility text words id atM toM mark shape x y x2 y2 drawing v at layers postId clipS shapes holdS k p c w rx ry s'.split(' '))
-const REVIEW = new Set('id notes first summary writing key kind atM corner text'.split(' '))
+const REVIEW = new Set('id notes first chosen summary writing key kind atM corner said text'.split(' '))
 const TEXT = 4000, DRAFT = 60_000, REVIEWS = 'my-reviews'
 
 /** No field that is not known, no long text, and not more numbers than a hand draws. */

@@ -5,7 +5,7 @@ import { readTalk, type Talk } from '../../talk/clock'
 import { dropSounds, putSound, soundOf } from '../../talk/keep'
 import { and, byFile } from '../../friends/names'
 import { resolve } from '../attach'
-import { factsOf, say, voiceOf } from '../facts'
+import { factsOf } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, type Reader } from '../reader'
 import { react, reactedTo } from '../reacted'
@@ -29,7 +29,7 @@ type Said = Omit<KeptMessage, 'text'> & { text?: string; more?: SampleMessage }
 async function rows(r: Reader): Promise<Row[]> {
   if (!r.me) return []
   const [own, all, mine, sample] = await Promise.all([keptThreads.list(), kept.list(), marks.list(), play(r, threadsScene, undefined, 'page')]), mark = new Map(mine.filter((m) => m.by === r.id).map((m) => [m.thread, m]))
-  const open = [...sample.filter((m) => !m.it.request || r.privacy.messages !== 'nobody').map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
+  const open = [...sample.filter((m) => !m.it.request || !/^(nobody|only)$/.test(r.privacy.messages ?? '')).map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
     ...own.filter((t) => t.by === r.id || t.people.includes(r.id)).map((t) => ({ ...t, people: [t.by, ...t.people].filter((id) => id !== r.id) }))]
   const { since } = await worldOf(r), people = new Map(open.map((t) => [t.id, t.people]))
   const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))
@@ -46,8 +46,8 @@ async function rows(r: Reader): Promise<Row[]> {
 async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | undefined): Promise<Message> {
   let text = m.text ?? ''
   if (!m.text && m.more?.about) {
-    const { a, b } = m.more.about, laps = await lapsOf([a, b], r)
-    text = laps.size === 2 ? say(voiceOf(m.by), await factsOf(laps.get(a)!, laps.get(b)!), m.more.n) : 'One of those laps is gone.'
+    const { about: { a, b }, n } = m.more, laps = await lapsOf([a, b], r)
+    text = laps.size === 2 ? await Promise.all([import('../voices'), factsOf(laps.get(a)!, laps.get(b)!)]).then(([v, f]) => v.say(v.voiceOf(m.by), f, n)) : 'One of those laps is gone.'
   }
   const does = reacted(`message:${m.id}`)
   return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.talk && !m.deleted ? { talk: m.talk } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),

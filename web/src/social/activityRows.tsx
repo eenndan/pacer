@@ -40,9 +40,11 @@ const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 /** Too near for GPS to say who is quicker. */
 const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
+/** "was 0.146 s quicker than"; and too near for that, how near, and why no more is said. */
+const than = (i: ActivityItem) => (even(i) ? <>was by the clock <b class="tnum">{by(i)}</b> quicker than</> : <>was <b class="tnum">{by(i)}</b> quicker than</>), near = (i: ActivityItem): string => (even(i) ? ', too close for GPS to be sure' : '')
 /** Whether something was lost by it. A corner was, though the two whole laps be level. */
 export const lost = (i: ActivityItem): boolean => i.kind === 'corner-lost' || !even(i)
-const said = (i: ActivityItem) => (i.text ? <q>{named(i.text)}</q> : null)
+const said = (i: ActivityItem) => (i.text ? <q>{named(i.text).replace(/\n+/g, ' · ')}</q> : null)
 /** The reader's own lap beside the one that beat it; one it is level with beat nothing (SRV-97.5). */
 const beat = (i: ActivityItem) => (i.lap && i.by ? { href: compareHref(i.by.id, i.lap.id), ...(even(i) ? { label: 'Compare' } : { label: 'Beat it', strong: true }) } : null)
 /** The comparison, open at the corner most was lost in. */
@@ -54,6 +56,14 @@ const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won you
 const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
+/** A club's day that is another than the reader said yes or no to: from what to what, and whether they are asked anew (SRV-99). */
+function changed(i: ActivityItem): ComponentChildren {
+  const { was, words, laps } = i.changed!, day = (on: string, at?: string) => `${dayOf(on)}${at ? `, ${at}` : ''}`, club = i.club!.name, place = was && was.track !== undefined && i.trackName ? ` at ${i.trackName}` : ''
+  const what = !i.on ? <>changed what they told {club}</> : was && was.on !== i.on ? <>moved {day(was.on, was.at)} to <b>{day(i.on, i.onAt)}</b>{place} in {club}</>
+    : was && was.at !== i.onAt ? <>changed the time of {dayOf(i.on)} in {club}: <b>{i.onAt ?? 'not known yet'}</b>{was.at ? `, not ${was.at}` : ''}{place}</> : was ? <>changed the place of {day(i.on, i.onAt)} in {club}{place ? <>: <b>{i.trackName}</b></> : null}</> : words || laps ? <>changed what goes with {day(i.on, i.onAt)} in {club}</> : <>changed the day in {club}: it is <b>{day(i.on, i.onAt)}</b></>
+  return <>{what}{asks(i) ? was?.yes ? '. Do you still come?' : '. Can you come now?' : ''}{words && i.text ? <>: {said(i)}</> : null}</>
+}
+
 export const LOOKS: Partial<Record<Kind, Look>> = {
   like: { icon: 'heart', tone: 'like', merge: (i) => i.lap!.id, text: ({ items: [i] }) => <>liked your {lap(i!)}</> },
   reaction: { icon: 'smiley', tone: 'plain', merge: (i) => i.lap!.id, text: ({ items }) => <>reacted <span class="ac-glyphs">{[...new Set(items.map((i) => GLYPH[i.text as Reaction]))].join('')}</span> along your {lap(items[0]!)}</> },
@@ -62,18 +72,19 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   mention: { icon: 'at', tone: 'say', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
   message: { icon: 'paper-plane-tilt', tone: 'say', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
   follow: { icon: 'user-circle', tone: 'who', href: () => null, text: () => <>follows you</> },
-  beaten: { icon: 'flag-checkered', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
-  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
-  passed: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
-  rival: { icon: 'lightning', tone: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>{i!.followed ? ' ' : ', your rival, '}is level with you at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>{i!.followed ? ' ' : ', your rival, '}is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
+  beaten: { icon: 'flag-checkered', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName} and took your {i!.lap!.vehicleClass} record{near(i!)}</> },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>was <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker than you in C{i!.corner!.n} at {i!.lap!.trackName} and took {i!.text}</> },
+  passed: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you in {i!.challenge!.title}{near(i!)}</> },
+  rival: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName}{near(i!)}</> },
+  posted: { icon: 'bell-ringing', tone: 'race', href: (i) => (i.of! > 1 ? null : to.lap(i.lap!.id)), text: ({ items: [i] }) => (i!.of! > 1 ? <>shared {i!.of} laps, the last {lap(i!)}</> : <>shared a lap: {lap(i!)}</>) },
   goal: { icon: 'star', tone: 'win', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
-  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'See it' : 'Answer', href: opened(i), strong: !i.text }) },
   'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
-  'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
-  reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
+  'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => (i.off ? null : { label: i.done ? 'Answered' : 'Review', href: opened(i), strong: !i.done }) },
+  reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>answered your question: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
   analysis: { icon: 'square-split-horizontal', tone: 'say', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
   friend: { icon: 'file-arrow-up', tone: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
@@ -81,7 +92,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   badge: { icon: 'medal', tone: 'win', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
   ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
     // To everybody in a club, by who made it, and what they answer (SRV-99): the server's alone.
-    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => <>{i!.off ? `called off ${dayOf(i!.on!)}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Read', href: opened(i), strong: asks(i) }) } satisfies Look,
+    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => (i!.changed ? <>{changed(i!)}</> : <>{i!.off ? `called off ${dayOf(i!.on!)}${i!.had ? ` (it was ${dayOf(i!.had)} when you said you'd come)` : ''}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>), act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Open', href: opened(i), strong: asks(i) }) } satisfies Look,
     'club-answer': { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} other${i!.of === 2 ? '' : 's'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} ${i!.on && over(i!.on, i!.onAt) ? 'said they come' : 'coming'}${i!.on ? ` on ${dayOf(i!.on)}` : ''}`}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }

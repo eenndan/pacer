@@ -5,9 +5,8 @@ import type { ComponentChildren } from 'preact'
 import { action } from '../community/actions'
 import { openSend } from '../community/send'
 import { useLive } from '../community/use'
-import { SPREAD } from '../compare/spread'
 import { openDuelForm } from '../duels/DuelForm'
-import { cutsOf } from '../duels/faceOff'
+import { cutsOf, endOf } from '../duels/faceOff'
 import { openPicture } from '../duels/PictureSheet'
 import { RaceMap } from '../duels/RaceMap'
 import { Shot } from '../community/Shot'
@@ -25,7 +24,7 @@ import { shareALap } from '../social/shareALap'
 import { lineOf } from '../social/ui'
 import { numbers, paintRecap } from '../recap/picture'
 import { type Tale, grewIn, taleOfSession, taleOfTime, timeOf } from '../recap/work'
-import { alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
+import { againstSays, alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
 import type { PageProps } from './index'
 import '../duels/duels.css'
 import '../recap/recap.css'
@@ -72,20 +71,20 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
       <div class="rc-foot rc-pair"><span><small>Lap {first.n}</small><LapTime s={first.timeS} /></span>{first.n === s.bestN ? null : <><Icon name="arrow-right" size={28} /><span><small>Lap {s.bestN}</small><LapTime s={b!.timeS} /></span></>}</div></> }
     case 'gain': { const g = t.gain, say = gainLine(t), part = g?.third ? [(g.third.n - 1) / 3, g.third.n / 3] as const : null; return <>
       {head(say.head, say.line)}
-      <div class="rc-art">{g?.face && props.near ? <RaceMap face={g.face} users={[t.who, { name: `L ${g.firstN}`, avatarSeed: 250 }]} names={[`Lap ${b!.n}`, `Lap ${g.firstN}`]} window={g.cut ? [Math.max(0, g.cut.from - 0.01), Math.min(1, g.cut.to + 0.015)] : null} part={g.cut?.part ?? null} auto bare />
+      <div class="rc-art">{g?.face && props.near ? <RaceMap face={g.face} users={[t.who, { name: `L ${g.firstN}`, avatarSeed: 250 }]} names={[`Lap ${b!.n}`, `Lap ${g.firstN}`]} window={g.cut ? [Math.max(0, g.cut.from - 0.01), Math.min(1, g.cut.to + 0.015)] : null} part={g.cut?.part ?? null} end={g.cut ? endOf(g.cut) : { s: b!.timeS - g.firstS, level: 0.0005 }} auto bare />
         : <TrackArt line={part && b ? { x: b.line.x, y: b.line.y, speed: b.line.x.map((_, i, all) => { const f = i / (all.length - 1); return f >= part[0] && f <= part[1] ? 1 : 0 }) } : b!.line} bare />}</div>
       {g ? <div class="rc-foot rc-pair"><span><small>Lap {g.firstN}</small><LapTime s={g.firstS} /></span><Icon name="arrow-right" size={28} /><span><small>Best</small><LapTime s={b!.timeS} /></span></div> : null}</> }
     case 'near': { const won = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 0).length : 0, theirs = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 1).length : 0; return <>
-      {head(`${n!.user.name} is next`, <>{n!.level ? 'Level, ' : ''}<b class="tnum">{n!.byS.toFixed(3)} s</b> {n!.level ? 'apart' : 'ahead'}{n!.face ? ` · corners ${won} : ${theirs}` : ''}</>)}
-      <div class="rc-art">{n!.face && props.near ? <RaceMap face={n!.face} users={[t.who, n!.user]} names={[t.mine ? 'You' : t.who.name, n!.user.name]} auto bare /> : null}</div>
+      {head(`${n!.user.name} is next`, <><b class="tnum">{n!.byS.toFixed(3)} s</b> {n!.level ? 'ahead, too close for GPS to be sure' : 'ahead'}{won || theirs ? ` · corners ${won} : ${theirs}` : ''}</>)}
+      <div class="rc-art">{n!.face && props.near ? <RaceMap face={n!.face} users={[t.who, n!.user]} names={[t.mine ? 'You' : t.who.name, n!.user.name]} end={{ s: n!.byS, level: n!.level ? Infinity : 0.0005 }} auto bare /> : null}</div>
       <div class="rc-foot rc-duel">{([[t.who, b!.timeS, t.mine ? 'You' : t.who.name], [n!.user, n!.timeS, n!.user.name]] as const).map(([u, s, name], i) => <span key={i} class={`s${i}`}><Avatar user={u} size={84} /><small>{name}</small><LapTime s={s} /></span>)}</div>
       {b!.post ? <a class="k-btn rc-link" href={to.compare(n!.post.id, b!.post.id)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}</> }
     case 'grounds': return <>
       {head('Track by track')}
       <ul class="rc-grounds">{t.time!.grounds.slice(0, 4).map((g) => <li key={`${g.id}${g.vehicleClass}`}><a href={to.track(g.id)}><TrackArt line={g.line} bare /><span><b>{g.name}</b><LapTime s={g.bestS} />{g.gainS ? <DeltaPill s={-g.gainS} size="s" bare /> : <small>{g.laps === 1 ? '1 lap' : `${g.laps} laps`}</small>}</span></a></li>)}</ul></>
     case 'next': { const c = t.next; return <>
-      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : alone(t).head, c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? SPREAD : alone(t).line)}
-      <div class="rc-art">{c && n?.face && props.near ? <RaceMap face={n.face} users={[t.who, n.user]} names={[t.mine ? 'You' : t.who.name, n.user.name]} window={[Math.max(0, c.from - 0.01), Math.min(1, c.to + 0.015)]} part={c.part} auto bare /> : b ? <TrackArt line={b.line} run={on} bare /> : null}</div>
+      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : alone(t).head, c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? againstSays(n) : alone(t).line)}
+      <div class="rc-art">{c && n?.face && props.near ? <RaceMap face={n.face} users={[t.who, n.user]} names={[t.mine ? 'You' : t.who.name, n.user.name]} window={[Math.max(0, c.from - 0.01), Math.min(1, c.to + 0.015)]} part={c.part} end={endOf(c)} auto bare /> : b ? <TrackArt line={b.line} run={on} bare /> : null}</div>
       <Next t={t} /></> }
   }
 }

@@ -32,7 +32,8 @@ import { type Step, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import type { Walk } from './lessonWork'
 import { atFraction, warped } from './maths'
 import { MentionInput } from './MentionInput'
-import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
+import { useDraft } from './draft'
+import { Rewrite, Undo, typing, type Gone } from './Rewrite'
 import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Canvas } from './plot'
@@ -201,6 +202,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
           ) : null}
         </div>
       ))}
+      {props.isMine ? <button type="button" class="k-btn lrn-own" onClick={() => void import('./ownNote').then((m) => m.ownNote(post, row)).catch((e) => say(failed(e)))}><Icon name="steering-wheel" size={20} />Write one only you see</button> : null}
       {props.isMine ? (
         <form class="soc-say" onSubmit={send}>
           <MentionInput up label={`A note on C${row.n}, for whoever sees this lap`} placeholder="Add a note for others" max={COMMENT_MAX} value={text} onValue={setText} />
@@ -326,7 +328,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
         <section class="lrn-end" aria-label="The end of the walk">
           <span class="lrn-ring" style={{ '--p': `${(marked.length / rows.length) * 100}%` }}><b>{refs.isMine ? d.notes.length : marked.length}</b><span>{refs.isMine ? (d.notes.length === 1 ? 'note' : 'notes') : `of ${rows.length} tried`}</span></span>
           <h2>{refs.isMine ? 'That is every corner' : marked.length === rows.length ? 'You tried them all' : 'That is the lap'}</h2>
-          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'level, ' : ''}{Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'apart' : held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
+          {held && mine && !refs.isMine ? <p class="k-body">{lapTime(held.lapTimeS)} against {lapTime(post.lapTimeS)}: {Math.abs(held.lapTimeS - post.lapTimeS).toFixed(3)} s {isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post)) ? 'apart, too close for GPS to be sure' : held.lapTimeS > post.lapTimeS ? 'to find' : 'ahead'}.</p> : null}
           <div class="lrn-does">
             {refs.isMine ? null : <CompareButton post={post} label={mine?.post ? undefined : 'Compare'} own={mine?.post?.id} look="primary" class="big wide" />}
             {!refs.isMine && (post.goal || !mine || mine.lapTimeS > post.lapTimeS) ? <GoalButton post={post} level={!!held && isLevel(held.lapTimeS - post.lapTimeS, lapLevel(held, post))} /> : null}

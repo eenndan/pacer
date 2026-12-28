@@ -74,10 +74,10 @@ export function titleOf(cmp: CompareAnswer, track: string): string {
   const gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0), lose = rowsOf(cmp, LAP).lose, way = (x: Item | undefined) => !!x && !x.run && !cmp.parts[x.from]!.corner
   // The way between two corners stands alone, and only where it is what the list has first.
   const [one, two] = way(lose[0]) ? [lose[0]!] : lose.filter((x) => !way(x)), name = (x: Item) => (way(x) ? `between ${x.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the').replace(' to ', ' and ')}` : `in ${x.run || x.of ? runName(x) : x.name}`)
-  if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `Level, with ${s2(one.ms)} lost ${name(one)}` : `Level at ${track}`
+  if (Math.abs(gap) < lapMs(cmp, LAP, REF)) return one ? `${s2(one.ms)} lost ${name(one)}, and won back` : `Two laps at ${track}`   // how near they are stands over it (SRV-104.20)
   if (gap < 0) return `${s2(gap)} ahead${one ? `, ${s2(one.ms)} lost ${name(one)}` : ` at ${track}`}`
   if (!one) return `${s2(gap)} at ${track}`
-  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} ${name(one)} and ${name(two).slice(3)}` : one.ms <= gap ? `${s2(one.ms)} ${name(one)}` : `${s2(gap)} behind, most lost ${name(one)}`
+  return two && one.ms + two.ms <= gap ? `${s2(one.ms + two.ms)} ${name(one)} and ${name(two).slice(3)}` : one.ms <= gap ? `${s2(one.ms)} ${name(one)}` : `Most lost ${name(one)}`
 }
 
 /** Where the story goes for one note: it comes in at `lead`, slows at `slow`, and holds at `at`. */
@@ -95,6 +95,8 @@ export function speedHere(cmp: CompareAnswer, n: Placed & Pick<AnalysisNote, 'dr
   const at = standOf(cmp, n), v = (i: 0 | 1) => kmh(atFraction(cmp.laps[i]!.lap.speed, at))
   return `${v(LAP)} ${U.speed} here, against ${v(REF)}`
 }
+/** What a note is called: a letter, for the two drivers have numbers, and the white 1 on the map was taken for driver 1 by three of three (SRV-104.28). */
+export const letterOf = (i: number): string => String.fromCharCode(65 + i)
 /** In the lap's order. */
 export const inOrder = <T extends Placed>(notes: readonly T[]): T[] => [...notes].sort((a, b) => a.atM - b.atM)
 

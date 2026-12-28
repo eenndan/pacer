@@ -4,7 +4,7 @@ import { type CornerRow, differsIn } from '../social/learn'
 
 export interface Fact { text: string; tone: 'loss' | 'gain' | 'even' }
 export function factsIn(r: CornerRow): Fact[] {
-  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
+  const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Too close for GPS to tell' : `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s ${r.dMs > 0 ? 'slower' : 'quicker'}`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
   const { a, b } = r, is = differsIn(r)
   if (is.brakeM) out.push({ text: `Brakes ${Math.round(Math.abs(is.brakeM) * U.m)} ${U.dist} ${is.brakeM > 0 ? 'earlier' : 'later'}`, tone: 'even' })
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out']] as const) {
@@ -19,4 +19,14 @@ export function starters(r: CornerRow, kind: 'keep' | 'try' | 'question'): strin
   if (kind === 'keep') return [...(is.min > 0 ? ['Good speed at the slowest point, keep it.'] : []), ...(is.exit > 0 ? ['Lovely exit.'] : []), ...(won ? ['Quicker here. This is how to take it.'] : []), 'Leave it as it is.'].slice(0, 3)
   if (kind === 'question') return [...(early ? ['What do you brake by here?'] : []), ...(slow ? ['Could you carry more speed in?'] : []), 'What do you look at here?', 'Is there a bump on this line?'].slice(0, 3)
   return [...(early ? ['Brake a little later.'] : []), ...(slow ? ['Keep more speed at the slowest point.'] : []), ...(exit ? ['Leave the corner with more speed.'] : []), ...(is.entry < 0 ? ['Come in with more speed.'] : []), ...(r.dMs >= r.levelMs ? ['Watch both laps here, side by side.'] : [])].slice(0, 3)
+}
+/** The corners words name, each once, as they come: "Why am I slow in turn 2?" (SRV-101); a tip does too, and a review's one line. */
+export const namedAll = (text: string, has: readonly { n: number }[]): number[] => [...new Set([...text.matchAll(/\b(?:[Tt]urn|[Cc]orner)\s*(\d{1,2})\b|\b[CT](\d{1,2})\b/g)].map((m) => Number(m[1] ?? m[2])))].filter((n) => has.some((r) => r.n === n))
+export const named = (ask: string, has: readonly { n: number }[]): number | undefined => namedAll(ask, has)[0]
+/** Where a review says to begin, of what its writer said themselves (SRV-97.10): the corner they pressed; the only one their line names, if a tip of theirs stands there ("Turn 2 was perfect" is none); or the only one that has tips, and not by the page's choice. Else null, and it is asked. */
+export function beginsAt(o: { chosen?: number; summary: string; tips: readonly { corner: number; said?: boolean }[] }, has: readonly { n: number }[]): number | null {
+  const line = namedAll(o.summary, has), tips = [...new Set(o.tips.map((t) => t.corner))]
+  if (o.chosen !== undefined) return o.chosen
+  if (line.length) return line.length === 1 && tips.includes(line[0]!) ? line[0]! : null
+  return tips.length === 1 && o.tips.some((t) => t.said) ? tips[0]! : null
 }

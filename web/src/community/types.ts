@@ -128,11 +128,27 @@ export interface ReviewNote extends Place { id: string; kind: NoteKind; text: st
 export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean }
 export interface ReviewRequest {
   id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
-  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the lap that followed */; mine?: boolean; sample?: boolean
+  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean
 }
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
 export type ReviewBox = 'open' | 'asked' | 'mine'
+
+// ---- between two people (SRV-101) -------------------------------------------------------------------------
+
+/** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
+export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; lap: MyLap; /** Their quickest there a week ago: the same lap where nothing is new, absent where they had none yet. */ was?: MyLap }
+export interface MyLap { id: string; lapTimeS: number; createdAt: number; levelS?: number }
+export interface MyDriver { user: User; bests: MyBest[] }
+export const MINE_MAX = 30
+/** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
+export interface BesideRow {
+  kind: 'ask' | 'review' | 'duel'; /** Of the request, or the duel: where it leads. */ of: string; id: string; at: number; who: User; mine: boolean; text: string; sample?: true
+  /** Of an answer: its notes, and the lap they are about. */
+  notes?: { atM: number; text: string }[]; lap?: string
+  waits?: 'me' | 'them'
+  duel?: Duel
+}
 
 // ---- 7 recap ---------------------------------------------------------------------------------------------
 
@@ -178,15 +194,18 @@ export const COLLECTION_MAX = 100
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
 /** What the maker of a club says to everybody in it (SRV-99, with a server alone), and one answer of each. */
 export const CLUB_POST_MAX = 600, CLUB_ANSWER_MAX = 200
-export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; text: string }
+/** `before`: what they said of another date, before it was changed. */
+export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean; before?: { yes: boolean; on: string }; /** Written before the day was moved, with no answer to the date it is on. */ old?: true; text: string }
+/** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see, and null none. */
+export interface ClubWas { yes: boolean; on: string; at?: string; track?: string | null }
 export interface ClubPost {
-  id: string; by: User; at: number; text: string
+  id: string; by: User; at: number; /** When it was changed last. */ changed?: number; text: string
   /** Two laps compared, one, or a posted comparison, as this reader may see it. */
   attach?: Attached
   /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
-  day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number }
+  day?: { on: string; at?: string; track?: { id: string; name: string }; yes: number; no: number; /** Said that they come to another date, and nothing of this one yet. */ before?: number }
   /** How many answered; `answers` are the reader's own and the last few of them. */
-  of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; text: string }
+  of: number; answers: ClubAnswer[]; mine?: true; me?: { yes?: boolean; /** What it was, where it is another now. */ was?: ClubWas; text: string }
 }
 /** `ahead`, with the first page: the days to come that are further down, the next first. */
 export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: true; ahead?: ClubPost[] }

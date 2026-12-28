@@ -40,3 +40,10 @@
 @media (min-width: 768px) { .ls.drawn .pl-said { display: none; } }
 
 @media (max-width: 767px) { .ls-scrim { background: linear-gradient(to top, #000000e6 0, #000000b8 30%, #0000 56%); } }
+
+.ls-numbers { position: absolute; inset: 0; pointer-events: none; } .ls-numbers > b { position: absolute; transform: translate(-50%, -50%); color: #ffffffd9; font-size: 12px; line-height: 14px; font-weight: 700; }
+.ls-other { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--rival); box-shadow: 0 0 0 2px #0b0b0d; will-change: transform; } .ls-key { font-style: normal; color: #5cc8ff; }
+/* With large letters what is written takes more of the picture: the shade goes up with it. */
+:root[data-big] .ls-scrim { inset: 0; background: linear-gradient(#0b0b0d8c, #0b0b0db3 35%, #0b0b0de6); }
+.pl.none > .pl-said { display: none; }
+.ls-heat { position: absolute; z-index: 1; right: var(--s4); top: 76px; color: #ffffffd9; }

@@ -9,6 +9,7 @@ import type { User } from '../src/social/contracts'
 import { to } from '../src/social/routes'
 import { lineOf } from '../src/social/ui'
 import { state } from './account'
+import { lookHref } from './look'
 import { signInFirst } from './signin'
 import { qr } from './qr'
 import './first.css'
@@ -28,20 +29,21 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
   return (
     <div class="inv">
       {rows ? null : <Avatar user={me} size={88} />}
-      <h3>{club ? club.name : 'Race your friends'}</h3>
-      <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it, and join.' : 'Beside you? They point their camera at it, and follow you.') : club ? 'The link opens the club, and they join there.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
+      <h3>{club ? club.name : me.name}</h3>
+      <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it. Anybody with the link sees the club, without an account. To join they make one.' : 'Beside you? They point their camera at it, and follow you. The link shows your page to anybody.') : club ? 'Anybody with the link sees the club, without an account. To join they make one.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
       {rows ? <Code rows={rows} of={club ? club.name : 'your page'} /> : null}
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
       {can ? <button type="button" class="k-btn primary big wide" onClick={() => void share()}><Icon name="share-network" size={20} />Send the link</button> : null}
       <button type="button" class={`k-btn big wide ${can ? '' : 'primary'}`} onClick={() => void copy()}><Icon name="link-simple" size={20} />Copy link</button>
+      {club ? null : <button type="button" class="k-btn big wide" onClick={() => location.assign(lookHref('anybody', to.user(me.handle), me.handle))}><Icon name="eye" size={20} />See what they see</button>}
       {club ? <button type="button" class="k-btn big wide" onClick={() => { props.close(); setTimeout(() => void import('../src/messages/NewMessage').then((m) => m.newMessage(`${text}: ${url}`)).catch((e) => toast(lineOf(e), { bad: true })), 220) }}><Icon name="paper-plane-tilt" size={20} />Send it to a driver</button> : null}
     </div>
   )
 }
-export async function openInvite(club?: { id: string; name: string }): Promise<void> {
+export async function openInvite(club?: { id: string; name: string }, title = 'Invite a friend'): Promise<void> {
   try {
     if (!(await signInFirst())) return
     const { me } = await state()
-    if (me) await openSheet({ title: 'Invite a friend' }, (close) => <Sheet me={me} club={club} close={close} />)
+    if (me) await openSheet({ title }, (close) => <Sheet me={me} club={club} close={close} />)
   } catch (e) { toast(lineOf(e), { bad: true }) }
 }

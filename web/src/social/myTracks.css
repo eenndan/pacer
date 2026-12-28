@@ -1,0 +1,6 @@
+.myt ul { list-style: none; margin: var(--s2) 0 0; padding: 0; } .myt li + li { border-top: 1px solid var(--hair); }
+.soc .myt a { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) 0; color: var(--fg); text-decoration: none; } .myt a > span:first-child { flex: 1; min-width: 0; display: grid; gap: 2px; } .myt a > .k-icon { flex: none; color: var(--fg-3); }
+.myt small { font-size: 14px; line-height: 19px; color: var(--fg-2); } .myt .goal { display: flex; align-items: center; gap: 4px; color: var(--fg); } .soc .myt .myt-year { min-height: 48px; border-top: 1px solid var(--hair); font-weight: 600; } .myt .myt-year > .k-icon { margin-left: auto; }
+.fol { list-style: none; margin: 0; padding: 0; } .fol a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; color: var(--fg); text-decoration: none; } .fol small { display: block; }
+@media (max-width: 340px) { .soc .myt a:not(.myt-year) { flex-wrap: wrap; } .myt a:not(.myt-year) > span:first-child { flex-basis: 100%; } }
+.fol-back { margin-top: var(--s5); }

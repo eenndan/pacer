@@ -3,7 +3,7 @@ import { useRef } from 'preact/hooks'
 import { clamp } from './cssCompositor'
 import './Wipe.css'
 
-export function Wipe(props: { axis: 'x' | 'y'; at: () => number; onAt: (v: number) => void; names: readonly [string, string] }) {
+export default function Wipe(props: { axis: 'x' | 'y'; at: () => number; onAt: (v: number) => void; names: readonly [string, string] }) {
   const { axis } = props, el = useRef<HTMLDivElement>(null)
   const put = (v: number) => {
     const to = clamp(v, 0, 1)

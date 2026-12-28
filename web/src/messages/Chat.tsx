@@ -16,8 +16,9 @@ import { talkHref } from '../talk/live'
 import { sentKeys } from '../social/kept'
 import { lineOf } from '../social/ui'
 import { and, byFile } from '../friends/names'
+import { BETWEEN, Beside } from './Beside'
 import { Bubble } from './Bubble'
-import { Composer, type ComposerHandle, type Draft } from './Composer'
+import { Composer, giveBack, type ComposerHandle, type Draft } from './Composer'
 import { Faces, first, nameOf } from './faces'
 import { People } from './People'
 import { GROUP, SILENCE, stamp } from './when'
@@ -34,11 +35,14 @@ export default function Chat(props: { id: string }) {
   const { id } = props, [pages, more] = useState(1), pagesNow = useRef(1)
   pagesNow.current = pages
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
-  const [mine, setMine] = useState<Message[]>([]), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
+  const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<ReadonlySet<string>>(new Set()), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
   const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
   useEffect(() => { if (pages > 1) live.retry() }, [pages])
   const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
   if (data && unread.current === null) unread.current = data.t.unread
+  // What was asked, answered and raced between the two stands among their words: it was looked for here, and the conversation was empty.
+  const peer = data && !data.t.group ? data.t.people[0]?.handle ?? null : null
+  const beside = useLive(async () => (peer === null ? [] : (await import('./between')).between(peer)), [peer], BETWEEN).data ?? []
 
   // Read while it is looked at.
   useEffect(() => {
@@ -70,6 +74,8 @@ export default function Chat(props: { id: string }) {
   // At its foot, unless the reader went up; and older ones put above move nothing.
   const settle = () => { const b = box.current; if (!b) return; if (foot.current) b.scrollTop = b.scrollHeight; else if (was.current) b.scrollTop += b.scrollHeight - was.current; was.current = 0 }
   useLayoutEffect(settle, [last?.id, data?.all[0]?.id, who, !!data])
+  // These come after the words, and must not use up what older words are to be put above (`was`).
+  useLayoutEffect(() => { const b = box.current; if (b && foot.current) b.scrollTop = b.scrollHeight }, [beside.length])
   useEffect(() => {
     const b = box.current
     if (!b) return
@@ -92,16 +98,22 @@ export default function Chat(props: { id: string }) {
     return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc, true) }
   }, [open])
 
-  const post = async ({ waits, ...d }: Draft) => {
+  const going = useRef(0), post = async ({ waits, ...d }: Draft) => {
+    // From the press on, for who writes is asked first: its field is empty already, and the page is not made anew meanwhile (online/offline.ts).
+    const list = box.current
+    if (list && !going.current++) list.dataset.going = ''
+    try { await posted(waits, d) } catch (e) { giveBack(id, { ...d, ...(waits ? { waits } : {}) }, false); toast(lineOf(e), { bad: true }) } finally { if (list && !--going.current) delete list.dataset.going }
+  }
+  const posted = async (waits: Draft['waits'], d: Omit<Draft, 'waits'>) => {
     // One that was on its way when the line broke may have arrived: it goes again as the same one.
     const r = await withOwn(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
-    try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+    try { await send(id, { key, ...d }); setArrived((was) => new Set(was).add(m.id)); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
       keys.back([id, d], key)
       setMine((a) => a.filter((x) => x !== m))
       // Back where it was written, the talk too: it waits in the store until it is sent.
-      say.current?.back({ ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
+      giveBack(id, { ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
       if (!(e instanceof NoRoom)) toast(lineOf(e), { bad: true })
     }
   }
@@ -110,7 +122,7 @@ export default function Chat(props: { id: string }) {
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
   if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
-  const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
+  const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', since = data?.more ? all[0]?.at ?? 0 : 0, put = (from: number, to: number) => beside.filter((x) => x.at >= Math.max(from, since) && x.at < to).map((x) => <Beside key={x.id} x={x} />), by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
       {t ? <h1 class="soc-sr" tabIndex={-1} key={t.id}>{name}</h1> : null}
@@ -133,13 +145,17 @@ export default function Chat(props: { id: string }) {
             {all.flatMap((m, i) => {
               const p = all[i - 1], n = all[i + 1], still = !p || m.at - p.at > SILENCE, together = (a?: Message, b?: Message) => !!a && !!b && a.from.id === b.from.id && b.at - a.at < GROUP
               return [
+                ...put(p ? p.at : 0, m.at),
                 still ? <li key={`t${m.id}`} class="ms-time"><time>{stamp(m.at)}</time></li> : null,
                 m.id === news ? <li key="new" class="ms-new">New</li> : null,
-                <Bubble key={m.id} m={m} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
+                <Bubble key={m.id} m={m} to={t?.people ?? []} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
                   onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onTalk={() => { const at = m.attach && !m.attach.gone && m.attach.ref; if (at && at.kind === 'compare') location.hash = talkHref([at.b, at.a], { to: 'thread', id, re: m.id }, at.at?.atM) }}
                   onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Message deleted', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
               ]
             })}
+            {/* As under every messenger's last one: a bubble that was still on its way looked like one that had gone (SRV-101). */}
+            {last?.mine && !last.deleted && !t?.people.every(byFile) ? <li key="went" class="ms-went">{kept.has(last.id) || arrived.has(last.id) ? <><Icon name="check" size={14} />Sent</> : 'Sending'}</li> : null}
+            {data ? put(last?.at ?? 0, Infinity) : null}
           </ol>
           {who ? <div class="ms-typing" role="status"><span class="ms-dots" aria-hidden="true"><i /><i /><i /></span><span class="k-meta">{first(who)} is writing</span></div> : null}
         </div>
@@ -184,6 +200,7 @@ function menu(t: Thread, again: () => void): Promise<void> {
       {t.people.length < GROUP_MAX - 1 ? <SheetRow icon={<Icon name="plus" />} title="Add a driver" line="They see what is written from now on" onClick={() => { close(); setTimeout(() => void more(t), 220) }} /> : null}
     </>}
     {one ? null : t.people.map((u) => <SheetRow key={u.id} icon={<Faces people={[u]} size={44} />} title={u.name} line={`@${u.handle}`} href={to.user(u.handle)} />)}
+    {one && !byFile(one) ? <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: one.handle }), (x) => toast(lineOf(x), { bad: true })), 220) }} /> : null}
     <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted')) }} />
     {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, () => { close(); again() })) }} /> : null}
     <SheetRow icon={<Icon name="trash" />} title={one ? 'Delete conversation' : 'Leave conversation'} line="It is back when somebody writes in it" onClick={() => { close(); void leaveThread(t.id).then(() => { location.hash = to.messages(); toast(one ? 'Deleted' : 'Left') }) }} />

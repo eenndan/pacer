@@ -3,12 +3,20 @@
   with every corner of every run. From a run's first page and from the library.
 - After your second run of a day: quicker or slower than the run before, and in which corners.
 - What became of the last advice: whether you did it, by what you drove, and what it brought you.
+- Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
 
 ### Changed
+- A lap's page says how good each corner was, against the quickest lap there and your lap before,
+  with the corners' numbers on the track. The thirds "to best" and "Laps like this one" are gone.
+- Your own page begins with each track and your best time there; Laps, Progress, Goals and Saved
+  have names instead of signs, and a lap in the list says its track and day.
 - With no corner to name, a recording's first page says so once, and what to do: keep to that, and
   compare with a friend's lap, whose button is there. A day's advice says where it may be chance.
 - Where you are slow in a corner because you are longer on the brakes, the advice says that first,
   and what to do about it; the speed follows.
+- A lap's comments stand beside it on a tablet and on a phone held across, not over the film; a
+  second remark is about the same corner. The ranking says of how many, and the map which is fast.
+- Share in a recording offers your best lap, not the one you looked at last.
 
 ### Fixed
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
@@ -16,3 +24,5 @@
 - A lap with a stop in the pits is named on the first page; its number was missing without a word.
 - No room left in the browser: it is said that a recording is not kept, and where to make room.
 - A phone that locks while a recording opens: it is read again as you look, or says why not.
+- Your own page with large letters: the figures and a club's name no longer run off the screen.
+- Back from a lap laid over another leads to that other, and no longer out of the app.

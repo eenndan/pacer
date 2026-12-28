@@ -51,7 +51,7 @@ ok(`three clubs on the first day, whatever came to nothing beside them (${clubs.
 await years(id, 0); await fill(`comment-day|${id}`, 77); await db(`DELETE FROM limits WHERE key LIKE 'comment|${id}|%'`)
 const atOnce = await Promise.all(Array.from({ length: 12 }, () => code(amy, 'social/comment', theirs.id, 'x', 10))), hour = (await db(`SELECT SUM(n) FROM limits WHERE key LIKE 'comment|${id}|%'`))[0][0]
 ok('twelve comments at once where the day has room for three: three, and the hour counts three', atOnce.filter((x) => x === 'ok').length === 3 && hour === 3 && (await has(`comment-day|${id}`)) === 80)
-const dearly = await host.go('/api/social/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: { track: { name: `Cost ${run}h` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' } }) }), asks = JSON.parse(dearly.headers.get('x-cost')).filter(([, , , t]) => /INTO limits|^WITH t \(key, by/.test(t)).length
+const dearly = await host.go('/api/social/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: { track: { name: `Cost ${run}h` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' } }) }), asks = JSON.parse(dearly.headers.get('x-cost')).filter(([, , , t]) => /INTO limits|^SELECT 1 AS n WHERE NOT|^WITH t \(key, by/.test(t)).length
 ok(`a shared lap asks for its limits in three statements (${asks})`, dearly.ok && asks === 3)
 await years(id, 0); await fill(`share-day|${id}`, 100)
 ok('laps too, and a library brought along stops there instead of trying on', (await code(amy, 'social/share', { track: { name: `Cost ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' })) === 'forbidden')
@@ -105,9 +105,20 @@ ok('a small one', (await say()) === 'forbidden,forbidden,ok')
 await fill(`cost-all|${ip}`, 2000 * M)
 const kept = await say(); await fill(`cost|${oid}`, 20 * M)
 ok('and for all together there is an end as well, with a part for each who was there before', kept === 'forbidden,forbidden,ok' && (await say()) === 'forbidden,forbidden,forbidden')
-const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`))[0].join(), then = await lines()
+const lines = async () => new Map(await db(`SELECT key, n FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`)), then = await lines()
 for (let i = 0; i < 5; i++) await guest.once('social/feed')
-ok('what is refused then writes nothing', (await lines()) === then)
+// A row may go meanwhile: it is a minute's, and the clean-up that another file here calls takes those that are over.
+const since = [...(await lines())].filter(([key, n]) => n !== then.get(key))
+ok(`what is refused then writes nothing${since.length ? `: ${JSON.stringify(since)}` : ''}`, !since.length)
+// Within one minute: a counter that ran out is taken away by the clean-up.
+await unbroken(6e4, 15)
+const often = await there('cost_n', `${far}.9`), nid = (await often.ask('social/me')).id, count = async () => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|%' AND instr(key, '${nid}')`))[0][0], had = await count()
+let wrote = 0
+for (let i = 0; i < 30; i++) wrote += (await Promise.all(Array.from({ length: 10 }, () => often.go('/api/more/kept/since', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })))).reduce((n, r) => n + JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((m, x) => m + x[1], 0), 0)
+const counted = await count() - had
+ok(`three hundred questions are counted by tens, never as more than they are, and are not a row written each (${counted}, ${wrote} written)`, counted <= 310 && counted > 200 && wrote < 60)
+for (const m of [0, 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('ask|${nid}|${Math.floor(Date.now() / 6e4) + m}', 1200, ${Date.now() + 12e4}) ON CONFLICT (key) DO UPDATE SET n = 1200`)
+ok('and past what a minute has, not one more is answered', (await Promise.all(Array.from({ length: 30 }, () => often.once('social/feed')))).every((r) => r.error))
 const shot = await old.put(jpeg).then(() => 'ok', (e) => e.message)
 ok('nor does a file come in, or go out', shot.includes('tomorrow') && (await old.go(`/media/${id}/x`)).status !== 200 && (await amy.go(`/media/${file}`)).status === 503)
 const minute = async (key, n) => { const at = Math.floor(Date.now() / 6e4); for (const m of [at, at + 1]) await db(`INSERT INTO limits (key, n, ends_at) VALUES ('${key}|${m}', ${n}, ${(m + 1) * 6e4}) ON CONFLICT (key) DO UPDATE SET n = ${n}`) }

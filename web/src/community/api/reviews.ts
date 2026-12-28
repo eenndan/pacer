@@ -2,7 +2,6 @@
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapRef } from '../../social/contracts'
 import { ranked } from '../../social/maths'
-import { SPREAD } from '../../compare/spread'
 import { readTalk, type Talk } from '../../talk/clock'
 import { dropSounds, putSound, soundOf } from '../../talk/keep'
 import { factsOf, why } from '../facts'
@@ -38,14 +37,14 @@ async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null
   const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: /brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Keep more speed at the slowest point.' : 'Leave the corner with more speed.' })),
     ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'Quicker here. Leave it as it is.' }] : [])]
   const first = top?.n ?? f.corners[0]?.n ?? 1
-  return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap: the gap is ${SPREAD.toLowerCase()}.` }
+  return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap.${f.level ? '' : ` The gap: ${f.compared.rest}.`}` }
 }
 async function dress(r: Reader, k: Row): Promise<ReviewRequest> {
   const laps = await lapsOf([k.postId, ...(k.vs ? [k.vs] : [])], r), lap = laps.get(k.postId), vs = k.vs ? laps.get(k.vs) : undefined, by = new Set((await marks.list()).map((m) => m.of))
   if (!lap) throw lost('That lap')
   const all = [...(await kept.list()).filter((x) => x.of === k.id && visible(r, { by: x.by }, 'page')), ...(await Promise.all((k.made ?? []).filter((m) => visible(r, { by: m.by }, 'page')).map((m) => made(r, lap, k.vs ? { ...m, vs: k.vs } : m)))).flatMap((x) => x ?? [])].sort((a, b) => a.at - b.at)
   const reviews = all.map((x): Review => ({ id: x.id, by: r.person(x.by)!, at: x.at, notes: x.notes.map((n) => (by.has(n.id) ? { ...n, done: true as const } : n)), first: x.first, summary: x.summary, ...(x.talk ? { spoken: { a: x.a!, b: x.b!, talk: x.talk } } : {}), ...(by.has(x.id) ? { helped: true as const } : {}), ...(r.sample(x.by) ? { sample: true } : {}) }))
-  const next = reviews[0] && r.posts.filter((p) => p.author.id === k.by && ranked(p) && p.track.id === lap.track.id && p.vehicleClass === lap.vehicleClass && p.createdAt > reviews[0]!.at).pop(), after: LapRef | undefined = next && { id: next.id, author: next.author, lapTimeS: next.lapTimeS, createdAt: next.createdAt }
+  const next = reviews[0] && r.posts.filter((p) => p.author.id === k.by && ranked(p) && p.track.id === lap.track.id && p.vehicleClass === lap.vehicleClass && p.conditions === lap.conditions && p.createdAt > reviews[0]!.at && (!p.droveOn || p.droveOn >= new Date(reviews[0]!.at - 432e5).toISOString().slice(0, 10))).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)[0] /* as the server has it */, after: LapRef | undefined = next && { id: next.id, author: next.author, lapTimeS: next.lapTimeS, createdAt: next.createdAt }
   const corners = k.corners.length || !vs ? k.corners : (await factsOf(lap, vs)).lost.slice(0, 2).map((c) => c.n).sort((a, b) => a - b)
   const club = k.clubId ? await api.club(k.clubId).catch(() => null) : null, users = (k.people ?? []).flatMap((id) => r.person(id) ?? [])
   return { id: k.id, lap, ...(vs ? { vs } : {}), ask: k.ask, corners, to: { ...(users.length ? { users } : {}), ...(club ? { club: { id: club.id, name: club.name } } : {}), ...(k.anyone ? { anyone: true as const } : {}) }, at: k.at, state: k.closed ? 'closed' : reviews.length ? 'answered' : 'open', reviews,

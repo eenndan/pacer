@@ -4,11 +4,13 @@
 import { scrubs } from '../kit/scrub'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, chartHeight, drawCharts, drawCursor, snapped, spoken, xOf } from '../compare/chartDraw'
+import { outsOn } from '../compare/spread'
 import { type MapAt, type MapMode, across, drawDots, drawQuickMap, glide, partAt, viewOf } from '../compare/mapDraw'
 import type { Channel, CompareAnswer, Span } from '../compare/types'
 import { BOLD, FONT, type Ink, faint, figures, useCanvas } from '../compare/useCanvas'
 import { Chip, Segmented } from '../kit/controls'
 import type { LapTelemetry } from './contracts'
+import { Heat } from '../kit/Heat'
 import { type Cursor, onSeen } from './lapCursor'
 import './lapTraces.css'
 import { atFraction, fractionAt } from './maths'
@@ -23,7 +25,8 @@ export interface TracesProps {
   pins: readonly number[]; /** Everything open from the start. */ deep?: boolean
 }
 const NAMES: Partial<Record<Channel, string>> = { delta: 'Δ', pedals: 'Brake', across: 'Across g', along: 'Along g' }
-const PHONE = matchMedia('(max-width: 767px)')
+/** Held across too: 500 px of chart in a window of 390 was never seen whole. */
+const PHONE = matchMedia('(max-width: 767px), (max-height: 499px)')
 
 export function LapTraces(props: TracesProps) {
   const { answer, names, cursor, pins } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null, two = !!b
@@ -89,7 +92,7 @@ function pin(c: CanvasRenderingContext2D, ink: Ink, x: number, y: number): void 
 function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null }) {
   const { a, b, answer, cursor, pins } = props, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = b ? mode : 'speed'
   const view = useRef<MapAt | null>(null), was = useRef('')
-  const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, mode: shown, window: props.window }), [answer, shown, props.window])
+  const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, outs: b && shown !== 'speed' ? outsOn(answer, 1) : [], mode: shown, window: props.window }), [answer, shown, props.window])
   const layers = useCanvas((c, s, ink) => {
     const key = `${s.w} ${s.h}`
     if (was.current !== key || !view.current) { was.current = key; view.current = viewOf(s, a, props.window) }
@@ -120,6 +123,7 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
         {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.currentTarget.hasPointerCapture(e.pointerId)) { if (!props.playing()) scrub(e, 26) } else hand.onPointerMove(e) }}>
         <canvas ref={layers.still} /><canvas ref={layers.moving} />
       </div>
+      {shown === 'speed' ? <Heat /> : <p class="k-meta lt-key"><i /><span>{props.names[0]} quicker</span><i class="b" /><span>{props.names[1]} quicker</span><i class="n" /><span>too close for GPS to tell</span></p>}
     </div>
   )
 }

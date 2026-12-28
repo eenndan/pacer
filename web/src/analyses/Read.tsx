@@ -27,6 +27,7 @@ import { CornerTable, Drivers } from './parts'
 import { Seat } from './seat'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
+import { lookAt, notesAt, placesOf, turned } from './turned'
 import { usePair } from './usePair'
 import './composer.css'
 import './read.css'
@@ -46,8 +47,8 @@ const phone = (): boolean => matchMedia('(max-width: 767px)').matches
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
-  const { x } = props, { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
-  const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
+  const kept = props.x, x = useMemo(() => turned(kept), [kept]), { pair, error, retry } = usePair(x.a.id, x.b.id, undefined, x.id), places = useMemo(() => (pair ? placesOf(kept, pair.cmp) : null), [pair, kept.id]), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
+  const notes = useNotes(useMemo(() => (pair ? notesAt(kept, pair.cmp) : x.notes), [pair, x.notes])), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   // Of laps out of files: whoever drove them is who it is for (WEB-287).
   const names = [nameOf(x.b), nameOf(x.a)] as const, all = [x.a, x.b], whom = friendsIn(all).length ? and([...new Set(all.filter((p) => p.author.id !== x.author.id).map((p) => (p.mine ? 'you' : p.author.name)))]) : ''
   const seen = () => { const el = stage.current, top = el?.getBoundingClientRect().top ?? 0; if (top < 0 || top > innerHeight / 3) el!.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }   // from its top: of what is taller than a phone the nearest edge showed half of one film
@@ -57,8 +58,8 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const go = (f: number, to?: number) => { if (talks) { next.current = [f, to]; show('self') } else hands.current?.go(f, to); seen() }
   const like = async () => {
     const on = !x.likedByMe
-    props.set({ ...x, likedByMe: on, likeCount: x.likeCount + (on ? 1 : -1) })
-    try { await likeAnalysis(x.id, on) } catch (e) { props.set(x); toast(failed(e), { bad: true }) }
+    props.set({ ...kept, likedByMe: on, likeCount: x.likeCount + (on ? 1 : -1) })
+    try { await likeAnalysis(x.id, on) } catch (e) { props.set(kept); toast(failed(e), { bad: true }) }
   }
   const save = async () => { const on = !saved.data; saved.set(on); try { await saveAnalysis(x.id, on); toast(on ? 'Saved' : 'Not saved any more', on ? { action: { label: 'See all', run: () => { location.hash = '#/analysis' } } } : {}) } catch (e) { saved.set(!on); toast(failed(e), { bad: true }) } }
   const answer = async () => {
@@ -77,11 +78,11 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
   // As its author had it, until the reader has gone somewhere here.
-  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: x.look }, table = compareHref({ ...on, standsM: x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
+  const on = { a: x.a.id, b: x.b.id, more: x.more, seat: x.seat, look: pair ? lookAt(x.look, kept, pair.cmp) : x.look }, table = compareHref({ ...on, standsM: x.standsM && places ? places.in(x.standsM) : x.standsM }, x.id), openAt = () => { const f = hands.current?.place ?? 0; return f || !x.standsM ? `${compareHref(on, x.id)}&at=${f.toFixed(4)}` : table }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={table} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   // Sent to whoever drove the slower of the two: on a phone the one thing to do otherwise comes first, and the maker's page once it is asked for (SRV-104). Asked for, it is there again on the way back.
-  const [whole, openAll] = useState(() => !phone() || x.mine || !x.a.mine || x.a.lapTimeS - x.b.lapTimeS < lapLevel(x.a, x.b) || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole)
+  const [whole, openAll] = useState(() => !phone() || x.mine || !kept.a.mine || x.a.lapTimeS - x.b.lapTimeS < lapLevel(x.a, x.b) || !!x.talk || !!(history.state as { whole?: boolean } | null)?.whole)
   if (!whole && !error) return pair ? <Later load={short} with={{ x, pair, none: () => openAll(true), open: () => { history.replaceState({ ...(history.state as object | null), whole: true }, ''); openAll(true); scrollTo({ top: 0 }); requestAnimationFrame(() => document.querySelector<HTMLElement>('.an-title')?.focus({ preventScroll: true })) } }} hold={<Waiting />} /> : <Waiting />
   return (
     <article class="an-page an-read" data-seat={x.seat}>
@@ -94,6 +95,9 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         </div>
         <h1 class="an-title" tabIndex={-1}>{x.title}</h1>
         {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
+        {/* At its very end they stood, and nothing here said so: five of five who had been answered went back and forth for it (SRV-104.25). */}
+        {answers.data?.length === 1 ? <a class="an-from" href={to.analysis(answers.data[0]!.id)}><Icon name="chat-circle" size={18} />{answers.data[0]!.mine ? 'You' : answers.data[0]!.author.name} answered: {answers.data[0]!.title}</a>
+          : answers.data?.length ? <button type="button" class="an-from" onClick={() => document.getElementById('an-answers')?.scrollIntoView({ block: 'center' })}><Icon name="chat-circle" size={18} />{plural(answers.data.length, 'answer')}</button> : null}
         <Drivers a={x.a} b={x.b} />
       </header>
       <div ref={stage} class="an-how">
@@ -111,14 +115,14 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       {x.text ? <p class="an-text">{x.text}</p> : null}
       <GoesBy laps={pair?.cmp.laps} />
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
-      {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
-      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
+      {answers.data?.length ? <section class="an-list" id="an-answers" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
+      {pair ? <Later key="said" quiet load={said} with={{ id: x.id, cmp: pair.cmp, at: places!, alone: and(friendsIn([x.a, x.b]).map((u) => u.name)), place: () => hands.current?.place ?? 0, onGo: go }} /> : null}
     </article>
   )
 }
 /** The same array for as long as the notes say the same: an answer that comes again (a like, a comment) does not start the story anew. */
-function useNotes(x: Analysis): Analysis['notes'] {
-  const key = JSON.stringify(x.notes), had = useRef({ key: '', notes: x.notes }).current
-  if (had.key !== key) { had.key = key; had.notes = inOrder(x.notes) }
+function useNotes(notes: Analysis['notes']): Analysis['notes'] {
+  const key = JSON.stringify(notes), had = useRef({ key: '', notes }).current
+  if (had.key !== key) { had.key = key; had.notes = inOrder(notes) }
   return had.notes
 }

@@ -19,6 +19,8 @@ import { frameReader } from '../video/shownFrame'
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
+/** How they wait for the line: lineWait.ts, which puts itself here once it is there. A file of its own, brought by whoever shows the two; this one may ask for none late (scripts/chunk-plugin.mjs). Without it, so long. */
+export const line: { wait(...of: unknown[]): Promise<unknown> } = { wait: () => nap(MORE_S * 1000) }
 const TAU_S = 0.2           // the error left after this long is a third
 const LEAD_S = 0.04         // a new rate is heard by the decoder about this much later
 const SEEK_S = 0.2          // an error (at real time) past this is sought, not steered
@@ -27,7 +29,7 @@ const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decode
 const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
 export const EVEN_MAX = 2   // times A's speed: past it, A is slowed if that was asked for
 const DRY_MS = 120         // a film without its next picture for longer stands, and the other with it: a seek inside what is there takes less
-const FIRST_S = 1.5, MORE_S = 4   // seconds that are to be there before both start, and before they go on
+const FIRST_S = 1.5, MORE_S = 4   // seconds they are to play for before both start, also from another place, and before they go on where the line did not keep up
 const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
 /** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
@@ -41,9 +43,9 @@ const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
   const p = on(c, s.at, rate), off = s.t - p.t, by = Math.max(HEARD, HEARD / Math.max(rate, HEARD), 1 / c.n)
   return Math.abs(off) > LOST_S * Math.max(rate, 0.5) ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
 }
-/** SRV-92: the film has `s` seconds more at hand, or all up to `to`, or as much as the browser means to fetch. Of two files read as one that is not known, nor needed: they are on the disk. */
+/** SRV-92: the film has `s` seconds more at hand, or all up to `to`, or as much as the browser means to fetch. Of two files read as one that is not known, nor needed: they are on the disk. One that is over waits for nothing. */
 function stocked(v: Film, s: number, to: number): boolean {
-  if (v.seeking || v.readyState < 3) return false
+  if (v.ended || v.seeking || v.readyState < 3) return v.ended
   const { buffered: b, networkState, currentTime: t, duration } = v as HTMLVideoElement, end = Math.min(t + s, to, duration - 0.1)
   if (!b || networkState !== 2) return true
   for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= end) return true
@@ -76,7 +78,8 @@ export class PairSync implements Clip {
   private readonly off = new AbortController()
   private a: Seen | null = null
   private b: Seen | null = null
-  private speed = 1
+  /** (These, `ends` and `come` are lineWait.ts's to see.) */
+  speed = 1
   /** The speed picked, for after `once`, and where that stops (null: it is not at it). */
   private picked = 1
   private until: number | null = null
@@ -92,7 +95,7 @@ export class PairSync implements Clip {
   /** The browser would not let them play: a phone that saves its battery, and no press (WEB-234). */
   refused: () => void = () => {}
   private pressed = false
-  private sought = 0
+  sought = 0
   private starting = 0
   /** One of them stands at the end of its file, whose next is not ready (video/seam.ts), or for want of the line (`dry`): the other stands with it. */
   private waits = false
@@ -105,7 +108,7 @@ export class PairSync implements Clip {
       moved(f)
       if (this.until !== null && f >= this.until) va.pause()
       else if (this.part && f >= this.part[1]) {
-        if (!this.loops) return va.pause()
+        if (!this.loops || (va.paused && !this.ca.went)) return va.pause()
         // Back to the start of the stretch, both: playing on, or from the clip's end, where A has stopped by itself.
         this.go(this.part[0])
         if (va.paused) void this.start()
@@ -117,43 +120,49 @@ export class PairSync implements Clip {
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
     va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
     for (const [v, other] of [[va, vb], [vb, va]] as const) {
-      v.addEventListener('waiting', () => void this.dry(v), { signal: this.off.signal })
+      v.addEventListener('waiting', () => void this.dry(), { signal: this.off.signal })
       v.addEventListener('hold', () => { this.waits = true; other.playbackRate = 0 }, { signal: this.off.signal })
       v.addEventListener('go', () => {
-        this.waits = false
         this.a = this.b = null
-        va.playbackRate = this.base(this.place)
-        vb.playbackRate = this.follow(this.place).rate
+        this.runs()
       }, { signal: this.off.signal })
     }
   }
 
-  /** The seconds `s` from where each of them is, but no further than the stretch goes. */
+  /** The seconds of each at which the stretch ends. */
+  ends(): [number, number] { const to = this.part?.[1] ?? 1; return [atFraction(this.ta, to), this.how === 'place' ? atFraction(this.tb, to) : Infinity] }
+  /** Enough of each, from where it is, to play for `s` seconds at this speed, but no further than the stretch goes: at half of it half as much. */
   private both(s: number): boolean {
-    const to = this.part?.[1] ?? 1
-    return stocked(this.va, s, atFraction(this.ta, to)) && stocked(this.vb, s, this.how === 'place' ? atFraction(this.tb, to) : Infinity)
+    const [a, b] = this.ends(), n = s * this.speed
+    return stocked(this.va, n, a) && stocked(this.vb, n, b)
   }
+  /** How much of what both wait for has come, 0 to 1. */
+  come = 0
   /** SRV-92: the line is slower than the two films. One ran on alone, the other was sent after it again and again, each time to where nothing was yet. Both stand on one
-   *  place until each has some seconds, then go on. */
-  private async dry(v: Film): Promise<void> {
+   *  place until each has enough, then go on. */
+  private async dry(): Promise<void> {
     const { va, vb } = this, stands = () => !va.paused && !this.starting && !this.off.signal.aborted
     if (this.looks) return
     this.looks = true
     await nap(DRY_MS)
     this.looks = false
-    if (!stands() || this.waits || (v.readyState >= 3 && !v.seeking)) return
+    // Either: the second of the two to say so was not heard, and one ran on alone.
+    if (!stands() || this.waits || this.both(0)) return
     this.waits = true
     va.playbackRate = vb.playbackRate = 0
     this.a = this.b = null
     const f = this.other(fractionAt(this.ta, va.currentTime))
     if (Math.abs(atFraction(this.tb, f) - vb.currentTime) > LOST_S) this.cb.seek(f)
-    while (this.waits && stands() && !this.both(MORE_S)) await nap(50)
-    if (!this.waits) return
-    this.waits = false
-    va.playbackRate = this.base(this.place)
-    vb.playbackRate = this.follow(this.place).rate
+    await line.wait([va, vb], this, () => this.waits && stands())
+    if (this.waits) this.runs()
   }
 
+  /** Both at their own pace. */
+  private runs(): void {
+    this.waits = false
+    this.va.playbackRate = this.base(this.place)
+    this.vb.playbackRate = this.follow(this.place).rate
+  }
   get playing(): boolean {
     return !this.va.paused || this.starting > 0
   }
@@ -273,9 +282,7 @@ export class PairSync implements Clip {
     for (const end = mine + WAIT_MS; this.starting === mine && !this.both(FIRST_S) && performance.now() < end;) await nap(8)
     await besideReady(this.beside, () => this.starting === mine)
     if (this.starting !== mine) return
-    this.waits = false
-    this.va.playbackRate = this.base(this.place)
-    this.vb.playbackRate = this.follow(this.place).rate
+    this.runs()
     const all = Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) { this.starting = 0; this.refused() } })))
     for (const x of this.beside) x.go()
     await all

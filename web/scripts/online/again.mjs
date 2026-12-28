@@ -70,6 +70,28 @@ try {
     await page.waitForTimeout(500); await givenUp('community/messages/send')
     await still(say, 'First\nAnd then')().then(() => ok('what comes back does not lose what was begun, nor is it lost', true), (e) => ok('what comes back does not lose what was begun, nor is it lost', false, e.message))
   }
+  // The page takes the server for back (its own look is answered) and nothing else is: it was made anew under a message on its way, stood there without a field, and the words were lost.
+  // So they were for whoever had gone to another page as it was given up, and for whoever was back in the conversation by then.
+  for (const [what, words, away] of [['here', 'Still here', null], ['on another page', 'Gone on', false], ['back in it before it is given up', 'Been away', true]]) {
+    if (process.argv[2] && !'words on their way'.includes(process.argv[2])) break
+    const f = page.getByRole('textbox', { name: say }), line = /\/api\/(?!more\/account\/state)/, at = `#/messages/${t.id}`
+    let gone = 0
+    try {
+      await ann.go('#/tracks'); await ann.go(at); await f.fill('')
+      await page.route(line, (r) => r.abort())
+      // Until it is written down as on its way: mended before that, the line takes the message there, and nothing comes back.
+      await f.fill(words); await f.press('Enter'); await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
+      if (away !== null) { await ann.go('#/tracks'); await f.waitFor({ state: 'detached' }) }
+      if (away) { await page.route('**/api/community/messages/send', (r) => r.abort()); await page.unroute(line); await ann.go(at); await f.waitFor() }
+      for (let i = 0; i < 300 && await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.'))); i++) { if (away === null && !(await f.count())) gone++; await page.waitForTimeout(100) }
+      await page.waitForTimeout(300)
+      await page.unrouteAll()
+      if (away === false) { await ann.go(at); await f.waitFor() }
+      await still(say, words)()
+      ok(`words on their way, ${what}: they come back`, !gone, `the field was away for ${gone} looks`)
+      await f.fill('')
+    } catch (e) { ok(`words on their way, ${what}: they come back`, false, e.message.split('\n')[0]); await page.unrouteAll() }
+  }
   const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
   await ben.ask('community/duels/answerDuel', d.id, true)
   await twice('a word in a duel', { path: 'community/duels/sayInDuel', at: `#/duel/${d.id}`, press: field('Say something', 'Come on'), back: still('Say something', 'Come on'), count: async () => (await ask('community/duels/duelTalk', d.id)).filter((w) => w.text === 'Come on').length })
@@ -89,10 +111,36 @@ try {
   }
   const x = await ask('community/analyses/postAnalysis', { a: hers.id, b: his.id, title: 'Two', text: '', notes: [], visibility: 'public' })
   await twice('a comment on a comparison', { path: 'community/analyses/commentAnalysis', at: `#/analysis/${x.id}`, press: field('Your comment', 'Later'), back: still('Your comment', 'Later'), count: async () => (await ask('community/analyses/analysisComments', x.id)).filter((c) => c.text === 'Later').length })
+  // Left as it is on its way, and it arrives though nobody hears so: the words are there as one comes back, and pressed again they are there once.
+  const word = page.getByRole('textbox', { name: 'Say something' }), about = page.getByRole('textbox', { name: 'Your comment' }), below = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).filter({ visible: true }).first()
+  for (const [what, path, at, f, said] of [
+    ['a word in a duel', 'community/duels/sayInDuel', `#/duel/${d.id}`, word, () => ask('community/duels/duelTalk', d.id)],
+    ['a word on a day', 'community/days/sayInDay', `#/day/${day.id}`, word, () => ask('community/days/dayTalk', day.id)],
+    ['a comment on a comparison', 'community/analyses/commentAnalysis', `#/analysis/${x.id}`, about, () => ask('community/analyses/analysisComments', x.id)],
+    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}`, below, () => ask('community/places/commentsAt', his.id)],
+  ]) {
+    const name = `left on its way, ${what}`, words = `Left ${salt}`
+    if (process.argv[2] && !name.includes(process.argv[2])) continue
+    try {
+      await ann.go(at); await page.reload(); await f.waitFor(); await f.fill('')
+      const was = cut
+      await lose(path)
+      await f.fill(words); await f.press('Enter')
+      for (let i = 0; i < 200 && cut === was; i++) await page.waitForTimeout(100)
+      await ann.go('#/tracks'); await f.waitFor({ state: 'detached' })
+      await givenUp(path)
+      await page.waitForTimeout(300)
+      await ann.go(at); await f.waitFor()
+      const back = await f.inputValue()
+      if (back === words) { const heard = page.waitForResponse((r) => r.url().endsWith(path)); await f.press('Enter'); await heard; await page.waitForTimeout(300) }
+      const n = (await said()).filter((c) => c.text === words).length
+      ok(`${name}: the words are there, and it is said once`, cut > was && back === words && n === 1 && !(await f.inputValue()), `("${back}", ${n} times, cut ${cut - was})`)
+    } catch (e) { ok(name, false, e.message.split('\n').slice(0, 3).join(' ')); await page.unrouteAll() }
+  }
   // The page itself is loaded again between the two: its draft is kept, and so is what it was asked under.
   const title = page.getByRole('textbox', { name: /title/i }).first(), post = page.getByRole('button', { name: 'Post', exact: true }).last()
   await twice('a comparison, and the page loaded again', { path: 'community/analyses/postAnalysis', at: `#/analysis/new?a=${hers.id}&b=${his.id}`, press: async (again) => { if (!again) await title.fill(`Mine ${salt}`); await post.click() }, back: async () => { await page.waitForTimeout(500); await page.reload(); await title.waitFor(); if ((await title.inputValue()) !== `Mine ${salt}`) throw new Error('the draft is gone') }, count: async () => (await ask('community/analyses/analyses', { handle: ann.handle })).items.filter((a) => a.title === `Mine ${salt}`).length })
   const club = await ask('social/makeClub', { name: `Again ${salt}`, homeTrackId: track })
-  await twice('a day of a club', { path: 'more/clubs/planDay', at: `#/club/${club.id}`, press: async (again) => { if (!again) { await page.getByRole('button', { name: /day/i }).first().click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') } await page.getByRole('button', { name: 'Make the day' }).click() }, back: () => page.getByRole('dialog').getByRole('alert').waitFor(), count: async () => (await ask('more/clubs/days', club.id)).length })
+  await twice('a day of a club', { path: 'more/clubs/planDay', at: `#/club/${club.id}?tab=results`, press: async (again) => { if (!again) { await page.getByRole('button', { name: 'New day' }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') } await page.getByRole('button', { name: 'Make the day' }).click() }, back: () => page.getByRole('dialog').getByRole('alert').waitFor(), count: async () => (await ask('more/clubs/days', club.id)).length })
 } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

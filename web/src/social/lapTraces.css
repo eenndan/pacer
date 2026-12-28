@@ -6,3 +6,5 @@
 .lt-plot { cursor: crosshair; touch-action: pan-y; border-radius: var(--r-s); } .lt-map-in { height: 280px; cursor: crosshair; touch-action: pan-y; } .lt-map .k-seg { margin-bottom: var(--s2); }
 @media (max-width: 1023px) and (min-width: 768px) { .lt { grid-template-columns: minmax(0, 1fr) 240px; } }
 @media (max-width: 767px) { .lt { grid-template: "map" "chart" "g" / minmax(0, 1fr); gap: var(--s4); } .lt-map-in { height: 250px; } .lt-g { height: 210px; } .lt-chart { margin-inline: calc(-1 * var(--s2)); } }
+
+.lt-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; } .lt-key > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .lt-key > .b { background: var(--rival); } .lt-key > .n { background: var(--fg-3); } .lt-key > span { margin-right: var(--s2); }

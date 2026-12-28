@@ -31,21 +31,24 @@ export function Sheet(props: SheetProps & { open?: boolean }) {
 }
 
 function Opened(props: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null), going = useRef(false), now = useRef(props)
+  const ref = useRef<HTMLDialogElement>(null), going = useRef(false), gone = useRef(false), now = useRef(props)
   now.current = props
+  const end = () => { if (gone.current) return; gone.current = true; ref.current?.close(); now.current.onClose() }
   const close = () => {
     if (going.current) return
     going.current = true
     const d = ref.current
     if (d) d.style.transform = ''
     d?.classList.add('going')
-    setTimeout(() => { d?.close(); now.current.onClose() }, EXIT)
+    setTimeout(end, EXIT)
   }
   useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
-    const turned = () => close()
+    // Another page: at once. While it went, for EXIT ms, it was modal still, no field of the new page took the focus, and a title that was typed there went nowhere (SRV-104).
+    // Not by capture: WebKit then closed it before the page turned (SocialApp.tsx), so the focus was given back to a button that was about to go, and went on from there to its neighbour and not to the new heading.
+    const turned = () => end()
     addEventListener('hashchange', turned)
     const flat = keyboard(d)
     // Thrown: on from where the finger left it.
@@ -53,7 +56,7 @@ function Opened(props: SheetProps) {
       going.current = true
       d.classList.add('going', 'thrown')
       d.style.transform = 'translateY(105%)'
-      setTimeout(() => { d.close(); now.current.onClose() }, EXIT)
+      setTimeout(end, EXIT)
     } })
     return () => { still(); flat(); removeEventListener('hashchange', turned); if (d.open) d.close() }
   }, [])

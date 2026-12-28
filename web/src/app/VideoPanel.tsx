@@ -14,7 +14,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
-import { covers, filmless } from '../analysis/beside'
+import { covers, filmAway, filmless } from '../analysis/beside'
 import { mark } from '../perf'
 import { sampleIdxAt } from '../video/mediaClock'
 import { Player } from '../video/Player'
@@ -22,6 +22,7 @@ import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
 import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
+import { FilmAgain } from './FilmAgain'
 import { setPlayer } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, shown, store, useStore } from './store'
@@ -58,7 +59,7 @@ const LATEST = { timeout: 2000 } as IdleRequestOptions & number   // setTimeout,
 function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
   const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
   useEffect(() => {
-    void (props.session.raw.logger ? import('./NoVideo') : import('../demo/DemoPlayer')).then((m) => setP(() => m.default))
+    void (props.session.raw.logger || filmAway(props.session) ? import('./NoVideo') : import('../demo/DemoPlayer')).then((m) => setP(() => m.default))
   }, [])
   useEffect(() => { if (P) props.there() }, [P])   // after the player's own effects: its clock is in apiRef
   return P ? <P {...props} /> : <div class="player" />
@@ -92,7 +93,8 @@ export default function VideoPanel() {
   // WEB-176: the demo without its film, and what the film's player goes on from.
   // SRV-41: a film beside another logger's file has some of its laps, maybe not this one: that is drawn, as all are without one.
   const logger = !!session?.raw.logger, has = (n: number | null): boolean => !!session && covers(session, session.laps.find((l) => l.n === n))
-  const drawn = (demo && !files.length) || (logger && (filmless(session!) || (lapN !== null && !has(lapN))))
+  const gone = !!session && filmAway(session)
+  const drawn = (demo && !files.length) || gone || (logger && (filmless(session!) || (lapN !== null && !has(lapN))))
   const isDrawn = useRef(drawn)
   isDrawn.current = drawn
   const carry = useRef<((to: SyncApi) => void) | null>(null)
@@ -254,7 +256,8 @@ export default function VideoPanel() {
   }, [session, files, video, demo])
 
   // The film's player in the drawn one's place, or the other way round: what was pressed for it plays now.
-  useEffect(() => { if (logger && !drawn) there() }, [drawn, files])
+  const changes = useRef(logger || gone)
+  useEffect(() => { if (changes.current && !drawn) there() }, [drawn, files])
   // After every render, until the film's player is there: a lap clicked meanwhile renders this again, and then its effects come before
   // the new player's own. What had been attached to the drawn view's clock by then is attached anew (`over`).
   const [over, setOver] = useState(0)
@@ -302,7 +305,7 @@ export default function VideoPanel() {
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
-  const beside = logger ? <FilmChip session={session} files={files} /> : null
+  const beside = gone ? <FilmAgain session={session} /> : logger ? <FilmChip session={session} files={files} /> : null
   if (drawn) return <><DemoSlot key="drawn" there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i, t) => { setMarker(i, t); idle() }} />{beside}</>
   return (
     <>

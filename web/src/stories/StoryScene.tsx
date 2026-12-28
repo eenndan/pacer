@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
 import type { Attached, Story } from '../community/types'
 import { isLevel, lapLevel } from '../compare/level'
+import { Result } from '../compare/Result'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
@@ -63,7 +64,8 @@ function Pair({ from, a, b, title, words, paused }: { from: string; a: LapPost; 
       <span class="st-shade" />
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}
-        <div class="st-pair">{side(a, 'me')}<DeltaPill s={a.lapTimeS - b.lapTimeS} level={lapLevel(a, b)} size="l" title={`${a.author.name} against ${b.author.name}`} />{side(b, 'rival')}</div>
+        <div class="st-pair">{side(a, 'me')}{side(b, 'rival')}</div>
+        <Result a={a} b={b} />
         <p class="st-gap">{gap}</p>
       </div>
     </>

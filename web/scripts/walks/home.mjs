@@ -268,7 +268,8 @@ export default {
     for (const [key, view] of [['5', 'pip'], ['1', 'side'], ['4', 'ghost'], ['3', 'wipe']]) {
       await page.keyboard.press(`Shift+Digit${key}`)
       await page.locator(`.cmp-stage[data-view=${view}]`).waitFor()
-      await page.waitForTimeout(400)   // the pictures glide to their places
+      // The pictures glide to their places: until they are there, and not for so long (0.4 s was too short on GitHub's machine). A glide that is broken off by the next is no fault.
+      await page.evaluate(async () => { await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); await Promise.all([...document.querySelectorAll('.cmp-pic')].flatMap((e) => e.getAnimations()).map((a) => a.finished.catch(() => {}))) })
       cut.push(...await page.evaluate((view) => {
         const wrong = [], all = [...document.querySelectorAll('.cmp-chip')].filter((e) => e.offsetWidth), box = (e) => e.getBoundingClientRect(), gap = box(document.querySelector('.cmp-delta'))
         const over = (p, q) => p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1
@@ -313,15 +314,25 @@ export default {
     return `the laps in sight under ${at.longer} px more than the window; ${n} corners named beside the line`
   },
   'watch-at-the-action': { as: PHONE, walk: async ({ page, go, step }) => {
+    // Where nothing is drawn the films stand too, until something is again. Chrome stops drawing now and then (awake.mjs), and a film's clock runs on meanwhile: once the page was woken it was
+    // past the corner, where the page rightly names nothing, and the walk was red for it (SRV-94). By a timer, which stands itself where it is the page's code that is busy.
+    await page.addInitScript(() => {
+      let drawn = performance.now()
+      const held = new Map(), frame = () => { drawn = performance.now(); for (const [v, rate] of held) v.playbackRate = rate; held.clear(); requestAnimationFrame(frame) }
+      requestAnimationFrame(frame)
+      setInterval(() => { if (performance.now() - drawn > 500) for (const v of document.querySelectorAll('video')) if (!v.paused && !held.has(v)) { held.set(v, v.playbackRate); v.playbackRate = 0 } }, 100)
+    })
     await go('#/watch')
     const seen = [], now = () => page.evaluate(() => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return { id: a?.dataset.id, says: a?.querySelector('.w-at')?.textContent ?? '', t: v?.currentTime ?? 0, on: !!v && !v.paused } })
     for (let i = 0; i < 4; i++) {
       step(`lap ${i + 1}`)
       if (i) await page.keyboard.press('ArrowDown')
       await until(page, (ids) => { const a = document.querySelector('.w-item:not([inert])'), v = a?.querySelector('video.seen'); return a && !ids.includes(a.dataset.id) && v && !v.paused && v.currentTime > 0.5 }, 'its film does not play', seen.map((x) => x.id), 100_000)
-        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350); or a browser that draws no frames any more, for which the page waits. That is Chrome's (SRV-94, taped): tiles asked for just as the painting of those before ends are never painted, and nothing the page does wakes it.
+        // Which kind of standing still it was: the wrong lap, no film, one that is paused, or one with nothing at its place (WEB-350); or a browser that draws no frames any more, for which the page waits. That is Chrome's (SRV-94, taped): tiles asked for just as the painting of those before ends are never painted, and nothing the page does wakes it; the runner does (awake.mjs).
         .catch(async (e) => { throw new Error(`${e.message}; ${await page.evaluate(() => new Promise((ok) => { let n = 0; const f = () => { n++; requestAnimationFrame(f) }; requestAnimationFrame(f); setTimeout(() => ok(n), 1000) }))} frames in a second; ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.w-item')].map((a) => ({ id: a.dataset.id, here: !a.inert, films: [...a.querySelectorAll('video')].map((v) => ({ shown: v.className, t: v.currentTime, paused: v.paused, seeking: v.seeking, ready: v.readyState, there: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]) })) }))))}`) })
       // The film is in sight a moment before its first frame is told of, and where it took over from a drawn lap that was past the corner the name comes with that (SRV-87).
+      // From when it draws: a film's clock runs on in a page that gets no frame, until that is woken (awake.mjs), and the name comes with one.
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))
       await until(page, () => document.querySelector('.w-item:not([inert]) .w-at'), 'no name', null, 1000).catch(() => {})
       seen.push(await now())
       await new Promise((ok) => setTimeout(ok, 700))
@@ -391,8 +402,9 @@ export default {
         throw new Error(`Home has a hole at ${scrollY}`)
       }
       await top()
-      // Comparisons come after the laps they stand between: they are there once the first pair is, and all of a stretch the second time through.
-      for (let i = 0; i < 100 && !document.querySelector('[data-id^="pair "]'); i++) await new Promise((ok) => setTimeout(ok, 60))
+      // Comparisons come after the laps they stand between: they are there once the first is, and all of a stretch the second time through. (Looked for as a card of two, which no
+      // longer stands up there, this waited its whole 6 s, ten times a run: SRV-94.)
+      for (let i = 0; i < 100 && !document.querySelector('[data-id^="an-"]'); i++) await new Promise((ok) => setTimeout(ok, 60))
       for (let i = 0, again = false; i < 900; i++) {
         await new Promise((ok) => setTimeout(ok, 60))
         await drawn()

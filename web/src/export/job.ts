@@ -34,4 +34,6 @@ export function startJob(name: string, start: (tell: (p: ExportProgress) => void
     failed(e)
   }
 }
+/** SRV-100: of a job that has only begun nothing can be told: "12 min left" stood there for ten seconds of three minutes, and two nearly gave up. */
+export const leftOf = (p: ExportProgress): string => (p.total && p.done / p.total >= 0.05 ? left(p.etaS) : 'working out how long')
 export const left = (s: number): string => { if (!Number.isFinite(s)) return ''; const r = Math.max(0, Math.round(s)); return r >= 60 ? `${Math.floor(r / 60)} min ${r % 60} s left` : `${r} s left` }

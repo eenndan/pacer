@@ -52,7 +52,7 @@ export default {
     step('one of the suggested')
     await on('button', /^Note at C6/).click()
     await still(page)
-    const c6 = await at(page), pin = page.locator('.cmp-pin[title^="Note 1, C6"]'), box = await pin.boundingBox()
+    const c6 = await at(page), pin = page.locator('.cmp-pin[title^="Note A, C6"]'), box = await pin.boundingBox()
     step('pressed on the strip, a little under it')
     await page.mouse.click(box.x + box.width / 2 - 5, box.y + box.height - 4)
     await until(page, (was) => Math.abs(document.querySelector('.cmp-scrub input').value / 1000 - was) > 0.002, 'the strip pressed under the note went to the note', c6, 4000)
@@ -119,11 +119,17 @@ export default {
     await go('?social-as=mika_marrow#/analysis/new?a=s1&b=s156&atM=174&toM=232&standsM=172')
     await page.locator('.an-notes textarea').first().fill('Look how slow you are here. You wait too long with the throttle.')
     await page.getByLabel('Title').fill('Beside mine')
+    await page.evaluate(() => { window.__rows = []; const look = () => { const at = [...document.querySelectorAll('.an-talk > :is(h2, form)')].map((e) => e.getBoundingClientRect().y), by = Math.round(at[1] - at[0]); if (at.length > 1 && window.__rows.at(-1) !== by) window.__rows.push(by); requestAnimationFrame(look) }; look() })
     await on('button', 'Post').click()
     await page.getByRole('heading', { name: 'Beside mine' }).waitFor()
     step('a question about the note that is read there')
-    await on('button', 'At this place').click()
-    await page.locator('.k-chip[aria-pressed=true]', { hasText: /^C2$/ }).waitFor({ timeout: 3000 }).catch(() => { throw new Error('"At this place" is not of C2, whose note stands there') })
+    // Nothing comes in above the row once it is there: a press that was under way as the comments came was lost.
+    await page.getByText('Nobody has said anything yet.').waitFor()
+    await page.waitForTimeout(100)
+    const moved = await page.evaluate(() => window.__rows)
+    expect(moved.length === 1, `the row to write in stood ${moved.join(', then ')} px under its heading`)
+    await on('button', 'At a place').click()
+    await page.locator('.k-chip[aria-label="C2, where the films stand"]').click({ timeout: 3000 }).catch(() => { throw new Error('"At a place" does not offer C2 as the place where the films stand, whose note stands there') })
     step('the story')
     await on('button', 'Play the story').click()
     await page.getByText('Held').waitFor()
@@ -203,6 +209,35 @@ export default {
       await go(`?social-as=${to}${there}`)
       await page.locator(first ? '.an-got h1' : '.an-read .an-title').waitFor({ timeout: 8000 }).catch(() => { throw new Error(`${q}, for ${to}: ${first ? 'nothing to do is said' : 'told what to do by the slower one'}`) })
     }
+  } },
+  // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
+  'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
+      step(`from the ranking, ${name}`)
+      await page.goto('about:blank')
+      await go('?social-as=apex_otter#/track/cinder-point')
+      await page.locator(`a[href*="/compare/${lap}/"]`).first().click()
+      await page.locator('.cs-first').waitFor()
+      await page.locator('.cs-most').waitFor()
+      const [b, small, at, film] = await Promise.all([page.locator('.cs-first b').innerText(), page.locator('.cs-first small').innerText(), page.locator('.cs-first').boundingBox(), page.locator('.cs-pin').boundingBox()])
+      expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
+      // Every other figure of seconds on the first screen says of what it is.
+      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > span').innerText()])
+      expect(/so far/.test(gap) && /^You lose most in C\d+ and out of it\s+\d\.\d\d s, (but win more|and win (most|some) of it back) elsewhere$/.test(most), `on the film: ${gap} | ${most}`)
+    }
+    step('in a post')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/')
+    const post = page.locator('article', { hasText: 'Comparison' }).filter({ hasText: 'Wet Line Wren' }).filter({ has: page.locator('.an-result') }).first()
+    await post.locator('.an-result').scrollIntoViewIfNeeded()
+    expect(/^Wet Line Wren was 0\.114\ss quicker than you$/.test(await post.locator('.an-result b').innerText()) && !(await post.locator('.k-delta').count()), `the post says ${await post.innerText()}`)
+    await post.locator('.an-live').waitFor()
+    expect(!(await post.locator('.cmp-delta').isVisible()), 'while it plays a second gap stands on it')
+    step('in a message')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s111/s187')
+    await on('button', 'Send', { exact: true }).click()
+    await on('dialog', /^Send/).getByText(/^Chicane Moth was 0\.240\ss quicker than Apex Otter$/).waitFor()
   } },
   // Nor is the line under a phone's film of the corner before it.
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {

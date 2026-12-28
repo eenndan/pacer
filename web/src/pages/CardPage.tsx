@@ -15,7 +15,10 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { Taken } from '../place/DrawnPicture'
 import { to } from '../social/routes'
+import { artOf } from '../social/LibraryCard'
+import { drivenAt, kept, look } from '../social/libraryWork'
 import { lineOf, useMedia } from '../social/ui'
+import { trackAt } from '../store/sessions'
 import { allCards, CARDS, drop, putBack, WORDS, write, type Card } from '../store/card'
 import { isSample } from '../world/poster'
 import type { Slot } from '../compare/store'
@@ -39,6 +42,21 @@ function Picture({ x }: { x: Shown }) {
       <figcaption><Avatar user={post.author} size={32} /><b>{name}</b><LapTime s={post.lapTimeS} />{isSample(post) ? <span class="k-tag">Sample</span> : null}</figcaption>
     </figure>
   )
+}
+/** Where on the track it is, of a corner that is held against nobody's lap: "C4 Right" told nobody at the track which one that is (SRV-100). The line is that of my last recording there. */
+function OnTrack({ card, x }: { card: Card; x: Shown }) {
+  const { c } = x, at = c.spot ?? (c.base ? (c.base.enter + c.base.exit) / 2 : null), [line, set] = useState<ReturnType<typeof artOf>>(null)
+  useEffect(() => {
+    let live = true
+    void kept().then(async (all) => {
+      const k = all.filter((k) => k.rec.cached && (trackAt(k.rec) ?? 'My track').trim().toLowerCase() === card.name.trim().toLowerCase()).sort((a, b) => drivenAt(b.rec) - drivenAt(a.rec))[0]
+      if (!k) return
+      await look(k.rec)
+      if (live) set(artOf(k.rec))
+    }).catch((e) => console.warn('[card]', e))
+    return () => { live = false }
+  }, [card.name])
+  return line && at !== null ? <figure class="nc-pic nc-map" data-theme="dark"><TrackArt line={line} at={at} label={`C${x.n} on the track`} /></figure> : null
 }
 const tone = (s: number, even: boolean) => (even ? 'even' : s < 0 ? 'gain' : 'loss')
 /** Of the lap that came after, as after a review (reviews/Answer.tsx). Both figures are of one lap beside one lap and level by the
@@ -68,18 +86,18 @@ const draft = (id: string): string | null => { try { return sessionStorage.getIt
 const hold = (id: string, t: string | null): void => { try { if (t === null) sessionStorage.removeItem(DRAFT + id); else sessionStorage.setItem(DRAFT + id, t) } catch { /* it is kept half a second later */ } }
 function Words({ card, x }: { card: Card; x: Shown }) {
   const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)   // set as it is typed, not as it is drawn: a page that goes in between took the old text for the last, and dropped the draft
-  const going = useRef(0)
+  const going = useRef(0), [done, say] = useState(false)   // nothing said that it was kept, and one went to look (SRV-101)
   // The draft goes when the store has the words, and not while they are on their way: a reload undoes a write that is not done.
-  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) hold(x.c.id, null) }, (e) => { going.current--; kept.current = was; oops(e) }) }
+  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) { hold(x.c.id, null); say(!!t.trim()) } }, (e) => { going.current--; kept.current = was; say(false); oops(e) }) }
   useEffect(() => { const t = setTimeout(save, 500); return () => clearTimeout(t) }, [text])
   useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
-  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
+  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { if (!e.currentTarget.value.trim()) say(false); hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><small class="nc-kept" role="status">{done ? 'Saved. Only you see it.' : ''}</small><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
   const { c } = x, own = of.own.get(c.id), base = own && own.o.delta !== null ? own.o.item : c.base, rival = of.rival.get(c.id), [busy, wait] = useState(false), usual = base ? <>Your usual <b class="tnum">{base.median.toFixed(2)} s</b>{base.best === undefined ? '' : <>, best <b class="tnum">{base.best.toFixed(2)} s</b></>}</> : null, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your next session`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
   return (
     <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
-      {x.vs ? <Picture x={x} /> : null}
+      {x.vs ? <Picture x={x} /> : <OnTrack card={card} x={x} />}
       <div class="nc-in">
         <header><h2>C{x.n}</h2><span>{x.turn}</span>
           {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : null}</header>
@@ -97,16 +115,25 @@ function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {
   )
 }
 
-export default function CardPage({ args }: PageProps) {
+export default function CardPage({ args, q }: PageProps) {
   const asked = args[0]?.toLowerCase(), list = useRef<HTMLOListElement>(null), [at, turn] = useState(0)
   const live = useLive(async () => {
     const all = await allCards((await whoReads()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
     return { all, card, of: card ? await measured(card) : null }
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
+  // Come to write on one corner (social/ownNote.ts): it is in front, with the caret in its words.
+  const come = new URLSearchParams(q).get('c'), there = useRef(false)
+  useEffect(() => {
+    const el = come && d?.of && !there.current ? list.current?.children[d.of.shown.findIndex((x) => x.c.id === come)] as HTMLElement | undefined : undefined
+    if (!el) return
+    there.current = true
+    list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft })
+    el.querySelector('textarea')?.focus({ preventScroll: true })
+  }, [d, come])
   if (live.error) return <Empty icon="steering-wheel" title="This can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
   if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
-  if (!card || !d.of) return <div class="k-page nc"><header class="k-top nc-top"><h1 class="k-title" tabIndex={-1}>Next session</h1></header><Empty icon="steering-wheel" title="Nothing kept yet" line="Compare your lap with a quicker one and keep up to three corners to work on." action={{ label: 'Compare laps', href: to.compare() }} /></div>
+  if (!card || !d.of) return <div class="k-page nc"><header class="k-top nc-top"><h1 class="k-title" tabIndex={-1}>Next session</h1></header><Empty icon="steering-wheel" title="Nothing kept yet" line="Up to three corners to work on, each with a note only you see. Compare your lap with a quicker one, or open Notes by corner on a lap of yours." action={{ label: 'Compare laps', href: to.compare() }} /></div>
   const { shown, dry } = d.of, n = shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
   const names = [...new Set(shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
   return (

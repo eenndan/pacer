@@ -1,6 +1,7 @@
 // The card of corners to work on, and what comes of it at the next session. Loaded by ../smoke.mjs, which says how to run them.
 
-import { engine, expect, PHONE, RECORDING, show, until } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, RECORDING, show } from '../smoke-kit.mjs'
+import { answers } from '../wait-guard.mjs'
 
 export default {
   // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
@@ -48,6 +49,32 @@ export default {
     await go('?social-as=apex_otter#/card')
     await on('link', 'Compare laps').waitFor()
   } },
+  // SRV-101: a note to oneself. Four of four looked for it under Goals and in "Notes by corner", where one could set a time or write for others, and nobody found the card.
+  'card-own-note': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/me?goals')
+    await on('link', 'Pick a corner').click()
+    await on('heading', /^Your notes on C/).waitFor()
+    const n = (await on('heading', /^Your notes on C/).innerText()).replace(/\D+/, '')
+    await on('button', 'Write one only you see').click()
+    const words = page.getByRole('textbox', { name: `C${n} in your own words` })
+    await words.waitFor()
+    await page.waitForFunction(() => document.activeElement?.matches('.nc-words'))
+    await page.keyboard.type('Brake at the second board')
+    await page.getByText('Saved. Only you see it.').waitFor()
+    step('on Home, the words too')
+    await go('?social-as=apex_otter#/')
+    await on('link', new RegExp(`^C${n} for your next session.*Brake at the second board`)).waitFor()
+    step('there again, and the way to it')
+    await go('?social-as=apex_otter#/me?goals')
+    await on('link', new RegExp(`^C${n} at `)).click()
+    await words.waitFor()
+    expect((await words.inputValue()) === 'Brake at the second board', `the words: "${await words.inputValue()}"`)
+    step('the same corner once more is the same note')
+    await go('?social-as=apex_otter#/learn/s91?c=' + n)
+    await on('button', 'Write one only you see').click()
+    await words.waitFor()
+    expect((await page.locator('.nc-one').count()) === 1 && (await words.inputValue()) === 'Brake at the second board', 'a second card for the same corner, or its words are gone')
+  } },
   // SRV-86: what comes of itself does not take the place of the line with Undo. A sample opponent's lap in a duel is worked out some seconds after every load, and on a
   // busy machine it came between "Take C2 off" and Undo: the corner could not be brought back, and `card-next-session` failed there now and then. Here it comes then always:
   // its code is held back until Undo is up. No service worker, which would have it from its cache.
@@ -71,14 +98,15 @@ export default {
     await undo.focus()   // it stays while it is in the hand
     step('the opponent drives')
     free()
-    await until(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), 'the opponent drives no lap')
+    await answers(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), undefined, { what: 'the opponent drove a lap' })
     await page.waitForTimeout(1000)   // it was said some ms after the lap was kept
     expect(await undo.count() === 1, `Undo is gone: "${await page.getByRole('status').allInnerTexts()}"`)
     await undo.click()
     await words.waitFor()
     step('and is told of afterwards')
-    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94).
-    await page.evaluate(() => { location.hash = '#/about' })
+    // Where there is room: on the card it would lie on what one presses, and waits (SRV-97). So it may on Home, by what is posted there that day: red from 31 December on (SRV-94). Nor on
+    // words (SRV-99), of which "About" is full: Settings has the same room every day.
+    await page.evaluate(() => { location.hash = '#/settings' })
     await news.waitFor()
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {
@@ -101,8 +129,8 @@ export default {
     const pick = page.waitForEvent('filechooser')
     await page.evaluate(() => dispatchEvent(new Event('pacer:add')))
     await (await pick).setFiles(RECORDING)
-    await page.locator('dialog.debrief').getByRole('button', { name: 'Check it' }).click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await page.locator('dialog.debrief').getByRole('button', { name: 'Close' }).click({ timeout: 40_000 })
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()

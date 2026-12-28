@@ -7,7 +7,7 @@ import { classToShow, type RecordsPage, type TrackRow, type WhereRow } from '../
 import { cursorIn, cursorOf, no, type Ctx } from './ctx'
 import { lapsBy } from './dress'
 import { classes, unsure } from './held'
-import { apartFor, ranks, ranksFor } from './see'
+import { apartFor, counts, ranks, ranksFor } from './see'
 import { traceIn } from './short'
 import { and, list, sql } from './sql'
 import { byName, recordsNow, seesTrack, trackPagesOf, type BoardId } from './tracks'
@@ -30,7 +30,7 @@ export async function recordsPage(c: Ctx, cls: unknown, cursor: unknown): Promis
     ...others.filter((r) => r.cls === on && after(r))].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
   const some = rows.slice(0, RECORDS), last = some.at(-1), [book, laps, mine] = await Promise.all([
     recordsNow(c, some.map((r): BoardId => [r.track_id, on])), lapsBy(c, some.map((r) => r.id)),
-    c.who ? c.all<{ t: string; id: string | null }>(sql`SELECT k.value AS t, (SELECT l.id FROM laps l WHERE l.track_id = k.value AND l.vehicle_class = ${on} AND l.author_id = ${c.who} AND ${ranks()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS id FROM json_each(${JSON.stringify(some.map((r) => r.track_id))}) k`) : []])
+    c.who ? c.all<{ t: string; id: string | null }>(sql`SELECT k.value AS t, (SELECT l.id FROM laps l INDEXED BY laps_own WHERE l.track_id = k.value AND l.vehicle_class = ${on} AND l.author_id = ${c.who} AND ${counts()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS id FROM json_each(${JSON.stringify(some.map((r) => r.track_id))}) k`) : []])
   const by = new Map(book.map((t) => [t.track.id, t])), own = new Map(mine.map((r) => [r.t, r.id]))
   return { cls: on, classes: all, next: rows.length > RECORDS && last ? cursorOf(last.at, last.id) : null, items: some.flatMap((r) => {
     const t = by.get(r.track_id), post = laps.get(r.id), best = own.get(r.track_id)

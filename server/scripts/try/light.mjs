@@ -32,11 +32,13 @@ ok('twelve at first, all in the end, the score of all from the start', first.ite
 await a.ask('social/setVisibility', laps.a00.id, 'private')
 await a.ask('social/setVisibility', laps.a01.id, 'followers')
 await fan.ask('social/follow', name('a'), true)
-for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['the other', b], ['their own', a]]) {
+for (const [who, p] of [['signed out', nobody], ['a follower', fan], ['the other', b]]) {
   await versus(`${who}, two laps that do not rank`, p)
   const is = await walk(p, 'more/boards/versus', name('a'), name('b')), text = JSON.stringify(is)
   ok(`${who}: neither is on a page or in the count`, is.total === 16 && !text.includes(laps.a00.id) && !text.includes(laps.a01.id) && is.won[0] + is.won[1] <= 12)
 }
+await versus('their own, two laps that do not rank', a)
+const whole = await walk(a, 'more/boards/versus', name('a'), name('b')); ok('for whose they are they count as before (SRV-102)', whole.items.length === 18 && [laps.a00.id, laps.a01.id].every((id) => JSON.stringify(whole).includes(id)))
 
 // ---- rivals, as a table and the first of it
 for (const x of ['b', 'fan']) await a.ask('social/rival', name(x), true)
@@ -123,8 +125,10 @@ async function groups(who, p) {
   await same(`${who}: the clubs, page by page, and how many`, async () => { const [is, all] = await Promise.all([walk(p, 'more/clubs/page', ''), p.ask('social/clubs')]); return [[is.items, is.total], [all, all.length]] })
   await same(`${who}: those by a name; one's own`, async () => { const [is, mine, all] = await Promise.all([walk(p, 'more/clubs/page', run), p.ask('more/clubs/mine'), p.ask('social/clubs')]); return [[is.items, is.total, mine], [all.filter((c) => c.name.includes(run)), all.filter((c) => c.name.includes(run)).length, all.filter((c) => c.member)]] })
   await same(`${who}: a club's page, its people, their ids`, async () => {
-    const [top, people, ids, { people: all, boards, ...rest }] = await Promise.all([...['top', 'people', 'ids'].map((m) => p.ask(`more/clubs/${m}`, club.id)), p.ask('social/club', club.id)])
-    return [[top, people, ids], [{ ...rest, people: all.slice(0, 12), boards: boards.map(({ track: { id, name }, classes }) => ({ track: { id, name }, classes })) }, all, { club: rest, ids: all.map((u) => u.id) }]]
+    const [{ by, ...top }, people, ids, { people: all, boards, ...rest }] = await Promise.all([...['top', 'people', 'ids'].map((m) => p.ask(`more/clubs/${m}`, club.id)), p.ask('social/club', club.id)])
+    // Who made it is said to those who are in it, and only where they see that person there (SRV-101): not across a block.
+    const maker = rest.member ? all.find((u) => u.handle === name('a')) : undefined
+    return [[by ?? null, top, people, ids], [maker ?? null, { ...rest, people: all.slice(0, 12), boards: boards.map(({ track: { id, name }, classes }) => ({ track: { id, name }, classes })) }, all, { club: rest, ids: all.map((u) => u.id) }]]
   })
   for (const s of STATES) await same(`${who}: the challenges, ${s}`, async () => { const [is, all] = await Promise.all([walk(p, 'more/challenges/page', s), p.ask('social/challenges')]); return [[is.state, is.items], [s, seen(all.filter((c) => c.state === s))]] })
   await same(`${who}: of the first state there is, and a few of each`, async () => {

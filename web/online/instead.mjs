@@ -6,6 +6,8 @@ import { join, relative, sep } from 'node:path'
 
 const HERE = 'this browser'
 export const WORDS = [
+  // ---- one's own page as others see it: before any other module (look.ts, SRV-102)
+  ['main.ts', "import type { ChapterFile, Session } from './contracts'", "import '../online/look'\nimport type { ChapterFile, Session } from './contracts'"],
   // ---- the line: from the first file on, for each may be the one that does not come (offline.ts, SRV-94)
   ['social/nav.ts', "import { h, render } from 'preact'", "import '../../online/offline'\nimport { h, render } from 'preact'"],
   // ---- each person's own things on this device (home.ts)
@@ -63,7 +65,6 @@ export const WORDS = [
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
   ['social/Clubs.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it and join</p>'],
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
-  ['social/OwnRecordings.tsx', 'In your recordings, in this browser alone', 'In your recordings, on this device alone'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
   // ---- what a list asks once and not a card each (gather.ts)
   ['social/ChallengeList.tsx', 'api.club(props.club.id).then((c) => on && set(c.people)', 'facesOf(props.club.id).then((p) => on && set(p)'],
@@ -122,6 +123,10 @@ export const WORDS = [
   ['social/Activity.tsx', 'Drivers to follow <span class="k-chip tag">Sample</span>', 'Drivers to follow'],
   ['social/First.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
   ['social/Profile.tsx', '<span class="k-chip tag fst-tag">Sample</span>', ''],
+  // "How do they get to my page?" (SRV-103): the code and the link stood in the menu alone.
+  ['social/Profile.tsx', "Edit profile</button>{best", "Edit profile</button><button type=\"button\" class=\"k-btn small\" onClick={() => invite(undefined, 'Share your page')}>Share page</button>{best"],
+  ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { Bell } from '../../online/bell'\nimport { invite } from '../../online/first'"],
+  ['social/Profile.tsx', '<Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}', '<><Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} /><Bell p={p.data} set={p.set} /></>}'],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
   ['recap/picture.ts', 'if (t.sample || t.near?.post)', 'if (t.sample)'],
@@ -177,7 +182,7 @@ export const WORDS = [
   ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
   ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'"],
   // What everybody in it is told: only those in it read that (SRV-99).
-  ['social/Clubs.tsx', '<Sections id={club.id} turn=', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n      <Sections id={club.id} turn='],
+  ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
   ['social/Challenges.tsx', '{d.data ? <Form {...d.data} club=', '{d.data && !d.data.tracks.length ? <Empty icon="map-trifold" title="It needs a track" line="Post a lap, and its track is here." action={{ label: \'Post a lap\', onClick: shareALap }} /> : d.data ? <Form {...d.data} club='],
   ['duels/DuelForm.tsx', "import Choices from '../friends/Choices'", "import Choices from '../friends/Choices'\nimport { Nobody } from '../../online/first'"],
@@ -188,7 +193,7 @@ export const WORDS = [
   ['messages/People.tsx', "import './people.css'", "import { Nobody } from '../../online/first'\nimport './people.css'"],
   ['messages/People.tsx', '<p class="k-meta pp-none">Nobody by that name.</p>', '<Nobody asked={q} class="pp-none" />'],
   // Somebody new has asked, and nobody else wrote: that is what is shown.
-  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
+  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length || fresh.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
   ['messages/Threads.tsx', "label: 'Make a profile'", "label: 'Sign in'"],
   ['social/Aside.tsx', '<b>Make your profile</b><span class="k-meta">A name is enough</span>', '<b>Sign in or join</b><span class="k-meta">No password needed</span>'],
   ['pages/PuzzlePage.tsx', "import type { PageProps } from './index'", "import type { PageProps } from './index'\nimport { Empty } from '../kit/controls'\nimport { shareALap } from '../social/shareALap'"],

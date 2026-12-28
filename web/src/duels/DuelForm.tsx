@@ -6,16 +6,17 @@ import { reader } from '../community/reader'
 import { DUEL_DAYS, DUEL_FORMATS, type DuelFormat } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
-import { DeltaPill, LapTime } from '../kit/marks'
+import { LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { Segmented, Skeleton } from '../kit/controls'
-import { toast } from '../kit/toast'
+import { went } from '../social/went'
 import type { User, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { FORMATS } from './words'
 import Choices from '../friends/Choices'
+import { whoSaid } from '../social/quicker'
 import './duels.css'
 
 export interface DuelStart { handle?: string; trackId?: string; vehicleClass?: VehicleClass; format?: DuelFormat; days?: number; /** The duel this one is asked instead of: it is declined once this is sent. */ instead?: string }
@@ -54,7 +55,7 @@ function Form(props: DuelStart & { close: () => void }) {
       if (props.instead) await answerDuel(props.instead, false).catch(() => {})
       props.close()
       location.hash = to.duel(d.id)
-      toast(`Sent to ${d.to.user.name}`)
+      went([d.to.user.name])
     } catch (e) { say(lineOf(e)); setBusy(false) }
   }
   if (!who) return <div class="du-form"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
@@ -76,7 +77,7 @@ function Form(props: DuelStart & { close: () => void }) {
       {places ? <div class="du-places" role="radiogroup" aria-label="Track and class">{places.map((p, i) => (
         <button key={`${p.trackId}${p.vehicleClass}`} type="button" role="radio" aria-checked={i === at} onClick={() => setAt(i)}>
           <b>{p.trackName}</b><small>{p.vehicleClass}</small>
-          {p.mineS !== null && p.theirsS !== null ? <DeltaPill s={p.mineS - p.theirsS} size="s" level={p.levelS ?? LEVEL_S} title="You against them, best laps" /> : <small class="du-none">{p.mineS === null ? <>They did <LapTime s={p.theirsS} /></> : 'They have no lap'}</small>}
+          {p.mineS !== null && p.theirsS !== null ? <small>{whoSaid('you', them.name, p.mineS - p.theirsS, p.levelS ?? LEVEL_S)}</small> : <small class="du-none">{p.mineS === null ? <>They did <LapTime s={p.theirsS} /></> : 'They have no lap'}</small>}
         </button>
       ))}</div> : <Skeleton h={92} />}
       <h3>How it's won</h3>

@@ -12,7 +12,7 @@ for (const [what, v] of [['too many', Array(21).fill(0).map((_, i) => `x${i}`)],
 const tracks = [open.track.id, shut.track.id, given.track.id], bests = await amy.ask('more/circle/bests', tracks), one = await Promise.all(tracks.map((t) => amy.ask('social/myLaps', t, { limit: 1 })))
 ok('bests are the first of myLaps', one.flat().length === 2 && bests.length === 2 && one.flat().every((p) => same(p, bests.find((b) => b.id === p.id))))
 ok('and one’s own alone', (await bob.ask('more/circle/bests', tracks)).length === 0 && (await nobody.ask('more/circle/bests', tracks)).length === 0)
-ok('of those that rank, not the private one', same((await amy.ask('more/circle/ownBests')).map((x) => x.id), [open.id]) && (await nobody.ask('more/circle/ownBests')).length === 0)
+ok('one’s own bests, whoever sees them', same((await amy.ask('more/circle/ownBests')).map((x) => x.id).sort(), [open.id, shut.id].sort()) && (await nobody.ask('more/circle/ownBests')).length === 0)
 const club = await amy.ask('social/makeClub', { name: `Gathered ${run}` }), faces = (who) => who.ask('more/clubs/faces', [club.id, 'nothing'])
 await bob.ask('social/joinClub', club.id)
 ok('a club’s faces are the first of its people', same(await faces(nobody), { [club.id]: (await nobody.ask('social/club', club.id)).people.slice(0, 5) }))

@@ -8,6 +8,8 @@
 <meta name="description" content="Put any two laps side by side: video, racing line and speed from your GoPro. Your video never leaves this device.">
 <title>Pacer — laps side by side</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0d'/%3E%3Cpath d='M9 26V13a7 7 0 0 1 7-7h2a6.500 6.500 0 0 1 0 13h-4' fill='none' stroke='%23ff5a1f' stroke-width='4.500' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='19' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<!-- The first script did not come: once more, once a minute. Without it the page stayed blank; online it says so itself, and goes on by itself (SRV-104) -->
+<script>addEventListener('error',function(e){if(e.target&&e.target.type=='module'&&!window.pacerFile)try{if(Date.now()-(sessionStorage.getItem('pacer.again')||0)>6e4){sessionStorage.setItem('pacer.again',Date.now());location.reload()}}catch(x){}},!0)</script>
 <script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}if(parseFloat(getComputedStyle(document.documentElement).fontSize)>16)document.documentElement.dataset.big='';try{if(!location.hash&&!location.search&&(navigator.standalone||matchMedia('(display-mode:standalone)').matches)){var l=JSON.parse(localStorage.getItem('pacer.left'));if(l&&Date.now()-l.at<432e5){history.replaceState(null,'','#/');history.pushState(null,'',l.h);document.documentElement.dataset.left=''}}}catch(e){}</script>
 <style>
   /* The one visual system: "Night session" (WEB-203, docs/next/design.md §2). A part of the page may be dark in both themes
@@ -63,6 +65,9 @@
     --spring:linear(0,.097,.315,.565,.79,.959,1.066,1.116,1.126,1.108,1.079,1.048,1.021,1.001,.99,.985,.984,.987,.991,.995,.998,1,1.002,1.002,1);
     --glide:linear(0,.065,.206,.369,.525,.658,.765,.846,.905,.946,.973,.989,.999,1.004,1.006,1.006,1.006,1.005,1.004,1.003,1); } }
   * { box-sizing: border-box; }
+  /* How tall a picture may be, and a head with its picture, in this window: on a tablet on its side, in split view, on a small laptop or a phone held across they were all there was (SRV-105). A phone held upright has room for them. */
+  body { --fit:9999px; --low:9999px; }
+  @media (min-width: 480px) { body { --fit:calc((100svh - var(--bar-t) - var(--bar-b))*.66); --low:calc((100svh - var(--bar-t) - var(--bar-b))*.46); } }
   html, body { height: 100%; margin: 0; } html { scrollbar-gutter: stable; background: var(--bg); -webkit-tap-highlight-color: transparent; }
   canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   body { padding: var(--bar-t) env(safe-area-inset-right) var(--bar-b) max(var(--rail), env(safe-area-inset-left)); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);

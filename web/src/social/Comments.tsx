@@ -23,7 +23,8 @@ import { patchFeed, requestKey } from './kept'
 import { More } from './grow'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
-import { Rewrite, typing, useDraft } from './Rewrite'
+import { draftOf, useDraft } from './draft'
+import { Rewrite, typing } from './Rewrite'
 import { to } from './routes'
 import { useTalk } from './talk'
 import { Edited, Failed, Later, Words, failed, plural } from './ui'
@@ -75,15 +76,16 @@ export default function Comments(props: CommentsProps) {
   const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
   const [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
   const [felt, setFelt] = useState<Record<string, Partial<Comment>>>({})   // shown at the press, before it is kept
-  const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
+  const [key] = useState(() => requestKey(`comment ${post.id}`)), box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
-  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false)
+  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
   const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
   // Follows the playhead until one begins to write.
   useEffect(() => {
     if (!props.place) return
-    const look = () => { if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    // A second remark on the corner one just spoke of is about it too, until the lap goes on (SRV-103); never under words that are half written.
+    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
     look()
     const t = setInterval(look, 250)
     return () => clearInterval(t)
@@ -92,6 +94,7 @@ export default function Comments(props: CommentsProps) {
   useLayoutEffect(() => {
     if (!props.ask) return
     hold(true)
+    stood.current = props.place?.() ?? null
     answer(null)
     setAbout(props.ask.to !== undefined || props.ask.from > 0.002 ? 'here' : null)
     setHere({ f: props.ask.from, ...(props.ask.to === undefined ? {} : { to: props.ask.to }) })
@@ -145,6 +148,8 @@ export default function Comments(props: CommentsProps) {
   // ---- what is done ----
   /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */
   const due = useRef<{ text: string; to?: string } | null>(null)
+  /** What was just said here, and who hears of such: the lap's driver, whoever began the thread, or whom it names. */
+  const [fresh, setFresh] = useState<{ id: string; name: string } | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
@@ -157,7 +162,7 @@ export default function Comments(props: CommentsProps) {
     if (drawn && !top) place.drawing = drawn
     if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
     if (top) unfold((was) => new Set(was).add(top))
-    const was = { answered, text }
+    const was = { answered, text }, stays = at && !drawn ? props.place?.() ?? null : null
     sent(text)
     answer(null)
     field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
@@ -166,16 +171,21 @@ export default function Comments(props: CommentsProps) {
       const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top, place.drawing]), top)
       key.forget()
       wait(c)
+      const asked = top ? all.find((x) => x.id === top) : undefined
+      const to_ = was.answered && words.includes(`@${was.answered.author.handle}`) ? was.answered.author : asked && asked.author.id !== me?.id ? asked.author : post.author
+      setFresh(import.meta.env.VITE_ONLINE && !post.source && to_.id !== me?.id ? { id: c.id, name: to_.name } : null)
+      // The driver's own answer is one: "Mark answered" under it was asked about by everybody (SRV-101).
+      if (asked && was.answered?.id === asked.id && !asked.answered && isQuestion(asked) && !words.includes('?') && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
       reach(c.id)   // stored before the next frame, the one that waited is not there any more
-      hold(false)
+      if (stays !== null) { stood.current = stays; setAbout(about) } else hold(false)
       if (props.went) props.went.current = false
       props.onSent?.()
     } catch (err) {
       // Nothing written is lost, and nothing goes by itself after one that did not.
       due.current = null
       wait(null)
-      const since = field.current?.value.trim()
+      const since = (field.current?.value ?? draftOf(post.id)).trim()
       setText(since ? `${was.text} ${since}` : was.text)
       answer(was.answered)
       say(failed(err))
@@ -262,6 +272,7 @@ export default function Comments(props: CommentsProps) {
               {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
             </div>
           ) : null}
+          {fresh?.id === c.id ? <p class="cm-told"><Icon name="check" size={12} />Posted. {fresh.name} sees new comments in Activity.</p> : null}
           {pending ? null : (
             <div class="cm-does">
               {post.commentsFor ? null : <button type="button" data-do="reply" aria-label={`Reply to ${c.author.name}`} onClick={() => reply(c)}>Reply</button>}
@@ -281,9 +292,10 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => (props.bare ? undefined : keyboard(box.current!)), [])   // what it is in stands on the keyboard itself, but for a page
   const chip = at ? momentOf(post, corners, at.from * L, at.to === undefined ? undefined : at.to * L) : null
   const insert = (s: string) => { const e = field.current, i = e?.selectionStart ?? text.length; if (text.length + s.length <= COMMENT_MAX) setText(text.slice(0, i) + s + text.slice(i)); e?.focus() }
-  const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
+  const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={(e) => { if (v !== 'lap') hold(true); setAbout(v); if (e.detail) field.current?.focus({ preventScroll: true }) /* a whole message was typed into nothing (SRV-103) */ }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
   return (
     <section class={`cm ${props.bare ? 'bare' : ''} ${props.class ?? ''}`} aria-label="Comments" ref={box}>
+      <p class="soc-sr" role="status">{fresh ? 'Posted.' : null}</p>
       {props.bare ? null : <h2 class="k-head">{count ? plural(count, 'comment') : 'Comments'}</h2>}
       {tops.length > 2 ? <div class="cm-order" role="radiogroup" aria-label="Order">{ORDERS.map(([v, label]) => <button key={v} type="button" role="radio" class="k-chip" aria-checked={order === v} aria-pressed={order === v} onClick={() => sort(v)}>{label}</button>)}{all.some((c) => c.sample) ? <span class="cm-tag" title="Sample drivers wrote these">Sample</span> : null}</div> : null}
       <ul class="cm-list" tabIndex={-1}>
@@ -308,7 +320,7 @@ export default function Comments(props: CommentsProps) {
             ) : null}
           {post.source ? <p class="k-meta cm-kept">Kept here. {post.author.name} won't see it: send them a file.</p> : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
-          <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
+          <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text && stood.current === null) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
             <MentionInput field={field} up long label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
             {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
@@ -326,15 +338,17 @@ function Chip(props: { post: LapPost; c: Comment; corners: readonly Corner[]; on
   return props.onPlace ? <button type="button" class="cm-chip" aria-label={`Go to ${m.text}`} onClick={() => props.onPlace!(m.from, m.to)}>{in_}</button> : <a class="cm-chip" href={`${to.lap(post.id)}?at=${Math.round(c.atM!)}`}>{in_}</a>
 }
 
+/** So much of the lap, and one has gone on to another place: a film that is stopped comes to rest some frames later. */
+const MOVED = 0.01
 const wide = matchMedia('(min-width: 768px)')
 /** The same over a page. With `onPlace`, a wide window keeps the page beside it in use: the video plays on, and can be paused. */
 export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: () => void }) {
-  const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null)
+  const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null), [pressed] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => { const f = () => set(wide.matches); wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, [])
   const beside = open && big && !!props.onPlace
   useEffect(() => {
     if (!beside) return
-    const from = document.activeElement as HTMLElement | null, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
+    const now = document.activeElement as HTMLElement | null, from = side.current!.contains(now) ? pressed : now /* its field has the focus already where a corner was spoken of */, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
     const flat = keyboard(side.current!)
     if (!props.ask) side.current!.focus({ preventScroll: true })
     addEventListener('keydown', key)

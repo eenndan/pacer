@@ -183,6 +183,9 @@ ok('nobody in it: gone', (await db(`SELECT 1 FROM days WHERE id = '${id}' UNION 
   // Its driver alone is told the date.
   const post = await p.ask('social/post', said), others = await Promise.all([q, r, nobody].map((x) => x.ask('social/post', said))), lists = JSON.stringify(await Promise.all([q.ask('social/trackLaps', late), q.ask('social/userLaps', p.me.handle), nobody.ask('social/trackLaps', late), q.ask('social/exportPost', said).catch(() => 0)]))
   same('its driver is told the date, nobody else', [post.droveOn, others.some((x) => 'droveOn' in x), /drove/i.test(lists)], [on, false, false])
+  // Nor among one's times at a track (SRV-103), whose own page says it.
+  const dates = async (x) => (await x.ask('social/progress', p.me.handle)).flatMap((t) => t.laps).filter((l) => l.id === said).map((l) => l.droveOn ?? null)
+  same('nor by a driver\'s times at a track', await Promise.all([p, q, nobody].map(dates)), [[on], [null], [null]])
   same('who is no friend finds no day of it', [await days(r), await r.ask(`${Q}dayNear`, all, { lap: said })], [[], null])
   // One that says nothing goes by its posting, as every lap before.
   const plain = await lap(p, 62, { track: late, at: now - 1 }), made = await p.ask(`${Q}makeDay`, { trackId: late, from: sat, date: on })

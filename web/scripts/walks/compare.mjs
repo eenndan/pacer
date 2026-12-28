@@ -33,7 +33,7 @@ export default {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()
     const line = page.locator('.cs-most')
-    await line.getByText(/^C\d+/).first().waitFor()
+    await line.getByText(/ loses? most in C\d+/).first().waitFor()
     await plays(page, 2)
     step('over and over')
     const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
@@ -308,8 +308,9 @@ export default {
       await go(`#/compare/${a}/${b}`)
       // Both orders say the same, and the page before is there for a frame: the new one has settled when its address tells what it shows (WEB-315).
       await page.waitForURL((u) => u.hash.startsWith(`#/compare/${a}/${b}?`))
-      // Dan has eight laps here, so his list opens with what he usually loses, and that is C5; Mia's four are all alike.
+      // Dan has eight laps here, so what he usually loses can be asked for, and that is C5; Mia's four are all alike. The list opens on this lap (SRV-104.30).
       if (b === dan) {
+        await on('radio', 'Usual').click()
         await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
         await on('radio', 'This lap').click()
       }
@@ -330,7 +331,7 @@ export default {
     expect(!(await on('button', 'Every lap through C5').count()), 'the open corner is offered in a sheet as well')
     step("two of Dan's, by the day they were driven")
     await go(`#/compare/${ids[1]}/${dan}`)
-    await page.getByText(/^Dan \((19 Dec|Dec 19)\) ahead of Dan \((18 Dec|Dec 18)\)$/).waitFor()
+    await page.getByText(/^Dan \((19 Dec|Dec 19)\) was \S+\s+s quicker$/).waitFor()
     step('the review')
     await go(`#/analysis/new?a=${dan}&b=${mia}`)
     await on('group', 'Dan wrote').getByText('Where do I lose it?').waitFor()
@@ -342,18 +343,22 @@ export default {
   'compare-usual': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    // Two laps of one driver: what this one lost comes first, by its own name; what is usual is the driver's (SRV-104.29).
+    await page.getByText(/^Lap 7 loses most in C5$/).waitFor()
+    await on('button', /^C1: .*Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer/).or(page.getByText(/^Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer$/)).first().waitFor()
+    await on('radio', 'Usual').click()
     const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
     await usual.waitFor()
     const said = await usual.getAttribute('aria-label')
     await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()
-    await page.getByText('Lap 7 behind Lap 4').waitFor()   // the gap is that of the two laps, by either list (SRV-69)
+    await page.getByText(/^Lap 4 was \d+\.\d{3}\s+s quicker$/).waitFor()   // the gap is that of the two laps, by either list (SRV-69)
     step('it opens to both')
     await usual.click()
     for (const name of [/^C1: 0\.\d\d s lost/, /^C1 to C2: 0\.\d\d s lost/]) await on('button', name).waitFor()
     step('this lap')
     await on('radio', 'This lap').click()
     await on('button', /^C5: 0\.\d\d s lost/).waitFor()
-    await page.getByText('Lap 7 behind Lap 4').waitFor()
+    await page.getByText(/^Lap 4 was \d+\.\d{3}\s+s quicker$/).waitFor()
     expect(!(await usual.count()), 'the usual list is still there')
     await page.waitForURL(/[?&]by=lap(&|$)/)
     step('a pass')
@@ -393,12 +398,12 @@ export default {
         await page.getByRole('region', { name: 'To try in C2' }).waitFor()
         expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
       }
-      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b'), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
-      const corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const num = (t) => Number(/\d+\.\d+/.exec(t)?.[0]), corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
       expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
       expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
-      expect(!/Lost|Won/.test(told.cells) && told.first.includes(told.ms.replace('usually ', '')), `the time is said twice, or is another: ${all}`)
+      expect(!/Lost|Won/.test(told.cells) && Math.abs(Math.abs(num(told.first)) - num(told.ms)) < 0.0051, `the time is said twice, or is another: ${all}`)
       out.push(`${told.film} ${told.ms}`)
     }
     return out.join('; ')
@@ -490,7 +495,7 @@ export default {
     step('the table')
     const row = async (name) => (await page.getByRole('region', { name: 'C2 in full' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td').nth(1).locator('small').innerText()).trim()
     await page.getByRole('region', { name: 'C2 in full' }).waitFor()
-    for (const [here, there] of [['Lost', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = await row(there); expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
+    for (const [here, there] of [['Lost in C2', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = (await row(there)).replace(/^\+(?=0\.)/, '') /* a word says that it is lost */; expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
     for (const t of ['Losses', 'Charts', 'Corners', 'Map']) {
       step(t)
       await on('tab', t).or(on('radio', t)).first().click()
@@ -547,7 +552,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()

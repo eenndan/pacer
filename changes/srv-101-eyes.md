@@ -5,6 +5,7 @@
   groups among the drivers, the latest first, found by their name and by who is in them.
 - A lap sent in a chat with a corner shows that corner lit and named on its track.
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
+- Write yourself a note on a corner of your lap: only you see it, under Next session.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
@@ -59,3 +60,26 @@
 - News of a club opens at that post, and an address of a page here in it is a link.
 - Send on your season, and on Progress, sends your first and your best lap, with a line about it.
 - A new goal has your own track first; a changed post says that it is saved.
+- A club's page has five parts and begins with the last day's result and your own place in it.
+- Tell your club a result or a lap from where it stands; it shows there with its picture.
+- Your clubs stand among your conversations, and who runs a club is said to its drivers.
+- Rankings no longer say "level" beside names; how near GPS can tell is said once, below.
+- What comes next in a club stands before what was said, and a name there leads to the person.
+- On a club's day, a press on a driver opens their lap; what is drawn is chosen by the tick.
+- After you send something it says to whom, by name, and "See it" leads to where it stands.
+- Your last message says Sending, then Sent; what somebody can't open is marked under it.
+- Before you send a followers' lap to somebody who doesn't follow you, you can ask them to.
+- A story says who can see it and for how long; a duel says where the other one finds it.
+- Your own answer to a question under your lap ticks it off; Activity shows a review you gave.
+- What goes with a word to your club can be left out, and the day it asks for has its weekday.
+- A conversation shows what else is between you two: reviews asked for, answers, your duel.
+- In Messages you see who asks for your review or challenges you, though no word was written.
+- Challenge somebody from your conversation with them; write to who reviewed your lap.
+- Goals has your next session on top, with the corners you want to work on.
+- Before your first lap, Pacer says what it takes: a GoPro with GPS or a lap timer's file.
+- A limit that is reached says when it goes again: in an hour, or tomorrow.
+- A third lap picked for a message no longer pushes out the second: two are the most.
+- "Following" on a driver's page asks before it ends, and says where their new laps are.
+- A driver's laps show their track and day.
+- What a first lap takes also says how with a phone alone: a timing app and its file.
+- Blocking somebody asks in red, and the letters of your name are whole in their field.

@@ -149,7 +149,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
     if (st.s.slots.length >= 2 && st.s.slots.length === MAX_LAPS) close()
   }
   const own = focus.post.mine ? focus : slots.find((x) => x.post.mine) ?? first
-  return <>{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}</>
+  return <>{at ? <SheetRow icon={<Icon name="push-pin" size={20} />} title="Make it the reference" onClick={() => { close(); st.refer(at) }} /> : null}{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}</>
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {

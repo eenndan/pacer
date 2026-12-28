@@ -8,8 +8,8 @@ import { cursorIn, cursorOf, no, type Ctx } from './ctx'
 import { keptIn, lapsBy, peopleOf } from './dress'
 import { find } from './finds'
 import { idAt, known, profilesOf } from './profile'
-import { away, ranks } from './see'
-import { list, sql } from './sql'
+import { counts, inSight, ranks } from './see'
+import { list, sql, Sql } from './sql'
 import { byName, seesTrackAt, trackPagesOf } from './tracks'
 
 const PAIRS = 12, NAMES = 6, FOUND_MAX = 100
@@ -28,11 +28,13 @@ interface Best { id: string; vehicle_class: VehicleClass; lap_time_s: number; cr
 interface Pair { v: VehicleClass | null; track: { id: string; name: string }; x: Best; y: Best }
 type Place = Omit<Pair, 'x' | 'y'> & { xs: VehicleClass[]; ys: VehicleClass[] }
 /** Two drivers at every track both have a ranked lap at (discover.ts `sharedTracks`): once for each class both have driven there, else their best of any. By the track's name; `each`: no more than the first so many of a pair.
- *  Where both were is what the store counts (`drove`, migrations/0022_many.sql), and of a class there one lap of each is looked up: not all laps of both (SRV-99). */
+ *  Where both were is what the store counts (`drove`, migrations/0022_many.sql), and of a class there one lap of each is looked up: not all laps of both (SRV-99).
+ *  The reader's own side is all they drove, also what only their followers or they themselves see (SRV-102.9): their best is their best for them. Whoever else asks about the two has their public laps. */
 export async function pairsOf(c: Ctx, pairs: readonly (readonly [string, string])[], each = Infinity): Promise<Pair[][]> {
   if (!pairs.length) return []
   const been = new Map<string, Map<string, VehicleClass[]>>()
-  for (const r of await c.all<{ who: string; track_id: string; v: VehicleClass }>(sql`SELECT d.author_id AS who, d.track_id, d.vehicle_class AS v FROM drove d WHERE d.author_id IN (SELECT value FROM json_each(${JSON.stringify([...new Set(pairs.flat())])}) WHERE value NOT IN ${away(c)})`)) {
+  for (const r of await c.all<{ who: string; track_id: string; v: VehicleClass }>(sql`SELECT d.author_id AS who, d.track_id, d.vehicle_class AS v FROM drove d WHERE d.author_id IN (SELECT value FROM json_each(${JSON.stringify([...new Set(pairs.flat())])}) WHERE ${inSight(c, new Sql('value', []))})
+    ${pairs.flat().includes(c.who) ? sql`UNION SELECT l.author_id, l.track_id, l.vehicle_class FROM laps l INDEXED BY laps_apart_by WHERE l.author_id = ${c.who} AND (l.visibility <> 'public' OR l.kept_by IS NOT NULL OR l.demo <> 0 OR l.hidden_at IS NOT NULL) AND ${counts()}` : sql``}`)) {
     const at = been.get(r.who) ?? new Map<string, VehicleClass[]>(), all = at.get(r.track_id)
     if (all) all.push(r.v); else at.set(r.track_id, [r.v])
     been.set(r.who, at)
@@ -45,13 +47,13 @@ export async function pairsOf(c: Ctx, pairs: readonly (readonly [string, string]
     const name = new Map((await c.all<{ id: string; name: string }>(sql`SELECT id, name FROM tracks WHERE id IN ${list(new Set(places.flat().map((p) => p.track.id)))}`)).map((t) => [t.id, t.name]))
     places = places.map((all) => all.map((p) => ({ ...p, track: { id: p.track.id, name: name.get(p.track.id)! } })).sort((p, q) => byName(p.track, q.track)).slice(0, each))
   }
+  const quickest = (of: Sql): Sql => sql`(SELECT json_array(e.id, e.lap_time_s, e.created_at, e.level_s, e.open_ms) FROM laps e WHERE e.track_id = w.value ->> 1 AND e.vehicle_class = w.value ->> 2 AND e.author_id = w.value ->> 0 AND ${of} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`
   // The first few of a pair are not known before their names are; all of them are asked for beside the names.
   if (each < Infinity) await order()
   const key = (who: string, track: string, v: string): string => JSON.stringify([who, track, v]), asked = new Set(places.flatMap((all, i) => all.flatMap((p) => [...p.xs.map((v) => key(pairs[i]![0], p.track.id, v)), ...p.ys.map((v) => key(pairs[i]![1], p.track.id, v))])))
-  const [rows] = await Promise.all([c.all<{ k: string; b: string | null }>(sql`SELECT w.value AS k, (SELECT json_array(e.id, e.lap_time_s, e.created_at, e.level_s, e.open_ms) FROM laps e WHERE e.track_id = w.value ->> 1 AND e.vehicle_class = w.value ->> 2 AND e.author_id = w.value ->> 0 AND ${ranks('e')}
-    ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS b FROM json_each(${`[${[...asked].join()}]`}) w UNION ALL SELECT id, NULL FROM ${away(c)}`), each === Infinity && order()])
-  // Whom the reader does not see comes with the laps too: one who blocked them since the first question has no lap here, nor a newer one.
-  const off = new Set(rows.flatMap((r) => (r.b === null ? [r.k] : []))), best = new Map(rows.flatMap((r) => (r.b && !off.has((JSON.parse(r.k) as string[])[0]!) ? [[r.k, JSON.parse(r.b) as [string, number, number, number | null, number | null]] as const] : [])))
+  const [rows] = await Promise.all([c.all<{ k: string; b: string | null }>(sql`SELECT w.value AS k, CASE WHEN ${inSight(c, new Sql('w.value ->> 0', []))} THEN CASE WHEN w.value ->> 0 = ${c.who} THEN ${quickest(counts('e'))} ELSE ${quickest(ranks('e'))} END END AS b FROM json_each(${`[${[...asked].join()}]`}) w`), each === Infinity && order()])
+  // Whether the reader sees them is asked with the laps too: one who blocked them since the first question has no lap here, nor a newer one.
+  const best = new Map(rows.flatMap((r) => (r.b ? [[r.k, JSON.parse(r.b) as [string, number, number, number | null, number | null]] as const] : [])))
   const first = (who: string, track: string, of: readonly VehicleClass[]): Best | undefined => of.flatMap((v): Best[] => { const b = best.get(key(who, track, v)); return b ? [{ id: b[0], vehicle_class: v, lap_time_s: b[1], created_at: b[2], level_s: b[3], open_ms: b[4] }] : [] })
     .sort((a, b) => a.lap_time_s - b.lap_time_s || a.created_at - b.created_at || (a.id < b.id ? -1 : 1))[0]
   return places.map((all, i) => all.flatMap(({ v, track, xs, ys }) => { const x = first(pairs[i]![0], track.id, xs), y = first(pairs[i]![1], track.id, ys); return x && y ? [{ v, track, x, y }] : [] }))
@@ -82,7 +84,7 @@ export async function gapsOf(c: Ctx, most?: number, each = Infinity): Promise<Ga
 }
 
 const text = (v: unknown): string => { if (typeof v !== 'string' || v.length > 200) throw no('Look for something shorter.'); return v }
-const named = (c: Ctx, q: unknown): Promise<string[]> => find(c, 'user', text(q), sql`x.id NOT IN ${away(c)}`, FOUND_MAX)
+const named = (c: Ctx, q: unknown): Promise<string[]> => find(c, 'user', text(q), sql`${inSight(c, new Sql('x.id', []))}`, FOUND_MAX)
 /** The first few of that name, and how many there are, a hundred of each at most (`search`). */
 export async function found(c: Ctx, q: unknown): Promise<Found> {
   const ids = await named(c, q), at = await find(c, 'track', text(q), seesTrackAt(c), FOUND_MAX), some = ids.slice(0, NAMES)
@@ -99,10 +101,10 @@ export async function people(c: Ctx, q: unknown): Promise<User[]> {
 }
 
 /** Who drives there most (`regulars`): of the few with the most laps, and whoever has as many as the last of them, the quickest is looked up, not of everybody. Who that is is found out here: the store
- *  reads every driver there again for each time it is to put them in order. Whom the reader does not see comes in the same statement, and so of the same moment. */
+ *  reads every driver there again for each time it is to put them in order. */
 export async function regulars(c: Ctx, trackId: unknown): Promise<Regular[]> {
-  const at = word(trackId), all = await c.all<{ id: string; n: number | null }>(sql`SELECT author_id AS id, SUM(n) AS n FROM drove WHERE track_id = ${at} GROUP BY author_id UNION ALL SELECT id, NULL FROM ${away(c)}`), gone = new Set(all.flatMap((r) => (r.n === null ? [r.id] : [])))
-  const some = all.flatMap((r) => (r.n && !gone.has(r.id) ? [{ id: r.id, n: r.n }] : [])).sort((a, b) => b.n - a.n), last = some[NAMES - 1]?.n ?? 0, laps = new Map(some.filter((r) => r.n >= last).map((r) => [r.id, r.n])), rows: { id: string; s: number; at: number; lap: string }[] = []
+  const at = word(trackId), all = await c.all<{ id: string; n: number }>(sql`SELECT author_id AS id, SUM(n) AS n FROM drove WHERE track_id = ${at} AND ${inSight(c, new Sql('author_id', []))} GROUP BY author_id`)
+  const some = all.filter((r) => r.n).sort((a, b) => b.n - a.n), last = some[NAMES - 1]?.n ?? 0, laps = new Map(some.filter((r) => r.n >= last).map((r) => [r.id, r.n])), rows: { id: string; s: number; at: number; lap: string }[] = []
   // Where nearly everybody has one lap they are nearly everybody, and a value that is asked with holds no more than 2 MB: so many of them at a time.
   for (let ids = [...laps.keys()]; ids.length; ids = ids.slice(ASKED)) rows.push(...await c.all<(typeof rows)[number]>(sql`SELECT id, best ->> 0 AS s, best ->> 1 AS at, best ->> 2 AS lap FROM (SELECT w.value AS id, (SELECT json_array(l.lap_time_s, l.created_at, l.id) FROM drove d CROSS JOIN laps l ON l.track_id = d.track_id AND l.vehicle_class = d.vehicle_class AND l.author_id = d.author_id
     WHERE d.track_id = ${at} AND d.author_id = w.value AND ${ranks()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS best FROM json_each(${JSON.stringify(ids.slice(0, ASKED))}) w) WHERE best IS NOT NULL`))

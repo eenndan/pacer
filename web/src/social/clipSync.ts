@@ -51,6 +51,8 @@ export class ClipSync implements Clip {
   private picked = 1
   /** At the end of the stretch: back to its start (true), or stop there (WEB-206). */
   loops = true
+  /** It plays, or has just come to its end playing. */
+  went = false
   private readonly off = new AbortController()
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped).
    *  `shown`: the picture on the screen is that of the place `f`, whoever brought it there: what a clock beside it says (WEB-141). */
@@ -64,14 +66,19 @@ export class ClipSync implements Clip {
       if (this.want !== null) this.raf = requestAnimationFrame(() => this.pump(true))
     })
     on('loadedmetadata', () => this.pump())
+    this.went = !video.paused
+    on('play', () => { this.went = true })
     on('ended', () => {
+      // One that stood is at its end because it was sent there, which its picture says by itself, or because its file broke off as it loaded: the lap began to play then, from its start (SRV-102).
+      if (!this.went) return
       moved(1)
       shown(1)
+      this.went = !video.paused
       if (!this.part || !this.loops) return
       this.seek(this.part[0])
       this.toggle()
     })
-    on('pause', () => { if (video.paused) this.left() })
+    on('pause', () => { if (!video.paused) return; if (!video.ended) this.went = false; this.left() })
     this.follow()
   }
 

@@ -24,11 +24,15 @@ const lineOf = (c: Ctx): { key: string; times: number } => { const at = addressO
 
 const DAY = 864e5
 export const LOT = 'That was a lot at once. Try again in a while.'
+/** Of a day's: an organiser waited a minute, then four, for what comes back at midnight UTC (SRV-101). */
+const LOT_DAY = 'That was a lot for one day. Try again tomorrow.'
+/** When it goes again, by what is counted: "in a while" was a minute to who read it (SRV-101). */
+const lotOf = (ms: number): string => (ms > 36e5 ? LOT_DAY : LOT.replace('a while', ms <= 6e4 ? 'a minute' : ms <= 9e5 ? '15 minutes' : 'an hour'))
 /** And so often in a day, of what others are told of or have to look at (SRV-91), and of what fills the store: the limit of an hour or a minute, reached every time, is a flood by the evening. Far above
  *  what anybody does by hand. The first figure is an account's first day; it grows by itself, evenly, and is the second after a week (SRV-98): an account costs nothing to make. Defaults applied 2026-12-26 (docs/SAFETY.md). */
 const A_DAY: Readonly<Record<string, readonly [first: number, full: number]>> = {
   message: [300, 3000], thread: [15, 100], comment: [80, 600], 'analysis-comment': [80, 600], tie: [100, 1000], report: [10, 100],
-  share: [100, 1000], blob: [400, 4000], club: [3, 20], 'club-tell': [4, 12], 'club-remind': [4, 12], 'club-answer': [40, 200], challenge: [5, 40], 'take-out': [10, 10],
+  share: [100, 1000], blob: [400, 4000], club: [3, 20], 'club-tell': [4, 12], 'club-change': [10, 30], 'club-remind': [4, 12], 'club-answer': [40, 200], challenge: [5, 40], 'take-out': [10, 10],
 }
 /** An account of its first week, or nobody's. */
 const isNew = (c: Ctx): boolean => !c.me || c.now - c.me.since < 7 * DAY
@@ -45,13 +49,13 @@ async function take(c: Ctx, rows: readonly Row[]): Promise<boolean> {
   const all = rows.slice(1).reduce((q, x) => sql`${q}, (${x.key}, ${x.n}, ${x.most}, ${x.ends})`, sql`(${r!.key}, ${r!.n}, ${r!.most}, ${r!.ends})`)
   return !!(await c.one(sql`WITH t (key, by, most, ends_at) AS (VALUES ${all}) INSERT INTO limits (key, n, ends_at) SELECT key, by, ends_at FROM t WHERE NOT EXISTS (SELECT 1 FROM t JOIN limits l ON l.key = t.key WHERE l.n + t.by > t.most) ON CONFLICT (key) DO UPDATE SET n = n + excluded.n RETURNING n`))
 }
-export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = LOT, by = 1, over = false }: More = {}): Promise<void> {
+export async function limit(c: Ctx, what: string, n: number, windowMs: number, whose = c.who || addressOf(c), { line = lotOf(windowMs), by = 1, over = false }: More = {}): Promise<void> {
   const row = (name: string, most: number, ms: number): Row => { const w = Math.floor(c.now / ms); return { key: `${name}|${whose}|${w}`, n: by, most, ends: (w + 1) * ms } }, own = row(what, n, windowMs)
   // A lap out of a file is a lap.
   const laps = what === 'share' || what === 'import', day = windowMs <= DAY && !what.endsWith('-day') ? A_DAY[laps ? 'share' : what] : undefined, most = day ? grown(c, ...day) : 0
   if (await take(c, day ? [own, { ...row(`${laps ? 'share' : what}-day`, most, DAY), n: 1 }] : [own])) return
   // Which of the two it was: the shorter first, for that one is over sooner.
-  if (day && by <= n && ((await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${own.key}`))?.n ?? 0) + by <= n) throw laps ? new SocialError('forbidden', `${most} laps are the most in one day. More can come tomorrow.`) : new SocialError('unavailable', LOT)
+  if (day && by <= n && ((await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${own.key}`))?.n ?? 0) + by <= n) throw laps ? new SocialError('forbidden', `${most} laps are the most in one day. More can come tomorrow.`) : new SocialError('unavailable', LOT_DAY)
   throw new SocialError(over ? 'forbidden' : 'unavailable', line)
 }
 
@@ -93,10 +97,20 @@ export function over(c: Ctx, writes = false): Sql {
 export const writes = (path: string): boolean => { const [kind, a = '', b = ''] = path.split('/'), all: Record<string, Record<string, string>> = kind === 'community' ? COMMUNITY : kind === 'more' ? MORE : { [a]: SOCIAL }; return Object.hasOwn(all, a) && Object.hasOwn(all[a]!, kind === 'social' ? a : b) && all[a]![kind === 'social' ? a : b] === 'writes' }
 /** What signing in, looking after the account and leaving need, and to report a problem: they go on when the day is over for whoever asks (limit.ts). */
 export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
+/** Of the questions of a minute every tenth is written down, for all ten: counted here in between, by each instance for itself, so that one has at most nine more a minute with each, and nobody is turned away before their time. (By
+ *  chance, as `charge` does it, somebody who asked 514 was taken for 600.) Each was a row written, which costs as much as a thousand read: more than all that the questions themselves read (SRV-99.23). */
+const ASKED_IN = 10, asked = { min: 0, n: new Map<string, number>() }
+function tenth(key: string, min: number): boolean {
+  if (asked.min !== min) { asked.min = min; asked.n.clear() }
+  const n = (asked.n.get(key) ?? 0) + 1
+  asked.n.set(key, n)
+  return n % ASKED_IN === 0
+}
 /** Before each question, and each file that is sent: so many a minute, and whether what came before it today was too dear. `free`: what is about signing in and leaving goes on all the same, a few a minute. */
 export async function admit(c: Ctx, { free = false, writes = false } = {}): Promise<void> {
-  const min = Math.floor(c.now / 6e4), most = c.me ? 1200 : 600
-  if (!(await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${`ask|${c.who || addressOf(c)}|${min}`}, 1, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + 1 WHERE n < ${most} RETURNING n`))) {
+  const min = Math.floor(c.now / 6e4), most = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`
+  if (!(await c.one(tenth(key, min) ? sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most} RETURNING n`
+    : sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most}`))) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
     if (!r.stored) throw new SocialError('unavailable', LOT)
     // The line's first: of IPv6 it has 65,536 networks, and each would have a row of its own.

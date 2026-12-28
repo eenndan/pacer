@@ -4,11 +4,12 @@ import type { MutableRef } from 'preact/hooks'
 import { TEXT } from '../kit/textSize'
 import type { AnalysisNote, NoteMark } from '../community/types'
 import { across, drawDots, drawQuickMap, glide, toPx, viewOf, type MapAt } from '../compare/mapDraw'
+import { outsOn } from '../compare/spread'
 import type { CompareAnswer, Span } from '../compare/types'
 import { BOLD, useCanvas, type Ink } from '../compare/useCanvas'
 import type { CanvasSize } from '../app/canvas'
 import { atFraction } from '../social/maths'
-import { LAP, REF, spanOf } from './model'
+import { LAP, REF, spanOf, letterOf } from './model'
 import { Seat } from './seat'
 
 const RING_M = 8, AROUND_M = 45
@@ -48,17 +49,18 @@ export function StoryMap(props: {
     const [a, b] = spanOf(cmp, note), pad = AROUND_M / ref.lengthM
     return [Math.max(0, a - pad), Math.min(1, b + pad)]
   }, [cmp, note?.atM, note?.toM, props.close])
+  const outs = useMemo(() => outsOn(cmp, LAP, REF), [cmp])
   const layers = useCanvas((ctx, size, ink) => {
     if (!s.view || s.w !== size.w || s.h !== size.h) { s.stop(); s.view = viewOf(size, ref, window); s.w = size.w; s.h = size.h }
     const v = s.view
-    drawQuickMap(ctx, size, ink, { laps: [{ lap: ref, slot: 0 }, { lap, slot: seat }], focus: LAP, parts: cmp.parts, mode: 'quicker' }, v)
+    drawQuickMap(ctx, size, ink, { laps: [{ lap: ref, slot: 0 }, { lap, slot: seat }], focus: LAP, parts: cmp.parts, outs, mode: 'quicker' }, v)
     notes.forEach((n, i) => {
       if (n.mark) paintMark(ctx, size, ink, v, n.mark, on === null || i === on)
       const [a, b] = spanOf(cmp, n), [x, y] = across(size, v, ref, (a + b) / 2), r = (i === on ? 13 : 10) * TEXT
       ctx.fillStyle = ink.bg; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.fg : ink.sf3; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill()
       ctx.fillStyle = i === on ? ink.bg : ink.fg; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      ctx.fillText(String(i + 1), x, y + 0.5)
+      ctx.fillText(letterOf(i), x, y + 0.5)
     })
   }, (ctx, size, ink) => {
     if (!s.view) return

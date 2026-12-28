@@ -64,6 +64,6 @@ ok('a slower one within it is level', stand([was, row(50.5, 2, 400)], row(50.5, 
 const told = (s: number, open?: number) => toldOf({ ...post('n', 'me', s, 3, open), honour: { kind: 'best', byS: 0.3, stands: true } }, { best: post('o', 'me', 50.3, 1), rank: 2, drivers: 3 } as never)
 ok('a best with its gain', told(50).text.startsWith('0.300 s quicker') && told(50).won)
 ok('a best by less than is known', told(50, 400).won && !/\d/.test(told(50, 400).text))
-ok('a slower one within it is level, not praised', !told(50.5, 400).won && told(50.5, 400).text.startsWith('Level'))
+ok('a slower one within it is level, not praised', !told(50.5, 400).won && told(50.5, 400).text.includes('too close for GPS'))
 console.log(`open: ${held} hold`)
 if (bad.length) { console.error(`${bad.length} failed`); process.exit(1) }

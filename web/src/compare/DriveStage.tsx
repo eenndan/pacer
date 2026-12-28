@@ -1,4 +1,5 @@
 // The drawn drive in the studio (WEB-290): the store's laps, cursor and chosen part, given to DriveMap.tsx; and the choices over it.
+import { outsOn, runsOf } from './spread'
 import { useMemo } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
@@ -12,7 +13,7 @@ export default function DriveStage(props: { st: Studio; hold: { current: (on: bo
   const laps = useMemo(() => st.laps, [answer, slots])
   const join: Join = useMemo(() => (move) => { const tell = () => move(st.at, st.s.sync === 'place' ? null : st.laps.map((_, i) => st.placeOf(i))); tell(); return st.onCursor(tell) }, [st])
   const p = part === null ? null : answer?.parts[part]
-  return <DriveMap laps={laps} parts={answer?.parts} corners={answer?.corners} focus={focus} shows={shows === 'gain' || shows === 'speed' ? shows : 'quicker'} join={join} follow={!whole} hold={props.hold} lit={useMemo(() => (p ? [p.from, p.to] : null), [p])}
+  return <DriveMap laps={laps} parts={answer?.parts} runs={useMemo(() => (answer && laps.length === 2 ? runsOf(answer, 1) : undefined), [answer, laps.length])} outs={useMemo(() => (answer && focus ? outsOn(answer, focus) : undefined), [answer, focus])} corners={answer?.corners} focus={focus} shows={shows === 'gain' || shows === 'speed' ? shows : 'quicker'} join={join} follow={!whole} hold={props.hold} lit={useMemo(() => (p ? [p.from, p.to] : null), [p])}
     onPart={(k) => (k === part ? st.whole() : st.select(k))} label={`The track from above: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(' and ')} on it`} />
 }
 

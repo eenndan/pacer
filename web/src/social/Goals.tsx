@@ -6,7 +6,11 @@ import { type Named, trackNames } from '../boards/names'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './goals.css'
 import { gap, lapTime } from '../app/format'
+import { whoReads } from '../community/reader'
+import { useLive } from '../community/use'
 import { Chip } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { allCards, CARDS } from '../store/card'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import { VEHICLE_CLASSES, type Goal, type User, type VehicleClass } from './contracts'
@@ -98,18 +102,33 @@ function Rival(props: { v: Gaps; onUnpin: () => Promise<void> }) {
   )
 }
 
+/** What to work on, in one's own words: Goals is where all four who wanted to note something for next time looked first, and it took a lap time only (SRV-101). */
+function Next({ me }: { me: User }) {
+  const is = useLive(async () => { const [all, laps] = await Promise.all([allCards((await whoReads()).id), api.userLaps(me.handle, null, 1).then((p) => p.items, () => [])]); return { all: all.map((c) => ({ ...c, corners: c.corners.filter((k) => !k.auto) })).filter((c) => c.corners.length), lap: laps[0] } }, [me.handle], [CARDS]).data
+  if (!is || (!is.all.length && !is.lap)) return null
+  return (
+    <section aria-labelledby="soc-next">
+      <h2 id="soc-next">Next session</h2>
+      {is.all.map((c) => <a key={c.id} class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> at {c.name}</span><Icon name="caret-right" size={16} /></a>)}
+      {is.lap ? <div class="soc-empty">{is.all.length ? null : <p>What to work on, corner by corner, in words only you see.</p>}<a class="k-btn small" href={to.learn(is.lap.id)}>{is.all.length ? 'Another corner' : 'Pick a corner'}</a></div> : null}
+    </section>
+  )
+}
+
 export default function Goals(props: { me: User }) {
   const goals = useAsync(() => api.goals(), []), rivals = useAsync((): Promise<Gaps[]> => api.rivals(), []), [tracks, setTracks] = useState<Named[]>([])
   useEffect(() => { trackNames().then(setTracks, () => {}) }, [])     // without them the goals there are still read
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
     <div class="gls">
+      <Next me={props.me} />
       <section aria-labelledby="soc-goals">
         <h2 id="soc-goals">Goals</h2>
-        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}
         {goals.error ? <Failed line={goals.error} retry={goals.retry} /> : !goals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the goals" />
           : goals.data.length ? <ul class="soc-goals">{goals.data.map((g) => <OneGoal key={g.id} goal={g} onDrop={async () => { await api.dropGoal(g.id); await again() }} />)}</ul>
-            : <p class="soc-empty">No goal yet. Set a time above, or press Beat this lap on a lap or in a leaderboard.</p>}
+            : <p class="soc-empty">No goal yet. Set a time below, or press Beat this lap on a lap or in a leaderboard.</p>}
+        {goals.data?.length ? <h3>Another goal</h3> : null}
+        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}
       </section>
       <section aria-labelledby="soc-rivals">
         <h2 id="soc-rivals">Rivals</h2>

@@ -27,11 +27,14 @@ import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
 import { readFileSync, readdirSync } from 'node:fs'
-import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
+import { lapMs, brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
+import type { Corner } from '../store/card'
+import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
-import { didAt, noneAt, noneIn, startAt, tryAt } from './toTry'
+import { nameIn } from './names'
+import { didAt, noneAt, noneIn, beginAt, startAt, tryAt, whereAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
 import { factsOf } from '../social/lesson'
@@ -103,6 +106,29 @@ if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through 
     const best = rankLaps(w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls && p.conditions === 'Dry')).map((e) => e.post).slice(0, 3)
     for (const p of best.slice(1)) { of++; if (compareMany({ laps: [lapOf(best[0]!.id), lapOf(p.id)], ref: 0, outline: t.outline }).parts.some((q) => q.corner && q.ms[1]! - q.ms[0]! >= 1.3 * partLevel(q))) says++ }
   }
+  // SRV-104.26: whoever is behind and has no corner to try is told where the time is, in words that the parts bear out, from whichever side.
+  let behind = 0, none = 0
+  const begun = { there: 0, elsewhere: 0 }
+  const heads: Record<string, number> = {}
+  for (const t of w.tracks) { const ps = w.posts.filter((p) => p.track.id === t.id); for (const p of ps) for (const q of ps) {
+    if (p.lapTimeS >= q.lapTimeS || p.vehicleClass !== q.vehicleClass || p.conditions !== q.conditions) continue
+    const a = compareMany({ laps: [lapOf(p.id), lapOf(q.id)], ref: 0, outline: t.outline }), b = compareMany({ laps: [lapOf(q.id), lapOf(p.id)], ref: 0, outline: t.outline }), g = gapOf(a, 1), x = whereAt(a, 1, 0, 'Owl'), y = whereAt(b, 0, 1, 'Owl')
+    if (g < lapMs(a, 1, 0)) { if (x) fail(`${p.id}/${q.id}: level, and told where it loses`); continue }
+    behind++
+    if (x?.head !== y?.head || x?.says !== y?.says) fail(`${p.id}/${q.id}: seen from the other side it is "${y?.head} ${y?.says}", not "${x?.head} ${x?.says}"`)
+    // What to try begins where the list and the film say that most is lost, or says why not (SRV-104.30).
+    const go = beginAt(a, 1, 0), lead = rowsOf(a, 1).lose[0], turn = beginAt(b, 0, 1)
+    if (go?.c.n !== turn?.c.n || go?.why !== turn?.why) fail(`${p.id}/${q.id}: to begin with C${go?.c.n}, from the other side C${turn?.c.n}`)
+    if (go && lead) { const there = go.c.part >= lead.from && go.c.part <= lead.to; begun[there ? 'there' : 'elsewhere']++; if (/^You lose more/.test(go.why) === there) fail(`${p.id}/${q.id}: most is lost in ${lead.name}, to try is C${go.c.n}: "${go.why}"`) }
+    if (go) continue
+    none++
+    if (!x) { fail(`${p.id}/${q.id}: ${g} ms behind, and no word where`); continue }
+    const kind = /^You (lose most|lose a little|may lose)/.exec(x.head)?.[1] ?? x.head, top = Math.max(...a.parts.map((r) => r.ms[1]! - r.ms[0]!))
+    heads[kind] = (heads[kind] ?? 0) + 1
+    if (kind === 'lose a little' && top > g / 2 && !x.at) fail(`${p.id}/${q.id}: a little everywhere, and one part has ${top} of ${g}`)
+    if (kind === 'lose most' && !(x.at && x.at.x.ms > g / 3)) fail(`${p.id}/${q.id}: "${x.head}" of ${x.at?.x.ms} of ${g}`)
+  } }
+  console.log(`compare: ${behind} pairs with one behind, ${none} without a corner to try: ${JSON.stringify(heads)}; to try is where most is lost: ${JSON.stringify(begun)}`)
   if (says < 0.75 * of) fail(`only ${says} of ${of} sample comparisons have a corner that says where the time went`)
 }
 
@@ -199,7 +225,7 @@ if (!/level: slotLevel\(answer, ra, rb\)/.test(readFileSync(new URL('../cards/Du
   const z = { ...LOOK, zoom: { k: 2, x: 0.25, y: 0.5 } }
   eq('what is seen', [seenOf(LOOK, 0, 1920, 1080), seenOf(z, 1, 1920, 1080), seenOf({ ...z, zoomB: { k: 4, x: 0, y: 0.75 } }, 1, 1920, 1080), seenOf({ ...z, view: 'ghost', align: { dx: 0.1, dy: 0, scale: 1, rot: 0 } }, 0, 1920, 1080)], [null, [480, 540, 960, 540], [0, 810, 480, 270], null])
 }
-eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are 0.034 s apart, too close to tell.'])
+eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['By the clock Owl was 0.034\u00a0s quicker than you, too close for GPS to be sure.'])
 // SRV-95: one loss is one figure wherever it stands, and what adds up does.
 eq('half a hundredth', [hundredths(345), hundredths(-345), hundredths(344), hundredths(4)], ['0.35', '0.35', '0.34', '0.00'])
 eq('what adds up', [addsUp(426, 345), addsUp(426, 345, 3), addsUp(-428, -344), addsUp(430, 345)], ['0.35 + 0.08 s', '0.345 + 0.081 s', '0.34 + 0.09 s', '0.35 + 0.08 s'])
@@ -208,12 +234,13 @@ eq('what adds up', [addsUp(426, 345), addsUp(426, 345, 3), addsUp(-428, -344), a
   eq('one’s own laps are told apart', [differ(a, b), differ(a, c), differ(a, b, c), differ(d, e)], [true, true, true, true])
   eq('...on the table: two or more of one’s own, none that is still in this browser', [mineBy([a, b], a) !== '', mineBy([a, lap('2026-12-20T10:00', { mine: false })], a), mineBy([a, lap('2026-12-20T10:00', {}, { local: true })], a)], [true, '', ''])
 }
-eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
+eq('equal', summary(typed([none, none]), you), ['You and Owl: the same time.'])
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
-eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
+eq('two corners', summary(lost, you), ['Owl was 0.344\u00a0s quicker than you.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
-eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
-eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
+eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You were 0.310\u00a0s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
+eq('more won back in one place than over the rest, and what went elsewhere', [summary(typed([none, [0, 420, 60, -560, 60, 80, 60]]), you).slice(1), summary(typed([none, [0, 420, 0, -200, 0, 0, 0]]), you).slice(1)], [['You lose 0.42 s in C1, and win 0.56 s back in C2.'], ['You lose 0.42 s in C1, and win 0.20 s back in C2.']])
+eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back over the rest of the lap.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
 eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
@@ -250,7 +277,7 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   const every = (ms: number[]) => { const r = rowsOf(typed([none, ms]), 1), seen = new Map<number, number>(); for (const x of [...r.lose, ...r.gain, ...r.trades]) for (let k = x.from; k <= x.to; k++) seen.set(k, (seen.get(k) ?? 0) + 1); return Math.max(0, ...seen.values()) }
   eq('no part in two rows', [every([0, 105, 72, 95, 65, 95, 0]), every([0, 105, 72, 95, 65, 160, -120]), every([-90, -80, -85, 0, 0, 152, -115]), every([95, 95, 65, 95, -120, 0, 0])], [1, 1, 1, 1])
   const title = (ms: number[]) => titleOf(typed([none, ms]), 'Quillmere')
-  eq('a title never says more than the gap', [title([0, 345, 81, 0, -47, 0, 0]), title([0, 200, 0, 120, 0, 0, 0]), title([0, 200, 0, 120, -80, 0, 0]), title([0, 200, 0, 0, -180, 0, 0]), title([0, 150, 0, 0, 0, -400, 0]), title([0, 0, 0, 0, 0, -400, 0]), title(none), title([0, 120, 0, 0, 338, 0, 0]), title([190, 0, 0, 0, 0, 0, 0])], ['0.38 s behind, most lost in C1 with the way out', '0.32 s in C1 and C2', '0.20 s in C1', 'Level, with 0.20 s lost in C1', '0.25 s ahead, 0.15 s lost in C1', '0.40 s ahead at Quillmere', 'Level at Quillmere', '0.34 s between way 2', '0.19 s between way 0'])
+  eq('a title never says more than the gap', [title([0, 345, 81, 0, -47, 0, 0]), title([0, 200, 0, 120, 0, 0, 0]), title([0, 200, 0, 120, -80, 0, 0]), title([0, 200, 0, 0, -180, 0, 0]), title([0, 150, 0, 0, 0, -400, 0]), title([0, 0, 0, 0, 0, -400, 0]), title(none), title([0, 120, 0, 0, 338, 0, 0]), title([190, 0, 0, 0, 0, 0, 0])], ['Most lost in C1 with the way out', '0.32 s in C1 and C2', '0.20 s in C1', '0.20 s lost in C1, and won back', '0.25 s ahead, 0.15 s lost in C1', '0.40 s ahead at Quillmere', 'Two laps at Quillmere', '0.34 s between way 2', '0.19 s between way 0'])
 }
 { // What is usual (WEB-333): the middle of the clean laps, this one too, on three laps of four, from four on, none by the poorest clock.
   const lapIn = (ms: (number | null)[], unsteady = 0): LapIn => ({ timeS: 40 + sum(ms.map((v) => v ?? 0)) / 1000, unsteady, parts: ms.map((v, k) => (v === null ? null : { ms: 5000 + v, level: levelOf(k % 2 ? 20 : undefined, unsteady) })) }), a = typed([none, [0, 0, 0, 600, 0, 0, 0]])
@@ -310,6 +337,17 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
     for (let k = i - 1; k <= i + 1; k++) v[k] = v[k]! - 3
     a.laps[1] = { ...a.laps[1]!, lap: { ...a.laps[1]!.lap, speed: v } }
     eq('a later braking after a lift is none', [was, tryAt(a, c, 1, 0), lossesOf(a, 1).lose[0]!.reason, partSays(a, 1, you).includes('brake')], [true, 'Come in with 7 km/h more: 65 km/h.', '7 km/h slower on the way in', false])
+  }
+  // What a second reader found (SRV-104.30): the film, the words and what to try name one place, seen from either lap.
+  {
+    const t = (v: number[]) => typed([v.map(() => 0), v]), turn = (v: number[]) => typed([v.map(() => 0), v.map((x) => -x)]), names = (v: number[]) => [first(t(v), 1)?.name, whereAt(t(v), 1, 0, 'Owl')?.head, beginAt(t(v), 1, 0)?.why, first(turn(v), 1)?.name, whereAt(turn(v), 0, 1, 'Owl')?.head, beginAt(turn(v), 0, 1)?.why]
+    eq('a corner that loses on its way out what it won', beginAt(t([0, 300, 0, 0, 0, 400, -150]), 1, 0)?.c.n, 1)
+    eq('a way that costs more than any corner', beginAt(t([0, 0, 0, 0, 300, 0, 0, 150, 0].slice(0, 7).map((x, k) => (k === 5 ? 150 : x))), 1, 0)?.why, 'You lose more in way 2. Of single corners this one costs most: 0.15 s.')
+    const [f, w, b, f2, w2, b2] = names([0, 110, 0, 60, 0, 65, 65])
+    eq('the same place from either side', [f2, w2, b2], [f, w, b])
+    const lap = (key: string, local: boolean, day: number) => ({ key, local, post: { mine: true, caption: 'Lap 3', createdAt: Date.UTC(2026, 11, day, 12), lapTimeS: 40, author: { id: 'me', name: 'Me' } } }) as unknown as Parameters<typeof nameIn>[1], [rec, p1, p2] = [lap('a', true, 20), lap('b', false, 14), lap('c', false, 9)]
+    eq("one's own posted lap beside one of one's recording", [nameIn([rec!, p1!], rec!, p1!), nameIn([rec!, p1!], p1!, rec!), nameIn([rec!, p1!, p2!], p1!).startsWith('Your posted lap ('), nameIn([p1!, p2!], p1!, p2!)], ['Lap 3', 'Your posted lap', true, 'Your other lap'])
+    eq('usual, and nothing there', beginAt(t([0, 0, 0, 300, 0, 0, 0]), 1, 0, { name: 'C1', from: 1, to: 1, ms: 200, level: 100, rank: 1, tied: false })?.why, 'You usually lose most in C1; on this lap here, 0.30 s.')
   }
   eq('where to begin', [startAt(lost, 1, 0)?.c.n, startAt(lost, 1, 0, (c) => c.n === 3)?.c.n, startAt(lost, 1, 0, (c) => c.n === 2)?.c.n, startAt(lost, 0, 1)], [1, 3, 1, null])
 }
@@ -386,7 +424,7 @@ for (const t of w.tracks) {
         if (duoSeconds(d) !== at.length / 30) fail('the length told is another')
         for (const k of [0, live >> 1, live - 1, at.length - 1]) {
           const f = at[k]!, card = cardAt(k, live, 30), want = atFraction(studio, f), text = Math.round(want * 1000) ? gap(want) : '0.000', said = painted(d, f, card)
-          if (gapTold(x.lap.t, y.lap.t, f, 1).text !== text || said.split(text).length !== (card ? 3 : 2)) fail(`${t.id}: frame ${k} says ${said}, the studio ${text}`)
+          if (gapTold(x.lap.t, y.lap.t, f, 1).text !== text || said.split(`${text.slice(+/^[+−]/.test(text))} s`).length !== (card ? 3 : 2) || /[+−]\d/.test(said)) fail(`${t.id}: frame ${k} says ${said}, the studio ${text}`)
           // Both pictures are of one place: each film at its own lap's time there.
           if (Math.abs(filmAt(d.laps[1], f)! - atFraction(y.lap.t, f) - 3) > 1e-9) fail(`${t.id}: the second film is elsewhere`)
         }
@@ -398,7 +436,7 @@ for (const t of w.tracks) {
         if (![...holds[1]!.says, 'C9 · Apex'].every((x) => words.includes(x)) || painted(d, mid, 0).includes('Apex')) fail(`${t.id}: held it says ${words}`)
         // A corner's clip ends on the corner's own gap, not on the lap's so far (WEB-271).
         const own = painted({ ...d, last: { ...d.last, where: 'in C9', told: { d: 0.01, is: 'level', text: '+0.010', first: null } } }, to, 1)
-        if (!own.includes('Level in C9') || !own.includes('+0.010')) fail(`${t.id}: a corner's clip ends on ${own}`)
+        if (!own.includes('Level in C9') || !own.includes('0.010 s')) fail(`${t.id}: a corner's clip ends on ${own}`)
         if (to === 1 && Math.abs(atFraction(studio, 1) - gapOf(r, focus) / 1000) > 0.0011) fail(`${t.id}: the whole lap's gap is another`)
         if (stretchSays(r, [from, to], null, { names: ['Owl', 'Newt', 'Newt'], focus }).some((l) => /NaN|undefined|You/.test(l))) fail('a clip says nonsense')
         clips++
@@ -483,14 +521,14 @@ for (const t of w.tracks) {
   const side = (score: number, i: number) => ({ user: w.users[i]!, startBestS: null, lap: null, score }), duel = (x: number, y: number, more: Partial<Duel>): Duel => ({ id: 'd', track: p.track, vehicleClass: 'Junior', format: 'best', from: side(x, 0), to: side(y, 1), askedAt: 0, startsAt: 0, endsAt: 1, state: 'running', ...more })
   const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
   eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
-    ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A draw', 'A won by 0.030', 'A leads by 2 corners'])
+    ['A leads by 0.100 s', 'By the clock A leads by 0.100 s, too close to be sure', 'A draw: 0.100 s apart', 'A draw', 'A won by 0.030 s', 'A leads by 2 corners'])
   // SRV-64: a lap that was there and is deleted or no longer public is not told as one that has not come "yet".
   { const d = duel(50, 51, {}), one = says({ ...d, from: { ...d.from, lap: p }, to: { ...d.to, lap: null, score: null } }), none = says({ ...d, from: { ...d.from, lap: null, score: null }, to: { ...d.to, lap: null, score: null } }); if (/yet/.test(one + none) || !/^B has no lap/.test(one)) fail(`a duel without a lap says: ${one}; ${none}`) }
-  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
+  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw: 0.100 s apart')
   eq('two gains', [gainLevel([p, p], [p, p], 0, 0), gainLevel([p, worse], [p, p], 0, 0)].map((s) => s.toFixed(3)), ['0.099', '0.260'])
   // The words and the race at the line go by it.
   const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
-  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are 0.100 s apart, too close to tell.'])
+  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['Owl was 0.100\u00a0s quicker than you.', 'By the clock Owl was 0.100\u00a0s quicker than you, too close for GPS to be sure.'])
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 
@@ -599,5 +637,14 @@ eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', 
   if (!near.length || near.some((x) => x < 0.69)) fail(`two level laps are coloured from ${near} of the chart's height`)
 }
 
+// SRV-101: a recording opened after a note was written measures that corner too. Taking it off the focus list took the note along, and three measured ones pushed out a fourth.
+{
+  const base = {} as NonNullable<Corner['base']>, c = (id: string, x: Partial<Corner> = {}): Corner => ({ id, n: 1, left: true, at: 1, ...x }), note = c('note', { spot: 0.4, words: 'Wait' })
+  const ids = (was: Corner[], now: Corner[]) => focused(was, now).map((x) => `${x.id}${x.base ? '+' : ''}`)
+  eq('a note outlasts its place in the focus list', focused([{ ...note, base }], []), [note])
+  eq('a corner with a figure and no words goes', ids([c('a', { base }), c('b', { base, pair: { vs: 'x', own: 'y', apex: 0, here: 0 } })], []), [])
+  eq('three measured ones leave a note its place', ids([note], ['a', 'b', 'c'].map((id) => c(id, { base }))), ['a+', 'b+', 'note'])
+  eq('one that is measured now is there once', ids([note], [{ ...note, base }]), ['note+'])
+}
 if (failed) process.exit(1)
 console.log(`compare: ${pairs} pairs of sample laps matched by corner, ${(ms / pairs / 2).toFixed(1)} ms each; parts are the lap to the ms, within ${(1000 * strip).toFixed(1)} ms of the delta; 4 m more in one of ${corners / 2} corners are at most ${worst.toFixed(3)} s elsewhere (by distance ${naive.toFixed(3)} s)`)

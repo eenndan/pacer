@@ -7,7 +7,7 @@ import { nameIn, nameOf } from './names'
 import { CornerPanel } from './CornerPanel'
 import { CardLink, useOnCard } from './PickCorner'
 import { Icon } from '../kit/Icon'
-import { barAt, barsAt, differsAt, longerM, nearer, signed, slower, speedsAt } from './say'
+import { barAt, barsAt, differsAt, lapMs, longerM, nearer, signed, slower, speedsAt } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './CornerCards.css'
@@ -25,7 +25,7 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
   )
   return (
     <table>
-      <thead><tr><td>{full ? null : U.speed}</td>{slots.map((x, i) => <th key={x.key} scope="col"><span class="cs-th"><i class="cs-dot" data-slot={i} title={nameOf(x.post)}>{i + 1}</i>{full ? <em>{slots.length > 2 && !x.local ? nameIn(slots, x).split(' ')[0] : nameIn(slots, x)}</em> : null}</span></th>)}</tr></thead>
+      <thead><tr><td>{full ? null : U.speed}</td>{slots.map((x, i) => <th key={x.key} scope="col"><span class="cs-th"><i class="cs-dot" data-slot={i} title={nameOf(x.post)}>{i + 1}</i>{full ? <em>{slots.length > 2 && !x.local ? nameIn(slots, x).replace(/^Your p/, 'P').split(' ')[0] : nameIn(slots, x)}</em> : null}</span></th>)}</tr></thead>
       <tbody>
         <tr><th scope="row">Time, s</th>{slots.map((_, i) => {
           const ms = part.ms[i]! - part.ms[0]!, far = Math.abs(ms) >= partLevel(part, 0, i)
@@ -44,6 +44,29 @@ export function Cells(props: { st: Studio; c: CornerCard; full?: boolean }) {
         {speeds('Exit', (i) => c.laps[i]!.exit)}
       </tbody>
     </table>
+  )
+}
+
+/** The lap in one list, in the order it is driven, corners and the ways between them (SRV-104.29): they were in two folds of another page, sorted by size, and were looked for here. */
+function AllParts({ st }: { st: Studio }) {
+  const answer = useStudio(st, (s) => s.answer)!, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
+  if (!focus) return null
+  const who = nameIn(slots, slots[focus]!), you = who === 'You', ref = nameIn(slots, slots[0]!, slots[focus]!).replace(/^You/, 'you'), pair = [0, focus], all = (i: number) => answer.parts.reduce((s, p) => s + p.ms[i]!, 0)
+  const by = (ms: number, level: number) => <td class="tnum" data-is={Math.abs(ms) < level ? 'level' : ms > 0 ? 'loss' : 'gain'}>{`${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(3)}` /* to the thousandth, for the parts are to come to the gap */}</td>
+  return (
+    <section class="cs-all" aria-labelledby="cs-all">
+      <h2 class="k-head" id="cs-all">The whole lap, part by part</h2>
+      <p class="k-meta">+ is time {you ? 'you lose' : `${who.replace(/^Your/, 'your')} loses`} against {ref}, − is time {you ? 'you win' : 'won'}. Grey: too close for GPS to tell.</p>
+      <table>
+        <thead><tr><th scope="col">Part</th>{pair.map((i) => <th key={i} scope="col"><i class="cs-dot" data-slot={i} title={nameOf(slots[i]!.post)}>{i + 1}</i></th>)}<th scope="col">±, s</th></tr></thead>
+        <tbody>{answer.parts.map((p, k) => {
+          const blind = pair.some((i) => answer.spans[i]!.holes.some(([a, b]) => a < p.to && b > p.from))
+          return <tr key={k} data-corner={p.corner ? true : undefined} data-on={k === part || undefined}><th scope="row"><button type="button" aria-pressed={k === part} onClick={() => (k === part ? st.whole() : st.select(k))}>{p.name.replace(' to ', ' – ')}</button></th>
+            {blind ? <td colSpan={3} data-is="level">No GPS here</td> : <>{pair.map((i) => <td key={i} class="tnum">{hundredths(p.ms[i]!)}</td>)}{by(p.ms[focus]! - p.ms[0]!, partLevel(p, 0, focus))}</>}</tr>
+        })}</tbody>
+        <tfoot><tr><th scope="row">Whole lap</th>{pair.map((i) => <td key={i} class="tnum">{hundredths(all(i))}</td>)}{by(all(focus) - all(0), lapMs(answer, 0, focus))}</tr></tfoot>
+      </table>
+    </section>
   )
 }
 
@@ -77,6 +100,8 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
       <h2 class="k-head">Corner by corner</h2><CardLink st={st} />
       {chosen ? <CornerPanel st={st} corner={chosen} /> : null}
       <div ref={box} class="cs-cards">{answer.corners.filter((c) => row || c !== chosen).map(card)}</div>
+      <AllParts st={st} />
     </section>
   )
 }
+export default CornerCards

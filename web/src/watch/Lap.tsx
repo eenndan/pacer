@@ -12,7 +12,7 @@ import { ClipSync } from '../social/clipSync'
 import type { LapPost, UserProfile } from '../social/contracts'
 import { to } from '../social/routes'
 import { Poster, Words, preparing, useMedia } from '../social/ui'
-import { Replay, Ticker, against, comet, hud } from '../social/watchHud'
+import { Replay, Ticker, against, comet, hud, levelWith } from '../social/watchHud'
 import { Acts, useLike } from './Acts'
 import type { Around } from './around'
 import { beginNow } from './begin'
@@ -21,6 +21,7 @@ import { Panel } from './Panel'
 import { Said, useAlong } from './Said'
 import { Scrub } from './Scrub'
 import { useSize, useTaps } from './use'
+import { besideSaid, whoSaid } from '../social/quicker'
 import './Lap.css'
 
 /** What the page's keys and buttons ask of the item in sight. */
@@ -172,6 +173,8 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
           {begin && !props.talking ? <Begun key={String(now)} tick={tick} t={lap.t} begin={begin} says={begin.says} onStart={() => seek(0)} /> : null}
           <p class="w-name"><a href={to.user(post.author.handle)}>{post.author.name}</a>{post.mine || post.source ? null : <span class="w-tag">{post.demo ? 'Demo' : 'Sample'}</span>}</p>
           <p class="w-time"><a href={to.lap(post.id)}><LapTime s={post.lapTimeS} size="l" /></a>{record ? <RankChip rank="record" /> : post.honour?.kind === 'best' && post.honour.stands ? <RankChip rank="pb" /> : null}</p>
+          {/* The whole lap's result, there from the first metre: the film begins again at the line, and who waited for the end saw none (SRV-97.6). */}
+          {rival && rival !== 'own' && !post.mine ? <p class="w-who">{rival.short === 'your best' ? whoSaid(post.author.name, 'you', post.lapTimeS - rival.lapTimeS, levelWith(lap, rival)) : besideSaid(post.lapTimeS - rival.lapTimeS, levelWith(lap, rival), rival.name)}</p> : null}
           <p class="w-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{media?.state === 'preparing' ? <span class="w-making"> · {preparing(fraction)}</span> : null}</p>
           {post.caption ? <p class={full ? 'w-cap full' : 'w-cap'} onClick={(e) => { if (!(e.target as Element).closest('a')) unfold(!full) }}><Words text={post.caption} mentions={post.mentions} /></p> : null}
         </div>

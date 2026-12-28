@@ -1,4 +1,5 @@
 // The figures' own shapes (WEB-203): a lap time, a lap's standing, a difference.
+import { secs, thanSaid } from '../social/quicker'
 import type { ComponentChildren } from 'preact'
 import { gap, lapTime } from '../app/format'
 import './marks.css'
@@ -15,6 +16,9 @@ const RANKS: Record<Rank, string> = { record: 'Record', pb: 'PB', off: 'No gain'
 export function RankChip(props: { rank: Rank; children?: ComponentChildren; class?: string; title?: string }) {
   return <span class={`k-rank ${props.rank} ${props.class ?? ''}`} title={props.title}><span>{props.children ?? RANKS[props.rank]}</span></span>
 }
+
+/** How far apart two laps are, without sign, arrow or colour (SRV-97.6): "0.146 s quicker", of the lap it stands beside; `two`: between two, where a sentence says who. */
+export const Apart = (props: { s: number; level?: number; two?: boolean; size?: 's' | 'm' | 'l'; class?: string; title?: string }) => <span class={`k-delta k-apart even ${props.size ?? 'm'} ${props.class ?? ''}`} title={props.title}>{props.two ? secs(props.s) : thanSaid(props.s, props.level)}</span>
 
 /** A difference in seconds: minus is quicker. Its sign, its arrow and its colour all say so. `level`: under this it is no difference
  *  (0.07 between two people's laps). null: a dash. */

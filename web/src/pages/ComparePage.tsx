@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CompareStage, awaits } from '../compare/CompareStage'
 import { nameIn } from '../compare/names'
 import { Charts, CornerCards, QuickMap, inSight } from '../compare/parts'
-import { Headline } from '../compare/Losses'
+import { First, Headline } from '../compare/Losses'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
 import { aimAt, openTalk } from '../talk/live'
@@ -16,7 +16,7 @@ import { hrefOf, restore } from '../compare/address'
 import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
-import { tryable } from '../compare/PickCorner'
+import { tryable } from '../compare/names'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
@@ -123,11 +123,12 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
-    const told = <Fragment key="told">{two ? <Headline st={st}><Share st={st} /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
+    const told = <Fragment key="told">{two ? <Headline st={st} first={false}><Share st={st} phone /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>
     return (
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
         <Tray st={st} bare />
+        {two ? <First st={st} /> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
         {under}
         {tip}
@@ -145,8 +146,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div ref={page} class="cs cs-mid cs-tall">
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
+        {two ? <First st={st} /> : null}
         <div class="cs-hold" style={answer ? undefined : { paddingBottom: 64 }}>{stage}</div>{under}
-        {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}{tip}
+        {two ? <div class="cs-tell"><Headline st={st} first={false} /><Share st={st} /></div> : null}{tip}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
         <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>
       </div>
@@ -184,6 +186,8 @@ function useAddress(st: Studio, q: string): void {
     const heard = (): void => { known = location.hash }, gone = (): void => { heard(); unread.current = true; soon() }
     const write = (): void => {
       if (unread.current) { unread.current = false; return soon() }   // once more is enough, where the address says no other thing
+      // The options of the player have an entry of their own while they are open (ComparePlayer.tsx): written over that one, what was chosen there would go with it.
+      if ((history.state as { sheet?: true } | null)?.sheet) return soon()
       const href = hrefOf(st)
       if (location.hash === known && /^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(known) && known !== href) { history.replaceState(history.state, '', href); heard() }
     }

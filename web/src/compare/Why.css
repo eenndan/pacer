@@ -3,6 +3,7 @@
 .wy-n { flex: none; min-width: 32px; font-size: 20px; line-height: 24px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
 .wy-c { flex: 1 1 0; min-width: 0; display: grid; } .wy-c small { overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 14px; color: var(--fg-2); white-space: nowrap; } .wy-c b { font-size: 16px; line-height: 20px; font-weight: 750; white-space: nowrap; }
 .wy-c i { margin-left: 3px; font-size: 11px; font-style: normal; font-weight: 600; color: var(--fg-2); }
+.wy-c:first-of-type { flex: none; }   /* "Won in C5" whole, at 320 px too */
 .wy-c b[data-is=gain] { color: var(--gain); } .wy-c b[data-is=loss] { color: var(--loss); }
 .wy > svg { flex: none; color: var(--fg-2); }
 /* No room for the units beside the figures: the table one press away has them, and the button's name. */

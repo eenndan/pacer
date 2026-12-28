@@ -48,3 +48,4 @@ export function Charts(props: { st: Studio; phone?: boolean; /** Little room bes
     </section>
   )
 }
+export default Charts

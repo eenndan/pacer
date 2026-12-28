@@ -48,7 +48,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
           git diff --no-renames --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           # By what each job reads (web/scripts/what.mjs, SRV-94): web, core, rest, server and online, each true or false. `online` is not left out after a merge, as the
-          # others are below: the longer of these walks go on a push alone.
+          # others are below: all of the longer of these walks go on a push alone.
           node web/scripts/what.mjs < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/what"
           . "$RUNNER_TEMP/what"
           # Of merges close on each other only the last has a run: what an earlier one changed is walked with it, whatever that last one was about.
@@ -150,8 +150,8 @@ jobs:
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
 
-  # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, on two
-  # machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
+  # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
+  # longer ones those that look at what is changed, on two machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
   online:
     needs: what
     if: ${{ needs.what.outputs.online == 'true' }}
@@ -169,6 +169,8 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -181,7 +183,10 @@ jobs:
           python-version: '3.13'
       - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
       - run: node online/build.mjs && npm run build
-      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --shard' || '--jobs 1 --shard' }} ${{ matrix.part }}/${{ strategy.job-total }}
+      # By this the longer ones are chosen (web/scripts/reads.mjs): `together` and `left` were red on web/main alone, after pull requests that were green.
+      - if: github.event_name == 'pull_request'
+        run: git diff --no-renames -U0 HEAD^1 HEAD > "$RUNNER_TEMP/diff"
+      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff" --shard' || '--jobs 1 --shard' }} ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           PACER_PYTHON: python
       - uses: actions/upload-artifact@v4
@@ -246,12 +251,13 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    # Three machines (SRV-94), dealt out by the seconds each walk takes: with two, and the contract after the first, this was what 76 of 95 runs waited for.
-    # Not more: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
+    # Dealt out by the seconds each walk takes: with two machines, and the contract after the first, this was what 76 of 95 runs waited for (SRV-94).
+    # Four since there are 200 walks: each of three took 420 to 576 s, and on a slow one the 10 minutes were over before the walks were (four runs on 28 December). No more than it
+    # needs: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     timeout-minutes: 10
     defaults:
       run:
@@ -265,7 +271,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run smoke -- --plain --shard ${{ matrix.part }}/3
+      # `npm run smoke`, without the two shells between: cut off, it is told so, and says which walks were under way. They kept that to themselves.
+      - run: exec node scripts/smoke.mjs --plain --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
@@ -339,7 +346,7 @@ jobs:
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npm run smoke -- --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
+      - run: exec node scripts/smoke.mjs --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).

@@ -119,7 +119,7 @@ try {
   await on('button', 'Send').click()
   await on('button', 'Send to Thursday crew').waitFor()
   await shot('send-faces')
-  await on('button', 'Write a message with it').click()
+  await on('button', 'Send to somebody else').click()
   const send = page.getByRole('dialog', { name: 'Send to' }), all = send.getByRole('group', { name: 'Drivers and groups' }).getByRole('button'), crew = all.filter({ hasText: 'Thursday crew' })
   await crew.waitFor()
   await shot('send-list')

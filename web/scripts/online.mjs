@@ -2,7 +2,8 @@
 //
 //   node online/build.mjs && npm run online       all of them, two at a time
 //   npm run online -- first,two                   those by these names
-//   npm run online -- --quick                     those of a minute and less: what each pull request waits for
+//   npm run online -- --quick                     those of a minute and less
+//   npm run online -- --quick --for diff          and of the longer ones those that look at what is changed (reads.mjs): `git diff --no-renames -U0 origin/web/main... > diff`
 //   npm run online -- --shard 1/3 --jobs 1        a third of them, about as long as each other third · one at a time
 //   npm run online -- --list                      their names, seconds and server, and nothing is run
 //
@@ -15,6 +16,7 @@ import { createServer } from 'node:net'
 import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deal } from './edge-runner.mjs'
+import { byFile, reads, within } from './reads.mjs'
 
 /** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. `bare`: it takes no folder for pictures, but names of
  *  its own cases, and with a folder it asked nothing and said that all was well.
@@ -24,10 +26,16 @@ import { deal } from './edge-runner.mjs'
 const WALKS = {
   again: { s: 13, bare: true },
   another: { s: 45 },
+  answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
+  calls: { s: 30 },
+  club: { s: 30 },
+  went: { s: 35 },
+  beside: { s: 30 },
   day: { s: 32 },
   dayfound: { s: 60 },
+  drivers: { s: 30 },
   due: { s: 15 },
   duel: { s: 11 },
   eyes: { s: 24 },
@@ -44,8 +52,11 @@ const WALKS = {
   late: { s: 25, bare: true },
   learn: { s: 47, empty: true },
   left: { s: 88, empty: true },
+  looks: { s: 40 },
   midway: { s: 15 },
+  moved: { s: 10 },
   newcomer: { s: 94 },
+  nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
   person: { s: 45, own: true },
@@ -68,20 +79,25 @@ const WALKS = {
 /** What is no walk to be run by itself, and why. */
 const NOT = {
   drifted: 'made-up laps, for others', line: 'a slow line, for others',
-  quick: 'measures; it holds nothing', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
+  quick: 'measures; it holds nothing', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
+/** Seconds of longer walks a pull request takes with it: on two machines, two at a time, under three minutes more. With 500 `together` would not have been among those of #1702.
+ *  Of `badlines` and `halfways` a few cases are with each pull request anyway: all of them only where their own file is changed. */
+const MORE_S = 650
 
 const web = new URL('..', import.meta.url).pathname, server = join(web, '../server'), args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }, has = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1) }
-const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), only = args.flatMap((a) => a.split(','))
+const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), diff = after('--for'), only = args.flatMap((a) => a.split(','))
 const wrong = (why) => { console.error(why); process.exit(2) }
 if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
 const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
 for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
 for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
-const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S)), parts, (n) => WALKS[n].s)[part - 1]
+const found = diff ? reads(byFile(readFileSync(diff, 'utf8')), Object.fromEntries(Object.entries(WALKS).filter(([, w]) => w.s > QUICK_S).map(([n, w]) => [n, `web/scripts/online/${w.of ?? n}.mjs`]))) : [], more = within(found.filter((f) => f.own || !WALKS[f.name].of), MORE_S, (n) => WALKS[n].s)
+for (const f of found) console.log(`${more.includes(f) ? 'with ' : 'after a merge alone, though it looks at this too:'} ${f.name}, ${WALKS[f.name].s} s: ${f.why.slice(0, 3).join('; ')}${f.why.length > 3 ? `; ${f.why.length - 3} more` : ''}`)
+const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S || more.some((f) => f.name === n))), parts, (n) => WALKS[n].s)[part - 1]
 if (!names.length && parts === 1) wrong('none of these is quick')
 if (list) { for (const n of names) console.log(`${n}  ${WALKS[n].s} s${WALKS[n].empty ? '  empty' : ''}${WALKS[n].own ? '  own' : ''}`); process.exit(0) }
 if (!existsSync(join(web, 'dist-online/index.html'))) wrong('first: node online/build.mjs')
@@ -98,7 +114,7 @@ const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
 /** What it said that failed, though much came after it. */
-const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL|^(woken|told): /.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
 /** What a server warned of, before all it was asked since: that its inner part broke and was started again, say. */
 const warned = (f) => [...new Set(readFileSync(f, 'utf8').split('\n').filter((l) => /wrangler:(warn|error)|\[ERROR\]/.test(l)))].slice(0, 8).map((l) => `      ! ${l.trim().slice(0, 400)}\n`).join('')
 
@@ -145,7 +161,7 @@ async function run(name) {
     if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), [`scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
     let died = null
@@ -154,6 +170,7 @@ async function run(name) {
     await stop(p)
     if (code !== 0) throw new Error(`${died ?? (code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`)}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
+    for (const l of readFileSync(log, 'utf8').split('\n').filter((l) => /^(woken|told): /.test(l))) console.log(`      ${l}`)
   } catch (e) {
     if (over) return
     bad++

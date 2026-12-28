@@ -2,18 +2,22 @@
 // A second reader found a page with nothing on it, a trade told the wrong way round, and a verdict where GPS tells nothing.
 import { compareMany } from '../compare/work'
 import { partLevel } from '../compare/types'
-import { hundredths } from '../app/format'
+import { hundredths, lapTime } from '../app/format'
 import type { LapTelemetry } from '../social/contracts'
 import { SEED, worldInSteps } from '../social/synthetic'
-import { LAP, REF } from './model'
+import { LAP, REF, placeName } from './model'
+import { notesAt, placesOf, turned, turns } from './turned'
+import type { Analysis } from '../community/types'
 import { cornersFor, holdOf, saysOf } from './told'
+import { called, resultOf } from '../compare/whoQuicker'
+import { isLevel, lapLevel } from '../compare/level'
 
 const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
 let step = steps.next()
 while (!step.done) step = steps.next()
 const w = step.value
 let bad = 0
-const fail = (t: string): void => { if (bad++ < 12) console.log(`FAIL told ${t}`) }, seen = { pairs: 0, told: 0, whole: 0, trades: 0, turned: 0, level: 0, won: 0, blind: 0 }
+const fail = (t: string): void => { if (bad++ < 12) console.log(`FAIL told ${t}`) }, seen = { apart: 0, even: 0, pairs: 0, told: 0, whole: 0, trades: 0, turned: 0, level: 0, won: 0, blind: 0 }
 for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => ({ id: p.id, lap: full.get(p.id)!() })); for (let i = 0; i < laps.length; i++) for (const j of [i + 1, i + 5, i + 11]) for (const [p, q] of [[i, j], [j, i]] as const) {
   const b = laps[p], a = laps[q]
   if (!a || !b) continue
@@ -42,6 +46,25 @@ for (const t of w.tracks) { const laps = w.posts.filter((p) => p.track.id === t.
   const c = all[0]!.c, whole = holdOf(cmp, { id: 'x', atM: c.enter * m, toM: c.exit * m, text: 'Look' })
   if (Math.abs(whole - c.exit) > 0.002) fail(`${id}: of a whole corner it holds at ${whole}, its story at ${c.exit}`)
 } }
-console.log(`told: ${JSON.stringify(seen)}`)
-for (const [k, least] of [['told', 500], ['trades', 5], ['turned', 1], ['level', 20], ['won', 100], ['blind', 10], ['whole', 5]] as const) if (seen[k] < least) fail(`only ${seen[k]} ${k}: this check looks at too little`)
+// Who was quicker over the whole lap (compare/whoQuicker.ts): the same two, the same quick one and the same figure from either side; nobody is said to be quicker where GPS can't tell.
+for (const p of w.posts) for (const q of w.posts) {
+  if (p === q || p.track.id !== q.track.id || p.author.id === q.author.id) continue
+  const r = resultOf(p, q), back = resultOf(q, p), quick = p.lapTimeS < q.lapTimeS ? p : q, by = `${Math.abs(p.lapTimeS - q.lapTimeS).toFixed(3)}\u00a0s`, even = isLevel(p.lapTimeS - q.lapTimeS, lapLevel(p, q)), name = quick.mine ? 'You' : quick.author.name, same = p.lapTimeS === q.lapTimeS
+  seen[even ? 'even' : 'apart']++
+  if ((!same && r.says !== back.says) || r.sure !== back.sure || r.level !== (even && !same) || (same ? !/: the same time$/.test(r.says) || !!r.sure : !r.says.includes(`${even ? `By the clock ${name.replace(/^You/, 'you')}` : name} ${quick.mine ? 'were' : 'was'} ${by} quicker than `) || /^Too close for GPS to be sure/.test(r.sure) !== even)) fail(`${p.id} ${q.id}: "${r.says}. ${r.sure}", and from the other side "${back.says}. ${back.sure}"`)
+}
+{ const [p] = w.posts, q = { ...p!, id: 'x', lapTimeS: p!.lapTimeS + 0.2 }, r = resultOf(p!, q), n = resultOf(p!, q, { names: called(p!, q, undefined, [1, 3]), whom: false }), t = lapTime(p!.lapTimeS); if (!r.says.startsWith(`${t} was 0.200\u00a0s quicker than `) || n.says !== 'Lap 1 was 0.200\u00a0s quicker') fail(`two laps of one driver: "${r.says}", "${n.says}"`) }
+// Turned round for whoever drove the first of the two (turned.ts, SRV-104.28): a note is at the corner it was at, also where one of the laps is longer, and what is said here goes back to where it was.
+let round = 0
+for (const t of w.tracks) { const ps = w.posts.filter((p) => p.track.id === t.id); for (let i = 0; i + 3 < ps.length; i += 2) {
+  const longer = (p: (typeof ps)[number], by: number): [typeof p, LapTelemetry] => { const l = full.get(p.id)!(); return [{ ...p, trace: { ...p.trace, lengthM: l.lengthM * by } }, { ...l, lengthM: l.lengthM * by }] }, [a, la] = longer(ps[i]!, 1), [b, lb] = longer(ps[i + 3]!, i % 4 ? 1.006 : 1)
+  const x = { id: 'x', a: { ...a, mine: false }, b: { ...b, mine: true }, notes: [] as Analysis['notes'] } as unknown as Analysis, was = compareMany({ laps: [lb, la], ref: 0, outline: t.outline }), is = compareMany({ laps: [la, lb], ref: 0, outline: t.outline }), at = placesOf(x, is)
+  if (!turns(x) || turned(x).a !== x.b || turns({ ...x, a: { ...x.a, mine: true } }) || turns({ ...x, b: { ...x.b, mine: false } })) fail('turned for another than whoever drove the first')
+  const notes = was.corners.flatMap((c, k) => [{ id: `p${k}`, text: '', atM: c.apex * lb.lengthM }, { id: `s${k}`, text: '', atM: c.enter * lb.lengthM, toM: c.exit * lb.lengthM }]), there = notesAt({ ...x, notes: [...notes, { id: 'm', text: '', atM: was.corners[0]!.apex * lb.lengthM, mark: { shape: 'ring', x: lb.x[9]!, y: lb.y[9]! }, drawing: { v: 1, at: was.corners[0]!.apex, holdS: 2, layers: [{ postId: b.id, clipS: 1, shapes: [{ k: 'line', p: [[0, 0], [1, 1]], c: 'b', w: 0.01 }] }] } }] }, is), drawn = there.at(-1)!
+  if (drawn.drawing!.layers[0]!.shapes[0]!.c !== 'a' || drawn.drawing!.layers[0]!.postId !== b.id || Math.abs(drawn.drawing!.at - is.corners[0]!.apex) > 0.004 || !Number.isFinite(drawn.mark!.x) || 'x2' in drawn.mark!) fail(`${b.id} ${a.id}: a drawing turned wrong`)
+  notes.forEach((n, k) => { round++; const m = there[k]!; if (placeName(was, n) !== placeName(is, m)) fail(`${b.id} ${a.id}: a note at ${placeName(was, n)} stands at ${placeName(is, m)}`); if (Math.abs(at.out(m.atM) - n.atM) > 0.6) fail(`${b.id} ${a.id}: ${n.atM} m comes back as ${at.out(m.atM)}`) })
+} }
+if (round < 500) fail(`only ${round} notes turned round`)
+console.log(`told: ${JSON.stringify(seen)}, ${round} notes turned round`)
+for (const [k, least] of [['apart', 1000], ['even', 50], ['told', 500], ['trades', 5], ['turned', 1], ['level', 20], ['won', 100], ['blind', 10], ['whole', 5]] as const) if (seen[k] < least) fail(`only ${seen[k]} ${k}: this check looks at too little`)
 if (bad) { console.log(`told: ${bad} wrong`); process.exit(1) }

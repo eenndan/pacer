@@ -16,17 +16,18 @@ import { type Pages, Rest, usePages } from '../social/pages'
 import { nth } from '../social/ui'
 import { boardPage } from './places'
 import type { BoardPage, Placed } from './rows'
-import { ago } from './words'
+import { ago, NEAR } from './words'
+import { whoSaid } from '../social/quicker'
 
 /** So many at first. `WHOLE`: so many places are all there at once, of more PAGE at a time (server/src/domains/tracks.ts). */
 const FIRST = 40, WHOLE = 100, PAGE = 60
 /** Of a long one a page at a time (SRV-75). `name`: whose board, and of what. */
 export const useBoard = (name: string, trackId: string, filters: LeaderboardFilters): Pages<BoardPage> => usePages<Placed, BoardPage>(`board ${name}`, (cursor) => boardPage(trackId, filters, cursor), (e) => e.post.id)
-export function PagedBoard(props: { of: Pages<BoardPage>; me: User | null; label: string }) {
+export function PagedBoard(props: { of: Pages<BoardPage>; me: User | null; label: string; /** Their quickest lap is not in it: who is ahead of the one that is here is not ahead of them (SRV-102). */ other?: boolean }) {
   const { of, me, label } = props, { items, own, total, slowestS } = of.data!, there = new Set(items.map((e) => e.post.id))
-  return <Board rows={[...items, ...own.filter((e) => !there.has(e.post.id))]} rest={{ of, total, slowestS, upTo: items.length }} me={me} label={label} />
+  return <Board rows={[...items, ...own.filter((e) => !there.has(e.post.id))]} rest={{ of, total, slowestS, upTo: items.length }} me={me} label={label} other={props.other} />
 }
-export function Board(props: { rows: readonly Placed[]; /** More of it comes: of the rows `upTo` are one after another, then the reader's own, and whoever is just ahead of it. */ rest?: { of: Pages<BoardPage>; total: number; slowestS: number; upTo: number }; me: User | null; label: string; /** It is over: "finished", not "are". */ over?: boolean }) {
+export function Board(props: { rows: readonly Placed[]; /** More of it comes: of the rows `upTo` are one after another, then the reader's own, and whoever is just ahead of it. */ rest?: { of: Pages<BoardPage>; total: number; slowestS: number; upTo: number }; me: User | null; label: string; other?: boolean; /** It is over: "finished", not "are". */ over?: boolean }) {
   // More than one page of it is there: it was looked through, and is come back to.
   const { rows, me } = props, { of, total, slowestS, upTo } = props.rest ?? { total: props.rows.length, slowestS: props.rows.at(-1)!.gapS, upTo: props.rows.length }, [all, showAll] = useState(() => upTo > PAGE && (total > upTo || total > WHOLE)), [error, say] = useState<string | null>(null)
   const at = rows.findIndex((r) => r.post.author.id === me?.id), mine = rows[at], lead = rows[0]!, slowest = Math.max(0.001, slowestS), rest = rows.slice(3)
@@ -37,20 +38,20 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
   const name = (e: Placed) => (e === mine ? 'You' : e.post.author.name)
-  /** By GPS level with the first, or else with the place above: the order is of the times as they were measured. */
-  const near = (e: Placed): string => {
-    if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return 'level'
+  /** Too near for GPS to the first, or to the place above: the order is of the times as they were measured. Said once under the list (SRV-101.26): "Level with …" beside nearly every name was read twice, or for "as quick as", by every organiser who walked. */
+  const near = (e: Placed): boolean => {
+    if (isLevel(e.gapS, placeLevel(lead.post, e.post, e.lined?.[0] ?? 0))) return e !== lead
     const above = rows[rows.indexOf(e) - 1]
-    return above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0)) ? `level with ${above === mine ? 'you' : name(above)}` : ''
+    return !!above && isLevel(e.post.lapTimeS - above.post.lapTimeS, placeLevel(above.post, e.post, e.lined?.[1] ?? 0))
   }
   const row = (e: Placed, i: number) => {
-    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e), even = near(e)
+    const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
     return (
       <li key={post.id} class={e === mine ? 'bd-row me' : 'bd-row'} aria-current={e === mine ? 'true' : undefined}>
         <span class="bd-pos">{rank}</span>
         <a class="bd-over" href={to.user(post.author.handle)} aria-label={`${post.author.name}'s profile`}><Avatar user={post.author} size={40} /></a>
-        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s to ${nth(next.rank)}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span>{even.length > 5 ? <span class="k-meta bd-even">{even[0]!.toUpperCase() + even.slice(1)}</span> : null}</span>
-        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? `${gap(gapS)}${even === 'level' ? ', level' : ''}` : 'Level'}</span></span>
+        <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s ${near(e) /* level: not said to be behind */ ? 'from' : 'behind'} ${next.post.author.name}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
+        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? gap(gapS) : 'Same time'}</span></span>
         <span class="bd-aim bd-over">{post.goal || !mine || (e !== mine && post.vehicleClass === mine.post.vehicleClass && post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={say} /> : null}</span>
         <a class="bd-go bd-to" href={g.href} aria-label={g.what} title={e === mine ? 'Open' : 'Compare'}><Icon name={e === mine ? 'caret-right' : 'arrows-left-right'} size={20} /></a>
         <span class="bd-bar" aria-hidden="true"><i style={{ width: `${(100 * gapS) / slowest}%` }} /></span>
@@ -68,14 +69,17 @@ export function Board(props: { rows: readonly Placed[]; /** More of it comes: of
               <span class="bd-place">{e.rank}</span>
               <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
-              <span class="k-meta bd-gap">{i ? (e.gapS ? `${gap(e.gapS)}${near(e) && ', '}${near(e)}` : 'Level') : e.post.vehicleClass}</span>
+              <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Same time') : e.post.vehicleClass}</span>
             </li>
           )
         })}
       </ol>
+      {/* The column is the gap to the first; who is right ahead of the reader is what they look for (SRV-97.6). */}
+      {mine && !props.other && rows.indexOf(mine) > 0 && rows.indexOf(mine) < 3 ? <p class="k-meta bd-near">{whoSaid(name(rows[rows.indexOf(mine) - 1]!), 'you', rows[rows.indexOf(mine) - 1]!.post.lapTimeS - mine.post.lapTimeS, near(mine) ? Infinity : 0.0005)}.</p> : null}
       {rest.length ? <ol class="bd-rows" start={4}>{rest.map((e, i) => ((i + 3 < upTo ? all || i < FIRST || e === mine : e === mine) ? row(e, i + 3) : null))}</ol> : null}
       {rest.length > FIRST && !all ? <button type="button" class="k-btn bd-more" onClick={(e) => onward(e, () => showAll(true))}>Show all {total}</button> : null}
       {all && of ? <Rest of={of} /> : null}
+      {rows.slice(0, all ? undefined : FIRST).some(near) ? <p class="k-meta bd-near">{NEAR}</p> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
     </div>
   )

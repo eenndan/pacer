@@ -20,7 +20,7 @@ function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
   const two = useCouple()
   return (
     <div class="crt" data-theme="dark">
-      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>GoPro, phone, or a lap timer's file</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="crt-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>A GoPro with GPS, or a lap timer's file</span><i><Icon name="plus" size={28} /></i></button>
       <button type="button" class="crt-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
       <a class="crt-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
     </div>
@@ -53,6 +53,7 @@ export function openMore(): void {
       <SheetRow icon={<Icon name="folder-open" />} title="Library" href="#/library" />
       <SheetRow icon={<Icon name="calendar-blank" />} title="Days" href="#/days" />
       <SheetRow icon={<Icon name="flag-checkered" />} title="Duels" href={to.duels()} />
+      <SheetRow icon={<Icon name="users" />} title="My drivers" line="Those you look after, on one page" href="#/drivers" />
       <SheetRow icon={<Icon name="trophy" />} title="Season" href={to.recap(String(new Date().getFullYear()))} />
       <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />
       <SheetRow icon={<Icon name="info" />} title="About and your data" href="#/about" />

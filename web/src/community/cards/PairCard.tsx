@@ -3,11 +3,11 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
-import { SPREAD } from '../../compare/spread'
+import { Result } from '../../compare/Result'
 import { isLevel, lapLevel } from '../../compare/level'
 import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
-import { DeltaPill, LapTime } from '../../kit/marks'
+import { LapTime } from '../../kit/marks'
 import { Media } from '../../kit/Media'
 import type { LapPost } from '../../social/contracts'
 import { openWith } from '../../social/openLap'
@@ -18,16 +18,15 @@ import { factsOf, keyCorner } from '../facts'
 import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
 
-/** How far apart the two are, and once it is worked out (facts.ts) the corner that says most. */
+/** Beside who was quicker (compare/whoQuicker.ts), once it is worked out (facts.ts): the corner that says most. Of two that are level nothing. */
 export function useGapWords(a: LapPost, b: LapPost, of?: string): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
+    const t = setTimeout(() => void factsOf(slow, quick, of).then((f) => { if (on) set(keyCorner(f) ?? f.compared.rest) }, () => {}), 300)
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id, of])
-  if (isLevel(gap, lapLevel(a, b))) return gap ? `${Math.abs(gap).toFixed(3)} s apart, too close for GPS to tell.` : 'The same time, to the thousandth.'   // The picture says that they are level
-  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ` ${SPREAD}.` : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
+  return isLevel(gap, lapLevel(a, b)) || corner === null ? '' : `${corner}.`
 }
 
 /** `a` in the first colour. The tap opens `href`, or the comparison. */
@@ -43,7 +42,6 @@ export function PairPicture(props: { a: LapPost; b: LapPost; href?: string; onLi
       <span class="fd-top"><span class="fd-glass"><Icon name="square-split-horizontal" size={16} />{props.tag ?? 'Comparison'}</span></span>
       <span class="fd-foot pair">
         {side(a, 'me')}
-        <DeltaPill s={a.lapTimeS - b.lapTimeS} level={lapLevel(a, b)} class="fd-pair-delta" title={`${a.author.name} against ${b.author.name}`} />
         {side(b, 'rival')}
       </span>
     </Media>
@@ -72,8 +70,9 @@ export function PairCard(props: { a: LapPost; b: LapPost; leave?: () => void; i?
         </a>
       </header>
       <div class="fd-media"><PairPicture a={a} b={b} leave={props.leave} /></div>
+      <Result a={a} b={b} class="an-result" />
       <PairActs what={{ kind: 'compare', a: a.id, b: b.id }} href={href} leave={props.leave} />
-      <p class="fd-caption open"><span>{story}</span></p>
+      {story ? <p class="fd-caption open"><span>{story}</span></p> : null}
     </article>
   )
 }

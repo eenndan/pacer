@@ -55,7 +55,7 @@ export function follow(handle: string, on: boolean, undone?: (p: UserProfile) =>
   for (const a of [...home.keys()]) if (a.startsWith('#/following')) home.delete(a)
   const now = api.follow(handle, on)
   asked = Promise.allSettled([asked, now])
-  if (on) void now.then((p) => toast(`You follow ${p.user.name} now`, { action: { label: 'Undo', run: () => void follow(handle, false).then(undone, () => toast("That wasn't undone. Try again.", { bad: true })) } }), () => {})
+  if (on) void now.then((p) => toast(`You follow ${p.user.name} now. Their new laps are on Home, under Following`, { action: { label: 'Undo', run: () => void follow(handle, false).then(undone, () => toast("That wasn't undone. Try again.", { bad: true })) } }), () => {})
   return now
 }
 export const followed = (): Promise<unknown> => asked

@@ -4,7 +4,7 @@ import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
-import { SPREAD } from '../compare/spread'
+import { within } from '../compare/spread'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { TrackArt } from '../kit/TrackArt'
@@ -23,18 +23,21 @@ import type { ItemProps } from './Lap'
 import { Panel } from './Panel'
 import { Scrub } from './Scrub'
 import { useSize, useTaps } from './use'
+import { secs, whoSaid } from '../social/quicker'
 import './Two.css'
+
+void import('../social/lineWait').catch(() => {})
 
 /** What parts them, in the figures the comparison prints. */
 export function saysOf({ a, b, compared }: Two): string {
   const d = compared.lapMs, who = (d < 0 ? a : b).author.name, sign = d < 0 ? -1 : 1
   if (Math.abs(d) < compared.lapLevelMs) {
     const by = [...compared.rows].sort((p, q) => p.dMs - q.dMs), won = by[0], lost = by[by.length - 1]
-    if (!won || !lost || won.dMs > -won.levelMs || lost.dMs < lost.levelMs) return 'Level over the lap'
-    return `Level over the lap: ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
+    if (!won || !lost || won.dMs > -won.levelMs || lost.dMs < lost.levelMs) return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}`
+    return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}. ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
   }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
-  const ahead = `${who} is ${(Math.abs(d) / 1000).toFixed(3)} s quicker`, spread = compared.run ? `, ${(compared.run.ms / 1000).toFixed(2)} s of it in ${compared.run.name}` : compared.third ? `, most of it in the ${compared.third} third` : `, ${SPREAD.toLowerCase()}`
+  const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? `, ${(compared.run.ms / 1000).toFixed(2)} s of it in ${compared.run.name}` : `, ${within(compared.rest)}`
   return most && sign * most.dMs >= most.levelMs ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead + spread
 }
 

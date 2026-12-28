@@ -9,34 +9,42 @@ const under = (page) => page.evaluate(() => {
   return [...dock ? [dock] : [], ...document.querySelectorAll('a[href], button, input, textarea')].filter((e) => !e.closest('.k-toasts')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < t.bottom && r.bottom > t.top && r.left < t.right && r.right > t.left }).map((e) => (e.ariaLabel ?? e.textContent).trim().slice(0, 40))
 })
 
+/** One's own duel is driven on while a page is read: `at` is where it stands, with `on` in sight. */
+const news = (at, on, block = 'start') => async ({ page, go, step }) => {
+  step(`${at}, while the other drives`)
+  await go(`?social-as=apex_otter${at}`)
+  await page.locator(on).first().waitFor()
+  await page.evaluate(([on, block]) => document.querySelector(on).scrollIntoView({ behavior: 'instant', block }), [on, block])
+  let first = 0, last = 0
+  const met = new Set(), end = Date.now() + 40_000
+  while (Date.now() < end && !(first && Date.now() - last > 1000)) {
+    const names = await under(page)
+    if (names) { first ||= Date.now(); last = Date.now(); for (const n of names) met.add(n) }
+    await page.waitForTimeout(100)
+  }
+  expect(!met.size, `the news lay over ${[...met].join(', ')}`)
+  expect(last - first < 9000, `it was there for ${last - first} ms`)
+  expect(first, 'it was never said, though the top of Home has a place for it')
+  return `there for ${last - first} ms`
+}
+
 export default {
   // "Mika Marrow drove 45.504 s in your duel" lay on the bar at the foot for 14 s: it goes where nothing is pressed, or it is not said.
   // A sample opponent's lap is worked out some seconds after a load, as in `undo-outlasts-news`.
-  'news-lies-on-no-button': { as: PHONE, walk: async ({ page, go, step }) => {
-    step('on a leaderboard, times from top to foot, while the other drives')
-    await go('?social-as=apex_otter#/track/cinder-point')
-    await page.locator('.bd-rows, .bd-podium').first().waitFor()
-    await page.evaluate(() => document.querySelector('.bd-rows, .bd-podium').scrollIntoView({ behavior: 'instant' }))
-    let first = 0, last = 0
-    const met = new Set(), end = Date.now() + 40_000
-    while (Date.now() < end && !(first && Date.now() - last > 1000)) {
-      const names = await under(page)
-      if (names) { first ||= Date.now(); last = Date.now(); for (const n of names) met.add(n) }
-      await page.waitForTimeout(100)
-    }
-    expect(!met.size, `the news lay over ${[...met].join(', ')}`)
-    expect(last - first < 9000, `it was there for ${last - first} ms`)
-    expect(first, 'it was never said, though the top of Home has a place for it')
-    return `there for ${last - first} ms`
-  } },
-  // "level with 22nd" was not understood: it says who that is.
-  'level-with-whom': async ({ page, go }) => {
+  'news-lies-on-no-button': { as: PHONE, walk: news('#/track/cinder-point', '.bd-rows, .bd-podium') /* times from top to foot */ },
+  /** A finger is no smaller on a tablet, and there the line lay on "Send review" (SRV-105). */
+  'news-on-a-tablet': { as: { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true }, walk: news('#/review/rq-s8', '.rw-end', 'end') },
+  // "level with 22nd" was not understood, nor was "level with Pit Lane Pixel": that places so near could be the other way round is said once, under the list (SRV-101.26).
+  'near-is-said-once': async ({ page, go }) => {
     await go('#/track/cinder-point')
-    await page.locator('.bd-podium li').filter({ hasText: 'Chicane Moth' }).getByText('level with Pit Lane Pixel').waitFor()
+    await page.locator('.bd-podium li').filter({ hasText: 'Chicane Moth' }).waitFor()
+    const near = page.getByText('GPS measures no closer')
+    await near.waitFor()
+    expect(await near.count() === 1 && !(await page.getByRole('main').getByText(/level with/i).count()), 'it is said more than once, or beside a name')
   },
   // A finger or a voice's double tap presses "Show all", the button goes, and the focus was on nothing: keepPlace.ts sees to keys alone.
   'show-all-goes-on': async ({ page, go, on, step }) => {
-    for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid'], ['the days', '?social-as=apex_otter#/days']]) {
+    for (const [what, hash] of [['the days of a club', '?social-as=apex_otter#/club/c-early-grid?tab=results'], ['the days', '?social-as=apex_otter#/days']]) {
       step(what)
       await go(hash)
       const all = on('button', /^Show all \d+$/).first()

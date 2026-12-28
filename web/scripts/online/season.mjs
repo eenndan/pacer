@@ -21,7 +21,7 @@ const best = await lap(ida, 1.31), byS = (Math.round(first.lapTimeS * 1000) - Ma
 await ida.ask('social/updateMe', { handle: `ida_${salt}`, name: 'Ida', homeTrackId: drive.track.id })
 // Behind her, followed, and then past her; and a like, which is not that.
 await lap(max, 1.32); await ida.ask('social/follow', `max_${salt}`); await lap(max, 1.3)
-await tom.ask('social/like', best.id)
+await tom.ask('social/like', best.id); await tom.ask('social/follow', `ida_${salt}`)
 const club = await max.ask('social/makeClub', { name: `Season ${salt}`, homeTrackId: drive.track.id })
 await Promise.all([ida, tom].map((p) => p.ask('social/joinClub', club.id)))
 const two = (x) => String(x).padStart(2, '0'), iso = (t) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }, soon = iso(Date.now() + 6 * DAY), gone = new Date(Date.now() - 5 * 36e5), hour = `${two(gone.getHours())}:${two(gone.getMinutes())}`
@@ -43,7 +43,7 @@ try {
 
   await go('#/activity')
   await page.locator('.ac-what').first().waitFor()
-  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} is` }).filter({ hasText: 'ahead of you' }).waitFor())
+  await line('who follows somebody is told that they went past', () => page.locator('.ac-what').filter({ hasText: `max_${salt} was` }).filter({ hasText: /quicker than you at/ }).waitFor())
   await line('a race that was driven asks nobody any more', async () => { await page.locator('.ac-what').filter({ hasText: 'asked who comes' }).filter({ hasText: 'Race day' }).waitFor() })
   await shot('activity')
   await line('what is told of a day leads to that day', async () => {
@@ -53,6 +53,18 @@ try {
     await page.waitForTimeout(400)
     return await it.evaluate((e) => { const r = e.getBoundingClientRect(); return e === document.activeElement && r.top >= 0 && r.top < innerHeight / 2 }) || 'it is elsewhere'
   })
+  // Her last lap, corner by corner, against the quickest other there and what she drove a day before (SRV-103, docs/walks/2026-12-28-lap-page.md).
+  await db(`UPDATE laps SET created_at = ${Date.now() - 9 * DAY} WHERE id = '${first.id}'`)
+  await go(`#/lap/${best.id}`)
+  await line('a lap’s page holds each corner against the quickest there', async () => { const t = await page.locator('#corners .dr-head p').first().innerText(); return /^Against the quickest Senior lap here, .+, \d:\d\d\.\d{3}$/.test(t) || t })
+  await line('and against her lap of the day before', async () => { const t = await page.locator('#corners .dr-head p').nth(1).innerText(); return /^The grey lines: against your lap before, \d:\d\d\.\d{3} \(shared .+\)$/.test(t) || t })
+  // One's own page (SRV-103, docs/walks/2026-12-28-own-page.md).
+  await go('#/me')
+  await line('one’s own page begins with each track, its best time and how much quicker it is', async () => { const row = page.getByRole('region', { name: 'Your best times' }).getByRole('listitem').first(); await row.waitFor(); const t = await row.innerText(); return t.includes(`.${String(Math.round(best.lapTimeS * 1000) % 1000).padStart(3, '0')}`) || t })
+  await line('who follows one is told by name', async () => { await on('button', /^1\s*Followers?$/).click(); await dialog.getByRole('link', { name: `@tom_${salt}` }).waitFor() })
+  await shot('followers'); await close()
+  await line('and one’s page can be shown to somebody from there', async () => { await on('button', 'Share page').click(); await dialog.getByRole('heading', { name: 'Share your page' }).waitFor() })
+  await shot('sharepage'); await close()
   await go(`#/club/${club.id}`)
   const news = page.getByRole('region', { name: 'Club news' })
   await news.waitFor()
@@ -95,20 +107,21 @@ try {
   await page.locator('.rc-time').waitFor()
   await line('a season is sent as the two laps that say so, with words', async () => {
     await page.locator('.rc-bar').getByRole('button', { name: 'Send' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).click()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).click()
     const say = dialog.getByRole('textbox', { name: 'Write a message' })
     await say.waitFor()
     await shot('season-send')
-    const all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
+    let all = false   // once the sheet stands: a moment before, on a busy machine, the field is as low as an empty one
+    for (let i = 0; i < 20 && !all; i++) { all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1); if (!all) await page.waitForTimeout(150) }
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
-    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && /[−-]0\.\d/.test(what) && !what.includes('+') || `${words} / ${what}`
+    return words.includes(`${byS.toFixed(3)} s quicker than my first lap`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
   })
   await go('#/me?progress')
   await line('and from Progress, which says from the first lap to the best', async () => {
     await page.getByText('First lap to best').waitFor()
     await page.getByRole('button', { name: 'Send them' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).waitFor()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).waitFor()
     await page.waitForTimeout(300); await close()
   })
   await shot('progress')

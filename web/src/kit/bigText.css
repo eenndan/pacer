@@ -37,7 +37,7 @@
 /* The gap between two laps stands over their names, not on them. */
 :root[data-big] .cv-pic { padding-top: calc(52px + var(--up)); aspect-ratio: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s2); min-height: calc(200px + var(--up) * 4); box-sizing: border-box; padding-inline: var(--s3); padding-bottom: var(--s3); }
 :root[data-big] .cv-pic > .cv-side { position: relative; inset: auto; max-width: none; flex: 0 1 auto; min-width: 0; } :root[data-big] .cv-pic > .k-delta { top: calc(24px + var(--up)); bottom: auto; }
-:root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); } :root[data-big] .an-media:not(.still) > .k-delta { top: auto; bottom: calc(50% + 6px); translate: none; transform: none; }
+:root[data-big] .an-media:not(.still) > .an-tag { top: auto; bottom: var(--s3); }
 
 /* At the foot of the lower picture: in its middle it lay on that lap's speed (WEB-292). */
 :root[data-big] .an-stage:has(.cmp-stage[data-n="2"][data-view=stack]) > .an-start > .an-go { align-self: end; min-height: 44px; margin-bottom: 8px; }
@@ -59,7 +59,7 @@
 
 /* One thing beside another goes under it where the longest word had no room (SRV-93). */
 :root[data-big] :is(.lp-driver, .w-name, .lm-ranks li, .lm-ranks li > a, .ac li, .st-line) { flex-wrap: wrap; } :root[data-big] :is(.lp-driver > a, .lm-ranks .who, .ac-what, .st-line > span) { flex: 1 1 60%; }
-:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 5); } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
+:root[data-big] .st-to.st-strip button { width: calc(68px + var(--up) * 3); } :root[data-big] .fd-person { width: calc(156px + var(--up) * 5); } :root[data-big] .fd-person > a > b { white-space: normal; overflow-wrap: anywhere; } :root[data-big] .fd-person .k-meta { line-height: 1.3; -webkit-line-clamp: 6; } :root[data-big] .cs-lap { flex-basis: calc(152px + var(--up) * 3); }
 
 /* ---- the player ---- */
 :root[data-big] .cmp-scrub { height: calc(62px + var(--up)); }
@@ -72,7 +72,7 @@
 :root[data-big] .k-sheet-row { flex-wrap: wrap; } :root[data-big] .cm-order { flex-wrap: wrap; }
 :root[data-big] .xp-foot { flex-wrap: wrap; } :root[data-big] .sd-people button { width: calc(76px + var(--up) * 2.5); }
 :root[data-big] .st-pick { aspect-ratio: auto; min-height: calc(150px + var(--up) * 4); } :root[data-big] .st-pick .k-time { font-size: 13px; }
-:root[data-big] .du-half-in { padding-inline: var(--s3) !important; } :root[data-big] .du-big.time { font-size: clamp(16px, 6vw, 28px); }
+:root[data-big] .du-half-in { padding-inline: var(--s3) !important; } :root[data-big] .du-big.time { font-size: clamp(16px, 6vw, 28px); } :root[data-big] .du-strip-who { flex-wrap: wrap; } :root[data-big] .rl-row { flex-wrap: wrap; } :root[data-big] .rl-bar { min-width: 24px; } :root[data-big] .rl-play { display: none; } :root[data-big] .rw-place { flex-wrap: wrap; } :root[data-big] .rl-row > .rl-s { white-space: nowrap; margin-left: auto; } :root[data-big] .rw-here { text-align: left; } :root[data-big] .du-strip-row { grid-auto-columns: minmax(max-content, 1fr); } :root[data-big] .du-race-map { height: auto; padding-top: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); } :root[data-big] .du-race-map .du-gap { position: relative; top: 0; justify-self: center; left: auto; transform: none; } :root[data-big] .du-race-map canvas { position: static; grid-area: 2 / 1; inset: auto; height: 300px; }
 :root[data-big] .pl-said { max-width: calc(100% - 24px); } :root[data-big] .pl-said b { flex-wrap: wrap; } :root[data-big] .pl-said > span > span { -webkit-line-clamp: 6; line-clamp: 6; }
 :root[data-big] .pl-bar > button { width: auto !important; min-width: calc(44px + var(--up)) !important; padding-inline: 4px !important; flex: 0 0 auto !important; } :root[data-big] .pl-bar { flex-wrap: wrap !important; }
 :root[data-big] .bd-hist li { grid-template-columns: 12px auto minmax(0, 1fr); row-gap: 0; padding-block: 4px; } :root[data-big] .bd-hist li > :nth-child(n + 2) { grid-column: 3; justify-self: start; } :root[data-big] .bd-hist li > :first-child { grid-column: 2; }
@@ -114,17 +114,17 @@
 
 /* ---- a phone with the text at nearly twice its size: one thing beside another becomes one under another ---- */
 @media (max-width: 14rem) {
-  :root[data-big] :is(.rcds, .trks, .lm-ranks, .lm-sectors) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-big] :is(.rcds, .trks, .lm-ranks) { grid-template-columns: minmax(0, 1fr); }
   :root[data-big] .rcds > .rcd { grid-column: auto; grid-row: auto; }
   :root[data-big] :is(.dy, .cd) .kg-row { grid-template-columns: 56px minmax(0, 1fr) 20px; padding-block: var(--s2); } :root[data-big] :is(.dy, .cd) .kg-row > :is(.k-av, .bd-faces) { display: none; } :root[data-big] :is(.dy, .cd) .kg-row > .kg-t { grid-column: 2; grid-row: 2; } :root[data-big] :is(.dy, .cd) .kg-row > .bd-go { grid-column: 3; grid-row: 1; }
-  :root[data-big] .cd .kg-list { grid-template-columns: minmax(0, 1fr); } :root[data-big] .cd-laps button { grid-template-columns: 26px 40px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .cd-laps .bd-fig { grid-column: 3; align-items: flex-start; }
+  :root[data-big] .cd .kg-list { grid-template-columns: minmax(0, 1fr); }
   :root[data-big] :is(.ses-sec, .ses-facts) { grid-template-columns: minmax(0, 1fr); } :root[data-big] .dr-go { grid-template-columns: 40px auto minmax(0, 1fr); } :root[data-big] .dr-t { grid-area: 1 / 3; white-space: nowrap; } :root[data-big] .dr-line { display: block; grid-area: 2 / 2; } :root[data-big] .dr-kmh { grid-area: 2 / 3; text-align: right; }
   :root[data-big] .dy-four, :root[data-big] .dy .dy-kings { grid-template-columns: minmax(0, 1fr); } :root[data-big] .dy-bests a { grid-template-columns: 22px 40px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .dy-bests .dy-t { grid-column: 3; align-items: flex-start; }
   :root[data-big] .bd-podium { grid-template-columns: minmax(0, 1fr); row-gap: 28px; } :root[data-big] .bd-podium li:nth-child(1) { order: 0; }
   :root[data-big] .an-drivers { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   :root[data-big] .vs2-duel { grid-template-columns: minmax(0, 1fr); justify-items: start; } :root[data-big] .vs2-side.b { align-items: flex-start; text-align: left; }
   :root[data-big] .cb-day .bd-art { aspect-ratio: auto; height: 260px; } :root[data-big] .cb-rows li { grid-template-columns: 26px 36px minmax(0, 1fr); padding-block: var(--s2); } :root[data-big] .cb-rows .bd-fig { grid-column: 3; flex-flow: row wrap; align-items: baseline; gap: 0 var(--s3); } :root[data-big] .cmp-tick > span { font-size: 9px; } :root[data-big] .an-start { font-size: 12px; padding-inline: 12px; }
-  :root[data-big] .cs-gap { flex-wrap: wrap; } :root[data-big] .vs2 .vs2-face { padding-inline: 0; }
+  :root[data-big] .vs2 .vs2-face { padding-inline: 0; }
   :root[data-big] .cs-tray:is([data-n='3'], [data-n='4']) > .cs-lap { flex-basis: calc(176px + var(--up) * 2); }
   :root[data-big] .cv-strip .cv-pic { flex-direction: column; justify-content: flex-end; align-items: stretch; } :root[data-big] .big .cv-side .k-time { font-size: 18px; } :root[data-big] .cs-lap .fig .k-time { font-size: 11px; } :root[data-big] .vs2 > header { gap: 4px; } :root[data-big] .vs2-face b { font-size: 13px; } :root[data-big] .vs2 > header { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .vs2 > header > .vs2-score { grid-area: 2 / 1 / 3 / -1; } :root[data-big] .w-tabs { gap: 12px; } :root[data-big] .w-tabs button { font-size: 13px; }
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }
@@ -139,4 +139,13 @@
 /* ---- the narrowest phone with the text at twice its size ---- */
 @media (max-width: 11rem) { :root[data-big] .dr-t { grid-area: 2 / 2 / 3 / 4; text-align: left; } :root[data-big] .dr-line { grid-area: 3 / 2; } :root[data-big] .dr-kmh { grid-area: 3 / 3; } }
 /* A club's quickest lap: the time under the name, which was broken in two between the helmet and the time (SRV-101). */
-:root[data-big] .soc .cb-top > a { flex-wrap: wrap; } :root[data-big] .soc .cb-top > a > span:not(.k-av):not(.k-time) { flex: 1 1 calc(100% - 60px); }
+/* A phone with letters of four times the size, a duel and a review (SRV-97.7): one half of a duel under the other, no picture-high box for names, and the longest word fits. */
+@media (max-width: 9rem) {
+  :root[data-big] .du-page .du-arena { height: auto; background: #0b0b0d; } :root[data-big] .du-page .du-half.du-half { position: relative; inset: auto; clip-path: none; min-height: 200px; display: flex; align-items: flex-end; } :root[data-big] .du-page .du-half .du-half-in { position: relative; align-items: flex-start; text-align: left; padding: 96px var(--s3) var(--s3) !important; } :root[data-big] .du-page .s1 .du-who { flex-direction: row; } :root[data-big] .du-page .du-vs { display: none; }
+  :root[data-big] .du-page .du-half::after { inset: 0; } :root[data-big] .du-page .du-name, :root[data-big] .du-lead strong, :root[data-big] .du-gap { font-size: 11.5vw; line-height: 1.2; } :root[data-big] .du-page .du-name { -webkit-line-clamp: 4; line-clamp: 4; } :root[data-big] .du-page .du-big.time { font-size: 13vw; }
+  :root[data-big] .rv .k-seg > button { white-space: normal; min-width: 0; max-width: 100%; padding-inline: 4px; }
+  :root[data-big] :is(.du-acts, .ra, .rb) .k-btn > .k-icon { display: none; } :root[data-big] :is(.ra, .rb) .k-btn { max-width: 100%; padding-inline: var(--s2); font-size: 14vw; line-height: 1.2; } :root[data-big] .rn-tick { flex-wrap: wrap; text-align: left; } :root[data-big] .du-acts .k-btn { padding-inline: var(--s2); font-size: 14vw; line-height: 1.2; } :root[data-big] .du-strip-who small, :root[data-big] .du-strip-who span { margin-left: 0; }
+  :root[data-big] .rs .cmp-delta small { display: none; } :root[data-big] .rs .cmp-stage .cmp-delta { padding: 4px 8px; } :root[data-big] .rs .cmp-stage .cmp-delta b { font-size: 7vw; line-height: 1.2; white-space: nowrap; } :root[data-big] .rs .cmp-chip :is(b, .now) { font-size: 6.5vw; line-height: 1.2; } :root[data-big] .rl-asked { font-size: 6.5vw; line-height: 1.4; } :root[data-big] .rv-times .k-time { font-size: 13vw; } :root[data-big] :is(.ra-first-go, .rn-one, .ra-by, .ra-all > button) { flex-wrap: wrap; } :root[data-big] .ra-first-c { font-size: 16vw; } :root[data-big] .rn-what { flex-basis: 100%; }
+}
+/* What stands on a picture is taller than the window allows one: the words go before (SRV-105). */
+:root[data-big] body { --fit: 9999px; --low: 9999px; }

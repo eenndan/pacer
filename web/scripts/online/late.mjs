@@ -136,16 +136,15 @@ for (let t = 0; t < TIMES; t++) {
     await mine.fill(WORD)
     await one.waitForTimeout(900 * SLOW)
     two = await tab()
-    await two.goto(`${BASE}/#/about`)
     await into(name('bob'))
-    await two.reload()
+    await two.goto(`${BASE}/#/about`, { waitUntil: 'commit' })   // it may be told of him by the other as it loads, and begin anew by itself
     await is(two, ids.bob)
     await one.waitForTimeout(1500 * SLOW)
     ok('somebody else in another tab: this one begins anew, without the words', !(await one.locator('input, textarea').evaluateAll((all) => all.map((e) => e.value))).includes(WORD) && !(await shelves(two)).records.some((r) => r.of === ids.bob && r.v.includes(WORD)))
     await two.close()
 
     // 6. The same in that very page: what she presses asks who she is, and it is somebody else who answers.
-    await ann.ask('more/kept/put', [{ c: 'my-reviews', id: asked.id, at: Date.now(), v: { id: asked.id, notes: [{ key: 'n1', kind: 'try', atM: 60, corner: 1, text: WORD }], first: 1, summary: '' } }], ids.ann)
+    await ann.ask('more/kept/put', [{ c: 'my-reviews', id: asked.id, at: Date.now(), v: { id: asked.id, notes: [{ key: 'n1', kind: 'try', atM: 60, corner: 1, text: WORD, said: true }], chosen: 1, summary: '' } }], ids.ann)
     await starts(one, name('ann'), ids.ann)
     await one.goto(`${BASE}/#/review/${asked.id}`)
     const send = one.getByRole('button', { name: 'Send review, 1 note' })

@@ -60,6 +60,14 @@ const faint = async ({ shot, all }) => {
     return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
   })
 }
+/** In the page: what is come to by keys and says no name. The picture of who sent a review was one, and had the focus right after it was sent. */
+const nameless = () => {
+  const text = (e) => [...e.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.getAttribute('aria-hidden') === 'true' || !n.checkVisibility() ? '' : n.getAttribute('aria-label') ?? n.getAttribute('alt') ?? n.getAttribute('title') ?? text(n))).join('').trim()
+  const byWhat = (e) => (e.matches('a, summary, button:not([role=slider]), [role=button], [role=radio], [role=tab], [role=option], [role=switch], [role^=menuitem]') ? text(e) : '')   // what is in a field or a list to choose from is no name for it
+  const of = (e) => e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join('') || [...e.labels ?? []].map((l) => l.textContent).join('') || e.getAttribute('title') || e.getAttribute('placeholder') || byWhat(e)
+  return [...document.querySelectorAll('a[href], button, summary, input:not([type=hidden]), textarea, select, [role=button], [role=slider], [tabindex="0"]')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('[aria-hidden=true], [inert]') && !of(e))
+    .map((e) => `no name: ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`)
+}
 /** What is wrong is looked at again: what a page still coming in shows for a moment is no fault, and one is there the third time too (a chip was measured before its ground was drawn). */
 const look = async (page, r, theme, width, wrong, large) => {
   let { n, bad } = await once(page, theme, width)
@@ -87,7 +95,7 @@ const once = async (page, theme, width) => {
     laid = laid.filter((w) => after.wrong.includes(w))
     if (all.length === n) break
   }
-  return { n: all.length, bad: [...new Set([...laid, ...await page.evaluate(faint, { shot, all })])] }
+  return { n: all.length, bad: [...new Set([...await page.evaluate(nameless), ...laid, ...await page.evaluate(faint, { shot, all })])] }
 }
 const NOT_HERE = 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
 /** Before the page is opened: how it is drawn for a look, and the way to its size of letters and its notch. */
@@ -139,6 +147,11 @@ const under = ([top, right, bottom, left]) => {
   }
   return [...new Set(out)]
 }
+/** What stood there as one could not come to a state: said at the end, this walk's last page was taken for it, twice. */
+const stood = (page) => Promise.race([page.evaluate(() => {
+  const main = document.querySelector('main'), files = performance.getEntriesByType('resource'), out = files.filter((e) => !e.responseEnd).map((e) => e.name.split('/').pop()), cut = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+  return `${location.hash} (${document.readyState}${document.querySelector('dialog[open]') ? `, under "${cut(document.querySelector('dialog[open] h2')?.textContent)}"` : ''}${document.querySelector('[inert]') ? ', a part of it inert' : ''}${main ? (main.checkVisibility() ? '' : ', the page hidden') : ', no page'}${main?.querySelector('[aria-busy=true]') ? ', still loading' : ''}, ${files.length} files${out.length ? `, not here: ${out.slice(0, 4).join(' ')}` : ''}, ${navigator.serviceWorker?.controller ? 'by the worker' : 'by the line'}, ${Math.round(performance.now() / 1000)} s old): "${cut(main?.innerText)}"`
+}), new Promise((ok) => setTimeout(ok, 5000, 'nothing: it gave no answer for 5 s'))]).catch((e) => `nothing: ${e.message.split('\n')[0]}`)
 /** How each state is looked at: small, with large letters, in both themes; on its side with a notch at both ends, for it may lie either way. */
 const WAYS = [[16, 320, 640, null], [32, 390, 844, null], [16, 390, 844, [59, 0, 34, 0]], [16, 844, 390, [0, 59, 21, 59]]]
 /** What no address leads to: a sheet, a page that needs a recording or somebody else's post. `states`: [name, how one comes to it, whether it is a phone's alone], done anew for each way; all that is wrong is said at once. */
@@ -146,7 +159,10 @@ export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
   if (engine !== 'chrome') return NOT_HERE
   page.setDefaultTimeout(15_000)
   page.setDefaultNavigationTimeout(30_000)
-  const cdp = await eyes(page, ctx), wrong = new Map()
+  const cdp = await eyes(page, ctx), wrong = new Map(), said = []
+  // What the page and its files said since the last state began.
+  page.on('requestfailed', (r) => said.push(`${r.failure()?.errorText} ${r.url().split('/').slice(3).join('/').slice(0, 60)}`))
+  page.on('console', (m) => { if (/error|warning/.test(m.type())) said.push(m.text().slice(0, 120)) })
   let n = 0
   for (const [standard, width, height, notch] of ways) {
     const [top, right, bottom, left] = notch ?? [0, 0, 0, 0]
@@ -156,8 +172,9 @@ export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
     for (const [name, come, phones] of states) {
       if (phones && width > 767) continue
       await page.goto('about:blank')
+      said.length = 0
       // One that cannot be come to any more is a fault like another, and the rest is looked at all the same.
-      try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
+      try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; console.log(`        ${name}, ${width} wide, letters of ${standard}: there stood ${await stood(page)}${said.length ? `; and was said: ${[...new Set(said)].slice(0, 5).join(' · ')}` : ''}`); if (process.env.SMOKE_PICTURES) await page.screenshot({ path: `${process.env.SMOKE_PICTURES}/not-come-to-${name.replace(/\W+/g, '-')}-${width}-${standard}.png`, timeout: 5000 }).catch(() => {}); wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
       await page.waitForFunction((big) => (!big || 'big' in document.documentElement.dataset) && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), standard > 16, { timeout: 6000 }).catch(() => {})
       await page.waitForTimeout(500)
       // All of a sheet that scrolls, as far as a tall window shows it.
@@ -230,6 +247,7 @@ export default {
   'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, [['light', 320]], '?social-as=apex_otter') },
   /** What came in with SRV-101, 103 and 104, and is behind no link of the sample. */
   'new-states-in-the-sun': { as: still, walk: async ({ page, ctx, go, on }) => {
+    if (engine === 'chrome') await oneHour(page)
     const sent = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200'), day = await aDay(page, go, on), short = async () => { await go(`?social-as=apex_otter${sent}`); await page.locator('.an-got h1').waitFor() }
     return everyState({ page, ctx }, [
       ['a comparison one was sent', short, true],
@@ -238,8 +256,33 @@ export default {
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
       ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
-      ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-top a').waitFor() }],
+      ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
+      ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],
+      ['a running duel', async () => { await go('?social-as=apex_otter#/duels'); await on('radio', /^Running/).click(); await page.locator('main a[href^="#/duel/"]').first().click(); await page.getByRole('group', { name: 'Corner by corner' }).getByRole('button').first().click() }],
+    ])
+  } },
+  /** And the rest of it: in one walk they were 16 states, and GitHub's machine was four minutes at them. */
+  'more-states-in-the-sun': { as: still, walk: async ({ page, ctx, go, on }) => {
+    if (engine === 'chrome') await oneHour(page)
+    return everyState({ page, ctx }, [
+      ['a review', async () => { await go('?social-as=apex_otter#/review/rq-s8'); await on('group', /compared$/).waitFor() }],
+      ['a review being written', async () => {
+        await go('?social-as=apex_otter#/review/rq-s8')
+        await on('group', /compared$/).waitFor()
+        const { width, height } = page.viewportSize()
+        if (width > height) await on('button', 'Leave full screen').click()   // on its side the films fill a phone
+        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', 'Take the note out')
+        // What was kept from the look before comes a moment after the page, and in place of what is written by then.
+        for (let i = 0; i < 9 && !await note.inputValue(); i++) { await note.fill('Brake later'); await page.waitForTimeout(400) }
+        const had = await notes.count()
+        await on('button', /^Add note/).click()
+        await notes.nth(had).waitFor()
+      }],
+      ['...and sent', async () => { await go('?social-as=chicane_moth#/review/rq-s9'); await on('button', /^(Send review|Delete your review)/).last().waitFor(); if (!await on('button', 'Delete your review').count()) { await page.getByRole('textbox', { name: /^Note at/ }).fill('Brake later'); await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await on('button', /^Send review/).click() } await on('button', 'Delete your review').waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
+      ['a corner of a lap that goes round', async () => { await go('?social-as=apex_otter#/lap/s156'); await page.locator('#corners .dr-go').first().click(); await page.locator('#corners .dr-fig').first().waitFor() }],
+      ['my own page', async () => { await go('?social-as=apex_otter#/me'); await page.locator('.myt li').first().waitFor() }],
+      ['...its laps', async () => { await go('?social-as=apex_otter#/me?laps'); await page.locator('.pt.told').first().waitFor() }],
       ['the season', async () => { await go('?social-as=apex_otter#/me?progress'); await page.locator('main h2').first().waitFor() }],
     ])
   } },

@@ -8,7 +8,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
@@ -244,7 +244,7 @@ export default {
     await page.getByRole('listitem').filter({ hasText: said }).first().waitFor()
   },
   club: async ({ page, go, on }) => {
-    await go('#/club/c-six-speed')
+    await go('#/club/c-six-speed?tab=more')
     await on('button', 'Join the club').click()
     await on('button', 'Pin a note').click()
     const said = 'Wait for the kart to turn'
@@ -253,13 +253,18 @@ export default {
     await page.getByText(said).waitFor()
     await page.reload()
     await page.getByText(said).waitFor()
+    await go('#/club/c-six-speed?tab=results')
     await on('button', 'New day').click()
     await page.getByRole('textbox', { name: 'Name' }).fill('Winter test')
     await on('button', 'Make the day').click()
     await on('heading', 'Winter test').waitFor()
-    await go('#/club/c-six-speed')
+    await go('#/club/c-six-speed?tab=results')
     await page.getByRole('link', { name: /^Track day: (?!Winter)/ }).first().click()
-    await on('button', /^C2: everybody/).click()
+    // Which day stands first goes by the hour; one in which no corner had a quickest keeps its times folded.
+    const times = page.locator('.cd-even > summary'), c2 = on('button', /^C2: everybody/)
+    await times.or(c2).first().waitFor()
+    if (await times.count()) await times.click()
+    await c2.click()
     await on('link', 'Watch C2 in Compare').click()
     await page.waitForURL(/#\/compare\/.+p=c2/)
   },
@@ -316,4 +321,17 @@ export default {
     await on('link', /^Watch both in C3/).first().click()
     await on('group', 'The laps compared').waitFor()
   },
+  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it, when the sheet heard of the new page first.
+  'track-corner-kings-phone': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('#/track/quillmere?tab=corners')
+    await on('button', 'C3: the board').click()
+    const sheet = on('dialog', 'C3')
+    await sheet.getByRole('link', { name: /^Watch both in C3/ }).first().click()
+    await on('group', 'The laps compared').waitFor()
+    const at = await page.evaluate(() => location.hash)
+    expect(at.startsWith('#/compare/'), `the page is Compare, the address ${at}`)
+    await page.goBack()
+    await page.waitForFunction(() => location.hash.startsWith('#/track/quillmere?'))
+    await sheet.waitFor()
+  } },
 }

@@ -1,0 +1,130 @@
+// "Where do I lose it?" (SRV-104.26): eight of twelve asked it of Compare, and read "Nothing for you to try. No corner stands out". Loaded by ../smoke.mjs, which says how to run them.
+import { expect, PHONE } from '../smoke-kit.mjs'
+
+const flat = (t) => t.replace(/\s+/g, ' ').trim()
+
+export default {
+  // Two laps of one's own, by where the time is: in several corners together, in a third, in one place too small to be sure of; and which of the two is meant.
+  'where-it-is-lost': { as: PHONE, walk: async ({ page, go, step }) => {
+    const seen = []
+    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, where GPS is sure only from 0.15 s.']]) {
+      step(pair)
+      await page.goto('about:blank')
+      await go(`?social-as=velvet_vole#/compare/${pair}`)
+      await page.locator('.ti h2').waitFor()
+      const [h, p] = [flat(await page.locator('.ti h2').innerText()), flat(await page.locator('.ti p').innerText())]
+      expect(h === head && p === says, `${pair}: ${h} | ${p}`)
+      // The quicker one is "your other lap", with its day as in the row over it; the line on the film is of the slower: it was called the other one too.
+      const first = flat(await page.locator('.cs-first b').innerText())
+      expect(/^Your other lap \(.+\) was 0\.\d{3} s quicker$/.test(first), `first: ${first}`)
+      if (pair !== 's13/s37') { await page.locator('.cs-most').waitFor(); const on = flat(await page.locator('.cs-most > span').innerText()); expect(/^You lose most in /.test(on), `on the film: ${on}`) }
+      seen.push(h)
+    }
+    return seen.join('; ')
+  } },
+  // The map has the colour of what is lost together, and says what red is; the list has the parts of a run, and says whose + and − are.
+  'where-on-the-map-and-in-the-list': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=velvet_vole#/compare/s71/s127')
+    await page.locator('.cs-most').waitFor()
+    const list = page.locator('.cs-loss'), run = list.getByRole('button', { name: /^C1 to C3 together/ })
+    await run.waitFor()
+    if (await run.getAttribute('aria-expanded') !== 'true') await run.click()
+    for (const name of ['C1:', 'C1 to C2:', 'C2:', 'C2 to C3:', 'C3:']) await list.locator('.cs-sub button[aria-label^="' + name + '"]').first().waitFor()
+    await list.getByRole('button', { name: /^8 more, too close to tell/ }).click()
+    await list.getByText('+ is time you lose there against your other lap, − is time you win.').first().waitFor()
+    await on('radio', 'Map').or(on('tab', 'Map')).first().click()
+    await page.locator('.cs-map-line').getByText('Grey: too close to tell', { exact: true }).waitFor()
+    await on('radio', 'Gain').click()
+    await page.locator('.cs-map-line').getByText('Red: you lose time to your other lap there. Green: you win it.').waitFor()
+  } },
+  // The figure on the map is that of the same place in the list; it says in words where one is slower; and the whole lap is in one list, in the order it is driven, which comes to the gap (SRV-104.29).
+  'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { window.__drawn = ''; const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn += t; return was.call(this, t, ...at) } })
+    await go('?social-as=velvet_vole#/compare/s88/s127?t=map')
+    await page.locator('.cs-map-line').getByText('you are slower: between C1 and C2, C4, C6 and out of it').waitFor()
+    await page.locator('.cs-map-line').getByText(/you are quicker: C1$/).waitFor()
+    await page.waitForFunction(() => /C6 and out\+0\.48/.test(window.__drawn) && /C1−0\.41/.test(window.__drawn)   /* digit by digit (ink.ts figures) */)
+    expect(!(await page.evaluate(() => window.__drawn.includes('+0.29'))), 'the map has the corner alone as well')
+    step('in one list')
+    await on('radio', 'Corners').or(on('tab', 'Corners')).first().click()
+    const list = page.locator('.cs-all')
+    await list.getByText('+ is time you lose against Hopper Hex, − is time you win. Grey: too close for GPS to tell.').waitFor()
+    const [rows, sum] = await list.evaluate((e) => [[...e.querySelectorAll('tbody tr')].map((r) => [r.querySelector('th').textContent, Number(r.lastElementChild.textContent.replace('−', '-'))]), Number(e.querySelector('tfoot tr').lastElementChild.textContent)])
+    expect(rows.length === 13 && rows[0][0] === 'Line – C1' && rows[12][0] === 'C6 – line', `the parts: ${rows.map((r) => r[0]).join(', ')}`)
+    expect(sum === 0.468 && Math.abs(rows.reduce((s, r) => s + r[1], 0) - sum) < 0.0005, `${rows.map((r) => r[1]).join(' ')} come to ${sum}`)
+    await list.getByRole('button', { name: 'C4', exact: true }).click()
+    await page.waitForURL(/[?&]p=c4(&|$)/)
+  } },
+  // What to try is said of the corner that costs most, how much there is to win, and why it is not the stretch the film names; and nowhere is said where one is quicker nowhere (SRV-104.30).
+  'try-where-most-is-lost': { as: PHONE, walk: async ({ page, go, step, on }) => {
+    for (const [pair, film, head, why] of [['s75/s199', 'C1 and out of it', 'Try in C1', ''], ['s116/s199', 'C3 to C5', 'Try in C8', 'You lose more from C3 to C5, but not in one place. Of single corners this one costs most: 0.42 s with the way out.'], ['s197/s199', 'C1 to C3', 'Try in C1', '0.30 of the 0.53 s is in C1 with the way out.']]) {
+      step(pair)
+      await page.goto('about:blank')
+      await go(`?social-as=velvet_vole#/compare/${pair}`)
+      await page.locator('.cs-most').waitFor()
+      const [most, h, w] = [flat(await page.locator('.cs-most > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
+      expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
+      expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
+    }
+    step('nowhere')
+    await page.goto('about:blank')
+    await go('?social-as=velvet_vole#/compare/s71/s127')
+    await page.getByText('Where you are quicker: nowhere that GPS can tell.').waitFor()
+    await on('radio', 'Map').or(on('tab', 'Map')).first().click()
+    await page.locator('.cs-map-line').getByText('you are quicker: nowhere').waitFor()
+  } },
+  // Two laps of one driver, of two days: the post says which is which; "Lap 1 was quicker than Lap 2" stood there.
+  'two-days-by-their-days': { as: PHONE, walk: async ({ page, go }) => {
+    await go('?social-as=velvet_vole#/analysis/new?a=s37&b=s13')
+    await page.getByText(/^The lap shared \S+ \S+ was 0\.084\ss quicker than the lap shared \S+ \S+$/).first().waitFor()
+  } },
+  // Back on a phone closed the comparison, and not what lay over it; and closed by hand it leaves nothing behind to go back over.
+  'back-closes-the-options': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=velvet_vole#/duels')
+    await on('heading', 'Duels').first().waitFor()
+    await page.evaluate(() => { location.hash = '#/compare/s71/s127' })
+    const sheet = on('dialog', 'View and options'), at = () => page.evaluate(() => location.hash)
+    await on('button', 'View and options').click()
+    await sheet.waitFor()
+    await page.goBack()
+    await sheet.waitFor({ state: 'hidden' })
+    expect((await at()).startsWith('#/compare/s71/s127'), `Back led to ${await at()}`)
+    await on('button', 'View and options').click()
+    await sheet.getByRole('button', { name: 'Wipe' }).click()
+    await sheet.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => !history.state?.sheet) && /v=wipe/.test(await at()), `closed by a choice: ${await at()}`)
+    await page.goBack()
+    await page.waitForFunction(() => location.hash === '#/duels')
+  } },
+  // What is chosen in the options stays once they close: they have an entry of their own in the history, and what was written over that one went with it.
+  'options-outlast-their-sheet': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=velvet_vole#/compare/s71/s127')
+    const sheet = on('dialog', 'View and options'), quarter = sheet.getByRole('button', { name: '¼×' })
+    for (const leave of ['by its ground', 'by Back']) {
+      await on('button', /^View and options/).click()
+      await quarter.waitFor()
+      if (leave === 'by its ground') await quarter.click()
+      await page.waitForTimeout(900)
+      if (leave === 'by Back') await page.goBack(); else await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'hidden' })
+      await page.waitForTimeout(900)
+      const at = await page.evaluate(() => location.hash)
+      expect(/[?&]r=0?\.25/.test(at), `closed ${leave}: ${at}`)
+    }
+    await on('button', /^View and options/).click()
+    expect(await quarter.getAttribute('aria-pressed') === 'true', 'the speed is another')
+  } },
+  // Pressed to be watched, it is told as it was: "C1. Level here" came in its place.
+  'watched-and-told-the-same': { as: PHONE, walk: async ({ page, go }) => {
+    await go('?social-as=tuck_n_roll#/compare/s16/s23')
+    const head = page.locator('.ti h2'), is = async () => flat(await head.innerText())
+    await page.locator('.cs-most').waitFor()
+    const first = await is()
+    expect(first === 'You lose most in C1 with the way to it', `it says: ${first}`)
+    await page.locator('.cs-most button').click()
+    await page.locator('.ti').getByRole('button', { name: /^Watch C1/ }).click()
+    await page.waitForTimeout(500)
+    expect(await is() === first, `watched, it says: ${await is()}`)
+  } },
+}
