@@ -139,7 +139,7 @@ try {
   now('she takes her lap back while he compares it')
   await ben.go(`#/compare/${a.id}/${b.id}`, 4000)
   await ann.ask('social/edit', a.id, { visibility: 'private' }).catch(() => {})
-  if ((await ben.ask('social/post', a.id))) { await ann.go(`#/lap/${a.id}`, 3000); await ann.main.getByRole('button', { name: /More/ }).first().click(); await ann.sheet.getByText('Only me', { exact: true }).click(); await ann.wait(1500); await ann.page.keyboard.press('Escape') }
+  if ((await ben.ask('social/post', a.id))) { await ann.go(`#/lap/${a.id}`, 3000); await ann.main.getByRole('button', { name: /More/ }).first().click(); await ann.sheet.getByRole('button', { name: /^Who can see it/ }).click(); await ann.page.locator('dialog.k-sheet').last().getByRole('button', { name: /^Only me/ }).click(); await ann.wait(1500); await ann.page.keyboard.press('Escape') }
   ok('nobody else has it', !(await ben.ask('social/post', a.id)))
   await ben.page.reload(); await ben.wait(1500)
   let told = false
