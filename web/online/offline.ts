@@ -72,8 +72,9 @@ let gave = false
 export const gaveUp = (): void => { gave = true }
 addEventListener('hashchange', () => { gave = false })
 /** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
- *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words. */
-const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going]') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+ *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
+ *  Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
+const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {
   const y = scrollY, end = Date.now() + 4000
@@ -92,6 +93,25 @@ function draw(): void {
   bar.onclick = () => bar?.remove()
   document.body.append(bar)
 }
+let next = 0, ran = -Infinity, pause = 0
+/** What did not come is asked for again, or the page made anew: at once, and if that brings the line down again, after 2, 4, 8 s and so on. A server that answered the look and nothing else had the
+ *  page made anew eight times a second, with every question of it each time. */
+function fetchAgain(): void {
+  if (next) return
+  const go = () => {
+    next = 0
+    if (out) return
+    const all = gave && free(), run = all ? [] : [...missing]
+    gave = false
+    if (!all && !run.length) return
+    ran = Date.now()
+    pause = Math.min(pause * 2 || 2000, 6e4)
+    for (const f of run) f()
+    if (all) anew()
+  }
+  if (Date.now() - ran > pause * 2 + 1e4) pause = 0
+  if (pause) next = window.setTimeout(go, pause); else go()
+}
 /** Told by every question (wire.ts): it was answered, or not. */
 export function reached(yes: boolean): void {
   if (yes) met = true
@@ -102,7 +122,7 @@ export function reached(yes: boolean): void {
   // Asked at once whether it is so, and said only if it is: a connection that broke while the line was gone says so as it is back, and the page called the server away then (SRV-92).
   if (yes || !navigator.onLine) draw()
   else setTimeout(() => { if (out) draw() }, 1000)
-  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); timer = 0; const all = gave && free(), run = [...heard, ...(all ? [] : missing)]; heard.clear(); gave = false; for (const f of run) f(); if (all) anew() } else { wait = 3200; look(); void probe() }
+  if (yes) { dispatchEvent(new Event('pacer:back')); clearTimeout(timer); timer = 0; const run = [...heard]; heard.clear(); for (const f of run) f(); fetchAgain() } else { wait = 3200; look(); void probe() }
 }
 function look(): void {
   // Who else looks meanwhile (a file, a film) neither puts this off nor makes the next one later: six files that did not come made it a minute.

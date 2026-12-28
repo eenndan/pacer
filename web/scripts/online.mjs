@@ -24,13 +24,14 @@ import { byFile, reads, within } from './reads.mjs'
  *  `alone`: it holds films that a browser makes to a time, so nobody computes beside it: after the others, by itself. */
 // One a line, by the alphabet: in one line together, every stream that brought one met all others in it.
 const WALKS = {
-  again: { s: 13, bare: true },
+  again: { s: 100, bare: true },
   another: { s: 45 },
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   calls: { s: 30 },
   club: { s: 30 },
+  watchline: { s: 45 },
   went: { s: 35 },
   beside: { s: 30 },
   day: { s: 32 },

@@ -25,12 +25,18 @@ for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with l
   if (errors.length > was) console.log([...new Set(errors.slice(was))].map((e) => `     ${e}`).join('\n'))
   ok(`${name}: ${pages.length} pages, nothing thrown`, errors.length === was)
 }
-// Without a graphics chip the painter takes seconds: whether it comes is asked, how long it took is said.
+// Without a graphics chip the painter takes seconds: whether it comes is asked, how long it took is said. What draws it is a worker, and says in the console alone that it cannot (world/poster.ts): red twice on the
+// 28th of December, and nobody knew why (SRV-94).
 await signIn(`pic_${salt}`)
-const from = Date.now(), painter = []
-page.on('console', (m) => { if (m.text().includes('[world]')) painter.push(m.text().slice(0, 200)) })
+const said = [], from = Date.now(), after = () => `${((Date.now() - from) / 1000).toFixed(1)} s`
+page.on('console', (m) => { if (/warning|error/.test(m.type()) && !/Permissions-Policy/.test(m.text())) said.push(`${after()} ${m.text().slice(0, 160)}`) })
+page.on('requestfailed', (r) => r.failure()?.errorText === 'net::ERR_ABORTED' || said.push(`${after()} ${r.failure()?.errorText} ${r.url().split('/').pop().slice(0, 60)}`))
 await page.goto(`${BASE}/#/me`)
-const there = await page.locator('.fst-dusk.on').waitFor({ timeout: 45_000 }).then(() => true, () => false)
-ok(`and somebody new has a picture at the head of their page${there ? ` (after ${((Date.now() - from) / 1000).toFixed(1)} s)` : `; there stands: ${await page.evaluate(() => `${location.hash} ${document.querySelector('main')?.innerText.slice(0, 200).replace(/\s+/g, ' ')}; its picture: ${document.querySelector('.pf-cover')?.innerHTML.slice(0, 160)}`)}; the painter: ${painter.join(' | ') || 'says nothing'}`}`, there)
+const drawn = await page.locator('.fst-dusk.on').waitFor({ timeout: 45_000 }).then(() => true, () => false)
+ok(`and somebody new has a picture at the head of their page${drawn ? ` (after ${after()})` : ''}`, drawn)
+if (!drawn) {
+  console.log(`     its place is ${await page.locator('.fst-dusk').count() ? 'there, and empty' : 'not there'}; said: ${said.slice(0, 14).join(' · ') || 'nothing'}`)
+  console.log(`     there stands: ${await page.evaluate(() => `${location.hash} ${document.querySelector('main')?.innerText.slice(0, 200).replace(/\s+/g, ' ')}`)}`)
+}
 await browser.close()
 process.exit(bad ? 1 : 0)
