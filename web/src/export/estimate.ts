@@ -9,11 +9,14 @@ export const ASKED = 15e6
 const BITS = 15.7e6, DRAWN = 8.1e6, THIN = 5e6 // a source below this may hold next to nothing: then the figure is the most it can be
 const USUAL = 3 // × real time, until this visit has timed an export: a laptop made 3.4 to 6.8
 let timed: number | null = null
+/** SRV-100: what the last export ran at is known on the next visit too. */
+const PACE = 'pacer.pace'
+const before = (): number | null => { try { const v = Number(localStorage.getItem(PACE)); return v > 0 ? v : null } catch { return null } }
 let made: { of: Session['raw']; and?: Session['raw']; rate: number } | null = null
 /** An export of `s` ran at `x` times real time and came to `rate` bytes a second where `asked` bits were asked for: the next one of
  *  this recording (`and`: of these two) will too. `x` null: not a lap's film, whose speed is its own. */
 export const took = (x: number | null, s: Session, rate?: number | null, asked = ASKED, and?: Session): void => {
-  if (x) timed = x
+  if (x) { timed = x; try { localStorage.setItem(PACE, x.toFixed(3)) } catch { /* until this page closes */ } }
   if (rate) made = { of: s.raw, and: and?.raw, rate: rate * ASKED / asked }
 }
 
@@ -30,14 +33,14 @@ export const footageS = (s: Session): number => {
 const isThin = (s: Session, source: number): boolean => 8 * source < THIN * (footageS(s) - filmFrom(s))
 
 /** How many times real time this visit's exports of a lap have run, or the usual. */
-export const pace = (): number => timed ?? USUAL
+export const pace = (): number => (timed ??= before()) ?? USUAL
 
 /** [the line, the bytes] of `seconds` of film. `source`: the bytes of the recording's files; null: the demo. `pair`: a comparison, with the bits it asks for and
  *  the seconds it takes to make; `other`: the second recording in it. */
 export function costOf(s: Session, seconds: number, source: number | null, pair?: { asked: number; makeS: number; other?: { session: Session; source: number } }): [string, number] {
   const known = made?.of === s.raw && made.and === pair?.other?.session.raw, bytes = seconds * (known ? made!.rate : (source === null ? DRAWN : BITS) / 8) * ((pair?.asked ?? ASKED) / ASKED)
   const about = !known && source !== null && (isThin(s, source) || (pair?.other && isThin(pair.other.session, pair.other.source))) ? 'at most' : 'about'
-  return [`${long(seconds)} of video: ${about} ${size(bytes)}, about ${long(pair?.makeS ?? seconds / (timed ?? USUAL))} to make.`, bytes]
+  return [`${long(seconds)} of video: ${about} ${size(bytes)}, about ${long(pair?.makeS ?? seconds / pace())} to make.`, bytes]
 }
 
 /** What this browser may still store, where that is where an export goes first; null where a place is picked. */

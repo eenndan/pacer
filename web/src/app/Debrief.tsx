@@ -32,6 +32,8 @@ import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
 import { goToCorner, leadOf, topOf } from './WhereBody'
 import { openWhere } from './WhereTime'
+import { onBest } from './onBest'
+import { to } from '../social/routes'
 import type { Tried, Worked as WorkedView } from './Worked'
 
 
@@ -118,6 +120,10 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   const film = files.length > 0 && !filmless && (!next || !!next.film)
+  // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
+  const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
+  useEffect(() => { setDid(null); if (!lead?.exit) return; const t = setTimeout(() => setDid(onBest(s, lead.n)), 30); return () => clearTimeout(t) }, [s, lead?.n, lead?.exit])
+  useEffect(() => { let live = true; setKeeps(null); if (lead) void import('./keepNext').then((m) => m.keptAs(s, lead)).then((is) => { if (live) setKeeps(is) }, (e) => console.warn('[debrief]', e)); return () => { live = false } }, [s, lead?.n])
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
@@ -154,8 +160,21 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const post = () => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s, files, lapN: best.n, whole: false, named: true, demo, shows: s.film ? 'film' : view || s.steadier !== undefined ? 'steady' : false }) }).catch((e) => { console.error(e); store.set({ error: "The share sheet didn't load. Try again." }) }))
   const compare = () => close(() => void import('./reference').then((m) => m.compareWith(prev!)).then((no) => no && store.set({ error: no })).catch((e) => { console.error(e); store.set({ error: "That comparison didn't open. Try again." }) }))
   const lost = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load. Try again." }) }
-  const send = () => close(() => void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
+  // One that is posted goes to drivers here; "Send to a friend" had no friend in it, only a file to be sent some other way (SRV-100: six of seven closed it and went round by Messages).
+  const [posted, setPosted] = useState<string | null>(null)
+  useEffect(() => { let live = true; if (import.meta.env.VITE_ONLINE && !demo) void import('../social/mine').then((m) => m.postsOf(s, best.n)).then(([id]) => { if (live) setPosted(id ?? null) }, () => {}); return () => { live = false } }, [s, best, demo])
+  const sends = posted ? 'Send to a driver' : import.meta.env.VITE_ONLINE ? 'Send as a file' : 'Send to a friend'
+  const send = () => close(() => posted ? void import('../community/send').then((m) => m.openSend({ kind: 'lap', postId: posted }, document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch(lost) : void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
   const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
+  const keepIt = async (): Promise<void> => {
+    const m = await import('./keepNext').catch(lost)
+    if (!m || !lead) return
+    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)) } catch (e) {
+      const { FULL } = await import('../store/card'), { toast } = await import('../kit/toast'), full = (e as Error).message === FULL
+      if (!full) console.error(e)
+      toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
+    }
+  }
   const line = () => close(() => { if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 60)) })
   return (
     <>
@@ -190,11 +209,14 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (
           <section class="db-find" aria-label="Where to start">
-            {first ? <p class="db-say"><b>Corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap against your {still ? 'second-quickest pass' : toSecond(first[3]) ? 'two quickest passes' : 'best lap'}.</p>
+            {lead.whole ? <p class="db-say"><b>Corner {lead.n}</b> and the way out of it cost you <b class="loss">{lead.lost}</b> a lap: only your best lap got them right.</p>
+              : first ? <p class="db-say"><b>Corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap against your {still ? 'second-quickest pass' : toSecond(first[3]) ? 'two quickest passes' : 'best lap'}.</p>
               : <p class="db-say">The way out of <b>corner {lead.n}</b> costs you <b class="loss">{lead.lost}</b> a lap on the straight after it, against your best there.</p>}
-            {lead.why ? <p class="db-why">{lead.why}</p> : null}
+            {did || lead.why ? <p class="db-why db-do">{did?.[0] ?? lead.why}</p> : null}
             {offBest ? <p class="db-why">{offBest}</p> : null}
             {bar && Math.max(...bar) >= LEVEL_S ? <PhaseBar of={bar} said /> : null}{/* none of its thirds told apart by GPS: three figures that say nothing (SRV-79) */}
+            {keeps ? <p class="db-kept" role="status"><Icon name="check" size={20} /><span>Kept: Home shows it.</span> <a href={to.card(keeps)}>See it</a></p>
+              : <button type="button" class="db-keep-it" onClick={() => void keepIt()}><Icon name="steering-wheel" size={20} />Keep this for next time</button>}
           </section>
         ) : none || s.coaching?.empty ? <p class="db-why db-none">{none || s.coaching!.empty!.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} told={told} />
@@ -205,12 +227,12 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
             : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
-            : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : <button type="button" onClick={send}>Send to a friend</button>}
+            : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : <button type="button" onClick={send}>{sends}</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
           <button type="button" class="db-more" aria-expanded={more} aria-label={more ? 'Fewer' : 'More'} title={more ? 'Fewer' : 'More'} onClick={() => setMore(!more)}><Icon name={more ? 'caret-up' : 'dots-three'} size={22} /></button>
           {more ? <>
             {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
-            {!demo && (next?.rival || pairs) ? <button type="button" onClick={send}>Send to a friend</button> : null}
+            {!demo && (next?.rival || pairs) ? <button type="button" onClick={send}>{sends}</button> : null}
             {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
             {pairs ? null : <button type="button" onClick={pair}>Compare this lap</button>}
             <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>

@@ -7,8 +7,8 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { comparable } from '../analysis/compare'
 import { label } from '../analysis/pass'
 import { lapTime } from '../app/format'
-import { subject } from '../app/pass'
-import { pickedRef, store, useStore } from '../app/store'
+import { looping, subject } from '../app/pass'
+import { pickedRef, useStore } from '../app/store'
 import { chaptersOf } from './chapters'
 import { expectPair, pairExport, passPair, type Pair } from './compareOptions'
 import { covers, filmAway, filmless } from '../analysis/beside'
@@ -51,9 +51,9 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
   const demo = useStore((x) => !!x.demo), video = useStore((x) => x.video), ref = useStore((x) => x.reference) ?? null
   const other = useStore((x) => (x.cross && x.reference?.pair) || null), refN = useStore(pickedRef)
   const laps = useMemo(() => { const all = s.laps.filter((l) => l.valid), has = filmless(s) ? all : all.filter((l) => covers(s, l)); return has.length ? has : all }, [s, s.raw]), best = laps.find((l) => l.n === s.summary.fastestN) ?? laps[0]!
-  const now = useMemo(() => open.pass ?? subject(), [])
+  const now = useMemo(() => open.pass ?? (looping() ? subject() : null), [])   // SRV-100: of a corner looked at a while ago, and of another lap than the best, nobody wants a film: three of three nearly saved it
   const [c, setC] = useState<Choices>(() => ({ ...kept(), ...(open.what ? { what: open.what } : now && passOf(s, now) ? { what: 'pass' as const } : refN !== null || other ? { what: 'compare' as const } : {}), ...(filmless(s) ? { what: 'data' as const } : {}) }))
-  const [lapN, setLapN] = useState(() => { const n = open.lap ?? now?.lapN ?? store.get().selectedLapN; return laps.some((l) => l.n === n) ? n! : best.n })
+  const [lapN, setLapN] = useState(() => { const n = open.lap ?? now?.lapN ?? best.n; return laps.some((l) => l.n === n) ? n! : best.n })
   const keys = useMemo(() => [...(s.corners?.list.map((k) => k.n) ?? []), ...(s.stats?.sectorGuides?.d.length ? Array.from({ length: s.stats.sectorGuides.d.length + 1 }, (_, i) => -i - 1) : [])], [s])
   const [key, setKey] = useState(() => now?.key ?? keys[0] ?? 0)
   const [png, setPng] = useState(false)

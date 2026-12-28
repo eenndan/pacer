@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, lapTime } from '../app/format'
 import { canExport, runExport, type RunHandle } from '../export/run'
+import { left } from '../export/job'
 import type { ExportProgress } from '../export/protocol'
 import { CLIP_H, CLIP_W, type Course, type Crop, cropped, momentAt, paintVertical } from '../export/vertical'
 import type { ChapterFile, Lap, Session } from '../contracts'
@@ -117,7 +118,7 @@ function Clip(props: { reel: Reel; waiting: boolean }) {
         <Strip film={film} from={start} to={end} trace={lap} at={at} onAt={setAt} cut={cut} off={making} say={(v) => `${(v * whole).toFixed(1)} s`}
           onCut={(c) => { setAt(c[0] !== cut[0] ? c[0] : c[1]); setCut(c); pick(null) }} />
         <div class="k-chips" role="group" aria-label="Part of the lap"><Chip on={cut[0] === 0 && cut[1] === 1} onClick={() => { if (!making) around(null) }}>Whole lap</Chip>{corners.map((c) => <Chip key={c.n} on={which === c.n} label={`Corner ${c.n}`} onClick={() => { if (!making) around(c) }}>C{c.n}</Chip>)}</div>
-        {film ? <Looks value={layout} set={(l) => { if (!making) setLayout(l) }} /> : <p class="k-meta">{props.waiting ? "The lap's video isn't ready yet: a clip of its map." : 'No video on this lap: a clip of its map.'}</p>}
+        {film ? <Looks value={layout} set={(l) => { if (!making) setLayout(l) }} /> : <p class="k-meta">{props.waiting ? "The lap's video is still being made. Come back in a minute, or take this clip of its map." : 'No video on this lap: a clip of its map.'}</p>}
         <Shows label="Shown" off={making} of={[
           ...CLIP_PARTS.filter((k) => partsOf(facts).includes(k) && optional(facts)(k)).map((k) => ({ key: k as string, label: PARTS[k], on: show[k], set: (on: boolean) => setShow({ ...show, [k]: on }) })),
           { key: 'speed', label: 'Speed', on: show.speed, set: (speed) => setShow({ ...show, speed }) },
@@ -127,10 +128,10 @@ function Clip(props: { reel: Reel; waiting: boolean }) {
         {screen?.bad && filmed ? <p class="k-meta">This browser can't show the video here: check the clip once it is saved.</p> : null}
         <div class="card-acts">
           {making ? <>
-            <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} /><span>{p ? `${Math.round(part * 100)}%` : 'Choose where to save…'}</span></div>
+            <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} /><span>{p ? [`${Math.round(part * 100)}%`, left(p.etaS)].filter(Boolean).join(' · ') : 'Choose where to save…'}</span></div>
             <button type="button" key="cancel" class="k-btn" ref={main} onClick={() => job.current?.cancel()}>Cancel</button>
           </> : <>
-            <button type="button" key="save" class="k-btn primary big card-go" ref={main} disabled={!able} onClick={go}><Icon name="download-simple" size={20} />Save {secs} s</button>
+            <button type="button" key="save" class="k-btn primary big card-go" ref={main} disabled={!able} onClick={go}><Icon name="download-simple" size={20} />Save clip, {secs} s long</button>
             {state.is === 'saved' ? <ShareButton name={state.name} type={MP4} file={state.file} /> : null}
           </>}
         </div>

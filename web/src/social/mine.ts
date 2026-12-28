@@ -3,7 +3,7 @@
 // recording by a hash: no file name, no place.
 
 import type { Lap, Session } from '../contracts'
-import { change, get, gets } from '../store/db'
+import { change, get, getAll, gets } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
 export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
@@ -34,6 +34,9 @@ export const trackOf = (s: Session): Promise<string | null> =>
 /** Which recording each of these posts was made from (WEB-131), by its token; one from elsewhere is not in it. */
 export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> =>
   gets<From>('social', ids.map((id) => `from:${id}`)).catch(() => []).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
+
+/** SRV-100: the posts there are of a recording's lap `n`, the ids alone: a post that was deleted took its record along. */
+export const postsOf = (s: Session, n: number): Promise<string[]> => { const from = tokenOf(s); return getAll<From>('social', IDBKeyRange.bound('from:', 'from;', false, true)).then((all) => all.filter((r) => r.from === from && r.lapN === n).map((r) => r.id.slice(5)), () => []) }
 
 const ms = (s: number): number => Math.round(s * 1000)
 /** The lap a post was made from, when its recording is `s`. By its time too: a start line moved since cuts other laps under the same

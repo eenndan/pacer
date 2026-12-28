@@ -1,16 +1,13 @@
-### Changed
+### Added
+- The first page of a recording says what your best lap did in the corner that costs most, and
+  keeps it for next time with one press: Home then shows it at the track.
+- A recording from another day says what became of the corner that cost you most last time.
 
-- Web: your own recording opens sooner on a slow line. What reads it comes first, not the sample.
-- Web: the first page of a recording starts with a slow way out of a corner where that costs most,
-  and says when the laps got slower towards the end.
-- Web: where no corner stands out from the luck of one lap, the first page says so and names none.
-- Web: Coaching begins with where to start and says it in plainer words.
-- Web: the page says where GPS was lost or a file copied only in part, and which laps do not count.
-- Web: an hour's recording opens with shorter stalls, and its laps can be read on a phone.
+### Changed
+- "Send to a friend" on a lap you posted opens the drivers here; before that it is "Send as a file".
+- Export opens on your best lap, and Share offers it first when you were looking at another.
+- Your last recording on Home opens with a press.
 
 ### Fixed
-
-- Web: a driver who brakes too early is no longer told to get on the throttle sooner, nor one who
-  turns in late to brake later still.
-- Web: the page of a recording scrolls on a phone while its film plays, instead of losing frames.
-- Web: Play answers at once on a recording that was only just opened.
+- A phone opens yesterday's recording with all its laps without asking for the film again; the
+  film comes back when you choose its file.

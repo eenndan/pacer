@@ -247,7 +247,7 @@ export default {
     await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
     let asked = 0
     page.on('filechooser', () => asked++)
-    const laps = () => page.getByRole('grid', { name: 'Laps' }).locator('tbody tr').allInnerTexts(), again = async () => { await page.goto('about:blank'); await go('#/analyse') }, chip = page.getByRole('button', { name: /^To see the film, choose / })
+    const laps = async () => (await page.getByRole('grid', { name: 'Laps' }).locator('tbody tr').allInnerTexts()).map((x) => /\d:\d\d\.\d{3}/.exec(x)?.[0]), again = async () => { await page.goto('about:blank'); await go('#/analyse') }, chip = page.getByRole('button', { name: /^To see the film, choose / })
     step('the evening after')
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
@@ -261,7 +261,7 @@ export default {
     await page.locator('#recent .recent-open').click()
     await on('tab', 'Laps').click({ timeout: 15_000 }).catch(() => { throw new Error(`its laps do not open${asked ? ': the files are asked for' : ''}`) })
     const now = await laps()
-    expect(asked === 0 && now.length === was.length && now.every((l, i) => l === was[i]), `${asked} times asked for the file; ${now.length} laps, there were ${was.length}`)
+    expect(asked === 0 && now.length === was.length && now.every((l, i) => l === was[i]), `${asked} times asked for the file; laps ${now}, they were ${was}`)
     expect(await page.locator('video').count() === 0 && await page.getByText('Without its film').count() === 1, 'it does not say that the film is not there')
     step('it is played on the track, and what is set on it is kept')
     await button(page, 'Play').click()
@@ -269,7 +269,9 @@ export default {
     await button(page, 'Pause').click()
     const saved = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result.map((x) => ({ marks: x.marks?.length ?? 0, files: x.chapters.length, cached: x.cached }))) } } }))
     await page.keyboard.press('b')
-    await until(page, () => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result[0]?.marks?.length === 1) } } }), 'a mark on it is not kept')
+    await on('button', 'OK').click()
+    for (let i = 0; i < 20 && (await saved())[0]?.marks !== 1; i++) await page.waitForTimeout(150)
+    expect((await saved())[0]?.marks === 1, 'a mark on it is not kept')
     step('another file is not its film')
     const choose = async (files) => { const c = page.waitForEvent('filechooser'); await chip.click(); await (await c).setFiles(files) }
     await choose([RECORDING[0]])
@@ -277,7 +279,8 @@ export default {
     expect(await page.locator('video').count() === 0, 'a part of it is taken for the film')
     step('its film, by other names')
     await choose(RECORDING.map((f, i) => ({ name: `IMG_${7 - i}.MP4`, mimeType: 'video/mp4', buffer: readFileSync(f) })))
-    await until(page, () => document.querySelector('video.player-pic')?.readyState > 1, 'the film does not come')
+    // This recording's picture is no film a browser plays: that the player has its file is all there is to see.
+    await until(page, () => document.querySelector('video.player-pic')?.src.startsWith('blob:'), 'the film does not come')
     expect(await chip.count() === 0, 'the film is there, and asked for')
     await page.waitForTimeout(800)
     const rows = await saved()

@@ -21,7 +21,7 @@ export interface Pass { brake: number; coast: number; apex: number; out: number;
 /** Braking begins before the corner does (levers.ts BRAKE_APPROACH_M). */
 const BEFORE_M = 30
 
-export function passes(line: Session, s: Session, at: readonly Stretch[]): (Pass | null)[] {
+export function passes(line: Session, s: Session, at: readonly Stretch[], /** So many passes make a usual one. */ least = 3): (Pass | null)[] {
   const best = line.laps.find((l) => l.n === line.corners?.refLapN), ref = best && telemetryOfLap(line, best)
   if (!ref) return at.map(() => null)
   const road = traceOf(ref), edges = at.flatMap((x) => [x.enter * ref.lengthM, x.exit * ref.lengthM]), all: number[][][] = at.map(() => [[], [], [], [], []])
@@ -45,7 +45,7 @@ export function passes(line: Session, s: Session, at: readonly Stretch[]): (Pass
       ;[brake, coast, apex * 3.6, out * 3.6, onset].forEach((v, q) => { if (Number.isFinite(v)) all[i]![q]!.push(v) })
     })
   }
-  return all.map((v) => (v[2]!.length < 3 ? null : { brake: median(v[0]!), coast: median(v[1]!), apex: median(v[2]!), out: median(v[3]!), onset: v[4]!.length ? median(v[4]!) : NaN, n: v[2]!.length }))
+  return all.map((v) => (v[2]!.length < least ? null : { brake: median(v[0]!), coast: median(v[1]!), apex: median(v[2]!), out: median(v[3]!), onset: v[4]!.length ? median(v[4]!) : NaN, n: v[2]!.length }))
 }
 
 /** What the advice asks for, by its own words (lead.ts whyOf). `none`: it said what was measured, and not what to do. */
@@ -184,13 +184,15 @@ export const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).
 /** `at`: when the run before began, "09:00". `told`: its first page was read before this run was driven; of a day's files opened in the evening nobody had been told anything.
  *  Four who knew nothing of it read these: a gain in a corner and a lap that is no quicker were to them a contradiction, so that both are said together. "Your last run" is not said: a friend's
  *  recording may lie between. */
-export function saysOf(x: Since, at: string, told: boolean): Says {
-  const best = Math.abs(x.best) >= x.level ? x.best : 0, usual = x.usual !== null && Math.abs(x.usual) >= x.usualLevel ? x.usual : 0, both = best * usual, last = `the run before (${at})`, few = x.usual === null
-  const lap = few ? `${best ? `Best lap ${s2(best)} ${way(best)} than in ${last}.` : `Best lap as quick as in ${last}, as far as GPS can tell.`} Too few laps to say more.`
-    : both > 0 ? `${best < 0 ? 'Quicker' : 'Slower'} than ${last}: best lap by ${s2(best)}, usual lap by ${s2(usual)}.` : both < 0 ? `Best lap ${s2(best)} ${way(best)} than in ${last}, but your usual lap ${s2(usual)} ${way(usual)}.`
-    : best ? `Best lap ${s2(best)} ${way(best)} than in ${last}. Your usual lap is about the same.` : usual ? `Usual lap ${s2(usual)} ${way(usual)} than in ${last}. Your best lap is about the same.` : `As quick as ${last}, as far as GPS can tell.`
+/** `day`: it was on another day, and `at` is that one, "27 Dec". */
+export function saysOf(x: Since, at: string, told: boolean, day = false): Says {
+  const than = day ? `than last time here (${at})` : `than in the run before (${at})`, as = day ? `as quick as last time here (${at})` : `as quick as in the run before (${at})`
+  const best = Math.abs(x.best) >= x.level ? x.best : 0, usual = x.usual !== null && Math.abs(x.usual) >= x.usualLevel ? x.usual : 0, both = best * usual, last = day ? `last time here (${at})` : `the run before (${at})`, few = x.usual === null
+  const lap = few ? `${best ? `Best lap ${s2(best)} ${way(best)} ${than}.` : `Best lap ${as}, as far as GPS can tell.`} Too few laps to say more.`
+    : both > 0 ? `${best < 0 ? 'Quicker' : 'Slower'} than ${last}: best lap by ${s2(best)}, usual lap by ${s2(usual)}.` : both < 0 ? `Best lap ${s2(best)} ${way(best)} ${than}, but your usual lap ${s2(usual)} ${way(usual)}.`
+    : best ? `Best lap ${s2(best)} ${way(best)} ${than}. Your usual lap is about the same.` : usual ? `Usual lap ${s2(usual)} ${way(usual)} ${than}. Your best lap is about the same.` : `As quick as ${last}, as far as GPS can tell.`
   // Known to have been otherwise: the figures stand, and nothing is made of them.
-  if (x.differ.length) return { lap, where: `The two runs were not alike (${list(x.differ)}), so what is from your driving can’t be told.`, advice: '', came: '', tone: 'even' }
+  if (x.differ.length) return { lap, where: `The two ${day ? 'days' : 'runs'} were not alike (${list(x.differ)}), so what is from your driving can’t be told.`, advice: '', came: '', tone: 'even' }
   if (few) return { lap, where: '', advice: '', came: '', tone: 'even' }
   const tone = usual < 0 && best <= 0 ? 'gain' : usual > 0 && best >= 0 ? 'loss' : 'even', a = x.asked?.n ? x.asked : null, got = came(x), others = x.moved.filter((m) => m.i !== a?.i)
   const named = (v: Since['moved']): string => `corner${v.length > 1 ? 's' : ''} ${list([...v.slice(0, MOST).map((m) => `${m.n} (${s2(m.s)})`), ...(v.length > MOST ? [`${v.length - MOST} more`] : [])])}`
@@ -211,11 +213,14 @@ export function saysOf(x: Since, at: string, told: boolean): Says {
     : a.did ? (got === 'gain' ? `${did}, and ${gained}.${gone}` : got === 'day' ? `${did}. ${plainly}` : got === 'worse' ? `${did}, but ${slower}.` : got === 'same' ? `${did}. It has brought no time yet that GPS can tell.` : `${did}.`)
     : got === 'same' ? `${did}, and ${asBefore}.` : got === 'worse' ? `${did}, and ${slower}.` : got === 'unknown' ? `${did}.` : `${did}. You are ${s2(s)} quicker there all the same.`
   const unknown = a.s === null ? ' What came of it can’t be told: too few laps can be compared there.' : '', to = a.to === TO.exit ? `${a.to} of` : `${a.to} in`
-  return { lap, where, advice: a.to && told ? `Last time Pacer said: ${to} corner ${a.n}.` : `In the run before, ${a.kind === 'exit' ? `the way out of corner ${a.n}` : `corner ${a.n}`} cost you most.`, came: told || !what ? cap(`${what.trim()}${unknown}`.trim()) : `This time ${what[0]!.toLowerCase()}${what.slice(1).trim()}${unknown}`, tone }
+  return { lap, where, advice: a.to && told ? `Last time Pacer said: ${to} corner ${a.n}.` : `${day ? 'Last time' : 'In the run before'}, ${a.kind === 'exit' ? `the way out of corner ${a.n}` : `corner ${a.n}`} cost you most.`, came: told || !what ? cap(`${what.trim()}${unknown}`.trim()) : `This time ${what[0]!.toLowerCase()}${what.slice(1).trim()}${unknown}`, tone }
 }
 export const cap = (t: string): string => t && t[0]!.toUpperCase() + t.slice(1)
 /** A break shorter than this is a camera's next file, or another kart's camera beside this one. */
 export const BREAK_MS = 120_000
+/** SRV-100: with no run of the day before it, the last times one drove: a driver who came back the next week was told nothing of what they had set out to do. The latest first. */
+export const daysBefore = <T extends { wall?: number | undefined; cached: boolean }>(all: readonly T[], from: number, day: (ms: number) => string | null): (T & { wall: number })[] =>
+  all.filter((r): r is T & { wall: number } => r.cached && !!r.wall && r.wall < from && day(r.wall) !== day(from)).sort((a, b) => b.wall - a.wall)
 /** Of what is kept here the runs of `from`'s day that had ended before it, the last first. `day`: the local day of a moment. */
 export function runsBefore<T extends { wall?: number | undefined; cached: boolean; lapTimes: readonly number[] }>(all: readonly T[], from: number, day: (ms: number) => string | null): (T & { wall: number })[] {
   return all.filter((r): r is T & { wall: number } => r.cached && !!r.wall && r.wall + 1000 * r.lapTimes.reduce((a, b) => a + b, 0) + BREAK_MS < from && day(r.wall) === day(from)).sort((a, b) => b.wall - a.wall)
