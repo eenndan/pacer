@@ -6,7 +6,7 @@ import type { ClipFigures, Honour, LapMedia, LapPost, LapRef, LapSetup, LapTrace
 import { between } from './between'
 import { NOTICE_DAYS } from './domains/laps/films'
 import { Ctx, cursorIn, cursorOf, wordIn } from './ctx'
-import { goneFor, stepsOf } from './held'
+import { FEW_BOARDS, goneFor, stepsHere, stepsOf } from './held'
 import { cut, seesLap, ranks, ranksFor, unblocked } from './see'
 import { filmClockIn, traceIn } from './short'
 import { and, list, sql, Sql } from './sql'
@@ -25,7 +25,7 @@ export function filedOf(said: string): User {
 export const userFor = (c: Ctx, as = 'users'): Sql => sql`${new Sql(USER.replace(' home_track_id,', '').split(', ').map((x) => `${as}.${x}`).join(', '), [])}, CASE WHEN ${seesTrackAt(c, new Sql(`${as}.home_track_id`, []))} THEN ${new Sql(`${as}.home_track_id`, [])} END AS home_track_id`
 /** Those of these the reader may know of, by id. */
 export async function peopleOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, User>> {
-  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM json_each(${JSON.stringify([...new Set(ids)].sort())}) x CROSS JOIN users ON users.id = x.value WHERE users.banned_at IS NULL AND users.id NOT IN ${cut(c)}`)
+  const rows = await c.all<UserRow>(sql`SELECT ${userFor(c)} FROM json_each(${JSON.stringify([...new Set(ids)].sort())}) x CROSS JOIN users ON users.id = x.value WHERE users.banned_at IS NULL AND ${unblocked(c, new Sql('users.id', []))}`)
   return new Map(rows.map((r) => [r.id, userOf(r)]))
 }
 /** By handle; null: nobody, or one the reader may not know of. */
@@ -51,8 +51,9 @@ const ms = (s: number): number => Math.round(s * 1000) / 1000
 /** Whether `e` was shared before the lap `l`. */
 const before = sql`(e.created_at < l.created_at OR (e.created_at = l.created_at AND e.id < l.id))`
 
+const NONE: ReadonlySet<string> = new Set()
 /** What stood when each of these came, and the record of its class there now: out of the book the store keeps (held.ts), else asked of the laps. `same`: laps `e` of `l`'s class at its track. */
-async function stoodAt(c: Ctx, rows: LapRow[], gone: Set<string>, same: Sql): Promise<void> {
+async function stoodAt(c: Ctx, rows: LapRow[], gone: ReadonlySet<string>, same: Sql): Promise<void> {
   const books = new Map<string, ReturnType<typeof stepsOf>>(), open: LapRow[] = []
   for (const r of rows) {
     const key = `${r.track_id} ${r.vehicle_class}`
@@ -80,12 +81,20 @@ export async function factsOf(c: Ctx, where: Sql): Promise<Facts[]> {
   type Row = Pick<LapRow, 'id' | 'track_id' | 'vehicle_class' | 'lap_time_s' | 'created_at' | 'kept_by' | 'demo' | 'ranks' | 't_name'> & { film: number }
   const rows = await c.all<Row>(sql`SELECT l.id, l.track_id, l.vehicle_class, l.lap_time_s, l.created_at, l.kept_by, l.demo, ${ranks('l')} AS ranks, l.media_state IS 'ready' AS film, t.name AS t_name FROM laps l CROSS JOIN tracks t ON t.id = l.track_id WHERE ${and(where, seesLap(c))} ORDER BY l.created_at DESC, l.id DESC LIMIT ${FRONT}`)
   const key = (r: Row): string => `${r.track_id} ${r.vehicle_class}`, each = [...new Map(rows.map((r) => [key(r), r])).values()]
-  const [books, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.id, l.created_at, l.track_id, l.vehicle_class, h.steps, h.track_id IS NOT NULL AS booked FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class WHERE l.id IN ${list(each.map((r) => r.id))}`), goneFor(c)])
+  const few = each.length <= FEW_BOARDS, [books, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.id, l.created_at, l.track_id, l.vehicle_class, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class WHERE l.id IN ${list(each.map((r) => r.id))}`), few ? NONE : goneFor(c)])
   await stoodAt(c, books, gone, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`)
   const record = new Map(books.map((b) => [key(b as unknown as Row), b.record]))
   return rows.map((r) => ({ id: r.id, createdAt: r.created_at, lapTimeS: r.lap_time_s, ...offRecord({ ...r, record: record.get(key(r)) ?? null }), film: !!r.film, track: { id: r.track_id, name: r.t_name } }))
 }
 
+/** How many of the comments of a lap (`lap`: its id, `said`: how many there are) this reader does not find: of whoever they blocked, or who blocked them, and the answers to those. So the thread leaves them out, and so does the count.
+ *  Of few all are looked at; of many those are found by who said them, for each with whom there is a block. For somebody without one it is no work. */
+export const unseenOn = (c: Ctx, lap: Sql, said: Sql): Sql => {
+  const there = sql`x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))`, all = sql`SELECT COUNT(*) FROM comments x LEFT JOIN comments o ON o.id = x.reply_to WHERE`
+  return sql`CASE WHEN ${said} = 0 OR NOT EXISTS ${cut(c)} THEN 0 WHEN ${said} < ${MANY_SAID} THEN (${all} x.lap_id = ${lap} AND ${there} AND (x.author_id IN ${cut(c)} OR o.author_id IN ${cut(c)}))
+    ELSE (${all} x.id IN (SELECT id FROM comments INDEXED BY comments_whose WHERE lap_id = ${lap} AND author_id IN ${cut(c)} UNION SELECT a.id FROM comments t INDEXED BY comments_whose CROSS JOIN comments a ON a.reply_to = t.id WHERE t.lap_id = ${lap} AND t.author_id IN ${cut(c)}) AND ${there}) END`
+}
+const MANY_SAID = 50
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
 /** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
 export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
@@ -97,17 +106,13 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   if (!all.length) return new Map()
   // What it is measured by are the laps this reader finds: a record of somebody they do not see is none to them, as in the record book.
   const same = sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`
-  // The thread leaves out whoever the reader blocked, or was blocked by, and the answers to them: so does the count. For somebody without a block it is no work.
-  const cut = sql`(SELECT to_id FROM ties WHERE kind = 'block' AND by_id = ${c.who} UNION ALL SELECT by_id FROM ties WHERE kind = 'block' AND to_id = ${c.who})`
-  const unseen = sql`CASE WHEN l.comments > 0 AND EXISTS ${cut} THEN (SELECT COUNT(*) FROM comments x LEFT JOIN comments o ON o.id = x.reply_to WHERE x.lap_id = l.id AND x.gone_at IS NULL AND x.hidden_at IS NULL AND (x.reply_to IS NULL OR (o.gone_at IS NULL AND o.hidden_at IS NULL))
-    AND (x.author_id IN ${cut} OR o.author_id IN ${cut})) ELSE 0 END`
-  const [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, ${unseen} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
+  const few = all.length <= FEW_BOARDS, [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, ${unseenOn(c, new Sql('l.id', []), new Sql('l.comments', []))} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
     (SELECT json_array(e.lap_time_s, e.level_s, e.open_ms, e.id) FROM laps e WHERE ${same} AND e.author_id = l.author_id AND ${before} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1) AS own_was,
-    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best, h.steps, h.track_id IS NOT NULL AS booked
-    FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), goneFor(c)])
+    (SELECT e.lap_time_s FROM laps e WHERE ${same} AND e.author_id = l.author_id ORDER BY e.lap_time_s LIMIT 1) AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
+    FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
   await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   // A long list of facts takes what is known already: whoever posted or opened such a lap has had it worked out.

@@ -19,7 +19,7 @@ import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../
 import { laps, peopleOf, refs } from '../dress'
 import { giveBack, limit } from '../limit'
 import { tell } from '../live'
-import { away, ranks, seesLap, unblocked, unmuted } from '../see'
+import { away, inSight, ranks, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { posts } from './groups/posts'
@@ -35,7 +35,7 @@ const there = (user: Sql): Sql => sql`EXISTS (SELECT 1 FROM users WHERE id = ${u
 export const isIn = (club: Sql, user: Sql): Sql => sql`EXISTS (SELECT 1 FROM club_members WHERE club_id = ${club} AND user_id = ${user} AND left_at IS NULL)`
 const wasIn = (club: Sql, user: Sql, at: Sql): Sql => { const stay = (t: string) => sql`EXISTS (SELECT 1 FROM ${of(t)} WHERE club_id = ${club} AND user_id = ${user} AND joined_at <= ${at} AND (left_at IS NULL OR left_at > ${at}))`; return sql`(${stay('club_members')} OR ${stay('club_was')})` }
 /** The members the reader may know of, of the club `k`: `FROM club_members m WHERE ...`. */
-const known = (c: Ctx, club: Sql): Sql => sql`m.club_id = ${club} AND m.left_at IS NULL AND ${there(of('m.user_id'))} AND ${unblocked(c, of('m.user_id'))}`
+const known = (c: Ctx, club: Sql): Sql => sql`m.club_id = ${club} AND m.left_at IS NULL AND ${inSight(c, of('m.user_id'))}`
 const unhidden = (c: Ctx, x: string): Sql => sql`(${of(x)}.hidden_at IS NULL OR ${of(x)}.made_by = ${c.who})`
 /** Clubs the reader may see: `FROM clubs k WHERE ${seesClub(c)}`. One with nobody in it they may know of is not there. */
 export const seesClub = (c: Ctx, k = 'k'): Sql => and(unhidden(c, k), sql`EXISTS (SELECT 1 FROM club_members m WHERE ${known(c, of(`${k}.id`))})`)
@@ -46,7 +46,7 @@ const hid = (c: Ctx, kind: 'club' | 'challenge', id: Sql): Sql => sql`EXISTS (SE
 /** Whether the lap `l` counts in the challenge `x`, the same for every reader. After the end it had to be public and so called by then; who is in was in then. */
 const counts = (l: string, now: number): Sql => {
   const at = (n: string) => of(`${l}.${n}`), fits = (cls: string, cond: string) => of(`(${cls} = x.vehicle_class AND (x.conditions IS NULL OR ${cond} = x.conditions))`)
-  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(`${l}.vehicle_class`, `${l}.conditions`), sql`${at('author_id')} NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)`,
+  return and(sql`${at('track_id')} = x.track_id AND ${at('vehicle_class')} = x.vehicle_class AND ${at('created_at')} >= x.starts_at AND ${at('created_at')} < x.ends_at`, of(`${l}.gone_at IS NULL`), ranks(l), fits(`${l}.vehicle_class`, `${l}.conditions`), stays(at('author_id')),
     sql`x.club_id IS NULL OR CASE WHEN ${now} < x.ends_at THEN ${isIn(of('x.club_id'), at('author_id'))} ELSE ${wasIn(of('x.club_id'), at('author_id'), of('x.ends_at - 1'))} END`,
     sql`${now} < x.ends_at OR (COALESCE(${at('open_at')}, ${at('created_at')}) < x.ends_at AND COALESCE((SELECT ${fits("g.value ->> '$[1]'", "g.value ->> '$[2]'")} FROM json_each(${at('tags')}) g WHERE g.value ->> '$[0]' >= x.ends_at ORDER BY g.key LIMIT 1), 1))`)
 }
@@ -55,7 +55,7 @@ interface Place { cid: string; id: string; author_id: string; lap_time_s: number
 /** Each driver's best in these challenges, as the reader sees them; `which` of the rows. As maths.ts `rankLaps`; level by level.ts `placeLevel`: what a page says of its lap counts of the first alone. */
 const places = (c: Ctx, ids: readonly string[], which: Sql, now: number): Promise<Place[]> => (ids.length ? c.all<Place>(sql`
   WITH r AS (SELECT x.id AS cid, l.id, l.author_id, l.lap_time_s, l.created_at, COALESCE(l.level_s, 0) AS lv, COALESCE(l.open_ms, 0) / 1000.0 AS open_s, ROW_NUMBER() OVER (PARTITION BY x.id, l.author_id ORDER BY l.lap_time_s, l.created_at, l.id) AS nth
-      FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND l.author_id NOT IN ${away(c)}),
+      FROM challenges x CROSS JOIN laps l INDEXED BY laps_told WHERE x.id IN ${list(ids)} AND ${counts('l', now)} AND ${unblocked(c, of('l.author_id'))}),
     p AS (SELECT *, RANK() OVER (PARTITION BY cid ORDER BY lap_time_s) AS rank, ROW_NUMBER() OVER o AS n, COUNT(*) OVER (PARTITION BY cid) AS of, FIRST_VALUE(lap_time_s) OVER o AS best, MAX(FIRST_VALUE(lv) OVER o, FIRST_VALUE(open_s) OVER o) AS first_lv
       FROM r WHERE nth = 1 WINDOW o AS (PARTITION BY cid ORDER BY lap_time_s, created_at, id)),
     q AS (SELECT *, SUM(even) OVER (PARTITION BY cid) AS level FROM (SELECT *, n > 1 AND ROUND(1000 * (lap_time_s - best)) < ROUND(1000 * MAX(${LEVEL_S}, first_lv, lv)) AS even FROM p))
@@ -366,7 +366,7 @@ export const more = {
       if (state !== null && state !== undefined && (typeof state !== 'string' || !Object.hasOwn(ORDER, state))) throw no('There is no such state.')
       const at = from(cursor), on = state === 'finished' ? [] : await listed(c, null, 'on'), over = state === 'finished' || (!state && !on.length) ? await listed(c, null, 'over') : []
       const is = (state as ChallengeState | null | undefined) ?? ((r) => (r ? stateOf(r, c.now) : 'running'))(on[0] ?? over[0]), rows = [...on, ...over].filter((r) => stateOf(r, c.now) === is)
-      const driven = new Set(is === 'upcoming' ? [] : (await c.all<{ id: string }>(sql`SELECT x.id FROM challenges x WHERE x.id IN ${list(rows.map((r) => r.id))} AND EXISTS (SELECT 1 FROM laps l INDEXED BY laps_told WHERE ${counts('l', c.now)} AND l.author_id NOT IN ${away(c)})`)).map((r) => r.id))
+      const driven = new Set(is === 'upcoming' ? [] : (await c.all<{ id: string }>(sql`SELECT x.id FROM challenges x WHERE x.id IN ${list(rows.map((r) => r.id))} AND EXISTS (SELECT 1 FROM laps l INDEXED BY laps_told WHERE ${counts('l', c.now)} AND ${unblocked(c, of('l.author_id'))})`)).map((r) => r.id))
       const { items, next } = cut([...rows.filter((r) => driven.has(r.id)), ...rows.filter((r) => !driven.has(r.id))], at)
       return { items: await told(c, items), next, state: is }
     },

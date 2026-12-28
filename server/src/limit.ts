@@ -93,10 +93,20 @@ export function over(c: Ctx, writes = false): Sql {
 export const writes = (path: string): boolean => { const [kind, a = '', b = ''] = path.split('/'), all: Record<string, Record<string, string>> = kind === 'community' ? COMMUNITY : kind === 'more' ? MORE : { [a]: SOCIAL }; return Object.hasOwn(all, a) && Object.hasOwn(all[a]!, kind === 'social' ? a : b) && all[a]![kind === 'social' ? a : b] === 'writes' }
 /** What signing in, looking after the account and leaving need, and to report a problem: they go on when the day is over for whoever asks (limit.ts). */
 export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
+/** Of the questions of a minute every tenth is written down, for all ten: counted here in between, by each instance for itself, so that one has at most nine more a minute with each, and nobody is turned away before their time. (By
+ *  chance, as `charge` does it, somebody who asked 514 was taken for 600.) Each was a row written, which costs as much as a thousand read: more than all that the questions themselves read (SRV-99.23). */
+const ASKED_IN = 10, asked = { min: 0, n: new Map<string, number>() }
+function tenth(key: string, min: number): boolean {
+  if (asked.min !== min) { asked.min = min; asked.n.clear() }
+  const n = (asked.n.get(key) ?? 0) + 1
+  asked.n.set(key, n)
+  return n % ASKED_IN === 0
+}
 /** Before each question, and each file that is sent: so many a minute, and whether what came before it today was too dear. `free`: what is about signing in and leaving goes on all the same, a few a minute. */
 export async function admit(c: Ctx, { free = false, writes = false } = {}): Promise<void> {
-  const min = Math.floor(c.now / 6e4), most = c.me ? 1200 : 600
-  if (!(await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${`ask|${c.who || addressOf(c)}|${min}`}, 1, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + 1 WHERE n < ${most} RETURNING n`))) {
+  const min = Math.floor(c.now / 6e4), most = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`
+  if (!(await c.one(tenth(key, min) ? sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most} RETURNING n`
+    : sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most}`))) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
     if (!r.stored) throw new SocialError('unavailable', LOT)
     // The line's first: of IPv6 it has 65,536 networks, and each would have a row of its own.
