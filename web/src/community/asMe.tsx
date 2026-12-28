@@ -1,13 +1,18 @@
 // An act that needs a profile (WEB-220): signed in, it is done at once; signed out, a name is asked for first and then the act is finished.
 import { useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
-import { openSheet } from '../kit/Sheet'
+import { soon } from '../kit/soon'
+import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { DRIVER_NAME_MAX } from '../social/contracts'
 import { lineOf } from '../social/ui'
 import { touch } from './store'
 import './asMe.css'
 
+/** Most who press have a name: the sheet comes once the page has settled, and no press waits for it. */
+const sheet = soon(() => import('../kit/Sheet'))
+/** Pressed again while it is on its way: one asks. */
+let asking = false
 const seed = Math.floor(Math.random() * 0xffffffff)
 const handleOf = (name: string): string => { const h = name.normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().replace(/^_+|_+$/g, '').slice(0, 16); return h.length > 1 ? h : 'driver' }
 function Join(props: { done: () => void }) {
@@ -42,8 +47,13 @@ export const asNamed = (from: HTMLElement | null, act: () => unknown): Promise<v
 async function joined(from: HTMLElement | null, named: boolean, act: () => unknown): Promise<void> {
   const me = await api.me()
   if (!me || (named && me.handle === 'you')) {
+    if (asking) return
     let there = false
-    await openSheet({ title: 'Your name and picture' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
+    asking = true
+    const m = await sheet().catch(() => null)
+    asking = false
+    if (!m) return void toast("That didn't load. Try again.", { bad: true })
+    await m.openSheet({ title: 'Your name and picture' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
     if (!there) { from?.focus({ preventScroll: true }); return }
   }
   await act()

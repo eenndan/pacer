@@ -14,7 +14,7 @@ import { usePoster } from '../world/WorldPoster'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { useAsync } from '../social/ui'
+import { Later, useAsync } from '../social/ui'
 import { nameOf } from './names'
 import { openOne, openTwo, openVideo } from './pick'
 import { clearest } from '../community/facts'
@@ -30,6 +30,7 @@ import './CompareStart.css'
 /** Where every card here leads. */
 soon(() => import('../pages/ComparePage'))
 
+const drivers = () => import('../drivers/Way')
 interface Pair { ref: LapPost; own: LapPost }
 const flat = <T,>(a: readonly (T | null | undefined)[]): T[] => a.filter((x): x is T => x != null)
 
@@ -84,6 +85,7 @@ export default function CompareStart() {
         <h1 class="k-title" tabIndex={-1}>Compare</h1>
         <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
+      <Later quiet load={drivers} with={{ at: undefined }} />
       <Ways />
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
