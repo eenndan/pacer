@@ -228,6 +228,9 @@ export default {
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
+    // By its place alone another layout there would have its name and its bests (SRV-100).
+    const shape = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('social').objectStore('social').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result.find((x) => x.circuit?.name === 'Harbour Loop')?.circuit.shape?.outline.length ?? 0) } } }))
+    expect(shape === 64, `the track is saved with ${shape} points of its shape`)
     await on('tab', 'Coaching').click()
     await on('button', /^Add C\d+ to your focus corners/).first().click()
     await on('button', /it is a focus corner|is a focus corner/).first().waitFor()
