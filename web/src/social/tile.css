@@ -23,3 +23,4 @@
 @media (prefers-reduced-motion: reduce) { .pt > img { transition: none; } .pt:hover > img { transform: none; } }
 /* What is still coming is grey on either page, not a black hole in a white one. */
 .pt.k-skel, .fd-skel .k-media.k-skel { background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, var(--sf1); } .fd-skel .fd-media { background: none; }
+.pt.told .pt-what > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 550; letter-spacing: 0; color: #e2e2e7; } .pt.told .pt-foot { align-items: end; } .pt.told .pt-scrim { inset: 20% 0 0; background: linear-gradient(#0b0b0d00, #0b0b0dd9 55%, #0b0b0df2); }

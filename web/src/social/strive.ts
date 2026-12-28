@@ -3,7 +3,7 @@
 // check.mjs holds it. The reference for a backend, in a chunk fetched only for a reader who has or opens any of it.
 
 import { linesOf } from '../compare/apart'
-import { placeFor } from '../compare/level'
+import { keptOf, placeFor } from '../compare/level'
 import type { ActivityItem, Goal, LapPost, ProgressLap, Track, TrackProgress, User } from './contracts'
 import type { KeptGoal } from './localApi'
 import type { Compared } from './learn'
@@ -18,7 +18,7 @@ export function progressOf(posts: readonly LapPost[]): TrackProgress[] {
   const by = new Map<string, TrackProgress>()
   for (const p of posts.filter((q) => !q.demo).sort(inTime)) {
     const key = `${p.track.id}|${p.vehicleClass}`, t = by.get(key) ?? { track: p.track, vehicleClass: p.vehicleClass, laps: [] }
-    t.laps.push({ id: p.id, lapTimeS: p.lapTimeS, createdAt: p.createdAt, conditions: p.conditions, timed: p.session?.laps.length ?? 1 })
+    t.laps.push({ id: p.id, lapTimeS: p.lapTimeS, createdAt: p.createdAt, conditions: p.conditions, timed: p.session?.laps.length ?? 1, ...keptOf(p) })
     by.delete(key)         // the last shared is the last put
     by.set(key, t)
   }
@@ -42,6 +42,8 @@ export function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Gener
   }
 }
 
+/** Which track's chart was pressed for in the first part of one's page: Progress opens at it (SRV-103). */
+export const chartOf = { key: '' }
 /** The step under which the app calls two lap times level (refused-2026-09.md §38, studio's timing step). */
 export const LEVEL_MS = 70
 const MOST = 5

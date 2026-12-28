@@ -28,7 +28,7 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
   return (
     <div class="inv">
       {rows ? null : <Avatar user={me} size={88} />}
-      <h3>{club ? club.name : 'Race your friends'}</h3>
+      <h3>{club ? club.name : me.name}</h3>
       <p class="k-meta">{rows ? (club ? 'Beside you? They point their camera at it, and join.' : 'Beside you? They point their camera at it, and follow you.') : club ? 'The link opens the club, and they join there.' : 'The link opens your page. They follow you, share a lap, and you compare.'}</p>
       {rows ? <Code rows={rows} of={club ? club.name : 'your page'} /> : null}
       <input readOnly aria-label="Your link" value={url} onFocus={(e) => e.currentTarget.select()} />
@@ -42,6 +42,6 @@ export async function openInvite(club?: { id: string; name: string }): Promise<v
   try {
     if (!(await signInFirst())) return
     const { me } = await state()
-    if (me) await openSheet({ title: 'Invite a friend' }, (close) => <Sheet me={me} club={club} close={close} />)
+    if (me) await openSheet({ title: club ? 'Invite a friend' : 'Share your page' }, (close) => <Sheet me={me} club={club} close={close} />)
   } catch (e) { toast(lineOf(e), { bad: true }) }
 }

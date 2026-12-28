@@ -190,7 +190,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
   const F = await import('../social/filters.ts')
   eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
-  eq('my page\'s tabs', ['#/me?saved', '#/me?privacy', '#/me?x', '#/me?progress', '#/me?goals', '#/u/a?progress', '#/u/a?goals'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }, { page: 'me', tab: 'progress' }, { page: 'me', tab: 'goals' }, { page: 'user', handle: 'a', tab: 'progress' }, { page: 'user', handle: 'a' }])
+  eq('my page\'s tabs', ['#/me?laps', '#/me?saved', '#/me?privacy', '#/me?x', '#/me?progress', '#/me?goals', '#/u/a?progress', '#/u/a?goals'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'laps' }, { page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }, { page: 'me', tab: 'progress' }, { page: 'me', tab: 'goals' }, { page: 'user', handle: 'a', tab: 'progress' }, { page: 'user', handle: 'a' }])
   // WEB-119: what is counted of a driver's laps, and a time as typed.
   {
     const ST = await import('../social/strive.ts'), lap = (id, lapTimeS, d) => ({ id, lapTimeS, createdAt: new Date(2026, 5, d, 12).getTime(), conditions: 'Dry', timed: 3 })

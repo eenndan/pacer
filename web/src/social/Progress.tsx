@@ -2,7 +2,7 @@
 // steps down, and what differs between the first lap and the best, part by part. Two laps compared, and said to be no more: what a
 // driver learned is not told from what the day gave (studio/docs/refused-2026-09.md §10, §38). strive.ts does the counting.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import './progress.css'
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
@@ -20,7 +20,7 @@ import { hasRecordings } from './hasRecordings'
 import { shareALap } from './shareALap'
 import { isLevel, lapLevel } from '../compare/level'
 import { openSend } from '../community/send'
-import { type Climb, bestThen, climbOf, partsFound } from './strive'
+import { chartOf, type Climb, bestThen, climbOf, partsFound } from './strive'
 import { Canvas } from './plot'
 import { Failed, day, plural, useAsync } from './ui'
 
@@ -135,12 +135,15 @@ function Between(props: { t: TrackProgress; c: Climb; name: string | null }) {
   )
 }
 
-function OnTrack(props: { t: TrackProgress; name: string | null }) {
+function OnTrack(props: { t: TrackProgress; name: string | null; asked: boolean }) {
+  const here = useRef<HTMLElement>(null)
+  // It was pressed for: seen, and read out, at once.
+  useEffect(() => { if (props.asked) { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) } }, [])
   const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
   const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>
   return (
-    <section class="soc-panel soc-progress" aria-label={`${track.name}, ${vehicleClass}`}>
+    <section class="soc-panel soc-progress" ref={here} tabIndex={-1} aria-label={`${track.name}, ${vehicleClass}`}>
       <h2><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></h2>
       <dl class="soc-stats">
         <div><dt>Best</dt><dd class="tnum accent"><a href={to.lap(c.best.id)}>{lapTime(c.best.lapTimeS)}</a></dd></div>
@@ -166,19 +169,21 @@ function OnTrack(props: { t: TrackProgress; name: string | null }) {
 }
 
 export default function Progress(props: { handle: string; name: string | null }) {
-  const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
+  const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false), [asked] = useState(() => { const k = props.name === null ? chartOf.key : ''; chartOf.key = ''; return k })
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
   const mine = props.name === null, none = () => props.name ? <Empty icon="chart-line" title="Nothing to see yet" line={`${props.name} has shared no lap with you.`} />
     : <Empty icon="chart-line" title="Nothing to show yet" line="Two laps at one track, and this shows what changed." action={hasRecordings() ? { label: 'Post a lap', onClick: shareALap } : { label: 'Add your video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
   if (!p.data.length) return mine ? <OwnProgress alone none={none} /> : none()
   const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
-  const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
+  // The one that was pressed for, however far down it stands.
+  const at = asked ? tracks.findIndex((t) => `${t.track.id} ${t.vehicleClass}` === asked) : -1
+  const shown = all || at >= FIRST ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
-      {mine ? <OwnProgress alone={false} none={() => null} /> : null}
-      {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} name={props.name} />)}
+      {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} name={props.name} asked={`${t.track.id} ${t.vehicleClass}` === asked} />)}
       {more ? <button type="button" class="k-btn" onClick={() => showAll(true)}>Show {more} more</button> : null}
+      {mine ? <OwnProgress alone={false} none={() => null} /> : null}
     </div>
   )
 }

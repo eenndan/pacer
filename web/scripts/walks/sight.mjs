@@ -241,6 +241,8 @@ export default {
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
+      ['my own page', async () => { await go('?social-as=apex_otter#/me'); await page.locator('.myt li').first().waitFor() }],
+      ['...its laps', async () => { await go('?social-as=apex_otter#/me?laps'); await page.locator('.pt.told').first().waitFor() }],
       ['the season', async () => { await go('?social-as=apex_otter#/me?progress'); await page.locator('main h2').first().waitFor() }],
     ])
   } },
