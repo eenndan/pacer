@@ -35,7 +35,7 @@ dialog.k-sheet.lp-own { padding: 0; } @media (min-width: 768px) { dialog.k-sheet
 @media (max-width: 767px) { .lp-more { flex-direction: column; align-items: stretch; gap: var(--s2); } .lp-more > .pl-bar { order: 2; justify-content: space-between; flex-wrap: nowrap; margin: 0 -6px; } .lp-more .pl-bar.row > button { flex: 0 1 44px !important; min-width: 0; } .lp-more > .lp-chips { margin: 0 calc(-1 * var(--gutter)); } }
 .lp .lp-sec:first-of-type { margin-top: var(--s6); }
 /* A phone's page (WEB-332): the picture, its time, its driver and one action in one screen; the emoji and the telemetry one press away. */
-.lp-more[hidden] { display: none; } .lp-act[aria-expanded=true] { background: var(--sf2); } .lp-fold:first-of-type > .lp-sec { margin-top: var(--s6); }
+.lp-more[hidden] { display: none; } .lp-fold:first-of-type > .lp-sec { margin-top: var(--s6); }
 @media (max-width: 999px) { .lp-main > .lp-driver { margin-top: var(--s2); } }
 .lp-own > .k-sheet-in > .k-sheet-body > .k-row { width: 100%; margin: 0; } .lp-own .k-row:hover { background: none; } .soc.lp-own a.k-row:hover, .soc .k-row:hover { text-decoration: none; }
 .lp-driver .note > .note { display: inline; }

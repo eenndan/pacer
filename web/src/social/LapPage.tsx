@@ -28,6 +28,7 @@ import { boardNear } from '../boards/places'
 import type { BoardNear } from '../boards/rows'
 import { gistAt } from '../community/api/places'
 import { api } from './api'
+import { within } from '../place/within'
 import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
 import { shortSaid } from './cornerSays'
@@ -149,7 +150,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Come by a link to a place: there, and standing.
   const linked = useMemo(() => { const m = Number(new URLSearchParams(location.hash.split('?')[1]).get('at') ?? NaN); return m >= 0 ? m : null }, [props.id])
   useEffect(() => { if (post && linked !== null) scrub(Math.min(1, linked / len)) }, [post?.id, linked])
-  const commentAt = (f: number, end?: number) => { stand(); setAsk({ from: f, ...(end === undefined ? {} : { to: end }) }); if (!wide) open('comments') }
+  // While a corner goes round, "here" is that corner.
+  const commentAt = (from: number, to?: number) => { const c = to === undefined && within(loop, from) ? loop : null, f = c?.enter ?? from, end = c?.exit ?? to; stand(); setAsk({ from: f, ...(end === undefined ? {} : { to: end }) }); if (!wide) open('comments') }
   // Once the lap has made room for them: with the page still moving the film was left out of sight.
   const beside_ = room && sheet === 'comments'
   useLayoutEffect(() => { if (beside_) root.current?.querySelector('.ls')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }) }, [beside_, ask])
@@ -199,7 +201,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     <>
       <SheetRow icon={<Icon name="steering-wheel" size={22} />} title={learn} href={to.learn(post.id, pick.picked?.id)} />
       {/* Beside the heart it was the second thing to say one likes it: seen by ten of ten, pressed by none (SRV-101). */}
-      <SheetRow icon={<Icon name="smiley" size={22} />} title="React at a place on the lap" onClick={() => { open(null); setReacting(true) }} />
+      <SheetRow icon={<Icon name="smiley" size={22} />} title={reacting ? 'Put the reactions away' : 'React at a place on the lap'} onClick={() => { open(null); setReacting(!reacting); if (!reacting) setTimeout(() => document.querySelector<HTMLElement>('#lp-react button')?.focus(), 350) }} />
       {beat ? <GoalRows key={post.id + post.vehicleClass} post={post} /> : null}
       {post.session ? <SheetRow icon={<Icon name="images" size={22} />} title={`${plural(post.session.laps.length, 'lap')} that day`} href={to.session(post.id)} /> : null}
     </>

@@ -87,3 +87,5 @@
 - The number of a corner no longer runs into "slow - fast" on a lap's picture.
 - The menu has your clubs, and says what Library, Days and Season are.
 - Less on the page: badges are under Progress, and a phone has no letter keys in Settings.
+- While a corner goes round on a lap's page, no comment covers it, and yours is about that corner.
+- "Today's puzzle" is called so, on Home and in Explore, and Badges says when there is none yet.

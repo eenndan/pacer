@@ -17,7 +17,7 @@ export default {
     step('all of it in a sentence, on the first screen')
     const sum = page.locator('.lp-sum')
     // Under the driver's own words, of which this lap has two lines; and the whole of it over the corners (SRV-101).
-    expect((await sum.boundingBox()).y + 21 < (await page.locator('#nav').boundingBox()).y && /the last|every corner|nowhere slower/i.test(await sum.innerText()), await sum.innerText())
+    expect((await sum.boundingBox()).y + 21 < (await page.locator('#nav').boundingBox()).y && /last corner|the last|every corner|nowhere slower/i.test(await sum.innerText()), await sum.innerText())
     expect(/\ss slower than \S.*Lost in C/.test(await page.locator('.dr-sum').innerText()), await page.locator('.dr-sum').innerText())
     step('the figures are a press away, and the picture says how good it was')
     expect(!(await rows.last().locator('.dr-fig').isVisible()), 'the figures stand there unasked')
@@ -95,6 +95,11 @@ export default {
     for (let i = 0; i < 24; i++) { await page.waitForTimeout(200); if (await page.locator('.pl-said').count()) throw new Error('what was said of the corner lies on it') }
     await page.locator('.lp-acts').getByRole('button', { name: /comment/ }).click()
     await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor({ timeout: 4000 }).catch(() => { throw new Error('a remark made while C2 goes round is not about C2') })
+    // Half written it stays with C2, though nothing goes round any more.
+    await field.fill('Later still')
+    await page.locator('.ls-chip.on').evaluate((e) => e.click())
+    await page.waitForTimeout(700)
+    await page.locator('.cm-pick [aria-checked=true]', { hasText: /^C2.* to / }).waitFor({ timeout: 2000 }).catch(() => { throw new Error('the half written remark lost its corner') })
   } },
   // The row's menu names a lap, and that one goes out: not the best (SRV-103).
   'share-this-lap-is-this-lap': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {

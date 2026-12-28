@@ -14,6 +14,7 @@ import { Sheet, SheetRow, openSheet } from '../kit/Sheet'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
 import { type Beside, deltaWords, useBeside, useCorners } from '../place/use'
+import { within } from '../place/within'
 import { GLYPH, isQuestion, momentOf } from '../place/words'
 import { api } from './api'
 import './comments.css'
@@ -80,13 +81,13 @@ export default function Comments(props: CommentsProps) {
   const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
 
   // ---- the place the next one is about ----
-  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
+  const [chosen, setAbout] = useState<'here' | 'corner' | 'lap' | null>(null), [here, setHere] = useState<{ f: number; to?: number; /** They went there, or it goes round: that place is spoken of. Settled with the place when one begins to write. */ meant?: boolean } | null>(null), held = useRef(false), stood = useRef<number | null>(null)
   const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
   // Follows the playhead until one begins to write.
   useEffect(() => {
     if (!props.place) return
     // A second remark on the corner one just spoke of is about it too, until the lap goes on (SRV-103); never under words that are half written.
-    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const r = props.round, f = props.place!(); setHere((was) => (r ? (was?.f === r.enter && was.to === r.exit ? was : { f: r.enter, to: r.exit }) : f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    const look = () => { if (stood.current !== null && !field.current?.value.trim() && Math.abs((props.place!() ?? 0) - stood.current) > MOVED) { stood.current = null; hold(false); setAbout(null) } if (held.current || document.hidden) return; const f = props.place!(), r = f !== null && within(props.round, f) ? props.round! : null, meant = !!r || !!props.went?.current; setHere((was) => (r ? (was?.f === r.enter && was.to === r.exit ? was : { f: r.enter, to: r.exit, meant }) : f === null ? null : was && was.to === undefined && was.meant === meant && Math.abs(was.f - f) < 5e-4 ? was : { f, meant })) }
     look()
     const t = setInterval(look, 250)
     return () => clearInterval(t)
@@ -102,7 +103,7 @@ export default function Comments(props: CommentsProps) {
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
   // It is the lap that is spoken of, until one says a place (SRV-101): the film runs by itself, and where it was when one began to write is nowhere one went.
-  const about = chosen ?? ((props.went?.current || props.round) && here ? 'here' : 'lap')
+  const about = chosen ?? (here?.meant ? 'here' : 'lap')
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
   const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 

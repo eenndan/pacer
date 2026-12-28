@@ -48,12 +48,20 @@ export function lapSaid(a: CompareAnswer, whom: string, itsS: number, otherS: nu
 /** On a phone's first screen, in one line and a half: where the most is lost, and how the last corner was, which is asked for. The whole of it stands over the corners, one press further (`lapSaid`): five bold lines of
  *  seconds pushed what the driver had written off the screen (SRV-101). `gap`: the picture over it does not say how far the two are apart. */
 export function shortSaid(a: CompareAnswer, whom: string, itsS: number, otherS: number, gap: boolean): string {
-  const all = verdicts(a), s = itsS - otherS, lost = lostCorners(a, 0, 1), last = all.at(-1)!, named = lost.slice(0, NAMED), won = all.filter((v) => v.is === 'gain').sort((p, q) => p.ms - q.ms), out: string[] = gap ? [`${besideSaid(s, slotLevel(a, 0, 1), whom)}.`] : [], to = gap ? '' : ` to ${whom}`
-  const at = (n: number | undefined) => `C${n}${n === last.n ? ', the last' : ''}`
-  if (named.length) out.push(`Lost most in ${list(named.map((l) => `${at(l.corner)} (${s2(l.lossMs)})`))}${to}.`)
-  else if (won.length) out.push(`Nowhere slower${gap ? '' : ` than ${whom}`}, and quicker in ${list(won.slice(0, NAMED).map((v) => `C${v.n} (${s2(v.ms)})`))}.`)
-  else out.push(isLevel(s, slotLevel(a, 0, 1)) || s < 0 ? `As quick in every corner${gap ? '' : ` as ${whom}`}.` : `A little lost everywhere${to}, in no one corner.`)
-  if (named.length && !named.some((l) => l.corner === last.n) && last.is !== 'blind') out.push(last.is === 'level' ? 'Last corner: as quick.' : last.is === 'gain' ? `Last corner: ${s2(last.ms)} quicker.` : lost.some((l) => l.corner === last.n) ? `Last corner: ${s2(last.ms)} slower.` : 'Last corner: slower, but quicker out.')
+  const all = verdicts(a), by = lossesOf(a, 0, 1), s = itsS - otherS, near = isLevel(s, slotLevel(a, 0, 1)), last = all.at(-1)!, blind = all.filter((v) => v.is === 'blind'), out: string[] = gap ? [`${besideSaid(s, slotLevel(a, 0, 1), whom)}.`] : []
+  if (blind.length === all.length) return [...out, 'No GPS in its corners.'].join(' ')
+  const lost = lostCorners(a, 0, 1), back = all.filter((v) => v.why === BACK), won = all.filter((v) => v.is === 'gain').sort((p, q) => p.ms - q.ms).slice(0, NAMED), to = gap ? '' : ` to ${whom}`, than = gap ? '' : ` than ${whom}`, as = gap ? '' : ` as ${whom}`
+  // A way between two corners is told where more went there than in any corner: "most" was said of 0.12 s in C1 while 0.6 s went on a straight.
+  const way = by.lose.filter((l) => !l.corner && !back.some((v) => a.corners.find((c) => c.n === v.n)!.part === l.part - 1)).sort((p, q) => q.lossMs - p.lossMs)[0], from = way && a.corners.filter((c) => c.part < way.part).at(-1), first = way && way.lossMs > (lost[0]?.lossMs ?? 0) ? `${from ? `after C${from.n}` : 'before C1'} (${s2(way.lossMs)})` : ''
+  const named = lost.slice(0, first ? 1 : NAMED), corners = named.length ? `in ${list(named.map((l) => `C${l.corner}${l.corner === last.n ? ', the last' : ''} (${s2(l.lossMs)})`))}` : '', most = [first, corners].filter(Boolean).join(' and '), quicker = list(won.map((v) => `C${v.n} (${s2(v.ms)})`))
+  let told = named.some((l) => l.corner === last.n)
+  if (most) out.push(`Lost most ${most}${to}.`)
+  else if (s > 0 && !near) out.push(`A little lost all along the lap${to}${won.length ? `, but quicker in ${quicker}` : ', in no one corner'}.`)
+  else if (won.length) out.push(back.length || blind.length || by.lose.length ? `Quicker${than} in ${quicker}.` : `Nowhere slower${than}, and quicker in ${quicker}.`)
+  else if (back.length) out.push(`As quick${as} in the end.`)
+  else { out.push(`As quick${as} in every corner${blind.length ? ' with GPS' : ''}.`); told = true }
+  told ||= !most && won.some((v) => v.n === last.n)
+  if (!told || last.is === 'blind') out.push(last.is === 'blind' ? 'Last corner: no GPS.' : last.is === 'level' ? 'Last corner: as quick.' : last.is === 'gain' ? `Last corner: ${s2(last.ms)} quicker.` : last.why === BACK ? 'Last corner: slower, but quicker out.' : `Last corner: ${s2(last.ms)} slower.`)
   return out.join(' ')
 }
 /** Under this two laps are equally quick in a corner; where the corners differ, from the least to the most. */
