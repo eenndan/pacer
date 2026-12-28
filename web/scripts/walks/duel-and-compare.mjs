@@ -23,14 +23,7 @@ export default {
     expect(top.includes(`Most of it: ${way}`), `at the top: ${top}, below: ${way}`)
     // At the start both dots lie on one place: each is to be seen, so they are told apart by what the map says of its colours too.
     await page.getByText('A piece in colour: that one was quicker there, though some tell only together. Grey: too close for GPS to tell.').waitFor()
-    step('to Compare')
     const sides = async (box) => page.locator(box).evaluateAll((all) => all.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
-    const [first, second] = await sides('.du-name')
-    expect(/^Oversteer Owl/.test(first) && /^You/.test(second), `in the duel, left and right: ${first} / ${second}`)
-    await on('link', 'Compare the laps').click()
-    await page.locator('.cs-first').getByText(/^You were 0\.207\ss quicker$/).waitFor()
-    const laps = (await on('group', 'The laps compared').getByRole('button').allInnerTexts()).map(flat).filter((t) => /\d\.\d{3}/.test(t))
-    expect(/Oversteer Owl/.test(laps[0]) && /You/.test(laps[1]), `in Compare, first and second: ${laps.join(' / ')}`)
     // The other one of the two, who was asked: the same way round for whoever reads.
     step('for the other one')
     await page.goto('about:blank')
@@ -43,6 +36,17 @@ export default {
     expect(way2.includes(`Most of it: ${way}`), `for Owl: ${way2}`)
     const href = await on('link', 'Compare the laps').getAttribute('href')
     expect(/compare\/s210\/s35\?of=du-walk$/.test(href), `Owl goes to ${href}`)
+    // To Compare last: WebKit tells of each file and film it had begun as errors, if that page is left while it comes in.
+    await page.goto('about:blank')
+    await go('?social-as=ada_afterburn#/duel/du-walk')
+    await strip.waitFor()
+    step('to Compare')
+    const [first, second] = await sides('.du-name')
+    expect(/^Oversteer Owl/.test(first) && /^You/.test(second), `in the duel, left and right: ${first} / ${second}`)
+    await on('link', 'Compare the laps').click()
+    await page.locator('.cs-first').getByText(/^You were 0\.207\ss quicker$/).waitFor()
+    const laps = (await on('group', 'The laps compared').getByRole('button').allInnerTexts()).map(flat).filter((t) => /\d\.\d{3}/.test(t))
+    expect(/Oversteer Owl/.test(laps[0]) && /You/.test(laps[1]), `in Compare, first and second: ${laps.join(' / ')}`)
     return way
   } },
   // Pressed for C5, then C2, then C7: each time the figure on the films was still the last place's, under the new one's name. And a picture saved of it says who and of what, without a sign.
