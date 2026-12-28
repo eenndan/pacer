@@ -105,11 +105,23 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | *estimate*, a month | 1,000 drivers | 10,000 drivers |
 |---|---|---|
 | plan, requests (5 M / 53 M), CPU at 5 ms a question | $5 | about $20 |
-| D1: rows read (700 a question, 1,100 for one who follows hundreds: SRV-99), written, stored | within the plan | about $5 to $40 |
+| D1: rows read (260 to 440 a question, before 400 to 840), written (one in nine questions, before each), stored: SRV-99, 2026-12-28 | within the plan | about $0 to $5 |
 | Durable Objects, R2 operations, mail | within the plan | about $10 |
 | clips and their small ones, with their sound, first month (0.4 TB / 4 TB) | about $7 | about $75 |
 | the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
-| **in all, first month → after a year** | **about $12 → $95** | **about $110 → $955** |
+| **in all, first month → after a year** | **about $12 → $95** | **about $110 → $915** |
+
+**A day of 20,000 drivers** (SRV-99, 2026-12-28): each spends one long evening (`web/scripts/online/spent.mjs`: 18 pages, some 380 questions and 390 files, on a store of 20,000 drivers), by D1's prices without what the plan has of it. *Estimate*: such a day is
+more than a race day would be, and at 20 visits a month of 150 questions or files each of them does a tenth to a fifth of it.
+
+| all of them together | on web/main that morning | now |
+|---|---|---|
+| rows read | 2.9 to 6.4 thousand million, $2.90 to $6.40 | 1.9 to 3.4 thousand million, $1.90 to $3.40 |
+| rows written, but for what they post | 7.3 to 7.9 million, $7.30 to $7.90 | 0.6 to 0.9 million, $0.60 to $0.90 |
+| **in all** | **$10 to $14** | **$3 to $4** |
+| the one database busy, by the simulator's time | 11 to 16 % of the day | 11 to 14 % |
+
+The last figure hardly moved: what was read in vain was quickly read. It is what ends first (docs/research/many-drivers.md, "What gives way next"), not the money.
 
 - **The clips are nearly all of it**, and what they cost is the owner's choice. Nothing is changed here. What they are made of, and what a cheaper store for old ones would save (about $370 of $880 a month, and nobody sees it):
   [film-cost.md](research/film-cost.md). *Estimates* for 10,000 drivers after a year, the large clips alone, here and below without their sound, which adds some 5 %:
