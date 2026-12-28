@@ -5,7 +5,10 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
+import { startThread } from '../community/api/messages'
+import { asMe } from '../community/asMe'
 import { reader } from '../community/reader'
+import { byFile } from '../friends/names'
 import { markHelped, noteDone, removeReview } from '../community/api/reviews'
 import type { Review, ReviewNote, ReviewRequest } from '../community/types'
 import { api } from '../social/api'
@@ -47,6 +50,7 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
           )
         })}
       </ol>
+      {mine && !byFile(v.by) ? <button type="button" class="k-btn wide" onClick={(e) => void asMe(e.currentTarget, () => startThread([v.by.handle]).then((t) => { location.hash = to.messages(t.id) }, oops))}><Icon name="paper-plane-tilt" size={20} />Write to {v.by.name.split(' ')[0]}</button> : null}
       {mine ? <footer class="ra-end">{todo.length ? <span class="k-meta">{done} of {todo.length} tried</span> : <span />}
         <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast('Marked as helpful') }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>
       </footer> : v.helped ? <p class="ra-helped"><Icon name="heart" size={16} fill />Helped {q.lap.author.name}</p> : null}
