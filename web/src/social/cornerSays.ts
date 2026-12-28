@@ -24,6 +24,12 @@ export const BACK = 'won back on the way out'
 export const verdictSaid = (v: Verdict, other: string): string => (v.is === 'blind' ? 'No GPS here' : v.is === 'level' ? `As quick as ${other}` : `${s2(v.ms)} ${v.is === 'lose' ? 'slower' : 'quicker'}`)
 export const sinceSaid = (v: Verdict, whom: string): string => (v.since === null ? '' : `${s2(v.since)} ${v.since < 0 ? 'quicker' : 'slower'} than ${whom}`)
 
+/** How good one corner is, while it goes round: under the lap's time. `by`, `second`: whose laps it is held against, in slots 1 and 2. */
+export function judgedSaid(a: CompareAnswer, n: number, by: string, second?: string): string {
+  const v = verdicts(a).find((x) => x.n === n)
+  return v ? [second ? sinceSaid(v, second) : '', `${verdictSaid(v, by)}${v.is === 'lose' || v.is === 'gain' ? ` than ${by}` : ''}${v.why === BACK ? `, ${BACK}` : ''}`].filter(Boolean).join(', ') : ''
+}
+
 /** The whole gap first, in the app's one way of saying it: without it a lap 0.37 s behind, a little in every corner, read "as quick in every corner". Then where it is, and the last corner by name, which is asked for.
  *  What is left over is not explained: only Compare can tell what of it lies together. `whom`: as in "slower than ..."; `itsS`, `otherS`: the two lap times. */
 export function lapSaid(a: CompareAnswer, whom: string, itsS: number, otherS: number): string {

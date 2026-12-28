@@ -31,7 +31,7 @@ import { api } from './api'
 import { within } from '../place/within'
 import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
-import { shortSaid } from './cornerSays'
+import { judgedSaid, shortSaid } from './cornerSays'
 import { Driven } from './Driven'
 import { heldTo, whomOf } from './heldTo'
 import { Follow } from './Follow'
@@ -92,7 +92,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const said = useAsync(() => gistAt(props.id), [props.id])
   const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
-  const [loop, setLoop] = useState<Corner | null>(null), [judged, judge] = useState(''), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
+  const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
   // Drawn on the paused picture (WEB-238): the glass is out; what is to go with the next comment; what was pressed; whether there is a picture.
   const [pen, takePen] = useState(false), [drawing, setDrawing] = useState<Drawing | null>(null), [drawn, showDrawn] = useState<Drawing | null>(null), [film, setFilm] = useState(false)
@@ -111,7 +111,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // How good each corner was, against the quickest lap there or the one laid over it.
   const heldName = !vs ? null : pick.picked ? (d!.isMine ? 'your other lap' : 'you') : vs.post && vs.post.author.id === d!.me?.id ? 'you' : vs.post?.author.name ?? vs.label
   const held = useAsync(async () => (d && rest && !wait ? heldTo(d, vs, heldName) : null), [d?.post.id, d?.post.vehicleClass, d?.post.conditions, vs?.id, heldName, rest, wait], 'still')
-  const against = held.data?.by ? held.data : null, rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
+  const against = held.data?.by ? held.data : null, judged = against && loop ? judgedSaid(against.answer, loop.n, against.by!.name, against.second?.name) : '', rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
   const all = useRef(corners)
@@ -127,10 +127,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const playing = useCallback(() => clip.current?.playing ?? false, [])
   const toggle = useCallback(() => clip.current?.toggle(), [])
   const show = () => root.current?.querySelector('.ls')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  const loopOn = (c: Corner | null, says = '') => {
+  const loopOn = (c: Corner | null) => {
+    if (c && !answer) return
     const s = clip.current, on = c && c.n !== loop?.n ? c : null
     setLoop(on)
-    judge(on ? says : '')
     if (!s) return
     if (!on) { s.stretch = null; setWindow(WHOLE); if (s.playing) s.toggle(); return }
     const row = { ...on, dMs: 0, levelMs: 0, a: answer!.corners.find((k) => k.n === on.n)!.laps[0]!, b: answer!.corners.find((k) => k.n === on.n)!.laps[both ? 1 : 0]! }, part = stretchOf(row, len)

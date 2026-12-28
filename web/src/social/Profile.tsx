@@ -168,7 +168,12 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={at === t ? 'page' : undefined} ref={(a) => { if (a && at === t) a.parentElement!.scrollLeft = a.offsetLeft - 40 }}>{name}</a>)}
         </nav>
         <section class="pf-body" aria-label={(own ? MINE : THEIRS).find(([t]) => t === at)?.[1] ?? 'Laps'}>
-          {tab === 'progress' ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} />
+          {tab === 'progress' ? <>
+              <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} />
+              {/* On the first screen "6 months driven" and its medals were pressed by nobody, and asked what they are by seven of twelve (SRV-101). */}
+              <Later quiet key="badges" load={badges} with={{ handle: user.handle, name: user.name }} />
+              {own && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
+            </>
             : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
             : tab === 'saved' ? <Later key="saved" load={saved} with={{ handle: user.handle }} />
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
@@ -181,9 +186,6 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </>
             : front.error ? <Failed line={front.error} retry={front.retry} /> : <Laps key={own ? 'laps' : `${tab}`} handle={user.handle} front={front.data} turn={turn} own={own} film={tab === 'videos'} name={user.name} />}
         </section>
-        {/* On the first screen "6 months driven" and its medals were pressed by nobody, and asked what they are by seven of twelve (SRV-101). */}
-        {tab === 'progress' ? <Later quiet key="badges" load={badges} with={{ handle: user.handle, name: user.name }} /> : null}
-        {own && tab === 'progress' && best ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {own || tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
     </div>
   )

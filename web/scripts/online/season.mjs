@@ -58,6 +58,14 @@ try {
   await go(`#/lap/${best.id}`)
   await line('a lap’s page holds each corner against the quickest there', async () => { const t = await page.locator('#corners .dr-head p').first().innerText(); return /^Against the quickest Senior lap here, .+, \d:\d\d\.\d{3}$/.test(t) || t })
   await line('and against her lap of the day before', async () => { const t = await page.locator('#corners .dr-head p').nth(1).innerText(); return /^Some corners also against your lap before, \d:\d\d\.\d{3} \(shared .+\)$/.test(t) || t })
+  // The name of a corner on the picture is that corner: the lap began from its beginning (SRV-101).
+  await line('a corner pressed by its name on the picture goes round, and it is said how good it is', async () => {
+    const at = await page.locator('.ls-numbers > b', { hasText: /^C3$/ }).boundingBox()
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+    await page.locator('.ls-chip.on', { hasText: 'C3' }).waitFor({ timeout: 4000 })
+    const t = await page.locator('.ls-stand').innerText()
+    return /^C3 .*(slower|quicker|as quick)/i.test(t) || t
+  })
   // One's own page (SRV-103, docs/walks/2026-12-28-own-page.md).
   await go('#/me')
   await line('one’s own page begins with each track, its best time and how much quicker it is', async () => { const row = page.getByRole('region', { name: 'Your best times' }).getByRole('listitem').first(); await row.waitFor(); const t = await row.innerText(); return t.includes(`.${String(Math.round(best.lapTimeS * 1000) % 1000).padStart(3, '0')}`) || t })

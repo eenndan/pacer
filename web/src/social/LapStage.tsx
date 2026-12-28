@@ -170,7 +170,9 @@ export function LapStage(props: Props) {
     clearTimeout(l.timer)
     if (e.timeStamp - l.t < 280) { l.t = 0; props.onLike(); return burst(box.current!, e.clientX, e.clientY) }
     l.t = e.timeStamp
-    l.timer = window.setTimeout(toggle, 240)
+    // On the name of a corner: that corner. Four of six pressed it to see it, and had the lap from its beginning (SRV-101).
+    const c = [...box.current!.querySelectorAll('.ls-numbers > b')].findIndex((b) => { const r = b.getBoundingClientRect(); return Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY) < 24 }), on = props.corners[c]
+    l.timer = window.setTimeout(on && on.n !== looping?.n ? () => props.onLoop(on) : toggle, 240)
   }
   const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
   const making = media && !film

@@ -21,8 +21,7 @@ const brakes = (p: Pass): string => (p.brakeM === null ? 'no braking' : `starts 
 export function Driven(props: {
   post: LapPost; /** What it is held against (heldTo.ts). */ got: Loaded<Held | null>
   /** The corner that goes round. */ looping: number | null; now: number | null
-  /** `says`: how good it was. */
-  onLoop: (c: Corner, says: string) => void; onComment: (c: Corner) => void
+  onLoop: (c: Corner) => void; onComment: (c: Corner) => void
 }) {
   const { post, got } = props, [all, setAll] = useState(false), h = got.data
   const told = useMemo(() => {
@@ -49,7 +48,7 @@ export function Driven(props: {
           const loop = props.looping === r.n, v: Verdict | undefined = says?.find((x) => x.n === r.n), since = v && h.second ? sinceSaid(v, h.second.name) : '', back = v?.why === BACK, good = v ? verdictSaid(v, by!.name) : `${kmh(r.a.min)} ${U.speed} at the slowest point`, last = r === told.rows.at(-1)
           return (
             <li key={r.n} class={`${loop ? 'loop' : ''} ${props.now === r.n ? 'now' : ''}`}>
-              <button type="button" class="dr-go" aria-pressed={loop} onClick={() => props.onLoop(r, v ? [since, v.is === 'lose' || v.is === 'gain' ? `${good} than ${by!.name}${back ? `, ${BACK}` : ''}` : good].filter(Boolean).join(', ') : '')}>
+              <button type="button" class="dr-go" aria-pressed={loop} onClick={() => props.onLoop(r)}>
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /><span class="soc-sr">{loop ? 'Stop' : 'Play'} </span></span>
                 <span class="dr-name"><b>C{r.n}</b><span>{last ? 'Last corner' : r.left ? 'Left' : 'Right'}</span></span>
                 <span class={`dr-says ${v?.is ?? ''}`}><b>{good}{back ? `, ${BACK}` : ''}</b>{v?.why && !back ? <span>{v.why}</span> : null}{since ? <span>{since}</span> : null}</span>
