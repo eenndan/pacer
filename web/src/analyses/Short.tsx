@@ -60,14 +60,17 @@ function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /*
   // Held it counts as playing: a press then is a pause.
   const plays = runs || here, press = () => { if (!begun) return start(); if (here) return go(); sync.current?.toggle() }
   const show = (i: number) => { pick(i); if (begun) requestAnimationFrame(() => requestAnimationFrame(start)) }
-  const got = useLive(() => analysisComments(x.id), [x.id], ANALYSES), said = got.data ?? [], [error, say] = useState<string | null>(null), [busy, wait] = useState(false), key = useRef(requestKey()).current, who = x.author.name.split(' ')[0]!, alone = and(friendsIn([a, b]).map((u) => u.name))
+  const got = useLive(() => analysisComments(x.id), [x.id], ANALYSES), said = got.data ?? [], [error, say] = useState<string | null>(null), [busy, wait] = useState(false), [news, tell] = useState(''), key = useRef(requestKey()).current, who = x.author.name.split(' ')[0]!, alone = and(friendsIn([a, b]).map((u) => u.name))
   const ask = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return
+    // Asked before it is off for the while: then it has the focus no more.
+    const form = e.currentTarget as HTMLFormElement, keyed = form.querySelector('button')?.matches(':focus-visible')
     wait(true)
     say(null)
+    tell('')
     const { atM } = note ?? noteAt(cmp, c.apex)
-    try { await commentAnalysis(x.id, text, atM, key.of([x.id, text, atM])); key.forget(); write('') } catch (err) { say(failed(err)) }
+    try { await commentAnalysis(x.id, text, atM, key.of([x.id, text, atM])); key.forget(); write(''); tell('Sent'); if (keyed) form.querySelector('input')!.focus() } catch (err) { say(failed(err)) }
     wait(false)
   }
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length
@@ -99,6 +102,7 @@ function Page({ x, pair, all, open, text, write }: { x: Analysis; pair: Pair; /*
         <input type="text" value={text} maxLength={500} aria-label={alone ? `Write about C${c.n}` : `Ask ${who} about C${c.n}`} placeholder={alone ? `Write about C${c.n}` : `Ask ${who} about C${c.n}`} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy || !text.trim()}><Icon name="paper-plane-tilt" fill={!!text.trim()} /></button>
       </form>
+      <p class="soc-sr" role="status">{news}</p>
       {error ? <p class="an-refused" role="alert">{error}</p> : <p class="k-meta">{alone ? `Kept here. ${alone} won't see it.` : x.visibility === 'public' ? 'Anybody who sees this comparison can read it.' : `Whoever ${who} shows this comparison can read it.`}</p>}
       <button type="button" class="k-btn an-got-all" onClick={open}><Icon name="caret-down" size={20} />{rest ? `All of it, and ${rest} more ${rest > 1 ? 'notes' : 'note'}` : 'All of it: story, corners, comments'}</button>
     </article>

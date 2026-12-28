@@ -4,7 +4,7 @@
 import { chromium } from 'playwright'
 import { addresses } from '../addresses.mjs'
 import { sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
-import { everyPage } from '../walks/sight.mjs'
+import { everyPage, everyState } from '../walks/sight.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), host = new URL(BASE).hostname
 const browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] })
@@ -46,6 +46,11 @@ try {
     // And what they said is there, before it is looked at.
     for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
     await everyPage(who, standard, looks, '', (page) => seen(page, pages)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
+    // What only a server's app has behind a press: the code a club is joined by, and club news among what shows in Activity.
+    if (who === boss) await everyState(who, [
+      ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^Invite/ }).first().click(); await who.page.locator('.inv-code').waitFor() }],
+      ['what shows in Activity', async () => { await who.go('#/activity'); await who.page.getByRole('button', { name: 'What shows in Activity' }).click(); await who.page.getByRole('switch', { name: /Club news/ }).waitFor() }],
+    ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
   }))
 } catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 9).join(' | ')}`) }
 await browser.close()

@@ -1,8 +1,10 @@
 // Every page as it is read in the sun, and with large letters (SRV-105). Loaded by ../smoke.mjs, which says how to run them.
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { otherKart } from '../../src/demux/otherKart.ts'
 import { addresses, oneHour } from '../addresses.mjs'
-import { engine, expect, PHONE } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 /** Watch and an open lap are a film with words on it, one screen and nothing under it: `readable` and scripts/phone/access.mjs have those. */
 const FILMS = /^#\/(watch|stories|learn)/
@@ -10,7 +12,7 @@ const FILMS = /^#\/(watch|stories|learn)/
 /** In the page, whole and with no bar over it: each word that is there, where, in what ink. Which of them lie on each other, and which are cut to less than half. */
 const words = () => {
   for (const e of document.querySelectorAll('main *')) if (getComputedStyle(e).position === 'sticky') e.toggleAttribute('data-sticks', true)
-  const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), all = [], walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange(), wrong = [], NAME = 24   // letters: what is longer is a sentence, whose beginning is enough
+  const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), all = [], walk = document.createTreeWalker([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange(), wrong = [], NAME = 24   // letters: what is longer is a sentence, whose beginning is enough
   const what = (e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`
   for (let n; (n = walk.nextNode());) {
     const e = n.parentElement
@@ -58,10 +60,10 @@ const faint = async ({ shot, all }) => {
   })
 }
 /** What is wrong is looked at again: what a page still coming in shows for a moment is no fault, and one is there the third time too (a chip was measured before its ground was drawn). */
-const look = async (page, r, theme, width, wrong) => {
+const look = async (page, r, theme, width, wrong, large) => {
   let { n, bad } = await once(page, theme, width)
   for (let i = 0; i < 2 && bad.length; i++) { await page.waitForTimeout(700); const more = await once(page, theme, width); bad = bad.filter((w) => more.bad.includes(w)) }
-  for (const w of bad) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}`])
+  for (const w of bad) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}${large > 16 ? ' large' : ''}`])
   return n
 }
 const once = async (page, theme, width) => {
@@ -77,7 +79,7 @@ const once = async (page, theme, width) => {
     if (tries) await page.waitForTimeout(300)
     ;({ wrong: laid, all } = await page.evaluate(words))
     await page.evaluate(() => document.documentElement.toggleAttribute('data-wordless', true))
-    shot = (await page.screenshot({ fullPage: true, scale: 'css' })).toString('base64')
+    shot = (await page.screenshot({ fullPage: !await page.evaluate(() => !!document.querySelector('dialog[open]')), scale: 'css' })).toString('base64')
     await page.evaluate(() => document.documentElement.removeAttribute('data-wordless'))
     const after = await page.evaluate(words), has = new Set(after.all.map((t) => JSON.stringify(t))), n = all.length
     all = all.filter((t) => has.has(JSON.stringify(t)))
@@ -86,10 +88,9 @@ const once = async (page, theme, width) => {
   }
   return { n: all.length, bad: [...new Set([...laid, ...await page.evaluate(faint, { shot, all })])] }
 }
-/** `of`: the addresses to go to, where they are not the sample's; the clock is let be then, for a server has one too. */
-export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {
-  if (engine !== 'chrome') return 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
-  if (!of) await oneHour(page)
+const NOT_HERE = 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
+/** Before the page is opened: how it is drawn for a look, and the way to its size of letters and its notch. */
+const eyes = async (page, ctx) => {
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
@@ -107,7 +108,68 @@ export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of 
     MediaQueryList.prototype.addEventListener = function (type, f, ...o) { if (typeof f !== 'function') return on.call(this, type, f, ...o); const g = all.get(f) ?? function (e) { if (!held()) return f.call(this, e) }; all.set(f, g); return on.call(this, type, g, ...o) }
     MediaQueryList.prototype.removeEventListener = function (type, f, ...o) { return off.call(this, type, all.get(f) ?? f, ...o) }
   })
-  const cdp = await ctx.newCDPSession(page), wrong = new Map()
+  return ctx.newCDPSession(page)
+}
+/** In the page: what of its words, fields and buttons lies under a notch or the home bar and cannot be scrolled out of it. The page itself scrolls: only what is fixed on it is asked for. */
+const under = ([top, right, bottom, left]) => {
+  const out = [], W = innerWidth, H = innerHeight
+  for (const e of document.querySelectorAll('body *')) {
+    const words = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())
+    if (e.closest('svg') || !(words || e.matches('a[href], button, input, textarea, select')) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
+    let fixed = false, slides = false, hidden = false
+    for (let q = e; q && q !== document.body; q = q.parentElement) {
+      const s = getComputedStyle(q)
+      fixed ||= s.position === 'fixed' || q.matches('dialog[open]')
+      hidden ||= s.clipPath !== 'none' || (q.offsetWidth <= 1 && s.overflow === 'hidden')
+      if (!fixed) slides ||= (/auto|scroll/.test(s.overflowY) && q.scrollHeight > q.clientHeight + 2) || (/auto|scroll/.test(s.overflowX) && q.scrollWidth > q.clientWidth + 2)
+    }
+    if (!fixed || slides || hidden) continue
+    const range = document.createRange(), icon = !words && e.querySelector('svg')
+    range.selectNodeContents(e)
+    const b = (icon || (words ? range : e)).getBoundingClientRect()
+    if (b.width < 3 || b.height < 3 || b.bottom <= 0 || b.right <= 0 || b.top >= H || b.left >= W) continue
+    const where = b.top < top - 2 ? 'the clock' : b.bottom > H - bottom + 2 ? 'the home bar' : b.left < left - 2 || b.right > W - right + 2 ? 'the notch' : ''
+    if (where) out.push(`under ${where}: ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${(e.textContent.trim() || e.getAttribute('aria-label') || '').slice(0, 24)}"`)
+  }
+  return [...new Set(out)]
+}
+/** How each state is looked at: small, with large letters, in both themes; on its side with a notch at both ends, for it may lie either way. */
+const WAYS = [[16, 320, 640, null], [32, 390, 844, null], [16, 390, 844, [59, 0, 34, 0]], [16, 844, 390, [0, 59, 21, 59]]]
+/** What no address leads to: a sheet, a page that needs a recording or somebody else's post. `states`: [name, how one comes to it, whether it is a phone's alone], done anew for each way; all that is wrong is said at once. */
+export const everyState = async ({ page, ctx }, states, ways = WAYS) => {
+  if (engine !== 'chrome') return NOT_HERE
+  page.setDefaultTimeout(8000)
+  const cdp = await eyes(page, ctx), wrong = new Map()
+  let n = 0
+  for (const [standard, width, height, notch] of ways) {
+    const [top, right, bottom, left] = notch ?? [0, 0, 0, 0]
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, right, rightMax: right, bottom, bottomMax: bottom, left, leftMax: left } })
+    await page.setViewportSize({ width, height })
+    for (const [name, come, phones] of states) {
+      if (phones && width > 767) continue
+      await page.goto('about:blank')
+      // One that cannot be come to any more is a fault like another, and the rest is looked at all the same.
+      try { await come() } catch (e) { const w = `${name}: ${e.message.split('\n').filter((l) => /Timeout|waiting for|intercepts/.test(l)).slice(0, 3).join(' ').slice(0, 260) || e.message}`; wrong.set(w, [...wrong.get(w) ?? [], `${width} wide, letters of ${standard}`]); continue }
+      await page.waitForTimeout(500)
+      // All of a sheet that scrolls, as far as a tall window shows it.
+      const sheet = !notch && await page.evaluate(() => !!document.querySelector('dialog[open]'))
+      if (sheet) { await page.setViewportSize({ width, height: 2400 }); await page.waitForTimeout(300) }
+      if (notch) for (const w of await page.evaluate(under, notch)) wrong.set(`${name}: ${w}`, [...wrong.get(`${name}: ${w}`) ?? [], `${width}x${height}`])
+      else for (const theme of ['light', 'dark']) n += await look(page, name, theme, width, wrong, standard)
+      if (process.env.SIGHT_SHOTS) await page.screenshot({ path: `${process.env.SIGHT_SHOTS}/${name.replace(/\W+/g, '-')}-${width}-${standard}.png` })
+      if (sheet) await page.setViewportSize({ width, height })
+    }
+  }
+  const all = [...wrong].map(([w, t]) => `${w} (${[...new Set(t)].join(', ')})`)
+  expect(!all.length, `${all.length}: ${all.slice(0, Number(process.env.SIGHT_MOST ?? 12)).join('\n        ')}`)
+  return `${states.length} states, ${n} words`
+}
+/** `of`: the addresses to go to, where they are not the sample's; the clock is let be then, for a server has one too. */
+export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of = null) => {
+  if (engine !== 'chrome') return NOT_HERE
+  if (!of) await oneHour(page)
+  const cdp = await eyes(page, ctx), wrong = new Map()
   await cdp.send('Page.setFontSizes', { fontSizes: { standard } })
   let n = 0, pages = 0
   await page.goto('about:blank')   // the sheet above comes with a document: one that is there already has none
@@ -129,6 +191,27 @@ export const everyPage = async ({ page, ctx, go }, standard, looks, as = '', of 
   expect(!all.length, `${all.length}: ${all.slice(0, 12).join('\n        ')}`)
   return `${pages} pages, ${n} words`
 }
+/** A comparison that `by` posts, and where it is. */
+export const postFor = async (page, go, on, by, q) => {
+  await go(`?social-as=${by}#/analysis/new?${q}`)
+  await page.locator('.an-notes textarea').first().fill('Look how slow you are here.')
+  await page.getByLabel('Title').fill('For Saturday')
+  await on('button', 'Post').click()
+  await page.getByRole('heading', { name: 'For Saturday' }).waitFor()
+  return page.evaluate(() => location.hash)
+}
+/** Two runs of one day, kept, and where their day is. SIGHT_DAY: a folder of runs instead (scripts/faults/make_day.py --set day). */
+export const aDay = async (page, go, on) => {
+  const own = process.env.SIGHT_DAY, runs = own ? [1, 2, 3, 4].map((n) => [{ name: `GX01900${n}.MP4`, mimeType: 'video/mp4', buffer: readFileSync(`${own}/run${n}/GX019001.MP4`) }]) : [1, 2].map((n) => RECORDING.map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), 7200 * (n - 1), 0)) })))
+  for (const [i, run] of runs.entries()) {
+    await page.goto('about:blank')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(run)
+    await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    await until(page, (k) => localStorage.getItem('pacer.recent') === `${k}`, `run ${i + 1} is not kept`, i + 1)
+  }
+  return page.getByRole('link', { name: 'Your day so far' }).getAttribute('href', { timeout: 20_000 })
+}
 const still = { ...PHONE, deviceScaleFactor: 1, reducedMotion: 'reduce' }
 
 export default {
@@ -137,5 +220,19 @@ export default {
   'every-page-in-the-sun': { as: still, walk: (w) => everyPage(w, 16, [['light', 390], ['dark', 390], ['light', 1440]]) },
   /** As one who has laps: their own row on a board. */
   'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, [['light', 320]], '?social-as=apex_otter') },
+  /** What came in with SRV-101, 103 and 104, and is behind no link of the sample. */
+  'new-states-in-the-sun': { as: still, walk: async ({ page, ctx, go, on }) => {
+    const sent = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200'), day = await aDay(page, go, on), short = async () => { await go(`?social-as=apex_otter${sent}`); await page.locator('.an-got h1').waitFor() }
+    return everyState({ page, ctx }, [
+      ['a comparison one was sent', short, true],
+      ['...kept, and asked', async () => { await short(); await on('button', /^Keep C2/).click().catch(() => {}); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
+      ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
+      ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', 'Done').waitFor() }],
+      ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
+      ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-top a').waitFor() }],
+      ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
+      ['the season', async () => { await go('?social-as=apex_otter#/me?progress'); await page.locator('main h2').first().waitFor() }],
+    ])
+  } },
   'every-page-large': { as: still, walk: (w) => everyPage(w, 32, [['light', 390], ['dark', 768]]) },
 }
