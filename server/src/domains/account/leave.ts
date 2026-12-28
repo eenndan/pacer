@@ -2,6 +2,7 @@
 import type { User } from '../../../../web/src/social/contracts'
 import { need, no, type Ctx } from '../../ctx'
 import { COPIES_DAYS, LEAVES_DAYS } from '../../leaves'
+import { readOf, wrote } from '../../health'
 import { charge, limit } from '../../limit'
 import { tell } from '../../live'
 import { filmClockIn, traceIn } from '../../short'
@@ -122,13 +123,28 @@ const OUT = 180 * 864e5
 
 const LEAVES = LEAVES_DAYS * 864e5
 const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).user; if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== handle) throw no(`Type @${handle} to close the account.`) }
+/** Who has closed it, beside the database and not in it: a database put back from before that day would show them to everybody again (`leftAgain`). Their id and until when they can have it back; 0: not at all.
+ *  It goes when no copy is left that is older (docs/DEPLOY.md, section 7). */
+const LEFT = 'left/', noteOf = (id: string, ends: number): string => `${LEFT}${id}/${ends}`
+const note = (c: Ctx, id: string, ends: number): Promise<unknown> => c.env.MEDIA.put(noteOf(id, ends), '').catch((e: unknown) => c.failed('cron', e, { step: 'left' }))
 const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at)
 
 /** Closed by who it is, to the end of a day by the world's clock, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
 export async function leave(c: Ctx, typed: unknown): Promise<number> {
   handleIs(c, typed)
-  const id = need(c).id, ends = Math.ceil((c.now + LEAVES) / 864e5) * 864e5, aside = (what: string, table: string, cols: readonly string[], more: Sql) => sql`INSERT INTO set_aside (user_id, what, v) SELECT ${id}, ${what}, ${new Sql(`json_object(${cols.map((x) => `'${x}', ${x}`).join(', ')}) FROM ${table}`, [])} WHERE by_id = ${id} ${more}`
+  const id = need(c).id, ends = Math.ceil((c.now + LEAVES) / 864e5) * 864e5
   await limit(c, 'leave', 5, 864e5)
+  await setAside(c, id, ends).catch((e: unknown) => { throw isMoved(e) ? no('It is closed already. Sign in again to see how it stands.') : e })
+  // Not after the answer: had back in that moment, it would be closed once more by what comes late.
+  await note(c, id, ends)
+  // Whoever did it: the address is told, and how it is undone.
+  const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
+  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
+  return ends
+}
+/** The account out of sight, and what they did at others' set aside, until `ends`. */
+async function setAside(c: Ctx, id: string, ends: number): Promise<void> {
+  const aside = (what: string, table: string, cols: readonly string[], more: Sql) => sql`INSERT INTO set_aside (user_id, what, v) SELECT ${id}, ${what}, ${new Sql(`json_object(${cols.map((x) => `'${x}', ${x}`).join(', ')}) FROM ${table}`, [])} WHERE by_id = ${id} ${more}`
   // Of two at once, or as staff shuts it, one does nothing: the second put aside what the first had taken from the tables already, which was nothing.
   await outOfSight(c, id, true, [
     only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND banned_at IS NULL)`),
@@ -137,11 +153,7 @@ export async function leave(c: Ctx, typed: unknown): Promise<number> {
     aside('tie', 'ties', ['kind', 'to_id', 'at'], sql`AND kind IN ('follow', 'rival', 'bell', 'mine')`),
     aside('mark', 'marks', ['what', 'of_id', 'at'], sql`AND what IN ('lap-like', 'comment-like', 'analysis-like')`),
     aside('reaction', 'reactions', ['of_id', 'what', 'at_m', 'at'], sql``),
-  ]).catch((e: unknown) => { throw isMoved(e) ? no('It is closed already. Sign in again to see how it stands.') : e })
-  // Whoever did it: the address is told, and how it is undone.
-  const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
-  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
-  return ends
+  ])
 }
 /** What waits for `id`, as rows. */
 const waiting = (id: string, what: string, cols: string): Sql => new Sql(`(SELECT ${cols.split(' ').map((x) => `v ->> '$.${x}' AS ${x}`).join(', ')} FROM set_aside WHERE user_id = ? AND what = '${what}') s`, [id])
@@ -156,6 +168,8 @@ export async function comeBack(c: Ctx): Promise<void> {
     sql`INSERT INTO marks (what, of_id, by_id, at) SELECT s.what, s.of_id, ${id}, s.at FROM ${from('mark', 'what of_id at')} JOIN ${new Sql(`${table} o`, [])} ON o.id = s.of_id WHERE s.what = ${what} AND ${apart(new Sql(`o.${by}`, []))} ON CONFLICT DO NOTHING`,
     sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN (SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`,
   ])
+  // Before it is open again: what is said beside the database would close it anew.
+  await c.env.MEDIA.delete(noteOf(id, u.leaves_at))
   // In the batch once more: staff may be shutting it, or its days have just gone by.
   await outOfSight(c, id, false, [only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at > ${c.now} AND staff_shut = 0)`)], [
     sql`INSERT INTO ties (kind, by_id, to_id, at) SELECT s.kind, ${id}, s.to_id, s.at FROM ${from('tie', 'kind to_id at')} JOIN users o ON o.id = s.to_id WHERE ${apart(new Sql('o.id', []))} ON CONFLICT DO NOTHING`,
@@ -165,17 +179,43 @@ export async function comeBack(c: Ctx): Promise<void> {
       WHEN 'place' THEN EXISTS (SELECT 1 FROM laps o WHERE o.id = substr(s.of_id, 7, instr(substr(s.of_id, 7), ':') - 1)) ELSE 0 END ON CONFLICT DO NOTHING`,
     sql`DELETE FROM set_aside WHERE user_id = ${id}`,
     sql`UPDATE users SET leaves_at = NULL WHERE id = ${id}`,
-  ]).catch((e: unknown) => { throw isMoved(e) ? no('It cannot be brought back any more.') : e })
+  ]).catch(async (e: unknown) => { await note(c, id, u.leaves_at!); throw isMoved(e) ? no('It cannot be brought back any more.') : e })
 }
 /** Those whose days are over (cron.ts); a few a time, for each is a long batch, and any of them: one that fails holds up nobody else, and is said. */
 export async function gone(c: Ctx): Promise<void> {
   let why: unknown
+  // In a database that was put back somebody may be closed who had it back since: of them there is no note any more. Their days begin once more, or the first clean-up deleted who had not left (SRV-102).
+  const back = (await readOf(c, 'restored'))?.at ?? 0
+  if (back > c.now - LEAVES) for (const u of await c.all<{ id: string; leaves_at: number }>(sql`SELECT id, leaves_at FROM users WHERE leaves_at <= ${c.now} AND leaves_at < ${back + LEAVES} LIMIT 200`)) if (!(await c.env.MEDIA.head(noteOf(u.id, u.leaves_at)))) await c.run(sql`UPDATE users SET leaves_at = ${Math.ceil((back + LEAVES) / 864e5) * 864e5} WHERE id = ${u.id} AND leaves_at = ${u.leaves_at}`)
   for (const u of await c.all<{ id: string }>(sql`SELECT id FROM users WHERE leaves_at <= ${c.now} ORDER BY random() LIMIT 10`)) await erase(c, u.id, only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${u.id} AND leaves_at <= ${c.now})`)).catch((e: unknown) => { if (!isMoved(e)) why ??= e })   // had back meanwhile, or deleted by another clean-up at this very moment
   if (why) throw why
 }
 
+/** So long after somebody closed it there may be a copy in which it is open: `COPIES_DAYS`, and a day for the clocks. */
+const NOTED = (COPIES_DAYS + 1) * 864e5
+/** Once a day, and at once where a copy was put back (health.ts `restored`): whoever closed it after that copy was made has it closed again, until the same day as before, or deleted where that is over. Nobody is told twice (SRV-102). */
+export async function leftAgain(c: Ctx): Promise<void> {
+  const last = (await readOf(c, 'left-again'))?.at ?? 0, back = (await readOf(c, 'restored'))?.at ?? 0
+  if (last > c.now - 864e5 && back <= last) return
+  let more = false
+  for (let cursor: string | undefined, end = false; !end;) {
+    const l = await c.env.MEDIA.list({ prefix: LEFT, limit: 500, ...(cursor ? { cursor } : {}) }), old = l.objects.filter((o) => +o.uploaded < c.now - NOTED)
+    if (old.length) await c.env.MEDIA.delete(old.map((o) => o.key))
+    // Closed, and then deleted without waiting: two notes, of which the shorter holds.
+    const ends = new Map<string, number>()
+    for (const o of l.objects) if (!old.includes(o)) { const [, id = '', at = '0'] = o.key.split('/'); ends.set(id, Math.min(Number(at), ends.get(id) ?? Infinity)) }
+    const again = ends.size ? await c.all<{ id: string }>(sql`SELECT u.id FROM json_each(${JSON.stringify([...ends])}) j JOIN users u ON u.id = j.value ->> 0 WHERE j.value ->> 1 <= ${c.now} OR (u.banned_at IS NULL AND u.leaves_at IS NULL)`) : []
+    for (const { id } of again.slice(0, 20)) await (ends.get(id)! <= c.now ? erase(c, id) : setAside(c, id, ends.get(id)!)).catch((e: unknown) => { if (!isMoved(e)) throw e })
+    // Each is a long batch: the rest in a quarter of an hour.
+    if (again.length > 20) more = true
+    end = !l.truncated || more
+    if (l.truncated) cursor = l.cursor
+  }
+  if (!more) await c.run(wrote('left-again', {}, c.now))
+}
+
 /** At once and for good: who staff has shut out, who refused the texts, and who has closed it already and does not want to wait. */
-export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c, typed); await erase(c, need(c).id) }
+export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c, typed); const { id } = need(c); await erase(c, id); c.later(note(c, id, 0)) }
 /** The account and all it did, in one go: either everything is gone, or nothing is. Of one that staff has shut the hash of its address stays, and no more. */
 async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)

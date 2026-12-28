@@ -22,7 +22,9 @@ async function stretch(c: Ctx, s: Swept): Promise<Swept> {
   // The files first, then the rows: a row is always there before its file, so one that comes meanwhile is no stray.
   const l = await c.env.MEDIA.list({ limit: PAGE, ...(s.after ? { startAfter: s.after } : {}) }), end = l.truncated ? l.objects.at(-1)!.key : null
   const rows = await c.all<{ key: string; used_by: string | null; at: number }>(sql`SELECT key, used_by, at FROM blobs WHERE key > ${s.after} ${end === null ? sql`` : sql`AND key <= ${end}`} ORDER BY key LIMIT ${PAGE}`)
-  const to = rows.length === PAGE ? rows.at(-1)!.key : end, files = to === null ? l.objects : l.objects.filter((o) => o.key <= to), there = new Set(files.map((o) => o.key)), known = new Set(rows.map((r) => r.key))
+  // Who has closed the account is noted there too, and is no file of anybody's (domains/account/leave.ts).
+  const all = l.objects.filter((o) => !o.key.startsWith('left/'))
+  const to = rows.length === PAGE ? rows.at(-1)!.key : end, files = to === null ? all : all.filter((o) => o.key <= to), there = new Set(files.map((o) => o.key)), known = new Set(rows.map((r) => r.key))
   const strays = files.filter((o) => !known.has(o.key)), old = strays.filter((o) => +o.uploaded < c.now - STRAY), missing = rows.filter((r) => r.used_by !== null && r.at < c.now - 36e5 && !there.has(r.key))
   const now: Swept = { ...s, after: to ?? '', looked: s.looked + files.length, young: s.young + strays.length - old.length, ...(to === null ? { at: c.now } : {}) }
   const odd = (n: number, of: number): boolean => n > MANY && n > of / 2
