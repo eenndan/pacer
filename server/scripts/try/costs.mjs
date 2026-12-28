@@ -105,9 +105,13 @@ ok('a small one', (await say()) === 'forbidden,forbidden,ok')
 await fill(`cost-all|${ip}`, 2000 * M)
 const kept = await say(); await fill(`cost|${oid}`, 20 * M)
 ok('and for all together there is an end as well, with a part for each who was there before', kept === 'forbidden,forbidden,ok' && (await say()) === 'forbidden,forbidden,forbidden')
-const lines = async () => (await db(`SELECT COUNT(*), COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`))[0].join(), then = await lines()
+const lines = async () => new Map(await db(`SELECT key, n FROM limits WHERE key LIKE 'ask|${ip}|%' OR key LIKE 'free%|${ip}|%'`)), then = await lines()
 for (let i = 0; i < 5; i++) await guest.once('social/feed')
-ok('what is refused then writes nothing', (await lines()) === then)
+// A row may go meanwhile: it is a minute's, and the clean-up that another file here calls takes those that are over.
+const since = [...(await lines())].filter(([key, n]) => n !== then.get(key))
+ok(`what is refused then writes nothing${since.length ? `: ${JSON.stringify(since)}` : ''}`, !since.length)
+// Within one minute: a counter that ran out is taken away by the clean-up.
+await unbroken(6e4, 15)
 const often = await there('cost_n', `${far}.9`), nid = (await often.ask('social/me')).id, count = async () => (await db(`SELECT COALESCE(SUM(n), 0) FROM limits WHERE key LIKE 'ask|%' AND instr(key, '${nid}')`))[0][0], had = await count()
 let wrote = 0
 for (let i = 0; i < 30; i++) wrote += (await Promise.all(Array.from({ length: 10 }, () => often.go('/api/more/kept/since', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })))).reduce((n, r) => n + JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((m, x) => m + x[1], 0), 0)
