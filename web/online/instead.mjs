@@ -188,7 +188,7 @@ export const WORDS = [
   ['messages/People.tsx', "import './people.css'", "import { Nobody } from '../../online/first'\nimport './people.css'"],
   ['messages/People.tsx', '<p class="k-meta pp-none">Nobody by that name.</p>', '<Nobody asked={q} class="pp-none" />'],
   // Somebody new has asked, and nobody else wrote: that is what is shown.
-  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
+  ['messages/Threads.tsx', "useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest", "useState<'all' | 'asks' | null>(null), shown = asks.length && (box ?? (rest.length || fresh.length ? 'all' : 'asks')) === 'asks' ? asks : rest"],
   ['messages/Threads.tsx', "label: 'Make a profile'", "label: 'Sign in'"],
   ['social/Aside.tsx', '<b>Make your profile</b><span class="k-meta">A name is enough</span>', '<b>Sign in or join</b><span class="k-meta">No password needed</span>'],
   ['pages/PuzzlePage.tsx', "import type { PageProps } from './index'", "import type { PageProps } from './index'\nimport { Empty } from '../kit/controls'\nimport { shareALap } from '../social/shareALap'"],

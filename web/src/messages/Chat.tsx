@@ -42,7 +42,7 @@ export default function Chat(props: { id: string }) {
   if (data && unread.current === null) unread.current = data.t.unread
   // What was asked, answered and raced between the two stands among their words: it was looked for here, and the conversation was empty.
   const peer = data && !data.t.group ? data.t.people[0]?.handle ?? null : null
-  const beside = useLive(async () => (peer === null ? [] : (await import('./between')).between((await whoReads()).id, peer)), [peer], BETWEEN).data ?? []
+  const beside = useLive(async () => (peer === null ? [] : (await import('./between')).between(peer)), [peer], BETWEEN).data ?? []
 
   // Read while it is looked at.
   useEffect(() => {
@@ -73,7 +73,9 @@ export default function Chat(props: { id: string }) {
 
   // At its foot, unless the reader went up; and older ones put above move nothing.
   const settle = () => { const b = box.current; if (!b) return; if (foot.current) b.scrollTop = b.scrollHeight; else if (was.current) b.scrollTop += b.scrollHeight - was.current; was.current = 0 }
-  useLayoutEffect(settle, [last?.id, data?.all[0]?.id, who, !!data, beside.length])
+  useLayoutEffect(settle, [last?.id, data?.all[0]?.id, who, !!data])
+  // These come after the words, and must not use up what older words are to be put above (`was`).
+  useLayoutEffect(() => { const b = box.current; if (b && foot.current) b.scrollTop = b.scrollHeight }, [beside.length])
   useEffect(() => {
     const b = box.current
     if (!b) return

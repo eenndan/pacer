@@ -54,10 +54,9 @@ async function dress(r: Reader, k: Row): Promise<ReviewRequest> {
 const one = async (r: Reader, id: string): Promise<Row> => { const k = (await rows(r, 'page')).find((x) => x.id === id); if (!k) throw lost('That request'); return k }
 
 /** open: that the reader may answer, the unanswered first; asked: of the reader by name; mine. Newest first. */
-/** `handle`: of those the ones with that driver. */
-export async function reviews(box: ReviewBox, cursor?: string | null, handle?: string): Promise<Page<ReviewRequest>> {
-  const r = await reader(), all = await rows(r, 'list'), who = handle === undefined ? undefined : r.byHandle(handle)?.id ?? ''
-  return dressed(paged(all.filter((k) => (who === undefined || (box === 'mine' ? !!k.people?.includes(who) : k.by === who)) && (box === 'mine' ? k.by === r.id : box === 'asked' ? k.people?.includes(r.id) : k.by !== r.id && !k.closed)), cursor, 8), (k) => dress(r, k))
+export async function reviews(box: ReviewBox, cursor?: string | null): Promise<Page<ReviewRequest>> {
+  const r = await reader(), all = await rows(r, 'list')
+  return dressed(paged(all.filter((k) => (box === 'mine' ? k.by === r.id : box === 'asked' ? k.people?.includes(r.id) : k.by !== r.id && !k.closed)), cursor, 8), (k) => dress(r, k))
 }
 export async function reviewRequest(id: string): Promise<ReviewRequest> { const r = await reader(); return dress(r, await one(r, id)) }
 export async function askReview(d: ReviewAsk): Promise<ReviewRequest> {

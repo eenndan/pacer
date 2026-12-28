@@ -60,12 +60,9 @@ async function mark(c: Ctx, what: 'note-done' | 'review-helped', of: unknown, on
 
 export const reviews = {
   /** open: that the reader may answer; asked: of the reader by name; mine. Newest first. */
-  /** `handle`: of those the ones with that driver, for a conversation. */
-  reviews: async (c, box: unknown, cursor?: string | null, handle?: unknown): Promise<Page<ReviewRequest>> => {
+  reviews: async (c, box: unknown, cursor?: string | null): Promise<Page<ReviewRequest>> => {
     if (box !== 'open' && box !== 'asked' && box !== 'mine') throw no('That could not be read.')
-    const them = handle === undefined || handle === null ? null : await personAt(c, idIn(handle))
-    if (handle !== undefined && handle !== null && !them) return { items: [], next: null }
-    const at = cursorIn(cursor, 2), all = await rows(c, and(box === 'mine' ? sql`k.by_id = ${c.who}` : box === 'asked' ? sql`(k.id IN (SELECT ask_id FROM review_people WHERE user_id = ${c.who})${them ? sql` OR k.id IN (SELECT ask_id FROM reviews WHERE by_id = ${c.who} AND gone_at IS NULL)` : sql``})` : sql`k.by_id <> ${c.who} AND k.closed_at IS NULL`, unmuted(c, BY), them && (box === 'mine' ? sql`(k.id IN (SELECT ask_id FROM review_people WHERE user_id = ${them.id}) OR k.id IN (SELECT ask_id FROM reviews WHERE by_id = ${them.id} AND gone_at IS NULL))` : sql`k.by_id = ${them.id}`),
+    const at = cursorIn(cursor, 2), all = await rows(c, and(box === 'mine' ? sql`k.by_id = ${c.who}` : box === 'asked' ? sql`k.id IN (SELECT ask_id FROM review_people WHERE user_id = ${c.who})` : sql`k.by_id <> ${c.who} AND k.closed_at IS NULL`, unmuted(c, BY),
       at && sql`k.at <= ${at[0]} AND (k.at < ${at[0]} OR (k.at = ${at[0]} AND k.id < ${at[1]}))`), sql`ORDER BY k.at DESC, k.id DESC LIMIT 9`), on = all.slice(0, 8), last = on.at(-1)
     return { items: await dress(c, on), next: all.length > 8 && last ? cursorOf(last.at, last.id) : null }
   },
