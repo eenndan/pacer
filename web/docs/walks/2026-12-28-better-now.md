@@ -22,8 +22,9 @@ As SRV-101.27 has it: new people each time, a phone, a new world for each, nobod
 | before | 4 | 22, 2 | 41 | **14** | 121 | 56 |
 | after | 4 | 24, 0 | 19 | **0** | 47 | 29 |
 | after its words were mended | 2 | 12, 0 | 8 | **0** | 18 | 12 |
+| the last version, a coach | 1 | 6, 0 | 5 | **0** | 14 | 8 |
 
-The coaches had a seventh task after, "Mia asks again: am I better now?", which is in their presses; all three gave the true answer, with the corner that worked and the one that is left. Four and two people are few, the cost is their own word, and I wrote the tasks and built the pages. **What the second reader found was mended after these walks, and was not walked**. Nor was "quicker on Dec 14 than on Dec 3" for "quicker than on Dec 3", nor the place of the driver's month beside a review: on a phone it is under the films now, for over them it pushed them out of sight as it came.
+The coaches had a seventh task after, "Mia asks again: am I better now?", which is in their presses; all four gave the true answer, with the corner that worked and the one that is left. Four, two and one are few, the cost is their own word, and I wrote the tasks and built the pages. What the second reader found was mended after the first six; **of the last version only the coach's half was walked, by one.** The driver's month beside a review stands under the films there, folded, with its first sentence in its head: come late and whole, it had pushed the field one was writing in from under the finger.
 
 ## What stopped them before, and is gone
 - "I wanted a month and the list knows only a week": about ten presses, for both coaches. Jon, who gained the most and drove two days ago, looked stuck and absent.
@@ -43,6 +44,8 @@ Twelve things, all mended. The worst: in Berlin a lap at ten in the evening and 
 - **A corner is told from two laps, not from a habit.** Where several were driven that day, more could be said; it was not tried.
 - A day is that of sharing. Whoever tells the day of driving sees that one, and the coach the other: it is private.
 - "No quicker there yet, as far as GPS can tell": is it no, or not known? (three of six pupils' and coaches' notes.) It is both, and stays so.
+- On the coach's list each driver is measured from a day of their own, to their best and not to where they stand now: read twice by the last two. Why Ana's begins later (it had rained) is only on her page.
+- Beside a review the folded head is cut off on a phone, and is one press.
 - "Send the two": which two? (two of three). They are named on the button beside it.
 - The pages of a review, of Compare and of what one reads are at their size: 0.1 KB is left under a review being written.
 
