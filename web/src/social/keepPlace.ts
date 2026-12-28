@@ -100,7 +100,12 @@ function choice(el: HTMLElement, from: EventTarget | null): boolean {
   return true
 }
 
-const watch = new MutationObserver(look)
+/** What is out of the page has lost the focus already: at once, behind those who see to it themselves in the same step, and before the browser draws (SRV-105: a key pressed
+ *  in the frame between was nobody's). What is only off or hidden loses it when the browser looks at it: `look`. */
+const watch = new MutationObserver(() => {
+  if (spot && !spot.el.isConnected && spot.root.isConnected && document.activeElement === document.body) settle()
+  look()
+})
 addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement
   if (choice(el, e.relatedTarget)) return
