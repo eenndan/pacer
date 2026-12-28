@@ -22,8 +22,9 @@ export function whoSaid(a: string, b: string, s: number, level?: number, at = ''
 export function sureSaid(s: number, level: number): string {
   if (same(s)) return ''
   // To the thousandth where two figures would put it on the other side of the gap: "0.342 s, and it can tell from 0.34".
-  const near = isLevel(s, level), from = `can tell from ${level.toFixed(near === isLevel(s, Number(level.toFixed(2))) ? 2 : 3)}\u00a0s.`
-  return near ? `${Of(UNSURE)}: it ${from}` : `Over the whole lap. Sure: GPS ${from}`
+  const near = isLevel(s, level), from = `${level.toFixed(near === isLevel(s, Number(level.toFixed(2))) ? 2 : 3)}\u00a0s`
+  // The doubt is the shorter of the two: where one takes the other's place it needs no more lines (SRV-83).
+  return near ? `${Of(UNSURE)} (under ${from}).` : `Over the whole lap. Sure: GPS can tell from ${from}.`
 }
 /** Of the one a card or a row is about: "0.146 s quicker than you at Heath Loop"; of a near one with the doubt behind it. */
 export const besideSaid = (s: number, level: number | undefined, whom: string, at = ''): string => `${same(s) ? `The same time as ${whom}` : `${secs(s)} ${s < 0 ? 'quicker' : 'slower'} than ${whom}`}${at && ` at ${at}`}${!same(s) && isLevel(s, level) ? `, ${UNSURE}` : ''}`
