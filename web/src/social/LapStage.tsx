@@ -125,7 +125,10 @@ export function LapStage(props: Props) {
   useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])
   useEffect(() => { if (el.current) el.current.muted = muted }, [muted, film?.url])
   useLayoutEffect(() => {
+    // A speed that nobody asked for, at the line, and a clock at nought: they come with the first metre (SRV-101).
+    box.current!.toggleAttribute('data-first', true)
     const paint = (f: number) => {
+      if (f > 0) box.current?.removeAttribute('data-first')
       write(speed.current, kmh(atFraction(trace.speed, f)))
       write(clock.current, lapTime(atFraction(trace.t, f)))
       const b = bar.current
