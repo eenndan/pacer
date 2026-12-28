@@ -2,7 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
-import { type Run, SPREAD, runsOf } from '../compare/spread'
+import { type Run, runsOf } from '../compare/spread'
 import { heldCorner, rowsOf } from '../compare/walk'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
@@ -11,7 +11,6 @@ import { outlineOf } from './reader'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { comparedOf, differsIn, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
-import { dice } from './scenes'
 import { secs } from '../social/quicker'
 
 /** `a` is the learner. */
@@ -70,7 +69,7 @@ export async function clearest(all: readonly (readonly [LapPost, LapPost])[], mo
   return best?.p ?? null
 }
 
-const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare does: 345 ms was 0.34 here and 0.35 there (SRV-104)
+export const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare does: 345 ms was 0.34 here and 0.35 there (SRV-104)
 /** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
 export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
   const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
@@ -86,25 +85,8 @@ export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: 
   const slow = r.dMs > 0 ? 'a' : 'b', who = names[slow === 'a' ? 0 : 1], y = why(r, slow).replace(/^is /, '')
   return `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(r.dMs)} in C${r.n} alone${y && `: ${y}`}`
 }
-/** The corner that says most, in a few words for a card; null when no corner stands out. */
-export const keyCorner = (f: Facts, names?: readonly [string, string]): string | null => (f.lost[0] ? lossLine(f, f.lost.find((r) => r.n === f.first) ?? f.lost[0], names) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
-
-// ---- voices ----------------------------------------------------------------------------------------------
-
-export type Voice = 'coach' | 'rival' | 'newcomer' | 'joker'
-/** How a sample driver talks: always the same one. */
-export const voiceOf = (userId: string): Voice => (({ 's-10': 'coach', 's-2': 'rival', 's-5': 'rival', 's-6': 'joker', 's-11': 'joker', 's-9': 'newcomer', 's-7': 'newcomer' }) as Record<string, Voice>)[userId] ?? dice(userId).pick(['coach', 'rival', 'newcomer', 'joker'] as const)
-/** One remark about a comparison. `n`: another one of the same voice. */
-export function say(voice: Voice, f: Facts, n = 0): string {
-  const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
-  if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Nothing between us. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
-  if (!top && f.dS > 0 && f.compared.run) return { coach: `Look at ${f.compared.run.name}: ${s2(f.compared.run.ms)} goes there.`, rival: `${s2(f.compared.run.ms)} in ${f.compared.run.name}. Nice.`, newcomer: `Is it one long thing, ${f.compared.run.name}?`, joker: `A little here, a little there: ${s2(f.compared.run.ms)} in ${f.compared.run.name}.` }[voice]
-  if (!top) return { coach: `${SPREAD}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
-  const all: Record<Voice, string[]> = {
-    coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],
-    rival: [`${t} in ${c} alone. I'll take that.`, `${quick} owns ${c}. For now.`],
-    newcomer: [`How do you find ${t} in one corner?${y ? ` I see that ${slow} ${y}, but why?` : ''}`, `Is ${c} the one after the straight? I lose time there too.`],
-    joker: [`${c}: where ${t} goes to retire.`, `I also brake for ${c}. Sometimes twice.`],
-  }
-  return all[voice][n % all[voice].length]!
+/** The corner that says most, in a few words for a card, whichever of the two is ahead; null when no corner stands out. Of a lap that is ahead only what it lost was looked at, and its card said that it is spread. */
+export function keyCorner(f: Facts, names?: readonly [string, string]): string | null {
+  const r = (f.dS < 0 && f.won[0]) || (f.lost.find((x) => x.n === f.first) ?? f.lost[0]), { run } = f.compared
+  return r ? lossLine(f, r, names) : !f.level && run ? `${run.name[0]!.toUpperCase()}${run.name.slice(1)}: ${s2(run.ms)}` : null
 }

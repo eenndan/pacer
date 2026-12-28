@@ -2,7 +2,7 @@
 // Held against the quickest lap there: against the driver's own, GPS cannot tell in most corners, and against the best of everybody in each every corner is a loss. The figures and limits are Compare's. Pure.
 import { isLevel, slotLevel } from '../compare/level'
 import { lossesOf, lostCorners } from '../compare/say'
-import { SPREAD, runName, runsOf } from '../compare/spread'
+import { restOn, runName, runsOf } from '../compare/spread'
 import { type CompareAnswer, partLevel, sumLevel } from '../compare/types'
 import { besideSaid } from './quicker'
 
@@ -44,7 +44,7 @@ export function lapSaid(a: CompareAnswer, whom: string, itsS: number, otherS: nu
   if (!unseen && Math.abs(ways) >= sumLevel(a, 'ways', 0, 1)) out.push(`${s2(ways)} ${ways > 0 ? 'lost' : 'won'} between the corners.`)
   if (out.length < 2 && !isLevel(s, limit)) {
     const run = runsOf(a, 0, 1).filter((r) => r.ms * s > 0).sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms))[0]
-    out.push(run ? `${s2(run.ms)} of it in ${runName(run)}.` : `${SPREAD}.`)
+    out.push(run ? `${s2(run.ms)} of it in ${runName(run)}.` : `${restOn(a, 0, 1)}.`)
   }
   if (blind.length) out.push(`No GPS in ${list(blind.map((v) => `C${v.n}`))}.`)
   const one = level.length === 1

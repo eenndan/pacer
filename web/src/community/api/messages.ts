@@ -5,7 +5,7 @@ import { readTalk, type Talk } from '../../talk/clock'
 import { dropSounds, putSound, soundOf } from '../../talk/keep'
 import { and, byFile } from '../../friends/names'
 import { resolve } from '../attach'
-import { factsOf, say, voiceOf } from '../facts'
+import { factsOf } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, type Reader } from '../reader'
 import { react, reactedTo } from '../reacted'
@@ -46,8 +46,8 @@ async function rows(r: Reader): Promise<Row[]> {
 async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | undefined): Promise<Message> {
   let text = m.text ?? ''
   if (!m.text && m.more?.about) {
-    const { a, b } = m.more.about, laps = await lapsOf([a, b], r)
-    text = laps.size === 2 ? say(voiceOf(m.by), await factsOf(laps.get(a)!, laps.get(b)!), m.more.n) : 'One of those laps is gone.'
+    const { about: { a, b }, n } = m.more, laps = await lapsOf([a, b], r)
+    text = laps.size === 2 ? await Promise.all([import('../voices'), factsOf(laps.get(a)!, laps.get(b)!)]).then(([v, f]) => v.say(v.voiceOf(m.by), f, n)) : 'One of those laps is gone.'
   }
   const does = reacted(`message:${m.id}`)
   return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.talk && !m.deleted ? { talk: m.talk } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),
