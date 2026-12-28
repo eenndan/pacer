@@ -1,4 +1,5 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
+import { hundredths } from '../app/format'
 import { type CompareAnswer, type Span, partLevel, sumLevel } from './types'
 
 /** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
@@ -99,3 +100,9 @@ const LINE_SHARE = 0.3, LINE_MS = 100
 /** What the parts that are level by themselves come to, those told in a run left out, ms: the time that is spread over the lap. */
 export const restOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0, runs = runsOf(a, focus, ref)): number =>
   a.parts.reduce((s, p, k) => { const d = p.ms[focus]! - p.ms[ref]!; return s + (Math.abs(d) >= partLevel(p, focus, ref) || runs.some((r) => inRun(r, k)) ? 0 : d) }, 0)
+/** Of a gap that no part of the lap, nor several together, tells of: spread over it, or for the most part in one place that GPS cannot be sure of. "Spread over the lap" stood over a list in which C6 had 0.077 of 0.084 (SRV-104.26). */
+export function thinIn(a: Pick<CompareAnswer, 'parts' | 'spans'>, focus: number, ref = 0): [where: string, ms: number, /** From what GPS is sure there, ms. */ from: number] | null {
+  const d = a.parts.map((p) => p.ms[focus]! - p.ms[ref]!), gap = d.reduce((s, v) => s + v, 0), k = d.reduce((x, v, i) => (v * gap > 0 && (x < 0 || Math.abs(v) > Math.abs(d[x]!)) ? i : x), -1)
+  return k < 0 || Math.abs(d[k]!) <= Math.abs(gap) / 2 || Math.abs(d[k]!) >= partLevel(a.parts[k]!, focus, ref) /* told as it is */ || [focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < a.parts[k]!.to && y > a.parts[k]!.from)) ? null : [/ to /.test(a.parts[k]!.name) ? `on the way from ${a.parts[k]!.name.replace(/\bline\b/i, 'the line')}` : `in ${a.parts[k]!.name}`, Math.abs(d[k]!), partLevel(a.parts[k]!, focus, ref)]
+}
+export const thinSays = ([where, ms]: readonly [string, number, number]): string => `${hundredths(ms)} s shows ${where}, too little for GPS to be sure there`
