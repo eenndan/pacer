@@ -83,3 +83,7 @@
 - A driver's laps show their track and day.
 - What a first lap takes also says how with a phone alone: a timing app and its file.
 - Blocking somebody asks in red, and the letters of your name are whole in their field.
+- A lap's page says in one line where most was lost, under what its driver wrote.
+- The number of a corner no longer runs into "slow - fast" on a lap's picture.
+- The menu has your clubs, and says what Library, Days and Season are.
+- Less on the page: badges are under Progress, and a phone has no letter keys in Settings.

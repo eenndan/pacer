@@ -308,7 +308,7 @@ export default function Comments(props: CommentsProps) {
         <form class="cm-form" onSubmit={send}>
           {error ? <p class="cm-err" role="alert">{error}</p> : null}
           {answered ? <p class="cm-to"><span>Replying to <b>{answered.author.name}</b></span><button type="button" aria-label="Not a reply" onClick={() => answer(null)}><Icon name="x" size={16} /></button></p>
-            : here || drawn ? (
+            : (here && !(about === 'lap' && here.f * L < 1 && here.to === undefined)) || drawn ? (
               <div class="cm-where">
                 {drawn || !here ? null : <div class="cm-pick" role="radiogroup" aria-label="What it is about">
                   {choice('here', momentOf(post, corners, here.f * L, here.to === undefined ? undefined : here.to * L).text, 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}

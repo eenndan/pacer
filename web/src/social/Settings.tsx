@@ -125,7 +125,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <Line icon="gauge" title="Units" wide><Units /></Line>
           <div class="st-tick"><Icon name="eye" size={22} /><Cues /></div>
           <div class="st-tick wide-only"><Icon name="video-camera" size={22} /><SmallVideo /></div>
-          <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div>
+          {/* A phone has none (SRV-101). */}{matchMedia('(any-hover: hover)').matches ? <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div> : null}
         </Group>
         {me ? <Group id="st-news" title="Activity"><Away /><Parts /></Group> : null}
         {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}

@@ -222,6 +222,9 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
       const say = (w, s) => CS.lapSaid(w, 'Mika', 40 + s, 40).replaceAll('\u00a0', ' '), five = of(Array(5).fill([60, 0])), out = of([[300, 0], [0, 0]]), hole = of([[0, 0], [0, 0]], [[2.1 / 5, 2.9 / 5]])
       out.parts[2].ms = [1000, 1290, 1000]; hole.parts[2].ms = [1600, 1000, 1000]
       eq('...all of it in words, the whole gap first', say(w, 0.49), '0.490 s slower than Mika. Lost in C1 (0.27 s). Won in C2 (0.15 s). As quick in C3, the last.')
+      const short = (w, s, gap = false) => CS.shortSaid(w, 'Mika', 40 + s, 40, gap).replaceAll('\u00a0', ' ')
+      eq('on the first screen: where the most is lost, and the last corner', [short(w, 0.49), short(w, 0.49, true), short(five, 0.3), short(of([[20, 0], [-30, 0]]), -0.01), short(of([[-200, 0], [-20, 0]]), -0.2), short(of([[270, 0], [0, 0], [300, 0]]), 0.6), short(of([[270, 0], [-150, 0]]), 0.12), short(out, 0.01)],
+        ['Lost most in C1 (0.27 s) to Mika. Last corner: as quick.', '0.490 s slower than Mika. Lost most in C1 (0.27 s). Last corner: as quick.', 'A little lost everywhere to Mika, in no one corner.', 'As quick in every corner as Mika.', 'Nowhere slower than Mika, and quicker in C1 (0.20 s).', 'Lost most in C3, the last (0.30 s) and C1 (0.27 s) to Mika.', 'Lost most in C1 (0.27 s) to Mika. Last corner: 0.15 s quicker.', 'As quick in every corner as Mika.'])
       eq('...a little in every corner is not "as quick"', say(five, 0.3).startsWith('0.300 s slower than Mika. ') && say(five, 0.3).length > 60, true)
       eq('...two that are level everywhere', say(of([[20, 0], [-30, 0]]), -0.01), '0.010 s quicker than Mika, too close for GPS to be sure. As quick in every single corner.')
       eq('...what is won back on the way out is said with its corner', [/C1 \(0\.30 s\)/.test(say(out, 0.01)), /between the corners/.test(say(out, 0.01))], [true, false])

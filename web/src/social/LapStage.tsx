@@ -60,11 +60,15 @@ function Numbers(props: { of: LapTrace; corners: readonly Corner[]; rival: Rival
   return (
     <div ref={box} class="ls-numbers" aria-hidden="true">{n > 0 ? props.corners.map((c) => {
       const f = Math.round(((c.enter + c.exit) / 2) * n), a = Math.max(0, f - 2), b = Math.min(n, f + 2), dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, out = c.left ? OFF : -OFF
-      return <b key={c.n} style={{ left: `${Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out))}px`, top: `${Math.max(10, py[f]! + (dx / l) * out)}px` }}>C{c.n}</b>
+      // Clear of what says which end of the colours is slow: "C4slow" (seen by seven of ten, SRV-101).
+      const x = Math.max(12, Math.min(size.w - 12, px[f]! - (dy / l) * out)), y = Math.max(10, py[f]! + (dx / l) * out), clear = Math.abs(y - KEY.y) < 16 && x > size.w - KEY.w ? size.w - KEY.w : x
+      return <b key={c.n} style={{ left: `${clear}px`, top: `${y}px` }}>C{c.n}</b>
     }) : null}{n > 0 && props.rival ? <Other of={props.of} it={props.rival} from={props.from} cursor={props.cursor} w={size.w} h={size.h} /> : null}</div>
   )
 }
 const OFF = 24
+/** Where the key of the colours stands (lapStage.css .ls-heat): its middle from the top, and how far it reaches from the right. */
+const KEY = { y: 84, w: 146 }
 
 interface Props {
   post: LapPost; isMine: boolean; cursor: Cursor; sync: MutableRef<Clip | null>; corners: readonly Corner[]

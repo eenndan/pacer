@@ -16,7 +16,9 @@ export default {
     expect(await page.locator('.ls-numbers b').count() === all.length || await page.locator('.ls video').count(), 'the corners have no number on the picture')
     step('all of it in a sentence, on the first screen')
     const sum = page.locator('.lp-sum')
-    expect((await sum.boundingBox()).y < 720 && /the last corner|every corner|slower than|quicker than/.test(await sum.innerText()), await sum.innerText())
+    // Under the driver's own words, of which this lap has two lines; and the whole of it over the corners (SRV-101).
+    expect((await sum.boundingBox()).y + 21 < (await page.locator('#nav').boundingBox()).y && /the last|every corner|nowhere slower/i.test(await sum.innerText()), await sum.innerText())
+    expect(/\ss slower than \S.*Lost in C/.test(await page.locator('.dr-sum').innerText()), await page.locator('.dr-sum').innerText())
     step('the figures are a press away, and the picture says how good it was')
     expect(!(await rows.last().locator('.dr-fig').isVisible()), 'the figures stand there unasked')
     await rows.last().locator('.dr-go').click()

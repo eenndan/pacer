@@ -59,7 +59,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
         {shut(post) ? <Icon name={SIGN[post.visibility]} size={16} label={shut(post)!} /> : null}
         {post.session ? <Icon name="rows" size={16} /> : null}
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
-        {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}
+        {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : null}
       </span>
       <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} /><small>{props.here ? whose(post) : post.track.name}</small>{props.under ? <small>{props.under}</small> : null}</span></span>
     </>
