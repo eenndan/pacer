@@ -11,7 +11,7 @@ import { subject } from '../app/pass'
 import { pickedRef, store, useStore } from '../app/store'
 import { chaptersOf } from './chapters'
 import { expectPair, pairExport, passPair, type Pair } from './compareOptions'
-import { covers, filmless } from '../analysis/beside'
+import { covers, filmAway, filmless } from '../analysis/beside'
 import { costOf, filmFrom, footageS, roomLine, roomNow } from './estimate'
 import { noGhost } from './extras'
 import { startExport } from './index'
@@ -215,7 +215,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         </div>
         <div class="xp-side">
           <Row name="What">
-            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && filmless(s) ? 'No video in this recording' : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
+            <div class="xp-wrap">{WHATS.map(([w, t]) => <Chip key={w} name={w} on={c.what === w} no={w !== 'data' && filmless(s) ? (filmAway(s) ? 'Its video is not here: choose the file on the recording' : 'No video in this recording') : w === 'pass' && !keys.length ? 'No corners were found' : w === 'compare' && !other && laps.length < 2 ? 'Needs two laps' : ''} onClick={() => set({ what: w })}>{t}</Chip>)}</div>
             {c.what === 'pass' && <div class="xp-strip" ref={once(inSight)}>{keys.map((k) => <Chip key={k} on={k === key} name={label(k)} onClick={() => pick(() => setKey(k))}>{label(k)}</Chip>)}</div>}
             {(c.what === 'lap' || c.what === 'pass' || still || (c.what === 'data' && c.data === 'channels')) && lapChips(lap.n, setLapN)}
             {c.what === 'compare' && <><div class="xp-ab"><span class="a">A</span>{lapChips(lap.n, setLapN, other ? undefined : bN)}</div>

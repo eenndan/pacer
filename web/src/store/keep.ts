@@ -5,17 +5,19 @@
 import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { isOld } from './db'
-import { loadCached, remember, uncut, type CachedSession } from './sessions'
+import { loadCached, remember, uncut, type CachedSession, type SessionRecord } from './sessions'
 
 export interface BootOptions {
   /** The folder the files came from, when the user picked or dropped one. */
   dir?: FileSystemDirectoryHandle
   /** A Recent entry being reopened with unchanged files: show its cached Session. */
   cachedId?: string
+  /** SRV-100: opened without its files: what is kept of it, and its record, which stands for them. */
+  without?: { kept: CachedSession; rec: SessionRecord }
 }
 
 export const cachedFor = (opts: BootOptions): Promise<CachedSession | undefined> =>
-  opts.cachedId ? loadCached(opts.cachedId) : Promise.resolve(undefined)
+  opts.without ? Promise.resolve(opts.without.kept) : opts.cachedId ? loadCached(opts.cachedId) : Promise.resolve(undefined)
 
 export function keep(session: Session, opts: BootOptions): void {
   // After the view's first frame: cloning the Session into IndexedDB must not delay it.

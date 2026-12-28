@@ -97,8 +97,12 @@ export interface SessionRecord {
 const inIt = (r: SessionRecord, c: ChapterRef): boolean => r.chapters.some((d) => d.name === c.name && d.size === c.size && d.lastModified === c.lastModified)
 /** WEB-172: `a` is part of the recording that `b` has more of (library._keeps): one chapter opened alone, beside all of them. */
 export const partOf = (a: Pick<SessionRecord, 'key' | 'chapters'>, b: SessionRecord): boolean => a.key === b.key && b.chapters.length > a.chapters.length && a.chapters.every((c) => inIt(b, c))
+/** SRV-100: the open recording's files where this browser cannot reach them: their names, sizes and dates, which is all that its record is found by. So what is set or
+ *  written on it is kept as ever, though the page has no film (`store.files` is empty). Nothing may be read out of them. */
+let unheld: ChapterFile[] = []
+export const holdNone = (rec: SessionRecord | null): void => { unheld = rec?.chapters.map((c) => ({ name: c.name, handle: c.handle, file: { name: c.name, size: c.size, lastModified: c.lastModified } as File })) ?? [] }
 /** SRV-41: a film beside another logger's file is kept after that file: by it the recording is known. */
-export const wholeOf = (chapters: ChapterFile[]): ChapterFile[] => (chapters[0]?.of ? [chapters[0].of, ...chapters] : chapters)
+export const wholeOf = (chapters: ChapterFile[]): ChapterFile[] => { const all = chapters.length ? chapters : unheld; return all[0]?.of ? [all[0].of, ...all] : all }
 export const refsOf = (chapters: ChapterFile[]): ChapterRef[] => wholeOf(chapters).map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle }))
 /** The record that `files`, opened together, are kept in: one that has more of the recording stays as it is. */
 export const homeOf = (all: SessionRecord[], key: string, files: ChapterRef[]): SessionRecord | undefined =>
@@ -154,9 +158,10 @@ export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due |
 
 /** The cached Session, or none. WEB-106: with mph chosen, one kept by an older build that has speeds in km/h only
  *  counts as none, so its files (a reopen has them) are scanned once more. WEB-162: so does one kept while its moved line was still
- *  cutting the laps, the page closed before they came. */
-export const loadCached = (id: string): Promise<CachedSession | undefined> =>
-  Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c?.session.track.name && r?.track && (c.session.track.name = r.track), c)), () => undefined)
+ *  cutting the laps, the page closed before they came.
+ *  SRV-100: `alone`: there are no files to scan, so km/h have to do. */
+export const loadCached = (id: string, alone = false): Promise<CachedSession | undefined> =>
+  Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c?.session.track.name && r?.track && (c.session.track.name = r.track), c)), () => undefined)
 
 export function setCount(n: number): void {
   try {
@@ -317,7 +322,7 @@ const ends = (e: Earth | undefined): number[] => (e ? [...(e.start ?? []), ...e.
 /** WEB-179: the lines as they lie on the Earth, into the record of the recording, also when only some of its chapters are open: the next opening,
  *  of any of them, is timed by these (sidecar.py). Its row stays as it is until then (library.upsert). */
 export async function saveEarth(session: Session, chapters: ChapterFile[], e: Earth): Promise<void> {
-  if (!chapters[0]) return
+  if (!wholeOf(chapters)[0]) return
   const by = frameOf(session)
   await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
     const was = homeOf(all, session.key, refsOf(chapters))
@@ -330,7 +335,7 @@ export async function saveEarth(session: Session, chapters: ChapterFile[], e: Ea
 }
 /** The lines set on this recording with other chapters open than now, which this Session does not have yet. */
 export async function earthOf(session: Session, chapters: ChapterFile[]): Promise<Earth | null> {
-  if (!chapters[0]) return null
+  if (!wholeOf(chapters)[0]) return null
   const all = await getAll<SessionRecord>('sessions').catch((): SessionRecord[] => []), files = refsOf(chapters), home = homeOf(all, session.key, files)
   const e = home?.earth ?? all.find((r) => r.earth && r.key === session.key && r.chapters.length < files.length && partOf(r, { key: r.key, chapters: files } as SessionRecord))?.earth
   return e && `${e.by}` !== `${frameOf(session)}` ? e : null
@@ -382,6 +387,6 @@ export async function storedFilm(session: Session, chapters: ChapterFile[]): Pro
 }
 /** The film that is being read, or was stopped: one at a time, in a row of its own that goes when it is done. No picture is in it. */
 const HALF = '~film'
-export const filmId = (s: Session, chapters: ChapterFile[]): string => `${chapters[0] ? sessionId(s.key, wholeOf(chapters)[0]!.file) : s.key} ${filmOf(s)}`
+export const filmId = (s: Session, chapters: ChapterFile[]): string => `${wholeOf(chapters)[0] ? sessionId(s.key, wholeOf(chapters)[0]!.file) : s.key} ${filmOf(s)}`
 export const keepHalf = <T extends { of: string }>(half: T | null): Promise<void> => change(['cache'], [], () => [half ? { store: 'cache', put: { ...half, id: HALF } } : { store: 'cache', del: HALF }]).catch(() => {})
 export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => { const h = await get<T>('cache', HALF).catch(() => undefined); return h?.of === of ? h : null }

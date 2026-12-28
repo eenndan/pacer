@@ -26,9 +26,10 @@ export function pickSmall(on: boolean): void {
 
 /** As it was measured, whatever times the page shows: one that only the film or the steadier times found is not posted (SRV-48.1). */
 const lapNow = (): Lap | null => { const { session: s, selectedLapN: n } = store.get(); return s?.laps.find((l) => l.n === n && l.valid) ?? s?.laps.find((l) => l.n === s.summary.fastestN) ?? null }
+const lapPost = (from: HTMLElement, n?: number): void => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, false, n)).catch(failed)
 const failed = (e: unknown): void => { console.error(e); store.set({ error: "That didn't load — try again." }) }
 export const SHARE: readonly (readonly [IconName, () => string, (from: HTMLElement) => void, boolean?])[] = [
-  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from)).catch(failed)],
+  ['share', () => `Post lap ${lapNow()?.n ?? ''}`, (from) => lapPost(from)],
   ['race', () => 'Post the whole session', (from) => void import('../social/ShareSheet').then((m) => m.openShareSheet(from, true)).catch(failed), true],
   ['whole', () => `Picture of lap ${lapNow()?.n ?? ''}`, (from) => post(from, false)],
   ['frameFwd', () => `Vertical clip of lap ${lapNow()?.n ?? ''}`, (from) => post(from, true)],
@@ -40,7 +41,10 @@ function post(from: HTMLElement, clip: boolean): void {
 
 function Share({ from, close }: { from: HTMLElement; close: () => void }) {
   const many = (store.get().session?.laps.filter((l) => l.valid).length ?? 0) > 1
+  // SRV-100: the lap last looked at was the only one offered, and it went out for the best.
+  const best = store.get().session?.summary.fastestN ?? null, other = best !== null && lapNow()?.n !== best
   return <div role="menu" aria-label="Share">
+    {other ? <button type="button" role="menuitem" onClick={() => { close(); lapPost(from, best) }}><Icon n="share" /><span>Post your best lap, {best}</span></button> : null}
     {SHARE.filter((x) => many || !x[3]).map(([icon, name, run]) => (
       <button type="button" role="menuitem" key={name()} onClick={() => { close(); run(from) }}><Icon n={icon} /><span>{name()}</span></button>
     ))}

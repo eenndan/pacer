@@ -2,6 +2,7 @@
 // the demo's (demo/virtualClock.ts), so Play, the lap rows, the passes and the marks run the code a video runs. Its own lazy chunk.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { filmAway } from '../analysis/beside'
 import type { Session } from '../contracts'
 import { VirtualClockSync } from '../demo/virtualClock'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
@@ -45,7 +46,7 @@ function draw(c: HTMLCanvasElement, s: Session, lapN: number | null, idx: number
 export default function NoVideo(props: DemoPlayerProps) {
   const canvas = useRef<HTMLCanvasElement>(null), clock = useRef<HTMLSpanElement>(null), sync = useRef<VirtualClockSync | null>(null), now = useRef(props)
   now.current = props
-  const [playing, setPlaying] = useState(false), from = props.session.raw.logger!
+  const [playing, setPlaying] = useState(false), from = props.session.raw.logger, away = filmAway(props.session)
   useEffect(() => {
     const c = canvas.current!, v = new VirtualClockSync(props.session)
     sync.current = v
@@ -81,7 +82,7 @@ export default function NoVideo(props: DemoPlayerProps) {
       <canvas ref={canvas} class="player-pic" onClick={toggle} role="img" aria-label="The lap's line and where the kart is on it" />
       <div class="player-row">
         <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>{playing ? PAUSE : PLAY}</button>
-        <span class="player-note">{from.film ? 'The video does not have this lap' : `No video: another logger's ${from.format}, ${from.hz} Hz`}{from.derived ? ', speed from its places' : ''}</span>
+        <span class="player-note">{away || !from ? 'Without its film' : from.film ? 'The video does not have this lap' : `No video: another logger's ${from.format}, ${from.hz} Hz`}{from?.derived ? ', speed from its places' : ''}</span>
         <span ref={clock} class="player-clock" aria-label="lap time">0:00.000</span>
       </div>
     </div>

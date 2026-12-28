@@ -31,7 +31,7 @@ const FILES: Record<Files, [said: string, more: string]> = {
   ask: ['Files linked', 'The browser asks before it reads the files again.'],
   gone: ['Files not found', 'Moved, renamed, deleted, or on a drive that is not connected.'],
   changed: ['Files changed', 'Not the bytes that were read: opening it reads them anew.'],
-  none: ['Files not linked', 'This browser keeps no link to them: drop them again to open it.'],
+  none: ['Files not linked', 'This browser keeps no link to a file.'],
 }
 const ORDERS = {
   newest: ['Newest first', (a: Kept, b: Kept) => drivenAt(b.rec) - drivenAt(a.rec)],
@@ -61,8 +61,8 @@ const logbook = () => import('./Logbook'), friends = () => import('../friends/Sh
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
-  const { session: s, files } = store.get(), r = s && files[0] ? homeOf(all, s.key, refsOf(files)) : undefined
-  return r?.chapters.length === refsOf(files).length ? r.id : ''
+  const { session: s, files, demo } = store.get(), refs = refsOf(files), r = s && !demo && refs[0] ? homeOf(all, s.key, refs) : undefined
+  return r?.chapters.length === refs.length ? r.id : ''
 }
 
 /** Opens it as the drop screen's Recent list does; over an open session as a drop does. */
@@ -76,6 +76,7 @@ export async function openKept(rec: SessionRecord, say: (line: string) => void):
       return void m.reboot(chapters, opts)
     }
     location.hash = '#/analyse'
+    if (opts.without) return say('Reload the page, then open it again.')   // the drop screen's list, which opens the first, did not come
     dropHandles(opts.dir ? [opts.dir] : chapters.map((c) => c.handle!))
   })
 }
@@ -121,7 +122,7 @@ function Sheet(props: SheetOf) {
         <div><dt>Laps</dt><dd>{rec.lapCount}</dd></div>
         <div title={more}><dt>Files</dt><dd class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : ''} data-files={props.files}><small>{said.replace('Files ', '')}</small></dd></div>
       </dl>
-      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}</p> : null}
+      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}{props.files === 'none' || props.files === 'gone' ? rec.cached ? ' Its laps open all the same; the film once you choose the file.' : ' Choose the file again to open it.' : ''}</p> : null}
       {props.like ? <p class="k-meta">{props.like}</p> : null}
       <SheetRow icon={<Icon name="play" />} title="Open" onClick={() => { props.onOpen(); close() }} />
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" onClick={() => { close(); setTimeout(() => void import('./PostSource').then((m) => m.postKept(props.k)), 220) }} /> : null}

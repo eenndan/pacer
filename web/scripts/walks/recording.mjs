@@ -291,6 +291,13 @@ export default {
     await page.addInitScript(() => { delete window.showOpenFilePicker })   // as in Safari and Firefox, which keep no link to a file
     await on('button', /^Open /).first().waitFor()
     await page.reload()
+    // Its laps are kept here, so no file is asked for (SRV-100); once they are not, it is.
+    await on('button', /^Open /).first().click()
+    await on('grid', 'Laps').waitFor()
+    step('its laps are no longer kept')
+    await page.evaluate(() => new Promise((ok) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction('cache', 'readwrite'); t.objectStore('cache').clear(); t.oncomplete = () => { q.result.close(); ok() } } }))
+    await go('#/library')
+    await page.reload()
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open /).first().click()])
     await asked.setFiles(RECORDING)
     await on('grid', 'Laps').waitFor()

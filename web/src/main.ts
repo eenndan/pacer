@@ -155,15 +155,16 @@ async function start(collect: Promise<Collected>): Promise<void> {
   msg.textContent = ''
   reads()
   const { files, none, ...opts } = await gather(collect)
-  if (!files.length) {
+  const kept = opts.without?.rec   // SRV-100: opened from what is kept of it
+  if (!files.length && !kept) {
     busy = false
     msg.textContent = none
     performance.mark('pacer:settled')   // nothing is being opened (later.ts)
     return
   }
   showAck(
-    files.map((f) => f.name),
-    files.reduce((s, f) => s + f.file.size, 0),
+    kept ? [kept.name] : files.map((f) => f.name),
+    kept ? kept.bytes : files.reduce((s, f) => s + f.file.size, 0),
   )
   // Mark once the acknowledgement has been painted, not merely scheduled.
   requestAnimationFrame(() => mark('ack'))
