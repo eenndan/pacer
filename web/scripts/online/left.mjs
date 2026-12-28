@@ -101,12 +101,13 @@ try {
   ok('each tab of Compare, Map as well, is as wide as a finger', !small.length, small.join())
   await ben.shot('compare')
   const over = () => ben.page.evaluate(() => { const t = document.querySelector('.k-toast')?.getBoundingClientRect(), n = document.querySelector('#nav.dock')?.getBoundingClientRect(); return !t ? 'no line' : !n ? 'no bar' : t.bottom > n.top && t.top < n.bottom ? `over the bar at ${Math.round(t.top)}` : '' })
+  // A line goes with the page it came on, and what was told once is not told again (a follow taken back and done anew): so each page has a comment of its own.
   let lines = 0
-  for (const [h, press] of [[`#/lap/${a.id}`, async () => { await ben.page.locator('main').getByRole('button', { name: /^(Save|Like|More)/ }).first().click(); await ben.wait(300) }], ['#/', null], ['#/tracks', null], [`#/track/${a.track.id}`, null], ['#/me', null]]) {
+  for (const [h, press] of [[`#/lap/${a.id}`, async () => { await ben.page.locator('main').getByRole('button', { name: /^(Save|Like|More)/ }).first().click(); await ben.wait(300) }], ['#/', null], ['#/tracks', null], [`#/track/${a.track.id}`, null], ['#/me', null], ['#/days', null], ['#/duels', null], ['#/settings', null]]) {
     await ben.go(h, 2500)
     if (press) await press().catch(() => {})
     let saw = await over()
-    if (saw === 'no line') { await ann.ask('social/follow', 'ben', false); await ann.ask('social/follow', 'ben', true); for (let i = 0; i < 12 && saw === 'no line'; i++) { await ben.wait(250); saw = await over() } }
+    if (saw === 'no line') { await ann.ask('social/comment', b.id, `Seen from ${h.slice(2, 8)}`); for (let i = 0; i < 24 && saw === 'no line'; i++) { await ben.wait(250); saw = await over() } }
     if (saw === 'no line') console.log(`     (none came on ${h.slice(0, 8)})`)
     else { lines++; ok(`a line in passing leaves the bar free on ${h.slice(0, 8)}`, !saw, saw) }
   }
