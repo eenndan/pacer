@@ -106,10 +106,11 @@ export default function Goals(props: { me: User }) {
     <div class="gls">
       <section aria-labelledby="soc-goals">
         <h2 id="soc-goals">Goals</h2>
-        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}
         {goals.error ? <Failed line={goals.error} retry={goals.retry} /> : !goals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the goals" />
           : goals.data.length ? <ul class="soc-goals">{goals.data.map((g) => <OneGoal key={g.id} goal={g} onDrop={async () => { await api.dropGoal(g.id); await again() }} />)}</ul>
-            : <p class="soc-empty">No goal yet. Set a time above, or press Beat this lap on a lap or in a leaderboard.</p>}
+            : <p class="soc-empty">No goal yet. Set a time below, or press Beat this lap on a lap or in a leaderboard.</p>}
+        {goals.data?.length ? <h3>Another goal</h3> : null}
+        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}
       </section>
       <section aria-labelledby="soc-rivals">
         <h2 id="soc-rivals">Rivals</h2>

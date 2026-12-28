@@ -463,7 +463,7 @@ export interface Versus { a: UserProfile; b: UserProfile; /** By track name, the
 // ---- WEB-119: a driver's own progress, goals and rivals ------------------------------------------------
 
 /** One shared lap where only its place in a driver's progress is wanted. */
-export interface ProgressLap extends Pick<LapPost, 'id' | 'lapTimeS' | 'createdAt' | 'conditions'> {
+export interface ProgressLap extends Pick<LapPost, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs' | 'droveOn'> {
   /** The timed laps it is the best of: those of its session, or 1. */
   timed: number
 }

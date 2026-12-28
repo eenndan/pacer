@@ -65,12 +65,6 @@ export function OwnRecordings() {
     </section>
   )
 }
-/** How many laps are in them, for the figures at the head of my page. */
-export function OwnLaps() {
-  const { data: all } = useKept(), n = lapsIn(all ?? [])
-  return n ? <div class="own-driven"><dd>{n}</dd><dt title="In your recordings, in this browser alone"><Icon name="lock-simple" size={12} />Driven</dt></div> : null
-}
-
 /** Under Progress: each track that my recordings know by its name, the best of each session there. */
 export default function OwnProgress(props: { /** Nothing is shared: what to say with no recording either. */ alone: boolean; none: () => ComponentChildren }) {
   const { data: all } = useKept()

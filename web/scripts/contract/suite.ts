@@ -2,6 +2,7 @@
 // record should be is worked out here from the laps themselves, never with the app's own arithmetic (maths.ts): a
 // defect there would otherwise be its own witness. web/docs/social/BACKEND.md says the same in words.
 
+import { keptOf } from '../../src/compare/level'
 import {
   ABOUT_MAX, CAPTION_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, TITLE_MAX, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type ChallengeDraft, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
   type LapSetup, type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
@@ -613,7 +614,7 @@ const suite: Record<string, Run> = {
     const want = (l: LapPost[]) => {
       const by = new Map<string, LapPost[]>()
       for (const p of l) by.set(`${p.track.id}|${p.vehicleClass}`, [p, ...(by.get(`${p.track.id}|${p.vehicleClass}`) ?? [])])
-      return [...by.values()].map((g) => [g[0]!.track, g[0]!.vehicleClass, g.map((p) => ({ id: p.id, lapTimeS: p.lapTimeS, createdAt: p.createdAt, conditions: p.conditions, timed: p.session?.laps.length ?? 1 }))])
+      return [...by.values()].map((g) => [g[0]!.track, g[0]!.vehicleClass, g.map((p) => ({ id: p.id, lapTimeS: p.lapTimeS, createdAt: p.createdAt, conditions: p.conditions, timed: p.session?.laps.length ?? 1, ...keptOf(p) }))])
     }
     const holds = async (r: SocialApi, handle: string, what: string) => { const l = await every((c) => r.userLaps(handle, c), 'userLaps'); same((await r.progress(handle)).map((t) => [t.track, t.vehicleClass, t.laps]), want(l), what); return l.length }
     let n = 0

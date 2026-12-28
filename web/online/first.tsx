@@ -4,8 +4,8 @@ import { toast } from '../src/kit/toast'
 import './first.css'
 
 const lost = (e: unknown): void => { console.error(e); toast("That didn't load. Try again", { bad: true }) }
-/** `club`: into it. Otherwise to one's own page. */
-export const invite = (club?: { id: string; name: string }): void => void import('./invite').then((m) => m.openInvite(club), lost)
+/** `club`: into it. Otherwise to one's own page. `title`: as the button that was pressed. */
+export const invite = (club?: { id: string; name: string }, title?: string): void => void import('./invite').then((m) => m.openInvite(club, title), lost)
 export const Invite = (props: { main?: boolean; small?: boolean }) => <button type="button" class={`k-btn ${props.main ? 'primary' : ''} ${props.small ? 'small' : ''}`} onClick={() => invite()}>Invite a friend</button>
 export const tryDemo = (): void => document.querySelector<HTMLElement>('#demo')?.click()
 export const Demo = () => <button type="button" class="k-btn" onClick={tryDemo}>Try the demo</button>

@@ -131,7 +131,7 @@ const STEPS = {
     const from = await page.evaluate(() => performance.now()), gaps = await page.evaluate(() => window.__scroll(45, 300)), long = await page.evaluate((a) => window.__long.filter(([s]) => s > a).map(([, d]) => d), from)
     return { 'home first picture': first, 'home scroll': { ms: Math.max(...gaps), dropped: gaps.reduce((n, g) => n + Math.max(0, Math.round(g / 16.7) - 1), 0), blocked: long.reduce((n, d) => n + d - 50, 0), longest: Math.max(0, ...long) } }
   },
-  me: async (page) => { await fresh(page, '#/about', has('main h1')); await wait(800); return { 'me': await timed(page, goTo(page, '#/me'), () => location.hash === '#/me' && document.querySelectorAll('main a[href*="#/lap/season-"]').length > 5) } },
+  me: async (page) => { await fresh(page, '#/about', has('main h1')); await wait(800); return { 'me': await timed(page, goTo(page, '#/me?laps'), () => location.hash === '#/me?laps' && document.querySelectorAll('main a[href*="#/lap/season-"]').length > 5) } },
   library: async (page) => {
     await fresh(page, '#/about', has('main h1')); await wait(800)
     const opened = await timed(page, goTo(page, '#/library'), has('.lib-poster canvas, .lib-poster svg, .lib-poster img'))

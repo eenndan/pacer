@@ -51,7 +51,7 @@ function useHold(f: () => void) {
   }
 }
 
-export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: boolean; /** On a track's own page: whose it is stands where the track's name would. */ here?: boolean; big?: boolean; class?: string; children?: ComponentChildren }) {
+export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: boolean; /** On a track's own page: whose it is stands where the track's name would. */ here?: boolean; /** At every width, under the track's name: the day, on one's own page, where one track's laps look alike; the driver, among those saved. */ under?: string; big?: boolean; class?: string; children?: ComponentChildren }) {
   const { post, big, by } = props, hold = useHold(() => peek(post)), made = usePoster(big ? post : null, '3:4'), poster = post.media?.posterUrl ?? made
   const marks = (
     <>
@@ -61,7 +61,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
         {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}
       </span>
-      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} /><small>{props.here ? whose(post) : post.track.name}</small></span></span>
+      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} /><small>{props.here ? whose(post) : post.track.name}</small>{props.under ? <small>{props.under}</small> : null}</span></span>
     </>
   )
   if (big) return (
@@ -70,7 +70,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
     </div>
   )
   return (
-    <a class={`pt ${props.class ?? ''}`} href={openOf(post)} aria-label={said(post, by)} draggable={false} {...hold}>
+    <a class={`pt ${props.under ? 'told' : ''} ${props.class ?? ''}`} href={openOf(post)} aria-label={`${said(post, by)}${props.under && !by ? `, ${props.under}` : ''}`} draggable={false} {...hold}>
       <Pic post={post} />
       <span class="pt-scrim" />
       {marks}

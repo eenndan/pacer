@@ -72,8 +72,9 @@ try {
   ok('one track, though each line was guessed', tracks.length === 1 && b.track.id === a.track.id, JSON.stringify(tracks.map((t) => t.name)))
 
   now('the same difference everywhere')
-  const by = `+${(b.lapTimeS - a.lapTimeS).toFixed(3)}`
-  for (const [where, h] of [['the lap', `#/lap/${b.id}`], ['the board', `#/track/${a.track.id}`], ['Compare', `#/compare/${a.id}/${b.id}?by=lap`]]) { const t = await ben.look(h, 4500); ok(`${by} on ${where}`, t.includes(by), t.slice(60, 400)) }
+  // Compare says it in words, with who was quicker (SRV-104).
+  const s = (b.lapTimeS - a.lapTimeS).toFixed(3), by = `+${s}`
+  for (const [where, h, words = by] of [['the lap', `#/lap/${b.id}`], ['the board', `#/track/${a.track.id}`], ['Compare', `#/compare/${a.id}/${b.id}?by=lap`, `was ${s} s quicker`]]) { const t = await ben.look(h, 4500); ok(`${words} on ${where}`, t.includes(words), t.slice(60, 400)) }
   await ben.shot('compare')
 
   now('a finger on the lap while the films are matched')
