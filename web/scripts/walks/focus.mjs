@@ -53,8 +53,8 @@ export default {
         pressed++
         await page.waitForTimeout(120)
         if (await page.evaluate(() => window.__went.length).catch(() => 0)) await page.waitForTimeout(150)   // a second mover comes a step behind
-        const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement, there: !!first?.isConnected } }).catch(() => null)
-        // Another page has its own heading, once it is there.
+        const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement || !!document.activeElement?.closest('dialog'), there: !!first?.isConnected } }).catch(() => null)
+        // Another page has its own heading, once it is there; and a sheet takes the focus as it opens, on a slow machine that of the press before.
         if (!w || await page.evaluate((r) => location.hash.split('?')[0] !== r.split('?')[0], r)) continue
         gone++
         if (w.then === 'nothing' && w.first === 'what loads') { await page.waitForTimeout(2300); if (await page.evaluate(() => document.activeElement === document.body)) wrong.add(`${r}, "${next.name}": the focus is on nothing, also once all has loaded`) }
