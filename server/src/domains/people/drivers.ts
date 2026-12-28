@@ -24,10 +24,10 @@ export const drivers = {
   myDrivers: async (c): Promise<MyDriver[]> => {
     const ids = await idsOf(c)
     if (!ids.length) return []
-    // Where they drove, by the index alone, and then of each the first by time: not all laps of thirty drivers. None out of files, nor of the demo; of two alike the earlier.
-    const first = (more: Sql | false = false): Sql => sql`(SELECT l.id FROM laps l WHERE ${and(sql`l.author_id = g.author_id AND l.track_id = g.track_id AND l.vehicle_class = g.vehicle_class AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0`, more, seesLap(c))} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)`
+    // By its own index, named: left to choose, the store went through the board of every track, 957,445 rows for thirty drivers. Where they drove, by the index alone, and then of each the first by time: not all laps of thirty drivers. None out of files, nor of the demo; of two alike the earlier.
+    const first = (more: Sql | false = false): Sql => sql`(SELECT l.id FROM laps l INDEXED BY laps_own WHERE ${and(sql`l.author_id = g.author_id AND l.track_id = g.track_id AND l.vehicle_class = g.vehicle_class AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0`, more, seesLap(c))} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)`
     const [people, all] = await Promise.all([peopleOf(c, ids), c.all<Best>(sql`SELECT g.author_id AS who, g.vehicle_class AS cls, g.track_id AS track, t.name, ${first()} AS now, ${first(sql`l.created_at < ${c.now - WEEK}`)} AS was
-      FROM (SELECT DISTINCT author_id, track_id, vehicle_class FROM laps WHERE author_id IN ${list(ids)} AND gone_at IS NULL AND kept_by IS NULL AND demo = 0) g JOIN tracks t ON t.id = g.track_id`)])
+      FROM (SELECT DISTINCT author_id, track_id, vehicle_class FROM laps INDEXED BY laps_own WHERE author_id IN ${list(ids)} AND gone_at IS NULL AND kept_by IS NULL AND demo = 0) g JOIN tracks t ON t.id = g.track_id`)])
     const laps = new Map((await c.all<Lap>(sql`SELECT id, lap_time_s AS s, created_at AS at, level_s AS level FROM laps WHERE id IN ${list(new Set(all.flatMap((b) => [b.now, b.was].flatMap((x) => x ?? []))))}`)).map((l) => [l.id, { id: l.id, lapTimeS: l.s, createdAt: l.at, ...(l.level ? { levelS: l.level } : {}) }]))
     return ids.flatMap((id): MyDriver[] => { const user = people.get(id); return user ? [{ user, bests: all.flatMap((b): MyBest[] => { const lap = b.who === id && laps.get(b.now ?? ''), was = laps.get(b.was ?? ''); return lap ? [{ track: { id: b.track, name: b.name }, vehicleClass: b.cls, lap, ...(was ? { was } : {}) }] : [] }) }] : [] })
   },

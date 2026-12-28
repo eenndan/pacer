@@ -23,7 +23,7 @@ export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] 
     now.current = { ...now.current, ...change }
     set(now.current)
     clearTimeout(timers.get(id)?.t)
-    const write = () => { clearTimeout(timers.get(id)?.t); timers.delete(id); const { notes, chosen, summary, writing, talk } = now.current; if (notes.length || summary || writing || talk) void kept.put({ id, notes, summary, ...(chosen === undefined ? {} : { chosen }), ...(writing ? { writing } : {}), ...(talk ? { talk } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }   // nothing left of it: nor in the store
+    const write = () => { clearTimeout(timers.get(id)?.t); timers.delete(id); const { notes, chosen, summary, writing, talk } = now.current; if (notes.length || chosen !== undefined || summary || writing || talk) void kept.put({ id, notes, summary, ...(chosen === undefined ? {} : { chosen }), ...(writing ? { writing } : {}), ...(talk ? { talk } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }   // nothing left of it: nor in the store
     timers.set(id, { t: window.setTimeout(write, 400), now: write })
     if (change.notes || change.chosen !== undefined) write()   // a note is whole when it is added, and a corner once it is pressed; only typing is waited for
   }]

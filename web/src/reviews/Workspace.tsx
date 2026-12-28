@@ -59,7 +59,7 @@ export default function Workspace(props: WorkspaceProps) {
   // Another corner is chosen: what was put at a metre before is not come back to.
   useEffect(() => { if (put && put.lit !== lit) setHere(null) }, [lit])
   // The words not added yet go with it: nobody loses them by pressing Send.
-  const loose = !!text.trim(), count = d.notes.length + (loose ? 1 : 0), tips = [...d.notes, ...(loose ? [{ kind, corner, said: meant }] : [])].flatMap((n) => (n.kind === 'try' && n.said && n.corner !== null ? n.corner : [])),
+  const loose = !!text.trim(), count = d.notes.length + (loose ? 1 : 0), tips = [...d.notes, ...(loose ? [{ kind, corner, said: meant }] : [])].flatMap((n) => (n.kind === 'try' && n.corner !== null ? { corner: n.corner, said: n.said } : [])),
     // What they said themselves: a corner pressed, one they name in their line, or the only one they gave a tip for. One that chose itself went out in their name (SRV-97.10).
     first = beginsAt({ chosen: d.chosen, summary: d.summary, tips }, laps.rows), some = [...new Set([...(first !== null ? [first] : []), ...q.corners, ...d.notes.flatMap((n) => n.corner ?? []), ...[...laps.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 3).filter((r) => !laps.vs || r.dMs >= r.levelMs).map((r) => r.n)])].sort((a, b) => a - b), firsts = some.length ? some : laps.rows.map((r) => r.n)
   const [ask, asks] = useState(false), chips = useRef<HTMLDivElement>(null)

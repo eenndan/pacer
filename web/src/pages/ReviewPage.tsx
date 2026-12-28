@@ -53,7 +53,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   useEffect(() => { if (open && picked !== open.id) pick(open.id); if (laps && open && !writing && lit !== null) show(open.first) }, [open?.id])
   // The only answer taken back: there is one to write again.
   const had = useRef(q.reviews.length)
-  useEffect(() => { if (had.current && !q.reviews.length && may) go('write'); had.current = q.reviews.length }, [q.reviews.length])
+  useEffect(() => { if (had.current && !q.reviews.length && may) { go('write'); itself(true) } had.current = q.reviews.length }, [q.reviews.length])
   const [off, setOff] = useState('')   // the note between corners that was pressed
   const phone = useMatch('(max-width: 1100px)'), films = useRef<HTMLDivElement>(null)
   // With the laps, not after them.
@@ -71,7 +71,7 @@ function One(props: { q: ReviewRequest; me: string }) {
     {q.after ? <Later load={next} with={{ q }} quiet /> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
     {with_ ? <First key={open!.id} {...with_} /> : null}
-  </>, tabs = may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null
+  </>, tabs = may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={(m) => { go(m); itself(true) /* the corner that is lit is another's, who answered */ }} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null
   return (
     <div class="k-page rv">
       <header class="k-top rv-top">

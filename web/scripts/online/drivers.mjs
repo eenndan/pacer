@@ -17,7 +17,7 @@ const lap = (who, f) => {
   trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
   return who.ask('social/share', { key: `drivers-${salt}-${Math.round(f * 100000)}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 }
-const [, hers] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(jon, 1.25)])
+const [, hers, his] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(jon, 1.25)])
 const q = await mia.ask('community/reviews/askReview', { postId: hers.id, ask: 'Is my line right?', corners: [], to: { handles: [h('rob')] }, key: `drivers-ask-${salt}` })
 { const t = await jon.ask('community/messages/startThread', [h('rob')]); await jon.ask('community/messages/send', t.id, { key: `drivers-q-${salt}`, text: 'Which tyre pressure on Saturday?' }); await rob.ask('community/messages/readThread', t.id, Date.now()) }
 
@@ -43,6 +43,10 @@ try {
     const all = await Promise.all([mia, jon].map(async (p) => (await p.ask('community/messages/threads')).items.filter((t) => t.last?.text === 'Training at ten.'))); return all.every((t) => t.length === 1 && !t[0].group && t[0].people.length === 1) || JSON.stringify(all).slice(0, 300)
   })
   await line('a word to all answers nobody: the question waits on, here and in the messages', async () => { await page.waitForTimeout(900); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor(); await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await go('#/drivers'); await rows.nth(1).getByText('Asked you').waitFor() })
+  await line('nor does a second one', async () => {
+    await on('button', 'Write to all 3').click(); await sheet.locator('.pp-row', { hasText: h('eve') }).click(); await sheet.getByRole('textbox', { name: 'Message' }).fill('Bring gloves.'); await sheet.getByRole('button', { name: 'Send to 2' }).click(); await sheet.waitFor({ state: 'detached' })
+    await page.waitForTimeout(1500); await page.reload(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor()
+  })
   await line('answered, it waits no more', async () => { const t = (await rob.ask('community/messages/threads')).items.find((x) => x.people[0].handle === h('jon')); await rob.ask('community/messages/send', t.id, { key: `drivers-a-${salt}`, text: '0.6, cold.' }); await page.waitForFunction(() => document.querySelectorAll('.dv').length === 3 && !document.body.innerText.includes('Which tyre pressure')) })
   await line('two of them beside each other', async () => { await on('button', 'Compare two of them').click(); await rows.nth(1).getByRole('button').click(); await rows.nth(0).getByRole('button').click(); await page.waitForURL(/#\/compare/) })
   await line('off the list again from the driver’s own page', async () => { await go(`#/u/${h('eve')}`); await on('button', /^More about/).first().click(); await sheet.getByText('Take off my drivers').click(); await page.getByText(`${h('eve')} is off your list`).waitFor(); return (await rob.ask('community/drivers/myPeople')).length === 2 })
@@ -54,6 +58,13 @@ try {
   await line('and what the line says is where it begins', async () => {
     await on('textbox', 'The review in one line').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
     const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
+  })
+  await line('nor where somebody answered before: their first corner is not one’s own', async () => {
+    const two = await jon.ask('community/reviews/askReview', { postId: his.id, ask: 'And mine?', corners: [], to: { handles: [h('rob'), h('mia')] }, key: `drivers-ask2-${salt}` })
+    await mia.ask('community/reviews/sendReview', two.id, { key: `drivers-rv-${salt}`, notes: [{ atM: 40, kind: 'try', text: 'Brake once.' }], first: 1, summary: '' })
+    await go(`#/review/${two.id}`); await page.getByText('Brake once.').first().waitFor(); await on('radio', 'Write yours').click(); const note = page.getByRole('textbox', { name: /^Note at C1/ }); await note.fill('Look further ahead'); await on('button', 'Send review, 1 note').click()
+    await page.getByText(/^Where should jon_.* begin\? Choose a corner, then send\.$/).waitFor(); await note.fill('')
+    const first = page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first(); await first.click(); await page.waitForTimeout(1500); return (await first.getAttribute('aria-checked')) === 'true' || 'the corner that was pressed is not any more'
   })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

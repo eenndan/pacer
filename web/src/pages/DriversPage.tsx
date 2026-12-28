@@ -33,8 +33,10 @@ async function choose(): Promise<void> {
       <div class="dv-foot"><button type="button" class="k-btn primary wide" onClick={close}>{now.length ? `Done, ${now.length} chosen` : 'Done'}</button></div></div>
   }
   await openSheet({ title: 'My drivers', tall: 0.86 }, (close) => <Who close={close} />)
-  for (const h of had) if (!picked.includes(h)) await keepDriver(h, false)
-  for (const h of picked) if (!had.includes(h)) await keepDriver(h)
+  // One that is refused does not take the others with it.
+  const not: string[] = []
+  for (const h of new Set([...had, ...picked])) if (had.includes(h) !== picked.includes(h)) await keepDriver(h, picked.includes(h)).catch((e) => void not.push(`@${h}: ${lineOf(e)}`))
+  if (not.length) toast(not.join(' '), { bad: true, ms: 8000 })
 }
 export default function DriversPage() {
   const list = useLive(myDrivers, [], [...DRIVERS, 'activity']), waits = useLive(openOf, [], ['threads', 'messages', 'reviews', 'review-asks', 'duels', ...STILL]), all = list.data

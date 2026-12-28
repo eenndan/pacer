@@ -8,7 +8,7 @@ import { whoReads } from '../community/reader'
 import type { Thread } from '../community/types'
 import { useLive } from '../community/use'
 import { BETWEEN } from '../messages/Beside'
-import { STILL, stills } from '../drivers/still'
+import { STILL, stillOf } from '../drivers/still'
 import type { Between } from '../messages/between'
 import Chat from '../messages/Chat'
 import { newMessage } from '../messages/NewMessage'
@@ -21,10 +21,10 @@ import type { PageProps } from './index'
 let had: { me: string; all: Between[] } | null = null
 async function read(pages: number) {
   const r = await whoReads(), all: Thread[] = [], two = r.me ? import('../messages/between').then((m) => m.between()).then((x) => (had = { me: r.id, all: x }).all, () => (had?.me === r.id ? had.all : [])) : []
-  const still = stills()
   let next: string | null = null
   for (let i = 0; i < pages && (!i || next); i++) { const p: Awaited<ReturnType<typeof threads>> = await threads(next); all.push(...p.items); next = p.next }
-  return { all: [...new Map(all.map((t) => [t.id, t])).values()], more: !!next, me: !!r.me, two: await two, still: await still }
+  const got = [...new Map(all.map((t) => [t.id, t])).values()], still = stillOf(got)
+  return { all: got, more: !!next, me: !!r.me, two: await two, still: await still }
 }
 
 const ALL = [...MESSAGES, ...BETWEEN, ...STILL]
