@@ -23,6 +23,7 @@ import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } fr
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { posts } from './groups/posts'
+import { races } from './groups/races'
 import type { SocialPart, Table } from './table'
 
 const of = (name: string): Sql => new Sql(name, [])
@@ -382,6 +383,7 @@ const CARDS = 24
 const from = (cursor: unknown): number => { const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0); if (!Number.isInteger(at) || at < 0) throw no('That could not be read.'); return at }
 const cut = <T>(all: readonly T[], at: number): Page<T> => ({ items: all.slice(at, at + CARDS), next: at + CARDS < all.length ? cursorOf(at + CARDS) : null })
 export const more = {
+  races,
   challenges: {
     /** Of a state, else of the first there is any of: those somebody the reader may know of has a lap in first (web/src/social/lists.ts). Who stands where is worked out for the page alone. */
     page: async (c, state: unknown, cursor: unknown): Promise<ChallengesPage> => {

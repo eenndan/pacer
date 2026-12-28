@@ -11,7 +11,7 @@
 .bd-err { color: var(--err); font-size: 14px; }
 
 /* Who it is comes first: on a phone a long name takes a second line and is not cut (SRV-105). */
-@media (max-width: 480px) { .soc .bd :is(.bd-who, .dy-n) b, .soc .bd .bd-who .bd-even { white-space: normal; overflow-wrap: break-word; } }
+@media (max-width: 480px) { .soc .bd :is(.bd-who, .dy-n) b { white-space: normal; overflow-wrap: break-word; } }
 
 /* First in the middle and highest. */
 .bd-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: var(--s2); margin: 0; padding: var(--s4) 0 0; list-style: none; max-width: 620px; width: 100%; margin-inline: auto; }

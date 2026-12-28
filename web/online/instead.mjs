@@ -179,7 +179,10 @@ export const WORDS = [
   ['boards/RecordsTab.tsx', 'line="The first public lap at a track is one." />', 'line="The first public lap at a track is one." action={{ label: \'Post a lap\', onClick: shareALap }} />'],
   ['social/Clubs.tsx', 'line="Make one for the people you drive with." />', 'line="Make one for the people you drive with." action={{ label: \'New club\', href: to.club(\'new\') }} />'],
   ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
-  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'"],
+  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'\nimport { Races } from '../../online/races'"],
+  // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
+  ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member ? <Races club={club} me={me?.id ?? ""} /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} /> : null}\n      {tab === 'results' ? is"],
   // What everybody in it is told: only those in it read that (SRV-99).
   ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
