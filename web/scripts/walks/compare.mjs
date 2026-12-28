@@ -490,7 +490,7 @@ export default {
     step('the table')
     const row = async (name) => (await page.getByRole('region', { name: 'C2 in full' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td').nth(1).locator('small').innerText()).trim()
     await page.getByRole('region', { name: 'C2 in full' }).waitFor()
-    for (const [here, there] of [['Lost', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = await row(there); expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
+    for (const [here, there] of [['Lost in C2', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = (await row(there)).replace(/^\+(?=0\.)/, '') /* a word says that it is lost */; expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
     for (const t of ['Losses', 'Charts', 'Corners', 'Map']) {
       step(t)
       await on('tab', t).or(on('radio', t)).first().click()
