@@ -43,3 +43,5 @@
 /* The last day's result, first on the page (SRV-101). */
 .cb-res .cb-rows { padding: 0 var(--s3); border-radius: var(--r-l); background: var(--sf1); } .cb-res .cb-rows li { position: relative; min-height: 60px; } .cb-res .cb-rows li + li { border-top: 1px solid var(--hair); } .cb-res .bd-go { position: absolute; inset: 0; } .cb-res > p { margin: var(--s2) 0 0; } .cb-res > .bd-acts { margin-top: var(--s3); }
 .cd-even > summary { min-height: var(--tap); display: flex; align-items: center; color: var(--fg-2); font-size: 15px; cursor: pointer; }
+/* The parts of a club stay at the top, as those of a track do: a class of its own, for another page's sheet may not have come. */
+.cb-tabs { position: sticky; z-index: 5; top: var(--bar-t); --ground: var(--bg); background: var(--bg); }

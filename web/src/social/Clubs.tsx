@@ -108,7 +108,7 @@ function OneClub(props: { id: string; q?: string }) {
     }
   }
   /** Another part begins at its top: gone down in the last one, the first rows of the next were out of sight. */
-  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.tp-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
+  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.cb-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
   // Of today or yesterday it is what one comes for; an older one stands under what is to come.
   const fresh = !!is?.days.find((x) => x.laps.length > 1 && x.to >= isoOf(midnight(Date.now()) - 1)), coming = is?.days.filter((x) => x.laps.length < 2 && x.to >= isoOf(Date.now())) ?? []
   if (editing) return (
@@ -136,7 +136,7 @@ function OneClub(props: { id: string; q?: string }) {
           : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
       </div>
-      <Segmented look="tabs" label="Parts of the club" class="tp-tabs" value={tab} options={TABS} onChange={go} />
+      <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
         {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
