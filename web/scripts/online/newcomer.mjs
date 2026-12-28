@@ -23,7 +23,7 @@ for name, seed, ago, habit in (('quick', 21, 9, None), ('new', 22, 3, (H(1, grip
 let bad = 0, at = '', n = 0
 const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !saw ? '' : `: ${saw}`}`) }, errors = []
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
-setTimeout(() => { console.log(`FAIL stopped after 6 minutes: ${at}`); void browser.close().finally(() => process.exit(2)) }, 360_000).unref()
+setTimeout(() => { console.log(`FAIL stopped after 280 s: ${at}`); void browser.close().finally(() => process.exit(2)) }, 280_000).unref()   // before online.mjs ends it after four times its own 75, and nobody knows where it was
 async function person(name, phone) {
   const ctx = await browser.newContext({ locale: 'en-GB', viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: phone, isMobile: phone, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage()
   page.setDefaultTimeout(30_000)

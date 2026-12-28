@@ -1821,9 +1821,15 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         const path = join(dir, 'big.pacerlap')
         writeFileSync(path, good)
         truncateSync(path, 600e6)   // sparse: it takes no room
-        const t0 = Date.now()
+        // By its size alone. Held to five seconds of a clock it was red on a machine that had other work (5,227 ms, SRV-94): so what is read of it is counted, in all the ways a page can.
+        await p.evaluate(() => {
+          window.__read = 0
+          for (const f of ['arrayBuffer', 'text', 'stream', 'bytes']) { const was = Blob.prototype[f]; if (was) Blob.prototype[f] = function (...a) { window.__read += this.size; return was.apply(this, a) } }
+          for (const f of ['readAsArrayBuffer', 'readAsText', 'readAsDataURL', 'readAsBinaryString']) { const was = FileReader.prototype[f]; FileReader.prototype[f] = function (b, ...a) { window.__read += b.size; return was.call(this, b, ...a) } }
+        })
         await refused('600 MB', path)
-        expect(Date.now() - t0 < 5000, `${Date.now() - t0} ms to say that 600 MB are too many`)
+        const read = await p.evaluate(() => window.__read)
+        expect(read > 0 && read < 1e6, `${read} bytes are read of a file of 600 MB to say that it is too big`)
       })
       for (const w of [360, 768, 1280]) {
         await p.setViewportSize({ width: w, height: 800 })

@@ -8,7 +8,7 @@
 //   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
-//   npm run smoke -- --list                          their names and files alone; with --shard 1/2, those of that machine
+//   npm run smoke -- --list                          their names, files and limits alone; with --shard 1/2, those of that machine
 //   npm run smoke -- --times 20 friend-returns     each of them so many times: what fails now and then
 //   npm run smoke -- --at 3.5                      as in so many days, or --at 2026-12-31T23:50Z: what will be red by the calendar alone. Pages and walks have that clock, workers have not
 //   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
