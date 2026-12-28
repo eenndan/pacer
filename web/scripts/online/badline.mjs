@@ -34,16 +34,23 @@ async function person(name) {
   await page.reload()
   return { page, ask, handle }
 }
+const bar = (page) => page.locator('.off-line').filter({ hasText: 'Not sent yet' })
+/** Written down until it is answered (online/due.ts): a message stands there from the press on. */
+const due = (page) => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
+/** Nothing of it is on its way any more, by the page's own word. Looked at twice: what comes back to be sent again stands in its field a moment after that. */
+const rests = async (page) => { for (let n = 0; n < 2; n++) { if (n) await wait(300); if (await due(page) || await bar(page).isVisible()) return false } return true }
+/** The page says that it is sent. That it shows it is not enough: a comment stands in its place from the press on, with "Not sent yet" at the foot, and a page that was honest so was called a liar where
+ *  the server was slow (SRV-94). Ask the server after this, never before: what is sent by the page's word has to be there. */
+const says = async (page, x) => await rests(page) && await x.sent()
+const LONG = 60_000
 /** What the page says from the break on, all the while, until it is there and shown: never that it did not get there, and past the first seconds that it is not sent yet. A machine's own slowness is
  *  nobody's fault and is told of: held to six seconds, a page that waited rightly for a slow answer was called a liar (SRV-94). Answers with what was wrong. */
 async function said(page, x) {
-  const from = Date.now(), bar = page.locator('.off-line').filter({ hasText: 'Not sent yet' }), no = page.locator('[role=alert], .k-toasts').filter({ hasText: /doesn't answer|didn't|try again|offline/i }).filter({ visible: true })
-  // Written down until it is answered (online/due.ts): a message stands there from the press on.
-  const due = () => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
-  for (let mute = 0; Date.now() - from < 60_000; await wait(200)) {
+  const from = Date.now(), no = page.locator('[role=alert], .k-toasts').filter({ hasText: /doesn't answer|didn't|try again|offline/i }).filter({ visible: true })
+  for (let mute = 0; Date.now() - from < LONG; await wait(200)) {
     if (await no.count()) return `the page says that it did not get there: "${(await no.first().innerText()).slice(0, 120)}"`
-    if (!(await due()) && await x.sent().catch(() => false) && (await x.there()) > 0) { const s = (Date.now() - from) / 1000; await wait(1500); if (s > 6) console.log(`     (after ${s.toFixed(0)} s)`); return await no.count() ? 'the page shows it, and then says that it did not get there' : '' }
-    mute = Date.now() - from < 5000 || await bar.count() ? 0 : mute + 1
+    if (await rests(page) && await x.sent().catch(() => false) && (await x.there()) > 0) { const s = (Date.now() - from) / 1000; await wait(1500); if (s > 6) console.log(`     (after ${s.toFixed(0)} s)`); return await no.count() ? 'the page shows it, and then says that it did not get there' : '' }
+    mute = Date.now() - from < 5000 || await bar(page).count() ? 0 : mute + 1
     if (mute > 10) return 'nothing says that it is not sent yet'
   }
   return 'after a minute it is still said, or written down, as not sent'
@@ -115,11 +122,12 @@ try {
         await page.goto('about:blank'); await page.goto(`${BASE}/${x.at}`)
         await x.open()
         await wait(600)
-        let met = 0
+        let met = 0, landed = false
         const out = []
         if (way === 'before') await page.route(line, (r) => { met++; return r.abort() }, { times: 1 })
         if (way === 'after') await page.route(line, async (r) => { met++; await r.fetch(); await r.abort() }, { times: 1 })
-        if (way === 'late') await page.route(line, async (r) => { met++; await wait(20_000); const a = await r.fetch(); await r.fulfill({ response: a }).catch(() => {}) }, { times: 1 })
+        // One without an answer is told of below: thrown here, as when its page was closed over it, it ended the whole walk.
+        if (way === 'late') await page.route(line, async (r) => { met++; await wait(20_000); const a = await r.fetch().catch(() => null); if (a) { await r.fulfill({ response: a }).catch(() => {}); landed = true } }, { times: 1 })
         if (way === 'away') await page.route(line, async (r) => { if (met++ % 2) await r.fetch(); await r.abort() })
         if (way === 'shut') await page.route(line, () => { met++ }, { times: 1 })
         if (way === 'gone') await page.route(line, async (r) => { await r.fetch(); met++ }, { times: 1 })
@@ -150,27 +158,35 @@ try {
         } else if (way === 'away') {
           // Half of the tries arrive: the page can't know, and pressed again it is still there once.
           await wait(4500)
-          if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('nothing says that it is not sent yet')
-          await until(async () => !(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible()), 80_000); await wait(1000)
+          if (!(await bar(page).isVisible())) out.push('nothing says that it is not sent yet')
+          if (!(await until(async () => !(await bar(page).isVisible()), 80_000))) out.push('after 80 s it is still said to be on its way')
+          await wait(1000)
           // The server tells the open page what changed, so some show it though no answer came.
           if (await x.sent().catch(() => false)) return say((await x.there()) === 1 ? out.join('; ') || 'holds' : 'the page says it is sent, and it is not')
           if (x.kept && !(await x.kept().catch(() => false))) out.push('what was typed is lost')
           await page.unroute(line)
           await (x.again ?? x.press)()
           await wait(4000)
-          const n = await x.there()
-          if (n !== 1 || !(await x.sent().catch(() => false))) out.push(`pressed again: ${n} times there, and ${await x.sent().catch(() => false) ? 'said' : 'not said'}`)
+          const told = await until(() => says(page, x), LONG), n = await x.there()
+          if (n !== 1 || !told) out.push(`pressed again: ${n} times there, and ${told ? 'said' : 'not said'}`)
         } else {
-          if (way === 'late') { await wait(9000); if (!(await page.locator('.off-line').filter({ hasText: 'Not sent yet' }).isVisible())) out.push('for 9 s nothing says that it is on its way'); await wait(13_000) } else { await wait(6000); if (await x.there()) await until(x.sent, 15_000) }
-          let n = await x.there(), sent = await x.sent().catch(() => false), kept = await x.kept?.().catch(() => false)
+          if (way === 'late') { await wait(9000); if (!(await bar(page).isVisible())) out.push('for 9 s nothing says that it is on its way') } else await wait(6000)
+          const back = way === 'twice' && /^a (like|follow)$/.test(name)
+          if (back && !(await until(() => rests(page), LONG))) out.push('after a minute it is still said, or written down, as not sent')
+          // Asked only of what is not sent: a field that is gone, as it should be, is looked for for 25 s.
+          let sent = back ? await x.sent().catch(() => false) : await until(() => says(page, x), LONG)
+          const kept = !sent && await x.kept?.().catch(() => false)
+          let n = await x.there()
+          // What the page had said was sent was not there then: that is not made good by what comes later. Otherwise the held one is waited for, as it could be a second.
+          if (way === 'late' && (n || !sent)) { if (!(await until(async () => landed, LONG))) out.push('the one that was held got no answer'); await wait(2000); n = await x.there() }
           // Pressed twice, what can be taken back is taken back: what stands has to be what is shown.
-          if (way === 'twice' && /^a (like|follow)$/.test(name)) return say(n === Number(sent) ? 'holds' : `there: ${n}, shown: ${sent}`)
+          if (back) { if (n !== Number(sent)) out.push(`there: ${n}, shown: ${sent}`); return say(out.join('; ') || 'holds') }
           if (n > 1) out.push(`it is there ${n} times`)
           if (n && !sent) out.push('it is there, and the page says it is not')
           if (!n && sent) out.push('the page says it is sent, and it is not')
           if (!n && !sent && x.kept && !kept) out.push('what was typed is lost')
           if (!n && !sent) out.push('not sent though the line is there again')
-          if (!sent && x.again) { await x.again().catch(() => out.push('it cannot be pressed again')); await wait(2500); n = await x.there(); sent = await x.sent().catch(() => false); if (n !== 1 || !sent) out.push(`pressed again: ${n} times there, ${sent ? 'said' : 'not said'}`) }
+          if (!sent && x.again) { await x.again().catch(() => out.push('it cannot be pressed again')); await wait(2500); sent = await until(() => says(page, x), LONG); n = await x.there(); if (n !== 1 || !sent) out.push(`pressed again: ${n} times there, ${sent ? 'said' : 'not said'}`) }
         }
         if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name.replace(/\W+/g, '-')}-${way}.png` })
         say(out.join('; ') || 'holds')
