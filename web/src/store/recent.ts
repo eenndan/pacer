@@ -8,7 +8,7 @@ import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
 import type { BootOptions } from './keep'
-import { MAX_RECENT, hasHandles, listSessions, nameOf, trackAt, setCount, type SessionRecord, unsure } from './sessions'
+import { MAX_RECENT, hasHandles, listSessions, loadCached, nameOf, trackAt, setCount, type SessionRecord, unsure } from './sessions'
 
 type Open = (files: ChapterFile[], opts: BootOptions) => void
 
@@ -30,6 +30,8 @@ async function granted(h: FileSystemHandle): Promise<boolean> {
   return (await p.requestPermission?.({ mode: 'read' })) === 'granted'
 }
 
+/** A copy of a file by the name and the date of the one that was read: the recording is known by them. The bytes are not touched. */
+export const asRead = (file: File, c: { name: string; lastModified: number }): ChapterFile => ({ name: c.name, file: new File([file], c.name, { type: file.type, lastModified: c.lastModified }) })
 /** The chapters' Files again, through the folder's handle or each file's. */
 export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
   const first = rec.chapters[0]?.name ?? 'the file'
@@ -47,7 +49,8 @@ export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
       if (own && !(await granted(handle))) {
         throw new Unreachable(`No permission to read ${c.name} — drop it again to reopen.`)
       }
-      out.push({ file: await handle.getFile(), name: c.name, handle })
+      const file = await handle.getFile()
+      out.push(c.fileDate === file.lastModified && c.size === file.size ? { ...asRead(file, c), handle, fileDate: c.fileDate } : { file, name: c.name, handle })
     } catch (e) {
       if (rec.film && out.length) break   // the laps are in the log: they open without it
       if (e instanceof Unreachable) throw e
@@ -73,20 +76,29 @@ export async function reopen(rec: SessionRecord, say: (line: string) => void, op
   if (busy) return
   mark('reopen')
   say('')
-  if (!hasHandles(rec)) {
-    const n = rec.chapters.length   // one chapter of three opens as another recording (WEB-233)
-    say(`Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to ${n > 1 ? 'them' : 'it'}.`)
-    document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
-    return
+  // SRV-100: its laps are kept here, whatever became of its files: a phone, which never keeps a link to one, asked for the film before it showed any of them.
+  const without = async (): Promise<boolean> => {
+    const kept = rec.cached ? await loadCached(rec.id, true) : undefined, parts = kept?.session.raw
+    if (!kept || ((parts!.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(parts!))) return false
+    open([], { dir: rec.dir, without: { kept, rec } })
+    return true
   }
   busy = true
   try {
+    if (!hasHandles(rec)) {
+      if (await without()) return
+      const n = rec.chapters.length   // one chapter of three opens as another recording (WEB-233)
+      say(`Its laps are no longer kept here. Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} to read them again.`)
+      document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
+      return
+    }
     const files = await reacquire(rec)
     const unchanged = files.every(
       (f, i) => f.file.size === rec.chapters[i]?.size && f.file.lastModified === rec.chapters[i]?.lastModified,
     )
     open(files, { dir: rec.dir, cachedId: unchanged && rec.cached ? rec.id : undefined })
   } catch (e) {
+    if (await without().catch(() => false)) return
     say(e instanceof Unreachable ? e.message : `Couldn't reopen ${nameOf(rec)} — drop it again.`)
   } finally {
     busy = false

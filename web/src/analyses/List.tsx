@@ -13,12 +13,13 @@ import { to } from '../social/routes'
 import { whoSaid } from '../social/quicker'
 import { plural } from '../social/ui'
 import { ago } from './model'
+import { turned } from './turned'
 import './list.css'
 
 /** Who was quicker is said: a green "−0.184" stood there where the other one was (SRV-104.25). Two laps of one driver go by their times. */
 const low = (p: LapPost, of: Analysis): string => (of.a.author.id === of.b.author.id ? lapTime(p.lapTimeS) : nameOf(p).replace(/^You$/, 'you'))
 export function AnalysisRow(props: { of: Analysis }) {
-  const { of: x } = props
+  const x = turned(props.of)
   return (
     <a class="an-row" href={to.analysis(x.id)}>
       <span class="an-thumb" data-theme="dark"><TrackArt line={x.b.trace} /><span class="an-faces"><Avatar user={x.b.author} size={24} /><Avatar user={x.a.author} size={24} /></span></span>

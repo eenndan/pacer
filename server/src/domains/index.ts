@@ -13,6 +13,6 @@ import * as circle from './circle'
 import type { SocialPart, Table } from './table'
 
 export const social: SocialPart = { ...account.social, ...laps.social, ...feeds.social, ...tracks.social, ...people.social, ...activity.social, ...groups.social }
-export const community: Record<string, Table> = { ...study.community, ...talk.community }
+export const community: Record<string, Table> = { ...study.community, ...talk.community, ...people.community }
 export const more: Record<string, Table> = { ...account.more, ...laps.more, ...people.more, ...talk.more, ...circle.more, ...groups.more, ...tracks.more, ...study.more, undo: { ...talk.more.undo, ...study.more.undo } }
 export const due: ((c: Ctx) => Promise<unknown>)[] = [...account.due, ...laps.due, ...feeds.due, ...tracks.due, ...people.due, ...activity.due, ...groups.due, ...study.due, ...talk.due, ...circle.due]

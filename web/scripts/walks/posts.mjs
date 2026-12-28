@@ -8,7 +8,7 @@ export default {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').click({ timeout: 40_000 })
-    await on('group', 'Is this the start line?').getByRole('button', { name: 'Yes' }).click()
+    await on('group', 'Do laps begin there?').getByRole('button', { name: 'Yes' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor({ state: 'attached' })
@@ -321,7 +321,7 @@ export default {
     await on('link', /^Watch both in C3/).first().click()
     await on('group', 'The laps compared').waitFor()
   },
-  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it, where the sheet hears of the new page first (not in Chrome).
+  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it, when the sheet heard of the new page first.
   'track-corner-kings-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('#/track/quillmere?tab=corners')
     await on('button', 'C3: the board').click()

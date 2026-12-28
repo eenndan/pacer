@@ -29,11 +29,13 @@ const WALKS = {
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
+  calls: { s: 30 },
   club: { s: 30 },
   went: { s: 35 },
   beside: { s: 30 },
   day: { s: 32 },
   dayfound: { s: 60 },
+  drivers: { s: 30 },
   due: { s: 15 },
   duel: { s: 11 },
   eyes: { s: 24 },
@@ -50,9 +52,11 @@ const WALKS = {
   late: { s: 25, bare: true },
   learn: { s: 47, empty: true },
   left: { s: 88, empty: true },
+  looks: { s: 40 },
   midway: { s: 15 },
   moved: { s: 10 },
   newcomer: { s: 94 },
+  nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
   person: { s: 45, own: true },
@@ -110,7 +114,7 @@ const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
 /** What it said that failed, though much came after it. */
-const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL/.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL|^(woken|told): /.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
 /** What a server warned of, before all it was asked since: that its inner part broke and was started again, say. */
 const warned = (f) => [...new Set(readFileSync(f, 'utf8').split('\n').filter((l) => /wrangler:(warn|error)|\[ERROR\]/.test(l)))].slice(0, 8).map((l) => `      ! ${l.trim().slice(0, 400)}\n`).join('')
 
@@ -166,6 +170,7 @@ async function run(name) {
     await stop(p)
     if (code !== 0) throw new Error(`${died ?? (code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`)}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
+    for (const l of readFileSync(log, 'utf8').split('\n').filter((l) => /^(woken|told): /.test(l))) console.log(`      ${l}`)
   } catch (e) {
     if (over) return
     bad++

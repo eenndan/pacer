@@ -11,10 +11,11 @@ import { type Dot, type MapAt, type MapMode, type MapModel, drawDots, drawQuickM
 import { Later } from '../social/ui'
 import { type Studio, inverse, useCursor, useStudio } from './store'
 import { useCanvas } from './useCanvas'
+import { runsOf } from './spread'
 import './QuickMap.css'
 
 /** Only while a race runs. */
-const ladder = () => import('./RaceLadder').then((m) => ({ default: m.RaceLadder }))
+const ladder = () => import('./RaceLadder')
 
 type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
@@ -28,7 +29,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
   // At a corner the lines say more than the colour of its one part.
   const mode: Mode = picked ?? (corner ? 'lines' : 'quicker'), laps = st.laps, tip = useRef<HTMLDivElement>(null)
   const offsets = useMemo(() => laps.map((l, i) => (i ? offsetTo(l, laps[0]!) : ([0, 0] as [number, number]))), [answer, slots])
-  const map = useMemo((): MapModel => ({ laps: laps.map((lap, slot) => ({ lap, slot })), focus, parts: answer?.parts ?? [], mode: mode === 'lines' ? 'quicker' : mode, selected: part, window }), [laps[0], answer, focus, mode, part, window, slots])
+  const map = useMemo((): MapModel => ({ laps: laps.map((lap, slot) => ({ lap, slot })), focus, parts: answer?.parts ?? [], mode: mode === 'lines' ? 'quicker' : mode, runs: answer && laps.length === 2 ? runsOf(answer, 1) : [], selected: part, window }), [laps[0], answer, focus, mode, part, window, slots])
   const lines = useMemo((): LineModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, offset: offsets[slot]! })), focus, window, corner }), [offsets, focus, window, corner])
   const view = useRef<MapAt | null>(null), stop = useRef(() => {}), first = useRef(true)
   const target = (size: { w: number; h: number }): MapAt | null => (!laps[0] ? null : mode === 'lines' && window[1] - window[0] < 0.6 ? lineView(size, lines) : viewOf(size, laps[0], window, 40))
@@ -80,7 +81,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
     el.style.transform = `translate(${Math.min(r.width - el.offsetWidth - 6, Math.max(6, e.clientX - r.left - el.offsetWidth / 2))}px, ${Math.max(6, e.clientY - r.top - el.offsetHeight - 18)}px)`
   }
   const press = useRef<[number, number] | null>(null)
-  const won = answer && slots.length > 1 ? winners(answer.parts) : [], count = slots.map((_, i) => won.filter((w) => w === i).length), level = won.filter((w) => w === null).length
+  const won = answer && slots.length > 1 ? winners(answer.parts, map.runs) : [], count = slots.map((_, i) => won.filter((w) => w === i).length), level = won.filter((w) => w === null).length
   return (
     <section class="cs-map" aria-label="Who is quicker where">
       {/* The stage would play at a press: this is the map's own. */}
@@ -94,10 +95,11 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
         <Segmented label="What the map shows" options={MODES} value={mode} onChange={pick} />
         {props.race && slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}
       </div>
-      {slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{n}</span> : null))}<span>Too close to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
+      {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
+        : slots.length > 1 && answer && mode !== 'lines' ? (
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>quicker in {n}</span> : null))}<span>Too close to tell{slots.length > 2 ? ' who is quickest' : ''} in {level} of {answer.parts.length} parts</span></p>
       ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )
 }
-
+export default QuickMap

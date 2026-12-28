@@ -43,7 +43,7 @@ export const dansFiles = async (ctx, url, pairs) => {
     await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
     await p.goto(new URL('#/analyse', url).href)
     await recording(p)
-    await p.getByRole('group', { name: 'Is this the start line?' }).getByRole('button', { name: 'Yes' }).click()
+    await p.getByRole('group', { name: 'Do laps begin there?' }).getByRole('button', { name: 'Yes' }).click()
     await p.getByRole('textbox', { name: 'Track name' }).fill('Harbour Loop')
     await p.getByRole('button', { name: 'Save', exact: true }).click()
     await p.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()

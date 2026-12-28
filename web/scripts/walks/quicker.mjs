@@ -23,14 +23,23 @@ export default {
     return first
   } },
   // The gap in words is longer than the figure was: a review was 12 px wider than the phone in Firefox and in Safari's engine, whose letters are wider. Here narrower phones show it.
+  // Until a driver's name is there the handle is, one long word: 20 px too wide where the page was slow. Of one who is gone it stays.
   'quicker-has-room': { as: { ...PHONE, viewport: { width: 360, height: 780 } }, walk: async ({ page, go }) => {
     for (const width of [360, 340, 320]) {
       await page.setViewportSize({ width, height: 780 })
-      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/activity', '#/']) {
+      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/vs/apex_otter/mika_marrow_gone', '#/activity', '#/']) {
         await go(`?social-as=apex_otter${at}`)
         await page.waitForTimeout(700)
-        const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width)
-        expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}`)
+        // As it is, and with letters a little wider, as another machine's are: a duel's two buttons had not a pixel to spare here, and were 18 px too wide on GitHub, in the hour that such a card was on top.
+        // With what it is that reaches there: Home is another each day, and by the width alone it was not found again.
+        for (const em of [0, 0.04]) {
+          const [over, who] = await page.evaluate(([w, em]) => {
+            if (em) for (const e of document.querySelectorAll('main *')) e.style.letterSpacing = `${em}em`
+            const o = document.documentElement.scrollWidth - w
+            return [o, o > 0 ? [...document.querySelectorAll('body *')].filter((e) => Math.abs(e.getBoundingClientRect().right + scrollX - w - o) < 2).slice(-4).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className} "${(e.innerText ?? '').replace(/\s+/g, ' ').slice(0, 60)}"`).join(' / ') : '']
+          }, [width, em])
+          expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}${em ? ', its letters a little wider' : ''}: ${who}`)
+        }
       }
     }
   } },
@@ -61,13 +70,18 @@ export default {
     await note.fill('Look further ahead here')
     await on('button', `Add note at ${at}`).click()
     await page.locator('.rn-at').getByText(at).waitFor()
-    // Of the two that were asked about and cost time, not of one too close to tell where the note happens to be.
-    await page.getByText(/^Gravel Gecko reads “C[29]: work on this first”/).waitFor()
-    expect(await on('button', 'Send review, 1 note').isEnabled(), 'a note is written, and Send does nothing')
+    // No corner chooses itself: "C2: work on this first" went out in a coach's name who had not said so. The only one they gave a tip for is what they said; with two of them, or none, Send asks (SRV-97.10).
+    await on('button', 'Send review, 1 note').click()
+    await on('alert').getByText('Where should Gravel Gecko begin? Choose a corner, then send.').waitFor()
+    expect(!(await page.getByText(/work on this first”/).count()), 'a corner chose itself')
     // Another corner, chosen under the films: the note goes there, and the films say what it comes to before they run.
     await on('button', 'C9').first().click()
     await page.getByRole('textbox', { name: 'Note at C9' }).waitFor()
     await page.locator('.cmp-delta').getByText(/^Hopper Hex quicker in C9$/).waitFor()
+    await page.getByRole('textbox', { name: 'Note at C9' }).fill('In turn 2 you brake too early')
+    await on('button', 'You write of C2: put it there').click()
+    await on('button', 'Add note at C2').click()
+    await page.getByText('Gravel Gecko reads “C2: work on this first” above your notes, where your tip is.').waitFor()
     await on('button', 'More').click()
     await on('dialog', 'Gravel Gecko’s request').getByRole('button', { name: /^Send this request to somebody/ }).click()
     await page.getByRole('dialog', { name: /^Send/ }).waitFor()

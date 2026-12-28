@@ -18,13 +18,16 @@ for name, seed, drift, habit in (('ann', 11, 4.0, None), ('ben', 12, 5.0, (H(1, 
     sg.generate(f'{sys.argv[2]}/{name}', seed=seed, laps=8, chapters=1, ffmpeg=sys.argv[3] or None, video=ml.picture_of(False), gps_drift=(drift, 30.0), line_wander_m=0.7, habit=habit)`
 let bad = 0, step = '', shot = 0
 const people = []
-const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}`}`) }, now = (s) => { step = s; console.log(`     ${s}`) }, errors = []
+const said = [], ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}${said.length ? `; the browser said: ${said.slice(-6).join(' | ')}` : ''}`}`) }, now = (s) => { step = s; console.log(`     ${s}`) }, errors = []
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
 setTimeout(() => { console.log(`FAIL stopped after 8 minutes: ${step}`); void browser.close().finally(() => process.exit(2)) }, 480_000).unref()
 async function person(name, viewport, touch) {
   const ctx = await browser.newContext({ locale: 'en-GB', viewport, hasTouch: touch, isMobile: touch, extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage()
   page.setDefaultTimeout(30_000)
   page.on('pageerror', (e) => errors.push(`${name} ${e.stack}`.split('\n').slice(0, 3).join(' ')))
+  // What the matching of the films gives up over is said there and nowhere else (compare/filmed.ts).
+  page.on('console', (m) => { if (/^\[/.test(m.text())) said.push(`${name} ${m.text()}`.slice(0, 200)) })
+  page.on('requestfailed', (r) => { if (/\/media\//.test(r.url())) said.push(`${name} ${r.failure()?.errorText} ${r.url().split('/media/')[1].slice(0, 30)}`) })
   await page.goto(BASE)
   const ask = (path, ...args) => page.evaluate(async ([path, args]) => (await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json()).value, [path, args])
   await ask('more/account/local', name)
@@ -71,6 +74,10 @@ try {
   const b = await lapOf(ann, 'ben'), tracks = await ben.ask('social/tracks')
   ok('one track, though each line was guessed', tracks.length === 1 && b.track.id === a.track.id, JSON.stringify(tracks.map((t) => t.name)))
 
+  // The films are made after the laps are there. On a machine with others at work his was not (4 %) as all that follows was done, and there was nothing to match: red on five pull requests.
+  const filmed = async (p, id) => { for (let i = 0; i < 300; i++) { if ((await p.ask('social/post', id))?.media?.video) return true; await p.wait(1000) } return false }
+  ok('both laps have their film', await filmed(ann, a.id) && await filmed(ben, b.id), 'not in 5 minutes')
+
   now('the same difference everywhere')
   // Compare says it in words, with who was quicker (SRV-104).
   const s = (b.lapTimeS - a.lapTimeS).toFixed(3), by = `+${s}`
@@ -78,6 +85,10 @@ try {
   await ben.shot('compare')
 
   now('a finger on the lap while the films are matched')
+  // A comparison opened before both films are there matches nothing, then or later: on a busy machine the second was still made as the finger came down, and the walk waited for what had not begun (SRV-102).
+  const ready = async () => (await Promise.all([a, b].map((l) => ben.ask('social/post', l.id)))).every((p) => p?.media?.state === 'ready')
+  for (let i = 0; i < 240 && !(await ready()); i++) await ben.wait(500)
+  ok('both films are there', await ready())
   const says = async () => /Placed by the two films/.test(await ben.text())
   await ben.on(/^Pause/).click({ timeout: 1500 }).catch(() => {})
   await ben.page.evaluate(async () => { const d = (await indexedDB.databases()).map((x) => x.name).find((x) => x.startsWith('pacer@')), db = await new Promise((r) => { const q = indexedDB.open(d); q.onsuccess = () => r(q.result) }); await new Promise((r) => { const t = db.transaction('social', 'readwrite'), s = t.objectStore('social'), q = s.getAllKeys(); q.onsuccess = () => { for (const k of q.result) if (String(k).startsWith('~place:')) s.delete(k) }; t.oncomplete = r }); db.close() })
@@ -92,8 +103,11 @@ try {
   // As long as the page says that it is at it: how long that takes is the machine's (65 s alone on four processors, more than 90 on GitHub's). One that has stopped gets 15 s.
   const at_it = async () => /films are being matched/i.test(await ben.text())
   for (let idle = 0; idle < 10 && Date.now() - from < 400_000 && !(await says()); idle = (await at_it()) ? 0 : idle + 1) await ben.wait(1500)
-  ok('let go of, the laps are placed by their films', await says(), `not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
-  console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of)`)
+  // Given up over, never begun, or kept as "the films told nothing" (`cm` with none in it): three things that look alike on the page.
+  const placed = async () => JSON.stringify(await ben.page.evaluate(async () => { const d = (await indexedDB.databases()).map((x) => x.name).find((x) => x.startsWith('pacer@')), db = await new Promise((r) => { const q = indexedDB.open(d); q.onsuccess = () => r(q.result) }), all = await new Promise((r) => { const q = db.transaction('social').objectStore('social').getAll(); q.onsuccess = () => r(q.result) }); db.close(); return { kept: all.filter((x) => String(x.id).startsWith('~place:')).map((x) => ({ cm: x.cm.length, ago: Date.now() - x.at })), decoder: typeof VideoDecoder, drawn: document.visibilityState } }))
+  const is = await says(), why = is ? '' : await placed()
+  ok('let go of, the laps are placed by their films', is, `${why}; not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
+  console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of; ${await at_it() ? 'still at it' : 'not at it'}, ${await ben.on(/^Pause/).count() ? 'plays' : 'stands'})`)
 
   now('he posts a comparison, she answers with that very lap, by voice')
   await ben.go(`#/analysis/new?a=${b.id}&b=${a.id}`, 5000)
@@ -122,9 +136,7 @@ try {
   const c = await lapOf(ann, 'ben', 2)
   await ben.go('#/tracks')
   ok('it is on Home once the line is back', cut && (await ben.look('#/', 3500)).includes('On a bad line'))
-  let film = null
-  for (let i = 0; i < 40 && !film; i++) { film = (await ann.ask('social/post', c.id)).media?.video; if (!film) await ben.wait(1000) }
-  ok('and its film went up by itself', !!film)
+  ok('and its film went up by itself', await filmed(ann, c.id))
   await ben.page.reload()
   const lib = await ben.look('#/library', 3500)
   ok('the recording has the track\'s name', lib.includes('Mira Ring') && !lib.includes('My track'), lib.slice(0, 300))
@@ -139,7 +151,7 @@ try {
   now('she takes her lap back while he compares it')
   await ben.go(`#/compare/${a.id}/${b.id}`, 4000)
   await ann.ask('social/edit', a.id, { visibility: 'private' }).catch(() => {})
-  if ((await ben.ask('social/post', a.id))) { await ann.go(`#/lap/${a.id}`, 3000); await ann.main.getByRole('button', { name: /More/ }).first().click(); await ann.sheet.getByText('Only me', { exact: true }).click(); await ann.wait(1500); await ann.page.keyboard.press('Escape') }
+  if ((await ben.ask('social/post', a.id))) { await ann.go(`#/lap/${a.id}`, 3000); await ann.main.getByRole('button', { name: /More/ }).first().click(); await ann.sheet.getByRole('button', { name: /^Who can see it/ }).click(); await ann.page.locator('dialog.k-sheet').last().getByRole('button', { name: /^Only me/ }).click(); await ann.wait(1500); await ann.page.keyboard.press('Escape') }
   ok('nobody else has it', !(await ben.ask('social/post', a.id)))
   await ben.page.reload(); await ben.wait(1500)
   let told = false

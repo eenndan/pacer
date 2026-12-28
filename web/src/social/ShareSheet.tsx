@@ -4,6 +4,7 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
+import { straightsOf } from '../app/finish'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
@@ -282,7 +283,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // Folded until it is asked for, or has something in it that would go along (SRV-79): who posts a first lap has a caption to write.
   const more = all || Object.keys(setup).length > 0 || !!noted
   const about = <>
-    {session.track.provisional ? <p class="k-meta">Pacer guessed the start line, so the time may be a little off.</p> : null}
+    {session.track.provisional ? <p class="k-meta">{((x) => (x ? `Timed from the straight after corner ${x.from}, where Pacer put the start line. The track’s own clock may say a little else.` : 'Timed from a start line that Pacer chose. The track’s own clock may say a little else.'))(straightsOf(session).find((x) => x.here))}</p> : null}
     {props.shows ? <p class="k-meta">{props.shows === 'film' ? 'Times from the film' : 'The steadier times'} stay on your page: a lap is posted with the time GPS measured.</p> : null}
   </>
   const back = () => (panel ? (owe(false), show(null)) : step && !(props.named && step === 2) ? go(step - 1) : close()), first = !panel && (!step || (props.named && step === 2)), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
@@ -404,9 +405,9 @@ export function openComposer(o: PostOf): boolean {
   ))
   return true
 }
-/** Of the open recording: the selected lap or lap `n`, or all of it. */
+/** Of the open recording: its best lap or lap `n`, or all of it. The lap that was looked at last was offered, and a slow one went out (SRV-101). */
 export function openShareSheet(from: HTMLElement, whole = false, n?: number): void {
-  const { session, view, files, selectedLapN, demo } = store.get()
+  const { session, view, files, demo } = store.get()
   // Its chunk may come late: a button no longer in sight was pressed on a page that was left meanwhile (WEB-185).
-  if (session && from.getClientRects().length) openComposer({ session, files, lapN: n ?? selectedLapN, whole, named: true, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
+  if (session && from.getClientRects().length) openComposer({ session, files, lapN: n ?? session.summary.fastestN, whole, named: true, demo: !!demo, shows: session.film ? 'film' : view || session.steadier !== undefined ? 'steady' : false })
 }

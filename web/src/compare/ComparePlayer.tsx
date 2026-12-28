@@ -79,6 +79,7 @@ export interface ComparePlayerProps {
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
+  /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
   /** The mark that goes round by itself on arrival, the whole lap still the window (Arrive.tsx). */ round?: string
@@ -112,7 +113,7 @@ export interface ComparePlayerProps {
   pinned?: boolean
 }
 
-const seam = () => import('./Wipe').then((m) => ({ default: m.Wipe }))
+const seam = () => import('./Wipe'), waits = () => import('./Still')
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
 const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as Record<number, string>
 const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
@@ -189,7 +190,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const sheet = useRef<HTMLDialogElement>(null), [Options, setOptions] = useState<typeof import('./PlayerSheet').default | null>(null)
   // Its file comes with the player's: pressed while two films took the line, it was 2 s in coming (SRV-92).
   useEffect(() => { if (matchMedia(PHONE).matches) void import('./PlayerSheet').catch(() => {}) }, [])
-  const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { if (!sheet.current?.open) sheet.current?.showModal() }, console.error)
+  const options = () => void (Options ? Promise.resolve() : import('./PlayerSheet').then((m) => setOptions(() => m.default))).then(() => { const d = sheet.current; if (!d || d.open) return; d.showModal(); history.pushState({ ...(history.state as object | null), sheet: true }, '') }, console.error)
+  // A phone's Back closes it: it closed the whole comparison (SRV-101). It has an entry of its own in the history, which goes with it.
+  useEffect(() => { const back = () => { if (sheet.current?.open) sheet.current.close() }; addEventListener('popstate', back); return () => removeEventListener('popstate', back) }, [])
+  const shut = () => { if ((history.state as { sheet?: true } | null)?.sheet) history.back() }
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
   const va = useRef<Playing | null>(null), vb = useRef<Playing | null>(null)
@@ -788,6 +792,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {picture(1, b, vb, chipB)}
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
+          <Later quiet load={waits} with={{ engine, holding }} />
           {b ? <div ref={pill} class="cmp-delta"><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
@@ -799,7 +804,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       {bare ? null : (
         <div class="cmp-bar">
           <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false} films={bare ? null : [a.clip, b?.clip ?? null]}
-            label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} />
+            label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} onMark={!!props.names && wholeSpan && !drawing && !lining && pickMark} />
           {phone && !full && !drawing && !lining ? props.why : null}
           {drawing && Layer ? (
             <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || '2']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
@@ -837,7 +842,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         </div>
       ) : null}
       {(phone && !bare) || compact ? (
-        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More controls' : 'View and options'} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More controls' : 'View and options'} onClose={(e) => { if (e.target === e.currentTarget) shut() }} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
           {Options ? <Options phone={phone} compact={!!compact} seg={seg} button={button} close={() => sheet.current?.close()} more={props.more && { laps: props.more.laps, on: !!grid, turn: props.more.turn }}
             views={!two || compact || grid ? [] : VIEWS.filter(([v]) => films || !['wipe', 'ghost'].includes(v))} view={view} setView={setView} rates={RATES.map((r) => [r, RATE[r]!] as const)} rate={rate} setRate={setRate}
             sounds={[['off', 'Off'] as const, ...(a.clip ? [['a', names[0]] as const] : []), ...(b?.clip ? [['b', names[1]] as const] : [])]} sound={sound} setSound={setSound} loop={loop} setLoop={setLoop}

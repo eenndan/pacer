@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { collection, onKept } from '../community/store'
 import type { NoteKind } from '../community/types'
 
-export interface NoteDraft { key: string; kind: NoteKind; atM: number; corner: number | null; text: string }
-export interface Draft { notes: NoteDraft[]; first: number | null; summary: string; writing?: string; /** An answer by voice waits (talk/keep.ts): it lives as long as this does. */ talk?: true }
-const kept = collection<Draft & { id: string }>('~review-drafts'), NONE: Draft = { notes: [], first: null, summary: '' }
+export interface NoteDraft { key: string; kind: NoteKind; atM: number; corner: number | null; text: string; /** Whoever wrote it chose the corner: it is not only the one the page began at. */ said?: true }
+/** `chosen`: the first thing to work on, as pressed. What older drafts hold as `first` may have chosen itself, and is not read (SRV-97.10). */
+export interface Draft { notes: NoteDraft[]; chosen?: number; summary: string; writing?: string; /** An answer by voice waits (talk/keep.ts): it lives as long as this does. */ talk?: true }
+const kept = collection<Draft & { id: string }>('~review-drafts'), NONE: Draft = { notes: [], summary: '' }
 /** What is still to be written of each: a draft that was sent must not come back by it (WEB-261). */
 const timers = new Map<string, { t: number; now: () => void }>()
 export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(id)?.t); timers.delete(id); return kept.remove(id) }
@@ -22,8 +23,8 @@ export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] 
     now.current = { ...now.current, ...change }
     set(now.current)
     clearTimeout(timers.get(id)?.t)
-    const write = () => { clearTimeout(timers.get(id)?.t); timers.delete(id); const { notes, first, summary, writing, talk } = now.current; if (notes.length || summary || writing || talk) void kept.put({ id, notes, first, summary, ...(writing ? { writing } : {}), ...(talk ? { talk } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }   // nothing left of it: nor in the store
+    const write = () => { clearTimeout(timers.get(id)?.t); timers.delete(id); const { notes, chosen, summary, writing, talk } = now.current; if (notes.length || chosen !== undefined || summary || writing || talk) void kept.put({ id, notes, summary, ...(chosen === undefined ? {} : { chosen }), ...(writing ? { writing } : {}), ...(talk ? { talk } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }   // nothing left of it: nor in the store
     timers.set(id, { t: window.setTimeout(write, 400), now: write })
-    if (change.notes) write()   // a note is whole when it is added; only typing is waited for
+    if (change.notes || change.chosen !== undefined) write()   // a note is whole when it is added, and a corner once it is pressed; only typing is waited for
   }]
 }

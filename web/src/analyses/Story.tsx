@@ -8,7 +8,7 @@ import type { Drawing } from '../compare/drawing'
 import type { CompareEngine, Span } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { cornerAt, placeName, spanOf, standOf, stopOf } from './model'
+import { cornerAt, placeName, spanOf, standOf, stopOf, letterOf } from './model'
 import { gently } from '../kit/theme'
 import { Facts, NoteWords } from './parts'
 import { useNumbers } from './seat'
@@ -19,6 +19,8 @@ import './story.css'
 
 type Phase = 'idle' | 'run' | 'hold' | 'paused' | 'done'
 const SLOW = 0.5
+/** As long as a held picture is waited for. */
+const LATE_S = 8
 /** What the page may ask of it. */
 export interface StoryHands { /** Free, playing from this place; `to`: round and round as far as that, a corner that was asked for. */ go: (f: number, to?: number) => void; note: (i: number) => void; readonly place: number }
 
@@ -31,7 +33,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), chips = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null)
   const stops = useMemo(() => notes.map((n) => stopOf(cmp, n)), [cmp, notes])
   // What the frames read and write; `armed`: the player has been seen before the stop, so a late frame of the last place holds nothing.
-  const s = useRef({ i: 0, phase: 'idle' as Phase, armed: false, free, place: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current
+  const s = useRef({ i: 0, phase: 'idle' as Phase, armed: false, free, place: 0, held: {}, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current
   s.free = free
   // The videos there are: when one arrives the player starts anew, and a story that was running runs on (`clips` is what it last ran with).
   const clips = sides.map((x) => x.clip?.url ?? '').join(' '), ran = useRef(clips)
@@ -69,12 +71,18 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
     if (f < st.end) return
     be('hold')
     if (e.playing) e.toggle()
-    // A page that is late runs a little past the note and goes back to it: "Held" is said once that picture is there (SRV-104).
+    // A page that is late runs a little past the note and goes back to it: "Held" is said once that picture is there, and the note's
+    // time runs from then: a slow machine went on to the next before it had shown this one (SRV-104). A film that never comes holds nobody up.
     e.seek(st.at)
-    const k = s.i
-    void e.settled().then(() => requestAnimationFrame(() => { if (s.phase === 'hold' && s.i === k) setThere(true) }))
+    const held = s.held = {}, stay = () => { clearTimeout(s.timer); s.timer = setTimeout(next, st.holdS * 1000) }
+    s.timer = setTimeout(stay, LATE_S * 1000)
+    void (async () => {
+      const on = () => s.phase === 'hold' && s.held === held
+      // A film that arrives meanwhile brings a player of its own: that one's picture is waited for.
+      for (let of: CompareEngine | null = null; on() && (!of || of !== sync.current);) { of = sync.current; await of?.settled(); await new Promise((ok) => requestAnimationFrame(ok)) }
+      if (on()) { setThere(true); stay() }
+    })()
     now.current.onHold?.(s.i)
-    s.timer = setTimeout(next, st.holdS * 1000)
   }, [])
   // A press on the pictures plays and pauses them: the story goes along.
   const onPlaying = useCallback((on: boolean) => {
@@ -84,7 +92,7 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
     else if (s.phase === 'done' || s.phase === 'idle') run(0)
     else if (s.phase === 'paused') { const st = now.current.stops[s.i]!; if (s.place >= st.end - 1e-4 || s.place < st.lead - 0.01) (s.place >= st.end - 1e-4 ? next : () => run(s.i))(); else be('run') }
   }, [])
-  useEffect(() => () => clearTimeout(s.timer), [])
+  useEffect(() => () => { clearTimeout(s.timer); s.held = {} }, [])
   useEffect(() => { if (ran.current === clips) return; ran.current = clips; if (!s.free && s.phase === 'run') run(s.i) }, [clips])
   useEffect(() => { clearTimeout(s.timer); if (i >= notes.length) { s.i = 0; setI(0) } }, [notes.length])
 
@@ -123,7 +131,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
 
   const drawings = useMemo((): Drawing[] => notes.flatMap((n) => (n.drawing ? [{ ...n.drawing, holdS: free ? n.drawing.holdS : 0 }] : [])), [notes, free])
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
-  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [cmp, notes])
+  const pins = useMemo((): Pin[] => notes.map((n, k) => ({ id: String(k), at: standOf(cmp, n), label: `Note ${letterOf(k)}, ${placeName(cmp, n)}` })), [cmp, notes])
   // A corner that keeps playing, from the table or the player's own row: its note, by whatever tells the table's number, or its figures alone.
   const corner = free ? cornerIn(window) : undefined, of = corner ? noteOf(corner.n) : i, bare = corner && of < 0 ? corner : undefined
   /** On a phone the author's words are under two films, and were under the edge of the screen as they were told (SRV-104). */
@@ -146,7 +154,7 @@ const c = to === undefined ? undefined : cornerIn([f, to]), k = c ? noteOf(c.n) 
           <>
             <button type="button" class="k-icon-btn" aria-label={phase === 'run' || phase === 'hold' ? 'Pause' : 'Play'} onClick={phase === 'done' ? () => run(0) : toggle}><Icon name={phase === 'done' ? 'arrow-counter-clockwise' : phase === 'run' || phase === 'hold' ? 'pause' : 'play'} fill /></button>
             <div ref={chips} class="an-chapters" role="group" aria-label="Notes">
-              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => begin(k)}><span>{k + 1}</span>{placeName(cmp, n)}</button>)}
+              {notes.map((n, k) => <button key={n.id} type="button" class={k < i || phase === 'done' ? 'was' : ''} aria-current={k === i ? 'step' : undefined} onClick={() => begin(k)}><span>{letterOf(k)}</span>{placeName(cmp, n)}</button>)}
             </div>
           </>
         )}

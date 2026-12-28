@@ -89,6 +89,21 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
   await until(page, () => Math.abs(Number(document.querySelector('.cmp-scrub input').value) - 500) < 1 && !/[?&]r=/.test(location.hash), 'the speed of the address before is still there')
   return link.split('#')[1]
 } }])),
+  // Nothing plays that nobody let play: a film that is at its end though it stands (sent there, or its file broke off as it loaded) began the lap from its start, over the place of the address (SRV-102).
+  ...Object.fromEntries([['compare-stands-where-the-link-says', PHONE], ['compare-stands-where-the-link-says-wide']].map(([name, as]) => [name, { as, walk: async ({ page, go, step }) => {
+    const films = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => !v.paused)), place = () => page.evaluate(() => Number(document.querySelector('.cmp-scrub input').value))
+    for (const [laps, n] of [['s156/s39', 2], ['s156', 1]]) for (const broke of [true, false]) {
+      step(`${n} ${broke ? 'whose file breaks off' : 'sent to the end'}`)
+      await page.goto('about:blank')
+      await go(`?social-as=apex_otter#/compare/${laps}?at=0.5${n === 1 ? '' : '&loop=1'}`)
+      await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length && v.every((x) => x.readyState >= 2 && !x.seeking) && Math.abs(Number(document.querySelector('.cmp-scrub input').value) - 500) < 1 }, 'they do not come to the place')
+      if (broke) await page.evaluate(() => { const v = document.querySelector('.cmp-stage video'); v.dispatchEvent(new Event('ended')) })
+      else await page.locator('.cmp-scrub input').evaluate((e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '1000'); e.dispatchEvent(new Event('input', { bubbles: true })) })
+      await page.waitForTimeout(2500)
+      expect(!(await films()).some(Boolean), `they play, at ${await place()}`)
+      expect(broke ? Math.abs(await place() - 500) < 1 : await place() > 990, `they stand at ${await place()}`)
+    }
+  } }])),
   // A link to another corner of the laps on the table, followed while the page is about to write its own address and is too busy to read the new one: it wins.
   'compare-link-while-busy': async ({ page, go, on }) => {
     await page.addInitScript(() => {

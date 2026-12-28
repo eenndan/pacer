@@ -13,8 +13,8 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
 import { watch, type Watch } from './away'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
-import { homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
-import { bind } from '../analysis/beside'
+import { holdNone, homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
+import { bind, filmless, setAway } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
@@ -208,6 +208,8 @@ const loadFilm = () => import('./filmBeside')
 const lostFilm = (e: unknown): void => { console.error(e); store.set({ error: "The video didn't load beside the laps — reload the page and add it again." }) }
 /** What was changed on the open recording, kept as an opening keeps it. */
 export const keepNow = (s: Session): void => keep(s, bootOpts)
+/** SRV-100: its film was found again, elsewhere than where it was. */
+export const keepFound = (s: Session): void => { bootOpts = {}; keep(s, bootOpts) }
 
 let bootOpts: BootOptions = {}
 let bootedOnce = false
@@ -246,7 +248,9 @@ export function openOther(k: number): void {
 export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}, want?: ChapterFile): Promise<void> {
   root = el
   bootedOnce = true
-  bootOpts = opts
+  // SRV-100: without its files only until some are brought.
+  bootOpts = opts = files.length ? { ...opts, without: undefined } : opts
+  holdNone(opts.without?.rec ?? null)
   store.set({ files })
   const fixture = window.__fixtureSession
   if (fixture) {
@@ -257,10 +261,11 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
   let cached = await cachedFor(opts)
   // SRV-103: one kept while two karts' files were still one recording is read again.
-  if (cached && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
+  if (cached && !opts.without && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
   if (cached) {
     await loadView()
-    store.set({ files: bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
+    if (opts.without && !filmless(cached.session)) setAway(cached.session, true)
+    store.set({ files: opts.without ? [] : bind(files, cached.session), video: cached.video, otherRecordings: cached.otherRecordings })
     onSessionReady(cached.session)
     void debrief().then((d) => d.place(cached.session)).catch(console.warn).finally(settled)   // SRV-59: opened again it was "My track"
     void toFriend(cached.session).then((friend) => { if (typeof friend === 'function') friend() })
@@ -282,6 +287,7 @@ export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Pro
   root = el
   bootedOnce = true
   bootOpts = {}
+  holdNone(null)
   store.set({ files: [], demo: true })
   startScan([], await data)
   await shown()

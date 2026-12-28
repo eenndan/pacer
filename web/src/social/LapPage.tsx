@@ -3,7 +3,7 @@
 // lap's own analysis (WEB-102, #/lap/…/analysis) is this page with every channel open. A lap beside it is a second line in the same
 // drawings; two laps in full are the comparison's (compare/). A chunk of its own.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/send'
 import { askCompare } from '../compare/ask'
@@ -51,11 +51,12 @@ import { to } from './routes'
 import { SetupLine } from './SetupLine'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
-const WIDE = matchMedia('(min-width: 1100px)')
-function useWide(): boolean {
-  const [on, set] = useState(WIDE.matches)
-  useEffect(() => { const f = () => set(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, [])
+const thread = () => import('./Comments'), talk_ = () => import('./Comments').then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
+/** The comments beside the lap for good; and only while they are open, as on a tablet and a phone held across: a sheet lay over the film they are about. */
+const WIDE = matchMedia('(min-width: 1000px)'), ROOM = matchMedia('(min-width: 768px)')
+function useWidth(of: MediaQueryList): boolean {
+  const [on, set] = useState(of.matches)
+  useEffect(() => { const f = () => set(of.matches); of.addEventListener('change', f); return () => of.removeEventListener('change', f) }, [])
   return on
 }
 
@@ -85,9 +86,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
-  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass])
+  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
-  const wide = useWide(), marks = useMarks(post)
+  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [judged, judge] = useState(''), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
@@ -141,13 +142,16 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
   const toCorners = () => { const to = document.getElementById('corners'); to?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); to?.querySelector('h2')?.focus({ preventScroll: true }) }
-  const goTo = (f: number) => { stand(); open(null); scrub(f); show() }
+  const goTo = (f: number) => { stand(); if (!room) open(null); scrub(f); show() }
   const draw = (f: number | null) => { if (f === null) return setDrawing(null); goTo(f); takePen(true) }
   const drew = (made: Drawing | null) => { takePen(false); if (made) { setDrawing(made); setAsk({ from: made.at }) } if (!wide) open('comments') }
   // Come by a link to a place: there, and standing.
   const linked = useMemo(() => { const m = Number(new URLSearchParams(location.hash.split('?')[1]).get('at') ?? NaN); return m >= 0 ? m : null }, [props.id])
   useEffect(() => { if (post && linked !== null) scrub(Math.min(1, linked / len)) }, [post?.id, linked])
   const commentAt = (f: number, end?: number) => { stand(); setAsk({ from: f, ...(end === undefined ? {} : { to: end }) }); if (!wide) open('comments') }
+  // Once the lap has made room for them: with the page still moving the film was left out of sight.
+  const beside_ = room && sheet === 'comments'
+  useLayoutEffect(() => { if (beside_) root.current?.querySelector('.ls')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }) }, [beside_, ask])
   // Read again in place: who sees the lap changed, or whom the reader sees.
   const again = () => { standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/')); gistAt(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
@@ -163,10 +167,19 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
-  const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
-  const comments = <Later load={thread} with={{ post, onHidden, corners, place, went, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
+  // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
+  // over it that is a step too; from one to another it is the same step.
+  const address = (id: string | null) => {
+    const href = props.deep ? to.study(post.id, id) : to.lap(post.id, id), laid = !!(history.state as { laid?: boolean } | null)?.laid
+    if (!props.deep) return void (location.hash = href)
+    if (!id && laid) return history.back()
+    if (id && !props.vs) history.pushState({ laid: true }, '', href)
+    else history.replaceState(history.state, '', href)
+    dispatchEvent(new HashChangeEvent('hashchange'))
+  }
+  const said_ = { post, onHidden, corners, place, went, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
   const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.
@@ -192,7 +205,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // The focus goes with the fold: the button that was pressed is no longer there.
   const turn = (on: boolean) => { unfold(on); requestAnimationFrame(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
-    <article ref={root} class="lp">
+    <article ref={root} class={`lp ${beside_ ? 'talked' : ''}`}>
       {title}
       <div class="lp-main">
         {stage(isMine, ranks)}
@@ -241,11 +254,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         </Section></div>
         {isMine && board.data && !board.data.rows.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Comparisons with this lap' }} />}
-        {board.data && rest ? <LapMore post={post} board={board.data.rows} me={d.me} isMine={isMine} /> : null}
+        {board.data && rest ? <LapMore post={post} board={board.data.rows} total={board.data.total} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} />{comments}</aside> : null}
 
-      <Sheet open={sheet === 'comments' && !wide} title={plural(count, 'comment')} tall={0.72} onClose={() => { open(null); setAsk(null) }} class="lp-sheet">{comments}</Sheet>
+      {beside_ ? <Later quiet key="talk" load={talk_} with={{ ...said_, open: true, onClose: shut }} /> : null}
+      <Sheet open={sheet === 'comments' && !wide && !room} title={plural(count, 'comment')} tall={0.72} onClose={shut} class="lp-sheet">{comments}</Sheet>
       <Sheet open={sheet === 'own'} title="Your lap" onClose={() => open(null)} class="lp-own soc">{rows}<Later load={menu} with={{ post, onChange: again, vs: vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined }} /></Sheet>
       <Sheet open={sheet === 'more' && !wide} title="More" onClose={() => open(null)} class="lp-own soc">
         {rows}{post.source ? <Remove row post={post} /> : null}

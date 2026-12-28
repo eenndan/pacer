@@ -1,6 +1,7 @@
 // What the server tells while the page is open: which lists changed, which laps are gone, who writes. It comes back by itself after a break.
 import { touch } from '../src/community/store'
 import { tellGone } from '../src/social/gone'
+import { AS } from './look'
 import { onWho, who } from './seen'
 import { changed } from './wire'
 
@@ -12,7 +13,7 @@ let ws: WebSocket | null = null, wait = 1000, nth = 0, open = false
 /** Which line it is that is open now; 0: none, and nobody says when something changes. */
 export const line = (): number => (open ? nth : 0)
 export function listen(): void {
-  if (ws || !navigator.onLine || !who()) return   // nobody signed in: there is nobody to tell
+  if (AS || ws || !navigator.onLine || !who()) return   // nobody signed in: there is nobody to tell
   ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/live`)
   ws.onopen = () => { wait = 1000; open = true; nth++ }
   ws.onmessage = (e: MessageEvent<string>) => {

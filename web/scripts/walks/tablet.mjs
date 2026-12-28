@@ -35,7 +35,7 @@ export default {
         await page.setViewportSize({ width, height })
         await page.waitForTimeout(150)
         // Here and not once before: a part that only a wide window has comes with it.
-        await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim() && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), null, { timeout: 6000 }).catch(() => {})
+        await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), null, { timeout: 6000 }).catch(() => {})
         for (const w of await page.evaluate(first)) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${width}x${height}`])
       }
       await page.setViewportSize({ width: WINDOWS[0][0], height: WINDOWS[0][1] })
