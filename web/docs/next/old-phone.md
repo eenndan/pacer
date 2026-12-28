@@ -4,6 +4,8 @@ One person's way through the app, in one browser that was never here: `web/scrip
 NOT a phone: films are decoded at the machine's speed, and nothing here has only 3 GB. The middle of three; milliseconds. Written down before anything was built.
 
 ## Before
+(Being taken again: this is with a test server that speaks HTTP/1.1, six files at a time. Cloudflare speaks HTTP/2, and so a lap opened from a link is read in half the time told here.)
+
 At 4 Mbit/s, and in brackets at 1.6:
 
 | | there | longest standing still | all of it past 50 ms | frames a second, longest gap | KB over the line | requests, of them questions |

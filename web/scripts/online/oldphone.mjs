@@ -1,11 +1,12 @@
 // A phone of five years ago (SRV-99), one person's way through the app in one browser: opened from a link, a lap with its film, Compare, a minute of Home, a comment, Activity, back, and ten laps. NOT a phone:
-// Chrome of this machine with the page's own threads `--cpu` times slower behind a slow line (line.mjs); films are decoded at the machine's own speed, and memory is what Chrome holds here.
+// Chrome of this machine with the page's own threads `--cpu` times slower behind a slow line (line.mjs) that speaks HTTP/2 as Cloudflare does (front.mjs); films are decoded at the machine's own speed, and memory is what Chrome holds here.
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 node scripts/online/oldphone.mjs [--times 3] [--cpu 6] [--mbit 4] [--minute 60] [--laps 10] [--only open,lap,compare,home,comment,activity,back,ten] [--json <file>] [--profile <folder>]
 // The server is one that quick.mjs has filled (`--only messages --times 1`). A row a step: what was asked for is there and answers; the longest the page stood still, and all beyond 50 ms of each; beside it `ruler`, the
 // time a piece of work that never changes took just before, for another machine's figures are read by it; bytes over the line and questions; frames while it scrolls or plays. `--only` leaves out figures, not steps.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { FLAGS, front } from './front.mjs'
 import { line } from './line.mjs'
 
 const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
@@ -24,10 +25,11 @@ function watch() {
   o.ruler = () => { const t = performance.now(); let s = 0; const m = new Map(); for (let i = 0; i < 60_000; i++) { m.set(`k${i % 997}`, (s = (s * 31 + i) % 1_000_003)); s += Math.sqrt(i) } return performance.now() - t + (s < 0 ? 1 : 0) }
 }
 async function person(server, k) {
-  const l = await line(server.url, { down: mbit * 1e6, up: (mbit * 1e6) / 4, ms: 150 }), rows = {}
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] })
+  const h2 = await front(server.url), l = await line(h2.url, { down: mbit * 1e6, up: (mbit * 1e6) / 4, ms: 150 }), rows = {}
+  l.url = l.url.replace('http:', 'https:')
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...FLAGS, '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] })
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
     const ask = async (at, ...a) => (await (await ctx.request.post(`${server.url}/api/${at}`, { data: Object.fromEntries(a.map((v, i) => [i, v])), headers: { Origin: server.url } })).json()).value
     // Signed in, by the slow line's own address.
     await ctx.request.post(`${l.url}api/more/account/local`, { data: { 0: 'quick_me' }, headers: { Origin: l.url.slice(0, -1) } })
@@ -119,7 +121,7 @@ async function person(server, k) {
     await step('ten', async () => { const all = []; for (const id of [a, b, ...feed.filter((x) => x !== a && x !== b)].slice(0, laps)) { const t = await now(); await page.evaluate((h) => { location.hash = h }, `#/lap/${id}`); await page.waitForFunction((id) => location.hash.includes(id) && !!document.querySelector('.ls-foot'), id)   /* never the element itself: Playwright holds what is answered, and with it the page that was closed */; await wait(300); await page.locator('.ls-foot').waitFor(); all.push((await now()) - t - 300); await wait(3000); await fling(); await wait(1200); if (all.length % 5 === 0) on.push(await held()) } return { there: Math.round(middle(all)) } })
     if (rows.ten) Object.assign(rows.ten, Object.fromEntries(Object.keys(was).map((k) => [k, [was, ...on].map((x) => x[k]).join('>')])))
     return rows
-  } catch (e) { if (of('--look')) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: of('--look') }).catch(() => {}); throw e } finally { l.close(); await browser.close() }
+  } catch (e) { if (of('--look')) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: of('--look') }).catch(() => {}); throw e } finally { l.close(); h2.close(); await browser.close() }
 }
 /** Something in the person's Activity: a lap of theirs that forty said something of. */
 async function fill(server) {
