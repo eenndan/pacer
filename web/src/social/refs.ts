@@ -50,14 +50,19 @@ export interface Refs {
 
 const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
 
-/** `first` has the lap itself, two rounds of questions before the rest. */
-export async function loadRefs(id: string, first?: (post: LapPost) => void): Promise<Refs> {
+/** `first` has the lap itself, two rounds of questions before the rest; `most` all but the lap that holds the record, one round before: what is pressed under the picture needs no more (SRV-99). */
+export async function loadRefs(id: string, first?: (post: LapPost) => void, most?: (d: Refs) => void): Promise<Refs> {
   const post = await postOf(id)
   first?.(post)
   const [track, book, shared, me, open, counts, who] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => []), driver(post.author.handle).catch(() => null)])
-  const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap, record = !best ? null : best.id === post.id ? post : await api.post(best.id)
-  return { post, outline: track.track.outline, record: record && refOf(record, record.author.name), first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id, who: me?.id === post.author.id ? null : who,
+  const d: Refs = { post, outline: track.track.outline, record: null, first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id, who: me?.id === post.author.id ? null : who,
     mine: shared.filter((p) => p.id !== post.id).map((p) => refOf(p, day(p.createdAt))) }
+  const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap
+  if (!best || best.id === post.id) return { ...d, record: best ? refOf(post, post.author.name) : null }
+  most?.(d)
+  // To whoever has the page already it is one lap less to be held to, and no fault of this one.
+  const record = await api.post(best.id).catch((e: unknown) => { if (most) return null; throw e })
+  return { ...d, record: record && refOf(record, record.author.name) }
 }
 
 /** A lap of somebody else's that the address names (WEB-112, from two drivers head to head): any lap of the same track.
