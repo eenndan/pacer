@@ -21,7 +21,9 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
       }
       case 'analysis': { const x = await (await import('./api/analyses')).analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title, ...(x.seat ? { seat: x.seat } : {}) } }
       case 'duel': {
-        const d = await (await import('./api/duels')).duel(ref.id), got = await lapsOf([d.from.lap?.id, d.to.lap?.id].flatMap((id) => id ?? []), r)
+        const [{ duel }, { leftOf, otherOf }] = await Promise.all([import('./api/duels'), import('../duels/words')]), d = await duel(ref.id), left = leftOf(d)
+        // The first of the two is drawn second, in blue: the reader's own, as on the duel's page (SRV-104.21).
+        const got = await lapsOf([d[otherOf(left)].lap?.id, d[left].lap?.id].flatMap((id) => id ?? []), r)
         return { ref, laps: [...got.values()], title: `${d.from.user.name} against ${d.to.user.name}` }
       }
       case 'review': { const q = await (await import('./api/reviews')).reviewRequest(ref.id); return { ref, laps: q.vs ? [q.lap, q.vs] : [q.lap], title: q.ask } }

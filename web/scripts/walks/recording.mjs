@@ -135,7 +135,7 @@ export default {
     const what = page.locator('.ti').filter({ hasText: `Try in C${corner}` })
     await what.getByRole('button', { name: 'Keep for next session' }).waitFor()
     // On a phone the line over the box has the figure, and it is said once (SRV-95).
-    const there = Number(/\+(\d+\.\d+)/.exec(await (as ? page.locator('.wy') : what).innerText())?.[1])
+    const there = Number(/(?:\+|Lost in C\d+\s*)(\d+\.\d+)/.exec(await (as ? page.locator('.wy') : what).innerText())?.[1])
     expect(Math.abs(there - Number(s)) < 0.1, `the line says ${s}, the page ${there}`)
     expect(!(await line.count()), 'the line stays where a part is told')
     return `${said.replace(/\s+/g, ' ')}; there +${there}`

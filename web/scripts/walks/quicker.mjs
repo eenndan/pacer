@@ -48,10 +48,10 @@ export default {
     expect(!(await page.getByRole('main').getByRole('button', { name: /^Send to/ }).count()), 'a second button to send with, at the top')
     // By there, and with a name: no sign beside it.
     await page.locator('input[type=range]').first().evaluate((e) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, String(Number(e.max) * 0.2)); e.dispatchEvent(new Event('input', { bubbles: true })) })
-    const told = page.locator('.cmp-delta').filter({ hasText: /ahead so far/ })
+    const told = page.locator('.cmp-delta').filter({ hasText: /ahead on the lap so far/ })
     await told.waitFor()
     const says = (await told.innerText()).replace(/\s+/g, ' ')
-    expect(/^0\.\d{3} s (Gravel Gecko|Hopper Hex) ahead so far$/.test(says), `on the films: ${says}`)
+    expect(/^0\.\d{3} s (Gravel Gecko|Hopper Hex) ahead on the lap so far$/.test(says), `on the films: ${says}`)
     await on('button', /^Move to where the film is$/).click()
     const note = page.getByRole('textbox', { name: /^Note at .*\d+ m$/ })
     // Put there it stays there: the metre was gone once the note was added, and off a corner the next one stood at "0 m" and Send was grey with no word why.

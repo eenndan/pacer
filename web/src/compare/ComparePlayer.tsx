@@ -99,6 +99,8 @@ export interface ComparePlayerProps {
   /** The marks at which every lap can be seen at its own brake point (OwnBrakes.tsx), and what opens that. */
   own?: { at: readonly string[]; open: (mark: string) => void }
   picture?: { track: string; sample: readonly [boolean, boolean] }
+  /** Gets the way to save one, for a button of the page's own; null: no film. */
+  shoot?: { current: (() => void) | null }
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
   /** More laps on the stage, up to four in all (Grid.tsx, WEB-271): each a `.cmp-pic`, two by two; on a phone one is large, the others
@@ -116,6 +118,8 @@ const RATES = [1, 0.5, 0.25] as const, RATE = { 1: '1×', 0.5: '½×', 0.25: '¼
 const TOLD: Record<string, string> = { place: 'Both at the same place on the track, as near as GPS can tell', moment: 'Both start at once, at real speed: the quicker pulls away' }
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
+/** So far from where it is to be a film is on its way there. */
+const AWAY_S = 0.4
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
 const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)', LYING = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'
 
@@ -211,7 +215,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const now = useRef({ props, a, b, span, playing, aim: props.at ?? span[0], seen: [props.at ?? span[0], props.at ?? span[0]] as [number, number], painted: 0 }).current
   Object.assign(now, { props, a, b, span, playing })
   const paint = useCallback(() => {
-    const { a, b, aim, seen: [fa, fb], span } = now, focus = now.props.focus ?? 0, level = now.props.level
+    // A film on its way to a place still shows the one before: what is said over it is of the place that was asked for (SRV-104.24).
+    const { a, b, aim, span } = now, away = (s: PlayerSide | null, f: number): boolean => !!s && Math.abs(atFraction(s.t, f) - atFraction(s.t, aim)) > AWAY_S, fa = away(a, now.seen[0]) ? aim : now.seen[0], fb = engine.current?.lock !== 'moment' && away(b, now.seen[1]) /* started together the second is elsewhere */ ? aim : now.seen[1], focus = now.props.focus ?? 0, level = now.props.level
     const r = range.current
     if (r) {
       if (Math.abs(Number(r.value) - aim * 1000) > 0.05) r.value = String(aim * 1000)
@@ -231,7 +236,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       // A name and no sign (SRV-97.6): "−0.693" over "Ivo ahead" was read twice, and "+0.317" over "You ahead" as a loss.
       say(p.querySelector('b'), `${(all === null ? text : gap(all)).replace(/^[+−]/, '')} s`)
-      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead ${part ? 'on the lap ' : ''}so far`)   /* beside a corner's own: four of four coaches read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
+      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
@@ -241,9 +246,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       now.painted = t
       // Slowed for the other's sake: its clock is then not the lap's own pace, and says so.
       const pace = va.current && !va.current.paused && engine.current ? va.current.playbackRate / engine.current.rate : 1
-      if (slowed) say(slowed, pace < 0.98 ? `${pace.toFixed(2)}×, slower than real time` : '')
+      if (slowed) say(slowed, pace > 0.05 && pace < 0.98 ? `${pace.toFixed(2)}×, slower than real time` : '')
       const x = v && va.current && !va.current.paused && !v.paused ? v.playbackRate / (va.current.playbackRate || 1) : 1
-      say(tag, engine.current?.lock === 'place' && films && Math.abs(x - 1) >= 0.02 ? `${x.toFixed(2)}× to stay level` : '')
+      say(tag, engine.current?.lock === 'place' && films && x > 0.05 /* at 0 it waits */ && Math.abs(x - 1) >= 0.02 ? `${x.toFixed(2)}× to stay level` : '')
     }
   }, [films, names[0], names[1]])
   const painter = useRef(paint)
@@ -766,7 +771,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   /** On a phone under the bar; elsewhere on the pictures, once both stand at the first one's brake point: the bar has no room for one more. */
   const each = here >= 0 && props.own?.at.includes(marks[here]!.name) && !drawing && !lining && (phone || braking !== null) ? <button type="button" class={phone ? 'cmp-t cmp-own' : 'cmp-note'} aria-label="See each at their own brake point" title="See each at their own brake point" onClick={() => props.own!.open(marks[here]!.name)}>{phone ? <><Ico is="own" />Own brakes</> : 'See each at their own brake point'}</button> : null
   const film = !!(a.clip || b?.clip)
-  const shoots = !!props.picture && film, shot = shoots ? button('camera', 'Save a picture', () => void take()) : null
+  const shoots = !!props.picture && film
+  if (props.shoot) props.shoot.current = shoots ? () => void take() : null
+  const shot = shoots ? button('camera', 'Save a picture', () => void take()) : null
   const heard = names[sound === 'a' ? 0 : 1]
   useLayoutEffect(() => { stage.current!.style.setProperty('--ar', String(ratio)) }, [ratio])
   const allPins = useMemo((): Pin[] => [...pins, ...placed.map(({ at }, i) => ({ id: `drawing-${i}`, at, label: `Drawing ${i + 1}`, kind: 'drawing' as const }))], [pins, placed])

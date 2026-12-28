@@ -33,7 +33,7 @@ export default {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()
     const line = page.locator('.cs-most')
-    await line.getByText(/^Most lost: C\d+/).first().waitFor()
+    await line.getByText(/ loses? most in C\d+/).first().waitFor()
     await plays(page, 2)
     step('over and over')
     const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
@@ -393,7 +393,7 @@ export default {
         await page.getByRole('region', { name: 'To try in C2' }).waitFor()
         expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
       }
-      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^Most (lost|won): /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const num = (t) => Number(/\d+\.\d+/.exec(t)?.[0]), corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
       expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
@@ -490,7 +490,7 @@ export default {
     step('the table')
     const row = async (name) => (await page.getByRole('region', { name: 'C2 in full' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td').nth(1).locator('small').innerText()).trim()
     await page.getByRole('region', { name: 'C2 in full' }).waitFor()
-    for (const [here, there] of [['Lost', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = await row(there); expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
+    for (const [here, there] of [['Lost in C2', 'Time, s'], ['Slowest', 'Slowest'], ['Exit', 'Exit']]) { const v = (await row(there)).replace(/^\+(?=0\.)/, '') /* a word says that it is lost */; expect(told.includes(`${here} ${v}`), `${there}: ${v} in the table, "${told}" under the film`) }
     for (const t of ['Losses', 'Charts', 'Corners', 'Map']) {
       step(t)
       await on('tab', t).or(on('radio', t)).first().click()
