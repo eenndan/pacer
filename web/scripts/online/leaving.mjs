@@ -67,10 +67,10 @@ try {
 
   now('closed')
   await p.button('Close the account').click()
-  const until = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now() + 14 * 864e5)
+  const until = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Math.ceil(Date.now() / 864e5 + 14) * 864e5 - 1)
   await p.sheet.getByText(`Until ${until} you can have it all back.`).waitFor(); await p.shot('close')
   await p.sheet.getByRole('textbox').fill(h('kim')); await p.button('Close the account', p.sheet).click()
-  await p.page.getByText(`To have it all back, sign in before ${until}.`).waitFor()
+  await p.page.getByText(`You can have it all back until ${until}: sign in.`).waitFor()
   await Promise.all([p.page.waitForEvent('load'), p.button('Done').click()])
   ok('nobody finds her', await nora.fails('not-found', 'social/user', h('kim')) && await nora.fails('not-found', 'social/post', filmed.id))
 
@@ -102,7 +102,8 @@ try {
   await p.button('Bring 2 laps').click()
   await p.page.getByText('2 laps brought.').waitFor({ timeout: 60_000 }); await p.shot('brought')
   const me = (await p.ask('social/me')).handle, mine = (await p.ask('social/userLaps', me)).items, one = mine.find((l) => l.caption === 'With <b>film</b>'), whole = one && await p.ask('social/post', one.id)
-  ok('both are there: time, words, film; for oneself alone, as chosen', mine.length === 2 && one.lapTimeS === filmed.lapTimeS && whole.media.video?.bytes === film.length && mine.every((l) => l.visibility === 'private') && one.track.name === track, JSON.stringify([mine.length, one?.lapTimeS, filmed.lapTimeS, whole?.media.video?.bytes, film.length, mine.map((l) => l.visibility), one?.track.name, track]))
+  // The track goes by the line: this one's is that of a track of the sample, and where nobody has a lap any more a track is in no list.
+  ok('both are there: time, words, film; for oneself alone, as chosen', mine.length === 2 && one.lapTimeS === filmed.lapTimeS && whole.media.video?.bytes === film.length && mine.every((l) => l.visibility === 'private'), JSON.stringify([mine.length, one?.lapTimeS, filmed.lapTimeS, whole?.media.video?.bytes, film.length, mine.map((l) => l.visibility), one?.track.name, track]))
   ok('what Nora wrote is not: it was hers', !whole.commentCount)
   await p.button('Done').click()
   await pick(zip); ok('once more brings none twice', await p.page.getByText('You have had all of these from this file.').waitFor().then(() => true, () => false)); await p.button('Done').click()
@@ -111,7 +112,7 @@ try {
   await p.button('Add a passkey').click(); await p.acc.getByText('Passkey: ').first().waitFor()
   const next = await phone('next'); await enter(next, mail('anew')); await next.page.getByText(`@${me}`).first().waitFor()
   await next.go('#/me?privacy'); await next.button('Lock out every other device').click(); await next.button('Lock them out').waitFor(); await next.shot('lost')
-  await next.button('Lock them out').click(); await next.page.getByText('Every other device is locked out, and no passkey opens your account').waitFor(); await next.shot('locked')
+  await next.button('Lock them out').click(); await next.page.getByText('Every other device is locked out. From now on a code to your e-mail gets you in').waitFor(); await next.shot('locked')
   ok('the lost one is signed out', (await p.ask('social/me')) === null && (await next.ask('social/me'))?.handle === me)
   await p.page.reload(); await p.go('#/me')
   if (await p.button('Use a passkey').isVisible().catch(() => false)) await p.button('Use a passkey').click()

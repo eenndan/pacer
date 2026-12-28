@@ -25,7 +25,7 @@ export async function waiting(): Promise<KeptPost[]> {
   return all.map((r) => r.post).filter((p) => !p.source && !p.demo && !p.by && !had.has(p.id)).sort((a, b) => a.createdAt - b.createdAt)
 }
 /** A lap to be brought, wherever it is from: this browser's store, or a file (fromFile.ts). Its line, telemetry and film are asked for when its turn comes. */
-export interface Item { id: string; caption: string; filmBytes: number; load(films: boolean): Promise<{ name: string; draft: Omit<ShareDraft, 'key' | 'track' | 'visibility' | 'video'>; figures?: ClipFigures; video: Blob | null; poster: Blob | null }> }
+export interface Item { id: string; caption: string; /** Of a file's: by what it is chosen. */ label?: string; filmBytes: number; load(films: boolean): Promise<{ name: string; draft: Omit<ShareDraft, 'key' | 'track' | 'visibility' | 'video'>; figures?: ClipFigures; video: Blob | null; poster: Blob | null }> }
 /** Of a file's those that this account has not had from it yet, in this browser. */
 export const left = (items: readonly Item[]): Item[] => { const had = new Set(flag(filed())); return items.filter((x) => !had.has(x.id)) }
 export interface Bringing { of: number; done: number; /** Refused, with why. */ out: string[]; on: boolean; words?: string }

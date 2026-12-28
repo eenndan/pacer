@@ -9,7 +9,8 @@ import { forget } from './home'
 import { left } from './seen'
 import './signin.css'
 
-const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(at)
+/** The last day it can be had back: it ends with one, by the world's clock. */
+const lastDay = (ends: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ends - 1)
 /** The button that was pressed has gone with all of its form: the focus goes to what there is now, at once (SRV-94). */
 const land = (e: HTMLButtonElement | null): void => e?.focus()
 
@@ -54,17 +55,17 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
       over({ until })
     } catch (err) { say(lineOf(err)); set(false) }
   }
-  if (closed) return <div class="si"><h3>Your account is closed</h3><p class="k-meta">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. To have it all back, sign in before ${dayOf(closed.until)}.`}</p><button ref={land} type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
-  const until = dayOf(Date.now() + LEAVES_DAYS * 864e5)
+  if (closed) return <div class="si"><h3>{closed.until === null ? 'Your account is deleted' : 'Your account is closed'}</h3><p class="k-meta">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. You can have it all back until ${lastDay(closed.until)}: sign in.`}</p><button ref={land} type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
+  const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5)
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
-      {now ? <p>Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. Nobody can bring them back.</p> : <>
-        <p>From this moment nobody sees you or anything you shared: page, laps, films, comments, messages. You are gone from your clubs, duels and leaderboards too.</p>
+      {now ? <p>Take everything out first if you want to keep any of it. Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. A club or challenge you made goes on for the others, without your name. Nobody can bring anything back.</p> : <>
+        <p>From this moment nobody sees you or anything you shared: page, laps, films, comments, messages. You are gone from your clubs, duels and leaderboards too. A club or challenge you made goes on for the others, without your name.</p>
         <p><b>Until {until} you can have it all back.</b> Sign in {props.email ? `with ${props.email}` : 'with your passkey'} and press "Bring my account back". After that it is deleted for good.</p>
       </>}
       <p class="k-meta">Safety copies of the server keep what is deleted up to {COPIES_DAYS} days longer.</p>
       {props.banned ? <p class="k-meta">Your e-mail address opens no new account for 180 days. To know it again we keep a code made from it, not the address, and nothing else of you.</p> : null}
-      {props.now && !props.banned ? null : <p>Your list of recordings in this browser, with your marks and notes, goes now and does not come back. To keep it, first make a backup in Settings. The video files stay where they are.</p>}
+      {props.now && !props.banned ? null : <p class="k-meta">Not part of the account: recordings you opened in this browser, with your marks and notes. That list goes now and does not come back; to keep it, first make a backup in Settings. The video files stay where they are.</p>}
       <label>Type @{handle} to go on<input autofocus autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn big wide danger" disabled={busy || typed.trim().replace(/^@/, '').toLowerCase() !== handle}>{now ? 'Delete it for good' : 'Close the account'}</button>
@@ -81,7 +82,7 @@ export function Closed(props: { user: User; until: number; back: (r: Entered) =>
   return (
     <div class="si">
       <h3>Your account is closed</h3>
-      <p class="k-meta">Nobody sees @{user.handle}. Until {dayOf(props.until)} you can have it all back: your laps and films, your words, who you follow and who follows you, your clubs and duels. After that it is deleted for good.</p>
+      <p class="k-meta">Nobody sees @{user.handle}. Until {lastDay(props.until)} you can have it all back: your laps and films, your words, who you follow and who follows you, your clubs and duels. After that it is deleted for good.</p>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       <button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => { set(true); wrong(null); comeBack().then(props.back).catch((e: unknown) => { wrong(lineOf(e)); set(false) }) }}>{busy ? 'Bringing it back…' : 'Bring my account back'}</button>
       <button type="button" class="k-btn big wide" disabled={busy} onClick={() => go('take')}>Take everything out</button>

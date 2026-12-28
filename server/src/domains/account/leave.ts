@@ -7,7 +7,7 @@ import { tell } from '../../live'
 import { filmClockIn, traceIn } from '../../short'
 import { KNOWN } from '../../session'
 import { unblocked } from '../../see'
-import { list, sql, Sql } from '../../sql'
+import { isMoved, list, only, sql, Sql } from '../../sql'
 import { without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
 import { listed } from '../talk/messages'
@@ -22,7 +22,8 @@ const row = (r: Record<string, unknown>): Record<string, unknown> => Object.from
   if (typeof v !== 'string' || !JSONS.has(k) || !/^[[{]/.test(v)) return [k, v]
   try { return [k, JSON.parse(v) as unknown] } catch { return [k, v] }
 }))
-const handle = (col: string): Sql => new Sql(`(SELECT handle FROM users WHERE id = ${col})`, [])
+/** Nobody's where the account is closed or shut: this person reads it nowhere else either (SRV-102). */
+const handle = (col: string): Sql => new Sql(`(SELECT handle FROM users WHERE id = ${col} AND banned_at IS NULL)`, [])
 
 /** One part after another, and of a long one a page at a time: with every lap's telemetry it is more than fits in a Worker at once. */
 export async function takeOut(c: Ctx): Promise<Response> {
@@ -35,7 +36,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
     ['ties', sql`SELECT kind, to_id, CASE WHEN NOT EXISTS (SELECT 1 FROM ties o WHERE o.kind = 'block' AND o.by_id = ties.to_id AND o.to_id = ${me}) THEN ${handle('to_id')} END AS handle, at FROM ties WHERE by_id = ${me}`],
     // Who has closed the account and still can have it back: what they did at others' (`leave`).
-    ['setAside', sql`SELECT what, v FROM set_aside WHERE user_id = ${me}`],
+    ['setAside', sql`SELECT what, v, CASE WHEN what = 'tie' THEN ${handle("v ->> '$.to_id'")} END AS handle FROM set_aside WHERE user_id = ${me}`],
     ['marks', sql`SELECT what, of_id, at FROM marks WHERE by_id = ${me}`],
     ['comments', sql`SELECT * FROM comments WHERE author_id = ${me}`],
     // What others wrote under one's own laps, as one reads it there: their words, so with whose they are (SRV-102).
@@ -123,21 +124,23 @@ const LEAVES = LEAVES_DAYS * 864e5
 const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).user; if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== handle) throw no(`Type @${handle} to close the account.`) }
 const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at)
 
-/** Closed by who it is: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
+/** Closed by who it is, to the end of a day by the world's clock, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
 export async function leave(c: Ctx, typed: unknown): Promise<number> {
   handleIs(c, typed)
-  const id = need(c).id, ends = c.now + LEAVES, aside = (what: string, table: string, cols: readonly string[], more: Sql) => sql`INSERT INTO set_aside (user_id, what, v) SELECT ${id}, ${what}, ${new Sql(`json_object(${cols.map((x) => `'${x}', ${x}`).join(', ')}) FROM ${table}`, [])} WHERE by_id = ${id} ${more}`
-  await limit(c, 'leave', 5, 864e5)
+  const id = need(c).id, ends = Math.ceil((c.now + LEAVES) / 864e5) * 864e5, aside = (what: string, table: string, cols: readonly string[], more: Sql) => sql`INSERT INTO set_aside (user_id, what, v) SELECT ${id}, ${what}, ${new Sql(`json_object(${cols.map((x) => `'${x}', ${x}`).join(', ')}) FROM ${table}`, [])} WHERE by_id = ${id} ${more}`
+  await limit(c, 'leave', 3, 864e5)
+  // Of two at once, or as staff shuts it, one does nothing: the second put aside what the first had taken from the tables already, which was nothing.
   await outOfSight(c, id, true, [
+    only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND banned_at IS NULL)`),
     sql`UPDATE users SET leaves_at = ${ends} WHERE id = ${id}`,
     sql`DELETE FROM set_aside WHERE user_id = ${id}`,
     aside('tie', 'ties', ['kind', 'to_id', 'at'], sql`AND kind IN ('follow', 'rival', 'bell', 'mine')`),
     aside('mark', 'marks', ['what', 'of_id', 'at'], sql`AND what IN ('lap-like', 'comment-like', 'analysis-like')`),
     aside('reaction', 'reactions', ['of_id', 'what', 'at_m', 'at'], sql``),
-  ])
+  ]).catch((e: unknown) => { throw isMoved(e) ? no('It is closed already. Sign in again to see how it stands.') : e })
   // Whoever did it: the address is told, and how it is undone.
   const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
-  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nOn ${dayOf(ends)} it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer. Until then you can have it all back: sign in at Pacer with this address, and press "Bring my account back". If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
+  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
   return ends
 }
 /** What waits for `id`, as rows. */
@@ -153,7 +156,8 @@ export async function comeBack(c: Ctx): Promise<void> {
     sql`INSERT INTO marks (what, of_id, by_id, at) SELECT s.what, s.of_id, ${id}, s.at FROM ${from('mark', 'what of_id at')} JOIN ${new Sql(`${table} o`, [])} ON o.id = s.of_id WHERE s.what = ${what} AND ${apart(new Sql(`o.${by}`, []))} ON CONFLICT DO NOTHING`,
     sql`UPDATE ${new Sql(table, [])} SET likes = (SELECT COUNT(*) FROM marks WHERE what = ${what} AND of_id = ${new Sql(table, [])}.id) WHERE id IN (SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`,
   ])
-  await outOfSight(c, id, false, [], [
+  // In the batch once more: staff may be shutting it, or its days have just gone by.
+  await outOfSight(c, id, false, [only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at > ${c.now} AND staff_shut = 0)`)], [
     sql`INSERT INTO ties (kind, by_id, to_id, at) SELECT s.kind, ${id}, s.to_id, s.at FROM ${from('tie', 'kind to_id at')} JOIN users o ON o.id = s.to_id WHERE ${apart(new Sql('o.id', []))} ON CONFLICT DO NOTHING`,
     ...likes,
     sql`INSERT INTO reactions (of_id, by_id, what, at_m, at) SELECT s.of_id, ${id}, s.what, s.at_m, s.at FROM ${from('reaction', 'of_id what at_m at')} WHERE CASE substr(s.of_id, 1, instr(s.of_id, ':') - 1)
@@ -161,17 +165,19 @@ export async function comeBack(c: Ctx): Promise<void> {
       WHEN 'place' THEN EXISTS (SELECT 1 FROM laps o WHERE o.id = substr(s.of_id, 7, instr(substr(s.of_id, 7), ':') - 1)) ELSE 0 END ON CONFLICT DO NOTHING`,
     sql`DELETE FROM set_aside WHERE user_id = ${id}`,
     sql`UPDATE users SET leaves_at = NULL WHERE id = ${id}`,
-  ])
+  ]).catch((e: unknown) => { throw isMoved(e) ? no('It cannot be brought back any more.') : e })
 }
-/** Those whose days are over (cron.ts); a few a time, for each is a long batch. */
+/** Those whose days are over (cron.ts); a few a time, for each is a long batch, and any of them: one that fails holds up nobody else, and is said. */
 export async function gone(c: Ctx): Promise<void> {
-  for (const u of await c.all<{ id: string }>(sql`SELECT id FROM users WHERE leaves_at <= ${c.now} ORDER BY leaves_at LIMIT 10`)) await erase(c, u.id)
+  let why: unknown
+  for (const u of await c.all<{ id: string }>(sql`SELECT id FROM users WHERE leaves_at <= ${c.now} ORDER BY random() LIMIT 10`)) await erase(c, u.id, only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${u.id} AND leaves_at <= ${c.now})`)).catch((e: unknown) => { why ??= e })
+  if (why) throw why
 }
 
 /** At once and for good: who staff has shut out, who refused the texts, and who has closed it already and does not want to wait. */
 export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c, typed); await erase(c, need(c).id) }
 /** The account and all it did, in one go: either everything is gone, or nothing is. Of one that staff has shut the hash of its address stays, and no more. */
-async function erase(c: Ctx, id: string): Promise<void> {
+async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
   const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
@@ -179,7 +185,7 @@ async function erase(c: Ctx, id: string): Promise<void> {
     // Two questions: of more than five parts in one the database wants none.
     said = sql`(SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id} UNION SELECT id FROM reviews WHERE by_id = ${id})`, words = sql`(SELECT id FROM analysis_comments WHERE author_id = ${id} UNION SELECT id FROM duel_words WHERE by_id = ${id} UNION SELECT id FROM day_words WHERE by_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
-  await c.batch([
+  await c.batch([...(still ? [still] : []),
     // What others see counted, as it will be without this person. An answer goes with the comment it answers.
     sql`UPDATE laps SET likes = likes - 1 WHERE id IN ${marked('lap-like')}`,
     sql`UPDATE laps SET saves = saves - 1 WHERE id IN ${marked('lap-save')}`,

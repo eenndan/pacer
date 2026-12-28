@@ -38,6 +38,8 @@ export type Entered = { fresh: boolean } | Asked
 export const refuse = q<[ticket: string], { fresh: boolean }>('refuse')
 /** Who closed it has it all again, and is signed in; or is asked to accept other texts first. */
 export const comeBack = q<[], Entered>('comeBack')
+/** Every other device, and all passkeys. */
+export const lockOut = q<[], null>('lockOut')
 export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
 /** `of`: what `sendCode` answered. It is in no mail. One of twelve digits says so: strangers had many sent there today. */
 export const lengthOf = (of: string): number => (of.startsWith('long-') ? 12 : 6)

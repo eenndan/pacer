@@ -145,6 +145,14 @@ export const more = {
     refuse: async (c, ticket: unknown) => { const by = await refused(c, ticket); return enter(c, by.id, { fresh: false }, { at: by.at, narrow: true }) },
     passkeys: async (c) => passkeys.mine(c),
     removePasskey: async (c, id: unknown) => { await proven(c); await passkeys.drop(c, id); await c.run(noTickets(c)); return passkeys.mine(c) },
+    /** A device was lost: every other session ends, every browser is a stranger's again and no passkey opens it, in one go. A code to the address does. */
+    lockOut: async (c) => {
+      await proven(c)
+      if (!(await c.one(sql`SELECT 1 FROM users WHERE id = ${c.who} AND email IS NOT NULL`))) throw no('Add an e-mail first: without it and a passkey nobody could get in.')
+      await c.batch([sql`DELETE FROM passkeys WHERE user_id = ${c.who}`, sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`, sql`DELETE FROM known WHERE user_id = ${c.who} AND hash IS NOT ${await browserOf(c)}`, noTickets(c)])
+      await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
+      return null
+    },
     sessions: async (c) => {
       const all = await c.all<{ id: string; made_at: number; used_at: number; device: string }>(sql`SELECT id, made_at, used_at, device FROM sessions WHERE user_id = ${need(c).id} AND ends_at > ${c.now} ORDER BY used_at DESC LIMIT 100`)
       return Promise.all(all.map(async (s) => ({ id: await shown(s.id), device: deviceOf(c, s.device), madeAt: s.made_at, usedAt: s.id === c.session ? c.now : s.used_at, ...(s.id === c.session ? { here: true } : {}) })))

@@ -1,6 +1,6 @@
 # The tasks of leaving and coming back (SRV-102, written 2026-12-28 before anybody walked)
 
-Two people walk them on `web/main` and two others on what is built for it, the same words; nobody is told which it is. The walkers are agents who judge by pictures. Everybody and everything in it is made up, on a server on 127.0.0.1. What came of it: `2026-12-28-leave.md`.
+Two people walk them on `web/main` and two others on what is built for it, the same words; nobody is told which it is. The walkers are agents who judge by pictures. Everybody and everything in it is made up, on a server on 127.0.0.1. What came of it: [Leaving and coming back](2026-12-28-leave.md).
 
 You are Kim, 31. You have driven rental karts at one track for some months: five laps, one of them with a film, one only for yourself. Nora wrote under your best lap and you answered; Nora and you are in one club and in a duel; Otto is Nora's friend, and you have never met.
 
@@ -29,7 +29,7 @@ Each sentence stands on the page and is held by a check in `server/scripts/try`.
 1. **What is taken along** is one file with everything that is in the server's tables of that person, and their films. It opens on a phone as something to read, and beside that has the same as data for a machine.
 2. **A lap taken back**: goes for everybody at once with what is written under it, from others too, and the page says so with their number before the last press.
 3. **Closing**: from that moment nobody else sees anything of the person, anywhere: page, laps, films, what they wrote, answered, posted in clubs, sent; leaderboards, duels, drivers' lists, bells, Activity, kept corners. For **14 days** the person, and nobody else, can sign in and have it all back. Then it is deleted, and in copies 30 days after that. Or at once, if they say so.
-4. **Coming back within the 14 days** brings back what was there: laps, films, words, likes, whom they follow and who follows them, club, duel. Not what others deleted or ended meanwhile, and nobody who has blocked them since.
+4. **Coming back within the 14 days** brings back what was there: laps, films, words, likes, whom they follow and who follows them, club, duel. Not what others deleted or ended meanwhile.
 5. **A new account** takes the laps of the file in: line, telemetry, times, words, setup, film, each once, for those the person chooses. Not what others wrote, nor likes and followers: those are other people's.
 6. **A lost phone**: the address signs in with a code; one press there signs the old phone out and takes its passkey away.
 

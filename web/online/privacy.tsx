@@ -9,7 +9,7 @@ import { toast } from '../src/kit/toast'
 import Own from '../src/social/Privacy'
 import { Group, Line } from '../src/social/settingsParts'
 import { Failed, lineOf, useAsync } from '../src/social/ui'
-import { KeyLine, addPasskey, canPasskey, endSession, passkeys, removePasskey, sessions, state } from './account'
+import { KeyLine, addPasskey, canPasskey, endSession, lockOut, passkeys, removePasskey, sessions, state } from './account'
 import { Close, Take } from './leave'
 import { changeEmail, prove } from './signin'
 
@@ -39,7 +39,7 @@ function Account() {
       {keys.map((k) => <Line key={k.id} icon="lock-simple" title={`Passkey: ${k.name}`} line={k.usedAt ? `Used ${said(k.usedAt)}` : `Added ${said(k.madeAt)}`}>{button('Remove', `Remove the passkey ${k.name}`, 'key', async () => { if (!(await prove())) return null; await removePasskey(k.id); return 'It no longer opens your account, though your device may still list it' })}</Line>)}
       {canPasskey() ? <Line icon="plus" title={keys.length ? 'Another passkey' : 'Passkey'} line={keys.length ? undefined : 'Sign in with your fingerprint, face or device lock'}>{button('Add', 'Add a passkey', 'add', async () => { if (!(await prove())) return null; await addPasskey(); return 'Passkey added' })}</Line> : null}
       {busy === 'add' ? <p class="note" role="status">Your device asks for your fingerprint, face or lock now.</p> : null}
-      {s.email && (keys.length || on.length > 1 || s.others) ? <Line icon="lock-simple" title="Lost a phone or computer?" line="Locks out every device but this one, and removes your passkeys">{button('Lock out…', 'Lock out every other device', 'lost', async () => { let done = false; if (await prove()) await openSheet({ title: 'Lost a device?' }, (shut) => <Lost email={s.email!} keys={keys.map((k) => k.id)} shut={() => { done = true; shut() }} />); return done ? 'Every other device is locked out, and no passkey opens your account' : null })}</Line> : null}
+      {s.email && (keys.length || on.length > 1 || s.others) ? <Line icon="lock-simple" title="Lost a phone or computer?" line="Locks out every device but this one, and removes your passkeys">{button('Lock out…', 'Lock out every other device', 'lost', async () => { let done = false; if (await prove()) await openSheet({ title: 'Lost a device?' }, (shut) => <Lost email={s.email!} keys={keys.map((k) => k.id)} shut={() => { done = true; shut() }} />); return done ? 'Every other device is locked out. From now on a code to your e-mail gets you in' : null })}</Line> : null}
       <details class="st-fold"><summary><Icon name="users" size={22} /><span>Signed in on</span><em class="tnum">{on.length === 1 ? 'This device' : `${on.length} devices`}</em><Icon name="caret-right" size={18} class="st-go" /></summary>
         <div class="st-in st-hidden"><ul class="soc-people">{on.map((d) => <li key={d.id}><p><b>{d.device}</b><br /><span class="note" title={when(d.madeAt)}>{d.here ? 'This one' : `Last here ${said(d.usedAt)}`}</span></p>
           {d.here ? null : button('Sign out', `Sign out ${d.device}`, 'out', async () => { await endSession(d.id); return 'Signed out there' })}</li>)}</ul>
@@ -56,7 +56,7 @@ function Account() {
 /** Whoever has it is shut out in one go: signed out, and its passkey worth nothing. Which passkey is whose a server cannot know, so all of them go. */
 function Lost(props: { email: string; keys: readonly string[]; shut: () => void }) {
   const [busy, set] = useState(false), [error, say] = useState<string | null>(null)
-  const go = async () => { set(true); say(null); try { await endSession('others'); for (const k of props.keys) await removePasskey(k); props.shut() } catch (e) { say(lineOf(e)); set(false) } }
+  const go = async () => { set(true); say(null); try { await lockOut(); props.shut() } catch (e) { say(lineOf(e)); set(false) } }
   return <div class="si"><p>Every other device is signed out at once, and {props.keys.length > 1 ? `all ${props.keys.length} of your passkeys are` : props.keys.length ? 'your passkey is' : 'no passkey is'} {props.keys.length ? 'removed. Whoever has the lost one cannot get in with it' : 'there to remove'}.</p>
     <p class="k-meta">You stay signed in here. Elsewhere a code to {props.email} gets you in, so keep that mailbox safe. Then add a passkey on this device, if you like.</p>
     {error ? <p class="si-err" role="alert">{error}</p> : null}<button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void go()}>Lock them out</button></div>

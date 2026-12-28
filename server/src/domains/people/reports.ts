@@ -11,7 +11,7 @@ import { mailer } from '../../mail'
 import { keyed } from '../../session'
 import { say, unsay } from '../../news'
 import { ANALYSES, seesAnalysis, unblocked } from '../../see'
-import { list, sql, Sql } from '../../sql'
+import { isMoved, list, only, sql, Sql } from '../../sql'
 import type { AsNow, Became, Did, LogPage, Objection, Outcome, StaffPage, StaffReport } from '../../staff'
 import type { SocialPart, Table } from '../table'
 import { atOf, type OwnRow } from '../laps/own'
@@ -158,18 +158,22 @@ const around = async (c: Ctx, k: HiddenKind, id: string): Promise<string[]> => (
  *  nothing staff hid for itself; whom they followed and what they liked is gone for good. */
 async function ban(c: Ctx, id: string, on: boolean, also: (who: string | null) => Sql[] = () => [], why?: string): Promise<boolean> {
   // Two of staff at once shut it at one moment, the first's: with two, what was hidden at the other would never come back.
+  // Read, and then held to in the batch itself: they may be closing it, or having it back, at this very moment (SRV-102). Then it is looked at once more.
+  for (let n = 0; ; n++) try { return await banned(c, id, on, also, why) } catch (e) { if (n > 2 || !isMoved(e)) throw e }
+}
+async function banned(c: Ctx, id: string, on: boolean, also: (who: string | null) => Sql[], why?: string): Promise<boolean> {
   const u = await c.one<{ staff: number; banned_at: number | null; leaves_at: number | null; staff_shut: number }>(sql`SELECT staff, banned_at, leaves_at, staff_shut FROM users WHERE id = ${id}`)
   if (!u) throw lost('That driver')
   if (u.staff) throw no('Staff cannot be shut out here.')
   // Closed by its own person: out of sight already. Staff's word shuts the way back, or opens that again, and no more (SRV-102).
   if (u.leaves_at !== null) {
     if (!!u.staff_shut === on) return false
-    await c.batch([sql`UPDATE users SET staff_shut = ${on ? 1 : 0} WHERE id = ${id}`, ...(on ? [sql`DELETE FROM sessions WHERE user_id = ${id}`] : [settled(c, id)]), ...also(id)])
+    await c.batch([only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at IS NOT NULL)`), sql`UPDATE users SET staff_shut = ${on ? 1 : 0} WHERE id = ${id}`, ...(on ? [sql`DELETE FROM sessions WHERE user_id = ${id}`] : [settled(c, id)]), ...also(id)])
     if (on) c.later(tellShut(c, id, why))
     return true
   }
   if (!!u.banned_at === on) return false
-  await outOfSight(c, id, on, [], [...(on ? [] : [settled(c, id)]), ...also(id)])
+  await outOfSight(c, id, on, [only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at IS NULL)`)], [...(on ? [] : [settled(c, id)]), ...also(id)])
   if (on) c.later(tellShut(c, id, why))
   return true
 }

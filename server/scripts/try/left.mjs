@@ -81,7 +81,7 @@ const open_ = now, counts = async () => (await db(`SELECT likes, comments FROM l
 ok('the picture of the lap comes', await pic(fan) === 200)
 ok('closing needs the handle', await kim.fails('invalid', `${A}close`, 'somebody'))
 const until = await kim.ask(`${A}close`, h('kim'))
-ok('closed: until when she may have it back is said, fourteen days', Math.abs(until - Date.now() - 14 * 864e5) < 6e4 && (await kim.ask('social/me')) === null)
+ok('closed: until when she may have it back is said, fourteen days', until % 864e5 === 0 && until - Date.now() >= 14 * 864e5 - 6e4 && until - Date.now() < 15 * 864e5 && (await kim.ask('social/me')) === null)
 now = await look()
 const closed = now
 ok(`closed: nothing of her is read by anybody, in ${now.size} answers`, told_(where(now, HERS)))
@@ -108,8 +108,18 @@ const other_ = [...open_].filter(([k, v]) => same(k.split(' ')[1]) && now.get(k)
 ok('had back: everybody is answered as before she closed it', told_(other_))
 ok('she is signed in, follows whom she followed, and her picture is there', (await back.ask('social/me')).id === id && (await db(`SELECT COUNT(*) FROM ties WHERE by_id = '${id}' AND kind = 'follow'`))[0][0] === 2 && (await pic(fan)) === 200 && (await counts()) === had && (await db(`SELECT COUNT(*) FROM set_aside WHERE user_id = '${id}'`))[0][0] === 0)
 
+// ---- at one moment
+const [x, y] = [await as(), await as()]; await code(x); await code(y)
+const both = await Promise.all([x, y].map((p) => p.raw(`${A}close`, h('kim'))))
+ok('closed in two places at once: once, and nothing of what she did is lost', both.filter((r) => !r.error).length === 1 && (await db(`SELECT COUNT(*) FROM set_aside WHERE user_id = '${id}' AND what = 'tie'`))[0][0] === 2)
+ok('whom she follows and who follow her take nothing of her along', told_(where(new Map([['fan takeOut', JSON.stringify(await fan.ask(`${A}takeOut`))]]), [h('kim'), WORD])))
+const late = await as(); await code(late); await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
+ok('a moment after its days there is no way back', await late.fails('invalid', `${A}comeBack`))
+await db(`UPDATE users SET leaves_at = ${until} WHERE id = '${id}'`); await late.ask(`${A}comeBack`)
+ok('within them there is, and all is there', (await db(`SELECT COUNT(*) FROM ties WHERE by_id = '${id}' AND kind = 'follow'`))[0][0] === 2 && (await counts()) === had)
+
 // ---- closed again, and the days go by
-await back.ask(`${A}close`, h('kim'))
+await late.ask(`${A}close`, h('kim'))
 await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
 await cron(); now = await look()
 ok('deleted when they are over: in no table is her row', (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE id = '${kept.id}'`))[0][0] === 0)
