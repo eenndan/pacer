@@ -4,7 +4,7 @@
 import type { Session } from '../contracts'
 
 export interface Straight { /** The corner before it and the one after it. */ from: number; to: number; /** Its middle, square to the way driven, in the Session's metres. */ line: [number, number, number, number]
-  /** The middle, and how long it is, m. */ x: number; y: number; lengthM: number; /** The best lap if the laps began there, s. */ bestS: number; /** The line lies on it now. */ here: boolean }
+  /** The middle of that line, and how long it is, m. */ x: number; y: number; lengthM: number; /** The best lap if the laps began there, s. */ bestS: number; /** The line lies on it now. */ here: boolean }
 /** Shorter than this nobody puts a finish line on it. */
 const LEAST_M = 40, HALVES_M = [12, 8, 5]
 /** What GPS cannot tell of two laps. */
@@ -26,12 +26,14 @@ function passes(s: Session, [x0, y0, x1, y1]: Straight['line'], ux: number, uy: 
 /** The straights a lap could begin on, in the order they are driven; none where the laps are too few to say. */
 export function straightsOf(s: Session): Straight[] {
   const c = s.corners, best = s.laps.find((l) => l.n === c?.refLapN)
-  if (!c || !best || c.list.length < 2 || !(c.refDistM > 0)) return []
+  if (!c || !best || s.laps.filter((l) => l.valid).length < 2 || c.list.length < 2 || !(c.refDistM > 0)) return []
   const d0 = s.dist[best.startIdx]!, whole = s.dist[best.endIdx]! - d0, k = whole / c.refDistM
   const place = (m: number): number => { const d = d0 + (((m * k) % whole) + whole) % whole; let i = best.startIdx; while (i < best.endIdx && s.dist[i]! < d) i++; return i }
   const usual = best.timeS
   return c.list.flatMap((a, i): Straight[] => {
     const b = c.list[(i + 1) % c.list.length]!, last = i === c.list.length - 1, end = last ? b.startDist + c.refDistM : b.startDist, lengthM = (end - a.endDist) * k
+    // The one of now is as it is: where its line lies, with the best lap there is.
+    if (last && lengthM >= LEAST_M) { const l = s.track.line; return [{ from: a.n, to: b.n, line: l as Straight['line'], x: (l[0]! + l[2]!) / 2, y: (l[1]! + l[3]!) / 2, lengthM, bestS: usual, here: true }] }
     if (lengthM < LEAST_M) return []
     const at = place((a.endDist + end) / 2), p = Math.max(best.startIdx, at - 3), q = Math.min(best.endIdx, at + 3), h = Math.hypot(s.x[q]! - s.x[p]!, s.y[q]! - s.y[p]!)
     if (!(h > 0)) return []
@@ -39,7 +41,7 @@ export function straightsOf(s: Session): Straight[] {
     // As wide as it can be without another piece of the track on it: there it would cut every lap in two.
     for (const w of HALVES_M) {
       const line: Straight['line'] = [x + uy * w, y - ux * w, x - uy * w, y + ux * w], t = passes(s, line, ux, uy, w), all = t.slice(1).map((v, j) => v - t[j]!), laps = all.filter((v) => v > 0.8 * usual)
-      if (laps.length > 1 && all.length - laps.length <= laps.length / 5) return [{ from: a.n, to: b.n, line, x, y, lengthM, bestS: Math.min(...laps), here: last }]
+      if (laps.length > 1 && all.length - laps.length <= laps.length / 5) return [{ from: a.n, to: b.n, line, x, y, lengthM, bestS: Math.min(...laps), here: false }]
     }
     return []
   })

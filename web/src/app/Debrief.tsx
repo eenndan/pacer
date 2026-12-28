@@ -130,10 +130,10 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   useEffect(() => { if (asked && begins.length) pickLine('pick') }, [])
   // On a phone the drawing is under what is said. And back to what is said of it, once it is done.
   const chose = useRef(false), fixed = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); (rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]') ?? rings.current?.querySelector<HTMLElement>('.db-flag'))?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }); fixed.current?.querySelector('button')?.focus({ preventScroll: true }) } }, [picking])
+  useEffect(() => { if (picking === 'pick') { chose.current = true; art.current?.scrollIntoView({ block: 'center' }); art.current?.querySelector('.db-ask')?.scrollIntoView({ block: 'nearest' }); (rings.current?.querySelector<HTMLElement>('.db-flag[aria-pressed=true]') ?? rings.current?.querySelector<HTMLElement>('.db-flag'))?.focus({ preventScroll: true }) } else if (!picking && chose.current) { chose.current = false; canvas.current?.closest('dialog')?.scrollTo({ top: 0 }); fixed.current?.querySelector('button')?.focus({ preventScroll: true }) } }, [picking])
   const begin = (x: Straight): void => {
     pickLine('busy')
-    void import('./Sectors').then((m) => m.setLine(s, x.here ? s.track.line : x.line, (ok) => { pickLine(ok === null ? 'pick' : ''); if (ok) return; void import('../kit/toast').then(({ toast }) => toast(ok === null ? 'The laps are still being timed. Try again in a moment.' : "Laps couldn't be timed from there. The line stays where it was.", { bad: true })) })).catch((e) => { pickLine(''); lost(e) })
+    void import('./Sectors').then((m) => m.setLine(s, x.line, (ok) => { pickLine(ok === null ? 'pick' : ''); if (ok) return; void import('../kit/toast').then(({ toast }) => toast(ok === null ? 'The laps are still being timed. Try again in a moment.' : "Laps couldn't be timed from there. The line stays where it was.", { bad: true })) })).catch((e) => { pickLine(''); lost(e) })
   }
   // Said by the driver, it holds for this recording; under a name it holds for the next ones here too.
   const name = (e: { currentTarget: HTMLElement }): void => { const from = e.currentTarget.closest('dialog')!.querySelector<HTMLElement>('.db-x')!; void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch(lost) }
@@ -212,7 +212,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
             <button key={n} type="button" data-n={n} aria-label={`Show C${n} in the analysis`} onClick={() => corner(n)}><i /><span>C{n}</span></button>
           ))}
         </div>
-        {picking ? <p class="db-ask" role="status">{picking === 'busy' ? 'Timing the laps from there…' : <>Tap the flag on the straight with the finish line. Beside it: your best lap from there. <button type="button" onClick={() => pickLine('')}>Leave it</button></>}</p> : null}
+        {picking ? <p class="db-ask" role="status">{picking === 'busy' ? 'Timing the laps from there…' : <>Tap the flag on the straight with the finish line. Beside it: your best lap from there; a few hundredths off the track’s own clock are usual. <button type="button" onClick={() => pickLine('')}>Leave it</button></>}</p> : null}
         <p class="db-key" aria-hidden="true">{speeds[0]}<i />{speeds[1]} {U.speed}</p>
       </div>
       <div class="db-lead">

@@ -20,7 +20,7 @@ function drive(halves: number[]): Session {
   }
   const laps = cross.slice(1).map((e, i) => ({ n: i + 1, startIdx: cross[i]!, endIdx: e, timeS: t[e]! - t[cross[i]!]!, valid: true })), best = laps.reduce((a, b) => (b.timeS < a.timeS ? b : a))
   const c = (n: number, apex: number) => ({ n, apexDist: apex, startDist: apex - 8, endDist: apex + 8, x: at(apex)[0], y: at(apex)[1], direction: 'left' })
-  return { x, y, t, dist, laps, corners: { refLapN: best.n, refDistM: ROUND, list: [c(1, W / 2), c(2, W / 2 + H), c(3, 1.5 * W + H), c(4, 1.5 * W + 2 * H)] } } as unknown as Session
+  return { track: { line: [W / 2, 12, W / 2, -12] }, x, y, t, dist, laps, corners: { refLapN: best.n, refDistM: ROUND, list: [c(1, W / 2), c(2, W / 2 + H), c(3, 1.5 * W + H), c(4, 1.5 * W + 2 * H)] } } as unknown as Session
 }
 // The quick halves are of two laps: round the line's own side no lap has both, from the far side one does.
 const s = drive([15, 15, 15, 18, 18, 15, 15, 15, 15, 15]), all = straightsOf(s), HALF = ROUND / 2
@@ -40,7 +40,7 @@ is(to(had.list[2]!.apexDist / ROUND, false), null, 'one the other way is another
 is(to(0.99, true), null, 'no corner lay there')
 // The way back 9 m beside the way there, as at a hairpin: a line over both would cut every lap in two, and the core counts either way. 7 m is under the least width.
 const across = (h: number) => { H = h; ROUND = 2 * (W + H); const d = drive(Array(14).fill(15)); d.corners!.list.forEach((c) => (c.startDist = c.apexDist - 3, c.endDist = c.apexDist + 3)); return straightsOf(d) }
-is(across(9).filter((x) => x.lengthM > 60).map((x) => [Math.hypot(x.line[0] - x.line[2], x.line[1] - x.line[3]).toFixed(0), Math.abs(x.bestS - ROUND / 15) < 0.03]), [['16', true], ['16', true]], 'the line ends before the way back')
-is(across(4).length, 0, 'no line where it could not')
+is(across(9).filter((x) => x.lengthM > 60 && !x.here).map((x) => [Math.hypot(x.line[0] - x.line[2], x.line[1] - x.line[3]).toFixed(0), Math.abs(x.bestS - ROUND / 15) < 0.03]), [['16', true]], 'the line ends before the way back')
+is(across(4).filter((x) => !x.here).length, 0, 'no line where it could not')
 if (failed) { console.error(`finish: ${failed} of ${held} failed`); process.exit(1) }
 console.log(`finish: ${held} passed`)
