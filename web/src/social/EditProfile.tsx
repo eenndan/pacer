@@ -1,4 +1,5 @@
 // One's own profile, made or changed (WEB-98, WEB-109; a sheet since WEB-216). No account: it is kept in this browser.
+import { handleOf } from './handle'
 import { type Named, trackNames } from '../boards/names'
 import { useEffect, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
@@ -32,7 +33,7 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
     } catch (err) { say(failed(err)) } finally { wait(false) }
   }
   // Until the handle is typed it follows the name.
-  const named = (v: string) => { setName(v); if (!typed) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
+  const named = (v: string) => { setName(v); if (!typed) setHandle(handleOf(v, seed)) }
   return (
     <form class="ed-form" onSubmit={(e) => void save(e)}>
       <div class="ed-face">

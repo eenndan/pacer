@@ -1,4 +1,5 @@
 // An act that needs a profile (WEB-220): signed in, it is done at once; signed out, a name is asked for first and then the act is finished.
+import { handleOf } from '../social/handle'
 import { useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { soon } from '../kit/soon'
@@ -14,7 +15,6 @@ const sheet = soon(() => import('../kit/Sheet'))
 /** Pressed again while it is on its way: one asks. */
 let asking = false
 const seed = Math.floor(Math.random() * 0xffffffff)
-const handleOf = (name: string): string => { const h = name.normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().replace(/^_+|_+$/g, '').slice(0, 16); return h.length > 1 ? h : 'driver' }
 function Join(props: { done: () => void }) {
   const [name, write] = useState(''), [error, say] = useState<string | null>(null), [busy, set] = useState(false)
   const go = async (e: Event) => {
@@ -22,7 +22,7 @@ function Join(props: { done: () => void }) {
     if (!name.trim() || busy) return
     set(true)
     for (let n = 1; ; n++) {
-      try { await api.signIn({ name: name.trim(), handle: n === 1 ? handleOf(name) : `${handleOf(name)}_${n}`, avatarSeed: seed }); return props.done() } catch (err) {
+      try { await api.signIn({ name: name.trim(), handle: n === 1 ? handleOf(name, seed, 16) : `${handleOf(name, seed, 16)}_${n}`, avatarSeed: seed }); return props.done() } catch (err) {
         if ((err as { code?: string }).code === 'taken' && n < 20) continue
         say(lineOf(err))
         return set(false)
