@@ -14,12 +14,11 @@ const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.tes
 const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
 
 /** What each import() of the page brings: the chunk, and all it leads to by the table of chunk-plugin.mjs. */
-const steps = new Map(), entry = [...text].find(([f]) => f.startsWith('index-') && f.endsWith('.js'))[1]
+const steps = new Map(), html = readFileSync(join(dist, 'index.html'), 'utf8'), entry = text.get(/<script[^>]+src="[^"]*assets\/([^"]+\.js)"/.exec(html)[1])
 const parts = /["'`]((?:[\w.-]+(?::[\da-z,]+)? ){20,}[^"'`]*)["'`]/.exec(entry)[1].split(' ').map((p) => p.split(':')), named = parts.map(([f]) => (f.endsWith('.css') ? f : `${f}.js`))
 const take = (i, all = new Set()) => { if (!all.has(named[i])) { all.add(named[i]); for (const d of parts[i][1]?.split(',') ?? []) take(parseInt(d, 36), all) } return all }
 for (const js of text.values()) for (const [, of] of js.matchAll(/import\("\.\/([^"]+\.js)"\)/g)) if (named.includes(of)) steps.set(of, take(named.indexOf(of)))
 const failures = []
-const html = readFileSync(join(dist, 'index.html'), 'utf8')
 const first = new Set([...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="[^"]*assets\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]))
 for (const name of home) {
   const of = [...steps.keys()].find((f) => plain(f) === `${name}.js`)
