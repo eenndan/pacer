@@ -102,8 +102,7 @@ try {
   for (const how of ['elsewhere', 'still loading']) {
     await into('b')
     await tab.goto(`${BASE}/#/`)
-    // It has just heard of b and begins anew by itself: where the two cross, one of them is given up, and either is as good. What it knows is waited for.
-    await tab.reload().catch((e) => { if (!/ERR_ABORTED/.test(e.message)) throw e })
+    await tab.reload()
     await tab.waitForFunction(() => sessionStorage.getItem('pacer.online.last') === localStorage.getItem('pacer.online.who'))
     // Two people one after the other in it, and no new page between: it knows no less of who signed out.
     if (how === 'elsewhere') for (const n of ['a', 'b']) {
