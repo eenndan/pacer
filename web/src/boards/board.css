@@ -21,7 +21,7 @@
 .bd-podium .bd-place { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; margin-top: -14px; z-index: 1; border-radius: 12px; background: var(--sf3); color: var(--fg); font-size: 13px; font-weight: 800; box-shadow: 0 0 0 3px var(--bg); }
 .bd-podium li:nth-child(1) .bd-place { background: var(--rank-record); color: var(--on-record); } [data-theme=light] .bd-podium li:nth-child(1) .bd-place { color: #fff; }
 .bd-podium .bd-name { max-width: 100%; margin-top: var(--s1); font-size: 14px; line-height: 18px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.bd-podium .bd-two { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: calc(-1 * var(--s3)); color: var(--fg-3); } .bd-podium .k-time { font-size: 20px; } .bd-podium li:nth-child(1) .k-time { font-size: 26px; } .bd-podium .bd-gap { min-height: 18px; }
+.bd-podium .bd-two { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: calc(-1 * var(--s4)); color: var(--fg-3); } .bd-podium li:nth-child(1) .bd-two { margin-bottom: -44px; } .bd-podium li:nth-child(2) .bd-two { margin-bottom: -26px; } .bd-podium .k-time { font-size: 20px; } .bd-podium li:nth-child(1) .k-time { font-size: 26px; } .bd-podium .bd-gap { min-height: 18px; }
 .bd-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; } .bd-go:focus-visible { outline: none; } .bd-go:focus-visible::after { outline: 2px solid var(--acc); outline-offset: -2px; }
 .bd .bd-over { position: relative; z-index: 1; }
 

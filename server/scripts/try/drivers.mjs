@@ -3,12 +3,14 @@ import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
 const run = Date.now().toString(36), D = (m) => `community/drivers/${m}`, h = (n) => `mine_${n}${run}`, [coach, ana, leo, mia, eve] = await Promise.all(['coach', 'ana', 'leo', 'mia', 'eve'].map((n) => as(h(n)))), nobody = await as()
 const drive = await sampleDrive(), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
-let track
+let track, nth = 0
+const T0 = Math.floor(Date.now() / 9e5) * 9e5
 const lap = async (p, f, visibility = 'public', ago = 0) => {
   const trace = structuredClone(drive.trace); delete trace.openMs; delete trace.drift
   trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
   const x = await p.ask('social/share', { key: `mine-${run}-${Math.round(f * 1e4)}-${visibility}`, track: track ? { id: track } : { name: `Mine ${run}` }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility }); track = x.track.id
-  if (ago) await db(`UPDATE laps SET created_at = created_at - ${ago * 864e5} WHERE id = '${x.id}'`)
+  // Whole days ago, all from one moment: of two shared a second apart the quarter of an hour may end between them.
+  if (ago) await db(`UPDATE laps SET created_at = ${T0 + ++nth - ago * 864e5} WHERE id = '${x.id}'`)
   return x
 }
 const list = async (who = coach) => who.ask(D('myDrivers')), one = async (n, who) => (await list(who)).find((d) => d.user.handle === h(n)), best = async (n, who) => (await one(n, who))?.bests[0], days = async (n) => (await best(n))?.laps.map((l) => l.id).join()
