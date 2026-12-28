@@ -56,6 +56,14 @@ const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won you
 const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
+/** A club's day that is another than the reader said yes or no to: from what to what, and whether they are asked anew (SRV-99). */
+function changed(i: ActivityItem): ComponentChildren {
+  const { was, words, laps } = i.changed!, day = (on: string, at?: string) => `${dayOf(on)}${at ? `, ${at}` : ''}`, club = i.club!.name, place = was && was.track !== undefined && i.trackName ? ` at ${i.trackName}` : ''
+  const what = !i.on ? <>changed what they told {club}</> : was && was.on !== i.on ? <>moved {day(was.on, was.at)} to <b>{day(i.on, i.onAt)}</b>{place} in {club}</>
+    : was && was.at !== i.onAt ? <>changed the time of {dayOf(i.on)} in {club}: <b>{i.onAt ?? 'not known yet'}</b>{was.at ? `, not ${was.at}` : ''}{place}</> : was ? <>changed the place of {day(i.on, i.onAt)} in {club}{place ? <>: <b>{i.trackName}</b></> : null}</> : words || laps ? <>changed what goes with {day(i.on, i.onAt)} in {club}</> : <>changed the day in {club}: it is <b>{day(i.on, i.onAt)}</b></>
+  return <>{what}{asks(i) ? was?.yes ? '. Do you still come?' : '. Can you come now?' : ''}{words && i.text ? <>: {said(i)}</> : null}</>
+}
+
 export const LOOKS: Partial<Record<Kind, Look>> = {
   like: { icon: 'heart', tone: 'like', merge: (i) => i.lap!.id, text: ({ items: [i] }) => <>liked your {lap(i!)}</> },
   reaction: { icon: 'smiley', tone: 'plain', merge: (i) => i.lap!.id, text: ({ items }) => <>reacted <span class="ac-glyphs">{[...new Set(items.map((i) => GLYPH[i.text as Reaction]))].join('')}</span> along your {lap(items[0]!)}</> },
@@ -71,7 +79,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   goal: { icon: 'star', tone: 'win', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
-  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
+  duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'See it' : 'Answer', href: opened(i), strong: !i.text }) },
   'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
   'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: i.done ? 'Answered' : 'Review', href: opened(i) }) },
@@ -83,7 +91,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   badge: { icon: 'medal', tone: 'win', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
   ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
     // To everybody in a club, by who made it, and what they answer (SRV-99): the server's alone.
-    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => <>{i!.off ? `called off ${dayOf(i!.on!)}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Open', href: opened(i), strong: asks(i) }) } satisfies Look,
+    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => (i!.changed ? <>{changed(i!)}</> : <>{i!.off ? `called off ${dayOf(i!.on!)}${i!.had ? ` (it was ${dayOf(i!.had)} when you said you'd come)` : ''}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>), act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Open', href: opened(i), strong: asks(i) }) } satisfies Look,
     'club-answer': { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} other${i!.of === 2 ? '' : 's'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} ${i!.on && over(i!.on, i!.onAt) ? 'said they come' : 'coming'}${i!.on ? ` on ${dayOf(i!.on)}` : ''}`}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
