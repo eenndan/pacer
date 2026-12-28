@@ -26,6 +26,7 @@ const WALKS = {
   another: { s: 45 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
+  club: { s: 30 },
   day: { s: 32 },
   dayfound: { s: 60 },
   due: { s: 15 },

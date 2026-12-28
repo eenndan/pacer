@@ -388,7 +388,10 @@ export const more = {
     },
     mine: async (c) => (c.me ? clubsOf(c, true) : []),
     /** `social/club` with the first few of its people, and of its tracks what they are called. */
-    top: async (c, id: unknown): Promise<ClubTop> => { const k = await clubAt(c, await clubRow(c, id), FEW); return { ...k, boards: k.boards.map(({ track, classes }) => ({ track: { id: track.id, name: track.name }, classes })) } },
+    top: async (c, id: unknown): Promise<ClubTop> => { const r = await clubRow(c, id), k = await clubAt(c, r, FEW)
+      // Whom to ask, for those who are in it (SRV-101): a member as any other, so nobody who is gone, or whom the reader may not know of.
+      const runs = r.member && r.made_by ? await c.one<{ id: string }>(sql`SELECT m.user_id AS id FROM club_members m WHERE m.user_id = ${r.made_by} AND ${known(c, sql`${r.id}`)}`) : null, by = runs && (await peopleOf(c, [runs.id])).get(runs.id)
+      return { ...k, ...(by ? { by } : {}), boards: k.boards.map(({ track, classes }) => ({ track: { id: track.id, name: track.name }, classes })) } },
     people: async (c, id: unknown) => peopleIn(c, (await clubRow(c, id)).id, PEOPLE),
     /** Whose laps are the club's. */
     ids: async (c, id: unknown) => { const r = await clubRow(c, id); return { club: clubOf(c, r), ids: await idsIn(c, r.id, PEOPLE) } },

@@ -177,7 +177,7 @@ export const WORDS = [
   ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
   ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'"],
   // What everybody in it is told: only those in it read that (SRV-99).
-  ['social/Clubs.tsx', '<Sections id={club.id} turn=', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n      <Sections id={club.id} turn='],
+  ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
   ['social/Challenges.tsx', '{d.data ? <Form {...d.data} club=', '{d.data && !d.data.tracks.length ? <Empty icon="map-trifold" title="It needs a track" line="Post a lap, and its track is here." action={{ label: \'Post a lap\', onClick: shareALap }} /> : d.data ? <Form {...d.data} club='],
   ['duels/DuelForm.tsx', "import Choices from '../friends/Choices'", "import Choices from '../friends/Choices'\nimport { Nobody } from '../../online/first'"],

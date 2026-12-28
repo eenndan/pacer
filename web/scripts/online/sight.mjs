@@ -42,7 +42,7 @@ try {
   await ann.ask('community/duels/sayInDuel', duel.id, 'See you at the first corner')
   const from = new Date().setHours(0, 0, 0, 0), day = await boss.ask('community/days/makeDay', { trackId: his.track.id, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
   await boss.ask('community/days/sayInDay', day.id, 'Rain at three')
-  const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
+  const pages = ['#/', '#/explore', '#/tracks', `#/track/${home.id}`, '#/records', '#/clubs', `#/club/${club.id}`, `#/club/${club.id}?tab=results`, `#/club/${club.id}?tab=ranking`, `#/club/${club.id}?tab=drivers`, `#/club/${club.id}?tab=more`, `#/duel/${duel.id}`, '#/challenges', '#/days', '#/duels', '#/messages', '#/activity', '#/me', '#/me?privacy', '#/library', '#/reviews', '#/analysis', '#/search?q=ot', '#/card', '#/about']
   // One organises, at 320 wide; the other answered, and has large letters.
   await Promise.all([[boss, 16, [['light', 320]]], [ann, 32, [['light', 390], ['dark', 768]]]].filter(([, standard]) => LARGE === standard > 16).map(async ([who, standard, looks]) => {
     // And what they said is there, before it is looked at.
