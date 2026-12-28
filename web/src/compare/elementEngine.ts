@@ -111,6 +111,8 @@ export class ElementEngine implements CompareEngine {
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
   get playing(): boolean { return this.inner.playing || this.starting > 0 }
+  /** While two films stand for want of the line: how much of what they wait for has come, 0 to 1. */
+  get come(): number { return this.pair?.come ?? 0 }
   seek(f: number): void {
     this.place = f
     this.ran = false

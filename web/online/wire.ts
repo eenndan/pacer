@@ -116,11 +116,11 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     }
   }
   await left
-  let then = '', at = 0
+  let then = '', at = 0, old = false
   const v = await tries(async () => {
     at = ++turns
     const a = await send(path, body, (then = turn()))
-    if (!a) { const was = await last(path, body); if (was) { reached(false); fromHere(); return was.v } }
+    if (!a) { const was = await last(path, body); if (was) { old = true; reached(false); fromHere(); return was.v } }
     return told(a)
   }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
   // Three answers say who reads; signing out is api.ts `clean`.
@@ -130,7 +130,7 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     return once<T>(path, args, nth + 1)
   }
   // Of the reader only what is another now comes: reader.ts puts it with the rest, and keeps that.
-  if (keeps(path) && path !== 'more/circle/known' && newest(`${path} ${body}`, at)) void keep(path, body, v, tells ? who() : by)
+  if (keeps(path) && path !== 'more/circle/known' && !old && newest(`${path} ${body}`, at)) void keep(path, body, v, tells ? who() : by)
   for (const f of asked) f(path)
   return v
 }
