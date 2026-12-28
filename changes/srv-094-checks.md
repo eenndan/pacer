@@ -7,3 +7,4 @@
 - Web: a comment you write while the one before is still being posted is sent right after it.
 - Web: Back leads to where you were on a page, also when it was busy or its answers come late.
 - Web: the marker no longer jumps ahead for a moment as you press play.
+- Two drivers side by side keep to a narrow phone while their names are still loading.
