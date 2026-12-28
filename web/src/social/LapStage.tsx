@@ -81,6 +81,8 @@ interface Props {
   /** Whether there is a video to draw on. */
   onFilm: (on: boolean) => void
 }
+/** The least height a comment takes over the foot, px; with large letters it has many lines, and the speed stands over it. */
+const roomFor = (): number => { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize); return rem > 16 ? 17 * rem : 100 }
 const glass = () => import('./LapDraw'), NEAR_M = 1.5
 
 export function LapStage(props: Props) {
@@ -142,6 +144,14 @@ export function LapStage(props: Props) {
     return cursor.on(look)
   }, [playing, drawable, props.drawings, props.drawn])
 
+  // What was said at a place stands over what is written at the foot, however many lines that has (large letters, a wide font); where that leaves it no room it is not shown, and is in the thread.
+  const foot = useRef<HTMLDivElement>(null), [clear, room] = useState({ foot: 0, none: false })
+  useLayoutEffect(() => {
+    const look = () => { const h = 60 + foot.current!.offsetHeight; room((was) => { const none = box.current!.offsetHeight - h < roomFor(); return was.foot === h && was.none === none ? was : { foot: h, none } }) }, ro = new ResizeObserver(look)
+    ro.observe(foot.current!); ro.observe(box.current!)
+    return () => ro.disconnect()
+  }, [])
+
   const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
   const toggle = () => sync.current?.toggle()
   const last = useRef({ t: 0, timer: 0 })
@@ -172,12 +182,12 @@ export function LapStage(props: Props) {
       {making ? <div class="ls-making"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div> : null}
       {bad ? <p class="ls-bad" role="alert">This browser can't play this video.</p> : null}
       <span class="soc-sr" role="status">{looping && props.judged ? `C${looping.n}: ${props.judged}` : ''}</span>
-      <div class="ls-foot">
+      <div class="ls-foot" ref={foot}>
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass}{post.conditions === 'Dry' ? '' : ` · ${post.conditions}`} · top {kmh(trace.maxSpeed)} {U.speed}</span>
         {looping && props.judged ? <span class="ls-stand"><b>C{looping.n}</b> {props.judged[0]!.toLowerCase() + props.judged.slice(1)}{props.rival && !film ? <i class="ls-key">, the blue dot</i> : null}</span> : post.toRecordS || props.place ? <span class="ls-stand">{post.toRecordS ? <>{secs(post.toRecordS)} slower than the record</> : null}{post.toRecordS && props.place ? ' · ' : null}{props.place}</span> : null}
       </div>
-      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 166} />
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
