@@ -1,6 +1,6 @@
 // One's own day at a track (SRV-103), for the evening: what to take into the next one, what got better and what did not, each run, and corner by corner which run was the
 // quickest there. `#/myday/<a recording of it>?not=<left out>`. Of the recordings in this browser alone; nothing of it leaves here. What it says is app/day.ts's.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import type { Cell } from '../app/day'
 import { type DayPage as Data, dayAt, type Rec } from '../app/dayWork'
@@ -22,7 +22,7 @@ const Cells = ({ name, of }: { name: string; of: readonly Cell[] }) => (
 const Points = ({ title, of, none }: { title: string; of: readonly string[]; none: string }) => <section><h2 class="k-head">{title}</h2>{of.length ? <ul class="md-list">{of.map((t) => <li key={t}>{t}</li>)}</ul> : <p class="k-meta">{none}</p>}</section>
 
 export default function MyDayPage({ args: [token = ''], q }: PageProps) {
-  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(false)
+  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(false), [told, tell] = useState(''), more = useRef<HTMLButtonElement>(null), pressed = useRef<{ at: string; again: boolean } | null>(null)
   useEffect(() => {
     let live = true
     fail(null)
@@ -32,6 +32,19 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
   useEffect(() => { const on = () => again((n) => n + 1); addEventListener('pacer-diary', on); return () => removeEventListener('pacer-diary', on) }, [])
   // Kept in the address: it is so again after a reload, and on the way back from a run.
   const without = (of: readonly string[]) => { leave(of); history.replaceState(history.state, '', `#/myday/${encodeURIComponent(token)}${of.length ? `?not=${of.join('.')}` : ''}`) }
+  // All that the page says is of other runs then: whoever does not see it hears so, once it is. What put a run back is gone with that press, and the next thing to press was the table below.
+  useLayoutEffect(() => {
+    const p = pressed.current
+    if (!p || !d) return
+    pressed.current = null
+    tell(`${p.at} ${p.again ? 'put back' : 'left out'}: this page is of ${plural(d.runs.length, 'run')} now`)
+    if (p.again) more.current?.focus({ preventScroll: true })
+  }, [d])
+  const put = (r: Rec, again: boolean) => {
+    pressed.current = { at: clockOf(r.wall), again }
+    without(again ? not.filter((t) => t !== tokenOf(r)) : [...not, tokenOf(r)])
+    tell('')
+  }
   const open = (r: Rec) => void import('../social/Library').then((m) => m.openKept(r, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast("That didn't open. Try again", { bad: true }) })
   if (error) return <Failed line={error} retry={() => again((n) => n + 1)} />
   if (d === undefined) return <div class="md" aria-busy="true" aria-label="Reading your day"><Skeleton h={34} w={220} /><Skeleton h={90} radius={18} /><Skeleton h={120} radius={18} /><Skeleton h={260} radius={18} /></div>
@@ -62,19 +75,20 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
         </>
       ) : <p class="k-meta">One run of this day is here. With a second one it says what changed, and where.</p>}
       <section>
+        <p class="soc-sr" role="status">{told}</p>
         <h2 class="k-head">Your runs</h2><p class="k-meta md-what">Usual lap: the middle one of your clean laps.</p>
         <ul class="md-runs">
           {runs.map((r, k) => (
             <li key={recs[k]!.id} class={k === day.best ? 'top' : undefined}>
-              <button type="button" class="md-run" onClick={() => open(recs[k]!)} aria-label={`Open your run at ${r.at}: best lap ${lapTime(r.best)}`}>
+              <button type="button" class="md-run" onClick={() => open(recs[k]!)} aria-label={`Open your run at ${r.at}: best lap ${lapTime(r.best)}${day.usual[k] ? `, usual lap ${lapTime(day.usual[k]!)}` : ''}`}>
                 <b>{r.at}</b><span class="md-t"><LapTime s={r.best} /><small>best lap</small></span><span class="md-t"><span>{day.usual[k] ? lapTime(day.usual[k]!) : '–'}</span><small>usual lap</small></span>
               </button>
-              {some ? <button type="button" class="k-btn small" onClick={() => without([...not, tokenOf(recs[k]!)])} aria-label={`Leave out the run at ${r.at}`}>Leave out</button> : null}
+              {some ? <button type="button" class="k-btn small" onClick={() => put(recs[k]!, false)} aria-label={`Leave out the run at ${r.at}`}>Leave out</button> : null}
             </li>
           ))}
         </ul>
-        {runs.length > 1 ? <p class="k-meta"><button type="button" class="md-back" aria-expanded={some} onClick={() => choose(!some)}>{some ? 'Done' : 'Not all yours? Leave a run out'}</button>{some ? ' It is left out of this page alone, and stays in your library.' : ''}</p> : null}
-        {d.out.length ? <p class="k-meta">Left out: {d.out.map((r) => <button key={r.id} type="button" class="md-back" onClick={() => without(not.filter((t) => t !== tokenOf(r)))}>{clockOf(r.wall)}, put back</button>)}</p> : null}
+        {runs.length > 1 ? <p class="k-meta"><button ref={more} type="button" class="md-back" aria-expanded={some} onClick={() => choose(!some)}>{some ? 'Done' : 'Not all yours? Leave a run out'}</button>{some ? ' It is left out of this page alone, and stays in your library.' : ''}</p> : null}
+        {d.out.length ? <p class="k-meta">Left out: {d.out.map((r) => <button key={r.id} type="button" class="md-back" onClick={() => put(r, true)}>{clockOf(r.wall)}, put back</button>)}</p> : null}
         {d.other ? <p class="k-meta">{plural(d.other, 'more recording')} of this day left out: of another track or kart, the next file of one of these, or kept without laps (open the file again).</p> : null}
       </section>
       {runs.length > 1 && full ? (

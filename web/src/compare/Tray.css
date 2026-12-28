@@ -31,3 +31,5 @@
 .cs-phone > .cs-setup { gap: 0 var(--s4); margin-top: calc(-1 * var(--s1)); } .cs[aria-busy] > .cs-setup { grid-column: 1 / -1; margin-top: 0; }
 /* On a phone what they were driven with is one chip that opens it; what is different between the two stays in sight (WEB-329). */
 .cs-kit { display: none; } .cs-phone > .cs-setup > .cs-kit { display: inline-flex; gap: 6px; color: var(--fg-2); } .cs-phone > .cs-setup:not([data-open]) > .cs-with { display: none; }
+/* The last of the row stood 4 px past the narrowest phone, in a wider font. */
+@media (max-width: 340px) { .cs-share { flex-wrap: wrap; } }

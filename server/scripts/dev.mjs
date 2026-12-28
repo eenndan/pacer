@@ -38,8 +38,9 @@ const waiting = () => {
 if (waiting()) run(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--persist-to', state])
 if (fresh && !has('--no-seed')) { run(join(web, 'node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 'seed.sql')]); run(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--file', join(state, 'seed.sql')]) }
 serving(state, port)
-const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--persist-to', state, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
+// The inspector's address from the system, as it is taken: two servers that began together chose the same one, and one died of it (SRV-94).
+const p = spawn(wrangler, ['dev', '--ip', '127.0.0.1', '--port', port, '--inspector-port', '0', '--persist-to', state, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--test-scheduled'], { cwd: here, env, stdio: 'inherit' })
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => p.kill(s))
 // `wrangler dev` never comes by itself with the clean-up (src/cron.ts): files nobody has any more, challenges that end, names and boards that wait. In a state named by --state, which is for trying things, it comes when it is asked for.
 if (!has('--state')) { const clean = () => void fetch(`http://127.0.0.1:${port}/__scheduled?cron=*`).catch(() => {}); setTimeout(clean, 6e4).unref(); setInterval(clean, 9e5).unref() }
-p.on('exit', (code) => process.exit(code ?? 0))
+p.on('exit', (code, sig) => { if (sig) console.error(`wrangler ended by the signal ${sig}`); process.exit(code ?? (sig === 'SIGINT' || sig === 'SIGTERM' ? 0 : 1)) })
