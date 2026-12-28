@@ -126,7 +126,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   useEffect(() => { setDid(null); if (!lead?.exit) return; const t = setTimeout(() => setDid(onBest(s, lead.n)), 30); return () => clearTimeout(t) }, [s, s.laps, lead?.n, lead?.exit])
   useEffect(() => { let live = true; setKeeps(null); if (lead) void import('./keepNext').then((m) => m.keptAs(s, lead, did?.[1] ?? lead.why)).then((is) => { if (live) setKeeps(is) }, (e) => console.warn('[debrief]', e)); return () => { live = false } }, [s, lead?.n, did])
   // Where laps begin, of a line that Pacer chose: said, with a press to put it right (SRV-100). "Pacer guessed the start line. Check it" stopped seven of eight, and none of them checked it.
-  const [picking, pickLine] = useState<'' | 'pick' | 'busy'>(''), begins = useMemo(() => (s.track.provisional || asked ? straightsOf(s) : []), [s, s.laps, s.track.provisional, asked]), now_ = begins.find((x) => x.here), wrong = matters(begins)
+  const [picking, pickLine] = useState<'' | 'pick' | 'busy'>(''), begins = useMemo(() => (s.track.provisional || asked || !s.track.name ? straightsOf(s) : []), [s, s.laps, s.track.provisional, s.track.name, asked]), now_ = begins.find((x) => x.here), wrong = matters(begins)
   useEffect(() => { if (asked && begins.length) pickLine('pick') }, [])
   // On a phone the drawing is under what is said. And back to what is said of it, once it is done.
   const chose = useRef(false)
@@ -135,6 +135,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     pickLine('busy')
     void import('./Sectors').then((m) => m.setLine(s, x.here ? s.track.line : x.line, (ok) => { pickLine(''); if (!ok) store.set({ error: "Laps couldn't be timed from there. The line stays where it was." }) })).catch((e) => { pickLine(''); lost(e) })
   }
+  // Said by the driver, it holds for this recording; under a name it holds for the next ones here too.
+  const name = (e: { currentTarget: HTMLElement }): void => { const from = e.currentTarget; void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch(lost) }
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
@@ -221,7 +223,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
-        {picking || !s.track.provisional ? null : now_ && begins.length > 1 ? <p class="db-weak db-line">Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
+        {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line">Laps begin on the straight after corner {now_!.from}, you said. <button type="button" onClick={name}>Name the track</button> and it stays so next time.</p> : now_ && begins.length > 1 ? <p class="db-weak db-line">Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
         {s.track.provisional && !demo && !before ? <Elsewhere /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}

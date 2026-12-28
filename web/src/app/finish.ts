@@ -45,3 +45,10 @@ export function matters(all: readonly Straight[]): number {
   const now = all.find((x) => x.here), by = now ? Math.max(0, ...all.map((x) => Math.abs(x.bestS - now.bestS))) : 0
   return by >= LEVEL_S ? by : 0
 }
+
+/** The laps begin elsewhere now, and with that every corner has another number and another place on the lap: for a place on the lap of before, the corner that lies there and its new place. */
+export function follow(had: NonNullable<Session['corners']>, now: NonNullable<Session['corners']>): (spot: number) => { n: number; spot: number } | null {
+  if (!(had.refDistM > 0 && now.refDistM > 0)) return () => null
+  const to = had.list.flatMap((c) => { const n = now.list.find((x) => Math.hypot(x.x - c.x, x.y - c.y) < 15 && x.direction === c.direction); return n ? [{ was: c.apexDist / had.refDistM, n: n.n, spot: n.apexDist / now.refDistM }] : [] })
+  return (spot) => { const k = to.find((q) => Math.abs(q.was - spot) < 0.02); return k ? { n: k.n, spot: k.spot } : null }
+}

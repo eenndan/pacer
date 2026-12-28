@@ -588,11 +588,11 @@ export default function SectorControls(props: { session: Session }) {
     <Handles session={s} />
     {prov ? <p id="start-why" class="soc-sr start-why">{PROVISIONAL_TIP}</p> : null}
     <p class="map-say" role="status">{said}</p>
-    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Where laps begin' } : {})}>
+    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Do laps begin there?' } : {})}>
     {asks ? <>
-      <b title={PROVISIONAL_TIP}>Laps begin at the flag</b>
-      <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)} aria-label="Laps begin there: right">Right</button>
-      <button type="button" class="tool-chip" onPointerEnter={() => warm(s)} onClick={() => { warm(s); if (straightsOf(s).length > 1) void import('./Debrief').then((m) => m.openDebrief(null, true)).catch((x) => { console.error(x); say("That didn't load — try again.") }); else setEditing(true) }}>Not there</button>
+      <b title={PROVISIONAL_TIP}>Do laps begin there?</b>
+      <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)}>Yes</button>
+      <button type="button" class="tool-chip" onPointerEnter={() => warm(s)} onClick={() => { warm(s); if (straightsOf(s).length > 1) void import('./Debrief').then((m) => m.openDebrief(null, true)).catch((x) => { console.error(x); say("That didn't load — try again.") }); else setEditing(true) }}>No</button>
     </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
     ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
