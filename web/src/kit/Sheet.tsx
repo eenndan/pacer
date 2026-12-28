@@ -46,7 +46,7 @@ function Opened(props: SheetProps) {
     const d = ref.current!
     d.showModal()
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
-    // Another page: at once, and before that page looks for the focus (SocialApp.tsx). While it went, for EXIT ms, it was modal still, no field of the new page took the focus,
+    // Another page: at once, and where the browser goes by phase before that page looks for the focus (SocialApp.tsx; Chrome goes by the order they were put on). While it went, for EXIT ms, it was modal still, no field of the new page took the focus,
     // and a title that was typed there went nowhere (SRV-104).
     const turned = () => end()
     addEventListener('hashchange', turned, true)

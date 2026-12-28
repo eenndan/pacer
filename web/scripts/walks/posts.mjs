@@ -321,7 +321,7 @@ export default {
     await on('link', /^Watch both in C3/).first().click()
     await on('group', 'The laps compared').waitFor()
   },
-  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it.
+  // On a phone the corner is a sheet, which writes the address as it closes: over that of the link that was pressed in it, where the sheet hears of the new page first (not in Chrome).
   'track-corner-kings-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('#/track/quillmere?tab=corners')
     await on('button', 'C3: the board').click()
