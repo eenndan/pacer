@@ -53,6 +53,11 @@ try {
     await page.waitForTimeout(400)
     return await it.evaluate((e) => { const r = e.getBoundingClientRect(); return e === document.activeElement && r.top >= 0 && r.top < innerHeight / 2 }) || 'it is elsewhere'
   })
+  // Her last lap, corner by corner, against the quickest other there and what she drove a day before (SRV-103, docs/walks/2026-12-28-lap-page.md).
+  await db(`UPDATE laps SET created_at = ${Date.now() - 9 * DAY} WHERE id = '${first.id}'`)
+  await go(`#/lap/${best.id}`)
+  await line('a lap’s page holds each corner against the quickest there', async () => { const t = await page.locator('#corners .dr-head p').first().innerText(); return /^Against the quickest Senior lap here, .+, \d:\d\d\.\d{3}$/.test(t) || t })
+  await line('and against her lap of the day before', async () => { const t = await page.locator('#corners .dr-head p').nth(1).innerText(); return /^The grey lines: against your lap before, \d:\d\d\.\d{3} \(shared .+\)$/.test(t) || t })
   // One's own page (SRV-103, docs/walks/2026-12-28-own-page.md).
   await go('#/me')
   await line('one’s own page begins with each track, its best time and how much quicker it is', async () => { const row = page.getByRole('region', { name: 'Your best times' }).getByRole('listitem').first(); await row.waitFor(); const t = await row.innerText(); return t.includes(`.${String(Math.round(best.lapTimeS * 1000) % 1000).padStart(3, '0')}`) || t })

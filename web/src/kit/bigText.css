@@ -114,7 +114,7 @@
 
 /* ---- a phone with the text at nearly twice its size: one thing beside another becomes one under another ---- */
 @media (max-width: 14rem) {
-  :root[data-big] :is(.rcds, .trks, .lm-ranks, .lm-sectors) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-big] :is(.rcds, .trks, .lm-ranks) { grid-template-columns: minmax(0, 1fr); }
   :root[data-big] .rcds > .rcd { grid-column: auto; grid-row: auto; }
   :root[data-big] :is(.dy, .cd) .kg-row { grid-template-columns: 56px minmax(0, 1fr) 20px; padding-block: var(--s2); } :root[data-big] :is(.dy, .cd) .kg-row > :is(.k-av, .bd-faces) { display: none; } :root[data-big] :is(.dy, .cd) .kg-row > .kg-t { grid-column: 2; grid-row: 2; } :root[data-big] :is(.dy, .cd) .kg-row > .bd-go { grid-column: 3; grid-row: 1; }
   :root[data-big] .cd .kg-list { grid-template-columns: minmax(0, 1fr); }
