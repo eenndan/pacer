@@ -60,6 +60,14 @@ const faint = async ({ shot, all }) => {
     return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
   })
 }
+/** In the page: what is come to by keys and says no name. The picture of who sent a review was one, and had the focus right after it was sent. */
+const nameless = () => {
+  const text = (e) => [...e.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.getAttribute('aria-hidden') === 'true' || !n.checkVisibility() ? '' : n.getAttribute('aria-label') ?? n.getAttribute('alt') ?? n.getAttribute('title') ?? text(n))).join('').trim()
+  const byWhat = (e) => (e.matches('a, summary, button:not([role=slider]), [role=button], [role=radio], [role=tab], [role=option], [role=switch], [role^=menuitem]') ? text(e) : '')   // what is in a field or a list to choose from is no name for it
+  const of = (e) => e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join('') || [...e.labels ?? []].map((l) => l.textContent).join('') || e.getAttribute('title') || e.getAttribute('placeholder') || byWhat(e)
+  return [...document.querySelectorAll('a[href], button, summary, input:not([type=hidden]), textarea, select, [role=button], [role=slider], [tabindex="0"]')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('[aria-hidden=true], [inert]') && !of(e))
+    .map((e) => `no name: ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`)
+}
 /** What is wrong is looked at again: what a page still coming in shows for a moment is no fault, and one is there the third time too (a chip was measured before its ground was drawn). */
 const look = async (page, r, theme, width, wrong, large) => {
   let { n, bad } = await once(page, theme, width)
@@ -87,7 +95,7 @@ const once = async (page, theme, width) => {
     laid = laid.filter((w) => after.wrong.includes(w))
     if (all.length === n) break
   }
-  return { n: all.length, bad: [...new Set([...laid, ...await page.evaluate(faint, { shot, all })])] }
+  return { n: all.length, bad: [...new Set([...await page.evaluate(nameless), ...laid, ...await page.evaluate(faint, { shot, all })])] }
 }
 const NOT_HERE = 'only Chrome lets a walk set the default size, and takes a whole page as one picture'
 /** Before the page is opened: how it is drawn for a look, and the way to its size of letters and its notch. */
@@ -250,6 +258,21 @@ export default {
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],
+      ['a running duel', async () => { await go('?social-as=apex_otter#/duels'); await on('radio', /^Running/).click(); await page.locator('main a[href^="#/duel/"]').first().click(); await page.getByRole('group', { name: 'Corner by corner' }).getByRole('button').first().click() }],
+      ['a review', async () => { await go('?social-as=apex_otter#/review/rq-s8'); await on('group', /compared$/).waitFor() }],
+      ['a review being written', async () => {
+        await go('?social-as=apex_otter#/review/rq-s8')
+        await on('group', /compared$/).waitFor()
+        const { width, height } = page.viewportSize()
+        if (width > height) await on('button', 'Leave full screen').click()   // on its side the films fill a phone
+        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', 'Take the note out')
+        // What was kept from the look before comes a moment after the page, and in place of what is written by then.
+        for (let i = 0; i < 9 && !await note.inputValue(); i++) { await note.fill('Brake later'); await page.waitForTimeout(400) }
+        const had = await notes.count()
+        await on('button', /^Add note/).click()
+        await notes.nth(had).waitFor()
+      }],
+      ['...and sent', async () => { await go('?social-as=chicane_moth#/review/rq-s9'); await on('button', /^(Send review|Delete your review)/).last().waitFor(); if (!await on('button', 'Delete your review').count()) { await page.getByRole('textbox', { name: /^Note at/ }).fill('Brake later'); await on('button', /^Send review/).click() } await on('button', 'Delete your review').waitFor() }],
       ['whom a lap can be shown to', async () => { await go('?social-as=apex_otter#/me?privacy'); await page.locator('main h2').first().waitFor() }],
       ['my own page', async () => { await go('?social-as=apex_otter#/me'); await page.locator('.myt li').first().waitFor() }],
       ['...its laps', async () => { await go('?social-as=apex_otter#/me?laps'); await page.locator('.pt.told').first().waitFor() }],

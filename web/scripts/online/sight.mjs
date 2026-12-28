@@ -28,8 +28,10 @@ try {
   await ann.ask('social/joinClub', club.id)
   const saturday = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)
   const said = await boss.ask('more/clubs/tell', club.id, { text: 'Practice day. Who has room in the van?', on: saturday, at: '09:30', trackId: home.id }, crypto.randomUUID())
+  await boss.ask('more/clubs/tell', club.id, { text: 'The gate is open at eight' }, crypto.randomUUID())
   await ann.ask('more/clubs/answer', said.id, { yes: true, text: 'Two seats and a trailer' })
   await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
+  await boss.ask('more/clubs/change', said.id, { on: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), at: '11:00' })
   const drive = await sampleDrive(), lap = (track) => ({ track, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Wide at the hairpin, twice', visibility: 'public' })
   const his = await boss.ask('social/share', lap({ name: `Farm track ${salt}` }))
   await boss.ask('social/share', lap({ id: his.track.id }))
@@ -49,7 +51,12 @@ try {
     for (const [at, words] of [[`#/club/${club.id}`, 'Who has room in the van?'], [`#/duel/${duel.id}`, 'See you at the first corner'], [`#/messages/${talk.id}`, 'I bring the trailer'], ...(who === boss ? [[`#/day/${day.id}`, 'Rain at three']] : [])]) { await who.go(at); await who.page.getByText(words).filter({ visible: true }).first().waitFor() }
     await everyPage(who, standard, looks, '', (page) => seen(page, pages)).then((is) => console.log(`ok   ${looks[0][1]} wide, letters of ${standard}: ${is}`), (e) => { bad++; console.log(`FAIL ${looks[0][1]} wide, letters of ${standard}: ${e.message}`) })
     // What only a server's app has behind a press: the code a club is joined by, and club news among what shows in Activity.
-    if (who === boss) await everyState(who, [
+    if (who === ann) await everyState(who, [
+      ['a day that has moved', async () => { await who.go(`#/club/${club.id}`); await who.page.getByText('Do you still come?').first().waitFor() }],
+      ['...in Activity', async () => { await who.go('#/activity'); await who.page.getByText(/moved .* to /).first().waitFor() }],
+      ['a conversation with a duel in it', async () => { await who.go(`#/messages/${talk.id}`); await who.page.locator('.ms-beside').first().waitFor() }],
+    ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
+    else await everyState(who, [
       ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^Invite/ }).first().click(); await who.page.locator('.inv-code').waitFor() }],
       ['what a club is told, with laps', async () => {
         const { page } = who
@@ -59,6 +66,24 @@ try {
         await page.getByRole('button', { name: 'Leave it out' }).or(page.getByRole('button', { name: 'Add laps to compare' })).waitFor()
         if (await page.getByRole('button', { name: 'Add laps to compare' }).count()) { await page.getByRole('button', { name: 'Add laps to compare' }).click(); const pick = page.getByRole('dialog', { name: 'Attach' }); for (const i of [0, 1]) await pick.locator('.ap-list button').nth(i).click(); await pick.getByRole('button', { name: /^Attach/ }).last().click() }
         await page.getByRole('button', { name: 'Leave it out' }).waitFor()
+      }],
+      // One that somebody has said yes to, moved: how it is changed, and what the other one has of it.
+      ['a day of the club changed, in its month', async () => {
+        const { page } = who, one = page.getByRole('listitem').filter({ hasText: 'Who has room in the van?' }).first()
+        await who.go(`#/club/${club.id}`)
+        // What the bin asks of what has no day is the widest thing in a head; looked at, not pressed.
+        const bare = page.getByRole('listitem').filter({ hasText: 'The gate is open at eight' })
+        await bare.getByRole('button', { name: 'Take it back' }).click()
+        await bare.getByRole('button', { name: 'Take it back for everybody?' }).waitFor()
+        const out = await bare.evaluate((e) => Math.max(...[...e.querySelectorAll('header > *')].map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right)
+        if (out > 0) throw new Error(`what the bin asks is ${Math.round(out)} px out of its card`)
+        const lines = await one.locator('.to-whom').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
+        if (lines > 3) throw new Error(`whom it went to stands on ${lines} lines, squeezed by the buttons beside it`)
+        await one.getByRole('button', { name: 'Change', exact: true }).click()
+        await page.getByRole('button', { name: 'Another day' }).click()
+        await page.locator('.to-month').waitFor()
+        const over = await page.locator('.to-days > span').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.innerText))
+        if (over.length) throw new Error(`weekdays lie over each other: ${over}`)
       }],
       ['what shows in Activity', async () => { await who.go('#/activity'); await who.page.getByRole('button', { name: 'What shows in Activity' }).click(); await who.page.getByRole('switch', { name: /Club news/ }).waitFor() }],
     ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
