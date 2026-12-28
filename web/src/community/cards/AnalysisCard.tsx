@@ -24,7 +24,7 @@ export default function AnalysisCard(props: CardProps<'analysis'> & Extra) {
     <article class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${x.author.name}: ${x.title}`}>
       <PostHead user={x.author} at={x.createdAt} who={props.who ?? null} mine={x.mine} line={x.talk ? `${x.a.track.name} · Talk, ${clockOf(x.talk.ms)}` : x.a.track.name} />
       <div class="fd-media"><LivePair of={x} leave={props.leave} /></div>
-      <Result a={x.a} b={x.b} class="an-result" />
+      <Result a={x.a} b={x.b} no={[1, (x.seat ?? 1) + 1]} class="an-result" />
       <PairActs what={{ kind: 'analysis', id: x.id }} href={href} leave={props.leave} label="See where">
         <Heart on={like.on} n={like.n} press={() => press(!like.on)} />
         <a class="fd-act" href={href} onClick={props.leave} aria-label={plural(x.commentCount, 'comment')}><Icon name="chat-circle" /><span class="tnum">{count(x.commentCount)}</span></a>

@@ -65,7 +65,7 @@ function Pair({ from, a, b, title, words, paused }: { from: string; a: LapPost; 
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}
         <div class="st-pair">{side(a, 'me')}{side(b, 'rival')}</div>
-        <Result a={a} b={b} />
+        <Result a={a} b={b} no={[2, 1] /* a is the left one */} />
         <p class="st-gap">{gap}</p>
       </div>
     </>

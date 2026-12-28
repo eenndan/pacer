@@ -33,7 +33,7 @@ export default {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()
     const line = page.locator('.cs-most')
-    await line.getByText(/^C\d+/).first().waitFor()
+    await line.getByText(/^Most lost: C\d+/).first().waitFor()
     await plays(page, 2)
     step('over and over')
     const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })

@@ -206,11 +206,11 @@ export default {
   } },
   // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
   'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    for (const [name, says, sure] of [['Chicane Moth', /^Chicane Moth is 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', /^Level: 0\.018\ss apart$/, /^Mika Marrow by the clock\. GPS can't tell under 0\.07\ss\.$/]]) {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth is 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^Level: 0\.018\ss apart$/, /^Mika Marrow by the clock\. GPS can't tell under 0\.07\ss\.$/]]) {
       step(`from the ranking, ${name}`)
       await page.goto('about:blank')
       await go('?social-as=apex_otter#/track/cinder-point')
-      await page.getByRole('link', { name: new RegExp(name) }).first().click()
+      await page.locator(`a[href*="/compare/${lap}/"]`).first().click()
       await page.locator('.cs-first').waitFor()
       await page.locator('.cs-most').waitFor()
       const [b, small, at, film] = await Promise.all([page.locator('.cs-first b').innerText(), page.locator('.cs-first small').innerText(), page.locator('.cs-first').boundingBox(), page.locator('.cs-pin').boundingBox()])

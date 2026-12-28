@@ -3,7 +3,7 @@
 import { U, hundredths, kmh } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
 import { SPREAD } from '../compare/spread'
-import { isLevel, lapLevel, ownLevel } from '../compare/level'
+import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
 import type { Aligned, CompareAsk, Part } from '../compare/types'
 import { outlineOf } from './reader'
@@ -46,7 +46,7 @@ async function work(a: LapPost, b: LapPost, of: string | undefined, soon: () => 
   const [la, lb, outline] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), outlineOf(a.track.id)])
   const q: CompareAsk = { laps: [la, lb], ref: 0, outline }, answer = await askAs(of, q, [a.id, b.id]), { laps, parts, ...more } = answer, { corners, compared } = comparedOf({ laps, parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   if (of && wandered(q, answer, 1) && !laps[1]!.lent) soon()
-  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, (same ? ownLevel : lapLevel)(a, b))
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = isLevel(dS, lapLevel(a, b))   // as Compare has it, of one driver's laps too
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }

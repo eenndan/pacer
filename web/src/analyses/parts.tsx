@@ -26,7 +26,7 @@ export function Drivers(props: { a: LapPost; b: LapPost }) {
   )
   const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)
   return (
-    <><Result a={a} b={b} all class="big" />
+    <><Result a={a} b={b} no={useNumbers()} all class="big" />
     <div class="an-drivers">
       {one(b, 0)}{one(a, 1)}
       {apart.map((s) => <span key={s} class="an-apart"><Icon name="warning-circle" size={18} />{s}</span>)}

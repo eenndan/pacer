@@ -213,6 +213,7 @@ const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 2
 eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
 eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You are quicker in C3 (0.10 s).'])   // what C1 cost is won back three times over on the way out of it (SRV-104)
+eq('more won back in one place than over the rest, and what went elsewhere', [summary(typed([none, [0, 420, 60, -560, 60, 80, 60]]), you).slice(1), summary(typed([none, [0, 420, 0, -200, 0, 0, 0]]), you).slice(1)], [['You lose 0.42 s in C1, and win 0.56 s back in C2. Another 0.26 s goes elsewhere.'], ['You lose 0.42 s in C1, and win 0.20 s back in C2.']])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back over the rest of the lap.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])

@@ -187,7 +187,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0, outs: paired 
   } else if (top.length && behind && ms > gap) {
     // One place may have given more back than all the rest together, where something else was lost: then it is named with its own figure, the list's. "Win 0.54 s back elsewhere", and 0.56 s of it in C6, was read three times (SRV-104.18).
     const [one] = best, by = one ? -one.lossMs : 0, back = ms - gap
-    out.push(`${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${by > back ? `${s2(by)} back in ${one!.name}` : `${s2(back)} back over the rest of the lap${by > back / 2 ? `, ${s2(by)} of it in ${one!.name}` : ''}`}.`)
+    out.push(`${cap(me)} ${does(me, 'lose')} ${s2(ms)} in ${where}, and ${does(me, 'win')} ${by > back - 5 ? `${s2(by)} back in ${one!.name}` : `${s2(back)} back over the rest of the lap${by > back / 2 ? `, ${s2(by)} of it in ${one!.name}` : ''}`}.${by - back >= LEVEL ? ` Another ${s2(by - back)} goes elsewhere.` : ''}`)
     best = []
   } else if (top.length && behind) out.push(`${s2(ms)} of it is in ${where}${rest}.`)
   else if (top.length) out.push(`${cap(me)} still ${does(me, 'lose')} ${s2(ms)} in ${where}.`)

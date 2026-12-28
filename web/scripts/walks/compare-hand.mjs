@@ -181,7 +181,7 @@ export default {
     // The films are on their way still when the next corner is asked for: they came, and played the corner before it under its name.
     await page.addInitScript(() => { const was = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState').get; Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get() { return window.__late ? 0 : was.call(this) } }); window.__late = true })
     await go('#/compare/s156/s1')
-    await page.locator('.cs-most').getByText(/^C2/).first().waitFor()
+    await page.locator('.cs-most').getByText(/^Most lost: C2/).first().waitFor()
     await on('button', 'Next corner').first().tap()
     await on('button', 'C3; back to the whole lap').waitFor()
     await page.evaluate(() => { window.__late = false })
