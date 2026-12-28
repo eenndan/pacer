@@ -34,7 +34,8 @@ export default {
     await list.getByText('+ is time you lose there against your other lap, − is time you win.').first().waitFor()
     await on('radio', 'Map').or(on('tab', 'Map')).first().click()
     await page.locator('.cs-map-line').getByText('Grey: too close to tell', { exact: true }).waitFor()
-    await on('radio', 'Gain').click()
+    await on('button', 'Map view').first().click()
+    await on('button', /^Time lost and won/).click()
     await page.locator('.cs-map-line').getByText('Red: you lose time to your other lap there. Green: you win it.').waitFor()
   } },
   // The figure on the map is that of the same place in the list; it says in words where one is slower; and the whole lap is in one list, in the order it is driven, which comes to the gap (SRV-104.29).

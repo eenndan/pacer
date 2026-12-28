@@ -35,4 +35,9 @@ assert.ok(kept.test('driver_1007') && !kept.test(handleOf('李', 7)) && !kept.te
 
 assert.equal(cutCss('.a { overflow: hidden; text-overflow: ellipsis; }'), '.a { overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }')
 assert.equal(cutCss('.a{text-align:right;text-overflow:ellipsis}.b{color:red}'), '.a{text-align:right;text-overflow: ellipsis; unicode-bidi: plaintext;}.b{color:red}')
+
+// What the server's scripts read of the app they read with plain node, which finds no '../kit/lang' without its ending: every such file, so a new import in one is seen here and not on GitHub alone.
+const at = join(web, '../server/scripts'), read = new Set((readdirSync(at, { recursive: true }) as string[]).filter((f) => f.endsWith('.mjs')).flatMap((f) => [...readFileSync(join(at, f), 'utf8').matchAll(/(?:from |import\()'[./]*web\/(src\/[^']+\.ts)'/g)].map((m) => m[1]!)))
+assert.ok(read.has('src/days/when.ts'), 'the files the server reads are not found any more')
+for (const f of read) { const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import('${join(web, f)}')`], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } }); assert.equal(r.status, 0, `${f} is read by the server's scripts with plain node: ${/Error.*/.exec(r.stderr)?.[0]}`) }
 console.log('ok    dates in English with the machine\'s clock, digits of five scripts, usernames of six, and a cut that keeps the beginning')

@@ -1,5 +1,5 @@
 // A day's dates and words (SRV-46). A made day is called what its maker's calendar called it; one that is only found goes by the reader's own.
-import { LANG } from '../kit/lang'
+import { LANG } from '../kit/lang.ts'
 import type { DayCard } from '../community/types'
 import type { User } from '../social/contracts'
 

@@ -55,7 +55,9 @@ export async function takeOut(c: Ctx): Promise<Response> {
     // Those they keep, whole, with who stands in them; and where they stand themselves.
     ['races', sql`SELECT * FROM races WHERE by_id = ${me}`],
     ['raceDrivers', sql`SELECT d.race_id, d.id, d.kart, d.name, d.user_id IS ${me} AS me FROM races r CROSS JOIN race_drivers d ON d.race_id = r.id WHERE r.by_id = ${me} UNION SELECT race_id, id, kart, name, 1 FROM race_drivers WHERE user_id = ${me}`],
-    ['raceTimes', sql`SELECT t.* FROM races r CROSS JOIN race_times t ON t.race_id = r.id WHERE r.by_id = ${me} UNION SELECT t.* FROM race_drivers d CROSS JOIN race_times t ON t.race_id = d.race_id AND t.driver_id = d.id WHERE d.user_id = ${me}`],
+    ['raceHands', sql`SELECT race_id, off FROM race_hands WHERE user_id = ${me}`],
+    ['raceKarts', sql`SELECT k.* FROM races r CROSS JOIN race_karts k ON k.race_id = r.id WHERE r.by_id = ${me} UNION SELECT k.* FROM race_drivers d CROSS JOIN race_karts k ON k.race_id = d.race_id AND k.driver_id = d.id WHERE d.user_id = ${me}`],
+    ['raceTimes', sql`SELECT t.race_id, t.driver_id, t.heat, t.ms, t.at, t.struck_at, t.why, t.back_at FROM races r CROSS JOIN race_times t ON t.race_id = r.id WHERE r.by_id = ${me} UNION SELECT t.race_id, t.driver_id, t.heat, t.ms, t.at, t.struck_at, t.why, t.back_at FROM race_drivers d CROSS JOIN race_times t ON t.race_id = d.race_id AND t.driver_id = d.id WHERE d.user_id = ${me}`],
     ['challenges', sql`SELECT * FROM challenges WHERE made_by = ${me}`],
     ['hiddenGroups', sql`SELECT kind, id, at FROM hidden_groups WHERE user_id = ${me}`],
     ['reports', sql`SELECT id, kind, about_id, reason, at, words, name, mail, ref FROM reports WHERE by_id = ${me}`],
@@ -279,6 +281,8 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     sql`DELETE FROM threads WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) AND NOT EXISTS (SELECT 1 FROM thread_people p WHERE p.thread_id = threads.id AND p.user_id <> ${id})`,
     // A conversation of several goes on without this person: what it was found by has their id in it.
     sql`UPDATE threads SET pair = NULL WHERE id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id})`,
+    // What they typed for somebody else's race stays, and not that it was them.
+    sql`UPDATE race_times SET by_id = CASE WHEN by_id = ${id} THEN 'gone' ELSE by_id END, struck_by = CASE WHEN struck_by = ${id} THEN 'gone' ELSE struck_by END WHERE race_id IN (SELECT race_id FROM race_hands WHERE user_id = ${id}) AND ${id} IN (by_id, struck_by)`,
     // A race they drove in keeps its places, and not their name (SRV-98); a name that is somebody else's stays.
     sql`UPDATE race_drivers SET name = '' WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
     // Looked at here, not before: staff may be shutting it at this moment.
