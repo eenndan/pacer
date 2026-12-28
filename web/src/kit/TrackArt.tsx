@@ -131,6 +131,10 @@ const LATE_MS = 150, LATE_AWAY_MS = 400
 /** Of what is in sight at once so much is drawn with its page, in its first frame, ms: all of it on a quick machine. `one`: what the last took. */
 const AT_ONCE_MS = 8
 let burst = 0, spent = 0, one = 0
+/** What the first will take nobody knows, and at six times slower it was 120 ms of the page's own time (SRV-99). A machine that has stood still for this long
+ *  already gives it to the worker as well. */
+const STOOD_MS = 100
+try { const o = new PerformanceObserver((l) => { if (l.getEntries().some((e) => e.duration > STOOD_MS)) { one ||= AT_ONCE_MS; o.disconnect() } }); o.observe({ type: 'longtask', buffered: true }) } catch { /* it does not say: the first one tells */ }
 
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)

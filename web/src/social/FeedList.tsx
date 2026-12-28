@@ -179,10 +179,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const look = () => {
     const top = mark()
     if (top === undefined) return
-    const [a, end] = windowOf(top), far = range.current[1] + 1
-    // Those that are not in sight yet one a frame (SRV-99): three at once stood still for a quarter of a second on a phone of five years ago, while it was scrolled.
-    const b = Math.max(Math.min(end, far), Math.min(end, cardAt(now.current.tops, innerHeight - top) + 1))
-    if (b < end) requestAnimationFrame(() => { if (live.current) look() })
+    const [a, b] = windowOf(top)
     if (a !== range.current[0] || b !== range.current[1]) { range.current = [a, b]; again() }
     // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
     if (!failed.current && !onMore() && top + now.current.tops.at(-1)! < 2.5 * innerHeight + OVER) void load()
