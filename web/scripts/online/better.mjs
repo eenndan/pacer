@@ -55,7 +55,7 @@ try {
   await line('the coach’s list says the same, and of rain against dry nothing', async () => {
     await r.go('#/drivers'); const row = (x) => r.page.locator('.dv', { hasText: h(x) }); await row('mia').getByText(`${by} on`).waitFor(); await row('ana').getByText(/^No quicker than on .*, the first dry day, as far as GPS can tell$/).waitFor(); await r.shot('drivers')
   })
-  await line('and who is asked "am I better now?" sees it beside the lap', async () => { await r.go(`#/review/${again.id}`); const s = r.page.locator('.cm-by'); await s.getByText(`${by} on`).waitFor(); await s.getByText(/quicker there since/).waitFor(); await r.shot('asked') })
+  await line('and who is asked "am I better now?" sees it beside the lap', async () => { await r.go(`#/review/${again.id}`); const s = r.page.locator('.cm-far'); await s.getByText(`${by} on`).waitFor(); await s.getByText(/quicker there since/).waitFor(); await r.shot('asked') })
   await line('a row of the ranking is its driver’s lap, and the arrows compare', async () => {
     await r.go(`#/track/${drive.track.id}`); const row = r.page.locator('.bd-row', { hasText: h('jon') }).first(); await row.locator('.bd-go').click(); await r.page.waitForURL(/#\/lap\//); await r.page.goBack(); await row.locator('a.bd-to').click(); await r.page.waitForURL(/#\/compare\//); await r.page.goBack(); await r.page.locator('.bd-podium a.bd-two').first().click(); await r.page.waitForURL(/#\/compare\//)
   })

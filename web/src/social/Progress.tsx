@@ -185,10 +185,10 @@ export default function Progress(props: { handle: string; name: string | null })
   const mine = props.name === null, none = () => props.name ? <Empty icon="chart-line" title="Nothing to see yet" line={`${props.name} has shared no lap with you.`} />
     : <Empty icon="chart-line" title="Nothing to show yet" line="Two laps at one track, and this shows what changed." action={hasRecordings() ? { label: 'Post a lap', onClick: shareALap } : { label: 'Add your video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
   if (!p.data.all.length) return mine ? <OwnProgress alone none={none} /> : none()
-  const tracks = p.data.all.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
-  // The one that was pressed for, however far down it stands.
-  const at = asked ? tracks.findIndex((t) => `${t.track.id} ${t.vehicleClass}` === asked) : -1
-  const shown = all || at >= FIRST ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
+  const there = p.data.all.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
+  // The one that was pressed for stands first: below others it was pushed out of sight as theirs came.
+  const tracks = asked ? [...there].sort((a, b) => +(`${b.track.id} ${b.vehicleClass}` === asked) - +(`${a.track.id} ${a.vehicleClass}` === asked)) : there
+  const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
       {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} name={props.name} handle={props.name === null ? null : props.handle} me={p.data!.me} asked={`${t.track.id} ${t.vehicleClass}` === asked} />)}

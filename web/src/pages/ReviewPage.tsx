@@ -85,12 +85,13 @@ function One(props: { q: ReviewRequest; me: string }) {
       </header>
       <div class="rv-grid">
         {/* Who reads wants the words, then the corner, then the film of it: five of five pupils looked for them under map and curves (SRV-97.8). */}
-        {phone && (tabs || with_ || q.after || may) ? <div key="head" class="rv-head">{tabs}{writing ? may ? <Later load={way} with={{ q, me }} quiet /> : null : head}</div> : null}
+        {phone && (tabs || with_ || q.after) ? <div key="head" class="rv-head">{tabs}{writing ? null : head}</div> : null}
         <div key="films" class="rv-stage" ref={films}>{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} fold={phone && !writing && !!open} says={phone && here ? <p class="rv-says"><b>{lit === null ? `${Math.round(here.atM)} m` : `C${lit}`}</b> {here.text}</p> : null} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) { light(r.n); itself(false) } }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
         <aside key="side" class="rv-side">
           {laps ? <>
             {phone ? null : tabs}
-            {!phone && writing ? <Later load={way} with={{ q, me }} quiet /> : null}
+            {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
+            {writing ? <Later load={way} with={{ q, me }} quiet /> : null}
             {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}

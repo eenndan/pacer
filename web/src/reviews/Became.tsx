@@ -15,7 +15,7 @@ import { useAsync } from '../social/ui'
 import { sinceOf } from './since'
 
 const MOST = 3, PAGES = 4
-interface Row { q: ReviewRequest; v: Review; says: string; moved: boolean; left?: { ms: number; href: string } }
+export interface Row { q: ReviewRequest; v: Review; says: string; moved: boolean; left?: { ms: number; href: string } }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
 /** One's own requests, once for all the tracks of a page. */
 let mine: { me: string; at: number; all: Promise<ReviewRequest[]> } | null = null
@@ -32,7 +32,7 @@ async function asked(handle: string | null, me: string, there: ReadonlySet<strin
   return (await Promise.all(of.map((id) => reviewRequest(id).catch(() => null)))).flatMap((q) => q ?? [])
 }
 /** `handle`: of whom, null for oneself. `but`: a request that is open on the page already. */
-async function rowsOf(o: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string }): Promise<Row[]> {
+export async function rowsOf(o: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string }): Promise<Row[]> {
   const days = await api.progress(o.handle ?? (await whoReads()).me!.handle), there = new Set(days.find((t) => t.track.id === o.trackId && t.vehicleClass === o.vehicleClass)?.laps.map((l) => l.id))
   const all = (await asked(o.handle, o.me, there)).filter((q) => q.id !== o.but && q.lap.track.id === o.trackId && q.lap.vehicleClass === o.vehicleClass).flatMap((q) => q.reviews.filter((v) => o.handle === null || v.by.id === o.me).map((v) => ({ q, v }))).sort((a, b) => b.v.at - a.v.at).slice(0, MOST)
   const bests = new Map<string, Promise<string | undefined>>()
@@ -46,13 +46,13 @@ async function rowsOf(o: { handle: string | null; me: string; trackId: string; v
       ...(l && l.dMs >= l.levelMs ? { left: { ms: l.dMs, href: `${to.compare(l && it!.id, (is ?? was)!.id)}?p=c${v.first}` } } : {}) }
   }))
 }
-export default function Became(props: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string }) {
-  const got = useAsync(() => rowsOf(props), [props.handle, props.trackId, props.vehicleClass, props.but], 'still')
-  if (!got.data?.length) return null
+export default function Became(props: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string; /** Read already, by a page that comes whole. */ rows?: Row[] }) {
+  const got = useAsync(async () => props.rows ?? rowsOf(props), [props.handle, props.trackId, props.vehicleClass, props.but, props.rows], 'still'), all = props.rows ?? got.data
+  if (!all?.length) return null
   return (
     <section class="cm-said" aria-label="What was advised, and what became of it">
       <h3>{props.handle === null ? 'What you were told, and what became of it' : 'What you told them, and what became of it'}</h3>
-      <ul>{got.data.map(({ q, v, says, moved, left }) => {
+      <ul>{all.map(({ q, v, says, moved, left }) => {
         const words = v.notes.find((n) => n.kind === 'try')?.text ?? v.summary
         return (
           <li key={v.id}>
