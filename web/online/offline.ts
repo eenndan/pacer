@@ -22,7 +22,7 @@ export const readMs = (): number => (out && old && !met ? 900 : 6000)
 let met = false
 
 /** Something on the page came out of this browser. */
-let old = false, slow = 0, going = 0
+let old = false, slow = 0, going = 0, sending = 0
 export const fromHere = (): void => { if (old) return; old = true; if (bar?.isConnected) bar.textContent = words() }
 const words = (): string => (going ? (navigator.onLine ? 'Not sent yet. Still trying' : "You're offline. Not sent yet") : !out ? 'The server is slow. Still waiting' : `${navigator.onLine ? "The server doesn't answer" : "You're offline"}${old ? '. What you see may be old' : ''}`)
 /** From a question's start to the answer's: how long is too long to say nothing. */
@@ -34,8 +34,9 @@ export function waiting(): () => void {
 /** Something the driver sent has no answer yet (due.ts): said before one has put the phone away. */
 export function unsent(): () => void {
   let on = false
+  sending++
   const t = setTimeout(() => { on = true; if (++going === 1) draw() }, 3000)
-  return () => { clearTimeout(t); if (on && !--going) draw() }
+  return () => { sending--; clearTimeout(t); if (on && !--going) draw() }
 }
 /** `most` ms, or until the line is back, and then no less than `least`. */
 export const rest = (most: number, least = 0): Promise<void> => new Promise((ok) => {
@@ -70,8 +71,10 @@ document.getElementById('fell')?.remove()   // said before this file was here (i
 let gave = false
 export const gaveUp = (): void => { gave = true }
 addEventListener('hashchange', () => { gave = false })
-/** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
-const free = (): boolean => !document.querySelector('dialog[open], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+/** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
+ *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
+ *  Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
+const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {
   const y = scrollY, end = Date.now() + 4000
