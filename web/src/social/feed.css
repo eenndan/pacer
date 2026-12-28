@@ -31,7 +31,7 @@
 .fd-follow::after { content: ""; position: absolute; inset: -6px 0; } .fd-follow.on { color: var(--fg-2); } .fd-follow:active { transform: scale(.96); }
 .fd-head > .k-icon-btn { margin-right: -10px; color: var(--fg-2); }
 .fd-media { position: relative; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; }
-.fd-media .k-media { height: min(700px, 100dvh - 340px); min-height: 440px; view-transition-class: lap; }
+.fd-media .k-media { height: min(700px, 100dvh - 340px); min-height: min(440px, 100svh - 110px); view-transition-class: lap; }
 .fd-post { min-width: 0; }
 @media (max-width: 767px) {
   .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said, .an-result), .fd-post > .fd-acts { margin-inline: var(--s4); }
@@ -128,3 +128,5 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 /* A picture that is held (touch.ts) is not the browser's to select or to save. */
 @media (pointer: coarse) { .fd-media { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
 @media (max-width: 340px) { .fd-side-who { white-space: normal; } .fd-acts { flex-wrap: wrap; } }
+/* In half of a tablet's window a lap was all of it, without its time (SRV-105). */
+@media (min-width: 480px) and (max-width: 767px) { .fd-media .k-media { max-height: var(--fit); } }

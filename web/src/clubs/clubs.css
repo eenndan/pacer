@@ -1,5 +1,5 @@
 /* A club (WEB-256): its cover, the days driven together, the week's corner and the notes at corners. */
-.cb-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44%); align-items: end; min-height: 300px; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .cb-art { grid-area: 1 / 2; position: relative; width: 100%; height: 300px; } @media (min-width: 768px) { .cb-art { mask-image: linear-gradient(90deg, #0000, #000 45%); -webkit-mask-image: linear-gradient(90deg, #0000, #000 45%); } }
+.cb-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44%); align-items: end; min-height: min(300px, var(--low)); border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .cb-art { grid-area: 1 / 2; position: relative; width: 100%; height: min(300px, var(--low)); } @media (min-width: 768px) { .cb-art { mask-image: linear-gradient(90deg, #0000, #000 45%); -webkit-mask-image: linear-gradient(90deg, #0000, #000 45%); } }
 .cb-id { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s5); } .soc .bd .cb-id h1 { color: #fff; font-size: var(--t-name); line-height: 1.1; font-weight: 800; } .cb-id p { color: #d6d6dc; }
 .cb-id .bd-faces .k-meta { color: #d6d6dc; } .soc .cb-cover > .cb-pic { position: absolute; z-index: 2; right: var(--s3); top: var(--s3); }
 
@@ -10,7 +10,7 @@
 
 /* The week's corner. */
 .cb-week { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s5); align-items: start; }
-.cb-turn { position: relative; aspect-ratio: 16 / 11; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #fff; } .cb-turn canvas { position: absolute; inset: 0 0 0 auto; width: 76%; height: 100%; }
+.cb-turn { position: relative; aspect-ratio: 16 / 11; max-height: var(--fit); justify-self: stretch; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #fff; } .cb-turn canvas { position: absolute; inset: 0 0 0 auto; width: 76%; height: 100%; }
 .cb-turn > span { position: absolute; z-index: 1; left: var(--s4); display: flex; flex-direction: column; } .cb-turn > .n { top: var(--s3); font-size: 56px; line-height: 60px; font-weight: 800; letter-spacing: -.04em; } .cb-turn > .cb-where { bottom: var(--s3); right: var(--s4); font-size: 13px; color: #d6d6dc; } .cb-turn > .cb-where b { font-size: 17px; line-height: 22px; color: #fff; }
 .cb-rows { margin: 0; padding: 0; list-style: none; } .cb-rows li { display: grid; grid-template-columns: 26px 36px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s3); min-height: 56px; } .cb-rows .bd-pos { font-size: 17px; font-weight: 750; text-align: center; }
 .cb-rows .bd-who { display: flex; flex-direction: column; min-width: 0; } .cb-rows b { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cb-rows li.me b { color: var(--flame-t); } .cb-rows .bd-fig { display: flex; flex-direction: column; align-items: flex-end; } .cb-new { color: var(--gain); font-weight: 650; }
@@ -47,3 +47,6 @@
 .cb-tabs { position: sticky; z-index: 5; top: var(--bar-t); --ground: var(--bg); background: var(--bg); }
 /* The narrowest phone, and any with letters so large: a name had 60 px beside its time, and was cut. The time goes under it. */
 @media (max-width: 20rem) { .soc .cd-laps a { grid-template-columns: 26px 40px minmax(0, 1fr); padding-block: var(--s2); } .cd-laps .bd-who b { white-space: normal; } .cd-laps .bd-fig { grid-column: 3; align-items: flex-start; } }
+/* A phone held across: what one does stands on the picture, and the parts of the club in the first window (SRV-105). */
+@media (min-width: 768px) and (max-height: 520px) { .cb-id { padding: var(--s3) var(--s4); } .cb-cover:has(> .cb-art) + .bd-acts { position: relative; z-index: 1; justify-content: flex-end; margin: calc(-44px - var(--s3) - var(--s5)) var(--s3) 0 auto; } .cb-cover:has(> .cb-art) + .bd-acts > .k-icon-btn { color: #f5f5f7; } .cb-cover:has(> .cb-art) + .bd-acts > .bd-err { color: #ff8f85; } }
+.cd .cs-map-box { max-height: var(--fit); }
