@@ -92,9 +92,9 @@ function land(): void {
 
 function SocialApp() {
   const [hash, set] = useState(location.hash)
-  /** Pulled down at its top (touch.ts): the page is made anew, and asks again. */
+  /** Pulled down at its top (touch.ts), or the line is back: the page is made anew, and asks again. By the address of now: Watch gives itself that of each lap, and began with its first again. */
   const [turn, more] = useState(0)
-  useEffect(() => { const on = () => more((n) => n + 1); addEventListener('pacer:again', on); return () => removeEventListener('pacer:again', on) }, [])
+  useEffect(() => { const on = () => { set(location.hash); more((n) => n + 1) }; addEventListener('pacer:again', on); return () => removeEventListener('pacer:again', on) }, [])
   // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
   useLayoutEffect(() => {
     const on = () => {

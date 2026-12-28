@@ -259,6 +259,12 @@ export default {
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],
       ['a running duel', async () => { await go('?social-as=apex_otter#/duels'); await on('radio', /^Running/).click(); await page.locator('main a[href^="#/duel/"]').first().click(); await page.getByRole('group', { name: 'Corner by corner' }).getByRole('button').first().click() }],
+    ])
+  } },
+  /** And the rest of it: in one walk they were 16 states, and GitHub's machine was four minutes at them. */
+  'more-states-in-the-sun': { as: still, walk: async ({ page, ctx, go, on }) => {
+    if (engine === 'chrome') await oneHour(page)
+    return everyState({ page, ctx }, [
       ['a review', async () => { await go('?social-as=apex_otter#/review/rq-s8'); await on('group', /compared$/).waitFor() }],
       ['a review being written', async () => {
         await go('?social-as=apex_otter#/review/rq-s8')

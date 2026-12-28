@@ -5,7 +5,7 @@ import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInD
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
 import { GoesBy } from '../compare/GoesBy'
-import { SPREAD } from '../compare/spread'
+import { restOn } from '../compare/spread'
 import { Arena } from '../duels/Arena'
 import { burst } from '../duels/burst'
 import { CornerStrip } from '../duels/CornerStrip'
@@ -25,6 +25,7 @@ import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { Dots } from '../social/Dots'
 import { NotHere } from '../social/NotHere'
+import { useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -41,14 +42,14 @@ function useNow(until: number): number {
 interface Got { face: Face; cuts: Cut[]; laps: [LapPost, LapPost] }
 
 function Talk({ d }: { d: Duel }) {
-  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [told, tell] = useState(''), [text, type] = useState(''), [busy, set] = useState(false), key = useRef(requestKey()).current
+  const said = useLive(() => duelTalk(d.id), [d.id, d.state], ['duel-talk', 'duels']), [told, tell] = useState(''), [text, type, sent] = useDraft(`duel ${d.id}`), [busy, set] = useState(false), [key] = useState(() => requestKey(`duel ${d.id}`))
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
     const form = e.currentTarget as HTMLFormElement
     set(true)
     tell('')
-    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
+    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (
@@ -101,6 +102,8 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   /** "You: quicker in 0" stood under "You won by 0.140 s", and nothing said how. */
   const between = !best && won !== null && got && d.format === 'best' && 1000 * lead!.by - (won ? -1 : 1) * got.cuts.reduce((s, c) => s + c.ms, 0) >= 1000 * lead!.by && got.cuts.some((c) => c.by !== null)
   const way = !best && got && d.format === 'best' && won !== null ? wayOf(got.face.answer, won) : null
+  /** Of laps that are gone, not read yet, or several to a side it says nothing of where. */
+  const how = best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : way ? `Most of it: ${way}` : between ? 'Won between the corners' : got && won !== null && d.format === 'best' ? restOn(got.face.answer, 1 - won, won) : ''
   const rival = d.me ? d[otherOf(d.me)].user : null, vs = rival && past.data ? recordOf(past.data).find((r) => r.user.id === rival.id) : undefined
   /** How far ahead is ahead, where a lead is there to be won. */
   const asks = lead && !lead.who && d.format === 'best' ? d.levelS ?? LEVEL_S : 0
@@ -120,7 +123,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : way ? `Most of it: ${way}` : between ? 'Won between the corners' : got || lost || d.format !== 'best' ? SPREAD : '' /* the laps are not read yet, and it said so of any two */}{!best && !got && !lost && d.winner !== 'level' && d.format === 'best' ? '' : ' · '}{ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{how ? `${how} · ` : ''}{ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left{asks ? <> · GPS can’t tell under {(Math.ceil(100 * asks - 1e-6) / 100).toFixed(2)}&nbsp;s</> : null}</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>

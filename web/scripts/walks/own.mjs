@@ -8,6 +8,26 @@ import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 const button = (page, name) => page.locator(`.player-btn[aria-label="${name}"]`)
 
 export default {
+  // The page's first script let go of by the browser (GitHub's machine, 28 December): it is asked for once more, and where it still does not come the page is not loaded over and over.
+  'first-script-again': async ({ page, ctx, go }) => {
+    await go('#/duels')
+    // In a window of its own: what the browser says of a file that did not come is meant here, and is a fault everywhere else.
+    const own = await ctx.browser().newContext({ serviceWorkers: 'block' }), at = page.url()
+    try {
+      const p = await own.newPage()
+      let asked = 0, no = 1
+      await p.route(/\/assets\/index-[\w-]+\.js/, (r) => (asked++ < no ? r.abort() : r.continue()))
+      await p.goto(at)
+      await p.getByRole('heading', { name: 'Duels', exact: true }).first().waitFor()
+      const had = asked
+      asked = 0; no = Infinity
+      await p.goto('about:blank')
+      await p.goto(at)
+      await p.waitForTimeout(2500)
+      expect(had === 2 && asked && asked < 3, `it was asked for ${had} times, and where it never came ${asked}`)
+      return `${had}, then ${asked}`
+    } finally { await own.close() }
+  },
   // On a slow phone the page lost six frames of ten as it scrolled while its film played: at every picture the map and the chart were copied whole to move a dot, the page
   // was laid out anew to ask the film's size, and the clock's text was another one. Not the time it takes, which is the machine's: what is asked of the browser.
   'own-recording-light': { as: PHONE, walk: async (w) => {
