@@ -2,7 +2,8 @@
 // PACER_SERVER=http://localhost:8879 PACER_PYTHON=<python with numpy> PACER_FFMPEG=<ffmpeg> node scripts/online/newcomer.mjs [folder for pictures]
 // Arrives, joins, adds a first video, sees what costs the most and who is quicker there, posts that lap with its film, follows them, asks, and is answered. It counts the presses of each
 // step, and holds what was taken away: a second "Add video", a passkey at the door, a sheet of three steps for a lap already named, figures that GPS cannot tell apart. And (SRV-82) that Compare opens on the gain that
-// was promised, that the lap is posted from there, and that what few need of a recording's page is behind "More tools", by keyboard too. Three minutes.
+// was promised, that the lap is posted from there, and that what few need of a recording's page is behind "More tools", by keyboard too.
+// On a phone; `--wide`: in a wide window, a walk of its own (`newcomer-wide`): one after another they were up to six minutes on GitHub, where each posts a film that is made there (SRV-94).
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ import { chromium } from 'playwright'
 
 process.env.PACER_SERVER ??= 'http://localhost:8879'
 const { as } = await import('../../../server/scripts/client.mjs')
-const BASE = process.env.PACER_SERVER, shots = process.argv[2], web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
+const BASE = process.env.PACER_SERVER, wide = process.argv.includes('--wide'), shots = process.argv.slice(2).find((a) => a !== '--wide'), web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
 const MAKE = `import sys, datetime as dt; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/scripts']
 import make_line_film as ml
 from studio.dev import synth_gopro as sg
@@ -63,7 +64,7 @@ try {
   for (let i = 0; i < 60 && !lap?.media?.video; i++) { const l = (await him.ask('social/userLaps', handle)).items[0]; lap = l && await him.ask('social/post', l.id); await quick.page.waitForTimeout(500) }
   await quick.ctx.close()
 
-  for (const phone of [true, false]) {
+  for (const phone of [!wide]) {   // one of the two, all the same
     const p = await person(phone ? 'nina' : 'noah', phone), { page, on, press } = p, me = `${p.name}_${salt}`, took = []
     let from = Date.now(), had = 0
     const step = (s) => { if (at.startsWith(p.name)) took.push([at.slice(p.name.length + 1), p.clicks - had, (Date.now() - from) / 1000]); at = `${p.name} ${s}`; from = Date.now(); had = p.clicks }
@@ -99,12 +100,13 @@ try {
     step('compares with a quicker driver')
     await press(rival)
     await page.getByText(/^quick\S* was \S+\s+s quicker$/i).first().waitFor()
-    const promised = /See quick\S* in (C\d+) (0\.\d\d) s quicker/.exec(said), told = page.locator('.cmp-delta[data-part]'), stands = () => page.evaluate(() => { const [, part] = /[?&]p=(c\d+)/.exec(location.hash) ?? []; return { part, still: [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused && v.readyState > 1) } })
+    const promised = /See quick\S* in (C\d+) (0\.\d\d) s quicker/.exec(said), told = page.locator('.cmp-delta[data-part]'), stands = () => page.evaluate(() => { const [, part] = /[?&]p=(c\d+)/.exec(location.hash) ?? []; return { part, films: [...document.querySelectorAll('.cmp-stage video')].map((v) => (v.paused ? v.seeking || v.readyState < 2 ? 'on its way' : 'still' : 'runs')).join() } })
     const pair = new URL(page.url()).hash.split('?')[0]
     await told.waitFor()
-    await page.waitForFunction(() => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.readyState > 1))
+    // Both, and at rest: one that had its picture was sent to its place a moment later, and that was asked for in between (SRV-94).
+    for (let i = 0; i < 100 && !/^still(,still)*$/.test((await stands()).films); i++) await page.waitForTimeout(200)
     const seen = (await told.innerText()).replace(/\s+/g, ' '), now = await stands()
-    ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && now.still && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
+    ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && /^still(,still)*$/.test(now.films) && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
     ok('and says what the way back and the way on are', await page.getByRole('link', { name: 'Back to the recording' }).isVisible() && await on('Keep for next session').isVisible() && (phone || /Recording/.test(await page.getByRole('link', { name: 'Back to the recording' }).innerText())) && !/\bcard\b/i.test(await p.says(p.main)))
     step('posts the lap with its film')
@@ -174,14 +176,16 @@ try {
     ok('what GPS cannot tell is said once', (coach.match(/GPS (cannot|to) tell/g) ?? []).length === 1, coach)
     await p.ctx.close()
   }
-  at = 'nina comes back on another device'
-  const back = await person('nina', true)
-  await back.page.goto(`${BASE}/#/me`)
-  await back.page.getByLabel('E-mail').fill(`nina_${salt}@example.test`)
-  await back.on('Send me a code').click(); await back.on('Fill in').click()
-  ok('who comes back by a code is offered a passkey', await back.on('Add a passkey').waitFor().then(() => true, () => false))
-  await back.on('Not now').click()
-  await back.page.getByText(`@nina_${salt}`).first().waitFor()
+  if (!wide) {
+    at = 'nina comes back on another device'
+    const back = await person('nina', true)
+    await back.page.goto(`${BASE}/#/me`)
+    await back.page.getByLabel('E-mail').fill(`nina_${salt}@example.test`)
+    await back.on('Send me a code').click(); await back.on('Fill in').click()
+    ok('who comes back by a code is offered a passkey', await back.on('Add a passkey').waitFor().then(() => true, () => false))
+    await back.on('Not now').click()
+    await back.page.getByText(`@nina_${salt}`).first().waitFor()
+  }
   ok('no page failed', !errors.length, errors.join('\n'))
 } catch (e) {
   bad++; console.log(`FAIL ${at}: ${String(e.stack ?? e).split('\n').slice(0, 6).join('\n')}`)

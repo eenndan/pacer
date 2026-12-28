@@ -147,7 +147,7 @@ export function Media(props: MediaProps) {
   return (
     <div ref={box} class={`k-media ${live ? 'live' : props.poster && seen !== props.poster ? 'wait' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click} onPointerDown={down}>
       {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} ref={(i) => { if (i?.complete) see(props.poster!) }} onLoad={() => see(props.poster!)} onError={() => see(props.poster!)} /> : props.art}
-      {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onLoadedMetadata={(e) => { if (clip.current?.at) e.currentTarget.currentTime = clip.current.at }} onPlaying={() => { if (!live) clip.current?.live(box.current!); setLive(true) }} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
+      {url ? <video disableRemotePlayback ref={video} src={film} muted loop playsInline preload="auto" onLoadedMetadata={(e) => { if (clip.current?.at) e.currentTarget.currentTime = clip.current.at }} onPlaying={() => { if (!box.current) return; if (!live) clip.current?.live(box.current); setLive(true) }} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
       {props.scrim ? <span class="k-media-scrim" /> : null}
       <button type="button" class="k-media-hit" aria-label={props.label} />
       {props.children ? <div class="k-media-over">{props.children}</div> : null}
