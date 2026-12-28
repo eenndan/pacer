@@ -2,7 +2,7 @@
 import type { BesideRow, MyBest, MyDriver, Thread } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
-import { sinceOf } from '../reviews/since'
+import { becameSaid, otherOf, sinceOf } from '../reviews/since'
 import type { TrackProgress } from '../social/contracts'
 import { beginsAt, namedAll } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
@@ -40,7 +40,10 @@ same(says(lap('w', 45, 1, 'Wet', 10), lap('2', 40, 1, 'Dry', 15), lap('3', 39, 1
 same(sinceSaid(wayOf([lap('u1', 40, 1), lap('u2', 39, 12)])!).moved, false, 'and nobody is quicker by lines that were not read')
 same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2, 'before and after midnight are two days')
 { const at = (d: number) => new Date(2026, 5, d, 12).getTime(), q = { id: 'q', track: { id: 'X' }, vehicleClass: 'Senior', conditions: 'Dry' }, all = [{ track: { id: 'X' }, vehicleClass: 'Senior', laps: [lap('q', 41, 1), lap('s1', 39.7, 10), lap('s2', 39.8, 20), lap('sw', 30, 21, 'Wet')] }] as unknown as TrackProgress[]
-  same([sinceOf(all, q, at(5))?.id, sinceOf(all, q, at(15))?.id, sinceOf(all, q, at(22))?.id], ['s1', 's2', undefined], 'since the first advice, since the second, and since the last lap') }
+  same([sinceOf(all, q, at(5))?.id, sinceOf(all, q, at(15))?.id, sinceOf(all, q, at(22))?.id], ['s1', 's2', undefined], 'since the first advice, since the second, and since the last lap')
+  const said = (since: boolean, row?: [number, number], other?: 'Wet') => plain(becameSaid({ since, other, row: row && { dMs: row[0], levelMs: row[1] } }).says)
+  same([otherOf(all, q, at(20)), otherOf(all, q, at(22))], ['Wet', undefined], 'only in the rain since, and not at all')
+  same([said(true, [-352, 100]), said(true, [140, 100]), said(true, [-90, 100]), said(true), said(false, undefined, 'Wet'), said(false)], ['0.35 s quicker there since', '0.14 s slower there since', 'no quicker there yet, as far as GPS can tell', 'no telling: GPS was not good enough there', 'here since only in the wet', 'no lap you can see here since'], 'what became of an advice, and that rain is no answer') }
 same(plain(daySaid(way(lap('1', 39), lap('2', 40, 12)).days[0]!, way(lap('1', 39), lap('2', 40, 12)).days[1]!, false)), `1.000 s quicker than on ${d2}`, 'a day against another')
 
 const t = (text: string, more: object = {}, last: object = {}): Thread => ({ id: 't', people: [{ id: 'a' }], unread: 0, last: { text, at: 10, mine: false, ...last }, ...more }) as unknown as Thread

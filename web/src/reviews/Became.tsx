@@ -12,7 +12,7 @@ import { api } from '../social/api'
 import { dayOf } from '../social/dayOf'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
-import { sinceOf } from './since'
+import { becameSaid, otherOf, sinceOf } from './since'
 
 const MOST = 3, PAGES = 4
 export interface Row { q: ReviewRequest; v: Review; says: string; moved: boolean; left?: { ms: number; href: string } }
@@ -41,8 +41,8 @@ export async function rowsOf(o: { handle: string | null; me: string; trackId: st
   return Promise.all(all.map(async ({ q, v }): Promise<Row> => {
     const since = sinceOf(days, q.lap, v.at), their = await bestOf(v.by.handle, q).catch(() => undefined), laps = await lapsOf([q.lap.id, ...(since ? [since.id] : []), ...(their ? [their] : [])]), was = laps.get(q.lap.id), is = since && laps.get(since.id), it = their ? laps.get(their) : undefined
     const at = async (a: typeof was, b: typeof was) => (a && b && a.id !== b.id ? (await factsOf(a, b)).compared.rows.find((r) => r.n === v.first) : undefined)
-    const [r, l] = await Promise.all([at(is ?? undefined, was), at(is ?? was, it)]), even = !!r && Math.abs(r.dMs) < r.levelMs
-    return { q, v, moved: !!r && !even && r.dMs < 0, says: !since ? 'No lap here since, in the same weather' : !r ? 'No telling: GPS was not good enough there' : even ? 'No quicker there yet, as far as GPS can tell' : `${s2(r.dMs)} ${r.dMs < 0 ? 'quicker' : 'slower'} there since`,
+    const [r, l] = await Promise.all([at(is ?? undefined, was), at(is ?? was, it)]), { says, moved } = becameSaid({ since: !!since, other: otherOf(days, q.lap, v.at), row: r })
+    return { q, v, moved, says: says[0]!.toUpperCase() + says.slice(1),
       ...(l && l.dMs >= l.levelMs ? { left: { ms: l.dMs, href: `${to.compare(l && it!.id, (is ?? was)!.id)}?p=c${v.first}` } } : {}) }
   }))
 }
