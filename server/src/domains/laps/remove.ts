@@ -1,5 +1,6 @@
 // What goes for good, with everything that hangs on it: at once or not at all. The files are only let go here; the clean-up takes the bytes (cron.ts).
 import { need, type Ctx } from '../../ctx'
+import { shown } from '../../hears'
 import { tell } from '../../live'
 import { unsayLap } from '../../news'
 import { recountComments } from '../people/comments'
@@ -36,12 +37,16 @@ export function without(ids: readonly string[]): Sql[] {
 }
 
 export async function remove(c: Ctx, postId: string): Promise<void> {
-  const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = r.kept_by || r.visibility === 'private' ? [c.who] : await shownTo(c, r.id)
+  const r = await ownLap(c, postId, 'Only its author can delete a lap.', true), who = !shown(r, true) ? [c.who] : await shownTo(c, r.id)
   await c.batch([...without([r.id]), ...(r.kept_by ? [] : told(c, atOf(r)))])
   tell(c, who, { names: ['activity'], gone: { all: [r.id] } })
   // Of one that does not rank a duel has nothing to say, nor is it anybody's to know that there was one (SRV-102).
-  if (!r.kept_by && r.visibility === 'public') tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+  if (shown(r, false)) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
 }
+
+/** Who has one of these public laps before them without following whose it is, and is not parted from them. */
+export const nearLaps = async (c: Ctx, ids: readonly string[], by = c.who): Promise<string[]> => (ids.length ? await c.all<{ id: string }>(sql`SELECT DISTINCT x.id FROM (SELECT by_id AS id FROM marks WHERE what IN ('lap-like', 'lap-save') AND of_id IN ${list(ids)} UNION SELECT author_id FROM comments WHERE lap_id IN ${list(ids)}) x
+  WHERE x.id <> ${by} AND NOT EXISTS (SELECT 1 FROM ties WHERE kind IN ('follow', 'block') AND by_id = x.id AND to_id = ${by}) AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = ${by} AND to_id = x.id) LIMIT 200`) : []).map((r) => r.id)
 
 /** Everything the reader shared or said, for good (WEB-111): their laps, comments, comparisons, stories, reviews, duels, messages, and the tracks they added where nobody else has anything. Their profile, likes of laps, follows, goals, shelf, and
  *  what others sent them in files stay. */
@@ -59,6 +64,8 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
   for (const r of own) { const k = `${r.track_id}|${r.vehicle_class}`; if (!first.has(k)) first.set(k, r) }
   const empty = sql`SELECT t.id FROM tracks t WHERE t.added_by = ${me} AND NOT EXISTS (SELECT 1 FROM laps WHERE track_id = t.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE track_id = t.id AND user_id <> ${me})
     AND NOT EXISTS (SELECT 1 FROM challenges WHERE track_id = t.id AND made_by IS NOT ${me}) AND NOT EXISTS (SELECT 1 FROM duels WHERE track_id = t.id)`
+  // Who does not follow and has one of them on a page of their own: they liked it, kept it, or said something under it.
+  const near = await nearLaps(c, own.filter((r) => shown(r, false)).map((r) => r.id))
   await c.batch([
     ...without(ids),
     quiet(sql`SELECT sound_key FROM analyses WHERE author_id = ${me} AND sound_key IS NOT NULL UNION SELECT sound_key FROM reviews WHERE id IN (${looked}) AND sound_key IS NOT NULL UNION SELECT sound_key FROM messages WHERE by_id = ${me} AND sound_key IS NOT NULL`),
@@ -76,11 +83,15 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`DELETE FROM news WHERE who_id = ${me} AND user_id <> ${me} AND kind NOT IN ('follow', 'like')`,
     ...[...first.values()].flatMap((r) => told(c, atOf(r))),
     sql`DELETE FROM goals WHERE user_id = ${me} AND track_id IN (${empty})`, sql`DELETE FROM challenges WHERE made_by = ${me} AND track_id IN (${empty})`, sql`DELETE FROM tracks WHERE id IN (${empty})`,
+    // A track of theirs with somebody else's lap stays, and is nobody's: whoever added it saw it with no lap on it, and knew that there is one they may not see (SRV-102).
+    sql`UPDATE tracks SET added_by = NULL WHERE added_by = ${me} AND NOT EXISTS (SELECT 1 FROM goals WHERE track_id = tracks.id AND user_id = ${me})`,
   ])
   // Whoever follows is told of what they could see, not how many there were beside.
   const names = ['activity', 'stories', 'messages']
   tell(c, [me], { names, gone: { all: ids.slice(0, 2000) } })
-  tell(c, who.map((x) => x.id), { names, gone: { all: own.filter((r) => r.visibility !== 'private').map((r) => r.id).slice(0, 2000) } })
+  const of = (follows: boolean): string[] => own.filter((r) => shown(r, follows)).map((r) => r.id).slice(0, 2000)
+  tell(c, who.map((x) => x.id), { names, gone: { all: of(true) } })
+  tell(c, near, { names, gone: { all: of(false) } })
   tell(c, rivals, { names: ['duels'] })
   return { laps: ids.length, comments: n?.n ?? 0 }
 }

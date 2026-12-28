@@ -108,7 +108,7 @@ await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
 await Promise.all([cron(), cron()]); const said = JSON.parse((await db("SELECT v FROM upkeep WHERE k = 'cron'"))[0][0]).failed; now = await look()
 ok(`and neither of two clean-ups at once has failed at it${said.length ? `: ${said}` : ''}`, !said.includes('gone'))
 ok('deleted when they are over: in no table is her row', (await db(`SELECT COUNT(*) FROM users WHERE id = '${id}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM laps WHERE id = '${kept.id}'`))[0][0] === 0)
-ok('and nobody is answered otherwise than since she closed it', told_([...closed].filter(([k, v]) => moved(k, v)).map(([k, v]) => { const w = now.get(k); let i = 0; while (v[i] === w[i]) i++; return `${k}: ${v.slice(Math.max(0, i - 40), i + 60)} / ${w.slice(Math.max(0, i - 40), i + 60)}` })))
+ok('and nobody is answered otherwise than since she closed it', told_(moved(closed, now, more)))
 const anew = await as()
 ok('her address begins anew, with nothing', (await code(anew)).fresh && !(await anew.ask(`${A}takeOut`)).laps.length)
 

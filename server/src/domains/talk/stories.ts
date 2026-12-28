@@ -96,8 +96,12 @@ async function shelves(c: Ctx, by: string): Promise<Highlight[]> {
   const got = new Map((await dressed(c, await c.all<Row>(sql`SELECT * FROM stories s WHERE id IN ${list(new Set(of.flat()))} AND by_id = ${by} AND ${there(c)}`))).map((s) => [s.id, s]))
   return all.map((h, i) => ({ id: h.id, title: h.title, stories: of[i]!.flatMap((id) => got.get(id) ?? []), ...(by === c.who ? { mine: true } : {}) }))
 }
-/** Followers with a page open. */
-const announce = async (c: Ctx): Promise<void> => tell(c, [c.who, ...(await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who} ORDER BY at DESC LIMIT 199`)).map((r) => r.by_id)], { names: ['stories'] })
+/** Followers with a page open; of a lap that is one's own alone, or that staff hid, one's own page alone. */
+const announce = async (c: Ctx, body: Body): Promise<void> => {
+  const ids = (body.poll ? [body.poll.a, body.poll.b] : [body.attach!]).flatMap((a) => (a.kind === 'lap' ? [a.postId] : a.kind === 'compare' ? [a.a, a.b] : []))
+  if (ids.length && await c.one(sql`SELECT 1 FROM laps WHERE id IN ${list(ids)} AND (visibility = 'private' OR hidden_at IS NOT NULL OR kept_by IS NOT NULL)`)) return tell(c, [c.who], { names: ['stories'] })
+  tell(c, [c.who, ...(await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${c.who} ORDER BY at DESC LIMIT 199`)).map((r) => r.by_id)], { names: ['stories'] })
+}
 const saw = (c: Ctx, id: string, vote: 0 | 1 | null): Sql[] => [
   // By one, the first time somebody else looks: not from all who did.
   sql`UPDATE stories AS s SET views = s.views + 1 WHERE s.id = ${id} AND ${seen(c)} AND s.by_id <> ${c.who} AND NOT EXISTS (SELECT 1 FROM story_seen WHERE story_id = s.id AND user_id = ${c.who})`,
@@ -155,17 +159,17 @@ export const stories = {
       if ((await attached(c, refs)).some((x) => x.gone)) throw lost('That lap')
       await limit(c, 'story', A_DAY, 864e5)
       await c.run(sql`INSERT INTO stories (id, by_id, at, until, body) VALUES (${id}, ${me.id}, ${c.now}, ${c.now + STORY_MS}, ${JSON.stringify(body)}) ON CONFLICT (id) DO NOTHING`)
-      await announce(c)
+      await announce(c, body)
     }
     return story(c, id)
   },
   removeStory: async (c, id: unknown): Promise<void> => {
     need(c)
-    const s = await c.one<{ id: string; by_id: string }>(sql`SELECT id, by_id FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`)
+    const s = await c.one<{ id: string; by_id: string; body: string }>(sql`SELECT id, by_id, body FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`)
     if (!s) return
     if (s.by_id !== c.who) throw mayNot("That isn't yours to delete.")
     await c.batch([sql`DELETE FROM stories WHERE id = ${s.id} AND by_id = ${c.who}`, sql`DELETE FROM reactions WHERE of_id = ${`story:${s.id}`}`])
-    await announce(c)
+    await announce(c, JSON.parse(s.body) as Body)
   },
   seenStory: async (c, id: unknown): Promise<void> => {
     if (!c.me) return
