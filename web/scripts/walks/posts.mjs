@@ -84,6 +84,8 @@ export default {
     await press(main.getByRole('button', { name: 'More', exact: true }))
     await press(on('dialog', 'More').getByRole('button', { name: 'React at a place on the lap' }))
     await page.locator('#lp-react').waitFor()
+    // The emoji are there before the sheet has gone, and what lies behind it takes no key.
+    await until(page, () => !document.querySelector('dialog:modal'), 'the sheet stays')
     step('the menu')
     await press(main.getByRole('button', { name: 'More', exact: true }))
     const menu = on('dialog', 'More')
