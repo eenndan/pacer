@@ -32,7 +32,7 @@ function Says({ post, told, unsafe, more }: Win) {
   const key = useRef(crypto.randomUUID()).current, add = () => {
     if (story !== 'no') return
     put('busy')
-    import('../community/api/stories').then((m) => m.addStory({ key, attach: what })).then((s) => { put('in'); toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } }) }, (e) => { put('no'); toast(failed(e), { bad: true }) })
+    import('../community/api/stories').then((m) => m.addStory({ key, attach: what })).then((s) => { put('in'); toast(import.meta.env.VITE_ONLINE ? `In your story for 24 hours. ${{ public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }[post.visibility]}` : 'Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } }) }, (e) => { put('no'); toast(failed(e), { bad: true }) })
   }
   return (
     <>

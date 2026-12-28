@@ -10,6 +10,7 @@ import { send, startThread } from '../community/api/messages'
 import { MESSAGE_MAX, type Attach, type Attached, type Thread } from '../community/types'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { went } from '../social/went'
 import type { Talk } from '../talk/clock'
 import { NoRoom, mute } from '../talk/keep'
 import Kept from '../talk/Kept'
@@ -22,7 +23,7 @@ import './messages.css'
 
 /** `spoken`: a talk over what is sent (WEB-268). */
 interface Spoken { talk: Talk; sound?: Blob }
-function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; words?: string; done: (threads: string[], names: string, friends: string[], text: string, spoken?: Spoken) => void }) {
+function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; words?: string; done: (threads: Thread[], but: string | null, friends: string[], text: string, spoken?: Spoken) => void }) {
   const [picked, pick] = useState<string[]>(typeof props.first === 'string' ? [props.first] : []), [groups, choose] = useState<Thread[]>(typeof props.first === 'object' ? [props.first] : []), [text, write] = useState(props.words ?? ''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
   // Pressed again after a failure, nobody gets it twice.
   const keys = useRef(new Map<string, string>()).current, keyOf = (h: string) => { const k = keys.get(h) ?? crypto.randomUUID(); keys.set(h, k); return k }
@@ -43,7 +44,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
       const all = []
       for (const h of here) { const t = await startThread([h]); await send(t.id, { key: keyOf(h), text, attach: props.what, ...say }); all.push(t) }
       for (const t of groups) { await send(t.id, { key: keyOf(t.id), text, attach: props.what, ...say }); all.push(t) }
-      props.done(all.map((t) => t.id), all.length === 1 ? nameOf(all[0]!) : `${all.length} ${groups.length ? 'chats' : 'drivers'}`, files.map((h) => friends.get(h)!), text, say)
+      props.done(all, note(all.flatMap((t) => t.people)), files.map((h) => friends.get(h)!), text, say)
     } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
@@ -63,9 +64,10 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
 /** Whether it was sent, or a file was made of it. `first`: who is chosen already, whose face was pressed in the send sheet: sent at once from there it went without a word, and could not be taken back (SRV-101). `words`: written already, to be changed. */
 export async function openSendTo(what: Attach, spoken?: Spoken, first?: string | Thread, words?: string): Promise<boolean> {
   let sent = false, file: { to: string[]; note: string; talk?: Talk; sound?: Blob } | null = null as never
-  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} words={words} done={(ids, names, friends, note, say) => {
+  await openSheet({ title: 'Send to', tall: 0.9 }, (close) => <To what={what} spoken={spoken} first={first} words={words} done={(all, but, friends, note, say) => {
     if (friends.length) file = { to: friends, note, ...say }
-    if (ids.length) { sent = true; toast(`Sent to ${names}`, { action: { label: 'Open', run: () => { location.hash = to.messages(ids[0]) } } }) }
+    // Of several the list: the first one's alone was opened, as if only they had it.
+    if (all.length) { sent = true; went(all.map(nameOf), all.length > 1 ? to.messages() : to.messages(all[0]!.id), { but, what: all.some((t) => t.group) ? 'chats' : 'drivers' }) }
     close()
   }} />)
   // The sheet leaves first: the file has one of its own, and says itself what became of it.

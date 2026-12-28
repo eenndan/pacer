@@ -95,7 +95,7 @@ try {
   await page.locator('.rc-time').waitFor()
   await line('a season is sent as the two laps that say so, with words', async () => {
     await page.locator('.rc-bar').getByRole('button', { name: 'Send' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).click()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).click()
     const say = dialog.getByRole('textbox', { name: 'Write a message' })
     await say.waitFor()
     await shot('season-send')
@@ -108,7 +108,7 @@ try {
   await line('and from Progress, which says from the first lap to the best', async () => {
     await page.getByText('First lap to best').waitFor()
     await page.getByRole('button', { name: 'Send them' }).click()
-    await dialog.getByRole('button', { name: 'Write a message with it' }).waitFor()
+    await dialog.getByRole('button', { name: 'Send to somebody else' }).waitFor()
     await page.waitForTimeout(300); await close()
   })
   await shot('progress')

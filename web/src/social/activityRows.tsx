@@ -72,7 +72,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   duel: { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text ? 'Open' : 'Answer', href: opened(i), strong: !i.text }) },
   'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
-  'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
+  'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: i.done ? 'Answered' : 'Review', href: opened(i) }) },
   reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
   analysis: { icon: 'square-split-horizontal', tone: 'say', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
   friend: { icon: 'file-arrow-up', tone: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),

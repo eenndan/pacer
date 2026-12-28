@@ -15,7 +15,7 @@ const Edit = (props: { post: LapPost; onChange: () => void }) => (
   <Opens label="Edit" icon="pencil-simple" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
+const ToFile = (props: { post: LapPost }) => <Opens label={import.meta.env.VITE_ONLINE ? 'Save as a file' : 'Send to a friend'} icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
   <Opens label="Save a video" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
@@ -31,7 +31,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
     try {
       await api.setVisibility(post.id, to)
       refreshFeed()
-      toast({ public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }[to])
+      toast({ public: 'Everybody can see it', followers: 'Only your followers can see it. It counts for no record', private: 'Only you can see it. It counts for no record' }[to])
       props.onChange()
     } catch (e) {
       set(v)

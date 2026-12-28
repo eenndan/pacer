@@ -50,7 +50,7 @@ try {
   await line('that two are too near for GPS is said once, and not beside a name', async () => { const all = await result.innerText(); return /Too close for GPS to tell who was quicker: one_\w+ and two_\w+ \(0\.0\d\d s\)/.test(all) && !/level/i.test(all) || all })
   await line('the days to come and the last two words all stand there', async () => { const news = boss.page.getByRole('region', { name: 'Club news' }); await news.waitFor(); const all = await news.innerText(); return [`Drive on ${day(5)}`, `Drive on ${day(12)}`, 'First word', 'Second word'].every((x) => all.includes(x)) && all.indexOf(day(5)) < all.indexOf(day(12)) || all })
   await line('the result is told to the club where it stands', async () => {
-    await result.getByRole('button', { name: 'Tell the club' }).click()
+    await result.getByRole('button', { name: 'Tell the club this result' }).click()
     const say = boss.dialog.getByRole('textbox').first()
     await say.waitFor()
     const words = await say.inputValue()

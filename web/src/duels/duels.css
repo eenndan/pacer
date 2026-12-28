@@ -75,3 +75,4 @@
 @media (prefers-reduced-motion: reduce) { .du-vs { animation: none; } .du-strip-row button i { transition: none; } }
 @media (forced-colors: active) { .du-arena, .du-strip-row i { forced-color-adjust: none; } }
 @media (min-width: 768px) { .du-cards > li { max-width: 560px; } }
+.du-went { flex: 1 1 100%; margin: 0; }

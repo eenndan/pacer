@@ -33,7 +33,7 @@ export function SendResult(props: { h: Here; day: Day; laps: readonly LapPost[];
     await navigator.clipboard.writeText(sent())
     toast('Copied, with the link to it')
   }
-  return <button type="button" class={props.big ? 'k-btn' : 'k-btn small'} onClick={() => void send().catch((e) => toast(failed(e), { bad: true }))}><Icon name={tells ? 'paper-plane-tilt' : 'share-network'} size={18} />{tells ? 'Tell the club' : 'Share the result'}</button>
+  return <button type="button" class={props.big ? 'k-btn' : 'k-btn small'} onClick={() => void send().catch((e) => toast(failed(e), { bad: true }))}><Icon name={tells ? 'paper-plane-tilt' : 'share-network'} size={18} />{tells ? 'Tell the club this result' : 'Share the result'}</button>
 }
 
 export function Row({ p, rank, me, lead }: { p: LapPost; rank: number; me: string; lead: LapPost }) {

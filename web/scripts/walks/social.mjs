@@ -92,7 +92,7 @@ export default {
     await go('?social-as=apex_otter#/lap/s3')
     await on('button', 'Send').click()
     await on('dialog', 'Send').getByRole('button', { name: 'Send to Sunday crew' }).waitFor()
-    await on('button', 'Write a message with it').click()
+    await on('button', 'Send to somebody else').click()
     const sheet = on('dialog', 'Send to'), rows = sheet.getByRole('group', { name: 'Drivers and groups' }).getByRole('button'), find = sheet.getByRole('searchbox', { name: 'Search drivers and groups' })
     await rows.nth(5).waitFor()
     const crew = rows.filter({ hasText: 'Sunday crew' }), within = (await crew.locator('.k-meta').innerText()).split(/[ ,]/)[0]
