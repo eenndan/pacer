@@ -31,6 +31,7 @@ const WALKS = {
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   calls: { s: 30 },
   club: { s: 30 },
+  watchline: { s: 45 },
   went: { s: 35 },
   beside: { s: 30 },
   day: { s: 32 },
