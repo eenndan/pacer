@@ -18,6 +18,57 @@ const enter = async (page, b) => {
 }
 
 export default {
+  // With a mouse nothing says that a row goes on: the fourth card was cut through, in a window half empty (SRV-101, docs/walks/2026-12-29-desk.md).
+  'drivers-to-follow-whole': async ({ page, go }) => {
+    await go('?social-as=apex_otter#/activity')
+    const row = page.locator('.ac-near .fd-people')
+    await row.waitFor()
+    const cut = await row.evaluate((ul) => { const u = ul.closest('.ac').getBoundingClientRect(); return [...ul.children].filter((c) => { const r = c.getBoundingClientRect(); return r.width && (r.right > u.right + 1 || r.left < u.left - 1) }).map((c) => c.innerText.split('\n')[0]) })
+    expect(!cut.length, `cut off: ${cut}`)
+  },
+  // The keys of Compare on a lap's page: Space scrolled it away and the arrows did nothing (SRV-101, docs/walks/2026-12-29-desk.md).
+  'lap-by-keys': async ({ page, go, step }) => {
+    await go('?social-as=apex_otter#/lap/s1')
+    await page.locator('#corners .dr-go').first().waitFor()
+    const up = () => page.evaluate(() => scrollY)
+    await until(page, () => document.querySelector('.ls.playing'), 'the lap does not play', null, 8000)
+    await page.keyboard.press('Space')
+    await until(page, () => !document.querySelector('.ls.playing'), 'Space does not stop it', null, 3000)
+    step('further down Space is the page’s own')
+    await page.locator('#telemetry').evaluate((e) => { e.scrollIntoView() })
+    await page.waitForTimeout(600)
+    const y = await up()
+    await page.keyboard.press('Space'); await page.waitForTimeout(700)
+    expect(await up() > y || await page.evaluate(() => scrollY + innerHeight > document.documentElement.scrollHeight - 4), `it stayed at ${y}`)
+    await page.evaluate(() => scrollTo(0, 0))
+    step('a second on, and back')
+    const clock = async () => { const [, m, s] = /(\d+):(\d+\.\d+)/.exec(await page.locator('.ls-bar input[type=range]').getAttribute('aria-valuetext')); return m * 60 + Number(s) }, was = await clock()
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(400)
+    const on2 = await clock()
+    expect(Math.abs(on2 - was - 2) < 0.12 && await up() === 0, `two seconds on: from ${was} to ${on2}, the page at ${await up()}`)
+    step('corner by corner')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.locator('.ls-chip.on').waitFor({ timeout: 3000 })
+    const one = await page.locator('.ls-chip.on').innerText()
+    await page.keyboard.press('Shift+ArrowDown')
+    await until(page, (t) => document.querySelector('.ls-chip.on')?.innerText !== t, 'the next corner does not come', one, 3000)
+    step('after a press on the time bar too')
+    await page.locator('.ls-bar input[type=range]').click()
+    await page.keyboard.press('3'); await page.locator('.ls-chip.on', { hasText: 'C3' }).waitFor({ timeout: 3000 })
+    step('Space stops the film, and does not press what was pressed last')
+    await page.keyboard.press('0'); await page.locator('.ls-chip.on').waitFor({ state: 'detached', timeout: 3000 })
+    await page.locator('#corners .dr-go').nth(1).click()
+    await until(page, () => document.querySelector('.ls.playing'), 'the corner does not play', null, 3000)
+    await page.evaluate(() => scrollTo(0, 0)); await page.keyboard.press('Space')
+    await until(page, () => !document.querySelector('.ls.playing'), 'Space does not stop the corner', null, 3000)
+    await page.locator('.ls-chip.on', { hasText: 'C2' }).waitFor({ timeout: 3000 })
+    await page.keyboard.press('0'); await page.locator('.ls-chip.on').waitFor({ state: 'detached', timeout: 3000 })
+    step('in a field they are letters')
+    const field = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).first()
+    await field.click(); await page.keyboard.type('In 3 it slid')
+    expect(await field.inputValue() === 'In 3 it slid' && !(await page.locator('.ls-chip.on').count()), `the field has ${await field.inputValue()}`)
+  },
   'duel-by-keys': async ({ page, go, on, step }) => {
     await listens(page)
     await go('?social-as=apex_otter#/duels')

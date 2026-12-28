@@ -30,7 +30,7 @@ function Begin({ club, close }: { club: string; close: () => void }) {
       <label>Day<input type="date" required value={on} onInput={(e) => day(e.currentTarget.value)} /></label>
       <div class="rd-few" role="group" aria-label="Heats"><span>Heats</span><div>{[1, 2, 3, 4, 5].map((n) => <Chip key={n} on={n === heats} onClick={(e) => { e.preventDefault(); many(n) }}>{n}</Chip>)}</div></div>
       <button type="submit" class="k-btn primary big wide" disabled={!on}>Begin</button>
-      <p class="k-meta">It works without a line too: what you type is kept on this phone and sent when there is one. Drivers in the club read it as it grows, nobody else.</p>
+      <p class="k-meta">It works without internet too: what you type is kept on this phone, and sent when you are online again. Drivers in the club read it as it grows, nobody else.</p>
     </form>
   )
 }
@@ -45,7 +45,7 @@ export default function Races({ club, me }: { club: ClubTop; me: string }) {
   return (
     <section class="rd-on" aria-labelledby="rd-on">
       <div class="bd-top"><h2 id="rd-on">Race days</h2>{club.mine ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Keep a race day' }, (close) => <Begin club={club.id} close={close} />)}><Icon name="plus" size={18} />New race day</button> : null}</div>
-      {!first ? !list.data ? null : <p class="k-meta">Karts, times and results of a day with heats, typed or pasted, without a line too.</p> : <a class="rd-card" href={toRace(first.id)}>
+      {!first ? !list.data ? null : <p class="k-meta">Karts, times and results of a day with heats, typed or pasted, without internet too.</p> : <a class="rd-card" href={toRace(first.id)}>
         <span><b>{first.title}</b><span class="k-meta">{daysText(first.on, first.on)}{last ? ` · ${plural(last.drivers.length, 'driver')} · ${plural(last.heats.length, 'heat')}` : ''} · {first.final ? 'Final' : 'Not final yet'}</span></span>
         {top.length ? <ol>{top.map((x) => <li key={x.d.id}><span>{x.place}</span><b>{x.d.name || `Kart ${x.d.kart}`}</b></li>)}{mine && mine.place > 3 ? <li class="me"><span>{mine.place}</span><b>You</b></li> : null}</ol> : null}
         <Icon name="caret-right" size={20} />

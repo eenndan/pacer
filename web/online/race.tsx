@@ -76,7 +76,7 @@ function Going({ s }: { s: Seen }) {
   if (s.wrong) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>The server did not take the last {plural(s.due, 'entry', 'entries')}</b><span class="k-meta">{s.wrong}</span></span><button type="button" class="k-btn small" onClick={() => void sends(true)}>Try again</button><button type="button" class="k-btn small" onClick={() => forget(r.id)}>Throw them away</button></div>
   if (s.out) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>You are signed out</b><span class="k-meta">{plural(s.due, 'entry', 'entries')} kept on this phone until you sign in again.</span></span><button type="button" class="k-btn small primary" onClick={() => void import('./signin').then((m) => m.enters(true)).then((there) => { if (there) void sends(true) }, oops)}>Sign in</button></div>
   if (unwritten(r.id)) return <p class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span>This browser keeps nothing: leave this page open until all is sent.</span></p>
-  return <p class="rd-line" role="status"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when there is a line` : 'All of it is sent'}</span></p>
+  return <p class="rd-line" role="status"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when you are online again` : 'All of it is sent'}</span></p>
 }
 
 /** Who types: said where it is typed, for one who waits for a helper looks for it there. */
