@@ -34,7 +34,8 @@ export default {
         // Found and given the focus in one go: on a slow machine a card that was marked first was gone before it was pressed (Home draws those near the window alone).
         await page.keyboard.press('Shift')
         const next = await page.evaluate(([seen, not]) => {
-          const kind = (e) => `${e.className.replace(/\b(on|sure|primary)\b/g, '')} ${(e.ariaLabel ?? e.textContent).replace(/\d[\d:.,]*/g, '#').replace(/ (of|to|by|with|from|on|over) .*/, '').slice(0, 24)}`.trim()
+          // By its look and its first word: "Compare Hopper Hex" and "Compare Pit Lane Pixel" are one.
+          const kind = (e) => `${e.className.replace(/\b(on|sure|primary)\b/g, '')} ${(e.ariaLabel ?? e.textContent).trim().split(/[\s,:]/)[0].replace(/\d+/g, '#')}`.trim()
           for (const e of document.querySelectorAll('main button:not(:disabled, [role=radio], [aria-haspopup], [aria-pressed])')) {
             const k = kind(e), name = (e.ariaLabel ?? e.textContent).trim()
             if (seen.includes(k) || new RegExp(not).test(name) || !e.checkVisibility({ visibilityProperty: true }) || e.closest('[inert]')) continue
@@ -45,12 +46,13 @@ export default {
           }
           return null
         }, [[...seen], NOT.source])
-        // The links of it are read next (addresses.mjs), as it was before anything was pressed: a duel that was declined was the only way to one.
-        if (!next) { if (turn) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForTimeout(300) } break }
+        // The links of it are read next (addresses.mjs), as it was before anything was pressed: a duel that was declined was the only way to one. The pages that lead to such.
+        if (!next) { if (turn && /^#\/(duels|days|challenges|clubs?)\b/.test(r)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForTimeout(300) } break }
         seen.add(next.k)
         await page.keyboard.press('Enter')
         pressed++
-        await page.waitForTimeout(250)
+        await page.waitForTimeout(120)
+        if (await page.evaluate(() => window.__went.length).catch(() => 0)) await page.waitForTimeout(150)   // a second mover comes a step behind
         const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement, there: !!first?.isConnected } }).catch(() => null)
         // Another page has its own heading, once it is there.
         if (!w || await page.evaluate((r) => location.hash.split('?')[0] !== r.split('?')[0], r)) continue
