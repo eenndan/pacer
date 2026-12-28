@@ -1,5 +1,5 @@
 // What is said under a comparison (WEB-222), at a place of it or about all of it.
-import { useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { ANALYSES, analysisComments, commentAnalysis, type AnalysisComment } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { CompareAnswer } from '../compare/types'
@@ -7,6 +7,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Dots } from '../social/Dots'
+import { useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
@@ -15,7 +16,7 @@ import type { Places } from './turned'
 
 export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the page's metres and the post's. */ at: Places; /** Whom it doesn't reach: they came in a lap file. */ alone?: string; place: () => number; onGo: (f: number) => void }) {
   const { cmp } = props, got = useLive(() => analysisComments(props.id), [props.id], ANALYSES), all: AnalysisComment[] = got.data ?? []
-  const [text, setText] = useState(''), key = useRef(requestKey()).current, [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const [text, setText, sent] = useDraft(`analysis ${props.id}`), [key] = useState(() => requestKey(`analysis ${props.id}`)), [at, setAt] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   // Where the films stand is offered as it is, to the metre, and nothing is chosen by itself: "C1" was on, though nobody had pressed it (three of three).
   const [stand, ask] = useState<number | null>(null), here = stand === null ? '' : placeName(cmp, { atM: stand + 0.1 }), corners = cmp.corners.map((c) => ({ name: `C${c.n}`, atM: noteAt(cmp, c.apex).atM })), places = stand === null ? [] : [...(corners.some((c) => c.name === here) ? [] : [{ name: here, atM: stand }]), ...corners.map((c) => (c.name === here ? { ...c, atM: stand } : c))]
   const send = async (e: Event) => {
@@ -23,7 +24,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Between the pa
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
-    try { await commentAnalysis(props.id, text, at === null ? undefined : props.at.out(at), key.of([props.id, text, at])); key.forget(); setText(''); setAt(null); ask(null) } catch (err) { say(failed(err)) }
+    try { await commentAnalysis(props.id, text, at === null ? undefined : props.at.out(at), key.of([props.id, text, at])); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
   return (

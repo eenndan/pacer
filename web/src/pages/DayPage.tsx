@@ -1,7 +1,7 @@
 // A day (SRV-46; docs/BACKEND-PLAN.md): everybody's laps of one track on one date. Who was there, the best of each, the quickest four in a film, corner by corner who
 // has it and what one could learn from whom, what was said; once it is over, the picture of it first.
 import { onward } from '../boards/onward'
-import { useMemo, useRef, useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { DAYS, day, dayTalk, joinDay, makeDay, sayInDay, unsayInDay as unsay } from '../community/api/days'
 import { ago } from '../community/feed/Head'
@@ -25,6 +25,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import type { LapPost, User } from '../social/contracts'
 import { Dots } from '../social/Dots'
+import { useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -153,7 +154,7 @@ function Four({ laps }: { laps: LapPost[] }) {
 }
 
 function Talk({ d }: { d: Day }) {
-  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [told, tell] = useState(''), [text, type] = useState(''), [busy, wait] = useState(false), key = useRef(requestKey()).current
+  const said = useLive(() => dayTalk(d.id), [d.id], DAYS), [told, tell] = useState(''), [text, type, sent] = useDraft(`day ${d.id}`), [busy, wait] = useState(false), [key] = useState(() => requestKey(`day ${d.id}`))
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!text.trim() || busy) return
@@ -161,7 +162,7 @@ function Talk({ d }: { d: Day }) {
     const form = e.currentTarget as HTMLFormElement
     wait(true)
     tell('')
-    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); type(''); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { oops(err) }
+    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { oops(err) }
     wait(false)
   }
   if (d.sample && !said.data?.length) return null

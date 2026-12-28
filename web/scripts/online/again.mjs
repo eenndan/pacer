@@ -111,6 +111,32 @@ try {
   }
   const x = await ask('community/analyses/postAnalysis', { a: hers.id, b: his.id, title: 'Two', text: '', notes: [], visibility: 'public' })
   await twice('a comment on a comparison', { path: 'community/analyses/commentAnalysis', at: `#/analysis/${x.id}`, press: field('Your comment', 'Later'), back: still('Your comment', 'Later'), count: async () => (await ask('community/analyses/analysisComments', x.id)).filter((c) => c.text === 'Later').length })
+  // Left as it is on its way, and it arrives though nobody hears so: the words are there as one comes back, and pressed again they are there once.
+  const word = page.getByRole('textbox', { name: 'Say something' }), about = page.getByRole('textbox', { name: 'Your comment' }), below = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).filter({ visible: true }).first()
+  for (const [what, path, at, f, said] of [
+    ['a word in a duel', 'community/duels/sayInDuel', `#/duel/${d.id}`, word, () => ask('community/duels/duelTalk', d.id)],
+    ['a word on a day', 'community/days/sayInDay', `#/day/${day.id}`, word, () => ask('community/days/dayTalk', day.id)],
+    ['a comment on a comparison', 'community/analyses/commentAnalysis', `#/analysis/${x.id}`, about, () => ask('community/analyses/analysisComments', x.id)],
+    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}`, below, () => ask('community/places/commentsAt', his.id)],
+  ]) {
+    const name = `left on its way, ${what}`, words = `Left ${salt}`
+    if (process.argv[2] && !name.includes(process.argv[2])) continue
+    try {
+      await ann.go(at); await page.reload(); await f.waitFor(); await f.fill('')
+      const was = cut
+      await lose(path)
+      await f.fill(words); await f.press('Enter')
+      for (let i = 0; i < 200 && cut === was; i++) await page.waitForTimeout(100)
+      await ann.go('#/tracks'); await f.waitFor({ state: 'detached' })
+      await givenUp(path)
+      await page.waitForTimeout(300)
+      await ann.go(at); await f.waitFor()
+      const back = await f.inputValue()
+      if (back === words) { const heard = page.waitForResponse((r) => r.url().endsWith(path)); await f.press('Enter'); await heard; await page.waitForTimeout(300) }
+      const n = (await said()).filter((c) => c.text === words).length
+      ok(`${name}: the words are there, and it is said once`, cut > was && back === words && n === 1 && !(await f.inputValue()), `("${back}", ${n} times, cut ${cut - was})`)
+    } catch (e) { ok(name, false, e.message.split('\n').slice(0, 3).join(' ')); await page.unrouteAll() }
+  }
   // The page itself is loaded again between the two: its draft is kept, and so is what it was asked under.
   const title = page.getByRole('textbox', { name: /title/i }).first(), post = page.getByRole('button', { name: 'Post', exact: true }).last()
   await twice('a comparison, and the page loaded again', { path: 'community/analyses/postAnalysis', at: `#/analysis/new?a=${hers.id}&b=${his.id}`, press: async (again) => { if (!again) await title.fill(`Mine ${salt}`); await post.click() }, back: async () => { await page.waitForTimeout(500); await page.reload(); await title.waitFor(); if ((await title.inputValue()) !== `Mine ${salt}`) throw new Error('the draft is gone') }, count: async () => (await ask('community/analyses/analyses', { handle: ann.handle })).items.filter((a) => a.title === `Mine ${salt}`).length })
