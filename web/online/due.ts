@@ -7,7 +7,7 @@ import { missed as isLeft, onWho, who } from './seen'
 /** What a closed page left is not sent a day after. */
 const OLD_MS = 864e5
 /** Once is all: what is about signing in, what the pages say by themselves and would say again, what has a way of its own to be sent (send.ts, store.ts), and what the server would do twice. */
-const ONCE = /^(social\/(seen|setMedia|signIn|signOut|importPost|removeAll)|community\/(messages\/(typing|readThread)|stories\/seenStory|days\/dayLink)|more\/(account|films|kept|laid|requests|notices|staff)\/.*)$/
+const ONCE = /^(social\/(seen|setMedia|signIn|signOut|importPost|removeAll)|community\/(messages\/(typing|readThread)|stories\/seenStory|days\/dayLink)|more\/(account|films|kept|laid|requests|notices|staff|races)\/.*)$/
 export const again = (path: string): boolean => !ONCE.test(path)
 /** What says how a thing is to be from now on is right now, and may be wrong tomorrow: an old "Public" over a newer "Only me". Closed on the way, the page shows it as it was. */
 const NOW = /\/(set|update|edit|change|rename|close|putHighlight)[A-Za-z]*$/

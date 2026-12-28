@@ -51,7 +51,7 @@ const asked = new Set<(path: string) => void>()
 /** `f` hears each question that was answered, by its path: what is kept here may be old then (reader.ts). */
 export const onAsked = (f: (path: string) => void): void => void asked.add(f)
 /** What a page does by itself, or what is about signing in: nobody is asked to sign in for it (a video waits: send.ts). */
-const QUIET = /^(social\/(seen|signIn|signOut|updateMe|setMedia)|community\/(messages\/readThread|stories\/seenStory)|more\/(account|kept)\/.*)$/
+const QUIET = /^(social\/(seen|signIn|signOut|updateMe|setMedia)|community\/(messages\/readThread|stories\/seenStory)|more\/(account|kept)\/.*|more\/races\/put)$/
 const ALL: Record<string, Record<string, Record<string, string>>> = { social: { '': SOCIAL }, community: COMMUNITY, more: MORE }
 function acts(path: string): boolean {
   const [kind = '', a = '', b] = path.split('/')

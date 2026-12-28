@@ -115,6 +115,7 @@ export async function agree(api: SocialApi, when: string, friends = true): Promi
     // Behind the public record; a lap that ranks nowhere is told so only while it is behind it (WEB-111).
     const rivals = open(at(p.track.id)).filter((q) => q.vehicleClass === p.vehicleClass), off = rivals.length ? ms(p.lapTimeS) - Math.min(...rivals.map((q) => ms(q.lapTimeS))) : null
     same(p.toRecordS === undefined ? null : ms(p.toRecordS), off !== null && (off > 0 || open([p]).length) ? off : null, `${when}: how far ${p.id} is behind its record, ms`)
+    same(!!p.alone, off === 0 && open([p]).length > 0 && rivals.every((q) => q.author.id === p.author.id), `${when}: whether ${p.id} is a record over nobody`)
   }
   const pages = await api.trackPages(), tracks = await api.tracks()
   same(pages.map((p) => p.track), tracks, `${when}: trackPages has other tracks than tracks()`)
@@ -1443,7 +1444,7 @@ const suite: Record<string, Run> = {
     const t0 = Date.now(), now = await api.editPost(own.id, { caption: `  ${'e'.repeat(CAPTION_MAX + 5)}`, vehicleClass: to, conditions: wet })
     same([now.caption, now.vehicleClass, now.conditions], ['e'.repeat(CAPTION_MAX), to, wet], 'editPost()')
     ok(now.editedAt! >= t0 && now.editedAt! <= Date.now(), `edited at ${now.editedAt}`)
-    const rest_ = ({ caption: _, vehicleClass: __, conditions: ___, editedAt: ____, honour: _____, toRecordS: ______, ...p }: LapPost) => p
+    const rest_ = ({ caption: _, vehicleClass: __, conditions: ___, editedAt: ____, honour: _____, toRecordS: ______, alone: _______, ...p }: LapPost) => p
     same(rest_(now), rest_(was), 'what was not edited')
     same(await api.telemetry(own.id), tele, 'its telemetry')
     same([await listed(was.vehicleClass), await listed(to), now.honour?.kind], [[false, false, false, false], [true, true, true, true], 'record'], 'its class, in the leaderboard, the record book, the feed and the clocks')
