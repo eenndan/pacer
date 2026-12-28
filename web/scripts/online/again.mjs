@@ -70,6 +70,28 @@ try {
     await page.waitForTimeout(500); await givenUp('community/messages/send')
     await still(say, 'First\nAnd then')().then(() => ok('what comes back does not lose what was begun, nor is it lost', true), (e) => ok('what comes back does not lose what was begun, nor is it lost', false, e.message))
   }
+  // The page takes the server for back (its own look is answered) and nothing else is: it was made anew under a message on its way, stood there without a field, and the words were lost.
+  // So they were for whoever had gone to another page as it was given up, and for whoever was back in the conversation by then.
+  for (const [what, words, away] of [['here', 'Still here', null], ['on another page', 'Gone on', false], ['back in it before it is given up', 'Been away', true]]) {
+    if (process.argv[2] && !'words on their way'.includes(process.argv[2])) break
+    const f = page.getByRole('textbox', { name: say }), line = /\/api\/(?!more\/account\/state)/, at = `#/messages/${t.id}`
+    let gone = 0
+    try {
+      await ann.go('#/tracks'); await ann.go(at); await f.fill('')
+      await page.route(line, (r) => r.abort())
+      // Until it is written down as on its way: mended before that, the line takes the message there, and nothing comes back.
+      await f.fill(words); await f.press('Enter'); await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
+      if (away !== null) { await ann.go('#/tracks'); await f.waitFor({ state: 'detached' }) }
+      if (away) { await page.route('**/api/community/messages/send', (r) => r.abort()); await page.unroute(line); await ann.go(at); await f.waitFor() }
+      for (let i = 0; i < 300 && await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.'))); i++) { if (away === null && !(await f.count())) gone++; await page.waitForTimeout(100) }
+      await page.waitForTimeout(300)
+      await page.unrouteAll()
+      if (away === false) { await ann.go(at); await f.waitFor() }
+      await still(say, words)()
+      ok(`words on their way, ${what}: they come back`, !gone, `the field was away for ${gone} looks`)
+      await f.fill('')
+    } catch (e) { ok(`words on their way, ${what}: they come back`, false, e.message.split('\n')[0]); await page.unrouteAll() }
+  }
   const d = await ask('community/duels/askDuel', { handle: ben.handle, trackId: track, vehicleClass: 'Senior', format: 'best', days: 7 })
   await ben.ask('community/duels/answerDuel', d.id, true)
   await twice('a word in a duel', { path: 'community/duels/sayInDuel', at: `#/duel/${d.id}`, press: field('Say something', 'Come on'), back: still('Say something', 'Come on'), count: async () => (await ask('community/duels/duelTalk', d.id)).filter((w) => w.text === 'Come on').length })
