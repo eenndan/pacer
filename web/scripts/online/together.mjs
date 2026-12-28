@@ -95,7 +95,10 @@ try {
   // As long as the page says that it is at it: how long that takes is the machine's (65 s alone on four processors, more than 90 on GitHub's). One that has stopped gets 15 s.
   const at_it = async () => /films are being matched/i.test(await ben.text())
   for (let idle = 0; idle < 10 && Date.now() - from < 400_000 && !(await says()); idle = (await at_it()) ? 0 : idle + 1) await ben.wait(1500)
-  ok('let go of, the laps are placed by their films', await says(), `not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
+  // Given up over, never begun, or kept as "the films told nothing" (`cm` with none in it): three things that look alike on the page.
+  const placed = async () => JSON.stringify(await ben.page.evaluate(async () => { const d = (await indexedDB.databases()).map((x) => x.name).find((x) => x.startsWith('pacer@')), db = await new Promise((r) => { const q = indexedDB.open(d); q.onsuccess = () => r(q.result) }), all = await new Promise((r) => { const q = db.transaction('social').objectStore('social').getAll(); q.onsuccess = () => r(q.result) }); db.close(); return { kept: all.filter((x) => String(x.id).startsWith('~place:')).map((x) => ({ cm: x.cm.length, ago: Date.now() - x.at })), decoder: typeof VideoDecoder, drawn: document.visibilityState } }))
+  const is = await says(), why = is ? '' : await placed()
+  ok('let go of, the laps are placed by their films', is, `${why}; not in ${((Date.now() - from) / 1000).toFixed(0)} s; the page: ${(await ben.text()).slice(0, 400)}`)
   console.log(`     (${((Date.now() - from) / 1000).toFixed(0)} s after it was let go of; ${await at_it() ? 'still at it' : 'not at it'}, ${await ben.on(/^Pause/).count() ? 'plays' : 'stands'})`)
 
   now('he posts a comparison, she answers with that very lap, by voice')
