@@ -23,14 +23,23 @@ export default {
     return first
   } },
   // The gap in words is longer than the figure was: a review was 12 px wider than the phone in Firefox and in Safari's engine, whose letters are wider. Here narrower phones show it.
+  // Until a driver's name is there the handle is, one long word: 20 px too wide where the page was slow. Of one who is gone it stays.
   'quicker-has-room': { as: { ...PHONE, viewport: { width: 360, height: 780 } }, walk: async ({ page, go }) => {
     for (const width of [360, 340, 320]) {
       await page.setViewportSize({ width, height: 780 })
-      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/activity', '#/']) {
+      for (const at of ['#/review/rq-s8', '#/reviews', '#/duels', '#/records', '#/vs/apex_otter/mika_marrow', '#/vs/apex_otter/mika_marrow_gone', '#/activity', '#/']) {
         await go(`?social-as=apex_otter${at}`)
         await page.waitForTimeout(700)
-        const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width)
-        expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}`)
+        // As it is, and with letters a little wider, as another machine's are: a duel's two buttons had not a pixel to spare here, and were 18 px too wide on GitHub, in the hour that such a card was on top.
+        // With what it is that reaches there: Home is another each day, and by the width alone it was not found again.
+        for (const em of [0, 0.04]) {
+          const [over, who] = await page.evaluate(([w, em]) => {
+            if (em) for (const e of document.querySelectorAll('main *')) e.style.letterSpacing = `${em}em`
+            const o = document.documentElement.scrollWidth - w
+            return [o, o > 0 ? [...document.querySelectorAll('body *')].filter((e) => Math.abs(e.getBoundingClientRect().right + scrollX - w - o) < 2).slice(-4).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className} "${(e.innerText ?? '').replace(/\s+/g, ' ').slice(0, 60)}"`).join(' / ') : '']
+          }, [width, em])
+          expect(over <= 0, `${at} is ${over} px wider than a phone of ${width}${em ? ', its letters a little wider' : ''}: ${who}`)
+        }
       }
     }
   } },

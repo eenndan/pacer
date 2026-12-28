@@ -24,6 +24,7 @@
 // has a lap, so that one ⌘Z takes back a line that leaves none; such a line is never kept. Revert puts the loader's line
 // back. Unconfirmed on an unknown track, the map says so: the desktop's dashed line, its caption and its amber sentence.
 //
+import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { suggestFromSession, type Line4 } from '../analysis/sectorSuggest'
@@ -90,7 +91,7 @@ function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
 
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
-let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; seq?: number; req?: Lines } | null = null
+let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; /** The driver moved it, just now. */ hand?: boolean; seq?: number; req?: Lines } | null = null
 type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean; steady?: boolean; local?: Earth['sectors']; /** Not one for lines to draw: its answer's own number, below 0. */ at?: number }
 /** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
 const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
@@ -136,12 +137,14 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
   if (m.seq < 0) { asked.get(m.seq)?.(m); asked.delete(m.seq); return }
   if (m.seq !== seq || store.get().session !== s) return
   if (cutting?.s === s && cutting.seq === m.seq) {
-    const { guard, done } = cutting
+    const { guard, done, hand } = cutting, had = s.corners, was = s.laps
     if (!m.cut || (guard && !m.cut.laps.some((l) => l.valid))) return refuse(s)
     cutting = null
     take(s, m.cut, m.tables)
-    done?.(true)
     persist(s, true, m.circuit)
+    // SRV-100: what was kept to do in a corner goes with it. Not where a line of before is only put back: there it lies right already.
+    if (hand && had && !sameLaps(was, s.laps)) void import('./keepNext').then((k) => k.moved(s, had)).catch((e) => console.warn('[sectors] what was kept for the next session has its old place:', e)).finally(() => done?.(true))
+    else done?.(true)
     return
   }
   if (!s.sectorLines?.length && m.lines.length) s.sectorLines = m.lines as Line4[] // the worker placed them
@@ -202,6 +205,13 @@ export function adopt(s: Session, name: string, done: () => void): void {
   if (!s.track.provisional) return as()
   retime(s, s.track.line, true, false, () => as())
 }
+/** SRV-100: laps begin on this line, the driver says: another straight's, or the one there is. */
+export function setLine(s: Session, line: Line4, done: (ok: boolean | null) => void): void {
+  if (busy(s)) return done(null)   // the last one is still being answered
+  lastKey = null
+  push(s, true)
+  retime(s, line, true, true, (ok) => { if (!ok) undo?.stack.pop(); done(ok) }, true)
+}
 /** Whether there is anything to save: lines of a recording with laps that no track has already. */
 const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && (!s.track.name || (!!s.track.fitted && !near(s.track.line, s.track.fitted)))
 
@@ -244,9 +254,9 @@ function warm(s: Session): void {
 }
 
 /** Draws the line at once and has the laps cut by it. */
-function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done?: (ok: boolean) => void): void {
+function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done?: (ok: boolean) => void, hand = false): void {
   const t = s.track, was = cutting?.s === s ? cutting.was : t
-  cutting = { s, was, guard, done }
+  cutting = { s, was, guard, done, hand }
   s.track = { ...t, line, fitted: t.fitted ?? t.line, confirmed, due: true }
   if (store.get().refLapN != null) store.set({ refLapN: null })   // the pair goes before its laps do
   bump()
@@ -263,7 +273,7 @@ export function revert(s: Session): void {
   retime(s, home, false, true, (ok) => {
     if (!ok) undo?.stack.pop()
     say(ok ? 'Put the start/finish line back where it was when this recording was opened (⌘Z undoes this).' : '')
-  })
+  }, true)
 }
 
 // What the last undo or revert did, over the map's foot for 6 s (map_view.NOTICE_MS).
@@ -356,7 +366,7 @@ export function undoSector(s: Session): boolean {
     if (ok) return told()
     s.sectorLines = mine
     bump()
-  })
+  }, true)
   return true
 }
 
@@ -398,7 +408,7 @@ function snapped(s: Session, x: number, y: number): [number, number] {
 const withEnd = (l: Line4, e: number, x: number, y: number): Line4 => e ? [l[0], l[1], x, y] : [x, y, l[2], l[3]]
 
 function commit(s: Session, i: number, line: Line4): void {
-  if (i < 0) return retime(s, line, !!s.track.confirmed || startMoved(s.track.line, line))
+  if (i < 0) return retime(s, line, !!s.track.confirmed || startMoved(s.track.line, line), false, undefined, true)
   const cur = s.sectorLines ?? []
   if (!cur[i] || same([cur[i]!], [line])) return
   moved.add(s)
@@ -485,7 +495,7 @@ function Cue({ p }: { p: number[] }) {
   return (
     <>
       <svg class="start-dash" aria-hidden="true"><line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} /></svg>
-      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Start line?'}</span>
+      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Laps begin here'}</span>
     </>
   )
 }
@@ -579,14 +589,14 @@ export default function SectorControls(props: { session: Session }) {
     <Handles session={s} />
     {prov ? <p id="start-why" class="soc-sr start-why">{PROVISIONAL_TIP}</p> : null}
     <p class="map-say" role="status">{said}</p>
-    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Is this the start line?' } : {})}>
+    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Do laps begin there?' } : {})}>
     {asks ? <>
-      <b title={PROVISIONAL_TIP}>Is this the start line?</b>
+      <b title={PROVISIONAL_TIP}>Do laps begin there?</b>
       <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)}>Yes</button>
-      <button type="button" class="tool-chip" onClick={() => { warm(s); setEditing(true) }}>Move it</button>
+      <button type="button" class="tool-chip" onPointerEnter={() => warm(s)} onClick={() => { warm(s); if (straightsOf(s).length > 1) void import('./Debrief').then((m) => m.openDebrief(null, true)).catch((x) => { console.error(x); say("That didn't load — try again.") }); else setEditing(true) }}>No</button>
     </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
-    ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
+    ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !s.track.provisional && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
     {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
     {editing && (undoable || away || savable(s)) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">

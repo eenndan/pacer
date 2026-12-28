@@ -1,5 +1,6 @@
 // SRV-100: what the first page says to do, onto the card for the next session (WEB-282), which Home shows at the track: four of four new people looked for a way to take it along
 // and found none. Asked for once the page is there, to know whether it is on the card already.
+import { follow } from './finish'
 import type { Session } from '../contracts'
 import { whoReads } from '../community/reader'
 import { allCards, cardId, edit, joined, newCorner, WORDS, type Card, type Corner } from '../store/card'
@@ -37,6 +38,13 @@ export async function renamed(s: Session, was: string): Promise<void> {
   if (!mine.length) return
   await edit({ id: cardId(by, name), by, name }, (has) => [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length)))
   await edit({ id: old.id, by, name: old.name }, (has) => has.filter((x) => !mine.some((y) => y.id === x.id)))
+}
+/** The laps begin elsewhere now, and with that every corner has another number and lies elsewhere on the lap: `had` are those of before. What is kept goes with its corner;
+ *  not at a track with a name, whose card is of all its recordings, nor what is measured between two places of the lap. */
+export async function moved(s: Session, had: NonNullable<Session['corners']>): Promise<void> {
+  if (s.track.name) return
+  const { of, had: card } = await cardOf(s), to = card && s.corners && follow(had, s.corners)
+  if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined || x.base || x.pair ? null : to(x.spot, x.left); return k ? { ...x, ...k } : x }))
 }
 /** Puts it there; answers with the card's name. Throws `FULL` where three are chosen already. */
 export async function keepNext(s: Session, lead: Lead, tip: string): Promise<string> {
