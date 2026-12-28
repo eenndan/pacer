@@ -1,6 +1,6 @@
 /* Where is the time? (WEB-217) */
 .pz { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 4fr); gap: var(--s5); align-items: start; }
-.pz-stage { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; } .pz-map { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; } .pz-map canvas, .pz-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .pz-map canvas + canvas, .pz-chart canvas + canvas { pointer-events: none; }
+.pz-stage { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; } .pz-map { position: relative; aspect-ratio: 16 / 9; max-height: var(--fit); border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; } .pz-map canvas, .pz-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .pz-map canvas + canvas, .pz-chart canvas + canvas { pointer-events: none; }
 .pz-map { cursor: pointer; } .pz-chart { position: relative; height: 230px; touch-action: pan-y; cursor: ew-resize; } .pz-chart.both { height: 330px; }
 .pz-bar { display: flex; align-items: center; gap: var(--s2); } .pz-bar .k-meta { margin-left: auto; }
 .pz-side { position: sticky; top: calc(var(--bar-t) + 72px); display: flex; flex-direction: column; gap: var(--s5); }

@@ -2,7 +2,8 @@
 //
 //   node online/build.mjs && npm run online       all of them, two at a time
 //   npm run online -- first,two                   those by these names
-//   npm run online -- --quick                     those of a minute and less: what each pull request waits for
+//   npm run online -- --quick                     those of a minute and less
+//   npm run online -- --quick --for diff          and of the longer ones those that look at what is changed (reads.mjs): `git diff --no-renames -U0 origin/web/main... > diff`
 //   npm run online -- --shard 1/3 --jobs 1        a third of them, about as long as each other third · one at a time
 //   npm run online -- --list                      their names, seconds and server, and nothing is run
 //
@@ -15,6 +16,7 @@ import { createServer } from 'node:net'
 import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deal } from './edge-runner.mjs'
+import { byFile, reads, within } from './reads.mjs'
 
 /** Seconds each takes alone. `empty`: on a server with nobody and nothing on it. `own`: it starts what it needs itself. `bare`: it takes no folder for pictures, but names of
  *  its own cases, and with a folder it asked nothing and said that all was well.
@@ -77,17 +79,22 @@ const NOT = {
   quick: 'measures; it holds nothing', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
+/** Seconds of longer walks a pull request takes with it: on two machines, two at a time, under three minutes more. With 500 `together` would not have been among those of #1702.
+ *  Of `badlines` and `halfways` a few cases are with each pull request anyway: all of them only where their own file is changed. */
+const MORE_S = 650
 
 const web = new URL('..', import.meta.url).pathname, server = join(web, '../server'), args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }, has = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1) }
-const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), only = args.flatMap((a) => a.split(','))
+const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), diff = after('--for'), only = args.flatMap((a) => a.split(','))
 const wrong = (why) => { console.error(why); process.exit(2) }
 if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
 const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
 for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
 for (const n of only) if (!WALKS[n]) wrong(`no online walk is called ${n}: ${Object.keys(WALKS).join(', ')}`)
-const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S)), parts, (n) => WALKS[n].s)[part - 1]
+const found = diff ? reads(byFile(readFileSync(diff, 'utf8')), Object.fromEntries(Object.entries(WALKS).filter(([, w]) => w.s > QUICK_S).map(([n, w]) => [n, `web/scripts/online/${w.of ?? n}.mjs`]))) : [], more = within(found.filter((f) => f.own || !WALKS[f.name].of), MORE_S, (n) => WALKS[n].s)
+for (const f of found) console.log(`${more.includes(f) ? 'with ' : 'after a merge alone, though it looks at this too:'} ${f.name}, ${WALKS[f.name].s} s: ${f.why.slice(0, 3).join('; ')}${f.why.length > 3 ? `; ${f.why.length - 3} more` : ''}`)
+const names = deal(Object.keys(WALKS).filter((n) => (!only.length || only.includes(n)) && (!quick || WALKS[n].s <= QUICK_S || more.some((f) => f.name === n))), parts, (n) => WALKS[n].s)[part - 1]
 if (!names.length && parts === 1) wrong('none of these is quick')
 if (list) { for (const n of names) console.log(`${n}  ${WALKS[n].s} s${WALKS[n].empty ? '  empty' : ''}${WALKS[n].own ? '  own' : ''}`); process.exit(0) }
 if (!existsSync(join(web, 'dist-online/index.html'))) wrong('first: node online/build.mjs')

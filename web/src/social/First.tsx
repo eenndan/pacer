@@ -29,6 +29,8 @@ export function First(props: { title: string; line: string; bare?: boolean; /** 
       <div class="fst-in">
         <p class="fst-title">{props.title}</p>
         <p class="fst-line">{props.line}</p>
+        {/* The button opens the files and says no word: two of two strangers went looking for what is asked of them, and gave up (SRV-101). */}
+        {props.way ? null : <p class="fst-line needs">It takes a GoPro with GPS (Hero 5 to 11, or 13), or a CSV, VBO or GPX file out of a lap timer such as AiM or RaceChrono. A phone's film has no lap times in it.</p>}
         <div class="fst-do">
           <button type="button" class="k-btn primary" onClick={props.way?.go ?? (() => dispatchEvent(new Event('pacer:add')))}>{props.way?.label ?? 'Add your video'}</button>
           {props.also ? <button type="button" class="k-btn" onClick={props.also.go}>{props.also.label}</button> : <a class="k-btn" href={see}>See a comparison</a>}

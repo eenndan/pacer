@@ -31,12 +31,14 @@ function place(apart = false): boolean {
   }
   return !apart
 }
+/** A finger is no smaller on a tablet: news lay over "Send review" there. */
+const thumb = (): boolean => innerWidth < 768 || matchMedia('(pointer: coarse)').matches
 const dockHere = (over?: Element): boolean => innerWidth < 768 && !over && !document.querySelector('.ms-say') && !!document.querySelector('.dock')?.clientHeight
 /** Nothing it is to keep clear of lies under it where it is now. */
 function free(over: Element | undefined, dock: boolean, apart: boolean): boolean {
   // Its height from the box, which stands still: the line comes up into it from 16 px below, over the navigation.
   const { left, right } = box!.lastElementChild!.getBoundingClientRect(), { top, bottom } = box!.getBoundingClientRect(), b = { left, right, top, bottom }
-  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart && innerWidth < 768 ? ', a[href], button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) }) && !(apart && wordsUnder())
+  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart && thumb() ? ', a[href], button, input, textarea' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) }) && !(apart && wordsUnder())
 }
 /** Whether words are to be read where the line would lie (SRV-99): "drove 39.260 s in your duel" stood on a paragraph somebody was in the middle of. Looked at on a few points, and there at the words themselves. */
 function wordsUnder(): boolean {

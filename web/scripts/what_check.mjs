@@ -1,5 +1,6 @@
-// what.mjs leaves out no job that has work: the ways a pull request goes, and what the server's own bundler says that it reads.
+// what.mjs leaves out no job that has work: the ways a pull request goes, and what the server's own bundler says that it reads. And reads.mjs finds the walks that look at a change.
 import { build } from 'esbuild'
+import { byFile, reads, within } from './reads.mjs'
 import { reach, what } from './what.mjs'
 
 const root = new URL('../..', import.meta.url).pathname
@@ -29,5 +30,19 @@ is('how they are chosen', ['web/scripts/what.mjs'], 'web core rest contract serv
 const made = await build({ entryPoints: [`${root}server/src/index.ts`], bundle: true, write: false, metafile: true, format: 'esm', platform: 'neutral', external: ['cloudflare:*', '@simplewebauthn/*', 'node:*'], logLevel: 'error', absWorkingDir: root, loader: { '.wasm': 'empty' } })
 const found = reach(['server/src/index.ts']), missed = Object.keys(made.metafile.inputs).filter((f) => !f.includes('node_modules') && !found.has(f))
 if (missed.length) { bad++; console.log(`FAIL the bundler reads what was not found: ${missed.join(' ')}`) }
-if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found`)
+// Two walks that were red on web/main alone, by what made them red (#1702, #1687); a third by its words.
+const LONG = Object.fromEntries(['together', 'left', 'keep', 'pictures'].map((n) => [n, `web/scripts/online/${n}.mjs`])), found2 = (files) => reads(files, LONG).map((r) => r.name)
+const holds = (name, ok, got) => { if (!ok) { bad++; console.log(`FAIL ${name}: ${JSON.stringify(got)}`) } }
+let r = found2({ 'web/src/compare/Losses.tsx': [] })
+holds('Compare is changed, and `together` opens it', r.includes('together') && !r.includes('keep'), r)
+r = found2({ 'web/src/kit/toast.ts': [] })
+holds('the line of news is changed, and `left` looks for it', r.includes('left') && !r.includes('keep'), r)
+r = found2(byFile('diff --git a/web/src/kit/x.tsx b/web/src/kit/x.tsx\n--- a/web/src/kit/x.tsx\n+++ b/web/src/kit/x.tsx\n@@ -1 +0,0 @@\n-      <h2>Back up</h2><button>{`Back up ${n} laps`}</button>\n'))
+holds('words that `keep` asks for are taken out', r.includes('keep'), r)
+r = found2({ 'web/scripts/online/pictures.mjs': [], 'web/src/compare/Losses.tsx': [] })
+holds('the walk itself is changed: before all others', r[0] === 'pictures', r)
+holds('words about it alone, or a check', !found2({ 'docs/DECISIONS.md': ['Compare'], 'web/src/compare/level_check.ts': [] }).length, '')
+r = within([{ name: 'a', much: 900 }, { name: 'b', much: 8 }, { name: 'c', much: 7 }, { name: 'd', own: true, much: 0 }], 100, (n) => ({ a: 60, b: 50, c: 40, d: 70 })[n]).map((x) => x.name).join('')
+holds('as many as there is time for, and always one that is changed', r === 'acd', r)
+if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; and the walks that look at a change`)
 process.exit(bad ? 1 : 0)
