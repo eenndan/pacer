@@ -18,9 +18,14 @@ for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with l
   if (errors.length > was) console.log([...new Set(errors.slice(was))].map((e) => `     ${e}`).join('\n'))
   ok(`${name}: ${pages.length} pages, nothing thrown`, errors.length === was)
 }
-await page.goto(`${BASE}/#/`)
-await ask('more/account/local', `pic_${salt}`)
-await page.goto(`${BASE}/#/me`); await page.reload()
-ok('and somebody new has a picture at the head of their page', await page.locator('.fst-dusk.on').waitFor({ timeout: 15000 }).then(() => true, () => false))
+// Signed in with no page of the app open: one that hears of another account begins itself anew, and what this walk asked then went on beside that; it could end on the page of the driver before, who has laps and
+// needs no such picture (SRV-105). Without a graphics chip the painter takes seconds: whether it comes is asked, how long it took is said.
+await page.goto('about:blank')
+await page.context().request.post(`${BASE}/api/more/account/local`, { headers: { Origin: BASE }, data: { 0: `pic_${salt}` } })
+const from = Date.now(), painter = []
+page.on('console', (m) => { if (m.text().includes('[world]')) painter.push(m.text().slice(0, 200)) })
+await page.goto(`${BASE}/#/me`)
+const there = await page.locator('.fst-dusk.on').waitFor({ timeout: 45_000 }).then(() => true, () => false)
+ok(`and somebody new has a picture at the head of their page${there ? ` (after ${((Date.now() - from) / 1000).toFixed(1)} s)` : `; there stands: ${await page.evaluate(() => `${location.hash} ${document.querySelector('main')?.innerText.slice(0, 200).replace(/\s+/g, ' ')}; its picture: ${document.querySelector('.pf-cover')?.innerHTML.slice(0, 160)}`)}; the painter: ${painter.join(' | ') || 'says nothing'}`}`, there)
 await browser.close()
 process.exit(bad ? 1 : 0)
