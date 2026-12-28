@@ -53,7 +53,7 @@ try {
     return was === 'Sending' || was
   })
   await line('whoever cannot open what they were sent is named as such, there and in the conversation', async () => {
-    await sendTo(narrow.id, 'far', async () => { await dialog.locator('.snd-but').getByText("Can't open it: doesn't follow you").waitFor(); await dialog.getByRole('button', { name: 'Ask them to follow you' }).click(); await shot('ask'); if (!(await dialog.locator('.snd-say').inputValue()).startsWith('Follow me')) throw new Error('no words to ask with') }); await said(`Sent to far_${salt}. Can't open it: doesn't follow you`); await shot('cannot')
+    await sendTo(narrow.id, 'far', async () => { await dialog.locator('.nm-foot .snd-but').getByText("Can't open it: doesn't follow you").waitFor(); await dialog.getByRole('button', { name: 'Ask them to follow you' }).click(); await shot('ask'); if (!(await dialog.locator('.snd-say').inputValue()).startsWith('Follow me')) throw new Error('no words to ask with') }); await said(`Sent to far_${salt}. Can't open it: doesn't follow you`); await shot('cannot')
     await toast.getByRole('button', { name: 'See it' }).click(); await page.locator('.ms-cannot').waitFor(); await shot('chat')
   })
   await line('and it is so: to them it is not there', async () => { const t = (await far.ask('community/messages/threads')).items[0], all = (await far.ask('community/messages/messages', t.id)).items; return all.some((m) => m.attach?.gone === true) || JSON.stringify(all).slice(0, 200) })
@@ -63,7 +63,7 @@ try {
   await line('the driver’s own answer to a question is one, and it is said who has it', async () => {
     await go(`#/lap/${open.id}`); await on('button', /^\d+ comment/).click(); await on('button', `Reply to mia_${salt}`).click()
     await page.keyboard.type('At the board'); await page.locator('.cm-send').click()
-    await page.locator('.cm-told').getByText('Drivers read of comments in Activity').waitFor(); await page.locator('.cm-ok').waitFor(); await shot('answer')
+    await page.locator('.cm-told').getByText(`mia_${salt} sees new comments in Activity`).waitFor(); await page.locator('.cm-ok').waitFor(); await shot('answer')
     if (await page.getByRole('button', { name: 'Mark answered' }).count()) return 'it asks to be ticked off'
     if (!(await mia.ask('social/activity')).items.some((x) => x.kind === 'reply' || x.kind === 'comment')) return 'she has it not'
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape')

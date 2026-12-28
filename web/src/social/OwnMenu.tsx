@@ -31,7 +31,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
     try {
       await api.setVisibility(post.id, to)
       refreshFeed()
-      toast({ public: 'Everybody can see it', followers: 'Only your followers can see it. Records and places are for public laps', private: 'Only you can see it. Records and places are for public laps' }[to])
+      toast({ public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }[to])
       props.onChange()
     } catch (e) {
       set(v)

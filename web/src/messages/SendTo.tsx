@@ -60,8 +60,9 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
       <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
-      <div class="snd-but" role="status">{but ? <><Icon name="lock-simple" size={16} /><span>{but}</span>{/follow you$/.test(but) && !text.includes(ask) ? <button type="button" class="k-btn small" onClick={() => { write(text.trim() ? `${text.trim()} ${ask}` : ask); field.current?.focus() }}>Ask them to follow you</button> : null}</> : null}</div>
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
+        {/* In the bar that stays: under a list of thirty nobody saw it. */}
+        <div class="snd-but" role="status">{but ? <><Icon name="lock-simple" size={16} /><span>{but}</span>{/follow you$/.test(but) && !text.includes(ask) ? <button type="button" class="k-btn small" onClick={() => { write(text.trim() ? `${text.trim()} ${ask}` : ask); field.current?.focus() }}>Ask them to follow you</button> : null}</> : null}</div>
         {/* It grows with the words: one line showed the end of them alone, and they were sent unread (SRV-101). */}
         <textarea ref={field} rows={1} class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 /* Safari's, for the one that ends a word put together */ && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.currentTarget.form!.requestSubmit() } }} />

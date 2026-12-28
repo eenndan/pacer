@@ -145,8 +145,8 @@ export default function Comments(props: CommentsProps) {
   // ---- what is done ----
   /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */
   const due = useRef<{ text: string; to?: string } | null>(null)
-  /** What was just said here, to somebody else. */
-  const [fresh, setFresh] = useState<string | null>(null)
+  /** What was just said here, and who hears of such: the lap's driver, whoever began the thread, or whom it names. */
+  const [fresh, setFresh] = useState<{ id: string; name: string } | null>(null)
   const send = async (e: Event) => {
     e.preventDefault()
     const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
@@ -169,7 +169,8 @@ export default function Comments(props: CommentsProps) {
       key.forget()
       wait(c)
       const asked = top ? all.find((x) => x.id === top) : undefined
-      setFresh(import.meta.env.VITE_ONLINE && !post.source && (post.author.id !== me?.id || (!!asked && asked.author.id !== me?.id)) ? c.id : null)
+      const to_ = was.answered && words.includes(`@${was.answered.author.handle}`) ? was.answered.author : asked && asked.author.id !== me?.id ? asked.author : post.author
+      setFresh(import.meta.env.VITE_ONLINE && !post.source && to_.id !== me?.id ? { id: c.id, name: to_.name } : null)
       // The driver's own answer is one: "Mark answered" under it was asked about by everybody (SRV-101).
       if (asked && was.answered?.id === asked.id && !asked.answered && isQuestion(asked) && !words.includes('?') && post.author.id === me?.id && asked.author.id !== me.id) tick(asked)
       thread.put((was) => { const left = was.items.filter((x) => x.id !== c.id); return { ...was, items: [...left, c], total: was.total + left.length + 1 - was.items.length } })
@@ -268,7 +269,7 @@ export default function Comments(props: CommentsProps) {
               {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
             </div>
           ) : null}
-          {fresh === c.id ? <p class="cm-told"><Icon name="check" size={12} />Posted. Drivers read of comments in Activity.</p> : null}
+          {fresh?.id === c.id ? <p class="cm-told"><Icon name="check" size={12} />Posted. {fresh.name} sees new comments in Activity.</p> : null}
           {pending ? null : (
             <div class="cm-does">
               {post.commentsFor ? null : <button type="button" data-do="reply" aria-label={`Reply to ${c.author.name}`} onClick={() => reply(c)}>Reply</button>}
