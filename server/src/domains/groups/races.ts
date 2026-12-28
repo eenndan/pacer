@@ -1,7 +1,7 @@
 // A club's race days (SRV-98, migrations/0110_race.sql). Who made the club writes them; who is in it reads them, from the moment they are to the moment they leave; to anybody else there is none: most of those who stand
 // there have no account and were never asked. What a step does is said once, in web/src/clubs/race.ts, for the page does the same with what it could not send yet.
 import { DRIVER, RACE, RACE_ID, goodOp, tidy, type Race, type RaceHead, type RaceOp } from '../../../../web/src/clubs/race'
-import { SocialError, type Conditions, type Page } from '../../../../web/src/social/contracts'
+import { KEY_RE, SocialError, type Conditions, type Page } from '../../../../web/src/social/contracts'
 import { cursorIn, cursorOf, lost, mayNot, need, no, wordIn, type Ctx } from '../../ctx'
 import { limit } from '../../limit'
 import { tell } from '../../live'
@@ -30,11 +30,11 @@ async function whole(c: Ctx, r: Row): Promise<Race> {
     c.all<{ id: string; name: string | null; off: number }>(sql`SELECT h.user_id AS id, (SELECT name FROM users u WHERE u.id = h.user_id AND ${inSight(c, of('h.user_id'))}) AS name, h.off FROM race_hands h WHERE h.race_id = ${r.id}`),
     c.all<{ driver_id: string; heat: number; kart: string }>(sql`SELECT driver_id, heat, kart FROM race_karts WHERE race_id = ${r.id}`),
     c.all<{ id: string; kart: string; name: string; u: string | null; left: string | null }>(sql`SELECT d.id, d.kart, d.name, (SELECT name FROM users WHERE id = d.user_id AND leaves_at IS NOT NULL) AS left, CASE WHEN ${inSight(c, of('d.user_id'))} THEN d.user_id END AS u FROM race_drivers d WHERE d.race_id = ${r.id}`),
-    c.all<{ driver_id: string; heat: number; ms: number; at: number; struck_at: number | null; why: string | null; back_at: number | null; by_id: string | null; struck_by: string | null }>(sql`SELECT driver_id, heat, ms, at, struck_at, why, back_at, by_id, struck_by FROM race_times WHERE race_id = ${r.id}`)])
+    c.all<{ driver_id: string; heat: number; ms: number; at: number; struck_at: number | null; why: string | null; back_at: number | null; by_id: string | null; struck_by: string | null; kart: string | null }>(sql`SELECT driver_id, heat, ms, at, struck_at, why, back_at, by_id, struck_by, kart FROM race_times WHERE race_id = ${r.id}`)])
   const seen = hands.filter((h) => h.name !== null), nth = (id: string | null) => (id === null ? {} : { n: seen.findIndex((h) => h.id === id) })
-  return { id: r.id, club: r.club_id, title: r.title, on: r.on_date, heats: JSON.parse(r.heats) as Conditions[], ...(r.final_at ? { final: r.final_at } : {}), ...(r.final_at && r.out_at ? { out: { n: r.out_n, at: r.out_at } } : {}), ...(r.by_id && r.name && r.sees ? { by: { id: r.by_id, name: r.name, handle: r.handle! } } : {}), ...(r.by_id === c.who ? { mine: true as const } : {}), ...(r.by_id === c.who || hands.some((h) => h.id === c.who && !h.off) ? { may: true as const } : {}),
+  return { id: r.id, club: r.club_id, title: r.title, on: r.on_date, heats: JSON.parse(r.heats) as Conditions[], ...(r.final_at ? { final: r.final_at } : {}), ...(r.final_at && r.out_at ? { out: { n: r.out_n, at: r.out_at } } : {}), ...(r.by_id && r.name && r.sees ? { by: { id: r.by_id, name: r.name, handle: r.handle! } } : {}), ...(r.by_id === c.who ? { mine: true as const } : {}), ...(r.by_id === c.who || (r.sees && hands.some((h) => h.id === c.who && !h.off)) ? { may: true as const } : {}),
     hands: seen.map((h) => ({ id: h.id, name: h.name!, ...(h.off ? { off: true as const } : {}) })), karts: karts.map((k) => ({ driver: k.driver_id, heat: k.heat, kart: k.kart })),
-    drivers: drivers.map((d) => ({ id: d.id, kart: d.kart, name: d.left !== null && alike(d.name, d.left) ? '' : d.name, ...(d.u ? { user: d.u } : {}) })), times: times.map((t) => ({ driver: t.driver_id, heat: t.heat, ms: t.ms, at: t.at, ...(t.struck_at ? { struck: { at: t.struck_at, why: t.why ?? '' } } : {}), ...(t.back_at && !t.struck_at ? { back: t.back_at } : {}), ...by('by', nth(t.by_id)), ...by('cut', nth(t.struck_by)) })) }
+    drivers: drivers.map((d) => ({ id: d.id, kart: d.kart, name: d.left !== null && alike(d.name, d.left) ? '' : d.name, ...(d.u ? { user: d.u } : {}) })), times: times.map((t) => ({ driver: t.driver_id, heat: t.heat, ms: t.ms, at: t.at, ...(t.struck_at ? { struck: { at: t.struck_at, why: t.why ?? '' } } : {}), ...(t.back_at && !t.struck_at ? { back: t.back_at } : {}), ...by('by', nth(t.by_id)), ...by('cut', nth(t.struck_by)), ...(t.kart ? { kart: t.kart } : {}) })) }
 }
 
 const by = (as: 'by' | 'cut', x: { n?: number }): { by?: number; cut?: number } => (x.n === undefined ? {} : { [as]: x.n })
@@ -46,9 +46,9 @@ function laid(id: string, k: RaceOp['k'], ops: readonly RaceOp[], now: number, /
     case 'driver': return [sql`INSERT INTO race_drivers (race_id, id, kart, name) SELECT ${id}, ${v('id')}, ${v('kart')}, ${v('name')} FROM json_each(${all}) o WHERE 1 ORDER BY o.key
       ON CONFLICT (race_id, id) DO UPDATE SET kart = excluded.kart, name = excluded.name, user_id = CASE WHEN name = excluded.name THEN user_id END, looked = CASE WHEN name = excluded.name THEN looked ELSE 0 END WHERE excluded.name <> ''`]
     case 'out': return [sql`UPDATE races SET out_n = out_n + x.n, out_at = ${now} FROM (SELECT COUNT(*) AS n FROM race_drivers WHERE race_id = ${id} AND id IN (SELECT ${v('id')} FROM json_each(${all}) o)) x WHERE id = ${id} AND final_at IS NOT NULL AND x.n > 0`, sql`DELETE FROM race_drivers WHERE race_id = ${id} AND id IN (SELECT ${v('id')} FROM json_each(${all}) o)`]
-    case 'time': return [sql`INSERT INTO race_times (race_id, driver_id, heat, ms, at, by_id) SELECT d.race_id, d.id, ${v('heat')}, ${v('ms')}, ${now}, ${hand} FROM json_each(${all}) o JOIN race_drivers d ON d.race_id = ${id} AND d.id = ${v('driver')} WHERE 1 ON CONFLICT DO NOTHING`]
+    case 'time': return [sql`INSERT INTO race_times (race_id, driver_id, heat, ms, at, by_id, kart) SELECT d.race_id, d.id, ${v('heat')}, ${v('ms')}, ${now}, ${hand}, ${v('kart')} FROM json_each(${all}) o JOIN race_drivers d ON d.race_id = ${id} AND d.id = ${v('driver')} WHERE 1 ON CONFLICT DO UPDATE SET kart = excluded.kart WHERE excluded.kart IS NOT NULL`]
     case 'kart': return [sql`INSERT INTO race_karts (race_id, driver_id, heat, kart) SELECT d.race_id, d.id, ${v('heat')}, ${v('kart')} FROM json_each(${all}) o JOIN race_drivers d ON d.race_id = ${id} AND d.id = ${v('driver')} WHERE 1 ORDER BY o.key ON CONFLICT DO UPDATE SET kart = excluded.kart`]
-    case 'strike': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'strike' }>; return sql`UPDATE race_times SET back_at = ${x.why === null ? sql`CASE WHEN struck_at IS NULL THEN back_at ELSE ${now} END` : null}, struck_at = ${x.why === null ? null : sql`COALESCE(struck_at, ${now})`}, why = ${x.why}, struck_by = CASE WHEN (struck_at IS NULL) = ${x.why === null ? 1 : 0} THEN struck_by ELSE ${hand} END WHERE race_id = ${id} AND driver_id = ${x.driver} AND heat = ${x.heat} AND ms = ${x.ms}` })
+    case 'strike': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'strike' }>; return sql`UPDATE race_times SET back_at = ${x.why === null ? sql`CASE WHEN struck_at IS NULL THEN back_at ELSE ${now} END` : null}, struck_at = ${x.why === null ? null : sql`COALESCE(struck_at, ${now})`}, why = ${x.why}, struck_by = ${hand} WHERE race_id = ${id} AND driver_id = ${x.driver} AND heat = ${x.heat} AND ms = ${x.ms} AND CASE WHEN struck_at IS NOT NULL THEN why END IS NOT ${x.why}` })
     case 'heat': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'heat' }>; return sql`UPDATE races SET heats = (SELECT json_group_array(COALESCE(CASE WHEN n = ${x.heat} THEN ${x.is} END, json_extract(heats, '$[' || (n - 1) || ']'), 'Dry')) FROM (WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < MAX(${x.heat}, json_array_length(heats))) SELECT n FROM s)) WHERE id = ${id}` })
     case 'day': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'day' }>; return sql`UPDATE races SET title = ${x.title}, on_date = ${x.on}, heats = (SELECT json_group_array(COALESCE(json_extract(heats, '$[' || (n - 1) || ']'), 'Dry')) FROM (WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < MAX(${x.heats}, json_array_length(heats))) SELECT n FROM s)) WHERE id = ${id}` })
     case 'final': return ops.map((o) => sql`UPDATE races SET out_n = CASE WHEN final_at IS NULL THEN 0 ELSE out_n END, out_at = CASE WHEN final_at IS NULL THEN NULL ELSE out_at END, final_at = ${(o as Extract<RaceOp, { k: 'final' }>).on ? sql`COALESCE(final_at, ${now})` : null} WHERE id = ${id}`)
@@ -64,17 +64,19 @@ export const races = {
   },
   at: async (c, id: unknown): Promise<Race> => whole(c, await raceAt(c, id)),
   /** The steps of who keeps it, in their order; the first of a new one says what day it is. Sent again they change nothing. */
-  put: async (c, club: unknown, id: unknown, ops: unknown): Promise<Race> => {
+  put: async (c, club: unknown, id: unknown, ops: unknown, /** Of this sending: the same again does nothing. */ key?: unknown): Promise<Race> => {
     const k = await member(c, club), me = need(c)
     const runs_ = k.made_by === me.id, hand = runs_ ? null : me.id
-    if (typeof id !== 'string' || !RACE_ID.test(id) || !Array.isArray(ops) || !ops.length || ops.length > RACE.ops) throw no('That could not be read.')
-    if (!runs_ && !(await c.one(sql`SELECT 1 FROM race_hands h JOIN races r ON r.id = h.race_id WHERE h.race_id = ${id} AND r.club_id = ${k.id} AND h.user_id = ${me.id} AND h.off = 0`))) throw mayNot('Only who runs the club types here, and whom they let.')
+    if (typeof id !== 'string' || !RACE_ID.test(id) || !Array.isArray(ops) || !ops.length || ops.length > RACE.ops || (key !== undefined && key !== null && (typeof key !== 'string' || !KEY_RE.test(key)))) throw no('That could not be read.')
+    if (!runs_ && !(await c.one(sql`SELECT 1 FROM race_hands h JOIN races r ON r.id = h.race_id WHERE h.race_id = ${id} AND r.club_id = ${k.id} AND h.user_id = ${me.id} AND h.off = 0 AND ${inSight(c, of('r.by_id'))}`))) throw mayNot('Only who runs the club types here, and whom they let.')
     const steps = ops.map(tidy)
     if (!steps.every(goodOp)) throw no('That could not be read.')
     await limit(c, 'race', 1200, HOUR)
     const had = await rowAt(c, id), first = steps[0]!
     if (had && had.club_id !== k.id) throw lost('That race day')
     if (!had && first.k !== 'day') throw lost('That race day')
+    const been = async (): Promise<boolean> => typeof key === 'string' && !!(await c.one(sql`SELECT 1 FROM race_sent WHERE race_id = ${id} AND key = ${key}`))
+    if (had && await been()) return whole(c, had)
     // Refused before anything is laid in: the page asks the same of itself, and none of those who are there make room for one more.
     if (had) {
       const news = JSON.stringify(steps.flatMap((o) => (o.k === 'driver' ? [o.id] : []))), n = (await c.one<{ d: number; t: number }>(sql`SELECT (SELECT COUNT(*) FROM race_drivers WHERE race_id = ${id} AND id NOT IN (SELECT value FROM json_each(${news}))) AS d, (SELECT COUNT(*) FROM race_times WHERE race_id = ${id}) AS t`))!
@@ -86,10 +88,10 @@ export const races = {
     for (const o of steps) { const run = runs.at(-1), its = (x: RaceOp) => (x.k === 'driver' || x.k === 'out' ? x.id : ''); if (run && run[0]!.k === o.k && !(o.k === 'driver' && run.some((x) => its(x) === o.id)) && !(o.k === 'out' && run.some((x) => its(x) === o.id))) run.push(o); else runs.push([o]) }
     // Each a moment after the one before, as they were done: what was struck out after "final" came after it, though both waited for a line.
     const named = steps.some((o) => o.k === 'driver' && o.name)
-    await c.batch([...make, ...runs.flatMap((run, i) => laid(id, run[0]!.k, run, c.now + i, hand)),
+    await c.batch([...make, ...(typeof key === 'string' ? [sql`INSERT INTO race_sent (race_id, key) SELECT id, ${key} FROM races WHERE id = ${id}`] : []), ...runs.flatMap((run, i) => laid(id, run[0]!.k, run, c.now + i, hand)),
       // Who of the club has that very name, and no other in it has: that is them, unless they stand there already. They can say that it is not.
       ...(named ? [sql`UPDATE OR IGNORE race_drivers SET user_id = (SELECT MIN(u.id) FROM club_members m JOIN users u ON u.id = m.user_id WHERE m.club_id = ${k.id} AND m.left_at IS NULL AND u.banned_at IS NULL AND u.name = race_drivers.name COLLATE NOCASE HAVING COUNT(*) = 1)
-        WHERE race_id = ${id} AND user_id IS NULL AND looked = 0 AND name <> ''`, sql`UPDATE race_drivers SET looked = 1 WHERE race_id = ${id} AND looked = 0`] : [])])
+        WHERE race_id = ${id} AND user_id IS NULL AND looked = 0 AND name <> ''`, sql`UPDATE race_drivers SET looked = 1 WHERE race_id = ${id} AND looked = 0`] : [])]).catch(async (e: unknown) => { if (!(await been())) throw e })   // twice at the same moment: the other one did it
     const now = await rowAt(c, id)
     if (!now) throw no('This club has no room for more race days.')
     await heard(c, k.id)
@@ -115,7 +117,7 @@ export const races = {
     if (typeof whom !== 'string' || whom === me.id || typeof on !== 'boolean') throw no('That could not be read.')
     await limit(c, 'race-hand', 60, HOUR)
     if (!on) await c.run(sql`UPDATE race_hands SET off = 1 WHERE race_id = ${r.id} AND user_id = ${whom}`)
-    else if (!(await c.run(sql`INSERT INTO race_hands (race_id, user_id) SELECT ${r.id}, m.user_id FROM club_members m WHERE m.club_id = ${r.club_id} AND m.user_id = ${wordIn(whom)} AND m.left_at IS NULL AND ${inSight(c, of('m.user_id'))} AND (SELECT COUNT(*) FROM race_hands WHERE race_id = ${r.id}) < ${HANDS} ON CONFLICT DO UPDATE SET off = 0`))) throw no('They are not in the club, or there are too many who type.')
+    else if (!(await c.run(sql`INSERT INTO race_hands (race_id, user_id) SELECT ${r.id}, m.user_id FROM club_members m WHERE m.club_id = ${r.club_id} AND m.user_id = ${wordIn(whom)} AND m.left_at IS NULL AND ${inSight(c, of('m.user_id'))} AND (SELECT COUNT(*) FROM race_hands WHERE race_id = ${r.id} AND off = 0 AND user_id <> ${wordIn(whom)}) < ${HANDS} ON CONFLICT DO UPDATE SET off = 0`))) throw no('They are not in the club, or there are too many who type.')
     await heard(c, r.club_id)
     return whole(c, r)
   },

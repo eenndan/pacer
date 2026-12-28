@@ -1,6 +1,6 @@
 // tsx src/clubs/race_check.ts: who came where on a race day, and what is read out of a list (SRV-98).
 import assert from 'node:assert/strict'
-import { besides, blank, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
+import { besides, blank, doubles, joined, moved, strays, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
 
 assert.deepEqual(['43.512', '43,5', '1:03.250', '1.03.25', '61.2', '43', '1:73.2', '0.4', '12:3', 'x'].map(msOf), [43512, 43500, 63250, 63250, 61200, null, null, null, null, null])
 assert.deepEqual(['7', '#07', '12a', '0', '', 'a b', '1234567'].map(kartOf), ['7', '7', '12A', '0', null, null, null])
@@ -39,4 +39,11 @@ assert.equal(q.drivers.length, 3)
 assert.deepEqual([opsOf(q, linesOf('12 Hana 39.9').rows, 3), otherNames(q, linesOf('12 Hana 39.9\n8 Milo 39.8').rows, 3)], [[{ k: 'time', driver: '12', heat: 3, ms: 39900 }], [{ kart: '12', list: 'Hana', to: 'Hana', toKart: '41' }, { kart: '8', list: 'Milo', to: 'Jarl', toKart: '8' }]])
 assert.deepEqual(opsOf(q, linesOf('12 39.9').rows, 3).map((o) => o.k), ['driver', 'time'])
 q = all(q, [{ k: 'time', driver: '12', heat: 3, ms: 40200 }]); assert.deepEqual(besides(q, '12', 3).map((t) => t.ms), [40200])
+// A number typed on a phone that had not heard of the change: it is asked who drove it, both ways round; and a nameless one is put with its driver.
+q = all(q, [{ k: 'time', driver: '8', heat: 3, ms: 38000, kart: '8' }]); assert.deepEqual(strays(q, 3).map((x) => [x.t.ms, x.is.name, x.other.name]), [[38000, 'Milo', 'Jarl']])
+assert.equal(strays(all(q, [{ k: 'time', driver: '8', heat: 3, ms: 38000, kart: '30' }]), 3).length, 0)
+let w = all(q, moved(strays(q, 3)[0]!.t, strays(q, 3)[0]!.other)); assert.deepEqual([strays(w, 3).length, heatOf(w, 3)[0]!.d.name], [0, 'Jarl'])
+w = all(q, [{ k: 'driver', id: '41', kart: '41', name: '' }, { k: 'time', driver: '41', heat: 3, ms: 37000, kart: '41' }]); assert.deepEqual(doubles(w, 3).map((x) => [x.kart, x.all.map((d) => d.name)]), [['41', ['Hana', '']]])
+w = all(w, joined(w, w.drivers.find((d) => d.id === '41')!, w.drivers.find((d) => d.id === '12')!)); assert.deepEqual([doubles(w, 3).length, heatOf(w, 3)[0]!.d.name, w.drivers.length], [0, 'Hana', 3])
+assert.deepEqual(step(q, { k: 'time', driver: '12', heat: 1, ms: 41000 }, 1, 2).times.at(-1)!.by, 2)
 console.log('clubs, race day: ok')

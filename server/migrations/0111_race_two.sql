@@ -8,3 +8,7 @@ CREATE TABLE race_karts (race_id TEXT NOT NULL, driver_id TEXT NOT NULL, heat IN
 -- Who typed it, and who struck it out or let it count again, where that is not who runs the club; 'gone': their account is deleted (domains/account/leave.ts).
 ALTER TABLE race_times ADD COLUMN by_id TEXT;
 ALTER TABLE race_times ADD COLUMN struck_by TEXT;
+-- The number that was typed, where a phone may not have heard yet that it is another driver's.
+ALTER TABLE race_times ADD COLUMN kart TEXT;
+-- What was sent, by the key of each sending: one whose answer was lost comes again, and must not undo what somebody else has done since.
+CREATE TABLE race_sent (race_id TEXT NOT NULL REFERENCES races(id) ON DELETE CASCADE, key TEXT NOT NULL, PRIMARY KEY (race_id, key)) WITHOUT ROWID;
