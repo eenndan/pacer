@@ -24,6 +24,8 @@ interface Props {
 }
 /** So near its middle a press is a pin's own, not the strip's under it. */
 const PIN_PX = 9
+/** So near a corner's name a press under the strip is the name's. */
+const NAME_PX = 22
 export function Scrubber(props: Props) {
   const { span: [from, to], ta, tb } = props, room = to - from || 1
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -77,15 +79,22 @@ export function Scrubber(props: Props) {
     clearTimeout(away.current)
     away.current = setTimeout(() => setNear(false), 8000)
   }
+  /** Pressed among the names, and not dragged: the nearest. */
+  const down = useRef(NaN), named = (e: MouseEvent) => {
+    const r = props.root.current!.getBoundingClientRect(), strip = canvas.current!.getBoundingClientRect(), off = (m: Mark) => Math.abs(r.left + clamp((m.at - from) / room, 0, 1) * r.width - e.clientX)
+    if (!props.onMark || e.clientY < strip.bottom || Math.abs(e.clientX - down.current) > NAME_PX / 4) return
+    const m = props.marks.filter((q) => inside(q.at)).sort((p, q) => off(p) - off(q))[0]
+    if (m && off(m) <= NAME_PX) props.onMark(m)
+  }
   const x = (f: number) => `${clamp((f - from) / room, 0, 1) * 100}%`, inside = (f: number) => f >= from - 1e-6 && f <= to + 1e-6
   return (
     <div ref={props.root} class="cmp-scrub" onPointerMove={hover} onPointerLeave={leave}>
       {near && Small && films ? <Small.Thumbs key={`${films[0]?.url} ${films[1]?.url}`} a={films[0]} b={films[1]} api={peek} /> : null}
       <canvas ref={canvas} aria-hidden="true" />
-      {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class={`cmp-tick ${props.onMark ? 'go' : ''}`} style={{ left: x(m.at) }} aria-hidden="true"><span onClick={props.onMark ? () => (props.onMark as (m: Mark) => void)(m) : undefined}>{m.name}</span></i>)}
+      {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class="cmp-tick" style={{ left: x(m.at) }} aria-hidden="true"><span>{m.name}</span></i>)}
       <i class="cmp-head-at" aria-hidden="true" />
       <input ref={props.input} type="range" class="soc-scrub" min={Math.round(from * FINE)} max={Math.round(to * FINE)} step="any" disabled={props.disabled} aria-label={props.label}
-        onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />
+        onPointerDown={(e) => { down.current = e.clientX }} onClick={named} onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />
       {props.pins.filter((p) => inside(p.at)).map((p) => (
         <button key={p.id} type="button" class="cmp-pin" data-kind={p.kind ?? 'comment'} style={{ left: x(p.at) }} aria-label={p.label} title={p.label} onClick={(e) => {
           // Pressed beside its point, or under it, it is the strip that was meant: a note a little before another could not be begun there (SRV-104).

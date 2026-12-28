@@ -29,15 +29,17 @@ Everybody walked once. Standing: the films at the first corner, in seconds.
 | | small picture mended, 4 people | 1.5, 1.5, 3, 3 | 3.5, 4, 4, 4 | 5, 10, 8, 6 | 0, 2, 1, 1 | 5, 12, 11, 11 | 2, 2, 0, 0 |
 | 3 | a corner's name plays the corner, 4 people | 1.5, 1.5, 3, 3 | 4, 4, 4, 4 | 7, 5, 5, 5 | 0, 0, 0, 0 | 6, 6, 6, 6 | 1.7, 1.5, 0, 0 |
 
-**What was merged in #1739 was no better than before.** Its measure had come by the arrows, and people press the corner's name on the line. From there the film runs to the end of the lap, so all of that was waited for: 32 s of standing, with a number that climbs, where the way before stood shorter and more often. Three things were found, and are mended here:
+**What was merged in #1739 was no better than before.** Its measure had come by the arrows, and people press the corner's name on the line. From there the film runs to the end of the lap, so all of that was waited for: 32 s of standing, with a number that climbs, where the way before stood for less at a time, and again later. Three things were found, and are mended here:
 
-1. **The second film was not there.** On a phone it lies small on the large one, and since this morning (#1724, `--low`) it lay ten thousand points above the page: two sheets had given one name to two things. All eight who have walked with that since looked for "both of us", and lost two to five presses. The walk that watches the small picture only asked whether it moves. It asks now whether it is on the large one.
+1. **The second film was not there.** On a phone it lies small on the large one, and since this morning (#1724, `--low`) it lay ten thousand points above the page: two sheets had given one name to two things. All eight who walked with that (six of round 1, on 1.5 and 3 Mbit/s with #1739 or right before it, and the two of round 2 before the mend) looked for "both of us", and lost two to five presses. The walk that watches the small picture only asked whether it moves. It asks now whether it is on the large one.
 2. **A corner's name on the line is that corner**: from before it, at half speed, round and round, as by the arrows. It began in the middle of the corner and ran on into the next. The line itself still leads to the place that is pressed.
 3. **The walks had films nobody has.** Who shares a film sends a smaller copy with it, and a phone is given that. So a phone at a track needs 1.8 Mbit/s for two, not 7. Only a film whose browser could make no copy is as slow as in round 1; that is left as it is.
 
-"Loading the films" no longer lies on a clock or on the small film.
+"Loading the films" keeps off the second clock and, at the usual size of letters, off the small film.
 
-A second reader found that a jump made while the films stood still waited the old way, that two could stand for ever where the second was over, and that an old answer could keep out a new one (`online/wire.ts`). Mended.
+A second reader of this change found that the names took presses from the buttons under them, that near one another the wrong one was had, and that in a post being written the corner began at its entry: there the line is as it was. Mended before it was sent.
+
+A second reader of #1739 found that a jump made while the films stood still waited the old way, that two could stand for ever where the second was over, and that an old answer could keep out a new one (`online/wire.ts`). Mended.
 
 ## What they met beside it, not touched
 - In a corner the line shows that corner alone. To one further off it is the arrow once for each between, or the button with the corner's name, which leads back to the whole lap and looks like a list of corners (all four of round 3). *(Compare: SRV-104)*

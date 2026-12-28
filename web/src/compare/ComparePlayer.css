@@ -130,11 +130,10 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp-scrub { --at: 0%; position: relative; height: 62px; margin: 4px 8px 0; }
 .cmp-scrub canvas { position: absolute; left: 0; top: 9px; width: 100%; height: 32px; }
 .cmp-tick { position: absolute; top: 9px; width: 1px; height: 32px; background: var(--c-line); font-style: normal; pointer-events: none; }
-.cmp-tick.go { z-index: 1; } .cmp-tick.go span { pointer-events: auto; cursor: pointer; } .cmp-tick.go span::before { content: ''; position: absolute; inset: -5px -10px -8px; }
 .cmp-tick span { position: absolute; top: 34px; left: 0; translate: -50% 0; font-size: 11px; line-height: 15px; font-weight: 600; color: var(--c-2f); }
 .cmp-head-at { position: absolute; z-index: 2; left: var(--at); top: 4px; width: 3px; height: 42px; margin-left: -1.5px; border-radius: 2px; background: var(--c-fg); box-shadow: 0 0 0 1.5px var(--bg, #0b0b0d); pointer-events: none; }
 .cmp-head-at::before { content: ''; position: absolute; left: 50%; top: -3px; width: 13px; height: 13px; translate: -50% 0; border-radius: 50%; background: inherit; }
-.cmp .cmp-scrub input.soc-scrub { position: absolute; inset: 0; width: 100%; height: 50px; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; cursor: pointer; border-radius: 8px; touch-action: pan-y; }
+.cmp .cmp-scrub input.soc-scrub { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; cursor: pointer; border-radius: 8px; touch-action: pan-y; }
 .cmp-scrub input::-webkit-slider-thumb { appearance: none; width: 1px; height: 50px; opacity: 0; } .cmp-scrub input::-moz-range-thumb { width: 1px; height: 50px; border: 0; opacity: 0; }
 .cmp .cmp-pin { position: absolute; z-index: 3; top: -9px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: none; }
 .cmp-pin::before { content: ''; display: block; width: 11px; height: 11px; margin: auto; border-radius: 50% 50% 50% 2px; rotate: -45deg; background: #ffb21e; box-shadow: 0 0 0 2px var(--bg, #0b0b0d); } .cmp-pin[data-kind=drawing]::before { border-radius: 3px; background: var(--c-fg); }

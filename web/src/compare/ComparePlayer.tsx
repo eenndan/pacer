@@ -79,6 +79,7 @@ export interface ComparePlayerProps {
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
+  /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
   /** The mark that goes round by itself on arrival, the whole lap still the window (Arrive.tsx). */ round?: string
@@ -803,7 +804,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       {bare ? null : (
         <div class="cmp-bar">
           <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false} films={bare ? null : [a.clip, b?.clip ?? null]}
-            label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} onMark={wholeSpan && !drawing && !lining && pickMark} />
+            label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} onMark={!!props.names && wholeSpan && !drawing && !lining && pickMark} />
           {phone && !full && !drawing && !lining ? props.why : null}
           {drawing && Layer ? (
             <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || '2']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
