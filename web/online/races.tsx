@@ -3,4 +3,5 @@ import type { ClubTop } from '../src/social/contracts'
 import { Later } from '../src/social/ui'
 
 const load = () => import('./raceList')
-export const Races = (props: { club: ClubTop; me: string }) => <Later load={load} with={props} quiet />
+/** Its head and one line, which who runs the club always has there: what stands under it stays where it is (SRV-101). */
+export const Races = (props: { club: ClubTop; me: string }) => <Later load={load} with={props} quiet={!props.club.mine} hold={props.club.mine ? <div style={{ height: "84px" }} aria-hidden="true" /> : undefined} />
