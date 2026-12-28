@@ -84,6 +84,8 @@ export default {
     await press(main.getByRole('button', { name: 'More', exact: true }))
     await press(on('dialog', 'More').getByRole('button', { name: 'React at a place on the lap' }))
     await page.locator('#lp-react').waitFor()
+    // At once, and not once more later: it took the focus back from what had been pressed meanwhile.
+    expect(await page.evaluate(() => !!document.activeElement?.closest('#lp-react')), 'the focus is not on the emoji')
     step('the menu')
     await press(main.getByRole('button', { name: 'More', exact: true }))
     const menu = on('dialog', 'More')
@@ -92,8 +94,10 @@ export default {
     await menu.getByRole('button', { name: 'Goal set' }).waitFor()
     await press(menu.getByRole('button', { name: 'Mute, block or report' }))
     await page.getByRole('dialog').getByText(/Report/).first().waitFor()
-    await page.keyboard.press('Escape')
-    await until(page, () => !document.querySelector('dialog:modal'), 'the sheet stays')
+    // The next thing is pressed before the page is told that it has gone, as on a slow phone.
+    await page.evaluate(() => { const d = document.querySelector('dialog.soc-dialog'), ask = [...document.querySelectorAll('main button')].find((b) => b.ariaLabel === 'Open the telemetry'); d.close(); ask.focus() })
+    await until(page, () => !document.querySelector('dialog.soc-dialog'), 'the sheet stays')
+    expect(await page.evaluate(() => document.activeElement?.ariaLabel === 'Open the telemetry'), 'the sheet that went took the focus back')
     step('the telemetry')
     await press(main.getByRole('button', { name: 'Open the telemetry' }))
     await main.getByRole('button', { name: 'Brake', exact: true }).waitFor()
