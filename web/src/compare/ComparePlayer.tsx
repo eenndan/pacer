@@ -229,8 +229,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       const all = part && !now.playing && Math.abs(aim - span[0]) < 1e-3 ? (focus ? part.d : -part.d) : null, even = all !== null && 1000 * Math.abs(all) < (now.props.levelHere ?? 150)
       p.toggleAttribute('data-part', all !== null)
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
-      say(p.querySelector('b'), all === null ? text : gap(all))
-      say(p.querySelector('small'), all !== null ? `${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead so far`)   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
+      // A name and no sign (SRV-97.6): "−0.693" over "Ivo ahead" was read twice, and "+0.317" over "You ahead" as a loss.
+      say(p.querySelector('b'), `${(all === null ? text : gap(all)).replace(/^[+−]/, '')} s`)
+      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead so far`)   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
@@ -780,7 +781,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {picture(1, b, vb, chipB)}
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
-          {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
+          {b ? <div ref={pill} class="cmp-delta"><b /><small /></div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
           {phone || bare || lining ? null : pads}

@@ -38,7 +38,7 @@ export default function Workspace(props: WorkspaceProps) {
     void openSheet({ title: 'Talk over their lap' }, (close) => <>{([[q.vs!, `Against ${q.vs!.author.name}`], [mine, 'Against your lap']] as const).map(([p, title]) => <SheetRow key={p.id} icon={<Icon name="square-split-horizontal" />} title={title} line={lapTime(p.lapTimeS)} onClick={() => { close(); go(p.id) }} />)}</>)
   }
   const text = d.writing ?? '', row = here !== null ? cornerAt(laps, here) : laps.rows.find((r) => r.n === lit), corner = row?.n ?? null
-  const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}` : `${Math.round(place * laps.lengthM)} m`
+  const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}${here !== null ? `, ${Math.round(place * laps.lengthM)} m` : ''}` : `${Math.round(place * laps.lengthM)} m`
   const hints = useMemo(() => (row ? starters(row, kind).filter((s) => q.vs || !/^Watch both/.test(s)) : []), [row, kind])   // both are there only for who asked with a second one
   const pick = (n: number) => { setHere(null); props.stage.current?.play(n) }
   const add = () => {
@@ -62,12 +62,13 @@ export default function Workspace(props: WorkspaceProps) {
         : <button type="button" class="k-btn wide" onClick={talk}><Icon name="microphone" size={20} />Answer by voice</button>}
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
+        {laps.vs ? <p class="k-meta rw-of">{whoOf(laps)}: + is time lost in that corner alone, − is time won.</p> : null}
         <Losses rows={laps.rows} lit={lit} asked={q.corners} alone={!laps.vs} all={all} onPick={pick} />
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
       <section class="rw-new" aria-label="New note">
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
-        <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; setHere(f); props.onLit(cornerAt(laps, f)?.n ?? null) }}>Use the cursor's place</button></div>
+        <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; setHere(f); props.onLit(cornerAt(laps, f)?.n ?? null) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
         <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}

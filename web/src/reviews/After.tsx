@@ -31,7 +31,7 @@ export default function After(props: { q: ReviewRequest }) {
     <section class="rb" aria-label="Before and after">
       <h2 class="k-head">The next lap</h2>
       <CompareCard of={card} />
-      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Level' : `${r.dMs < 0 ? '▲ −' : '▼ +'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`}</span></li> })}</ul>
+      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Too close to tell' : `${(Math.abs(r.dMs) / 1000).toFixed(2)} s ${r.dMs < 0 ? 'quicker' : 'slower'}`}</span></li> })}</ul>
       {q.mine && q.reviews[0] ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void show()}><Icon name="paper-plane-tilt" size={20} />Show {q.reviews[0].by.name}</button> : null}
     </section>
   )

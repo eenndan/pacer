@@ -9,6 +9,7 @@ import { Icon } from '../kit/Icon'
 import { reducedMotion } from '../kit/theme'
 import type { User } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
+import { thanSaid } from '../social/quicker'
 import type { Face } from './faceOff'
 import './duels.css'
 
@@ -26,7 +27,7 @@ function faceOf(u: Pick<User, 'name' | 'avatarSeed'>): HTMLCanvasElement {
 }
 
 export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' | 'avatarSeed'>, Pick<User, 'name' | 'avatarSeed'>]; /** A stretch to go round and round in; none: the whole lap. */ window?: Span | null
-  part?: number | null; /** What each is called beside the gap. */ names: readonly [string, string]; auto?: boolean; bare?: boolean; class?: string }) {
+  part?: number | null; /** What each is called beside the gap. */ names: readonly [string, string]; /** What it comes to once both are through, as the page says it: the first less the second, s. */ end?: { s: number; level?: number; at?: string }; auto?: boolean; bare?: boolean; class?: string }) {
   const { face, window: win } = props, [a, b] = face.answer.laps.map((l) => l.lap) as [Face['laps'][0], Face['laps'][0]], from = win?.[0] ?? 0, to = win?.[1] ?? 1
   const [playing, play] = useState(!!props.auto && !reducedMotion()), [rate, setRate] = useState(1)
   const gap = useRef<HTMLSpanElement>(null), slider = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null)
@@ -52,8 +53,10 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
     if (slider.current) slider.current.value = String(Math.round((1000 * run.s) / whole))
     if (!gap.current) return
     const p = Math.min(place(0, run.s), place(1, run.s)), d = atFraction(b.t, p) - at0[1]! - (atFraction(a.t, p) - at0[0]!), ahead = Math.abs(d) < 0.005 ? null : d > 0 ? 0 : 1
-    gap.current.textContent = ahead === null ? 'Level' : `${props.names[ahead]} +${Math.abs(d).toFixed(2)}`
-    gap.current.className = `du-gap tnum ${ahead === null ? '' : `s${ahead}`}`
+    // No sign beside a name: "You +0.48" was asked whether that is good, beside a lead of 0.693 (SRV-97.6). On the way it is so far; at the end the figure the page has, not a second one.
+    const { end } = props, done = p >= to - 1e-6, s = done && end ? end.s : -d, by = done && end ? (s ? (s < 0 ? 0 : 1) : null) : ahead
+    gap.current.textContent = by === null ? (done ? 'The same time' : 'Level so far') : `${props.names[by]} ${done ? `${thanSaid(-Math.abs(s), end?.level)}${end?.at ? ` ${end.at}` : ''}` : `${Math.abs(d).toFixed(2)}\u00a0s ahead so far`}`
+    gap.current.className = `du-gap tnum ${by === null ? '' : `s${by}`}`
   }
   const now = useRef(show)
   now.current = show
