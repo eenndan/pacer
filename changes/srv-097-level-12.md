@@ -1,5 +1,5 @@
 ### Added
-- Progress says whether you are quicker than on your first day there, and what became of each advice.
+- Progress says if you are quicker than on your first day there, and what became of each advice.
 - Whoever reviews your lap sees how far you came, and what became of what they said before.
 
 ### Changed
