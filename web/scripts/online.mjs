@@ -24,6 +24,7 @@ import { deal } from './edge-runner.mjs'
 const WALKS = {
   again: { s: 13, bare: true },
   another: { s: 45 },
+  answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   club: { s: 30 },
