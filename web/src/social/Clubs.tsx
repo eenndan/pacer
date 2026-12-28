@@ -144,7 +144,7 @@ function OneClub(props: { id: string; q?: string }) {
       {tab === 'now' ? <>
         {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
-        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates and its news.</p> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
         {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
       </> : null}

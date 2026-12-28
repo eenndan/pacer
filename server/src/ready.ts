@@ -27,6 +27,14 @@ export function textsOf(env: Env): Texts | null {
   const age = years(env.LEAST_AGE)
   return web(env.TERMS_URL) && web(env.PRIVACY_URL) && worded(env.TEXTS_VERSION) && age ? { terms: env.TERMS_URL!, privacy: env.PRIVACY_URL!, version: env.TEXTS_VERSION, age } : null
 }
+/** Of the migrations this Worker was made with, those that are not in the database: `wrangler deploy` does not look, and each question of a table that is not there yet is an error in somebody's face (SRV-102). Not the last
+ *  alone: a lower number may come later. */
+async function unmigrated(env: Env): Promise<string[]> {
+  const all = (env.NEEDS ?? '').split(' ').filter(Boolean)
+  if (!all.length) return []
+  const had = new Set((await env.DB.prepare('SELECT name FROM d1_migrations').all<{ name: string }>().catch((e: unknown) => { if (/no such table/i.test(String(e))) return { results: [] }; throw e })).results.map((r) => r.name))
+  return all.filter((x) => !had.has(x))
+}
 const SAMPLE = ['users', 'tracks', 'clubs', 'challenges'] as const
 async function missing(env: Env): Promise<string[]> {
   const out = [
@@ -40,6 +48,8 @@ async function missing(env: Env): Promise<string[]> {
     !env.TURNSTILE_SITE_KEY !== !env.TURNSTILE_SECRET && 'the other half of Turnstile: TURNSTILE_SITE_KEY and the secret TURNSTILE_SECRET go together',
     env.TURNSTILE_AT !== undefined && 'nothing in place of Turnstile: TURNSTILE_AT is for a developer\'s machine',
   ].filter((x) => x !== false)
+  const less = await unmigrated(env)
+  if (less.length) return [...out, `${less.length} of the migrations in the database, from ${less[0]} to ${less.at(-1)}: "wrangler d1 migrations apply" brings them in`]
   const some = await env.DB.prepare(`SELECT ${SAMPLE.map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE sample = 1) AS ${t}`).join(', ')}`).first<Record<string, number>>()
   const invented = SAMPLE.filter((t) => some?.[t])
   return invented.length ? [...out, `a database without sample rows: there are some in ${invented.join(', ')}`] : out
