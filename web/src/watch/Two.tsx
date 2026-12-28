@@ -4,7 +4,7 @@ import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
-import { SPREAD } from '../compare/spread'
+import { within } from '../compare/spread'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { TrackArt } from '../kit/TrackArt'
@@ -38,7 +38,7 @@ export function saysOf({ a, b, compared }: Two): string {
     return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}. ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
   }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
-  const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? `, ${(compared.run.ms / 1000).toFixed(2)} s of it in ${compared.run.name}` : compared.third ? `, most of it in the ${compared.third} third` : `, ${SPREAD.toLowerCase()}`
+  const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? `, ${(compared.run.ms / 1000).toFixed(2)} s of it in ${compared.run.name}` : `, ${within(compared.rest)}`
   return most && sign * most.dMs >= most.levelMs ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead + spread
 }
 
