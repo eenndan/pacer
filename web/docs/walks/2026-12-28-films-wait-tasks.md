@@ -8,3 +8,5 @@ You are Ann, 28. You and Bob drove the same track; you have the comparison of yo
 - F2 "And in C2: watch it from before the corner until you are out of it."
 - F3 "Go on to C6. Is it the phone, the app or the line, if something stands?"
 - F4 "Watch C5 once more."
+
+**Added the same day, with #1739 merged:** the same words, by people who had not walked before, on 1.5 and on 3 Mbit/s, in three rounds. In the second and third round each film has its smaller copy beside it, as whoever shares one from their browser sends it (`online/small.ts`); in the first it had none.
