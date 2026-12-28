@@ -18,6 +18,7 @@
 //   level        Under this many seconds the gap is grey and nobody is ahead: compare/level.ts lapLevel between people, ownLevel within one recording.
 //   chrome       'full', or 'bare': pictures, names and gap alone, for a story or a card. A tap still plays.
 //   hotkeys      True: the keys work anywhere on the page (one player to a page), else with the focus in the player.
+//   finish       True: at the line of the whole lap both stand for a moment, with who was first, before they go round.
 //   sameCamera   False: Wipe and Ghost offer to line the pictures up; on a phone the button under them does.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
@@ -82,7 +83,7 @@ export interface ComparePlayerProps {
   /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (spread.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
-  /** The mark that goes round by itself on arrival, the whole lap still the window (Arrive.tsx). */ round?: string
+  /** At the line of the whole lap it stands for a moment and says who was first. */ finish?: boolean
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -120,7 +121,7 @@ const TOLD: Record<string, string> = { place: 'Both at the same place on the tra
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 /** So far from where it is to be a film is on its way there. */
-const AWAY_S = 0.4
+const AWAY_S = 0.4, LINE_S = 0.12 /* so near to the line it is over */, FINISH_MS = 2000
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
 const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)', LYING = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'
 
@@ -267,6 +268,15 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const placed = useMemo(() => drawings.map((d) => ({ d, at: placeOf(d) })).sort((x, y) => x.at - y.at), [drawings, a.clip, b?.clip])
   const [shownDrawing, showDrawing] = useState<Drawing | null>(null)
   const holding = useRef<{ timer: ReturnType<typeof setTimeout>; at: number } | null>(null)
+  // ---- the finish (SRV-104.33): the whole lap jumped from the line to its start again, and who was first was gone in a blink ----
+  const [finish, setFinish] = useState(false), ends = !!props.finish && !!b && !talking && !grid && span[0] <= 0 && span[1] >= 1
+  /** It came to the line by itself: it says who was first, and goes round after a moment, where it does. */
+  const atLine = (e: ElementEngine): boolean => {
+    if (!ends || e.byHand || ((1 - now.aim) * lapS > LINE_S && !e.over)) return false
+    setFinish(true)
+    if (loop) e.stand(FINISH_MS)
+    return loop
+  }
   const release = () => { if (holding.current) { clearTimeout(holding.current.timer); holding.current = null; setHeld(false) } }
   const lapS = a.t[a.t.length - 1] ?? 1
   const passing = useRef((_was: number, _f: number) => {})
@@ -291,18 +301,19 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   useEffect(() => rest.current(), [placed])     // one just drawn stays on the picture
 
   // ---- the engine: one for the clips there are ----
-  const again = useRef(false)
+  const again = useRef(false), line = useRef(atLine)
+  line.current = atLine
   /** Where both stand at a corner's brake point, until they leave it. */
   const brakes = useRef<number | null>(null), [braking, setBraking] = useState<number | null>(null)
   /** While a talk is recorded, where the lines on the pictures were drawn: they go as the lap moves on. */
   const inkedAt = useRef<number | null>(null)
-  const left = (f: number) => { if (inkedAt.current !== null && Math.abs(f - inkedAt.current) > 1e-5) { inkedAt.current = null; setDrawing((d) => d && { ...d, shapes: [] }) } if (brakes.current !== null && Math.abs(f - brakes.current) > 1e-3) { brakes.current = null; setBraking(null) } }
+  const left = (f: number) => { if ((1 - f) * lapS > LINE_S) setFinish(false); if (inkedAt.current !== null && Math.abs(f - inkedAt.current) > 1e-5) { inkedAt.current = null; setDrawing((d) => d && { ...d, shapes: [] }) } if (brakes.current !== null && Math.abs(f - brakes.current) > 1e-3) { brakes.current = null; setBraking(null) } }
   useLayoutEffect(() => {
     const e = new ElementEngine({ stage: stage.current!, a: a.clip, b: b?.clip ?? null, va: va.current, vb: vb.current, ta: a.t, tb: b?.t ?? a.t }, {
       moved: (f) => { const was = now.aim; now.aim = f; left(f); painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
       aimed: (f) => { now.aim = f; left(f); painter.current(); rest.current() },
       shown: (i, f) => { now.seen[i] = f; painter.current() },
-      playing: (on) => { setPlaying(on); now.props.onPlaying?.(on); if (on) return; if (holding.current) e.seek(holding.current.at); else rest.current() },
+      playing: (on) => { if (!on && !holding.current && line.current(e)) return; setPlaying(on); now.props.onPlaying?.(on); if (on) return; if (holding.current) e.seek(holding.current.at); else rest.current() },
     })
     engine.current = e
     if (props.sync) props.sync.current = e
@@ -311,7 +322,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     e.sound = sound
     e.lock = lock
     e.even = even && !talking
-    e.loops = loop
+    e.loops = loop && !ends
     e.keep(partOf(span))
     e.seek(now.aim)
     // A film that comes while the lap plays joins it.
@@ -339,11 +350,12 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     const e = engine.current, moved = was.current[0] !== span[0] || was.current[1] !== span[1]
     was.current = span
     if (!e) return
-    e.loops = loop
+    e.loops = loop && !ends
     e.keep(partOf(span))
     if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(span[0])
+    if (e.standing && !(loop && ends)) e.toggle()   // it is not to go round any more
     paint()
-  }, [span[0], span[1], loop])
+  }, [span[0], span[1], loop, ends])
   useEffect(() => { const e = engine.current; if (e && props.at !== undefined && !e.playing && !holding.current && Math.abs(e.place - props.at) > 1e-9) e.seek(props.at) }, [props.at])
   useEffect(() => release, [])
 
@@ -613,16 +625,16 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const nextSound = () => setSound(sound === 'off' ? (a.clip ? 'a' : 'b') : sound === 'a' && b?.clip ? 'b' : 'off')
   const turnLock = () => setLock(lock === 'place' ? 'moment' : 'place')
   const pickMark = (m: Mark | undefined) => setSpan(m ? [m.from, m.to] : WHOLE)
-  const isMark = (m: Mark) => Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6, here = wholeSpan ? -1 : marks.findIndex(isMark), round = wholeSpan && props.round ? marks.findIndex((m) => m.name === props.round) : -1, stops = marks[here]?.stops ?? NONE
+  const isMark = (m: Mark) => Math.abs(m.from - span[0]) < 1e-6 && Math.abs(m.to - span[1]) < 1e-6, here = wholeSpan ? -1 : marks.findIndex(isMark), stops = marks[here]?.stops ?? NONE
   /** The corner before or after; from the whole lap, the one nearest the cursor that way. */
   const nextMark = (by: 1 | -1) => {
     if (!marks.length) return
-    const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, at = here >= 0 ? here : round, to = at >= 0 ? at + by : near
+    const near = by > 0 ? marks.findIndex((m) => m.at > now.aim) : marks.filter((m) => m.at < now.aim).length - 1, to = here >= 0 ? here + by : near
     pickMark(marks[(to + marks.length) % marks.length])
   }
   // The chosen one is seen where the row is wider than its room; sideways only.
   const partsRow = useRef<HTMLDivElement>(null)
-  useEffect(() => { const b = partsRow.current, e = b?.querySelector<HTMLElement>('[aria-pressed=true]'); if (b && e && b.scrollWidth > b.clientWidth) b.scrollLeft = e.offsetLeft - b.offsetLeft - (b.clientWidth - e.offsetWidth) / 2 }, [span[0], span[1], round])
+  useEffect(() => { const b = partsRow.current, e = b?.querySelector<HTMLElement>('[aria-pressed=true]'); if (b && e && b.scrollWidth > b.clientWidth) b.scrollLeft = e.offsetLeft - b.offsetLeft - (b.clientWidth - e.offsetWidth) / 2 }, [span[0], span[1]])
   /** Both stand still at it. */
   const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at); brakes.current = s.name === 'Brake' ? s.at : null; setBraking(brakes.current) }
   const nextStop = () => { if (stops.length) { const inTurn = [...stops].sort((x, y) => x.at - y.at); stopAt(inTurn.find((s) => s.at > now.aim + 1e-4) ?? inTurn[0]!) } }
@@ -767,7 +779,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const corner = marks.length && !drawing && !lining ? (
     <div class="cmp-nav" role="group" aria-label="Corner">
       {button('left', 'Corner before', () => nextMark(-1))}
-      <button type="button" class="cmp-t" disabled={wholeSpan && round < 0} title={here < 0 && round >= 0 ? 'Stay in this corner' : 'Whole lap'} aria-label={wholeSpan && round < 0 ? 'Whole lap' : here < 0 && round >= 0 ? `${marks[round]!.name}; stay in it` : `${marks[here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(here < 0 ? marks[round] : undefined)}>{wholeSpan && round < 0 ? 'Lap' : marks[here < 0 ? round : here]?.name ?? 'Part'}</button>
+      <button type="button" class="cmp-t" disabled={wholeSpan} title="Whole lap" aria-label={wholeSpan ? 'Whole lap' : `${marks[here]?.name ?? 'A part'}; back to the whole lap`} onClick={() => pickMark(undefined)}>{wholeSpan ? 'Lap' : <>{marks[here]?.name ?? 'Part'}<Ico is="x" /></>}</button>
       {button('right', 'Next corner', () => nextMark(1))}
     </div>
   ) : null
@@ -781,7 +793,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const heard = names[sound === 'a' ? 0 : 1]
   useLayoutEffect(() => { stage.current!.style.setProperty('--ar', String(ratio)) }, [ratio])
   const allPins = useMemo((): Pin[] => [...pins, ...placed.map(({ at }, i) => ({ id: `drawing-${i}`, at, label: `Drawing ${i + 1}`, kind: 'drawing' as const }))], [pins, placed])
-  const on = playing || held
+  const on = playing || held, won = finish && b ? gapTold(a.t, b.t, 1, props.focus ?? 0, level) : null
   return (
     <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-compact={compact} data-bare={bare || undefined}
       data-idle={(idle && playing && !drawing && !lining) || undefined} data-lining={lining ? (lining.points ? 'points' : 'hand') : undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
@@ -797,6 +809,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
           {phone || bare || lining ? null : pads}
+          {ends ? <p class="cmp-told" role="status">{won ? `Finish: ${won.first === null ? 'level' : `${names[won.first]} ${won.text.replace(/^[+−]/, '')} seconds quicker`}` : ''}</p> : null}
+          {won ? <p class="cmp-finish" aria-hidden="true"><small>Finish</small>{won.first === null ? <><b>Level</b><span>{won.text.replace(/^[+−]/, '')} s apart, too close to tell</span></> : <><b>{names[won.first]}</b><span>{won.text.replace(/^[+−]/, '')} s quicker</span></>}</p> : null}
           {held ? <span class="cmp-held"><Ico is="pause" />Held</span> : null}
           {on || drawing || lining || (!phone && !bare) ? null : <span class="cmp-big" aria-hidden="true"><Ico is="play" /></span>}
         </div>
@@ -837,8 +851,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       )}
       {marks.length && !bare && !drawing && !lining ? (
         <div ref={partsRow} class="cmp-parts" role="group" aria-label="Part of the lap">
-          <button type="button" aria-pressed={wholeSpan && round < 0} onClick={() => pickMark(undefined)}>Whole lap</button>
-          {marks.map((m, i) => <button key={m.name} type="button" aria-pressed={isMark(m) || i === round} onClick={() => pickMark(m)}>{m.name}</button>)}
+          <button type="button" aria-pressed={wholeSpan} onClick={() => pickMark(undefined)}>Whole lap</button>
+          {marks.map((m) => <button key={m.name} type="button" aria-pressed={isMark(m)} onClick={() => pickMark(m)}>{m.name}</button>)}
         </div>
       ) : null}
       {(phone && !bare) || compact ? (

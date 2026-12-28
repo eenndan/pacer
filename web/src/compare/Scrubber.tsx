@@ -89,7 +89,7 @@ export function Scrubber(props: Props) {
   const x = (f: number) => `${clamp((f - from) / room, 0, 1) * 100}%`, inside = (f: number) => f >= from - 1e-6 && f <= to + 1e-6
   return (
     <div ref={props.root} class="cmp-scrub" onPointerMove={hover} onPointerLeave={leave}>
-      {tb ? <span class="cmp-scrub-is" aria-hidden="true">Ahead or behind so far</span> : null}{/* green over a corner that is lost, and nothing said why (SRV-104.30) */}
+      {tb ? <span class="cmp-scrub-is" aria-hidden="true">{from <= 0 && to >= 1 ? 'Ahead or behind so far' : 'Won or lost from here on' /* it begins at nothing there: red under "You ahead on the lap so far" (SRV-104.33) */}</span> : null}{/* green over a corner that is lost, and nothing said why (SRV-104.30) */}
       {near && Small && films ? <Small.Thumbs key={`${films[0]?.url} ${films[1]?.url}`} a={films[0]} b={films[1]} api={peek} /> : null}
       <canvas ref={canvas} aria-hidden="true" />
       {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class="cmp-tick" style={{ left: x(m.at) }} aria-hidden="true"><span>{m.name}</span></i>)}

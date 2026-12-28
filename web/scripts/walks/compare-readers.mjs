@@ -29,7 +29,7 @@ export default {
   // Posted while they run: the post begins where they were, not at the line, and has no note nobody wrote.
   'compare-posted-as-it-runs': async ({ page, go, on }) => {
     await go(COACH)
-    await until(page, () => document.querySelector('.cmp-play')?.getAttribute('aria-label') === 'Pause' && document.querySelector('.cmp-scrub input').value > 200, 'the films do not begin by themselves')
+    await until(page, () => document.querySelector('.cmp-play')?.getAttribute('aria-label') === 'Pause' && document.querySelector('.cmp-scrub input').value > 40, 'the films do not begin by themselves')
     const was = await at(page)
     await on('button', 'Post comparison').click()
     await page.getByLabel('Title').waitFor()
@@ -222,7 +222,7 @@ export default {
       const [b, small, at, film] = await Promise.all([page.locator('.cs-first b').innerText(), page.locator('.cs-first small').innerText(), page.locator('.cs-first').boundingBox(), page.locator('.cs-pin').boundingBox()])
       expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
       // Every other figure of seconds on the first screen says of what it is.
-      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > span').innerText()])
+      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > button > span').innerText()])
       expect(/so far/.test(gap) && /^You lose most in C\d+ and out of it\s+\d\.\d\d s, (but win more|and win (most|some) of it back) elsewhere$/.test(most), `on the film: ${gap} | ${most}`)
     }
     step('in a post')
