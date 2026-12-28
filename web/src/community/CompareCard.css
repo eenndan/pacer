@@ -1,6 +1,6 @@
 .cc { display: block; min-width: 0; overflow: hidden; border-radius: var(--r-l); background: var(--sf1); color: var(--fg); }
 .cc-media { position: relative; aspect-ratio: 4 / 3; background: #0b0b0d; }
-.cc-map { position: absolute; inset: 0; display: block; background: radial-gradient(90% 80% at 55% 40%, #1d1512, #0b0b0d 75%); }
+.cc-map { cursor: pointer; position: absolute; inset: 0; display: block; background: radial-gradient(90% 80% at 55% 40%, #1d1512, #0b0b0d 75%); }
 .cc-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cc-media > .k-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cc-play.k-icon-btn { position: absolute; left: var(--s2); bottom: var(--s2); background: #ffffff24; }
@@ -17,7 +17,7 @@
 .cc.one.tile > .cc-media { aspect-ratio: 16 / 10; } .cc.one.tile > .cc-media::after { content: ""; position: absolute; inset: calc(45% - var(--up, 0px) * 3) 0 0; background: var(--g-scrim); } .cc.one.tile.placed > .cc-media::after { content: none; /* it lay over the corner; the track leaves the time its room */ } .cc-time { position: absolute; z-index: 1; left: var(--s3); bottom: var(--s2); color: #fff; }
 .cc-side.s1 .cc-name > i { background: var(--rival); } .cc-side.s2 .cc-name > i { background: var(--third); } .cc-side.s3 .cc-name > i { background: var(--fourth); }
 [data-theme=light] .cc-name > i { color: #fff; }
-.cc-line { min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cc-line { min-height: 18px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .cc.row { display: grid; grid-template-columns: 116px minmax(0, 1fr); border-radius: var(--r-m); }
 .cc.row .cc-media { aspect-ratio: auto; min-height: 104px; }
 .cc.row .cc-sides { grid-auto-flow: row; gap: 6px; }

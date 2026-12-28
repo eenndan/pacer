@@ -18,6 +18,5 @@
 .an-got-ask { display: flex; align-items: center; gap: var(--s2); } .an-got-ask input { flex: 1; min-width: 0; border-radius: 999px; }
 .an-got-film .cmp-delta, .an-got-film .cmp-chip .r { display: none; }   /* the gap since the line, of a corner that is told by itself */
 .an-got-here { position: absolute; z-index: 5; left: 50%; top: 50%; translate: -50% -50%; padding: 8px 16px; border-radius: 99px; background: #f5f5f7; color: #0b0b0d; font-size: 15px; font-weight: 750; width: max-content; max-width: calc(100% - 24px); text-align: center; pointer-events: none; }
-.an-got-said { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; } .an-got-said b { color: var(--fg-2); font-weight: 650; }
 .an-got-all { height: auto; padding-block: 8px; white-space: normal; text-align: left; }
 :root[data-big] .an-got-others { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .an-got-film { --c-h: 76vh; } :root[data-big] .an-got-say { align-items: flex-start; } :root[data-big] .an-got .k-btn { height: auto; padding-block: 8px; white-space: normal; }
