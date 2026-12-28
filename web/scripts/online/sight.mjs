@@ -32,7 +32,9 @@ try {
   await unbroken(864e5, 30)   // a day is made of a lap that was driven on it
   const drive = await sampleDrive(), lap = (track) => ({ track, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Wide at the hairpin, twice', visibility: 'public' })
   const his = await boss.ask('social/share', lap({ name: `Farm track ${salt}` }))
-  await ann.ask('social/share', lap({ id: his.track.id }))
+  await boss.ask('social/share', lap({ id: his.track.id }))
+  const hers = await ann.ask('social/share', lap({ id: his.track.id }))
+  await boss.ask('more/clubs/tell', club.id, { text: 'Look where the second one loses it', attach: { kind: 'compare', a: his.id, b: hers.id } }, crypto.randomUUID())
   const talk = await ann.ask('community/messages/startThread', [boss.handle])
   await ann.ask('community/messages/send', talk.id, { text: 'I bring the trailer' })
   const duel = await boss.ask('community/duels/askDuel', { handle: ann.handle, trackId: his.track.id, vehicleClass: 'Senior', format: 'best', days: 7 })
@@ -49,6 +51,15 @@ try {
     // What only a server's app has behind a press: the code a club is joined by, and club news among what shows in Activity.
     if (who === boss) await everyState(who, [
       ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^Invite/ }).first().click(); await who.page.locator('.inv-code').waitFor() }],
+      ['what a club is told, with laps', async () => {
+        const { page } = who
+        await who.go(`#/club/${club.id}`)
+        await page.getByRole('button', { name: 'Tell everybody' }).first().click()
+        await page.getByLabel('What should everybody know?').fill('Who is quicker here?')
+        await page.getByRole('button', { name: 'Leave it out' }).or(page.getByRole('button', { name: 'Add laps to compare' })).waitFor()
+        if (await page.getByRole('button', { name: 'Add laps to compare' }).count()) { await page.getByRole('button', { name: 'Add laps to compare' }).click(); const pick = page.getByRole('dialog', { name: 'Attach' }); for (const i of [0, 1]) await pick.locator('.ap-list button').nth(i).click(); await pick.getByRole('button', { name: /^Attach/ }).last().click() }
+        await page.getByRole('button', { name: 'Leave it out' }).waitFor()
+      }],
       ['what shows in Activity', async () => { await who.go('#/activity'); await who.page.getByRole('button', { name: 'What shows in Activity' }).click(); await who.page.getByRole('switch', { name: /Club news/ }).waitFor() }],
     ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
   }))

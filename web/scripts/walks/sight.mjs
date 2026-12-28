@@ -12,6 +12,7 @@ const FILMS = /^#\/(watch|stories|learn)/
 /** In the page, whole and with no bar over it: each word that is there, where, in what ink. Which of them lie on each other, and which are cut to less than half. */
 const words = () => {
   for (const e of document.querySelectorAll('main *')) if (getComputedStyle(e).position === 'sticky') e.toggleAttribute('data-sticks', true)
+  const down = document.querySelector('dialog[open]') ? 0 : scrollY   // of a sheet the picture is of the window, wherever the page under it stands
   const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), all = [], walk = document.createTreeWalker([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange(), wrong = [], NAME = 24   // letters: what is longer is a sentence, whose beginning is enough
   const what = (e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} in .${e.parentElement.getAttribute('class') ?? ''}`
   for (let n; (n = walk.nextNode());) {
@@ -35,7 +36,7 @@ const words = () => {
     if (cut && n.data.trim().length <= NAME && cut.textContent.trimStart().startsWith(n.data.trim()) && Math.min(whole.right, cut.getBoundingClientRect().right) - whole.left < whole.width * 0.5) wrong.push(`of "${said}" less than half can be read: ${what(e)}`)
     c.clearRect(0, 0, 1, 1); c.fillStyle = css.color; c.fillRect(0, 0, 1, 1)
     const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
-    for (const box of lines) all.push({ e, lines: [box], said, what: what(e), box: [box.x, box.y + scrollY, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
+    for (const box of lines) all.push({ e, lines: [box], said, what: what(e), box: [box.x, box.y + down, box.r - box.x, box.b - box.y].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
   }
   // On each other: the letters, not the room above and below them in their line.
   const ink = (q) => (q.b - q.y) * 0.2
@@ -94,7 +95,7 @@ const eyes = async (page, ctx) => {
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const s = new CSSStyleSheet()
     // The bars stand where the window ends, and what sticks goes along: both would lie on a picture of the whole page. A picture is white: a film of snow, a yard in the sun.
-    s.replaceSync(`:root:not([data-notch]) :is(#nav, #topbar, .k-toasts) { visibility: hidden !important } main * { transition: none !important; content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
+    s.replaceSync(`:root:not([data-notch]) :is(#nav, #topbar, .k-toasts) { visibility: hidden !important } main *, dialog * { transition: none !important } main * { content-visibility: visible !important } [data-sticks] { position: relative !important; inset: auto !important }
       main .k-media:has(> .k-media-scrim) { background: #fff !important } main .k-media:has(> .k-media-scrim) > :is(img, video, canvas, .k-art) { visibility: hidden !important }
       main :is(.trk-pic, .sh:not(:has(.face))) { background: #fff !important } main :is(.trk-pic, .sh:not(:has(.face))) > :is(img, .k-art) { visibility: hidden !important }
       [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`)
@@ -232,7 +233,8 @@ export default {
     const sent = await postFor(page, go, on, 'mika_marrow', 'a=s1&b=s156&atM=174&toM=232&standsM=200'), day = await aDay(page, go, on), short = async () => { await go(`?social-as=apex_otter${sent}`); await page.locator('.an-got h1').waitFor() }
     return everyState({ page, ctx }, [
       ['a comparison one was sent', short, true],
-      ['...kept, and asked', async () => { await short(); if (await on('button', /^Keep C2/).count()) await on('button', /^Keep C2/).click(); await on('link', /^C2 is kept/).waitFor(); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
+      // One of the two comes a moment after the words: asked at once, a slow machine had neither, and nothing was pressed.
+      ['...kept, and asked', async () => { await short(); await on('button', /^Keep C2/).or(on('link', /^C2 is kept/)).waitFor(); if (await on('button', /^Keep C2/).count()) await on('button', /^Keep C2/).click(); await on('link', /^C2 is kept/).waitFor(); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
       ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
