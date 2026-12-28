@@ -154,7 +154,7 @@ for (const [i, [name, act]] of Object.entries(ACTS).entries()) {
     await act.after?.(x)
     // The next one begins as this one did.
     for (const w of [x.a, x.b]) for (const l of db('SELECT id FROM laps WHERE author_id = ? AND id <> ?', w.id, x.base)) await w.raw('social/remove', l.id)
-    for (const t of ['threads', 'duels', 'days', 'clubs', 'challenges', 'collections', 'goals', 'stories', 'highlights', 'reports', 'news', 'marks', 'kept']) db(`DELETE FROM ${t}`)
+    for (const t of ['threads', 'duels', 'days', 'clubs', 'challenges', 'collections', 'goals', 'stories', 'highlights', 'reports', 'news', 'rung', 'marks', 'kept']) db(`DELETE FROM ${t}`)
     x.reset()
     return { answer, left }
   }
