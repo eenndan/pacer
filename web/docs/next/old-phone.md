@@ -30,5 +30,17 @@ files waited two seconds for them that Cloudflare does not take; and between two
 3. **What goes over the line**: a minute of Home is 12.5 MB, 4.5 of them the app put by for later, and a lap that is opened asks 26 questions and brings 1.7 MB. Next.
 
 ## The first mend
-A press answered after the link, two builds in turn, three times each: at 4 Mbit/s 3,571 before and 2,031 now, at 1.6 Mbit/s 5,367 and 2,819. The lap can be read after 1,435 and not 1,625, or 2,161 and not 2,388. The page as it stands in the end is the same to the pixel (three readers, two sizes, light and dark).
-Held by `web/scripts/online/linked.mjs`, which holds answers back and counts: the row is there and answers while the record's lap is on its way, no film begins anew when it comes, and the lap is asked for beside the app, once.
+All of a lap's page but the lap that holds the record is drawn a round of questions sooner, with its sheets; what is held to the record comes when that is there, and where it does not come the lap is there all the same. The lap itself is asked for with the first files, and its page's code
+right after the navigation. With the first files too the code took the line from the first thing one sees, 0.25 to 0.5 s; so it waits for the navigation.
+
+Two builds in turn, the middle of five; a browser that was never here, at 4 Mbit/s and in brackets at 1.6:
+
+| ms after the link | before | now |
+|---|---|---|
+| first paint | 1,130 (1,588) | 1,135 (1,569) |
+| the lap can be read | 1,711 (2,416) | 1,583 (2,395) |
+| Like, Compare, comment and the others are there | 3,190 (5,661) | 2,107 (2,867) |
+| a press is answered | 3,502 (5,968) | 2,367 (3,121) |
+
+Its film ran after 2,790 and not 3,888 (3,467 and not 5,360): the middle of three, before the code was put behind the navigation, and not measured again since. The page as it stands in the end is the same picture (three readers, two sizes, light and dark; what differs is how many minutes ago something was, and the edge of one helmet).
+Held by `web/scripts/online/linked.mjs`, which holds answers back and counts: while the record's lap is on its way the row is there and Like, Compare, comment, React and More answer, no film begins anew when it comes and nothing opens by itself, and the lap is asked for beside the app, once.
