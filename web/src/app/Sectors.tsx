@@ -24,6 +24,7 @@
 // has a lap, so that one ⌘Z takes back a line that leaves none; such a line is never kept. Revert puts the loader's line
 // back. Unconfirmed on an unknown track, the map says so: the desktop's dashed line, its caption and its amber sentence.
 //
+import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { suggestFromSession, type Line4 } from '../analysis/sectorSuggest'
@@ -202,6 +203,13 @@ export function adopt(s: Session, name: string, done: () => void): void {
   if (!s.track.provisional) return as()
   retime(s, s.track.line, true, false, () => as())
 }
+/** SRV-100: laps begin on this line, the driver says: another straight's, or the one there is. */
+export function setLine(s: Session, line: Line4, done: (ok: boolean) => void): void {
+  if (busy(s)) return done(false)
+  lastKey = null
+  push(s)
+  retime(s, line, true, true, done)
+}
 /** Whether there is anything to save: lines of a recording with laps that no track has already. */
 const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && (!s.track.name || (!!s.track.fitted && !near(s.track.line, s.track.fitted)))
 
@@ -217,7 +225,7 @@ function refuse(s: Session): void {
 
 /** The Session as the new line cuts it, onto the shown one (a new object would rebuild the player). */
 function take(s: Session, cut: Cut, tables: Tables | null): void {
-  const was = s.laps, { name } = s.track, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
+  const was = s.laps, had = s.corners, { name } = s.track, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
   for (const [k, v] of Object.entries(cut)) if (v === undefined) delete into[k]; else into[k] = v
   s.track = { ...s.track, name }   // WEB-184: the worker has the one from before the track was renamed (social/Logbook.tsx)
   delete s.drifted
@@ -225,6 +233,7 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   delete s.film
   if (st.view) store.set({ view: null })
   setTables(s, tables)
+  if (had && !sameLaps(was, s.laps)) void import('./keepNext').then((m) => m.moved(s, had)).catch((e) => console.warn('[sectors] what was kept for the next session has its old place:', e))
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best
   const at = i === null ? undefined : s.laps.find((l) => l.valid && i >= l.startIdx && i < l.endIdx)
   const n = sameLaps(was, s.laps) && st.selectedLapN !== null ? st.selectedLapN : at?.n ?? s.summary.fastestN
@@ -485,7 +494,7 @@ function Cue({ p }: { p: number[] }) {
   return (
     <>
       <svg class="start-dash" aria-hidden="true"><line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} /></svg>
-      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Start line?'}</span>
+      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Laps begin here'}</span>
     </>
   )
 }
@@ -579,11 +588,11 @@ export default function SectorControls(props: { session: Session }) {
     <Handles session={s} />
     {prov ? <p id="start-why" class="soc-sr start-why">{PROVISIONAL_TIP}</p> : null}
     <p class="map-say" role="status">{said}</p>
-    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Is this the start line?' } : {})}>
+    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Where laps begin' } : {})}>
     {asks ? <>
-      <b title={PROVISIONAL_TIP}>Is this the start line?</b>
-      <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)}>Yes</button>
-      <button type="button" class="tool-chip" onClick={() => { warm(s); setEditing(true) }}>Move it</button>
+      <b title={PROVISIONAL_TIP}>Laps begin at the flag</b>
+      <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)} aria-label="Laps begin there: right">Right</button>
+      <button type="button" class="tool-chip" onPointerEnter={() => warm(s)} onClick={() => { warm(s); if (straightsOf(s).length > 1) void import('./Debrief').then((m) => m.openDebrief(null, true)).catch((x) => { console.error(x); say("That didn't load — try again.") }); else setEditing(true) }}>Not there</button>
     </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
     ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}

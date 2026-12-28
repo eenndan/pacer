@@ -38,6 +38,13 @@ export async function renamed(s: Session, was: string): Promise<void> {
   await edit({ id: cardId(by, name), by, name }, (has) => [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length)))
   await edit({ id: old.id, by, name: old.name }, (has) => has.filter((x) => !mine.some((y) => y.id === x.id)))
 }
+/** The laps begin elsewhere now, and with that every corner has another number and lies elsewhere on the lap: `had` are those of before. What is kept goes with its corner. */
+export async function moved(s: Session, had: NonNullable<Session['corners']>): Promise<void> {
+  const { of, had: card } = await cardOf(s), now = s.corners
+  if (!card || !now || !(now.refDistM > 0)) return
+  const to = had.list.flatMap((c) => { const n = now.list.find((x) => Math.hypot(x.x - c.x, x.y - c.y) < 15 && x.direction === c.direction); return n ? [{ was: c.apexDist / had.refDistM, n }] : [] })
+  await edit(of, (all) => all.map((x) => { const k = x.spot === undefined ? undefined : to.find((q) => Math.abs(q.was - x.spot!) < 0.02); if (!k) return x; const { base: _, ...rest } = x; return { ...rest, n: k.n.n, spot: k.n.apexDist / now.refDistM } }))
+}
 /** Puts it there; answers with the card's name. Throws `FULL` where three are chosen already. */
 export async function keepNext(s: Session, lead: Lead, tip: string): Promise<string> {
   const k = at(s, lead.n), { of } = await cardOf(s)

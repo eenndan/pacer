@@ -1,6 +1,6 @@
 // SRV-100: whether it matters where a lap begins, and where it could. A line that Pacer guessed was asked about on every first page, and seven of eight new people stopped at that and none
 // answered. On 92 made-up drives at 46 tracks (docs/walks/2026-12-28-start-line.md) a guess on the right straight never moved the best lap by more than 0.042 s, wherever on it the
-// line lies; on another straight it did by up to 0.34 s. So there is one thing to ask, on which straight it is, and that only where the best lap would be another one. Pure, no DOM.
+// line lies; on another straight it did by up to 0.34 s. So there is one thing to say, on which straight it is, and one press puts another right. Pure, no DOM.
 import type { Session } from '../contracts'
 
 export interface Straight { /** The corner before it and the one after it. */ from: number; to: number; /** Its middle, square to the way driven, in the Session's metres. */ line: [number, number, number, number]

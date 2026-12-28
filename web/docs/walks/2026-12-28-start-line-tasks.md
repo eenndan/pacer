@@ -3,8 +3,8 @@
 "Pacer guessed the start line. Check it" stopped seven of eight new people and was answered by none. What it is worth was measured first (below); then these tasks, walked by new
 people on the page as it is and by others on what comes of it, in the same words. What came of it: [The start line](2026-12-28-start-line.md).
 
-You are Kim, 35, with a first GoPro recording of rental karts: FILM. You know the track: the finish line, with the timing hut, is on the straight between **corner 5 and corner 6**
-as the app numbers them, about its middle. The board at the hut said that your best lap was **TRUE BEST**.
+You are Kim, 35, with a first GoPro recording of rental karts: FILM. You know the track: the finish line, with the timing hut, is on the straight between **corner 4 and corner 5**
+as the app numbers them, about its middle. The board at the hut said that your best lap was **35.98**.
 - T1 "How quick was your best lap by the app, and does that agree with the board?"
 - T2 "Where does the app think that a lap begins?"
 - T3 "Put that right, if it is wrong."
