@@ -26,14 +26,24 @@ try {
     const hold = { is: (q) => q.startsWith('/api/social/post ') && q.includes(`"${record}"`) }, v = await visitor(viewport, hold), main = v.page.getByRole('main'), like = main.getByRole('button', { name: /^Like, / })
     await v.page.goto(`${BASE}/#/lap/${id}`)
     await like.waitFor()
-    ok(`${name}: the row is there while the record's lap is still on its way`, hold.n === 1 && await main.locator('.lp[aria-busy=true]').count() === 1)
-    await like.click()
-    ok('...and Like is answered', await like.getAttribute('aria-pressed') === 'true')
+    for (let i = 0; i < 200 && !hold.n; i++) await v.page.waitForTimeout(50)
+    const dialog = v.page.getByRole('dialog'), shut = async () => { await v.page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' }) }, follow = main.getByRole('button', { name: /^Follow / })
+    ok(`${name}: the row is there while the record's lap is still on its way`, hold.n === 1 && !(await follow.count()))
+    const [liked] = await Promise.all([v.page.waitForResponse((r) => r.url().endsWith('/api/social/like')), like.click()])
+    ok('...and Like is answered, and kept', liked.ok() && await like.getAttribute('aria-pressed') === 'true' && (await v.ask('social/post', id)).likedByMe === true)
     ok('...and Compare leads on', /^#\/compare\//.test(await main.locator('.lp-go').first().getAttribute('href') ?? ''))
+    if (viewport.width < 768) {
+      await main.locator('.lp-acts').getByRole('button', { name: /comment/ }).click(); await dialog.locator('textarea').first().waitFor(); await shut()
+      ok('...and one can write a comment', true)
+      const react = main.getByRole('button', { name: 'React', exact: true }); await react.click()
+      ok('...and React has its faces', await main.locator('#lp-react button').first().isVisible()); await react.click()
+      await main.getByRole('button', { name: 'More', exact: true }).first().click(); await dialog.getByText('Mute, block or report').waitFor(); await shut()
+      ok('...and More its sheet', true)
+    } else { await main.locator('.lp-acts').getByRole('button', { name: /comment/ }).click(); ok('...and one can write a comment', await v.page.locator('textarea:visible').count() > 0) }
     await v.page.evaluate(() => { document.querySelector('.ls').kept = document.querySelector('.lp-acts').kept = true })
     if (shots) await v.page.screenshot({ path: `${shots}/${name.slice(2)}-early.png` })
-    v.free(); await main.locator('.lp:not([aria-busy])').waitFor()
-    ok('the rest comes, and picture and row are the same ones: no film begins anew, and nothing under a finger is changed for another', await v.page.evaluate(() => !!document.querySelector('.ls').kept && !!document.querySelector('.lp-acts').kept) && await like.getAttribute('aria-pressed') === 'true')
+    v.free(); await follow.waitFor()
+    ok('the rest comes, and picture and row are the same ones: no film begins anew, and nothing opens by itself', await v.page.evaluate(() => !!document.querySelector('.ls').kept && !!document.querySelector('.lp-acts').kept) && await like.getAttribute('aria-pressed') === 'true' && !(await dialog.count()))
     if (shots) { await v.page.waitForTimeout(1500); await v.page.screenshot({ path: `${shots}/${name.slice(2)}-whole.png` }) }
     await v.page.context().close()
   }
@@ -43,6 +53,10 @@ try {
   ok('its page and the lap are asked for beside the app, not after it', hold.n >= 1 && has(/\/LapPage-[\w-]+\.js/) >= 1 && has(/^\/api\/social\/post /) === 1)
   v.free(); await v.page.getByRole('main').getByRole('button', { name: /^Like, / }).waitFor()
   ok('and once', has(new RegExp(`^/api/social/post .*"${id}"`)) === 1)
+  const none = await visitor({ width: 390, height: 844 }, { is: () => false }), only = none.page.getByRole('main')
+  await none.page.route('**/api/social/post', (r) => (r.request().postData().includes(`"${record}"`) ? r.abort() : r.fallback()))
+  await none.page.goto(`${BASE}/#/lap/${id}`); await only.getByRole('button', { name: /^Follow / }).waitFor()
+  ok('and where the record does not come at all, the lap is there all the same', await only.getByRole('button', { name: /^Like, / }).isVisible() && !(await only.getByRole('alert').count()))
 } catch (e) { bad++; console.log(`FAIL ${e.message.split('\n').slice(0, 6).join(' | ')}`) }
 if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
 await browser.close()

@@ -60,8 +60,9 @@ export async function loadRefs(id: string, first?: (post: LapPost) => void, most
   const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap
   if (!best || best.id === post.id) return { ...d, record: best ? refOf(post, post.author.name) : null }
   most?.(d)
-  const record = await api.post(best.id)
-  return { ...d, record: refOf(record, record.author.name) }
+  // To whoever has the page already it is one lap less to be held to, and no fault of this one.
+  const record = await api.post(best.id).catch((e: unknown) => { if (most) return null; throw e })
+  return { ...d, record: record && refOf(record, record.author.name) }
 }
 
 /** A lap of somebody else's that the address names (WEB-112, from two drivers head to head): any lap of the same track.

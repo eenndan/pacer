@@ -1,33 +1,34 @@
 # A phone of five years ago (SRV-99, 2026-12-28)
 
-One person's way through the app, in one browser that was never here: `web/scripts/online/oldphone.mjs`. Chrome of a quick machine with the page's own threads six times slower, 390x844, behind a line of 4 or 1.6 Mbit/s with 150 ms there and back.
-NOT a phone: films are decoded at the machine's speed, and nothing here has only 3 GB. The middle of three; milliseconds. Written down before anything was built.
+One person's way through the app, in one browser that was never here: `web/scripts/online/oldphone.mjs`. Chrome of a quick machine with the page's own threads six times slower, 390x844, behind a line of 4 or 1.6 Mbit/s with 150 ms there and back
+that speaks HTTP/2 as Cloudflare does (`front.mjs`). NOT a phone: films are decoded at the machine's speed, and nothing here has only 3 GB.
 
 ## Before
-(Being taken again: this is with a test server that speaks HTTP/1.1, six files at a time. Cloudflare speaks HTTP/2, and so a lap opened from a link is read in half the time told here.)
-
-At 4 Mbit/s, and in brackets at 1.6:
+The middle of three, in milliseconds; at 4 Mbit/s, and in brackets at 1.6. Measured before anything was built.
 
 | | there | longest standing still | all of it past 50 ms | frames a second, longest gap | KB over the line | requests, of them questions |
 |---|---|---|---|---|---|---|
-| opened from a link to a lap, by somebody new | first paint 1,002 (1,195), read 3,607 (4,217), a press answered 4,487 (5,255) | 127 (123) | 187 (209) | | 906 (666) | 181, 25 |
-| its film runs | 5,074 (5,559) since the link | 0 (50) | 0 (0) | 56, 67 ms; the film 30 (29) | 3,154 (1,262) | 21, 15 |
-| Compare, two films | 1,814 (2,059) | 251 (256) | 274 (267) | 60, 17 ms; the films 30 and 30 or less (23 and 14) | 3,602 (2,041) | 106, 17 |
-| Home, scrolled a minute | 873 (933) | 255 (277) | 1,302 (1,300) | 49 (48), 433 ms (317) | 10,765 (4,952) | 979 (969), 130 |
-| a comment | 938 (883), a letter 64 (88), sent 368 (370) | 104 (88) | 142 (131) | | 3,270 (1,280) | 39, 32 |
-| Activity | 1,006 (1,026) | 237 (232) | 473 (528) | | 234 (126) | 38, 29 |
-| back | 256 (217) | 73 (85) | 28 (43) | | 4 | 4, 4 |
-| twenty laps, one after another | 294 each | 189 | 2,281 | | 15,766 | 541, 529 |
+| opened from a link to a lap, by a browser that was never here | first paint 1,083 (1,627), read 1,856 (2,622), a press answered 3,288 (5,993) | 127 (137) | 242 (270) | | 1,066 (1,003) | 178, 22 |
+| its film runs | 3,515 (6,177) since the link | 50 (58) | 0 (11) | 57 (56), 83 ms (117); the film 30 (31) | 3,078 (1,232) | 18, 12 |
+| Compare, two films | 1,704 (2,662) | 262 (277) | 303 (301) | 60 (58), 17 ms (50); the films run 5.0 and 5.4 s of 5 (3.9 and 4.1) | 4,293 (2,965) | 106, 18 |
+| Home, scrolled a minute | 1,230 (1,972) | 262 (277) | 1,200 (1,580) | 48 (47), 483 ms (417) | 12,517 (8,107) | 982 (976), 132 |
+| a comment | 711 (2,911), a letter 104 (96), sent 355 (406) | 86 (155) | 141 (208) | | 3,228 (1,748) | 38, 31 |
+| Activity | 889 (1,180) | 181 (293) | 390 (742) | | 448 (336) | 39, 29 |
+| back | 316 (330) | 95 (108) | 65 (87) | | 3 | 4, 4 |
+| ten laps, one after another | 537 (870) each | 161 (164) | 577 (655) | | 16,751 (7,381) | 274, 261 |
 
-What the page holds, swept, at the start and after each five of those laps:
+What the page holds, swept: before ten laps 512 MB, 5,269 elements and 819 listeners, after them 543 MB, 4,646 and 830; in another run after twenty 514 MB and 4,532. What is closed is given back.
 
-| laps | 0 | 5 | 10 | 15 | 20 |
-|---|---|---|---|---|---|
-| memory of its process, MB | 496 | 494 | 522 | 518 | 514 |
-| elements | 5,151 | 4,463 | 4,651 | 4,598 | 4,532 |
-| listeners | 808 | 836 | 830 | 830 | 828 |
-
-(First this said 516 to 770 MB and 13 MB lost with every lap. That was the measuring: Playwright holds an element it is answered with, and with it the page that was closed. The app gives back what it closes.)
+How the measuring was wrong first, for whoever measures next: Playwright holds an element that `waitForFunction` answers with, and with it the page that was closed (it looked like 13 MB lost with each lap); `wrangler dev` speaks HTTP/1.1, and a page of 150 small
+files waited two seconds for them that Cloudflare does not take; and between two programs of one machine lie megabytes on the way, behind which each press waited twelve seconds.
 
 ## The three dearest
-To be written once each is traced to its cause.
+1. **A lap opened from a link answers no press for 1.4 s after it can be read, 3.4 on the slower line.** Like, Compare, comment, Send and Save waited for all that the lap is held to. The last of it, the lap that holds the record, is asked for in a third round and comes behind the film; none of
+   them needs it. And the lap's own page and data were asked for only once the app around it had run, 0.3 to 0.4 s late. **Mended**, below.
+2. **Compare, Home and Activity stand still for a quarter of a second** after the press that opens them. No one cause: a heading that is looked for lays the page out that is about to go (47 ms), the row of tabs measures itself in the middle of being built (60), whether two laps are level is worked out
+   again for the same two (20 to 35, three times over in Compare), each drawn helmet is a document of its own (13 of them in Activity, some 100). Next.
+3. **What goes over the line**: a minute of Home is 12.5 MB, 4.5 of them the app put by for later, and a lap that is opened asks 26 questions and brings 1.7 MB. Next.
+
+## The first mend
+A press answered after the link, two builds in turn, three times each: at 4 Mbit/s 3,571 before and 2,031 now, at 1.6 Mbit/s 5,367 and 2,819. The lap can be read after 1,435 and not 1,625, or 2,161 and not 2,388. The page as it stands in the end is the same to the pixel (three readers, two sizes, light and dark).
+Held by `web/scripts/online/linked.mjs`, which holds answers back and counts: the row is there and answers while the record's lap is on its way, no film begins anew when it comes, and the lap is asked for beside the app, once.
