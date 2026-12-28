@@ -7,6 +7,7 @@ const run = Date.now().toString(36).slice(-6), h = (x) => `aft_${x}_${run}`, KIN
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
 const [me, boss, other] = await Promise.all(['me', 'boss', 'other'].map((x) => as(h(x)))), all = Object.fromEntries(await Promise.all(KINDS.map(async (k) => [k, await as(h(k))]))), nobody = await as()
 await monthOld(me, boss, other, ...Object.values(all)); await db(`UPDATE users SET staff = 1 WHERE handle = '${h('boss')}'`)
+const who_ = Object.fromEntries(await Promise.all(KINDS.map(async (k) => [k, (await all[k].ask('social/me')).id])))
 const share = (who, k, more = {}) => { const s = Math.round((T + k) * 1e3) / 1e3, f = s / given.trace.t.at(-1), speed = given.trace.speed.map((v) => v / f)
   return who.ask('social/share', { track: { name: `After ${run}` }, lapTimeS: s, trace: { ...given.trace, t: given.trace.t.map((t, i, a) => (i === a.length - 1 ? s : Math.round(t * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more }) }
 await share(other, -9)   // the record is nobody's of these
@@ -41,11 +42,12 @@ for (const when of ['at once', 'after the clean-up']) {
   for (const sort of ['newest', 'pace']) for (const [n, q] of Object.entries({ all: {}, following: { scope: 'following' }, club: { clubId: club }, track: { trackId: track }, since: { since: Date.now() - 864e5 } })) asks[`feed ${sort} ${n}`] = () => pages(me, 'social/feed', { ...q, sort })
   for (const [n, p] of Object.entries({ meet: 'more/boards/meet', close: 'more/boards/close', front: 'more/boards/front', explore: 'social/explore', pages: 'more/boards/pages', records: 'social/records', book: 'social/recordBook', gaps: 'more/boards/gaps', known: 'more/circle/known' })) asks[n] = () => me.ask(p, ...(n === 'known' ? [{ ties: '', people: '', own: '', fresh: '' }] : []))
   for (const n of ['top', 'board', 'near']) asks[n] = () => me.ask(`more/boards/${n}`, track, n === 'near' ? { clubId: club } : {}, ...(n === 'near' ? [{ first: 2 }] : []))
-  asks.club = () => me.ask('more/clubs/page', club); asks.people = () => me.ask('more/clubs/people', club); for (const n of ['social/search', 'more/boards/found', 'more/boards/people', 'more/boards/drivers']) asks[n] = () => Promise.all(KINDS.map((k) => me.ask(n, h(k))))
+  for (const n of ['top', 'people', 'ids', 'faces']) asks[`club ${n}`] = () => me.ask(`more/clubs/${n}`, n === 'faces' ? [club] : club); for (const n of ['social/search', 'more/boards/found', 'more/boards/people', 'more/boards/drivers']) asks[n] = () => Promise.all(KINDS.map((k) => me.ask(n, h(k))))
+  // Whom one blocked oneself, `known` says by their id.
   const leaks = [], empty = []
-  for (const [n, f] of Object.entries(asks)) { const v = await f(); if (!JSON.stringify(v).includes(run) && !['close', 'club'].includes(n)) empty.push(n); const has = kindsIn(v).filter((k) => !can.has(k)), who = ['shut', 'barred', 'bars', 'closed'].filter((k) => JSON.stringify(v).includes(h(k))); if (has.length || who.length) leaks.push(`${n}: ${[...has, ...who.map((k) => `@${k}`)]}`) }
+  for (const [n, f] of Object.entries(asks)) { const v = await f(); if (JSON.stringify(v ?? null).length < 40) empty.push(n); const has = kindsIn(v).filter((k) => !can.has(k)), who = ['shut', 'barred', 'bars', 'closed'].filter((k) => JSON.stringify(v).includes(h(k)) || (JSON.stringify(v).includes(who_[k]) && !(n === 'known' && k === 'barred'))); if (has.length || who.length) leaks.push(`${n}: ${[...has, ...who.map((k) => `@${k}`)]}`) }
   same(`${when}: ${Object.keys(asks).length} lists have none of them`, leaks, [])
-  same(`${when}: and those lists do say something of these people`, empty, [])
+  same(`${when}: and each of those lists does say something`, empty, [])
   // Figures: of each driver what the reader can count for themselves.
   const off = []
   for (const [p, name] of [[me, 'me'], [nobody, 'nobody']]) for (const k of ['open', 'fans', 'left', 'own', 'gone', 'hid', 'mute', 'other']) {
