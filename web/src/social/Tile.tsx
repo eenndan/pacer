@@ -1,5 +1,6 @@
 // A lap in a mosaic (WEB-216): its picture, its time, and nothing else. A profile, Explore, a collection and the shelf are made of these.
 // A long press, or the second mouse button, lets one look at it without leaving the page.
+import { markOf } from './maths'
 import type { ComponentChildren } from 'preact'
 import { useRef } from 'preact/hooks'
 import { lapTime } from '../app/format'
@@ -31,8 +32,8 @@ export function Pic(props: { post: LapPost; ratio?: Ratio; run?: boolean; /** Al
 }
 /** The way to its video, asked for when it is about to play. */
 export const filmOf = (p: LapPost) => (p.media?.state === 'ready' ? () => import('../watch/begin').then((m) => m.filmOf(p)) : undefined)
-const record = (p: LapPost) => p.honour?.kind === 'record' && p.honour.stands
-const best = (p: LapPost) => p.honour?.kind === 'best' && p.honour.stands
+const record = (p: LapPost) => markOf(p) === 'record'
+const best = (p: LapPost) => markOf(p) === 'pb'
 export const openOf = (p: LapPost): string => (p.session ? to.session(p.id) : to.lap(p.id))
 /** Of one's own that not everybody sees; whose it is not has no say in it, and "your followers" are others. */
 const shut = (p: LapPost): string | null => (!p.mine || p.source || p.visibility === 'public' ? null : p.visibility === 'private' ? 'Only you see it' : 'Only your followers see it')
