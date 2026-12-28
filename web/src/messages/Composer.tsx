@@ -18,6 +18,15 @@ import { spotsOf, withPlace, placeOf, spotAt, type Spot } from './places'
 interface Typed { text: string; ref?: Attach; re?: string }
 const KEY = 'pacer.typed.', typedIn = (id: string): Typed | null => { try { return JSON.parse(sessionStorage.getItem(KEY + id) ?? 'null') } catch { return null } }
 const type = (id: string, t: Typed): void => { try { if (t.text || t.ref) sessionStorage.setItem(KEY + id, JSON.stringify(t)); else sessionStorage.removeItem(KEY + id) } catch { /* no storage: it lasts as long as the page */ } }
+/** The fields that are on the page, by their conversation. */
+const fields = new Map<string, Pick<ComposerHandle, 'back'>>()
+/** What could not be sent goes back where it was written: into the field of that conversation that is there by now, or it waits for the next one, before what was begun meanwhile. */
+export const giveBack = (id: string, d: Draft, full: boolean): void => {
+  const now = fields.get(id)
+  if (now) return now.back(d, full)
+  const was = typedIn(id), text = was?.text && was.text !== d.text ? (d.text ? `${d.text}\n${was.text}` : was.text) : d.text, ref = d.attach ?? was?.ref, re = d.replyTo ?? was?.re
+  type(id, { text, ...(ref ? { ref } : {}), ...(re ? { re } : {}) })
+}
 /** Words for a conversation that is about to be opened, after what was begun there. */
 export const begin = (id: string, text: string): void => { const was = typedIn(id); type(id, { ...was, text: was?.text ? `${was.text}\n${text}` : text }) }
 const wide = matchMedia('(pointer: fine)')
@@ -56,6 +65,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
     back: (d, full) => { if (d.text) write((now) => (now.trim() && now !== d.text ? `${d.text}\n${now}` : d.text)) /* before what was begun meanwhile */; if (d.attach) attach(d.attach); if (d.waits && sent.current?.id === d.waits) waits.set(sent.current); noRoom(full); const m = d.replyTo && props.said?.(d.replyTo); if (m) answer(m) },
     put: (a, m) => { setSpots([]); change(a); if (m) answer(m); field.current?.focus() },
   }
+  useLayoutEffect(() => { const me = props.handle; const mine: Pick<ComposerHandle, 'back'> = { back: (d, full) => me.current?.back(d, full) }; fields.set(props.thread, mine); return () => { if (fields.get(props.thread) === mine) fields.delete(props.thread) } }, [])
   useLayoutEffect(() => {
     const f = field.current!
     f.style.height = 'auto'

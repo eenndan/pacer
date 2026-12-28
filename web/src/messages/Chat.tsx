@@ -18,7 +18,7 @@ import { lineOf } from '../social/ui'
 import { and, byFile } from '../friends/names'
 import { BETWEEN, Beside } from './Beside'
 import { Bubble } from './Bubble'
-import { Composer, type ComposerHandle, type Draft } from './Composer'
+import { Composer, giveBack, type ComposerHandle, type Draft } from './Composer'
 import { Faces, first, nameOf } from './faces'
 import { People } from './People'
 import { GROUP, SILENCE, stamp } from './when'
@@ -98,7 +98,13 @@ export default function Chat(props: { id: string }) {
     return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc, true) }
   }, [open])
 
-  const post = async ({ waits, ...d }: Draft) => {
+  const going = useRef(0), post = async ({ waits, ...d }: Draft) => {
+    // From the press on, for who writes is asked first: its field is empty already, and the page is not made anew meanwhile (online/offline.ts).
+    const list = box.current
+    if (list && !going.current++) list.dataset.going = ''
+    try { await posted(waits, d) } catch (e) { giveBack(id, { ...d, ...(waits ? { waits } : {}) }, false); toast(lineOf(e), { bad: true }) } finally { if (list && !--going.current) delete list.dataset.going }
+  }
+  const posted = async (waits: Draft['waits'], d: Omit<Draft, 'waits'>) => {
     // One that was on its way when the line broke may have arrived: it goes again as the same one.
     const r = await withOwn(), key = keys.take([id, d]), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
@@ -107,7 +113,7 @@ export default function Chat(props: { id: string }) {
       keys.back([id, d], key)
       setMine((a) => a.filter((x) => x !== m))
       // Back where it was written, the talk too: it waits in the store until it is sent.
-      say.current?.back({ ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
+      giveBack(id, { ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
       if (!(e instanceof NoRoom)) toast(lineOf(e), { bad: true })
     }
   }
