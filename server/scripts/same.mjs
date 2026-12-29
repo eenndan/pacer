@@ -23,13 +23,13 @@ const again = new Map()
 const same = async (who, two, path, a, more) => {
   // One after the other, the first in turns: beside each other they take each other's time.
   const at = [], order = n++ % 2 ? [0, 1] : [1, 0]
-  for (const i of order) at[i] = await two[i](path, a, more)
-  for (const i of [0, 1]) for (const [rows, , ms, text] of at[i].cost) { const k = DRESS.test(text) || UNSEEN.test(text) ? 'dressing laps' : 'the rest', t = took[i].get(k) ?? [0, 0, 0]; took[i].set(k, [t[0] + 1, t[1] + ms, t[2] + rows]) }
   // Too many in one minute: the next is waited for.
-  for (let k = 0; k < 3 && at.some((x) => x.r.status === 503); k++) { await new Promise((ok) => setTimeout(ok, 6e4 - (Date.now() % 6e4) + 500)); for (const i of [0, 1]) at[i] = await two[i](path, a, more) }
+  const both = async () => { for (let k = 0; k < 3; k++) { for (const i of order) at[i] = await two[i](path, a, more); if (at.every((x) => x.r.status !== 503)) return; await new Promise((ok) => setTimeout(ok, 6e4 - (Date.now() % 6e4) + 500)) } }
+  await both()
+  for (const i of [0, 1]) for (const [rows, , ms, text] of at[i].cost) { const k = DRESS.test(text) || UNSEEN.test(text) ? 'dressing laps' : 'the rest', t = took[i].get(k) ?? [0, 0, 0]; took[i].set(k, [t[0] + 1, t[1] + ms, t[2] + rows]) }
   // How far apart two laps are is worked out a few at a time, for whoever asks: both come to the same in the end, and what is truly other stays so.
   if (plain(at[0].text) !== plain(at[1].text)) again.set(path, (again.get(path) ?? 0) + 1)
-  for (let k = 0; k < 40 && plain(at[0].text) !== plain(at[1].text); k++) { await new Promise((ok) => setTimeout(ok, 300)); for (const i of [0, 1]) at[i] = await two[i](path, a, more) }
+  for (let k = 0; k < 40 && plain(at[0].text) !== plain(at[1].text); k++) { await new Promise((ok) => setTimeout(ok, 300)); await both() }
   if (plain(at[0].text) !== plain(at[1].text)) { bad++; let i = 0; while (at[0].text[i] === at[1].text[i]) i++; if (bad < 20) console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}\n   ${at[0].text.slice(Math.max(0, i - 80), i + 120)}\n   ${at[1].text.slice(Math.max(0, i - 80), i + 120)}`) }
   if (at[0].r.status === 503) { dear++; console.log(`     ${who} ${path}: ${at[0].text.slice(0, 160)}`) }
   if (at[0].r.ok) valued++
