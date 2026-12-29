@@ -1,6 +1,6 @@
 # The server on a real Mac, as its owner has it (SRV-102): the first run and an update as docs/DEPLOY.md says, with Apple's own tools, on a disk that does not tell upper from lower case and takes an umlaut
 # apart (HFS+; APFS does the first alone), in a folder with a space in its name, with Node by Homebrew and by the installer of nodejs.org. Everything else of the web runs on Ubuntu (web.yml).
-# Only where something changes that is typed there or that such a run is made of: Macs are few, and the app's own CI (ci.yml) waits for them.
+# Only where the scripts change that are typed there and these trials, not for each migration and each change to the server, though a run has those in it too: Macs are few, and the app's own CI (ci.yml) waits for them.
 name: mac
 
 on:
@@ -16,13 +16,17 @@ on:
       - 'server/scripts/state.mjs'
       - 'server/scripts/trouble.mjs'
       - 'server/scripts/update*.mjs'
+      - 'server/scripts/seed.ts'
+      - 'server/scripts/client.mjs'
+      - 'server/scripts/files.mjs'
+      - 'server/wrangler.jsonc'
+      - 'web/scripts/online/updates.mjs'
+      - 'web/scripts/online/oldserver.mjs'
       - 'server/package*.json'
       - 'web/package*.json'
       - 'web/online/build.mjs'
       - '.github/workflows/mac.yml'
   workflow_dispatch:
-  push:
-    branches: [srv/102-open]
 
 permissions:
   contents: read
@@ -69,15 +73,16 @@ jobs:
       - name: the first run, an update and the way back, in a folder with a space
         run: |
           export PATH="$MAC_PATH"; ulimit -Sn 256
-          node server/scripts/first_try.mjs /Volumes/MacDisk/first --trouble
+          node server/scripts/first_try.mjs /Volumes/MacDisk/first ${{ matrix.node == 'installer' && '--trouble' || '' }}
       - name: what the older versions left, brought up to date
         if: ${{ !cancelled() }}
         run: |
           export PATH="$MAC_PATH" TMPDIR=/Volumes/MacDisk/tmp; ulimit -Sn 256
-          (cd web && npm ci) && (cd server && npm ci)
-          # Batches 60 and 68: what a server that somebody has in use may be at.
+          npm ci --prefix web
+          npm ci --prefix server
+          # Batches 60 and 68: what a server that somebody has in use may be at. With a browser both; with updates that go wrong the later one, for both took 26 minutes.
           if [ "${{ matrix.node }}" = homebrew ]; then
             cd web && node scripts/online/updates.mjs e8a763f02 && node scripts/online/updates.mjs 784b31162
           else
-            cd server && node --disable-warning=ExperimentalWarning scripts/update_try.mjs e8a763f02 && node --disable-warning=ExperimentalWarning scripts/update_try.mjs 784b31162
+            cd server && node --disable-warning=ExperimentalWarning scripts/update_try.mjs 784b31162
           fi

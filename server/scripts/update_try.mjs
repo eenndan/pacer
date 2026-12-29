@@ -105,8 +105,10 @@ try {
   git('switch', '-q', 'mine')
   { // Struck down as it has begun with the folder itself: what is there is half of either.
     const p = spawn(process.execPath, ['scripts/update.mjs', '--copies', copies], { cwd: at, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); let said = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (b) => (said += b))
-    while (!/4  The same/.test(said) && p.exitCode === null) await new Promise((r) => setTimeout(r, 20))
-    await new Promise((r) => setTimeout(r, 2500)); process.kill(-p.pid, 'SIGKILL'); await new Promise((yes) => (p.exitCode !== null || p.signalCode ? yes() : p.once('exit', yes)))
+    // By its own word, and not by the clock: where there is nothing to change it was done before it was struck.
+    const touched = () => readdirSync(copies).some((d) => { try { return JSON.parse(readFileSync(join(copies, d, 'update.json'), 'utf8')).step === 'touched' } catch { return false } })
+    while (!touched() && p.exitCode === null) await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 700)); process.kill(-p.pid, 'SIGKILL'); await new Promise((yes) => (p.exitCode !== null || p.signalCode ? yes() : p.once('exit', yes)))
     const again = run(), back = run('back')
     ok('struck down at the folder itself: another update sends to the way back first', again.code === 1 && /First back/.test(again.said), said + again.said)
     ok('  and that puts all of it back', back.code === 0 && held() === was, back.said)

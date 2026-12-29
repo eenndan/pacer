@@ -32,9 +32,15 @@ const stop = async (sig = 'SIGINT') => { const p = server; server = null; if (!p
 try {
   const branch = 'web/main'
   did('cloned', run(base, 'git', 'clone', '-q', root, 'Pacer-Release')); run(at, 'git', 'checkout', '-q', '-B', branch)
+  { const r = run(typed, 'npm', 'run', '-s', 'dev', '--', '--port', port); ok('npm run dev before npm install says what comes first', r.code === 1 && /in web\/ and in server\/: npm install/.test(r.said) && r.said.trim().split('\n').length === 1, r.said) }
   for (const p of ['web', 'server']) did(`npm install in ${p}/`, run(join(at, p), 'npm', 'install'))
   ok('and the checkout is as it was: the next git pull goes', run(at, 'git', 'status', '--porcelain').said === '', run(at, 'git', 'status', '--porcelain').said)
-  if (await start('npm run dev, the first time', 900)) {
+  { // Nothing is said for a minute and a half, and somebody presses Ctrl+C.
+    const p = server = spawn('npm', ['run', 'dev', '--', '--port', port], { cwd: typed, env, stdio: 'ignore', detached: true }), made = () => existsSync(join(at, 'server')) && readdirSync(join(at, 'server')).some((f) => f.startsWith('.state.making-') && existsSync(join(at, 'server', f, 'v3/d1')))
+    for (let i = 0; i < 3600 && !made() && p.exitCode === null; i++) await new Promise((r) => setTimeout(r, 250))
+    ok('broken off by Ctrl+C as its store is being made', made()); await stop(); ok('  and no half of one is taken for a whole', !existsSync(join(at, 'server/.state')))
+  }
+  if (await start('npm run dev, the first time to its end', 900)) {
     const ask = (path, ...a) => fetch(`${BASE}/api/${path}`, { method: 'POST', headers: { Origin: BASE, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) }).then((r) => r.json())
     const page = await fetch(BASE).then((r) => r.text()), file = /assets\/index-[\w-]+\.js/.exec(page)?.[0]
     ok('the page comes with its files, and the server with its people', !!file && (await fetch(`${BASE}/${file}`)).ok && (await ask('social/feed')).value?.items?.length > 0)
