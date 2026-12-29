@@ -3,7 +3,7 @@ import { touch } from '../src/community/store'
 import { tellGone } from '../src/social/gone'
 import { AS } from './look'
 import { OUT, missed, onWho, owner, who } from './seen'
-import { changed, keptChanged } from './wire'
+import { changed, keptChanged, talkChanged } from './wire'
 
 export interface Told { names?: string[]; gone?: { all?: string[]; feed?: string[]; following?: string[] }; writing?: { thread: string; who: string } }
 const heard = new Set<(m: Told) => void>()
@@ -15,7 +15,7 @@ export const line = (): number => (open ? nth : 0)
 export function listen(): void {
   if (AS || ws || !navigator.onLine || !who()) return   // nobody signed in: there is nobody to tell
   ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/live`)
-  ws.onopen = () => { wait = 1000; open = true; nth++ }
+  ws.onopen = () => { wait = 1000; open = true; nth++; talkChanged(); touch('threads') }   // nobody told what was written before it stood: an open conversation went on without it (SRV-101). The bell asks by itself
   ws.onmessage = (e: MessageEvent<string>) => {
     if (e.data === 'pong') return
     const m = JSON.parse(e.data) as Told

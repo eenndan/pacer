@@ -120,3 +120,4 @@
 - Settings lists what was done in your name in the last seven days, from any device.
 - An empty Library says that recordings stay on the device they were opened on.
 - With large letters, how far a driver came no longer lies over the lines around it, by a request.
+- An open conversation shows what was written while your phone slept, not only at the next message.
