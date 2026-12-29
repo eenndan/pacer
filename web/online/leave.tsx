@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { COPIES_DAYS, LEAVES_DAYS } from '../../server/src/leaves'
 import { SocialError, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { type Entered, close as closeIt, comeBack, object } from './account'
+import { type Entered, close as closeIt, comeBack, object, surely } from './account'
 import { begin } from './api'
 import { forget } from './home'
 import { left } from './seen'
@@ -20,7 +20,7 @@ export function Take(props: { close?: () => void }) {
   const go = async () => {
     wrong(null)
     say('Getting your laps…')
-    try { const { along, give } = await import('./along'), all = await along(films, say); for (const t of all) give(t); got(all.map((t) => t.name).join(', ')) } catch (e) { wrong(e instanceof SocialError || !(e instanceof Error) ? lineOf(e) : e.message) } finally { say(null) }
+    try { const { along, give } = await import('./along'), all = await surely(() => along(films, say)); for (const t of all) give(t); got(all.map((t) => t.name).join(', ')) } catch (e) { wrong(e instanceof SocialError || !(e instanceof Error) ? lineOf(e) : e.message) } finally { say(null) }
   }
   return (
     <div class="si">
@@ -45,7 +45,7 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
     e.preventDefault()
     set(true)
     try {
-      const until = await (now ? closeIt(typed, true) : closeIt(typed))
+      const until = await surely(() => (now ? closeIt(typed, true) : closeIt(typed)))
       // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-102). First what was still to be sent: it goes by who is signed in.
       await import('./send').then((m) => m.gone(null)).catch((err: unknown) => console.warn('[close]', err))
       left()

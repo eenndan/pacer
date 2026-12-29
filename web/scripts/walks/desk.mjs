@@ -1,6 +1,6 @@
 // Compare in a computer's window (SRV-103, docs/walks/2026-12-29-desk-compare.md): films, map, curves and the corner's figures together, without a scroll, each following the others; and its keys. Loaded by ../smoke.mjs.
 
-import { demo, expect, until } from '../smoke-kit.mjs'
+import { demo, expect, RECORDING, until } from '../smoke-kit.mjs'
 
 /** What of the four is not whole in the window. */
 const cut = (page) => page.evaluate(() => ['.cmp-view', '.cs-map-box', '.cs-chart', '.cs-now', '.ti'].filter((q) => { const r = document.querySelector(`.cs-fold ${q}`)?.getBoundingClientRect(); return !r || r.height < 60 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth }))
@@ -100,10 +100,100 @@ export default {
     step('from Activity')
     await page.goto('about:blank')
     await go('?social-as=apex_otter#/activity')
-    await page.locator('main a[href*="#/lap/"][href$="?talk"]').first().click()
+    await page.locator('main a[href*="#/lap/"][href*="?talk"]').first().click()
     await page.locator('.lp.desk').waitFor()
     await until(page, () => document.querySelector('.lp-side [aria-checked=true]')?.textContent.includes('comment'), 'what one came for is not open')
     await page.locator('.lp-side .cm').waitFor()
+  } },
+  /** The recording at a desk (docs/walks/2026-12-29-desk-recording.md): one figure for a corner, the same corner on another lap, one picture on from anywhere, and what is said of a lap that was spoiled. */
+  'desk-recording-corner': { as: MOUSE, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    await page.locator('.pass-say').waitFor({ state: 'attached' })
+    const lap = (n) => page.locator('.laps tbody tr').nth(n - 1), film = (t) => until(page, (t) => new RegExp(t).test(document.querySelector('.fs-read').innerText.replace(/\s+/g, ' ')), `the film does not say ${t}`, t), say = (t) => until(page, (t) => document.querySelector('.pass-say')?.textContent.includes(t), `the line over the film does not say ${t}`, t)
+    await lap(2).click()
+    step('what a corner cost is one figure: over the film, in the table, and where the next loss is')
+    await page.keyboard.press('n')
+    await say('C1 cost +0.40 s')
+    await film('\\+0\\.40 ?s in C1')
+    await page.keyboard.press('Escape')
+    await on('tab', 'Corners').click()
+    await page.locator('.stats-lapcorners .cn-play').first().click()
+    await film('\\+0\\.40 ?s in C1')
+    await film('vs best')
+    await say('3.56 s, slowest 46.9 km/h')
+    step('another lap is that lap at the same corner, by key and by its row')
+    await page.locator('.head').click({ position: { x: 5, y: 5 } })
+    await page.keyboard.press('ArrowDown')
+    await say('lap 3 through C1 (3.50 s, slowest 48.5 km/h)')
+    await on('tab', 'Laps').click()
+    await lap(7).click()
+    await say('lap 7 through C1')
+    step('and after one picture on, which ends the pass and not the look at it')
+    await page.locator('.head').click({ position: { x: 5, y: 5 } })
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await film('in C1')
+    await page.keyboard.press('ArrowDown')
+    await say('lap 8 through C1')
+    step('and out of a table that scrolls, where a cell was just pressed')
+    await on('tab', 'Corners').click()
+    await on('tab', 'Lap by lap').click()
+    await page.locator('.stats-bylap tbody tr').nth(2).locator('td').nth(1).click()
+    await say('lap 3 through C1')
+    await page.keyboard.press('ArrowDown')
+    await say('lap 4 through C1')
+    await on('tab', 'Laps').click()
+    step('and Esc is the whole lap, after which a row is that lap from its start')
+    await page.keyboard.press('Escape')
+    await lap(5).click()
+    await until(page, () => /^LAP 5 0:0[01]\./.test(document.querySelector('.fs-read').innerText.replace(/\s+/g, ' ')) && !document.querySelector('.pass-say').textContent, 'lap 5 does not begin at its line')
+    step('one picture on and back, with nothing in hand')
+    const film_ = (is) => until(page, (is) => { const v = document.querySelector('.slot-video video'); return v.paused === is && !v.seeking && v.readyState > 1 }, is ? 'the film does not stand' : 'the film does not run', is)
+    await film_(false)
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.keyboard.press('Space')
+    await film_(true)
+    // By the pictures that are drawn: on a slow machine the film's own clock is ahead of them by one or two.
+    await page.evaluate(() => { const v = document.querySelector('.slot-video video'), f = (_, m) => { window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }; v.requestVideoFrameCallback(f) })
+    const go_on = async (key, times, by) => {
+      const was = await page.evaluate(() => window.__drawn)
+      for (let i = 0; i < times; i++) await page.keyboard.press(key)
+      if (was !== undefined) await until(page, ([was, by]) => Math.abs(window.__drawn - was - by) < 0.012, `${times} times ${key} is not ${times} pictures`, [was, by])
+      else await until(page, () => window.__drawn !== undefined, `${key} draws nothing`)
+      await film_(true)
+    }
+    await go_on('Alt+Shift+ArrowRight', 1)   // the first that is counted
+    await go_on('Alt+Shift+ArrowRight', 1, 1 / 30)
+    await go_on('Alt+Shift+ArrowLeft', 1, -1 / 30)
+    await go_on('Alt+Shift+ArrowRight', 2, 2 / 30)   // the second while the first is on its way: it was lost without a word
+    await on('button', 'One frame on').waitFor()
+    step('without the lap that was spoiled')
+    await on('tab', 'Corners').click()
+    await on('tab', 'All laps').click()
+    const c5 = () => page.locator('.stats-table.corners tbody tr').nth(4).innerText().then((t) => t.replace(/\s+/g, ' '))
+    expect(/3\.44 6\.35 3\.57 ±0\.99/.test(await c5()), `C5 with every lap: ${await c5()}`)
+    await page.getByText('Lap 6 was slow, and is counted here.').waitFor()
+    await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(3).hover()   // the fourth figure is the spread, whose words are σ's
+    await until(page, () => [...document.querySelectorAll('[role=tooltip]')].some((e) => !e.hidden && /σ counts every one/.test(e.textContent)), 'the spread has the words of another column')
+  } },
+  /** Left out in the lap's own menu, it is out of the corners' tables, which say so, and is back by one press. */
+  'desk-lap-left-out': { as: MOUSE, walk: async ({ page, go, on }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await page.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 })
+    const all = async () => { await on('tab', 'Corners').click(); await on('tab', 'All laps').click() }, table = () => page.locator('.stats-table.corners tbody').innerText()
+    await all()
+    const was = await table()
+    expect(!await page.locator('.stats-table.corners th', { hasText: 'Slowest' }).count(), 'a column with nothing in it')
+    await on('tab', 'Laps').click()
+    await page.locator('#lap2').getByRole('button', { name: /more$/ }).click()
+    await page.getByRole('menuitem', { name: /leave it out/ }).click()
+    await page.locator('.k-toast').filter({ hasText: "Lap 2 doesn't count any more" }).waitFor({ timeout: 20_000 })
+    await all()
+    await page.getByText('Without lap 2, as you wanted.').waitFor()
+    await until(page, (was) => document.querySelector('.stats-table.corners tbody').innerText !== was, 'the corners are those with lap 2', was)
+    await on('button', 'Count lap 2 again').click()
+    await until(page, (was) => document.querySelector('.stats-table.corners tbody')?.innerText === was, 'the corners are not as they were', was)
+    await page.getByText('Without lap 2').waitFor({ state: 'detached' })
   } },
   /** A recording in a low window: two of seven corners were to be seen, each without its way out. */
   'desk-recording-low': { as: MOUSE, walk: async ({ page, go, on, step }) => {

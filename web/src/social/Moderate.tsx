@@ -9,12 +9,13 @@ import { modal } from '../kit/modal'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'
+import { to } from './routes'
 import { type About, aboutWhat, failed } from './ui'
 
 /** What is wrong with it: one of the reasons there are. */
 /** What a block does. Online also what it does not: whoever signs out reads what is public (SRV-101). */
 const APART = import.meta.env.VITE_ONLINE ? 'they cannot find you, follow you or write to you, and neither of you sees the other\'s laps or comments. What you followed, liked and commented of each other goes for good. Signed out, anybody can still see what is public.' : "neither of you sees the other's laps or comments, and neither follows the other."
-function Telling(props: { about?: 'driver'; busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
+function Telling(props: { about?: 'driver'; /** The page of the lap or the driver, for who says more in words (online). Of a comment none: the page it is on is somebody else's, and staff would have read it as a report of theirs. */ at?: string; busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null)
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (reason) props.tell(reason) }}>
@@ -124,7 +125,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
       {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
       <h2 tabIndex={-1} autofocus>{what(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
-      {done ? <Done line={done} close={close} /> : telling ? <Telling about={thing || comment || post ? undefined : 'driver'} busy={busy} back={() => tell(false)} tell={report} /> : (
+      {done ? <Done line={done} close={close} /> : telling ? <Telling at={thing || comment ? undefined : post ? to.lap(post.id) : to.user(handle)} about={thing || comment || post ? undefined : 'driver'} busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
             <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">{import.meta.env.VITE_ONLINE && thing?.kind === 'club-post' ? 'Takes their laps off your Home, and what they tell the club out of your Activity.' : import.meta.env.VITE_ONLINE && thing?.kind === 'club-answer' ? 'Takes their laps off your Home, and their words out of the answers in your clubs.' : 'Takes their laps off your Home. Everything else stays.'}</span></li>

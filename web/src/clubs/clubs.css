@@ -50,3 +50,4 @@
 /* A phone held across: what one does stands on the picture, and the parts of the club in the first window (SRV-105). */
 @media (min-width: 768px) and (max-height: 520px) { .cb-id { padding: var(--s3) var(--s4); } .cb-cover:has(> .cb-art) + .bd-acts { position: relative; z-index: 1; justify-content: flex-end; margin: calc(-44px - var(--s3) - var(--s5)) var(--s3) 0 auto; } .cb-cover:has(> .cb-art) + .bd-acts > .k-icon-btn { color: #f5f5f7; } .cb-cover:has(> .cb-art) + .bd-acts > .bd-err { color: #ff8f85; } }
 .cd .cs-map-box { max-height: var(--fit); }
+@media (pointer: coarse) { .cb-face { position: relative; } .cb-face::after { content: ""; position: absolute; inset: -4px; } }

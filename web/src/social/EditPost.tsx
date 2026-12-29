@@ -55,4 +55,4 @@ function Form(props: { post: LapPost; onChange: () => void; close: () => void })
 }
 
 export const openEdit = (_from: HTMLElement, post: LapPost, onChange: () => void): void =>
-  void openSheet({ title: `Edit ${post.session ? 'session' : 'lap'}` }, (close) => <Form post={post} onChange={onChange} close={close} />)
+  void openSheet({ title: `Edit ${post.session ? 'session' : 'lap'}`, typed: true }, (close) => <Form post={post} onChange={onChange} close={close} />)

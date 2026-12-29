@@ -213,7 +213,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
   }
-  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 60)) })
+  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, document.querySelector('main.session') ?? from) }, 60)) })
   return (
     <>
       <header class="db-top">
@@ -305,6 +305,9 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
   box.className = 'debrief'
   box.dataset.theme = 'dark'
   box.setAttribute('aria-labelledby', 'db-h')
+  // What one waited for, with the name of the page: who hears it had to read on for it (SRV-105).
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)
+  if (best) box.setAttribute('aria-description', `Best lap ${lapTime(best.timeS)}, lap ${best.n} of ${s.laps.length}`)
   box.addEventListener('keydown', (e) => e.stopPropagation()) // the page's own keys stay out
   const off = store.subscribe((x) => { if (x.session !== s) box.close() }), away = (): void => box.close()
   addEventListener('hashchange', away)   // Back, or a link: it is a page of this recording, and does not stay over another (WEB-289)
@@ -313,7 +316,9 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
-    focusBack(from)
+    if (from) return focusBack(from)
+    // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
+    if (document.activeElement === document.body || document.activeElement?.closest('#nav, #topbar')) [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)?.focus({ preventScroll: true })
   })
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)
