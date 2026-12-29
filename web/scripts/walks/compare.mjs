@@ -604,7 +604,7 @@ export default {
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await on('group', 'Your new post').waitFor()   // what stays; the moment over it is gone in two seconds, and on a slow machine before it is looked for
     step('the best lap, alone')
-    const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/Lap (\d+)/.exec(document.querySelector('main').innerText)[1]), 1500)) })
+    const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/lap (\d+) of/i.exec(document.querySelector('main').innerText)[1]), 1500)) })
     await go(`#/compare/open-${best}`)
     await page.waitForURL((u) => /^#\/compare\/[^/]+\/[^/?]+/.test(u.hash))
     const [a, b] = decodeURIComponent(new URL(page.url()).hash).split('?')[0].split('/').slice(2).map((k) => /(?:^open-|\.)(\d+)$/.exec(k)?.[1])

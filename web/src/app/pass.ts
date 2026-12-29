@@ -420,7 +420,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // WEB-209: the tools under the seek bar, always there; what is about one pass joins them while one plays.
   const b = (cls: string, icon: IconName, name: string, tip: string, more = ''): string => `<button type="button" class="${cls}" aria-label="${name}" title="${tip}"${more}>${lineIcon(icon)}</button>`
   host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl" role="toolbar" aria-label="Video tools"><span class="tool-group">' +
-    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + '<small>frame</small>' + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
+    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + '<small class="t-frame">frame</small>' + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
     b('t-prev', 'back', 'Previous corner', 'Play the corner before (⌥←)') + '<button type="button" class="t-at" title="Play this corner">C–</button>' + b('t-next', 'fwd', 'Next corner', 'Play the next corner (⌥→)') + `</span><small class="t-keys" aria-hidden="true">${/Mac/.test(navigator.platform) ? '⌥' : 'Alt'} ← →</small>` +  // on page three of the keys, and two of two at a desk tried five others first (SRV-103)
     
     b('t-loop', 'loop', 'Loop this corner', 'Loop this corner (L): again from its lead-in each time it ends. A seek, a lap pick or a comparison stops it.') +
