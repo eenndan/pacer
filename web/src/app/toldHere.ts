@@ -3,17 +3,19 @@
 import type { Session } from '../contracts'
 import { whoReads } from '../community/reader'
 import { readMine } from '../reviews/mine'
-import { nameOf } from './keepNext'
+import { spotsOf } from '../messages/places'
 
 const WORDS = 160
-export async function toldHere(then: Session, after: number, before: number): Promise<{ n: number; by: string; words: string } | null> {
+/** The corner of a recording at a place of the lap, a part of it. Pure. */
+export const numberAt = (c: NonNullable<Session['corners']>, f: number): number | undefined => c.list.find((x) => f * c.refDistM >= x.startDist - 5 && f * c.refDistM <= x.endDist + 5)?.n
+export async function toldHere(then: Session, name: string | null, after: number, before: number): Promise<{ n: number; by: string; words: string } | null> {
   const who = await whoReads(), c = then.corners
-  if (!who.me || !c?.list.length || !(c.refDistM > 0)) return null
-  const v = (await readMine()).filter((q) => q.lap.track.name === nameOf(then)).flatMap((q) => q.reviews.filter((v) => !v.sample && !who.muted(v.by.id) && v.at > after && v.at < before).map((v) => ({ v, m: q.lap.trace.lengthM }))).sort((a, b) => b.v.at - a.v.at)[0]
+  if (!who.me || !name || !c?.list.length || !(c.refDistM > 0)) return null
+  const v = (await readMine()).filter((q) => q.lap.track.name === name).flatMap((q) => q.reviews.filter((v) => !v.sample && !who.muted(v.by.id) && v.at > after && v.at < before).map((v) => ({ v, lap: q.lap }))).sort((a, b) => b.v.at - a.v.at)[0]
   if (!v) return null
-  // Its own tips say where that corner is; one without a tip there goes by its number.
-  const at = (atM: number) => c.list.find((x) => { const d = (atM / v.m) * c.refDistM; return d >= x.startDist - 5 && d <= x.endDist + 5 }), tips = v.v.notes.filter((n) => n.kind === 'try'), tip = tips.find((n) => at(n.atM)?.n === v.v.first), n = tip ? at(tip.atM)!.n : c.list.find((x) => x.n === v.v.first)?.n
-  if (n === undefined) return null
+  // The review counts by the track, this recording by itself: the middle of that corner, on its lap.
+  const spot = (await spotsOf([v.lap])).find((x) => x.n === v.v.first), n = spot && numberAt(c, ((spot.fromM + spot.toM) / 2) / v.lap.trace.lengthM), tip = spot && v.v.notes.find((x) => x.kind === 'try' && x.atM >= spot.fromM - 5 && x.atM <= spot.toM + 5)
+  if (!n) return null
   const words = tip?.text ?? v.v.summary
   return { n, by: v.v.by.name, words: words.length > WORDS ? `${words.slice(0, WORDS).replace(/\s+\S*$/, '')} …` : words }
 }

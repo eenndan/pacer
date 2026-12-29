@@ -30,7 +30,7 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     // A camera that still ran as this one began is another kart's.
     if (!then || !d || r.wall + 1000 * (d[d.length - 1] ?? 0) + BREAK_MS > from) continue
     // What a coach said since that day comes before what the app had said: it is what one went out with (SRV-97.24).
-    const day = !ran.length, first = lead(then), told = day ? await import('./toldHere').then((m) => m.toldHere(then, r.wall, from)).catch(() => null) : null, f = await factsOf(then, s, told ? { n: told.n, why: '', kind: kindSaid(told.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
+    const day = !ran.length, first = lead(then), told = day ? await import('./toldHere').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null) : null, f = await factsOf(then, s, told ? { n: told.n, why: '', kind: kindSaid(told.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue

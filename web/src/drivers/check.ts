@@ -1,8 +1,8 @@
 // What the page of one's own drivers says, and where a review begins (SRV-97.9, SRV-97.10): npm run check -- mine
-import type { BesideRow, MyBest, MyDriver, Thread, Review, ReviewRequest } from '../community/types'
+import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
-import { across, becameSaid, heldTo, saidThere } from '../reviews/since'
+import { across, becameSaid, heldOf, heldTo, saidThere } from '../reviews/since'
 import type { LapPost } from '../social/contracts'
 import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
@@ -43,6 +43,9 @@ same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2
 { const at = (d: number) => new Date(2026, 5, d, 12).getTime(), q = { id: 'q', conditions: 'Dry' }, all = [lap('q', 41, 1), lap('s0', 40.2, 8), lap('s1', 39.7, 10), lap('s1b', 39.9, 10), lap('s2', 39.8, 20), lap('sw', 45, 21, 'Wet')], held = (of: { id: string; conditions: string }, d: number, laps = all) => { const h = heldTo(laps, of, at(d)); return [h.was, h.since.map((l) => l.id).join(), h.other] }
   same([held(q, 5), held(q, 15), held(q, 22)], [['q', 's1,s2', undefined], ['q', 's2', undefined], ['q', '', undefined]], 'the best of each of the last two days since, and none since the last lap')
   same([held({ id: 'sw', conditions: 'Wet' }, 21.5, [...all, lap('s3', 39.5, 28)]), held(q, 20.5), held(q, 20.5, [lap('w0', 46, 2, 'Wet'), ...all])], [['s2', 's3', 'Dry'], ['q', '', 'Wet'], ['w0', 'sw', 'Wet']], 'said of a lap in the rain it is held against the last dry day before; only in the rain since, and with a wet day before')
+  const list = (more: object, laps = all) => { const h = heldOf({ id: 'v', at: at(16), from: at(5), first: 4, lap: 'q', weather: 'Dry', track: 'X', vehicleClass: 'Senior', ...more } as MyTold, [best('X', laps)]); return [h.was, h.since.join()] }
+  same([list({ since: 's1' }), list({}), list({ other: 'Wet' }), list({ other: 'Wet' }, [lap('w0', 46, 2, 'Wet'), ...all])], [['q', 's1,s2'], ['q', ''], ['q', ''], ['w0', 'sw']], 'the list of one’s drivers says it of the same laps as Progress')
+  same([list({ since: 's1' }, [...all, lap('old', 39.1, 19)]), list({ since: 'gone' }), list({ since: 's1', from: undefined, weather: undefined })], [['q', 's1,s2'], ['q', 'gone'], ['q', 's1']], 'a quicker one that the server does not count was driven before; and what an older server says is enough')
   same([across([]), across([{ dMs: -160, levelMs: 140 }]), across([{ dMs: -160, levelMs: 140 }, { dMs: -138, levelMs: 140 }])].map((x) => x && [x.dMs, Math.round(x.levelMs)]), [undefined, [-160, 140], [-149, 121]], 'what one day showed is not taken back by the next, a few hundredths off')
   const said = (since: boolean, row?: [number, number], other?: 'Wet') => plain(becameSaid({ since, other, row: row && { dMs: row[0], levelMs: row[1] } }).says)
   same([said(true, [-352, 100]), said(true, [140, 100]), said(true, [-90, 100]), said(true), said(false, undefined, 'Wet'), said(false)], ['0.35 s quicker there since', '0.14 s slower there since', 'no quicker there yet, as far as GPS can tell', 'no telling: GPS was not good enough there', 'here since only in the wet', 'no lap you can see here since'], 'what became of an advice, and that rain is no answer') }
@@ -75,7 +78,7 @@ same(namedAll('Turn 2, then C9, and T2 again, corner 12', rows), [2, 9], 'the co
 same([namedAll('Leave the corner 9 km/h quicker', rows), namedAll('Out of the corner 1.5 s', rows), namedAll('In corner 9 kerb', rows), namedAll('Turn 2, more', rows)], [[], [], [9], [2]], 'a speed or a time after the word is no corner')
 same([at([]), at([1]), at([1, 1]), at([1, 2]), at([1], '', 9)], [null, 1, 1, null, 9], 'by the tips, or by what was pressed')
 same([at([], '', undefined, [2]), at([1], '', undefined, [2]), at([], 'Turn 2 first', undefined, [2])], [null, null, 2], 'a tip where the page began says nothing by itself, and is one all the same')
-same([at([], 'Turn 2 was perfect'), at([2, 1], 'Turn 2 first'), at([1], 'Turn 2 first'), at([1], 'C2 and C9'), at([1], 'Well driven'), at([2], 'C1 worked. C2 next, not C9'), at([2, 1], 'C1 and C2'), at([], 'C1 and C2', undefined, [2])], [null, 2, null, null, 1, 2, null, null], 'by the line, where a tip stands')
+same([at([], 'Turn 2 was perfect'), at([2, 1], 'Turn 2 first'), at([1], 'Turn 2 first'), at([1], 'C2 and C9'), at([1], 'Well driven'), at([1], 'C1 is good now. Begin with C2')], [null, 2, null, null, 1, null], 'by the line, where a tip stands')
 // Who looks after drivers (does.ts).
 const b_ = (kind: string, mine: boolean, who: string, at_ = 1, sample = false): BesideRow => ({ kind, mine, who: { id: who }, at: at_, text: '', ...(sample ? { sample } : {}) }) as unknown as BesideRow
 same([does([], 0), does([b_('ask', false, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'a')], 0), does([b_('ask', true, 'a'), b_('ask', true, 'b'), b_('review', false, 'a')], 2)], [false, false, false, false], 'who asks, or is asked by one friend, looks after nobody')

@@ -13,14 +13,14 @@ const PY = `import sys, datetime as dt
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 now = dt.datetime.now(dt.UTC).replace(microsecond=0)
-for name, seed, days, slow in (('first', 41, -1, 1), ('second', 77, 4, 0)):
+for name, seed, days, slow in (('first', 41, -1, 1), ('second', 77, 4, 0), ('rain', 78, 11, 2), ('dry', 79, 18, 0)):
     sg.START_UTC = now + dt.timedelta(days=days)
     sg.RECORDING_NUMBER = 300 + seed
-    h = sg.Habit(cid=4, grip=.80, brake=.62, clean_laps=(5,)) if slow else None
+    h = tuple(sg.Habit(cid=c, grip=.8, brake=.8) for c in range(1, 8)) if slow == 2 else sg.Habit(cid=4, grip=.80, brake=.62, clean_laps=(5,)) if slow else None
     print(sg.generate(sys.argv[2] + '/' + name, seed=seed, laps=8, chapters=1, ffmpeg=sys.argv[3] or None, habit=h).paths[0])`
 let bad = 0, n = 0, asked = 0
 const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !saw ? '' : `: ${saw}`}`) }, errors = []
-const [first, second] = execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', PY, root, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
+const [first, second, rain, dry] = execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', PY, root, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), on = (role, name) => page.getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true }).first()
@@ -90,6 +90,27 @@ try {
   await shot('clip')
   await home()
   await page.locator('.own-last').getByText(new RegExp(`Ring ${salt}`)).waitFor().then(() => ok('the recording has the name of the track it was posted at', true), () => ok('the recording has the name of the track it was posted at', false))
+  // A coach's word on that lap, a day later: the next recording is asked about it, and not about what the app had said.
+  process.env.PACER_SERVER ??= BASE
+  const { as } = await import('../../../server/scripts/client.mjs'), coach = await as(`rob_${salt}`), at_ = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at_)).json()).result[0].uuid
+  await fetch(`${at_}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE users SET created_at = ${Date.now() - 30 * 864e5} WHERE handle IN ('rob_${salt}', 'kim_${salt}')` }) })
+  await coach.ask('community/reviews/reviewLap', id, { key: `nextdrive-${salt}`, notes: [{ atM: 40, kind: 'try', text: 'Look up at the line.' }], first: 2, summary: 'Begin with C2' })
+  await fetch(`${at_}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE reviews SET at = ${Date.now() + 5 * 864e5} WHERE by_id = (SELECT id FROM users WHERE handle = 'rob_${salt}')` }) })
+  // A week later it rains, and then it is dry (SRV-97.24): "slower by 2.50 s" stood there in red, and the dry day was held against the wet one.
+  await add(rain)
+  await since.getByText('Was the track wet?').waitFor().then(() => ok('a day that is much slower is asked about, and not blamed', true), async () => ok('a day that is much slower is asked about, and not blamed', false, await page.locator('.db-lead').innerText()))
+  await shot('rain')
+  await since.getByRole('button', { name: 'Wet', exact: true }).click()
+  await since.getByText(/The two days were not alike \(Dry vs Wet\)/).waitFor().then(() => ok('and said to be wet, nothing is made of it', true), async () => ok('and said to be wet, nothing is made of it', false, await since.innerText()))
+  await on('button', 'Post this lap').click()
+  await sheet.getByRole('button', { name: /^Conditions/ }).waitFor()
+  ok('the post has it, in plain sight', /Conditions\s*Wet/.test(await sheet.innerText()), await sheet.innerText())
+  await home()
+  await add(dry)
+  await since.getByText(/last time here/).first().waitFor()
+  { const t = await since.innerText(), four = /\((\d+ \w+|\w+ \d+)\)/.exec(now)?.[1]; ok('the next dry day is held against a dry one, and not the wet one between', !/wet/i.test(t) && !/2\.\d\d s/.test(t) && !!four, t) }
+  await since.getByText(/said to begin in corner 2: “Begin with C2”/).waitFor().then(() => ok('and speaks of the corner the coach named', true), async () => ok('and speaks of the corner the coach named', false, await since.innerText()))
+  await shot('dry')
   ok('no error on any page', !errors.length, errors.join(' | '))
 } finally {
   await browser.close()

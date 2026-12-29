@@ -27,7 +27,7 @@ const HELD = 10_000
 async function asked(handle: string | null, me: string, there: ReadonlySet<string>): Promise<ReviewRequest[]> {
   if (handle === null) return mineHeld(me)
   // By the laps they are about, before the last few are taken; one that cannot be read takes no other with it.
-  const of = [...new Set((await beside(handle)).filter((b) => b.kind === 'review' && b.mine && b.lap && there.has(b.lap)).map((b) => b.of))].slice(-8)
+  const of = [...new Set((await beside(handle)).filter((b) => b.kind === 'review' && b.mine && b.lap && there.has(b.lap)).map((b) => b.of))].slice(-16)
   return (await Promise.all(of.map((id) => reviewRequest(id).catch(() => null)))).flatMap((q) => q ?? [])
 }
 export const mineHeld = (me: string): Promise<ReviewRequest[]> => { if (!mine || mine.me !== me || Date.now() - mine.at > HELD) { const all = readMine(); mine = { me, at: Date.now(), all }; all.catch(() => { mine = null }) } return mine.all }
@@ -35,8 +35,8 @@ export const mineHeld = (me: string): Promise<ReviewRequest[]> => { if (!mine ||
 export async function rowsOf(o: { handle: string | null; me: string; trackId: string; vehicleClass: string; but?: string }): Promise<Row[]> {
   const own = (await api.progress(o.handle ?? (await whoReads()).me!.handle)).find((t) => t.track.id === o.trackId && t.vehicleClass === o.vehicleClass)?.laps ?? [], there = new Set(own.map((l) => l.id))
   const all = (await asked(o.handle, o.me, there)).filter((q) => q.id !== o.but && q.lap.track.id === o.trackId && q.lap.vehicleClass === o.vehicleClass).flatMap((q) => q.reviews.filter((v) => o.handle === null || v.by.id === o.me).map((v) => ({ q, v }))).sort((a, b) => b.v.at - a.v.at)
-  // A line for each corner, by the last thing said of it.
-  const corners = [...new Set(all.map(({ v }) => v.first))].slice(0, MOST).map((n) => { const of = all.filter(({ v }) => v.first === n); return { ...of[0]!, began: of.at(-1)! } })
+  // A line for each corner, by the last thing said of it; two coaches each have their own, as each of them reads it.
+  const key = ({ v }: { v: Review }) => `${v.by.id} ${v.first}`, corners = [...new Set(all.map(key))].slice(0, MOST).map((k) => { const of = all.filter((x) => key(x) === k); return { ...of[0]!, began: of.at(-1)! } })
   const bests = new Map<string, Promise<string | undefined>>()
   /** The writer's quickest lap there in the same class and weather. */
   const bestOf = (handle: string, lap: ReviewRequest['lap']) => { const k = `${handle} ${lap.conditions}`, had = bests.get(k) ?? api.userLaps(handle, null, 100, { trackId: o.trackId }).then((p) => p.items.filter((l) => l.vehicleClass === lap.vehicleClass && l.conditions === lap.conditions && l.visibility !== 'private').sort((a, b) => a.lapTimeS - b.lapTimeS)[0]?.id); bests.set(k, had); return had }

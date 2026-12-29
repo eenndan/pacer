@@ -1,7 +1,7 @@
 // The laps since an advice (SRV-97.11): of those its reader may see, a follower's among them, in the class and weather of the lap it was about, and driven after it where the day is known. The server's own
 // (`after`) is counted from the first answer and of public laps alone: of a second advice it said that nobody had driven since. Pure.
 import { hundredths } from '../app/format'
-import type { Review } from '../community/types'
+import type { MyDriver, MyTold, Review } from '../community/types'
 import { type DayLap, daysOf } from '../social/came'
 import type { ProgressLap } from '../social/contracts'
 
@@ -14,6 +14,14 @@ export function heldTo<T extends DayLap>(rest: readonly T[], lap: { id: string; 
   if (same.length) return { was: lap.id, since: last(same) }
   for (const other of [...new Set(after.map((l) => l.conditions))]) { const was = daysOf(rest.filter((l) => l.conditions === other && !after.includes(l) && l.id !== lap.id)).at(-1); if (was) return { was: was.best.id, since: last(after.filter((l) => l.conditions === other)), other } }
   return { was: lap.id, since: [], ...(after.length ? { other: after[0]!.conditions } : {}) }
+}
+/** For the list of one's drivers: by the rule and the laps that Progress has (heldTo), so that no two pages say another thing of one corner. Whether there is any at all the server knows: a lap may have been driven before and shared since, which is
+ *  not told, but the quickest that counts is, and what is quicker still does not. */
+export function heldOf(t: MyTold, bests: MyDriver['bests']): { was: string; since: string[] } {
+  const all = bests.find((b) => b.track.id === t.track && b.vehicleClass === t.vehicleClass)?.laps ?? [], at = t.from ?? t.at, is = all.find((l) => l.id === t.since)
+  if (t.since && (!is || !t.weather)) return { was: t.lap, since: [t.since] }
+  const laps = all.filter((l) => l.createdAt <= at || (is ? l.conditions !== t.weather || l.lapTimeS >= is.lapTimeS : t.other && l.conditions !== t.weather)), h = heldTo(laps, { id: t.lap, conditions: t.weather }, at)
+  return { was: h.was, since: h.since.map((l) => l.id) }
 }
 /** One corner on several days against the one lap: the middle of them, and what GPS leaves open of that. The one lap errs in all of them alike, so it falls to 0.87 of it and not to 0.71. */
 export function across(rows: readonly { dMs: number; levelMs: number }[]): { dMs: number; levelMs: number } | undefined {

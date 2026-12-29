@@ -171,7 +171,9 @@ export const rained = (f: Facts): boolean => f.best[1] > f.best[0] * (1 + RAIN) 
 /** Of other days those of the same weather first, each the latest first: a dry day was held against the wet one between, "quicker by 2.62 s". What nobody wrote down was dry. */
 export const alike = <T extends { diary?: Diary }>(all: readonly T[], now: Diary | null | undefined): T[] => { const of = (d: Diary | null | undefined) => d?.conditions ?? 'dry', same = (r: T) => of(r.diary) === of(now); return [...all.filter(same), ...all.filter((r) => !same(r))] }
 /** What a coach asked for, by their own words: it is measured as the app's own advice is. */
-export const kindSaid = (words: string): Kind => (/\bbrak\w*\b[^.]*\b(?:later|deeper)\b|\blater\b[^.]*\bbrak/i.test(words) ? 'brake' : /slowest|apex|\broll|carry|more speed/i.test(words) ? 'apex' : /throttle|on the (?:gas|power)/i.test(words) ? 'throttle' : 'none')
+/** The other way round, or not at all, it is nothing that is measured so: of "brake earlier, turn in later" the page would have said "not yet" to who did it. */
+const NOT = /(?<!off the )\bbrak\w*\s+(?:\w+\s+){0,2}(?:earlier|sooner)\b|\boff the (?:throttle|gas|power)\b|\bless speed\b|\b(?:not|never|don[\u2019']?t)\b/i
+export const kindSaid = (words: string): Kind => (NOT.test(words) ? 'none' : /\bbrak\w*\b[^.]*\b(?:later|deeper)\b|\blater\b[^.]*\bbrak/i.test(words) ? 'brake' : /slowest|apex|\broll|carry|more speed/i.test(words) ? 'apex' : /throttle|on the (?:gas|power)/i.test(words) ? 'throttle' : 'none')
 
 // ---- in words -----------------------------------------------------------------------------------------------------------
 export const s2 = (v: number): string => `${Math.abs(v).toFixed(2)} s`, way = (v: number): string => (v < 0 ? 'quicker' : 'slower')

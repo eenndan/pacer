@@ -3,13 +3,11 @@
 import { factsOf } from '../community/facts'
 import { lapsOf } from '../community/reader'
 import type { MyDriver, MyTold } from '../community/types'
-import { across, becameSaid, heldTo } from '../reviews/since'
+import { across, becameSaid, heldOf } from '../reviews/since'
 
 export interface Told { id: string; at: number; n: number; says: string; moved: boolean }
 async function one(t: MyTold, bests: MyDriver['bests']): Promise<Told> {
-  const base = { id: t.id, at: t.at, n: t.first }
-  // In that weather there was none since: in the other one, of the laps the list has, as Progress has it.
-  const held = t.days?.length ? { was: t.lap, since: t.days } : (({ was, since }) => ({ was, since: since.map((l) => l.id) }))(heldTo((bests.find((b) => b.track.id === t.track && b.vehicleClass === t.vehicleClass)?.laps ?? []).filter((l) => t.other && l.conditions === t.other), { id: t.lap, conditions: '' }, t.from))
+  const base = { id: t.id, at: t.at, n: t.first }, held = heldOf(t, bests)
   if (!held.since.length) return { ...base, moved: false, says: becameSaid({ since: false, other: t.other }).says.replace(' here', '') }
   try {
     const laps = await lapsOf([held.was, ...held.since]), was = laps.get(held.was), then = held.since.flatMap((id) => laps.get(id) ?? [])

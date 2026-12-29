@@ -31,10 +31,8 @@ export const named = (ask: string, has: readonly { n: number }[]): number | unde
 export function beginsAt(o: { chosen?: number; summary: string; tips: readonly { corner: number; said?: boolean }[] }, has: readonly { n: number }[]): number | null {
   const line = namedAll(o.summary, has), tips = [...new Set(o.tips.map((t) => t.corner))]
   if (o.chosen !== undefined) return o.chosen
-  const only = tips.length === 1 && o.tips.some((t) => t.said) ? tips[0]! : null
-  // "C4 worked, C2 next, not C5": with a tip for one of them alone it is that one. It was let go with the second corner's name, four evenings of five.
-  if (line.length) return line.length === 1 && tips.includes(line[0]!) ? line[0]! : only !== null && line.includes(only) ? only : null
-  return only
+  if (line.length) return line.length === 1 && tips.includes(line[0]!) ? line[0]! : null
+  return tips.length === 1 && o.tips.some((t) => t.said) ? tips[0]! : null
 }
 /** Of a board, the quickest first: the first lap of another driver, if it is quicker than this one and not the one that lies beside it already. Pure. */
 export function topOf(board: readonly LapPost[], lap: LapPost, vs: Pick<LapPost, 'id'> | null): { lap: LapPost; first: boolean } | null {
