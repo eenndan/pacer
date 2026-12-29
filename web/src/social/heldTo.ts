@@ -25,7 +25,7 @@ export async function heldTo(d: Pick<Refs, 'isMine' | 'mine' | 'me' | 'outline'>
   const lost = () => { failed = true; return null }
   if (!vs) {
     const own = d.mine.flatMap((r) => (r.post && alike(r.post) ? [r.post] : [])), mine = isMine ? undefined : own[0]
-    const [board, before] = await Promise.all([boardNear(post.track.id, { vehicleClass: post.vehicleClass, conditions: post.conditions }, { first: 2 }).catch(lost),
+    const [board, before] = await Promise.all([boardNear(post.track.id, { vehicleClass: post.vehicleClass, conditions: post.conditions }, { first: 2, bare: true }).catch(lost),
       isMine ? own : mine || post.source ? [] : api.userLaps(post.author.handle, null, 24, { trackId: post.track.id }).then((p) => p.items.filter(alike), () => [])])
     // Of another day: two shared in one evening are in the order of sharing, and not of driving.
     const top = board?.rows.find((e) => e.post.author.id !== post.author.id)?.post, head = board?.rows[0]?.post, was = before.filter((p) => dayOf(p).at < day.at && dayOf(p).on !== day.on).sort((a, b) => dayOf(b).at - dayOf(a).at)[0], other = mine ?? was

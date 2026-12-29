@@ -139,8 +139,8 @@ As it stands after SRV-98 (2026-12-26). What only the owner can choose is in [OW
    |---|---|---|
    | rows read | some 90,000 million, about $90 | 600 million for guests and new accounts together, $0.60; 2,000 million for all, $2 |
    | the database busy, while eight new accounts flood it for a minute | 32.8 of 60 s | 11.8 s |
-   | the same with nothing but searches, which count for less since SRV-99.35 | | 14.2 s |
    | somebody else's shortest question meanwhile | 155 ms | 44 ms |
+   | the same two where nothing is asked but searches, which count for less since SRV-99.35 | | 14.2 s, 66 ms |
    | bytes laid into the database (it holds 10 GB) | no end: full within days | 60 MB for new accounts, 300 MB for all |
    | films sent in a day | 5 GB an account, at once | 1 GB an account on its first day, all 5 after a week; 10 GB a line by new accounts, 30 GB by all, and 250 MB for each person beside |
    | accounts made | 1,440 | 200 |

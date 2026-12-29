@@ -138,9 +138,12 @@ await minute(`dear|${qid}`, 600)
 const none_ = [await code(quick, 'social/recordBook'), await code(quick, 'social/explore'), await code(quick, 'social/recordBook', theirs.track.id), await code(quick, 'social/feed')].join()
 await minute(`dear|${qid}`, 500)
 ok('of the dearest questions there is an end in a minute, and of one track’s book and the feed none', none_ === 'unavailable,unavailable,ok,ok' && (await code(quick, 'social/recordBook')) === 'ok')
-// Where one types, the page asks at each rest of the letters: at a store of 20,000 drivers seven names typed in 16 s were refused (SRV-99.35).
-const here = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), REST = +/const REST = (\d+)/.exec(here('../../../web/src/social/Search.tsx'))[1], most = +/const DEAR_A_MINUTE = (\d+)/.exec(here('../../src/limit.ts'))[1], counts = ['more/boards/found', 'social/search', 'more/boards/people', 'more/boards/drivers'].map((p) => [p, +new RegExp(`'${p}': (\\d+)`).exec(here('../../src/limit.ts'))?.[1]])
-ok(`whoever types without a rest for a whole minute is not refused, in a full store either (${counts.map((x) => x.join(' ')).join(', ')})`, REST > 0 && counts.every(([, n]) => n * (6e4 / REST) <= most))
+// Where one types, Search asks four questions at each rest of the letters: at a store of 20,000 drivers seven names typed in 16 s were refused, and guests after half a minute by the other count (SRV-99.35).
+const here = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), REST = +/const REST = (\d+)/.exec(here('../../../web/src/social/Search.tsx'))[1], limits = here('../../src/limit.ts'), most = +/const DEAR_A_MINUTE = (\d+)/.exec(limits)[1], any = +/, ASKS = (\d+)/.exec(limits)[1]
+const AT_ONCE = 4, counts = ['more/boards/found', 'social/search', 'more/boards/people', 'more/boards/drivers'].map((p) => [p, +new RegExp(`'${p}': (\\d+)`).exec(limits)?.[1]])
+ok(`whoever types in Search without a rest for a whole minute is not refused, in a full store either (${counts.map((x) => x.join(' ')).join(', ')})`, REST > 0 && counts.every(([, n]) => n * (6e4 / REST) <= most) && AT_ONCE * (6e4 / REST) <= any)
+const typist = await there(undefined, `${far}.77`); await minute(`ask|${far}.77`, 1100)
+ok('and guests at one address have as many of any kind as somebody signed in', (await code(typist, 'social/feed')) === 'ok')
 const some = await there('cost_r', `${far}.4`), sold = await there('cost_v', `${far}.4`)
 await years((await sold.ask('social/me')).id, 30); await minute(`dear-line|${far}.4`, 2400)
 ok('new accounts on one line have so many together, and who was there before has their own', (await code(some, 'social/recordBook')) === 'unavailable' && (await code(sold, 'social/recordBook')) === 'ok')

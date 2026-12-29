@@ -23,7 +23,7 @@ const again = new Map()
 const late = []
 const same = async (who, two, path, a, more, last = false) => {
   // One after the other, the first in turns: beside each other they take each other's time.
-  const at = [], order = n++ % 2 ? [0, 1] : [1, 0]
+  const at = [], order = (last ? n : n++) % 2 ? [0, 1] : [1, 0]
   // Too many in one minute: the next is waited for.
   const both = async () => { for (let k = 0; k < 3; k++) { for (const i of order) at[i] = await two[i](path, a, more); if (at.every((x) => x.r.status !== 503)) return; await new Promise((ok) => setTimeout(ok, 6e4 - (Date.now() % 6e4) + 500)) } }
   await both()
@@ -35,7 +35,7 @@ const same = async (who, two, path, a, more, last = false) => {
   if (!last && plain(at[0].text) !== plain(at[1].text)) { late.push([who, two, path, a, more]); return at[0].r.ok ? JSON.parse(at[0].text).value : null }
   if (plain(at[0].text) !== plain(at[1].text)) { bad++; let i = 0; while (at[0].text[i] === at[1].text[i]) i++; if (bad < 20) console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}\n   ${at[0].text.slice(Math.max(0, i - 80), i + 120)}\n   ${at[1].text.slice(Math.max(0, i - 80), i + 120)}`) }
   if (at[0].r.status === 503) { dear++; console.log(`     ${who} ${path}: ${at[0].text.slice(0, 160)}`) }
-  if (at[0].r.ok) valued++
+  if (at[0].r.ok && !last) valued++
   if (at.some((x) => x.r.status === 500)) { bad++; console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}: it broke, ${at.map((x) => x.r.status).join(' and ')}`) }
   return at[0].r.ok ? JSON.parse(at[0].text).value : null
 }
@@ -57,9 +57,9 @@ for (const h of handles.split(',')) {
   const get = async (path, ...a) => JSON.parse((await two[0](path, a)).text).value, track = 'many-1', board = await get('social/leaderboard', track), cls = { vehicleClass: board[0].post.vehicleClass }, [first, second] = board.filter((e) => e.post.vehicleClass === cls.vehicleClass).map((e) => e.post)
   const mine = handle ? (await get('social/userLaps', handle)).items[0]?.id : undefined, ASKED = asked({ HANDLE: handle ?? 'many_7', track, cls, first, second, analysis: (await get('community/analyses/analyses', {})).items[0].id, thread: 'many-1', page2: (await get('social/feed')).next, ...(mine ? { mine } : {}) })
   for (const as of [undefined, ...(handle ? ['follower', 'anybody'] : [])]) for (const l of Object.values(ASKED)) for (const [path, ...a] of l) await same(`${h}${as ? ` as ${as}` : ''}`, two, path, a, as && { 'x-as': as })
-  console.log(`${bad === from[1] ? 'ok  ' : 'FAIL'} ${h}: ${n - from[0]} questions, ${bad - from[1]} answered otherwise`)
+  console.log(`${bad === from[1] ? 'ok  ' : 'FAIL'} ${h}: ${n - from[0]} questions, ${bad - from[1]} answered otherwise${late.some((x) => x[0] === h || x[0].startsWith(`${h} `)) ? ', and some to be asked once more' : ''}`)
 }
-if (late.length) console.log(`     ${late.length} that differed are asked once more: ${[...new Set(late.map(([who, , path]) => `${who} ${path}`))].slice(0, 12).join(', ')}`)
+if (late.length) console.log(`     ${late.length} that differed are asked once more, and only what still does is told below: ${[...new Set(late.map(([who, , path]) => `${who} ${path}`))].slice(0, 12).join(', ')}`)
 for (const x of late) await same(...x, true)
 for (const k of ['dressing laps', 'the rest']) { const [a, b] = took.map((t) => t.get(k) ?? [0, 0, 0]); console.log(`     ${k}: ${a[0]} statements, ${a[1].toFixed(0)} ms, ${a[2]} rows; now ${b[0]}, ${b[1].toFixed(0)} ms, ${b[2]} rows (${(100 * (b[1] / a[1] - 1)).toFixed(0)} % time, ${(100 * (b[2] / a[2] - 1)).toFixed(0)} % rows)`) }
 if (dear) { bad++; console.log(`OTHER ${dear} were refused as too many: what they answer is not known`) }

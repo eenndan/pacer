@@ -25,6 +25,8 @@ ok('around a lap: the first, twenty ahead, ten behind, and around a driver, with
   const b = await nobody.ask('more/boards/board', track, {}, null), t = want.map((e) => e.post.lapTimeS), off = Math.floor(t.length / 4)
   ok('between which times the middle half of all drivers are', JSON.stringify(b.middle) === JSON.stringify({ from: t[off], to: t[t.length - 1 - off], n: t.length - 2 * off, of: t.length }) && !('middle' in await nobody.ask('more/boards/board', track, {}, b.next)))
 }
+const at_ = { first: 1, timeS: mid.lapTimeS, userId: laps[20].author.id }, bare = await nobody.ask('more/boards/near', track, {}, { ...at_, bare: true }), full = await nobody.ask('more/boards/near', track, {}, at_), less = ({ post: { trace: _, levelS: _a, openMs: _b, ...post }, ...e }) => JSON.stringify({ ...e, post })
+ok('without their lines the same places are said, and no line is sent', bare.rows.length > 5 && bare.rows.every((e) => !e.post.trace) && full.rows.every((e) => e.post.trace.line) && bare.rows.map(less).join() === full.rows.map(less).join() && bare.total === full.total && await nobody.fails('invalid', 'more/boards/near', track, {}, { ...at_, lines: 1 }))
 const own = await all[40].ask('more/boards/near', track, {}, { first: 2 })
 ok('the first two and one\'s own', own.rows.length === 3 && own.rows[2].post.mine && own.rows[2].rank === 41)
 const named = await nobody.ask('more/boards/near', track, {}, { first: 0, q: `places_90x${run}` })

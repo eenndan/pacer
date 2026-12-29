@@ -24,7 +24,7 @@
 
 **True only if the owner does it**: that our own safety copy lies on an encrypted disk and is deleted after 30 days. No program does either.
 
-**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), and the films nobody watches (`FILMS_SMALL_AFTER`, `FILMS_COVER_AFTER`).
+**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), the films nobody watches (`FILMS_SMALL_AFTER`, `FILMS_COVER_AFTER`), and notices on a closed device (the secret `PUSH_KEY`).
 
 **For somebody qualified**: the reasons in law under "Why we may"; the contract with Cloudflare, a company in the United States, and what has to be said of that; whether a private person's postal address has to be public, or what may stand there instead; films and voices of people who did not agree, and names typed in on race days of people without an account; children: from which age no parent has to agree, how one would, whether a parent may post for a child, and whether a new lap may be public by default for the young; what stays after an account is closed; whether an assessment of the risks and a record of processing are needed; other languages.
 
@@ -83,6 +83,7 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 - **Our staff** ([[STAFF]]): in the app they see what everybody sees, and what was reported, with who reported it. Of a conversation they see the one message that was reported. They cannot open your private laps or your other messages in the app.
 - **Whoever runs the server**, [[NAME]], can technically read everything in the database and the store of files, messages and private laps too: they are not locked against us. We do so only to mend something, or where the law asks for it.
 - **Cloudflare**, the company whose computers this runs on. It holds the data for us, [[WHERE]], sends our mails, and sees each request: the network address it comes from, the browser, and what was asked for. ◇ Before a code is sent, and before a report without an account, it checks that a person is asking (Turnstile); for that your browser loads something from Cloudflare.
+- ◇ **Whoever made your browser** (Google, Apple, Mozilla or Microsoft), only if you switch on notices on that device. We send them an empty message for it, so they learn that this device was called and when, not by whom or about what. We keep the address they gave your browser for that until you switch it off or sign out there.
 - **Authorities and courts**, where the law obliges us.
 
 Nobody else gets it from us. Apart from Cloudflare, the page loads nothing from other companies. What others have saved, copied or filmed from their screen we cannot fetch back.
