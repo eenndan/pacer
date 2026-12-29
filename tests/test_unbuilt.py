@@ -25,6 +25,12 @@ def test_every_name_in_the_list_is_a_test_file_once():
         "test_gone: in the list, and there is no tests/test_gone.py", "test_a: twice in the list"]
 
 
+def test_none_of_them_holds_a_time_that_a_mac_took():
+    assert _unbuilt.clocked("test_lap_race"), "the one that was red for it"
+    late = [n for n in _unbuilt.listed() if _unbuilt.clocked(n)]
+    assert not late, f"these read a clock, and belong to the Mac alone: {late}"
+
+
 def _asked(files, names):
     """(exit code, what was said) of the runner over a folder with these files and this list."""
     with tempfile.TemporaryDirectory() as d:
@@ -65,6 +71,7 @@ def test_linux_asks_the_ruff_that_the_lock_has():
 
 if __name__ == "__main__":
     test_every_name_in_the_list_is_a_test_file_once()
+    test_none_of_them_holds_a_time_that_a_mac_took()
     test_a_red_file_a_missing_one_and_an_empty_list_are_red()
     test_linux_asks_the_ruff_that_the_lock_has()
     print("ok")

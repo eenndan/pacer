@@ -12,6 +12,7 @@ The Mac stays the gate. This proves nothing about what is built, drawn or played
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
@@ -28,6 +29,12 @@ def listed(path=LIST):
     """The names in the list, in its order."""
     with open(path, encoding="utf-8") as f:
         return [s for s in (line.split("#")[0].strip() for line in f) if s]
+
+
+def clocked(name):
+    """Whether the file reads a clock: then it may hold a time that a Mac took."""
+    with open(os.path.join(HERE, name + ".py"), encoding="utf-8") as f:
+        return bool(re.search(r"\b(perf_counter|process_time|monotonic|timeit)(_ns)?\(", f.read()))
 
 
 def faults(names, there):
@@ -67,7 +74,7 @@ def main(argv=None):
     with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
         for name, code, took, said in pool.map(run, ask):
             if find:
-                if code == 0:
+                if code == 0 and not clocked(name):
                     print(f"could be listed: {name}  {took:.1f} s")
                 continue
             print(f"{'ok  ' if code == 0 else 'FAIL'}  {name}  {took:.1f} s")

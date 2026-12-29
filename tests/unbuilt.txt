@@ -1,6 +1,8 @@
 # The test files that need nothing built and nothing of a Mac: Python and numpy alone. tests/_unbuilt.py
 # runs them on Linux for each pull request into web/main that touches what they read
 # (.github/workflows/web-python.yml); a Mac asks them again with the batch into main, as ever.
+# None that reads a clock: such a one holds a time measured on a Mac, and here it would be red for the
+# machine (test_lap_race, 247 of its 200 µs, on the first run of all).
 # `python tests/_unbuilt.py --find` says which files could be in here and are not.
 test_a_verified_best_survives_an_unverified_reopen
 test_chapters
@@ -9,15 +11,12 @@ test_corner_alignment_memo
 test_corner_drift
 test_data_quality
 test_delta_engine
-test_demo
 test_export_data
 test_gapfill
 test_gearing
 test_gmeter
 test_ideal_sample_table
-test_jsonstore
 test_lap_crossing
-test_lap_race
 test_layering
 test_load_internals
 test_log_completeness
