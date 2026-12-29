@@ -209,7 +209,9 @@ export default {
     const word = page.locator('.ti-word')
     await page.locator('.ti h2').getByText('Try in C5').waitFor()
     await word.getByText('Pit Lane Pixel on C5:').waitFor()
-    expect(flat(await word.innerText()).endsWith('“Leave the corner with more speed.” From their review of these two laps.'), flat(await word.innerText()))
+    // Of the same thing as Compare's own tip over it: it said "leave the corner" where all else said "at the slowest point" (SRV-97.37).
+    const said = flat(await word.innerText()), tip = flat(await page.locator('.ti').innerText())
+    expect(said.endsWith('“Keep more speed at the slowest point.” From their review of these two laps.') && /more at the slowest point/.test(tip), `${said} / ${tip}`)
     // Pressed, the review opens at that corner and not at the one to work on first.
     await word.click()
     await page.waitForURL(/#\/review\/rq-s23\?n=/)
