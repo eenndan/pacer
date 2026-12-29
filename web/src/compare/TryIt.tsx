@@ -32,8 +32,9 @@ export default function TryIt({ st }: { st: Studio }) {
   const held = way && isOn(st, way.x) ? null : part ?? there?.part ?? null, c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   if (!c || ms === null) return (
     <section class="ti" aria-label={c ? `C${c.n}: nothing to try` : 'What to try'}>
-      <header><h2>{c ? `${/^(Level|You|GPS|A trade)/.test(noneAt(answer, c, who.own, who.vs)) ? '' : 'Try in '}C${c.n}` : held === null ? where?.head ?? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>
+      <header><h2>{c ? `${/^(Level|You|GPS|A trade|C\d)/.test(noneAt(answer, c, who.own, who.vs)) ? '' : 'Try in '}C${c.n}` : held === null ? where?.head ?? 'Nothing for you to try' : answer.parts[held]!.name.replace(' to ', ' \u2013 ')}</h2></header>
       <p>{c ? noneAt(answer, c, who.own, who.vs).replace(/(\d) (?=(?:m|ft|km\/h|mph|s)\b)/g, '$1\u00a0') : held === null ? where?.says.replace(/(\d) s\b/g, '$1\u00a0s') ?? noneIn(answer, who.own, who.vs) : 'What to try is told for corners.'}</p>
+      {/* What a coach may tell them of it: it was gone once the corner was pressed. */}{c && vs.post.author.id !== own.post.author.id && tryAt(answer, c, who.vs, who.own) ? <p>For {name} to try: {((t) => t[0]!.toLowerCase() + t.slice(1))(tryAt(answer, c, who.vs, who.own)).replace(/(\d) (?=(?:m|ft|km\/h|mph)\b)/g, '$1\u00a0')}</p> : null}
       {!c && held === null && where?.how ? <p>{where.how.replace(/(\d) (?=(?:km\/h|mph)\b)/g, '$1\u00a0')}</p> : null}
       {most ? <button type="button" class="k-btn" onClick={() => { went.current = performance.now(); st.select(most.c.part) }}><Icon name="skip-forward" size={20} />Go to C{most.c.n}: you lose {signed(most.ms).slice(1)} s</button>
         : way && !isOn(st, way.x) ? <button type="button" class="k-btn" onClick={() => goTo(st, way.x)}><Icon name="play" size={20} fill />{c && !way.won ? `Go to ${way.name}: you lose ${hundredths(way.x.ms)} s` : `Watch ${way.name}`}</button> : null}
