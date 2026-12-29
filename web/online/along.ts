@@ -1,12 +1,12 @@
 // What somebody takes along (SRV-102): one zip with a page to read in any browser, the films as they are, and beside it all that the server has of them as data, from which another account takes the laps in again (fromFile.ts).
 import { lapTime } from '../src/app/format'
 import { takeOut } from './account'
-import { zip } from './zip'
+import { DATA, zip } from './zip'
 
 type Row = Record<string, unknown>
 /** As the server says it (server/src/domains/account/leave.ts); the names of its tables. */
 export interface All { from: string; at: number; account: Row[]; laps: Row[]; comments: Row[]; saidUnderMine?: Row[]; messages: Row[]; ties: Row[]; files: Row[]; [part: string]: unknown; /** By lap: its film and picture beside this file. */ along?: Record<string, { film?: string; picture?: string }>; /** The sound of what was said in messages, comparisons and reviews. */ spoken?: string[] }
-export const READ = 'Open me.html', DATA = 'pacer.json'
+export const READ = 'Open me.html'
 /** No zip of these is as large as a zip may be (zip.ts); what is over goes into another. */
 const MOST = 1.5e9
 
