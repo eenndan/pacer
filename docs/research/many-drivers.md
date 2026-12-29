@@ -538,14 +538,14 @@ take is named, so that thirty others are not weighed. Comments that somebody doe
 
 | median ms (SQLite alone, on the store of 20,000 drivers) | one lap | thirty |
 |---|---|---|
-| signed out | 0.80 → 0.28 | 1.91 → 1.19 |
-| signed in | 0.91 → 0.39 | 2.18 → 1.49 |
+| signed out | 0.89 → 0.36 | 3.31 → 1.67 |
+| signed in | 0.87 → 0.48 | 1.97 → 1.27 |
 
-Through the server, over all the questions below, it took 28 % less time (17.0 → 12.3 s), those with blocks and their second question among them, for 5 % more rows. By the evening's 42 % that is some 12 % of all the database's time (*reckoned*, no evening was run again). Whether D1 keeps a statement it has read once is not known: then less is won there. One case got a little dearer: thirty laps of somebody with 5,000 quicker private ones at that track, seen by a follower, 42 ms where it was 37, for
+**An evening with 200 at once** (`sunday.mjs` on the same store, 240 s, the old code and the new by turns, twice each): 1.79 and 1.89 ms a time became 1.31 and 1.25, **31 % less**, its second question counted in. It was 42 % of the database's time and is 35 %; all of that came to 1.36 ms an answer and comes to 1.14, a sixth less. Rows read stay about the same. Whether D1 keeps a statement it has read once is not known: then less is won there. One case got a little dearer: thirty laps of somebody with 5,000 quicker private ones at that track, seen by a follower, 42 ms where it was 37, for
 those private ones are passed over as before; a stranger's question does not meet them.
 
 **The same answers, to the letter** (`server/scripts/same.mjs`): the old code and the new, each on its own copy of the store, in which laps had been hidden, deleted, made private, for followers, of the demo and out of files, 50 drivers shut out, one given 2,000 private laps, and blocks laid both ways, also with those who had said the most. Eight readers: nobody signed in, one with 14,000 followers, two with some hundreds, three with few or none,
-of whom one blocks and is blocked, and one of staff; each once more as a follower and as anybody would see them. (How many were asked: still being counted.) It was worth asking: the first version answered otherwise "as anybody" for who has blocks, with comments counted that are not to be found. `try/look.mjs` holds that now.
+of whom one blocks and is blocked, and one of staff; each once more as a follower and as anybody would see them. 10,302 questions to each, 6,851 with an answer and the rest refused alike, 60,264 laps seen: none was answered otherwise. (The records' history is worked out in the background, and was the same once both had done so.) It was worth asking: the first version answered otherwise "as anybody" for who has blocks, with comments counted that are not to be found. `try/look.mjs` holds that now.
 
 ## One lap of a well-known driver
 
@@ -567,7 +567,7 @@ The first figure of the time is with the rows in memory already. Each one told i
 
 ## What gives way next
 
-0. **The statement that dresses laps** is still the first by time, a quarter to two thirds shorter (see "One statement in nearly every page"). What is left of it is the laps' own traces and the boards' histories.
+0. **The statement that dresses laps** is still the first by time, a third shorter on an evening (see "One statement in nearly every page"). What is left of it is the laps' own traces and the boards' histories.
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Watch asks some 25 questions a lap.
 2. **A club's laps** (19,500 rows) are many because 600 are sent.
 3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their seven indexes.
