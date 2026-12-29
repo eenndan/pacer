@@ -26,3 +26,4 @@
 .rcd:has(> .k-skel), .trk:has(> .k-skel) { background: none; animation: none; } .rcd:has(> .k-skel)::before, .trk:has(> .k-skel)::before { display: none; } .bd-seg.k-skel { margin-bottom: var(--s3); }
 /* Four lines of words, and two buttons over them. */
 @media (max-width: 350px) { .rcd:not(.lead) { aspect-ratio: 2 / 3; } }
+@media (pointer: coarse) { .soc .rcd-who { min-height: 44px; } }

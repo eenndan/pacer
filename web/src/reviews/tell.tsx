@@ -32,4 +32,4 @@ function Tell({ note, who, close }: { note: { id: string; text: string }; who: U
     <div class="dv-foot"><textarea rows={3} maxLength={MESSAGE_MAX - note.text.length - 3} placeholder="Your answer" aria-label="Your answer" value={text} readOnly={busy} onInput={(e) => say(e.currentTarget.value)} />
       <button type="submit" class="k-btn primary wide" disabled={!words}><Icon name="paper-plane-tilt" size={20} />{busy ? 'Sending' : 'Send'}</button></div></form>
 }
-export const tellThem = (note: { id: string; text: string }, who: User): Promise<void> => openSheet({ title: `Answer ${who.name}` }, (close) => <Tell note={note} who={who} close={close} />)
+export const tellThem = (note: { id: string; text: string }, who: User): Promise<void> => openSheet({ title: `Answer ${who.name}`, typed: true }, (close) => <Tell note={note} who={who} close={close} />)

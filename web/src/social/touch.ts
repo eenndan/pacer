@@ -63,6 +63,16 @@ function again(): void {
   look()
 }
 
+// ---- pressed twice by a hand that trembles (SRV-105) ---------------------------------------------------------
+// What is switched on was off again with the second touch of one press. Only what is on or off: "+" may be pressed as fast as one likes.
+let touched: [on: Element | null, at: number] = [null, 0]
+addEventListener('click', (e) => {
+  if ((e.target as Element).closest?.('label') && !(e.target as Element).matches('input')) return   // the click on what it names comes right after
+  const on = (e.target as Element).closest?.('[aria-pressed], [role=switch], [aria-expanded]') ?? null, at = e.timeStamp, twice = !!on && e.detail > 0 && on === touched[0] && at - touched[1] < 300
+  touched = [on, at]
+  if (twice && (e as PointerEvent).pointerType !== 'mouse') { e.preventDefault(); e.stopImmediatePropagation() }
+}, true)
+
 // ---- held ----------------------------------------------------------------------------------------------------
 let timer = 0, eat = 0
 const drop = (): void => { clearTimeout(timer); timer = 0 }

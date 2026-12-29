@@ -224,7 +224,7 @@ export async function keepSlots(slots: readonly Slot[], others: boolean): Promis
   if (had.every((p) => p)) return had as LapPost[]
   await asNamed(null, async () => {
     const about = slots.find((x) => x.local)!
-    await openSheet({ title: slots.filter((x) => x.local).length > 1 ? 'About these laps' : 'About this lap' }, (close) => <About slot={about} others={others} done={async (is) => { const all: LapPost[] = []; for (const x of slots) all.push(await keepLap(x, is)); out = all; close() }} />)
+    await openSheet({ title: slots.filter((x) => x.local).length > 1 ? 'About these laps' : 'About this lap', typed: true }, (close) => <About slot={about} others={others} done={async (is) => { const all: LapPost[] = []; for (const x of slots) all.push(await keepLap(x, is)); out = all; close() }} />)
   })
   return out
 }
@@ -236,7 +236,7 @@ export async function openSendFriend(from: HTMLElement | null, what: ToSend): Pr
   let done = false
   await asNamed(from, async () => {
     const me = (await api.me())!, vs = what.vs ?? null, r = await withOwn(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
-    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
+    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what), typed: true }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
     focusBack(from)
   })
   return done
@@ -256,7 +256,7 @@ export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[]
   const go = async (post: LapPost, beside: LapPost | null): Promise<void> => void await openSendFriend(from, { post, vs: beside, reply, ...(talk ? { talk } : {}) })
   if (!own.local) return go(await api.post(own.key), other && !other.local ? other.post : null)
   let post: LapPost | null = null, beside = other && !other.local ? other.post : null
-  await openSheet({ title: 'About this lap' }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); if (other?.local) beside = await keepLap(other, is); close() }} />)
+  await openSheet({ title: 'About this lap', typed: true }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); if (other?.local) beside = await keepLap(other, is); close() }} />)
   if (post) setTimeout(() => void go(post!, beside), 220)
 }
 /** From the send sheet, on a lap, a comparison or an analysis. `more`: whom it is for, words for its note, and a talk over the two laps. */

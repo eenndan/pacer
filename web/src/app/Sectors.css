@@ -25,3 +25,5 @@
 .slot-map .sector-h::after { background: var(--sf1); border-color: var(--fg-2); } .slot-map .sector-h.start::after { border-color: var(--flame); }
 .slot-map.editing::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--flame); border-radius: inherit; pointer-events: none; }
 .slot-map { container: map / inline-size; }
+/* The end that the arrows move, a metre a press (SRV-105). */
+.slot-map .sector-h.held::after { background: var(--flame); } .line-pad { display: flex; gap: 6px; } .map-ctl .line-pad button { width: 44px; padding: 0; justify-content: center; }

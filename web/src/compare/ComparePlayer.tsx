@@ -426,7 +426,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }
   // A talk keeps the look a listener's player can show again: not the line-up at work, nor two zooms.
   useLayoutEffect(() => { setDrawing(null); if (!talking) return; endLining(false); if (own) unlink() }, [talking])
-  const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(shownView) && films ? '1' : '' }
+  const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(shownView) && films ? '1' : ''; document.querySelector('.cmp-hold')?.setAttribute('aria-pressed', String(!!s?.dataset.blink)) }
+  // Held it shows while it is held; pressed it stays, until it is pressed again: a finger that trembles, or a switch, holds nothing (SRV-105).
+  const heldAt = useRef(0), hold = () => { heldAt.current = stage.current?.dataset.blink ? 0 : performance.now(); blink(true) }, let_ = () => { if (performance.now() - heldAt.current > 350) blink(false) }
+  useLayoutEffect(() => blink(false), [shownView, grid, films])   // over another view it would hide a picture, and its button is gone
   const swap = () => { if (two && !grid && view !== 'wipe' && view !== 'ghost') put({ pip: { ...look.pip, big: look.pip.big ? 0 : 1 } }) }
 
   // What a finger drags, by single presses (WCAG 2.5.7, SRV-95): the seam a tenth on, the small picture to the next of the four corners.
@@ -769,8 +772,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const tune = !two || lining || grid ? null : view === 'ghost' && films ? (
     <div class="cmp-tune">
       <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} aria-valuetext={`${Math.round(100 * look.mix)}% ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => { put({ mix: Number(e.currentTarget.value) }); e.currentTarget.setAttribute('aria-valuetext', `${Math.round(100 * look.mix)}% ${names[1]}`) /* `look` draws nothing anew */ }} /><span>{names[1]}</span></label>
-      <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
-        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone || compact ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
+      <button type="button" class="cmp-t cmp-hold" title="Key B" onClick={(e) => { if (!e.detail) blink(!stage.current?.dataset.blink) /* by voice, or a reader: a click and nothing else */ }} aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold() }} onPointerUp={let_} onPointerCancel={() => blink(false)}
+        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hold() } }} onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') let_() }} onContextMenu={(e) => e.preventDefault()}>{phone || compact ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
       {compact ? null : lineUp}
     </div>
   ) : view === 'wipe' && films ? (

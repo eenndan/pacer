@@ -14,3 +14,4 @@
 .strip input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 24px; height: 56px; opacity: 0; } .strip input::-moz-range-thumb { width: 24px; height: 56px; opacity: 0; border: 0; }
 /* The two ends lie over the whole row: only their handles take a press. */
 .strip .strip-end { pointer-events: none; } .strip .strip-end::-webkit-slider-thumb { pointer-events: auto; cursor: ew-resize; } .strip .strip-end::-moz-range-thumb { pointer-events: auto; cursor: ew-resize; }
+.strip-by { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); font-size: 13px; color: var(--fg-2); } .strip-by > div { display: flex; align-items: center; gap: var(--s1); } .strip-by b { display: block; min-width: 3.5em; color: var(--fg); font-variant-numeric: tabular-nums; }
