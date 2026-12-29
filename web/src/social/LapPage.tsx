@@ -15,7 +15,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
-import { posted } from '../kit/time'
+import { drivenOr } from './dayOf'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { savedSays } from './savedSays'
@@ -217,7 +217,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   const sample = !import.meta.env.VITE_ONLINE && !isMine && !post.source && !post.demo, driver = (
     <div class="lp-driver">
-      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b>{/* On a phone the name is enough, and leads to the rest (SRV-101). */}{wide ? <span class="note"><Handle of={post} />{sample ? ' · Sample' : ''}</span> : null}{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{wide ? '' : post.author.byFile ? 'From a file · ' : sample ? 'Sample · ' : ''}{posted(post.createdAt)}<Edited at={post.editedAt} /></time></span></a>
+      <a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{name}</b>{/* On a phone the name is enough, and leads to the rest (SRV-101). */}{wide ? <span class="note"><Handle of={post} />{sample ? ' · Sample' : ''}</span> : null}{/* "2 min" was taken for when it was driven (SRV-101) */}<time class="note" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{wide ? '' : post.author.byFile ? 'From a file · ' : sample ? 'Sample · ' : ''}{drivenOr(post)}<Edited at={post.editedAt} /></time></span></a>
       {whole?.who ? <Follow lap profile={whole.who} set={(w) => page.set((was) => ({ ...was, who: w }))} /> : null}
     </div>
   )

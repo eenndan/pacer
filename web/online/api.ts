@@ -62,7 +62,7 @@ export async function begin(hash: string, then?: () => Promise<void>): Promise<n
 }
 // The page begins anew as somebody signs out, and says so then.
 listen()
-try { const is = sessionStorage.getItem(OUT); if (is) { sessionStorage.removeItem(OUT); void import('../src/kit/toast').then((m) => m.toast(is === '1' ? 'You are signed out' : 'Somebody else is signed in now: what was begun here is closed.')) } } catch { /* storage off */ }
+try { const is = sessionStorage.getItem(OUT); if (is) { sessionStorage.removeItem(OUT); if (is === 'before') void import('./signin').then((m) => m.signInBefore()); else void import('../src/kit/toast').then((m) => m.toast(is === '1' ? 'You are signed out' : 'Somebody else is signed in now: what was begun here is closed.')) } } catch { /* storage off */ }
 // Once the page is there: what was not sent goes on, and laps this browser has from before are offered.
 const later = (): void => void setTimeout(() => { void send().then((m) => m.resume()); void import('./bringing').then((m) => m.offer()); if (raceDue()) void import('./raceKeep') }, 3000)
 /** Typed on a race day and not sent when the page was closed (raceKeep.ts, which is not brought along for the question). */

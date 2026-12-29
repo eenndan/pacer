@@ -17,6 +17,7 @@ import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen,
 import { AS, ONLY } from './look'
 import { owner, turnOver, who } from './seen'
 import { Closed, Shut } from './leave'
+import { Before } from './nameless'
 import './first.css'
 import './signin.css'
 import { ask } from './wire'
@@ -90,7 +91,7 @@ function Code(props: { email: string; of: string; what: What; local: boolean; ba
 
 const other = (): number => Math.floor(Math.random() * 0xffffffff)
 /** Name, handle and helmet of a new account. */
-function Name(props: { user: User; done: () => void }) {
+function Name(props: { user: User; email?: string | null; waits?: boolean; done: () => void }) {
   const [name, setName] = useState(''), [handle, setHandle] = useState(''), [typed, type] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
   const own = props.user.avatarSeed, [faces, deal] = useState(() => [other(), other(), other(), other()]), [seed, wear] = useState(own)
   const named = (v: string) => { setName(v); say(null); if (!typed) setHandle(handleOf(v, seed)) }
@@ -106,6 +107,7 @@ function Name(props: { user: User; done: () => void }) {
       <label>Username<span class="si-at"><i aria-hidden="true">@</i><input name="handle" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={21} required value={handle} onInput={(e) => { type(true); say(null); setHandle(e.currentTarget.value) }} /></span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !name.trim() || !handle.trim()}>Continue</button>
+      <Before email={props.email} waits={props.waits} />
     </form>
   )
 }
@@ -165,7 +167,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
   if (st.shut && step !== 'texts') return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
-  if (step === 'name') return <Name user={st.me!} done={() => { anew(); welcome() }} />
+  if (step === 'name') return <Name user={st.me!} email={st.email} waits={props.why === SENT} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />
   if (step === 'code') return <Code email={email.trim()} of={of} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
   const keyed = canPasskey() && (!prove || !!prove.passkeys), first = keyed && (!!prove || hasPasskey())
@@ -186,6 +188,8 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   )
 }
 
+/** After "Use another address" (nameless.tsx). */
+export const signInBefore = (): Promise<unknown> => (open ??= openSheet({ title: 'Sign in' }, (close) => <SignIn why="With the address you used then. Search your mail for “Pacer”: the code came there." done={close} />).then(() => !!who()).finally(() => { open = null }))
 let open: Promise<boolean | null> | null = null
 /** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
 export const signInFirst = (): Promise<boolean> => enters().then((there) => there ?? new Promise(() => {}))

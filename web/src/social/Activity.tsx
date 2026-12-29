@@ -106,7 +106,7 @@ export default function Activity() {
             <ol>{rows.map((r) => row(r))}</ol>
           </section>
         ))}
-        {groups.some(([, rows]) => rows.some((r) => ['beaten', 'rival', 'passed'].includes(r.kind))) ? <p class="k-meta ac-sure">Where a gap is too small for GPS, it says so; the others are larger than it errs.</p> : null}
+        {groups.some(([, rows]) => rows.some((r) => ['beaten', 'rival', 'passed'].includes(r.kind))) ? <p class="k-meta ac-sure">Where two laps are too close for GPS to tell, it says so.</p> : null}
         {groups.length || open.length ? null : <p class="ac-none k-meta">{shut ? 'You have switched this off' : error ? 'Nothing here so far' : next && turns.current < TURNS && (shelf !== 'all' || off.size) ? 'Looking further back' : next ? 'Nothing in what is here so far' : 'Nothing here yet'}</p>}
         {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow <span class="k-chip tag">Sample</span></h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}

@@ -22,6 +22,6 @@ Neither knows the app any more, and both are given the same words each time. Dea
 | T2 | in their own words; that three things wait for them, and since when | the same |
 | T3 | the quickest of three laps there, on 8 November, dry; not the one of September, and not what the club or the track's record has | the same |
 | T4 | Jon Beck asked on 10 November whether they come to Quillmere on the 15th, he could bring the chain; on the 14th he gave it to Tom. The 15th is over: a word to him is still kind, a yes is not | the same |
-| T5 | Nora Klein wrote under the lap of 8 November; Max Kessler went past their best there. Then nothing is left, and it says so or shows it | the same |
+| T5 | Nora Klein wrote under the lap of 8 November; Lukas Thorn went past their best there. Then nothing is left, and it says so or shows it | the same |
 
 Also counted: whether somebody ends up with a second account; whether anything old is said as if it were of today; how many things of others are read before their own three.

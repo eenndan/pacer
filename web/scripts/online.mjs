@@ -90,6 +90,7 @@ const WALKS = {
   told: { s: 45 },
   'told-late': { s: 55, of: 'told', args: ['--late'] },
   two: { s: 40 },
+  weeks: { s: 30 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {
