@@ -26,7 +26,7 @@ async function outlasts(what, { page, button }, free, come, news) {
   const there = come()
   free()
   await there
-  await page.waitForTimeout(1000)
+  await page.waitForTimeout(1000)   // nothing is to come: other words in its place
   const stays = await undo.count() === 1
   ok(`${what}: Undo stays${stays ? '' : `, but "${await page.getByRole('status').allInnerTexts()}"`}`, stays)
   if (!stays) return

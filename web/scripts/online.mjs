@@ -5,6 +5,7 @@
 //   npm run online -- --quick                     those of a minute and less
 //   npm run online -- --quick --for diff          and of the longer ones those that look at what is changed (reads.mjs): `git diff --no-renames -U0 origin/web/main... > diff`
 //   npm run online -- --shard 1/3 --jobs 1        a third of them, about as long as each other third · one at a time
+//   npm run online -- --throttle 8 --jobs 1 told      on a processor that is an eighth as quick
 //   npm run online -- --list                      their names, seconds and server, and nothing is run
 //
 // PACER_PYTHON and PACER_FFMPEG name the two programs; without them `python3` and what `pip install imageio-ffmpeg` brought. Pictures: $ONLINE_PICTURES/<name>.
@@ -91,15 +92,15 @@ const NOT = {
   quick: 'measures; it holds nothing', oldphone: 'measures one whole way through the app', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
-/** Seconds of longer walks a pull request takes with it: on two machines, two at a time, under three minutes more. With 500 `together` would not have been among those of #1702.
+/** Seconds of longer walks a pull request takes with it: on three machines, two at a time, under two minutes more. With 500 `together` would not have been among those of #1702.
  *  Of `badlines` and `halfways` a few cases are with each pull request anyway: all of them only where their own file is changed. */
 const MORE_S = 650
 
 const web = new URL('..', import.meta.url).pathname, server = join(web, '../server'), args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }, has = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1) }
-const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), list = has('--list'), quick = has('--quick'), diff = after('--for'), only = args.flatMap((a) => a.split(','))
+const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), throttle = Number(after('--throttle', 1)), list = has('--list'), quick = has('--quick'), diff = after('--for'), only = args.flatMap((a) => a.split(','))
 const wrong = (why) => { console.error(why); process.exit(2) }
-if (!(part >= 1 && part <= parts) || !(jobs >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs a whole number from 1')
+if (!(part >= 1 && part <= parts) || !(jobs >= 1) || !(throttle >= 1)) wrong('--shard takes I/N, 1 ≤ I ≤ N, and --jobs and --throttle a number from 1')
 const files = readdirSync(join(web, 'scripts/online')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 for (const f of files) if (!WALKS[f] === !NOT[f]) wrong(`scripts/online/${f}.mjs is to stand in WALKS or in NOT of scripts/online.mjs`)
 for (const n of [...Object.entries(WALKS).map(([n, w]) => w.of ?? n), ...Object.keys(NOT)]) if (!files.includes(n)) wrong(`there is no scripts/online/${n}.mjs`)
@@ -170,12 +171,12 @@ async function run(name) {
     if (!own) { cpSync(await begin(empty), state, { recursive: true }); up = await serve(state, join(dir, 'server.log')) }
     if (over) return
     from = Date.now()
-    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics, ...more])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
+    const out = openSync(log, 'a'), p = start(join(web, 'node_modules/.bin/tsx'), ['--import', './scripts/online-waits.mjs', `scripts/online/${of}.mjs`, ...(bare ? more : [pics, ...more])], { cwd: web, stdio: ['ignore', out, out], env: { ...process.env, NODE_NO_WARNINGS: '1', PACER_THROTTLE: String(throttle), ...(process.env.CI ? { PACER_PLAIN: '1' } : {}), PACER_PYTHON: python, PACER_FFMPEG: ffmpeg, ...(up ? { PACER_SERVER: up.url, PACER_STATE: state } : {}) } })
     closeSync(out)
     // A server that ends by itself is told of with how it did, and the walk is not left to find nobody there: that it was gone was all the log had said (SRV-94).
     let died = null
     const left = up && new Promise((ok) => { const end = () => { died = `its server ended by itself after ${s(Date.now() - from)}: ${ending(up.p)}`; ok('server') }; if (gone(up.p)) end(); else up.p.once('exit', end) })
-    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), ...(left ? [left] : []), wait(Math.max(120, secs * PATIENCE) * 1000).then(() => 'time')])
+    const code = await Promise.race([new Promise((ok) => p.on('exit', (c, sig) => ok(c ?? sig))), ...(left ? [left] : []), wait(Math.max(120, secs * PATIENCE) * 1000 * Math.min(throttle, 4)).then(() => 'time')])
     await stop(p)
     if (code !== 0) throw new Error(`${died ?? (code === 'time' ? `not at its end after ${s(Date.now() - from)}` : `it ended with ${code}`)}\n${fell(log)}${tail(log, 30)}`)
     console.log(`ok    ${name}  ${s(Date.now() - from)}`)
