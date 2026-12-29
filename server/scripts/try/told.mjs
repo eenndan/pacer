@@ -256,7 +256,7 @@ await db(`UPDATE club_posts SET hidden_at = 1 WHERE id = 'told-${run}-nine'`); s
 await db(`DELETE FROM club_posts WHERE id IN ('told-${run}-nine', 'told-${run}-past')`)
 // One planned in the club is read where the club is, by whoever may (web/src/clubs/data.ts); what is over is not, nor one at another track.
 const plan = (a, b, t = track) => boss.ask(`${K}planDay`, club, { day: `${t}~Senior~Dry~${day(a)}~${day(b)}` })
-await plan(4, 5); await plan(-4, -2); await plan(6, 6, (await boss.ask('social/tracks'))[1].id)
+await plan(4, 5); await plan(-4, -2); await plan(6, 6, (await boss.ask('social/tracks')).find((t) => t.id !== track).id)
 same('a planned day stands on the track’s page, both ends of it, to anybody', [(await place(out)).days, (await place(nobody)).days], Array(2).fill([{ on: day(4) }, { on: day(5) }]))
 await out.ask('social/hideGroup', 'club', club); same('a club one hid is not told of', await place(out), undefined); await out.ask('social/hideGroup', 'club', club, false)
 { // Of the place's other layouts, those the reader knows of: one that only its driver drove is theirs alone.
