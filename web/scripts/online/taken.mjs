@@ -108,6 +108,16 @@ for (const ms of [0, 3e5]) { await page.evaluate((x) => sessionStorage.setItem('
 ok('five minutes on it is still there, though this one has no such recording', await films() === 1, `${await films()} of 1`)
 ok('and is not told of', !(await page.locator('body').innerText()).includes('Films of recordings'))
 
+step('its own driver comes back, and closes the account')
+await page.evaluate(() => sessionStorage.removeItem('later'))
+await ask('more/account/local', n('fr')); await open('#/me?privacy')
+ok('the film is there for them', await films() === 1 && await until(() => page.evaluate(() => localStorage.getItem('pacer.online.open') === localStorage.getItem('pacer.online.who'))))
+await page.getByRole('button', { name: 'Close the account', exact: true }).click()
+const sheet = page.getByRole('dialog')
+await sheet.getByRole('textbox').fill(n('fr')); await sheet.getByRole('button', { name: 'Close the account', exact: true }).click()
+await page.getByText('Your account is closed').first().waitFor()
+ok('it goes with the list of their recordings', await until(async () => await films() === 0, 5000), `${await films()} left`)
+
 ok('nothing broke on the way', !errors.length, errors.join(' · '))
 await browser.close()
 process.exit(bad ? 1 : 0)

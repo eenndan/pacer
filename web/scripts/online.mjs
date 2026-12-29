@@ -86,6 +86,7 @@ const WALKS = {
   signout: { s: 13 },
   tabs: { s: 29 },
   together: { s: 233, empty: true },
+  taken: { s: 30 },
   told: { s: 45 },
   'told-late': { s: 55, of: 'told', args: ['--late'] },
   two: { s: 40 },
