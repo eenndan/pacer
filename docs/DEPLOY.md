@@ -377,24 +377,20 @@ A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99,
 days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. The migrations then due (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
 in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
-**The steps for a folder that is in use**, typed in `server/` unless it says otherwise. The server is off from step 2 to step 6, some ten minutes with the look at the copy: tell those who use it. Followed to the letter on 2026-12-27 by somebody who had nothing but this text, on a
-made-up folder of batch 49, way back included: nothing was lost, and where they had to guess the text says more now (SRV-102).
+**A server of your own that is in use, brought up to date** (SRV-102). **Not tried: a Mac, and your own folder.** Rehearsed on Linux, on made-up folders of batches 58, 60, 63 and 64, there and back, with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
+first. The server is off for some minutes.
 
-1. Which version runs now: `git log -1 --format=%h` in the checkout the server was started from, and its branch: `git branch --show-current`. Write both down: they are the way back. Note a few things you can see, to look for afterwards: your laps, a film, your last message.
-2. Stop the server (Ctrl+C where it runs). `keep.mjs` refuses while one is on the folder.
-3. Save it, with the version that wrote it: `node scripts/keep.mjs save <copy>`, a folder that is not there yet and lies outside the checkout. It must end with "Checked." The copy holds everybody's address and messages: keep it as you keep those.
-   **Where the state is not in `server/.state`, every command of steps 3, 6 and 7 needs `--state <that folder>`**: without it `npm run dev` opens an empty one, and `restore --over` replaces the wrong one for good.
-4. Take the newer version: `git pull`, then `npm install` in `web/` and in `server/`.
-5. Try it on the copy first: `node scripts/keep.mjs restore <copy> --state <another new folder>`, then `npm run dev -- --port 8791 --state <that folder>`. It takes a minute or so, until it says "Ready on"; the migrations run by themselves. Look at http://localhost:8791, on this very
-   machine, for no other one reaches it. Whoever is signed in on this machine still is. Else sign in with the address you always use: the code stands on the page, no mail goes out. Another address makes a new, empty account, and that is not lost data. Look for what you noted. Then stop it, and delete that folder.
-   **If the copy is not right, go no further**: `git checkout <the commit of step 1>`, `npm install` in both, `npm run dev`. The real folder has not been touched, so there is nothing to restore.
-6. Start the real one as always: `npm run dev` (`-- --state <folder>` as above). The migrations run on it. **Then reload the page twice, in every browser and on every phone**: the first time it still shows the old page, which it keeps. In `#/staff?health` it says when the last copy was made and whether
-   anything failed; who may see that is made by `node scripts/staff.mjs <handle>`. Whoever counts rows finds a few less after a while: the clean-up takes away what people had deleted before.
-7. **The way back**, where something is wrong after step 6: stop it, `git checkout <the commit of step 1>`, `npm install` in both, `node scripts/keep.mjs restore <copy> --over` (with `--state <folder>` as above), and `npm run dev`. What was done since the copy is gone then. **Reload twice here too**: until
-   then a browser has the newer page, which says "There is no such question" where messages and laps should be. That is no lost data; do not restore again for it. Before the next `git pull`: `git switch <the branch of step 1>`, for after this the checkout is on none. An older server is never started on a folder
-   that a newer one has opened: there is no migration backwards.
-
-Keep the copy until the new version has run for some days. A voice sent before 0092 keeps what its file said; everything new is cleaned.
+1. Stop the server: Ctrl+C where it runs. Then, in the same folder: `git pull`. It takes what is new on the branch you are on (`git branch --show-current`; `main`, if you never changed it). Where git says that your own changes would be overwritten: `git stash`, and again.
+2. In `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet, so `git switch main`, `git pull`.
+3. **UP TO DATE**: go on with 4. **NOT UPDATED**: yours is as it was, and above it stands why; type the line it ends with, start the server, and the old version runs again.
+4. Start the server as you always do (`npm run dev`, with your `--port` if you use one). Then in every browser and on every phone: load the page anew, wait a minute, load it anew once more. The first time still shows the old app, which works meanwhile.
+5. Look for what you know: your laps, a film, your last message. Some things look different or stand elsewhere: `CHANGELOG.md` and `changes/` say what.
+6. **The way back**, for as long as the copy is there: stop the server, `npm run update -- back`, start it, and load the page anew twice as above. That first start takes a minute or two, and until then the page says that the server doesn't answer. Your folder is then as it was before step 2. **What was done since is not in it**: it is saved
+   beside the copy (`since-…`), but nothing brings the two together. So go back on the first days, or not at all.
+7. After a way back, before the next `git pull`: the `git switch …` it told you. Forgotten, git says "You are not currently on a branch".
+8. Each update makes a copy, `~/pacer-copies/update-<day>-<time>`, with everybody's address and messages: an encrypted disk, no cloud folder. Delete it, and older ones, once the new version has run for some days, 30 at most.
+9. Where the server was started with `--state <folder>`, both commands need it too: `npm run update -- --state <folder>`, `npm run update -- back --state <folder>`. Another disk for the copy: `--copies <folder>`.
+10. Never start the older version on a folder that the newer one has opened, but by the way back: there is no other.
 
 ## 8. Abuse
 

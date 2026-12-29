@@ -78,6 +78,12 @@ export function opened(loaded: string[], asides: Aside[], failed: Set<Recording>
   return named.length ? `Opened ${label(loaded)}${when()}; set aside ${clause(named, failed, lib.parseGoProName(loaded[0]!)?.recording, when)}.` : null
 }
 
+/** SRV-100: those that are no use as they are, for the first page, which names the others with a way to each; '': none. */
+export function left(asides: Aside[], failed: Set<Recording>): string {
+  const bad = asides.filter((a) => !quiet(a) && (a[1] || failed.has(a[0]))), copy = bad.filter(([, codes]) => codes?.some((c) => c === 'incomplete' || c === 'unreadable')).length
+  return bad.length ? `Left out: ${clause(bad, failed)}.${copy ? ` Copy ${copy > 1 ? 'them' : copy < bad.length ? 'the incomplete one' : 'it'} from the card again.` : ''}` : ''
+}
+
 /** chapters.none_opened_message */
 export function noneOpened(asides: Aside[], failed: Set<Recording>): string {
   const named = asides.filter((a) => !quiet(a))
