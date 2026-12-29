@@ -11,6 +11,7 @@ const drive = await sampleDrive(), [own, fr] = await Promise.all(['own', 'fr'].m
 const share = (who, more = {}) => who.ask('social/share', { track: { name: `Taken ${salt}` }, lapTimeS: drive.lapTimeS, trace: drive.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
 await fr.ask('social/follow', n('own'))
 const lap = await share(own, { caption: word('lap') }), at = { track: { id: lap.track.id } }, other = await share(own, { ...at, caption: word('other') }), close = await share(own, { ...at, caption: word('close'), visibility: 'followers' })
+const paper = await own.ask('community/analyses/postAnalysis', { a: other.id, b: lap.id, title: word('paper'), text: '', notes: [], visibility: 'public' })
 await own.ask('social/comment', lap.id, word('said'), 10)
 const club = await own.ask('social/makeClub', { name: `Taken ${salt}`, homeTrackId: lap.track.id }), race = `rc-${salt}-taken-walk`
 await fr.ask('social/joinClub', club.id)
@@ -54,17 +55,36 @@ await open(`#/club/${club.id}`)
 await says(word('race')).waitFor()
 await page.evaluate((h) => { location.hash = h }, `#/race/${race}`)
 ok('and a race day of the club', await sees(word('racer')))
+// What was looked for has a space in it, and is kept by its words: by that one nothing at all was forgotten.
+await page.evaluate((h) => { location.hash = h }, '#/tracks')
+await main().getByRole('searchbox').or(main().getByRole('textbox')).first().fill(`Taken ${salt}`)
+ok('and a search with a space in it is kept', await until(async () => (await kept()).some(([k]) => k.includes(`Taken ${salt}`))))
+await open(`#/analysis/${paper.id}`)
+ok('and a comparison', await sees(word('paper')) && await until(async () => (await holds(word('paper'))).length > 0))
 await page.close(); page = null
+await own.ask('community/analyses/editAnalysis', paper.id, { visibility: 'private' })
 await own.ask('social/setVisibility', lap.id, 'private')
 await open(`#/lap/${lap.id}`)
 ok('opened again it is not there', await until(async () => !(await main().innerText()).includes(word('lap')) && /isn.t here|not here/i.test(await main().innerText())), await main().innerText())
 ok('nor does this browser keep it, or a word that was said of it', await until(async () => !(await holds(word('lap'), word('said'))).length, 4000), (await holds(word('lap'), word('said'))).join(' · '))
+await open(`#/analysis/${paper.id}`)
+ok('nor the comparison, once it was not there', await until(async () => !(await holds(word('paper'))).length, 6000), (await holds(word('paper'))).join(' · '))
 await ctx.route('**/api/**', (r) => r.abort())
 await open(`#/lap/${lap.id}`)
 await page.waitForTimeout(3000)   // nothing is to come: what must not come
 ok('nor is it there without a line', !(await main().innerText()).includes(word('lap')), (await main().innerText()).slice(0, 200))
 await shot('no-line')
 await ctx.unroute('**/api/**')
+
+step('their session runs out while a time is not sent yet')
+await open(`#/race/${race}`); await says(word('racer')).waitFor(); await page.waitForTimeout(1500)   // nothing is to come: what it still writes down
+await page.evaluate((k) => { const r = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...r, due: [{ k: 'time', driver: 'd1', heat: 1, ms: 44321 }], wrong: 'held' })) }, `pacer.race.${race}`)
+const session = (await ctx.cookies()).filter((c) => /session/.test(c.name)); await ctx.clearCookies({ name: /session/ })
+await open(`#/club/${club.id}`); await main().getByRole('button', { name: /^Join/ }).first().waitFor(); await page.waitForTimeout(2000)   // nothing is to come: what must not go
+ok('the race day keeps its names for whoever types it', (await holds(word('racer'))).length === 1)
+await ctx.addCookies(session); await open('')
+ok('and it is there again with them', await until(() => page.evaluate((k) => !!localStorage.getItem(k)?.includes('44321'), `pacer.race.${race}`)))
+await page.evaluate((k) => { const { wrong, ...r } = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...r, due: [] })) }, `pacer.race.${race}`)
 
 step('they leave the club, on another device')
 await fr.ask('social/joinClub', club.id, false)

@@ -107,8 +107,9 @@ export async function otherRecordings(): Promise<SessionRecord[] | null> {
   for (const { name = '' } of all) {
     if (!/^pacer(@|$)/.test(name) || name === home()) continue
     const db = await there(name)
-    if (db?.objectStoreNames.contains('sessions')) out.push(...await done<SessionRecord[]>(db.transaction('sessions').objectStore('sessions').getAll()))
-    db?.close()
+    if (!db) return null   // it is there, and does not open: whose films those are is not known
+    if (db.objectStoreNames.contains('sessions')) out.push(...await done<SessionRecord[]>(db.transaction('sessions').objectStore('sessions').getAll()))
+    db.close()
   }
   return out
 }

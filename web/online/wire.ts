@@ -6,7 +6,7 @@ import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/c
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
 import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
-import { keep, keeps, last, missed as isLeft, noMore, noRaces, says, turn, turnOver, who } from './seen'
+import { keep, keeps, last, missed as isLeft, noMore, noRaces, raceKeys, says, turn, turnOver, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
@@ -131,10 +131,11 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     if (!a) { const was = await last(path, body); if (was) { old = true; reached(false); fromHere(); return was.v } }
     return told(a)
   }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => {
-    if (missed(e)) { if (!BESIDE.test(path)) gaveUp() } else if (/^(social\/(post|user)|more\/clubs\/top)$/.test(path) && e instanceof SocialError && e.code === 'not-found') noMore(args[0] as string)
+    if (missed(e)) { if (!BESIDE.test(path)) gaveUp() } else if ((path === 'more/clubs/top' || (keeps(path) && path !== 'social/telemetry')) && typeof args[0] === 'string' && e instanceof SocialError && e.code === 'not-found') noMore(args[0])
     throw e
   }) as T
-  if (path === 'more/clubs/top' && !(v as { member: boolean }).member) noRaces(args[0] as string)
+  // Nor is somebody in it whose session ran out, and then what they typed is still to go: first it is asked who reads.
+  if (path === 'more/clubs/top' && !(v as { member: boolean }).member && raceKeys().length) void once('social/me', []).then((me) => { if (me) noRaces(args[0] as string) }, () => {})
   // Three answers say who reads; signing out is api.ts `clean`.
   const tells = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (tells && !says((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '', then)) {

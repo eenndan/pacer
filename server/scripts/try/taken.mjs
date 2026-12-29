@@ -117,6 +117,10 @@ await Promise.all([async () => { // ---- while it is theirs
   }
   if (odd.length) console.log(`     ${odd.join('\n     ')}`)
   ok('by its id what is not theirs is what never was', !odd.length)
+  await w.owner.ask('social/setVisibility', w.open.id, 'private')
+  const [is, not] = await Promise.all([w.story.id, 'st-never'].map(async (x) => JSON.stringify(await w.friend.raw('community/stories/removeStory', x))))
+  if (is !== not) console.log(`     ${is} / ${not}`)
+  ok('nor is there a story of a lap that was taken back', is === not && (await w.owner.ask('community/stories/some', [w.story.id])).length === 1)
   // ---- and what a figure says of somebody who blocked them
   const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((x) => as(w.name(x)))), lap = (who, k) => who.ask('social/share', { track: { name: `Alone ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: k, conditions: 'Dry', caption: '', visibility: 'public' }), first = await lap(a, 'Senior')
   const alone = async (who) => (await who.ask('social/post', first.id)).alone === true

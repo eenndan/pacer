@@ -101,20 +101,21 @@ each lap of a collection; "I looked"; race days; what a coach's word came to; th
 | the door | what came of it |
 |---|---|
 | every question that is read, 810 answers for each of the five ways of losing it, after everything a friend can do about a lap was done: likes, comments, goals, a shelf, reviews, a race | **holds** (`server/scripts/try/taken.mjs`) |
-| a review, a request, a private collection, a race day, a club's news, by an id one was not given | one was open: to delete a review by its id said "that isn't yours" of one that is there. **Mended**: it is not there |
+| a review, a request, a private collection, a race day, a club's news, by an id one was not given | one was open: to delete a review by its id said "that isn't yours" of one that is there, and so did a story of a lap that was taken back. **Mended**: neither is there |
 | figures and marks: a driver who blocked somebody, on a track where only one other drove | the mark "the only one here" was missing, though the leaderboard had one name: so there was somebody. **Mended** |
 | a film's or picture's old address, whole, in part, by its head, with the tag the browser has | **holds**: not there |
 | the live line of a session that was ended here or elsewhere | **holds**: it is cut, and hears nothing more |
 | the lap on the screen as it is taken back; pressed, and taken back before it opens | **holds** while the live line is there. Without that, one that was asked for at the press may be shown once, up to half a minute later |
-| what the browser keeps for when there is no line, of a lap that was taken back while the page was closed | open: parts of it and what was said under it stayed for up to a week, in five answers, though the page had been told that it is gone. **Mended**: as the server says so, all of it goes |
+| what the browser keeps for when there is no line, of a lap that was taken back while the page was closed | open: parts of it and what was said under it stayed for up to a week, in five answers, though the page had been told that it is gone. **Mended**: as the server says so, all of it goes; a comparison too. A second reader found that one search with a space in it, kept as well, had stopped all forgetting, also what the live line says: mended before it came in |
 | a race day looked at, with everybody's names, after leaving the club, and after signing out | open: it stayed in the browser. **Mended** (`web/scripts/online/taken.mjs`) |
 | half a message, after signing out | open to whoever reads the browser's store by hand, not on any page. **Mended** |
 | the second person at one browser | no page shows them anything of the first. But **a film the first had kept there was deleted** after two minutes, for it belonged to no recording of the second. **Mended**; and it goes now with its driver's account |
 | a day of recordings that is being read as somebody else signs in | the rest of it went into the library of the second. **Mended**; read, not walked |
 | advice kept from a comment (#1819, not in yet) | read: it is a review as any other, and no question of the server is new |
 
-*Left as it is*: a browser that was not on line since shows what was read last, for a week at most ([OWNER-CHOICES.md](OWNER-CHOICES.md), 26). One's own recordings, with the places they were made, stay in the browser after signing out; no page
-shows them to anybody else, but whoever knows how to read a browser's store finds them (25). On a race day the name that was typed stays with its times, also where the two have blocked each other: the results are the club's. *Not tried*: Firefox, Safari, a real
+*Left as it is*: a browser that was not on line since, or where nobody opened that lap since, shows without a line what was read last, for a week at most ([OWNER-CHOICES.md](OWNER-CHOICES.md), 26). One's own recordings, with the places they were made, stay in the browser after signing out; no page
+shows them to anybody else, but whoever knows how to read a browser's store finds them (25). On a race day the name that was typed stays with its times, also where the two have blocked each other: the results are the club's. Who says "That is me" where somebody stands already whom they may not see is told that somebody does, not who: else two would stand in one place. How many liked a lap and how
+many follow a driver counts those too who blocked the reader; no name is told. *Not tried*: Firefox, Safari, a real
 phone, Cloudflare's network.
 
 ## Open before it may be public, the worst first
