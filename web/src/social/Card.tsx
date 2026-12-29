@@ -5,7 +5,6 @@ import { markOf } from './maths'
 import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import './feed.css'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/send'
 import { againstMine } from '../compare/href'
@@ -31,6 +30,7 @@ import { reducedMotion } from '../kit/theme'
 import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
 import { besideSaid, secs, whoSaid } from './quicker'
+import './feed.css'
 
 const said1 = () => import('./TopComment')
 
