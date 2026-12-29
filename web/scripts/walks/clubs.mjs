@@ -31,7 +31,7 @@ const news = (at, on, block = 'start') => async ({ page, go, step }) => {
 export default {
   // "Mika Marrow drove 45.504 s in your duel" lay on the bar at the foot for 14 s: it goes where nothing is pressed, or it is not said.
   // A sample opponent's lap is worked out some seconds after a load, as in `undo-outlasts-news`.
-  'news-lies-on-no-button': { as: PHONE, walk: news('#/track/cinder-point', '.bd-rows, .bd-podium') /* times from top to foot */ },
+  'news-lies-on-no-button': { as: PHONE, walk: news('#/track/quillmere', '.tp-hero') /* on its picture; since SRV-103 there are words from edge to edge further down, where it is not said */ },
   /** A finger is no smaller on a tablet, and there the line lay on "Send review" (SRV-105). */
   'news-on-a-tablet': { as: { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true }, walk: news('#/review/rq-s8', '.rw-end', 'end') },
   // "level with 22nd" was not understood, nor was "level with Pit Lane Pixel": that places so near could be the other way round is said once, under the list (SRV-101.26).

@@ -37,8 +37,8 @@ const dockHere = (over?: Element): boolean => innerWidth < 768 && !over && !docu
 /** Nothing it is to keep clear of lies under it where it is now. */
 function free(over: Element | undefined, dock: boolean, apart: boolean): boolean {
   // Its height from the box, which stands still: the line comes up into it from 16 px below, over the navigation.
-  const { left, right } = box!.lastElementChild!.getBoundingClientRect(), { top, bottom } = box!.getBoundingClientRect(), b = { left, right, top, bottom }
-  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart ? ', input, textarea' : ''}${apart && thumb() ? ', a[href], button' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) }) && !(apart && wordsUnder())
+  const { left, right } = box!.lastElementChild!.getBoundingClientRect(), { top, bottom } = box!.getBoundingClientRect(), air = apart ? 6 : 0 /* no button at its very edge: with wide letters it came to rest against a row of them (SRV-103) */, b = { left, right, top: top - air, bottom: bottom + air }
+  return ![...(over ?? document).querySelectorAll(`.k-time, .k-delta, .tnum, .ms-say${dock ? ', .k-btn, form, [class*="-bar"]' : ''}${apart ? ', input, textarea, .cs-fold :is(.cs-chart, .cmp-view)' : ''}${apart && thumb() ? ', a[href], button' : ''}`)].some((e) => { const r = e.getBoundingClientRect(); return r.width && !(e.matches('a') && r.height > 90) && r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left && !box!.contains(e) }) && !(apart && wordsUnder())
 }
 /** Whether words are to be read where the line would lie (SRV-99): "drove 39.260 s in your duel" stood on a paragraph somebody was in the middle of. Looked at on a few points, and there at the words themselves. */
 function wordsUnder(): boolean {
@@ -56,6 +56,13 @@ function wordsUnder(): boolean {
 }
 /** Away until then (social/shelves.ts): what comes of itself is not said. */
 const isAway = (): boolean => { try { return Number(localStorage.getItem('pacer.away')) > Date.now() } catch { return false } }
+/** Once the page has kept its size for a moment, 5 s at most: one that still comes in slid its buttons under the news (SRV-103). */
+function settled(then: () => void): void {
+  const main = document.querySelector('main'), go = () => { clearTimeout(still); clearTimeout(last); grows.disconnect(); then() }, last = setTimeout(go, 5000)
+  let still = setTimeout(go, 700)
+  const grows = new ResizeObserver(() => { clearTimeout(still); still = setTimeout(go, 700) })
+  if (main) grows.observe(main)
+}
 /** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000, /** As long as it takes to read: gone before, it is said again. */ READ_MS = 2000
 /** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
@@ -103,7 +110,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
   }
   // Scrolled, the page brings a button under it: then it goes. It does not jump elsewhere under a finger, and one that has the focus stays (SRV-105).
-  let asked = 0, since = 0, down = false
+  let asked = 0, since = 0, down = false, gone = false
   /** It has to go. Gone before it could be read it comes once more, not each time somebody passes a gap. */
   const goes = () => { if (performance.now() - since < READ_MS && !o.second) { o = { ...o, second: true }; again() } else end() }
   function moved(): void {
@@ -132,13 +139,22 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.addEventListener('pointerdown', () => { down = true })
     addEventListener('hashchange', goes)   // it was of the page before: on the next it lay over what that one says first
     addEventListener('scroll', moved, { capture: true, passive: true })
+    // And a page that still comes in slides its buttons under it without a scroll (SRV-103).
+    const grew = new ResizeObserver(moved), main = document.querySelector('main')
+    if (main) grew.observe(main)
     addEventListener('touchend', lift, true)
     addEventListener('touchcancel', lift, true)
-    leave = () => { removeEventListener('hashchange', goes); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
+    leave = () => { grew.disconnect(); removeEventListener('hashchange', goes); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
   }
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()
   if (over?.classList.contains('going')) over.addEventListener('close', show, { once: true })
+  // Meanwhile another line may have come, and then it waits for that one's end; or the page it leads to was opened, and it has nothing to say any more.
+  else if (apart) settled(() => {
+    if (mine === turn) return o.news!() ? show() : end()
+    if (!gone && up && !held) held = { once: o.once, say: () => { if (!gone && o.news!()) toast(text, o) } }
+    else if (!gone && !up && o.news!()) toast(text, o)
+  })
   else show()
-  return () => { if (mine === turn) turn++; end() }
+  return () => { gone = true; if (mine === turn) turn++; end() }
 }
