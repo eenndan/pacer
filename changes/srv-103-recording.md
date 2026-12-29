@@ -8,6 +8,8 @@
   stand, the one corner to work on, your club's next day there, and the place's other layouts.
 
 ### Changed
+- Compare at a computer: films, map, curves and the corner's figures in one window without a scroll,
+  each following the others, with the keys for play and the next corner beside them.
 - A lap's page says how good each corner was, against the quickest lap there and your lap before,
   with the corners' numbers on the track. The thirds "to best" and "Laps like this one" are gone.
 - Your own page begins with each track and your best time there; Laps, Progress, Goals and Saved

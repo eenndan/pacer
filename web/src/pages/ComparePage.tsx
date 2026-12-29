@@ -19,6 +19,7 @@ import { openRows } from '../compare/Rows'
 import { tryable } from '../compare/names'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
+import { TEXT } from '../kit/textSize'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { postOf } from '../social/kept'
@@ -84,16 +85,17 @@ const Waiting = () => (
 
 const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead'), aim = () => import('../compare/TryIt')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
-const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), desk = matchMedia('(min-width: 1200px) and (min-height: 640px)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
+const corner = () => import('../compare/Desk')
 const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), isDesk = useMedia(desk) && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -162,6 +164,18 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
         <aside class="cs-side">{two ? <Headline st={st}><Share st={st} /></Headline> : null}{tip}{alone ? null : losses}{film ? map : null}</aside></div>
+    </div>
+  )
+  // A computer's window holds the films, the map, the curves and the corner's figures together (SRV-103); the rest is under it.
+  if (isDesk && two) return (
+    <div class="cs cs-desk">
+      {from}
+      <div class="cs-fold">
+        <div class="cs-bar"><Tray st={st} /><Share st={st} /></div>
+        <div class="cs-main">{stage}{under}<Charts st={st} /></div>
+        <aside class="cs-side"><First st={st} />{map}{tip}<Later key="desk" quiet load={corner} with={{ st }} /></aside>
+      </div>
+      <div class="cs-below"><div class="cs-main"><CornerCards st={st} /></div><aside class="cs-side"><Setups st={st} /><Headline st={st} first={false} />{losses}</aside></div>
     </div>
   )
   // What is told of it stands over all that comes in later: under the map and the losses it went 430 px down while the page came in, and a press on Send
