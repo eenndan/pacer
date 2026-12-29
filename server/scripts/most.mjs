@@ -41,6 +41,9 @@ try {
   const { as, cron } = await import('./client.mjs?most')
   // What the clean-up has to do in a store just filled: names folded, lines measured.
   for (let i = 0; i < 3; i++) await cron()
+  const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, db = async (sql) => { const r = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message); return r.result[0].results.rows }
+  // In a store that is kept: what the run before used up of a day, and whom it told of a lap that is gone (three rows more are written for each of them when the next is told).
+  if (laid) for (const t of ['limits', 'rung']) await db(`DELETE FROM ${t}`)
   console.log(`     and tidied, ${took()}`)
   const seen = new Set()
   for (const [kind, handle] of Object.entries(READERS)) {
@@ -66,7 +69,6 @@ try {
     // once, where all of them count, is no page's every visit. `grown`: how many times the whole of them is read by all the questions together.
     if (kind === 'few') {
       const all = async () => { let n = 0; for (const l of Object.values(ASKED)) for (const [path, ...a] of l) n += +(await count(path, a))[0] || 0; return n }, before = await all()
-      const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, db = async (sql) => { const r = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message); return r.result[0].results.rows }
       const gone = () => db(`DELETE FROM users WHERE id LIKE 'most-out-%'`)
       await gone()   // of a run that broke off, in a store that is kept
       await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at, banned_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${OUT}) SELECT 'most-out-' || i, 'zz_out_' || i, 'Zz Out', 1, 1, 1 FROM s`)

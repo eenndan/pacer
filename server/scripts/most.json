@@ -205,7 +205,7 @@
   "social/feed with any filters, the most": {"most":15835,"few":14161,"nobody":14089},
   "social/feed, the next page": {"most":208,"few":143,"nobody":141},
   "social/follow, and again": {"read":178,"wrote":17},
-  "social/follow, follow no more who 14,000 follow": {"read":145,"wrote":0},
+  "social/follow, follow no more who 14,000 follow": {"read":243,"wrote":10},
   "social/goals": {"most":193,"few":6,"nobody":4},
   "social/hidden": {"most":48,"few":8,"nobody":4},
   "social/hiddenGroups": {"most":8,"few":8,"nobody":6},
