@@ -244,25 +244,30 @@ export const aDay = async (page, go, on) => {
   return page.getByRole('link', { name: 'Your day so far' }).getAttribute('href', { timeout: 20_000 })
 }
 
-/** What a canvas over a film writes: no text of the page, so each `fillText` is kept, where it stood and in what ink. Before the page is opened. */
+/** What a canvas over a film writes: no text of the page, so each `fillText` is kept, where it stood and in what ink; and what stands still
+ *  is written once on a canvas of its own, and put on the other for each picture. Before the page is opened. */
 const drawnWords = () => {
-  const draw = CanvasRenderingContext2D.prototype.fillText
-  CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...most) {
-    const c = this.canvas, k = c.width / (c.clientWidth || c.width), m = this.getTransform(), is = this.measureText(text), a = m.transformPoint({ x: x - is.actualBoundingBoxLeft, y: y - is.actualBoundingBoxAscent }), b = m.transformPoint({ x: x + is.actualBoundingBoxRight, y: y + is.actualBoundingBoxDescent })
-    if (typeof this.fillStyle === 'string' && c.isConnected) (c.__words ??= new Map()).set(`${Math.round(a.x / 9)} ${Math.round(a.y / 9)}`, { text, box: [a.x / k, a.y / k, (b.x - a.x) / k, (b.y - a.y) / k], ink: this.fillStyle, alpha: this.globalAlpha, px: parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) * m.d / k, bold: /[789]\d\d|bold/.test(this.font), at: performance.now() })
+  const P = CanvasRenderingContext2D.prototype, draw = P.fillText, put = P.drawImage
+  P.drawImage = function (of, ...at) {
+    if (of.__words && this.canvas.isConnected) for (const [k, w] of of.__words) (this.canvas.__words ??= new Map()).set(`under ${k}`, { ...w, at: performance.now() })
+    return put.call(this, of, ...at)
+  }
+  P.fillText = function (text, x, y, ...most) {
+    const c = this.canvas, m = this.getTransform(), is = this.measureText(text), a = m.transformPoint({ x: x - is.actualBoundingBoxLeft, y: y - is.actualBoundingBoxAscent }), b = m.transformPoint({ x: x + is.actualBoundingBoxRight, y: y + is.actualBoundingBoxDescent })
+    if (typeof this.fillStyle === 'string') (c.__words ??= new Map()).set(`${Math.round(a.x / 9)} ${Math.round(a.y / 9)}`, { text, box: [a.x, a.y, b.x - a.x, b.y - a.y], ink: this.fillStyle, alpha: this.globalAlpha, px: parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) * m.d, bold: /[789]\d\d|bold/.test(this.font), at: performance.now() })
     return draw.call(this, text, x, y, ...most)
   }
 }
 /** In the page: those of the last picture that stand over the film. */
 const inCanvases = (sel) => [...document.querySelectorAll(sel)].filter((c) => c.__words && c.checkVisibility({ visibilityProperty: true, opacityProperty: true })).flatMap((c) => {
-  const r = c.getBoundingClientRect(), all = [...c.__words.values()], last = Math.max(...all.map((w) => w.at)), o = new OffscreenCanvas(1, 1).getContext('2d')
+  const r = c.getBoundingClientRect(), k = c.width / r.width, all = [...c.__words.values()].map((w) => ({ ...w, px: w.px / k, box: w.box.map((x) => x / k) })), last = Math.max(...all.map((w) => w.at)), o = new OffscreenCanvas(1, 1).getContext('2d')
   return all.filter((w) => w.at > last - 60 && w.box[2] > 2 && w.box[3] > 2).map((w) => {
     o.clearRect(0, 0, 1, 1); o.fillStyle = w.ink; o.fillRect(0, 0, 1, 1)
     const [R, G, B, A] = o.getImageData(0, 0, 1, 1).data
     return { said: w.text, what: `canvas.${c.className}`, box: [r.x + w.box[0] - 2, r.y + w.box[1] - 2, w.box[2] + 4, w.box[3] + 4].map(Math.round), ink: [R, G, B, (A / 255) * w.alpha], need: w.px >= 24 || (w.px >= 18.66 && w.bold) ? 3 : 4.5 }
   })
 })
-/** In the page: as `faint`, of a picture with the words on it. Their own ink is in their box: the ground is what is furthest from it, and a quarter of the box is that. */
+/** In the page: as `faint`, of a picture with the words on it. Their own ink is in their box: the ground is what is furthest from it, and of a figure two fifths of the box are that. */
 const faintDrawn = async ({ shot, all }) => {
   const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
   c.drawImage(im, 0, 0)
@@ -271,7 +276,7 @@ const faintDrawn = async ({ shot, all }) => {
     if (box[0] < 0 || box[1] < 0 || box[0] + box[2] > im.width || box[1] + box[3] > im.height) return []
     const d = c.getImageData(...box).data, at = []
     for (let i = 0; i < d.length; i += 4) { const p = light(d[i], d[i + 1], d[i + 2]), q = light(d[i] * (1 - a) + r * a, d[i + 1] * (1 - a) + g * a, d[i + 2] * (1 - a) + b * a); at.push(Math.max(p, q) / Math.min(p, q)) }
-    const has = at.sort((p, q) => p - q)[Math.floor(at.length * 0.75)]
+    const has = at.sort((p, q) => p - q)[Math.floor(at.length * 0.62)]
     return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
   })
 }
@@ -308,7 +313,7 @@ export default {
         for (const x of new Set([...laid.filter((l) => /lie on each other/.test(l)), ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: drawn })])) wrong.push(`${what}, ${theme}: ${x}`)
       }
     }
-    for (const [width, height] of [[390, 844], [320, 640], [844, 390], [1440, 900]]) {
+    for (const [width, height] of [[390, 844], [320, 640], [844, 390], [1024, 768], [1440, 900]]) {
       step(`${width} wide`)
       await page.setViewportSize({ width, height })
       await page.goto('about:blank')
@@ -317,6 +322,7 @@ export default {
       await look(`Watch, ${width} wide`, '.w-stage', '.w-hud')
       for (let i = 0; i < 9 && !(await page.evaluate(() => !!document.querySelector('.w-item:not([inert]) .w-duo')?.__words?.size)); i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(900) }
       await until(page, () => document.querySelector('.w-item:not([inert]) .w-duo')?.__words?.size > 8, 'no two laps in Watch')
+      expect(await page.locator('.w-item:not([inert]) .w-stage.films').count() || await page.locator('.w-item:not([inert]).films, .w-item:not([inert]) .films').count(), 'the two laps are drawn without their films')
       await look(`two laps in Watch, ${width} wide`, '.w-item:not([inert])', '.w-item:not([inert]) .w-duo')
       await go('?social-as=apex_otter#/lap/s1')
       await page.locator('.ls-foot .k-time').waitFor()

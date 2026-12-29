@@ -13,7 +13,7 @@ Then every word over a film was measured with the film white: a yard in full sun
 | Two laps in Watch over a white film | "You 0:48.845" 1.1 to 1 | names on a ground of their own | `films-in-the-sun` |
 | Two laps in Watch, a phone on its side | the second name under the words | the films beside each other | the same |
 | The g-meter over a white film | its figure 1.5 to 1 | the readout's own ground | the same |
-| Watch over a white film | name 2.6, "Following" 4.4, counts 3.4 to 1 | 4.5 and more | the same |
+| Watch over a white film | "vs your best, so far" 1.9, name 2.6, "Following" 4.4, counts 3.5 to 1 | 4.5 and more | the same |
 | Home at 320 × 256 | the time of a lap cut off by its picture | whole | `recording-at-400` |
 | A kept recording opened by Enter | the focus in the navigation or on "Debrief" | on its heading, on a phone on the chosen tab | `the-focus-stays-with-the-reader` |
 | "Leave the day out" | no way back but to type it | the same button puts it in | online `outside` |

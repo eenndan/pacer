@@ -26,7 +26,7 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
     <div class={c}>
       <span>Pacer times laps better than when you kept this recording. {o.says} {stays(o.now)}{o.posted ? `, and what you posted keeps its time until you change that yourself` : ''}.</span>
       <button type="button" class={act} disabled={busy} onClick={again}>{busy ? 'Reading…' : 'Read it again'}</button>
-      <button type="button" class={act} disabled={busy} onClick={() => void leave(o).then(() => toast('It stays as it was, and you are not asked again', { ms: 10_000, action: { label: 'Undo', run: () => void leave(o, true).catch(lost) } }), lost)}>Leave it</button>
+      <button type="button" class={act} disabled={busy} onClick={() => void leave(o).then(() => toast('It stays, and is not asked again', { ms: 10_000, action: { label: 'Undo', run: () => void leave(o, true).catch(lost) } }), lost)}>Leave it</button>
     </div>
   )
   if (!stale || !s) return null

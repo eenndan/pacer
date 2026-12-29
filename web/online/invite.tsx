@@ -23,7 +23,7 @@ function Code(props: { rows: boolean[][]; of: string }) {
 function Sheet(props: { me: User; club?: { id: string; name: string }; close: () => void }) {
   const { me, club } = props, url = `${location.origin}${location.pathname}${club ? to.club(club.id) : to.user(me.handle)}`
   // The next day the club drives goes with the words, where there is one: whoever sends it reads that here first, and can change it or take it out.
-  const [said, say] = useState(club ? `Join ${club.name} on Pacer.` : ''), [waits, wait] = useState(!!club), [next, know] = useState('')
+  const [said, say] = useState(club ? `Join ${club.name} on Pacer.` : ''), [waits, wait] = useState(!!club), [next, know] = useState(''), /* The words as the day went from them: once they are others it is no more put in by itself. */ [without, leave] = useState<string | null>(null)
   // Nothing is typed or sent before it is there, and not for long: it was left out without a word.
   useEffect(() => {
     if (!club) return
@@ -48,7 +48,7 @@ function Sheet(props: { me: User; club?: { id: string; name: string }; close: ()
       {club ? <ul class="inv-sees"><li><Icon name="eye" size={18} /><span><b>Anybody with the link sees</b> the names of all its drivers, children’s too, their public laps and results, planned track days, challenges and notes at corners.</span></li><li><Icon name="lock-simple" size={18} /><span><b>Only its drivers see</b> its news with the dates in it, and who comes. But anybody can join.</span></li></ul> : null}
       {club ? <>
         <label class="inv-says">What goes with the link<textarea rows={3} maxLength={300} value={said} disabled={waits} aria-busy={waits} onInput={(e) => say(e.currentTarget.value)} /><span class="k-meta">Only whom you send it to reads this.</span></label>
-        {next ? <button type="button" class="k-btn small" onClick={() => say(said.includes(next) ? said.replace(next, '').trim() : `${said} ${next}`.trim())}>{said.includes(next) ? 'Leave the day out' : 'Put the day in'}</button> : null}
+        {next && (said.includes(next) || without === said) ? <button type="button" class="k-btn small" onClick={() => { const rest = said.replace(next, '').trim(); leave(rest); say(without === said ? `${said} ${next}`.trim() : rest) }}>{without === said ? 'Put the day in' : 'Leave the day out'}</button> : null}
         {ways}
         <button type="button" class="k-btn big wide" disabled={waits} onClick={() => { props.close(); setTimeout(() => void import('../src/messages/NewMessage').then((m) => m.newMessage(`${text}\n${url}`.trim())).catch((e) => toast(lineOf(e), { bad: true })), 220) }}><Icon name="paper-plane-tilt" size={20} />Send it to a driver</button>
       </> : null}

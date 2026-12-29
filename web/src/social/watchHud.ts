@@ -89,6 +89,11 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ink; ctx.fill()
 }
 const spot = ({ px, py }: Place, f: number): [number, number] => [atFraction(px as unknown as number[], f), atFraction(py as unknown as number[], f)]
+/** The ground of what is written over the film: white with sun, a shadow alone does not carry it (SRV-105). */
+function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.fillStyle = '#0b0b0db8'
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill()
+}
 function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, h = 28 * TEXT): void {
   const { text, tone } = gapSaid(d)
   ctx.font = face(750, h / 2)
@@ -97,8 +102,7 @@ function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, si
   for (const c of text) w += c >= '0' && c <= '9' ? ctx.measureText('0').width : ctx.measureText(c).width
   w += h * 0.8
   const x0 = x - side * w
-  ctx.fillStyle = '#0b0b0db8'
-  ctx.beginPath(); ctx.roundRect(x0, y, w, h, h / 2); ctx.fill()
+  plate(ctx, x0, y, w, h)
   ctx.fillStyle = colours('dark')[tone]
   figure(ctx, text, x0 + h * 0.4, y + h / 2 + 1, 0)
   ctx.textBaseline = 'alphabetic'
@@ -127,7 +131,13 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
     g.fillText(U.speed, gx, gy + 14 + 11 * TEXT)
     g.textAlign = 'left'
     g.font = face(600, 12 * TEXT)
-    if (o) g.fillText(`vs ${o.short}, so far`, 17, 37 + 43 * TEXT)
+    if (o) {
+      const says = `vs ${o.short}, so far`, y = 37 + 44 * TEXT
+      unlit(g)
+      plate(g, 14, y - 13 * TEXT, g.measureText(says).width + 18, 18 * TEXT)
+      g.fillStyle = '#fff'
+      g.fillText(says, 23, y)
+    }
     return (ctx, f) => {
       const v = atFraction(lap.speed, f), part = Math.min(1, v / top)
       ctx.lineCap = 'round'
