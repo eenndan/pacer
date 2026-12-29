@@ -87,7 +87,7 @@ export const most = (env: Ctx['env']): number => +(env.DB_MOST ?? 0) || 10_000 *
 const FULL = 0.9, FULL_ALL = 0.95
 export const NO_ROOM = 'There is no room on this server to save anything more just now. What is here can still be read, taken along and deleted.'
 /** What a question cost is written down by chance, the dearer the likelier, and then for all that were not: in steps of a quarter of a million, the most that one is counted for too much, where a day has sixty million and more, and five
- *  where the line has used up its own. The mean is what it cost; of those five, one in five thousand is held to be at the end at two, and one in fifty at three. It was one in fifty, and each from 10,000 on, which a press on Like is for its eleven rows: with
+ *  where the line has used up its own. The mean is what it cost; of those five, one in four thousand is held to be at the end at two, and one in fifty at three. It was one in fifty, and each from 10,000 on, which a press on Like is for its eleven rows: with
  *  every tenth question of a minute the counting was a third of all that an evening cost (SRV-99.32). Bytes from `EACH_BYTE` on are counted each time. */
 const STEP = M / 4, ONE_IN = 200, EACH_BYTE = 2000
 const dayOf = (c: Ctx): number => Math.floor(c.now / DAY)

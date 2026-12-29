@@ -5,7 +5,7 @@ const SAYS = { visits: 20, questions: 170 /* half an evening of spent.mjs */, fi
 /** Of a hundred drivers: hours in which a race is on with sixty at the track and two who type. */
 const RACE_HOURS = 2
 /** Measured. Rows read a question, and written by those that only look; written by a lap, a like, a word; tellings a question. */
-const IS = { read: 260, wrote: 0.08, lap: 90 /* 57 measured, the mean of what drivers drawn from all write; 285 to 620 where hundreds follow. The rest, of its clip, is supposed */, like: 11, word: 22, told: 0.04, cpuMs: 5 /* supposed */, race: { asked: 110_000, read: 17e6, wrote: 5400, told: 360_000 }, clean: { rounds: 96 * 30.4, read: 56_000, wrote: 500 }, lapKB: 5.9, clipMB: 39 /* with the small one, the cover and the sound */ }
+const IS = { read: 260, wrote: 0.08, lap: 110 /* 88 measured, the mean of 60 shared in four evenings (54 to 158 by evening; 285 to 620 where hundreds follow). The rest, of its clip, is supposed */, like: 11, word: 22, told: 0.04, cpuMs: 5 /* supposed */, race: { asked: 110_000, read: 17e6, wrote: 5400, told: 360_000 }, clean: { rounds: 96 * 30.4, read: 56_000, wrote: 500 }, lapKB: 5.9, clipMB: 39 /* with the small one, the cover and the sound */ }
 const over = (n, free, price, per = 1e6) => (Math.max(0, n - free) / per) * price, m = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} M`
 export function month(d, after = 1) {
   const q = d * SAYS.visits * SAYS.questions, races = (d / 100) * RACE_HOURS, full = Math.min(1, d / 20_000), n = {

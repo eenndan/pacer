@@ -435,12 +435,12 @@ Asked most: laps' lines (`circle/telemetries`) and who one is (`social/me`), 26 
 
 ## A Sunday evening, a race day, and what a month costs
 
-SRV-99, 2026-12-29, after two weeks of new questions. Twelve drivers drawn from the 20,000, each with an evening in a browser written down (`web/scripts/online/spent.mjs`: 334 questions, 94,000 rows read), and then 200 of them at once
+SRV-99, 2026-12-29, after two weeks of new questions. Twelve drivers picked from all of the 20,000, two of them well known, each with an evening in a browser written down (`web/scripts/online/spent.mjs`: 334 questions, 94,000 rows read), and then 200 of them at once
 from what was written down, at the pace of twenty minutes an evening, while they shared laps, liked, commented and followed (`server/scripts/sunday.mjs`; how often they do is supposed, not counted). A row written is counted as a thousand
 read, by its price. One Linux machine of four cores, where browsers, people and server share them: the waiting times are of that machine, the rows and the database's own time are not.
 
-**What stood out first was a fault.** A lap shared by somebody with followers, at a track where much was driven, read **up to 140 million rows** and held up the one database for seconds, once for 56; where it took longest it failed, and nothing was shared.
-Ten laps shared in four minutes were 99 % of all the evening read; half of all answers took 2 s, one in twenty more than 25, and 146 failed. In a condition of 28 December ("not where it took their record, which is told already", `told.ts`) the index on what the news says was not used, for a column
+**What stood out first was a fault.** A lap shared by somebody with followers, at a track where much was driven, read **up to 140 million rows** and held up the one database for seconds, up to 9 at a stretch; one was answered after 56 s, others failed, and nothing was shared.
+Ten laps shared in four minutes were 99 % of all the evening read; half of all answers took 2 s, one in twenty more than 25, 146 failed and 1,012 were refused. In a condition of 28 December ("not where it took their record, which is told already", `told.ts`) the index on what the news says was not used, for a column
 has a type and an expression has none: all news there ever was were gone through once for each follower. One `+` puts it right: 5,900 rows, 55 ms. `npm run most` was green all the while, as it held what is *looked at* alone. It now does what people do as
 well (`does.mjs`), and is red with that line as it was: 125 million rows in a town of 3,100.
 
@@ -451,7 +451,7 @@ well (`does.mjs`), and is red with that line as it was: 125 million rows in a to
 | **counting the questions themselves** (`limits`: so many a minute, so much a day) | 29 % | 2 % | a row for every tenth question that looks, two or three after each that writes |
 | a like, with its line in Activity | 29 % | 1 % | 11 rows written, 9 of them the line's, for `news` has seven indexes |
 | the laps of boards, clubs and drivers (`circle/lapsAt`) | 10 % | 15 % | 2,900 rows; a club's 12,300, for 600 laps are sent |
-| sharing a lap (14 in four minutes) | 9 % | 1 % | 85 rows written for one, 160 for another: whom it passed, who is told |
+| sharing a lap (14 in four minutes) | 9 % | 1 % | 85 rows written on average: whom it passed, who is told |
 | a comment | 6 % | 0 % | 20 written |
 
 (What those that write are counted with is in the first line and in theirs. The duels come next with 6 %, for those of one driver were settled in it; then the record book, 5 %, and the stories on Home, 3 %.)
@@ -464,15 +464,15 @@ Counting wrote 0.27 rows a question and writes 0.11. The limits are what they we
 
 | 200 at once, four minutes on the same store each | with the fault | without it | now |
 |---|---|---|---|
-| answers; failed | 13,971; 146 | 14,667; 0 | 14,349; 0 |
+| answers; of these failed; refused | 13,971; 146; 1,012 | 14,667; 0; 52 | 14,349; 0; 43 |
 | rows read in all, a question | 31,800 | 280 | 294 |
 | rows written, a question | 0.60 | 0.65 | 0.53 |
 | of these by counting | 0.25 | 0.27 | 0.11 |
 | what it costs, a question, shared laps left out | 752 | 842 | 652 |
-| the database busy | 19 %, most of it at a stretch | 8 % | 8 % |
+| the database busy | at least 19 %: what failed is not in it | 8 % | 8 % |
 | half of the answers within; 19 of 20 | 1,958 ms; 25,800 | 724; 3,434 | 785; 3,099 |
 
-Shared laps are left out of one line because they fall as they fall: 15 cost twice what 14 did, by whom they passed. Between the second and the third column the times are the same within what one such run differs from the next: the counting saves money, not time.
+Shared laps are left out of one line because they fall as they fall: 15 wrote 158 rows each, where 14 had written 85, by whom they passed. Between the second and the third column the times are the same within what one such run differs from the next: the counting saves money, not time.
 
 **A race day** (`server/scripts/raceday.mjs`): a club of 200, forty drivers, sixty at the track with the race open, two who type a time every four seconds. Each time is told to the club, and each open page asks for the race again: 60 questions of 150 rows.
 The database is 1 % busy, the others see a time after half a second, and an hour costs **$0.11**: half of it for telling 200 people of whom 60 look, a third for the questions, a fifth for the rows. Nothing here needs mending.
@@ -492,7 +492,7 @@ hears nothing, $0; 200 people on a Sunday evening, some 7,000 tellings, $0.001; 
 
 A page reads no more for there being older laps: none of the questions of an evening goes through all of them.
 
-**A month at Cloudflare's prices**, *an estimate* (`node server/scripts/month.mjs`, where every supposed figure stands once: 20 visits a month of half such an evening, 10 laps with a clip, 60 likes, 10 comments, four new versions, two hours of a race day for a hundred drivers.
+**A month at Cloudflare's prices**, *an estimate* (`node server/scripts/month.mjs`, where every supposed figure stands once: 20 visits a month of half such an evening, 10 laps with a clip, 60 likes, 10 comments, 110 rows written for a lap (88 measured, the mean of 60, and its clip), four new versions, two hours of a race day for a hundred drivers.
 Nobody has counted a real driver; the prices are of docs/DEPLOY.md, section 5, those of D1, Workers and Durable Objects looked up again this day). "-" is within the plan.
 
 | the first month | 100 drivers | 1,000 drivers | 20,000 drivers |
@@ -509,7 +509,7 @@ Nobody has counted a real driver; the prices are of docs/DEPLOY.md, section 5, t
 | **in all** | **$5.5** | **$13** | **$244** |
 | (requests) | 0.8 M | 8.2 M | 164 M |
 | (read) | 79 M | 812 M | 24643 M |
-| (wrote) | 0.2 M | 2.2 M | 45 M |
+| (wrote) | 0.2 M | 2.4 M | 49 M |
 | (told) | 0.7 M | 7.4 M | 148 M |
 | (database, clips) | 0.0 GB; 0.04 TB | 0.1 GB; 0.39 TB | 1.2 GB; 7.80 TB |
 
@@ -528,7 +528,7 @@ Nobody has counted a real driver; the prices are of docs/DEPLOY.md, section 5, t
 | (database, clips) | 0.1 GB; 0.47 TB | 0.7 GB; 4.68 TB | 14.2 GB, more than one holds; 93.60 TB |
 
 So with 100 drivers everything but the clips is in the plan's $5, and with 1,000 all but $1 for live lines. With 20,000 it is some $97 a month beside the clips; those are more than half of it in the first month and nearly all in the twelfth.
-Rows read are at 98.6 % of what the plan has with 20,000, rows written at nine tenths: a little more of either and they begin to cost, though little ($1 for a billion read or a million written). Before the counting was made cheaper, rows written were some $7 more.
+With 20,000 rows read and rows written are both within two in a hundred of what the plan has: a little more of either and they begin to cost, though little ($1 for a billion read or a million written). Before the counting was made cheaper, 11 million more were written: some $10 a month.
 What gives way first is still not money: it is the database's 10 GB.
 
 ## One lap of a well-known driver
@@ -543,7 +543,7 @@ SRV-99, 2026-12-27. Since SRV-101 a lap looks at everybody who follows its drive
 | 20,000, all of whom drive there (made so) | 19,500 told | 257,216 | 156,343 | 0.3 to 1.9 s | $0.16 |
 | the same, 1,000 told at most (SRV-99.17) | | 165,521 | 8,031 | 0.15 to 0.7 s | $0.008 |
 
-The first figure of the time is with the rows in memory already. Each one told is eight rows, for `news` has six indexes. A later lap that goes past nobody new writes nothing. Nobody is told late: it is in the statement that saves the lap.
+The first figure of the time is with the rows in memory already. Each one told is eight rows, for `news` has seven indexes. A later lap that goes past nobody new writes nothing. Nobody is told late: it is in the statement that saves the lap.
 
 **A club after a race**: 40 drivers, each followed by a thousand, share 200 laps within 50 s, on a board of 20,000, six others look on. None was refused; a lap took 19 ms of the database and half were answered within 130 ms, 19 of 20 within 3 s; $0.32 in all.
 
@@ -554,7 +554,7 @@ The first figure of the time is with the rows in memory already. Each one told i
 0. **The statement that dresses laps** (2026-12-29): 42 % of the database's time, half of it for its length.
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Watch asks some 25 questions a lap.
 2. **A club's laps** (19,500 rows) are many because 600 are sent.
-3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their six indexes.
+3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their seven indexes.
 4. **Closing an account** goes through all laps once, for those kept out of a file: an index would lead other
    questions astray. Taking everything out turns a long list over from its start for each 200 rows.
 
