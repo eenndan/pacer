@@ -91,7 +91,7 @@ try {
   const other = (await ben.ask('social/leaderboard', his.track.id)).find((e) => e.post.id !== two).post
   await ben.go(`#/compare/${two}/${other.id}`)
   await ben.page.getByText(other.author.name).first().waitFor()
-  await ben.page.getByText(/ is quicker in C\d/).first().waitFor()
+  await ben.page.locator('.cs-loss li').first().waitFor()
   ok('no figure that is none', !/NaN|undefined/.test(await ben.main.innerText()))
   await ben.shot('compare')
   step('a message, and an answer while both look')

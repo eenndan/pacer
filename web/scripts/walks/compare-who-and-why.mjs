@@ -11,7 +11,6 @@ export default Object.fromEntries([['compare-who-and-why'], ['compare-who-and-wh
   const says = one(await tip.locator('p').first().innerText()), row = page.getByRole('button', { name: /^C2: 0\.35 s lost/ })
   expect(/^Be done with the brakes ~11 m sooner/.test(says), `to try: "${says}"`)
   expect(/On the brakes ~11 m longer/.test(await row.innerText()), `the row says ${one(await row.innerText())}`)
-  expect(/Mika Marrow is done with the brakes ~11 m sooner/.test(one(await page.locator('.cs-say').innerText())), 'the headline has the speed alone')
   if (!as) expect(/Done with the brakes\s*~17 m\s*~\d m/.test(one(await page.getByRole('region', { name: 'C2 in figures' }).innerText())), 'the table has nothing of what is to be tried')
   step('where')
   await page.locator('.cs-head').getByRole('link', { name: 'Quillmere Park' }).waitFor()

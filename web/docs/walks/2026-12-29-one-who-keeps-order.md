@@ -9,7 +9,7 @@ One morning, forty reports about 38 things, one person, fifteen minutes on a pho
 | after, the quick one | after 8, after 14 | 38, all of them | none |
 | after, the careful one | after 6, after 16 | 20 | none; 18 left, nothing dangerous among them |
 
-A press, a scroll and a step back are one step. Both of the first two let Jens alone, and all four found the three advertisers.
+A press, a scroll and a step back are one step. Nobody shut out Jens, and all four found the three advertisers.
 
 ## What was wrong
 - **The worst stood last.** Whoever waits the longest came first: 29 hours of quick laps and jokes before a man who writes to a girl again, behind "More", with nothing to tell him from a butterfly joke.
@@ -36,8 +36,8 @@ Whoever reported: after ten minutes and within the half hour, in Activity, or by
 
 ## Left
 - What he wrote to her this time nobody of staff can see, unless she reports that message.
-- "Not a real lap" and "Something else" without a word more: 14 of the 38. Whoever reports is not asked back.
-- Fourteen reports that are nothing take fourteen presses.
+- "Not a real lap" and "Something else" stand there without a word more. Whoever reports is not asked back.
+- Twenty-five reports that are nothing take twenty-five presses.
 - The data somebody asks for by mail: what to answer stands on the page. What the file leaves out is put together by hand.
 
 ## For the owner

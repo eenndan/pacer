@@ -7,6 +7,7 @@ import { allCards, cardId, edit, joined, newCorner, WORDS, type Card, type Corne
 import { MAX_ITEMS } from '../analysis/focusMax'
 import type { Lead } from './lead'
 import { store } from './store'
+import { tokenOf } from '../social/mine'
 
 export const nameOf = (s: Session): string => { const p = store.get().place; return s.track.name ?? (p?.s === s ? p.name : 'My track') }
 /** The corner by its place on the lap: a card may have it by another number. */
@@ -45,7 +46,8 @@ export async function planned(then: Session, now: Session, name: string | null, 
 export async function renamed(s: Session, was: string, name = s.track.name): Promise<void> {
   const by = (await whoReads()).id, own = (s.corners?.list ?? []).map((c) => at(s, c.n)!), old = (await allCards(by)).find((c) => !c.id.startsWith('demo|') && c.name === was)
   if (!name || name === was || !old) return
-  const mine = old.corners.filter((x) => own.some((k) => k.is(x)))
+  // Of a pair it is known which recording it is of: of two tracks nobody named, one took the other's along.
+  const mine = old.corners.filter((x) => own.some((k) => k.is(x)) && (!x.pair || x.pair.own.startsWith(`rec:${tokenOf(s)}.`)))
   if (!mine.length) return
   let went: Corner[] = []   // what the other card has no room for stays where it is
   await edit({ id: cardId(by, name), by, name }, (has) => (went = [...has, ...mine.filter((x) => !has.some((y) => y.id === x.id))].slice(0, Math.max(MAX_ITEMS, has.length))))
