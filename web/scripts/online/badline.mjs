@@ -35,6 +35,9 @@ async function person(name) {
   return { page, ask, handle }
 }
 const bar = (page) => page.locator('.off-line').filter({ hasText: 'Not sent yet' })
+/** That it is not sent yet is said within `ms`, and still at the end of them: one that came and went said nothing. */
+const saidFor = async (page, ms) => { const from = Date.now(), came = await until(() => bar(page).isVisible(), ms); await wait(Math.max(0, ms - (Date.now() - from)));   // nothing is to come: its end
+  return came && await bar(page).isVisible() }
 /** Written down until it is answered (online/due.ts): a message stands there from the press on. */
 const due = (page) => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
 /** Nothing of it is on its way any more, by the page's own word. Looked at twice: what comes back to be sent again stands in its field a moment after that. */
@@ -157,7 +160,7 @@ try {
           if (n && !(await x.sent().catch(() => false))) out.push('it is there, and the page does not show it')
         } else if (way === 'away') {
           // Half of the tries arrive: the page can't know, and pressed again it is still there once.
-          if (!(await until(() => bar(page).isVisible(), 4500))) out.push('nothing says that it is not sent yet')
+          if (!(await saidFor(page, 4500))) out.push('nothing says that it is not sent yet')
           if (!(await until(async () => !(await bar(page).isVisible()), 80_000))) out.push('after 80 s it is still said to be on its way')
           await until(async () => (await x.sent().catch(() => false)) || (x.kept && await x.kept().catch(() => false)), 10_000)
           // The server tells the open page what changed, so some show it though no answer came.
@@ -169,7 +172,7 @@ try {
           const told = await until(() => says(page, x), LONG), n = await x.there()
           if (n !== 1 || !told) out.push(`pressed again: ${n} times there, and ${told ? 'said' : 'not said'}`)
         } else {
-          if (way === 'late') { const from = Date.now(); if (!(await until(() => bar(page).isVisible(), 9000))) out.push('for 9 s nothing says that it is on its way'); await wait(Math.max(0, 9000 - (Date.now() - from))) } else await wait(6000)
+          if (way === 'late') { if (!(await saidFor(page, 9000))) out.push('for 9 s nothing says that it is on its way') } else await wait(6000)
           const back = way === 'twice' && /^a (like|follow)$/.test(name)
           if (back && !(await until(() => rests(page), LONG))) out.push('after a minute it is still said, or written down, as not sent')
           // Asked only of what is not sent: a field that is gone, as it should be, is looked for for 25 s.

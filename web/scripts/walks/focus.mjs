@@ -55,7 +55,8 @@ export default {
         await page.keyboard.press('Enter')
         pressed++
         // Until no more goes on, and not after a fixed time: a second mover comes a step behind.
-        await stands(page, () => [window.__went.length, location.hash, document.querySelectorAll('dialog[open]').length], undefined, { ms: 200 }).catch(() => {})
+        const goes = () => { const a = document.activeElement; return [window.__went.length, location.hash, document.querySelectorAll('dialog[open]').length, `${a?.tagName} ${a?.className} ${(a?.ariaLabel ?? a?.textContent ?? '').slice(0, 60)}`] }
+        if ((await stands(page, goes, undefined, { ms: 200 }).catch(() => null))?.[0]) await stands(page, goes, undefined, { ms: 200 }).catch(() => {})
         const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement || !!document.activeElement?.closest('dialog, aside'), there: !!first?.isConnected } }).catch(() => null)
         // Another page has its own heading, once it is there; and a sheet, or the comments beside a film, take the focus as they open, on a slow machine that of the press before.
         if (!w || await page.evaluate((r) => location.hash.split('?')[0] !== r.split('?')[0], r)) continue
