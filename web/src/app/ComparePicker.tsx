@@ -2,6 +2,7 @@
 // was a closed panel at the page's foot) or from the laps shared at this track (the comparison studio's own page). Gone once
 // there are two; its chunk is fetched as it opens.
 
+import { LANG } from '../kit/lang'
 import { dragDown, thrown } from '../kit/drag'
 import { reducedMotion } from '../kit/theme'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -48,7 +49,7 @@ function Before({ session: s }: { session: Session }) {
   const { stood, rec } = is ?? {}
   if (!stood || !rec) return null
   return <ul class="picker-list"><li><button type="button" class="row" onClick={() => { void import('./best').then((m) => m.beside(rec)); if (phone.matches) close() }}>
-    <span>Previous best{stood.prev!.startMs ? <><br /><small>{new Date(stood.prev!.startMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></> : null}</span>
+    <span>Previous best{stood.prev!.startMs ? <><br /><small>{new Date(stood.prev!.startMs).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}</small></> : null}</span>
     <span>{lapTime(stood.prev!.timeS)}</span><span>{s.summary.fastestS === null ? '' : gapTo(stood.prev!.timeS, s.summary.fastestS)}</span>
   </button></li></ul>
 }

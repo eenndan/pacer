@@ -1,6 +1,7 @@
 // WEB-210: the focus corners on the page (coaching_panel.FocusBlock): up to three, each with what it came to since the day it was picked, or
 // what it is to beat. Where nothing can be said there is no figure, and one line says why.
 
+import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { dryPrompt, MAX_ITEMS, replaceLabel, replaceOffer, reportLines, sentence, type Outcome } from '../analysis/focus'
 import { pyFixed } from '../analysis/ideal'
@@ -30,7 +31,7 @@ export const told = (p: Promise<string>): void => void p.then((why) => why && to
 
 const f2 = (v: number): string => pyFixed(v, 2)
 function Tile({ s, o, kept }: { s: Session; o: Outcome; kept: boolean }) {
-  const moved = o.kind === 'improved' || o.kind === 'slower', was = `${f2(o.item.median)} s`, day = o.item.date && new Date(`${o.item.date}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const moved = o.kind === 'improved' || o.kind === 'slower', was = `${f2(o.item.median)} s`, day = o.item.date && new Date(`${o.item.date}T12:00`).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })
   return (
     <li class={`fo-tile ${o.kind}`} title={sentence(o, kept)}>
       <b>{o.label.replace(' (old numbering)', '')}</b>

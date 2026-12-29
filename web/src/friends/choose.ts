@@ -1,5 +1,6 @@
 // What a lap can be held against when nobody else has one there (WEB-229): my own best, the best before it, my usual lap, another day, a friend's
 // lap. Each is a lap that was driven; nothing is made up, and what there is not is not offered.
+import { LANG } from '../kit/lang'
 import { median } from './median'
 import { otherSays } from './otherDay'
 import { fits, fromPost, librarySlots, openSlots, slotOf, sourceOf } from '../compare/storeLaps'
@@ -57,7 +58,7 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
     if (before) add('previous', await slotOf(here.name(before.n)), out.some((c) => c.kind === 'previous') ? 'The best until then' : 'My best before', `Lap ${before.n}, same day`)
     if (mid) add('usual', await slotOf(here.name(mid.n)), 'My usual lap', `Lap ${mid.n}, the middle one of ${here.laps.length}`)
   }
-  for (const s of library.sort((a, b) => b.post.createdAt - a.post.createdAt).slice(0, 3)) add('day', s, otherSays(s.post.createdAt, at).title, new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(s.post.createdAt))
+  for (const s of library.sort((a, b) => b.post.createdAt - a.post.createdAt).slice(0, 3)) add('day', s, otherSays(s.post.createdAt, at).title, new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' }).format(s.post.createdAt))
   return out
 }
 /** The reader's lap there is most to say about: of the open recording, else the last one kept, else the last shared. */

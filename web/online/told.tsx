@@ -1,5 +1,6 @@
 // What everybody in a club is told, on its page (SRV-99): who made it says it, once, with a day to come to if there is one; whoever is in it reads it here and in their Activity, answers in a tap or a line,
 // or wants none of it in Activity. Nobody else reads any of it (server/src/domains/groups/posts.ts).
+import { LANG } from '../src/kit/lang'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { trackNames } from '../src/boards/names'
 import { onward } from '../src/boards/onward'
@@ -31,7 +32,7 @@ import './told.css'
 const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5, AWAY = 20e3   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
-const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
+const long = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
 // ---- to say it --------------------------------------------------------------------------------------------
@@ -48,9 +49,9 @@ const dayFor = (c: ClubTop): string => { const d = new Date(), says = /\b(sun|mo
 
 /** What of the day that was the words still name, where it is another now: "Saturday" in the lines over a Sunday. */
 const left_ = (text: string, was: NonNullable<ClubPost['day']>, d: Draft): string[] => { const day = (iso: string) => new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(`${iso}T12:00:00`)); return [was.on !== d.on && day(was.on) !== day(d.on) ? day(was.on) : '', was.at && was.at !== d.at ? was.at : ''].filter((x) => x && text.toLowerCase().includes(x.toLowerCase())) }
-function Say({ club, close, words, link: brought, about, of: p }: { /** What was said, to change it where it stands. */ of?: ClubPost;  club: ClubTop; close: () => void; /** To begin with, brought from elsewhere: what was begun here before stays kept. */ words?: string; /** Goes under them: as four lines of letters in the field it was taken for something to be deleted. */ link?: string; about?: Attach }) {
+function Say({ club, close, words, link: brought, about, asked, of: p }: { asked?: { on: string; trackId?: string };  /** What was said, to change it where it stands. */ of?: ClubPost;  club: ClubTop; close: () => void; /** To begin with, brought from elsewhere: what was begun here before stays kept. */ words?: string; /** Goes under them: as four lines of letters in the field it was taken for something to be deleted. */ link?: string; about?: Attach }) {
   const kept = useRef(draftOf(club.id)).current, key = useRef(requestKey(`told-${club.id}${words ? '-brought' : ''}`)).current, today = isoOf(Date.now()), others = club.members - 1
-  const [d, put] = useState<Draft>(() => { if (p) return { ...apart(p.text), asks: !!p.day, on: p.day?.on ?? '', at: p.day?.at ?? '', trackId: p.day?.track?.id ?? '', ref: p.attach?.ref }; const was = words ? { text: words, ref: about, link: brought } as Partial<Draft> : kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : dayFor(club) } })
+  const [d, put] = useState<Draft>(() => { if (p) return { ...apart(p.text), asks: !!p.day, on: p.day?.on ?? '', at: p.day?.at ?? '', trackId: p.day?.track?.id ?? '', ref: p.attach?.ref }; const was = words ? { text: words, ref: about, link: brought, ...(asked ? { asks: true, on: asked.on, ...(asked.trackId ? { trackId: asked.trackId } : {}) } : {}) } as Partial<Draft> : kept.read(); return { text: '', asks: false, at: '', trackId: club.homeTrack?.id ?? '', ...was, on: was.on && was.on >= today ? was.on : dayFor(club) } })
   const { link } = d, [busy, wait] = useState(false), [error, wrong] = useState<string | null>(null), [choosing, choose] = useState(false), tracks = useAsync(async () => (d.asks ? trackNames() : null), [d.asks]), at = tracks.data?.find((t) => t.id === d.trackId)
   // As it will be seen. What is gone meanwhile is said, by the server too once it is sent; with no line everything looks so, and then it can be sent all the same.
   const shown = useAsync(async () => (d.ref ? resolve(d.ref) : null), [JSON.stringify(d.ref)]), closed = shown.data && !shown.data.gone && [...shown.data.laps, ...(shown.data.more ?? [])].some((l) => l.visibility !== 'public' || l.source)
@@ -107,10 +108,10 @@ function Say({ club, close, words, link: brought, about, of: p }: { /** What was
 /** What it is about, however the table stood. */
 const idsOf = (r?: Attach): string => (!r ? '' : r.kind === 'compare' ? `${r.a} ${r.b}` : r.kind === 'lap' ? r.postId : r.id)
 /** `said`: what is there already. A draft that a closed page sent on its way and the next one finished (due.ts) is none any more. */
-export const openSay = (club: ClubTop, said: readonly ClubPost[] = [], words?: string, /** An address, or what goes along as itself. */ goes?: string | Attach): void => {
+export const openSay = (club: ClubTop, said: readonly ClubPost[] = [], words?: string, /** An address, or what goes along as itself. */ goes?: string | Attach, /** A day to come, to ask who comes. */ day?: { on: string; trackId?: string }): void => {
   const kept = draftOf(club.id), d = kept.read()
   if (said.some((p) => p.mine && p.text === d.text?.trim() && (p.day?.on ?? '') === (d.asks ? d.on : '') && idsOf(p.attach?.ref) === idsOf(d.ref))) kept.keep(null)
-  void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} words={words} link={typeof goes === 'string' ? goes : undefined} about={typeof goes === 'string' ? undefined : goes} />)
+  void openSheet({ title: 'Tell everybody' }, (close) => <Say club={club} close={close} words={words} link={typeof goes === 'string' ? goes : undefined} about={typeof goes === 'string' ? undefined : goes} asked={day} />)
 }
 
 // ---- who comes --------------------------------------------------------------------------------------------

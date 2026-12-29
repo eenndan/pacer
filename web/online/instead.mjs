@@ -181,10 +181,22 @@ export const WORDS = [
   ['social/Clubs.tsx', "onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name=\"plus\" size={18} />Add a friend", "onClick={() => invite({ id: club.id, name: club.name })}><Icon name=\"plus\" size={18} />Invite a friend"],
   ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Told } from '../../online/told'\nimport { Races } from '../../online/races'"],
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
-  ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member ? <Races club={club} me={me?.id ?? ""} /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
-  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' ? is"],
+  ['social/Clubs.tsx', '{here.error ? <Failed line={here.error} retry={here.retry} />', '{club.member && !asked ? <Races club={club} me={me?.id ?? ""} is={is ?? null} now wrong={here.error} there={(is) => settle(is ? club.id : "")} /> : null}\n        {here.error ? <Failed line={here.error} retry={here.retry} />'],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' && !club.member ? is"],
+  // A race that day had a winner of its own: said here too, to who is in the club (SRV-98).
+  ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member ? <RaceOf club={h.club.id} from={day.from} to={day.to} /> : null}\n      {laps.length > 1 && times?.ms.length ?"],
+  ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
+  // Who is in it has the last result and what is to come with its days: here it is for who is not.
+  // The news is asked for at once and shown when the days over it are all there: their answers may come later than its own, and pushed "Tell everybody" away from under the thumb.
+  ['social/Clubs.tsx', "[turn, setTurn] = useState(0), [editing, edit]", "[turn, setTurn] = useState(0), [settled_, settle] = useState(''), asked_ = useRef(''), [editing, edit]"],
+  ['social/Clubs.tsx', '{on.length ? <section aria-labelledby="cl-on">', '{on.length && !quiet ? <section aria-labelledby="cl-on">'],
+  // Come from Activity to answer, what was asked stands first: the days pushed it out of the window. It stays so when the address says it no more (told.tsx), until another part is gone to: put in its place again it lost the focus.
+  ['social/Clubs.tsx', "  const go = (v: Tab) =>", "  if (new URLSearchParams(props.q).has('told')) asked_.current = club.id; else if (tab !== 'now') asked_.current = ''\n  const asked = asked_.current === club.id, quiet = club.member && !asked && settled_ !== club.id\n  const go = (v: Tab) =>"],
+  ['social/Clubs.tsx', ': !is ? (club.boards.length ?', ': !is ? (club.boards.length && !club.member ?'],
+  ['social/Clubs.tsx', ': fresh ? <Result {...is} /> : null}', ': fresh && !club.member ? <Result {...is} /> : null}'],
+  ['social/Clubs.tsx', '{is && !is.days.some((x) => x.laps.length > 1) ?', '{club.member ? null : is && !is.days.some((x) => x.laps.length > 1) ?'],
   // What everybody in it is told: only those in it read that (SRV-99).
-  ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <Told club={club} me={me} q={props.q} /> : null}\n        {is && !fresh ? <Result'],
+  ['social/Clubs.tsx', '{is && !fresh ? <Result', '{club.member ? <>{quiet ? <Skeleton h={230} radius={18} /> : null}<div style={{ display: quiet ? "none" : "contents" }}><Told club={club} me={me} q={props.q} /></div></> : null}\n        {club.member && asked ? <Races club={club} me={me?.id ?? ""} is={is ?? null} now /> : null}\n        {is && !fresh && !club.member ? <Result'],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
   ['social/Challenges.tsx', '{d.data ? <Form {...d.data} club=', '{d.data && !d.data.tracks.length ? <Empty icon="map-trifold" title="It needs a track" line="Post a lap, and its track is here." action={{ label: \'Post a lap\', onClick: shareALap }} /> : d.data ? <Form {...d.data} club='],
   ['duels/DuelForm.tsx', "import Choices from '../friends/Choices'", "import Choices from '../friends/Choices'\nimport { Nobody } from '../../online/first'"],
