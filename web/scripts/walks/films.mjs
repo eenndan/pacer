@@ -72,7 +72,6 @@ export default {
       await sheet.getByRole('button', { name: `${name} is here` }).waitFor()
       await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s)
       await until(page, () => [...document.querySelectorAll('dialog video')].every((v) => v.readyState >= 2 && !v.seeking), 'the pictures do not come')
-      await page.waitForTimeout(400)
       await sheet.getByRole('button', { name: `${name} is here` }).click()
     }
     await mark('Start', 5)
@@ -111,7 +110,7 @@ export default {
     for (const [name, s] of [['Start', 5], ['Finish', 54]]) {
       await sheet.getByRole('button', { name: `${name} is here` }).waitFor()
       await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s)
-      await page.waitForTimeout(900)
+      await until(page, () => [...document.querySelectorAll('dialog video')].every((v) => v.readyState >= 2 && !v.seeking), 'the picture does not come')
       await sheet.getByRole('button', { name: `${name} is here` }).click()
     }
     step('the clip')
@@ -120,7 +119,7 @@ export default {
     await on('button', 'Go on').click()
     const clip = on('dialog', 'A film of both')
     await clip.locator('.card-go').waitFor({ timeout: 40_000 })
-    await page.waitForTimeout(2500)
+    await until(page, () => { const c = document.querySelector('dialog .card-view canvas'), v = document.querySelector('.duo-film'); return c && v && v.currentTime > 5.5 }, 'the clip does not play')
     const seen = await clip.locator('canvas').first().evaluate((c) => { const k = c.width / 1080, d = c.getContext('2d').getImageData(0, Math.round(215 * k), c.width, Math.round(560 * k)).data; let one = 0, two = 0; for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (r > 200 && g > 90 && g < 170 && b < 90) one++; if (b > 200 && g > 150 && r < 100) two++ } return { one, two } })
     expect(seen.one > 200, `the first kart is not driven on the track: ${JSON.stringify(seen)}`)
     expect(seen.two === 0, `the second kart is, with a place that nobody knows: ${JSON.stringify(seen)}`)

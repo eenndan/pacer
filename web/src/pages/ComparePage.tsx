@@ -27,7 +27,6 @@ import { Icon } from '../kit/Icon'
 import { nameOf } from '../compare/names'
 import { api } from '../social/api'
 import { postOf } from '../social/kept'
-import { begun } from '../social/Pitch'
 import { parseRoute, to } from '../social/routes'
 import { lapSeen } from '../compare/lastSeen'
 import { askFilm, near } from '../compare/pick'
@@ -155,7 +154,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const [under_, more] = useState(() => !isSlow())
   useEffect(() => { const t = requestAnimationFrame(() => void breath().then(() => more(true))); return () => cancelAnimationFrame(t) }, [])
   // Who has no lap here came to look at a friend's; what they have is a film, and it was asked for under all the drivers of a sheet (SRV-104.44).
-  const beside = begun() || slots.some((x) => x.post.mine || x.local) ? null : slots.find((x) => x.key === lapSeen()) ?? slots[0]!
+  const beside = document.documentElement.dataset.mine !== undefined /* a lap or a recording of one's own (social/nav.ts) */ || slots.some((x) => x.post.mine || x.local) ? null : slots.find((x) => x.key === lapSeen()) ?? slots[0]!
   const from = <>{beside ? <button type="button" class="k-chip cs-film" {...near} onClick={() => { if (st.engine?.playing) st.toggle(); askFilm(beside) }}><Icon name="video-camera" size={18} />Your own film beside {nameOf(beside.post)}’s lap</button> : null}{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value

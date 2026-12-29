@@ -151,14 +151,14 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
     await page.waitForURL(/s156\/s1\?/)
     step('after a pair')
     await follow('#/compare/s50/rec:none.1')
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(1500)   // nothing is to come: what must not be written
     expect(asked > 0, 'nothing was held back: this walk shows nothing')
     expect(await address() === '#/compare/s50/rec:none.1', `the address was written over: ${await address()}`)
     step('after one that was refused')
     await follow('#/compare/s156/s23')
     await page.getByText("These laps can't be compared").waitFor()
     await follow('#/compare/s50/rec:none.1')
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(1500)   // nothing is to come: what must not be written
     expect(await address() === '#/compare/s50/rec:none.1', `after a refusal the address was written over: ${await address()}`)
     let_()
     step('and once they are there it goes on')

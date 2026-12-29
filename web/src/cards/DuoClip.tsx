@@ -199,7 +199,9 @@ function Maker(props: { /** Of a film lined up by hand: how the two go, and the 
   const was = useRef(false)
   useLayoutEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
 
-  const chips = useRef<HTMLDivElement>(null)
+  const chips = useRef<HTMLDivElement>(null), line = useRef<HTMLElement | null>(null)
+  // On a phone it stood under the edge: made, and not a word of it (SRV-104.44).
+  useEffect(() => { if (state.is === 'saved' || state.is === 'failed') line.current?.scrollIntoView({ block: 'nearest' }) }, [state.is])
   useEffect(() => { chips.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [part])
 
   // The row is on the first lap's clock.
@@ -241,7 +243,7 @@ function Maker(props: { /** Of a film lined up by hand: how the two go, and the 
             {state.is === 'saved' ? <ShareButton name={state.name} type={MP4} file={state.file} /> : null}
           </>}
         </div>
-        <p class="card-said"><span role="status">{able ? state.is === 'saved' ? `${state.line}${eye?.to ? `. Send it to ${eye.to} with any messenger` : ''}` : `${eye?.to ? `Save it, then send it to ${eye.to} with any messenger. ` : ''}About ${Math.max(1, Math.round(bytes / 1e6))} MB, ${Math.round(fps)} pictures a second` : 'This browser cannot make a video.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
+        <p class="card-said" ref={(e) => { line.current = e }}><span role="status">{able ? state.is === 'saved' ? `${state.line}${eye?.to ? `. Send it to ${eye.to} with any messenger` : ''}` : `${eye?.to ? `Save it, then send it to ${eye.to} with any messenger. ` : ''}About ${Math.max(1, Math.round(bytes / 1e6))} MB, ${Math.round(fps)} pictures a second` : 'This browser cannot make a video.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
       </div>
     </div>
   )

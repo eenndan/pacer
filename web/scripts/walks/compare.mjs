@@ -102,7 +102,7 @@ export default {
     await near('s141/s23')
     const says = (await won.innerText()).replace(/\s+/g, ' ')
     expect(/^Finish Captain Understeer 0\.28\d s quicker$/.test(says) && await paused(), `at the line: ${says}, ${await paused() ? '' : 'they play on'}`)
-    await page.waitForTimeout(4000)
+    await page.waitForTimeout(4000)   // nothing is to come: it stands
     expect(await won.count() === 1 && await paused(), 'it goes round, or no longer says who was first')
     step('once more')
     await on('button', 'Play').first().click()
@@ -113,7 +113,7 @@ export default {
     await near('s141/s23')
     await page.locator('.cmp-scrub input').evaluate((e) => { e.value = '500'; e.dispatchEvent(new Event('input', { bubbles: true })) })
     await won.waitFor({ state: 'detached' })
-    await page.waitForTimeout(600)
+    await page.waitForTimeout(600)   // nothing is to come: it stands
     expect(await paused(), 'sent elsewhere it plays')
   } },
   // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. A corner still goes round, and the button says what a press does.
