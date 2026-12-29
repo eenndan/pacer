@@ -97,6 +97,14 @@ export function decide(session: Session, sessionId: string, date: number, prior:
   return [view, top ? { track, ...top, rows: [...rows, ...(row ? [row] : [])] } : undefined]
 }
 
+/** SRV-100: read again it is of no track that is known: what it had at this one is no best there. */
+export const leavePb = (session: Session, track: string, sessionId: string, date: number): Promise<void> =>
+  change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
+    if (!prior) return []
+    const [, top] = decide({ ...session, laps: [], track: { ...session.track, name: track } }, sessionId, date, prior, prior.rows ?? [], kept)
+    return top ? [{ store: 'pbs', put: top }] : [{ store: 'pbs', del: track }]
+  })
+
 export async function updatePb(session: Session, sessionId: string, date: number): Promise<PbView | null> {
   const track = session.track.name
   if (!track || session.track.provisional) return null
