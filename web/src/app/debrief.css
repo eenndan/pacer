@@ -96,7 +96,7 @@
 .db-day { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; color: #ff9a57; font-weight: 600; }
 /* SRV-100: what to do, and the way to take it along. */
 .db-find .db-do { color: #e4e4ea; font-size: 17px; }
-.debrief .db-keep-it { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: #ffffff1c; color: #fff; font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; } .db-keep-it:hover { background: #ffffff2b; }
+.debrief .db-keep-it { justify-self: start; margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: #ffffff1c; color: #fff; font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; } .db-keep-it:hover { background: #ffffff2b; }
 .db-kept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 48px; color: #e4e4ea; } .db-kept svg { color: #4ade80; } .db-kept a { color: #ff9a57; font-weight: 650; min-height: 44px; display: inline-flex; align-items: center; }
 /* SRV-100: the straights a lap could begin on. */
 .db-art:has(.db-ask) { margin-bottom: 116px; } .db-ask { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(100% + 8px); max-width: 440px; margin: 0 auto; padding: 12px 14px; border-radius: 14px; background: #1d1d22f2; color: #fff; font-size: 15px; line-height: 1.45; } .debrief .db-ask button { display: inline; min-height: 0; height: auto; padding: 0; border: 0; background: none; color: #ff9a57; font: inherit; font-weight: 650; cursor: pointer; position: relative; } .db-ask button::after { content: ""; position: absolute; inset: -12px -6px; }

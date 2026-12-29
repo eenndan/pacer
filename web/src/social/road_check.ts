@@ -47,6 +47,8 @@ for (const m of [0, 2, 4, 8, 12, 16]) for (const told of m ? [false, true] : [fa
   ok(`${m} m of drift: a lap said to be of a track is, ${said} of ${of}`, said >= (m < 16 ? 1 : 0.95) * of)
   ok(`${m} m of drift: one recording's laps are of one road, ${one} of ${of}`, one === of)
 }
+/** Of circuits that are two, how many may pass for one: 16 and 33 of 1770 did when this was set, 87 and 130 before (SRV-100). */
+const MOST_ONE = 0.015, MOST_SAID = 0.025
 /** Another layout: how many of so many are told, at the least, where nothing drifts, by 8 m of drift, and by 8 m that is known. */
 const OTHERS: [string, (x: (typeof circuits)[number]) => Circuit[], [number, number, number], one?: boolean][] = [
   ['a chicane, 14 m to the side', ({ c, straight }) => straight.map((s) => chicane(c, s, 45, 14).circuit), [0.9, 0, 0.9]],
@@ -65,6 +67,19 @@ for (const [what, made, least, one] of OTHERS) for (const [k, [m, told]] of ([[0
   console.log(`same: ${what}, drift ${m} m${told ? ', known' : ''}: told ${no} of ${of}, before ${was}`)
   ok(`${what}, drift ${m} m${told ? ', known' : ''}: told ${no} of ${of}`, no >= least[k]! * of)
   if (one) ok(`${what}, drift ${m} m: within one recording too, ${alone} of ${of}`, alone === of)
+}
+// Circuits that have nothing to do with each other, all begun along a straight the same way (SRV-100): few may pass for one, and a pair that did is told.
+{
+  const r = dice(11), made: Shape[] = []
+  while (made.length < 60) {
+    const n = 5 + Math.floor(3 * r.u()), turns = Array.from({ length: n }, () => 45 + 90 * r.u()), f = 360 / turns.reduce((a, b) => a + b, 0)
+    const c = circuitOf(turns.flatMap((t) => [[90 + 80 * r.u()], [-t * f, 12 + 15 * r.u()]] as const))
+    if (c.length > 600 && c.length < 1300 && Math.max(...c.x.map(Math.abs), ...c.y.map(Math.abs)) < 500) made.push(shapeOf(lapOf(c, made.length, 0)))
+  }
+  let of = 0, one = 0, said = 0
+  made.forEach((a, i) => made.slice(0, i).forEach((b) => { of++; one += Number(layouts(a, b) === 'same'); said += Number(layouts(a, b, 'said') === 'same') }))
+  console.log(`same: ${of} pairs of circuits that are two: of one by the road ${one}, where it is said ${said}`)
+  ok(`two circuits are two, but for ${one} and ${said} of ${of}`, one <= MOST_ONE * of && said <= MOST_SAID * of)
 }
 for (const m of [0, 8]) for (const { c } of circuits) ok(`another start line, drift ${m} m`, layouts(shapeOf(lapOf(c, 1, m)), shapeOf(lapOf(c, 4, m, { from: 60 }))) === 'line')
 // The laps kept out of the bests as off the line: by a drift that is known, those of the others' road are told from one that was driven elsewhere for 80 m.

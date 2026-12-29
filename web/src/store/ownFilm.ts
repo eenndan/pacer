@@ -48,6 +48,7 @@ export class Busy extends Error {}
 
 /** Copies them in; false: it was stopped. Throws a QuotaExceededError where they do not fit. What it had begun is taken out then, and nothing else. */
 export async function keepFilm(files: readonly ChapterFile[]): Promise<boolean> {
+  if (now) throw new Busy()   // whose progress and Stop these are
   await sweepFilms().catch(() => 0)   // first: what is left of others may be the room it needs
   const c = stop = new AbortController(), made: string[] = [], refs = files.map(refOf)
   now = { files, part: 0 }
@@ -84,6 +85,8 @@ export async function keepFilm(files: readonly ChapterFile[]): Promise<boolean> 
   } finally { now = stop = null; tell() }
 }
 
+/** One recording's, taken out again. */
+export const dropFilm = (files: readonly ChapterFile[]): Promise<void> => alone(async () => { const dir = await folder(); for (const f of files) await dir?.removeEntry(nameOf(refOf(f))).catch(() => {}); tell() }, () => { throw new Busy() })
 /** Films of no recording in the library go, but not at once: a removal can be taken back, and a recording may not be written yet. When each was first seen without one: */
 const LONE = 'pacer.films.lone', WAIT_MS = 120_000
 const lone = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(LONE) ?? '{}') as Record<string, number> } catch { return {} } }
