@@ -93,7 +93,7 @@ export default function Arrive({ st }: { st: Studio }) {
     // What the button said as it was pressed: a press on "Pause" just then was taken for that one, the films ran on, and the place gone to next was in no post (SRV-104).
     let ranAsPressed = false
     for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => { ranAsPressed = st.s.playing }, on)
-    addEventListener('click', (e) => { if (!ranAsPressed && Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cs-share :not([data-lit], [data-lit] *)')) end() /* a question takes the corner that is lit along (attachOf) */ }, on)
+    addEventListener('click', (e) => { if (!ranAsPressed && Math.abs(e.timeStamp - at) < 400 && (e.target as Element).closest?.('.cmp-play')) return e.stopPropagation(); if ((e.target as Element).closest?.('.cmp-parts button, .cs-share')) end() }, on)
     addEventListener('keydown', (e) => { if ((e.key === '0' || e.key === 'Escape') && !document.querySelector('dialog[open]')) end() }, on)
     document.addEventListener('visibilitychange', () => {
       const e = st.engine

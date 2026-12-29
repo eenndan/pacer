@@ -80,7 +80,7 @@ export default function Workspace(props: WorkspaceProps) {
     const rest = d.notes.filter((x) => x !== n), now = text.trim() ? [...rest, { key: crypto.randomUUID(), kind, atM: Math.round(place * laps.lengthM), corner, text: text.trim() }].sort((a, b) => a.atM - b.atM) : rest, r = laps.rows.find((x) => x.n === n.corner)
     change({ notes: now, writing: n.text }); setKind(n.kind); props.onLit(n.corner)
     setHere(r && Math.abs(n.atM - r.apex * laps.lengthM) <= 1.5 ? null : { f: n.atM / laps.lengthM, lit: n.corner })
-    requestAnimationFrame(() => field.current?.focus())
+    queueMicrotask(() => field.current?.focus())
   }
   const list = d.notes.length ? <ol class="rn">{d.notes.map((n) => (
         <li key={n.key} class="rn-one">
