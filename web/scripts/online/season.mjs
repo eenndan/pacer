@@ -30,7 +30,8 @@ for (const text of [`Results: ${BASE}/#/compare/${first.id}/${best.id}.`, 'Thank
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 async function person(who, viewport = { width: 390, height: 844 }) {
-  const phone = viewport.width < 768, ctx = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone }), page = await ctx.newPage()
+  // Without the app being put by: 800 files, out of a server on the same machine, just as the first pages are pressed (SRV-94). `first`, `person`, `tabs`, `together` and others go with it.
+  const phone = viewport.width < 768, ctx = await browser.newContext({ serviceWorkers: 'block', viewport, isMobile: phone, hasTouch: phone }), page = await ctx.newPage()
   page.setDefaultTimeout(8_000)
   page.on('pageerror', (e) => errors.push(`${who} ${e.message}`))
   await page.goto(BASE)

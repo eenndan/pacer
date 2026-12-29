@@ -11,7 +11,7 @@ import type { Ink } from './useCanvas'
 const NEAR_M = 36, FAR_M = 95, AHEAD_S = 0.45, CALM_S = 1.1
 export type DriveInk = Pick<Ink, 'slots' | 'gain' | 'loss' | 'fg3' | 'speed'>
 export type DriveShows = 'quicker' | 'gain' | 'speed'
-export interface DriveAsk { /** The reference first. */ laps: readonly LapTrace[]; /** Which colour and number each has: by default its place. */ slots?: readonly number[]; ink: DriveInk; parts?: readonly Part[]; /** Parts of two laps that tell only together (spread.ts). */ runs?: Parameters<typeof winners>[1]; /** Corners told with the way out of them (spread.ts outsOn): the figure is that of both. */ outs?: readonly { from: number; ms: number }[]; corners?: readonly CornerCard[]; /** Whose losses the corners say. */ focus?: number; shows?: DriveShows }
+export interface DriveAsk { /** North up. */ north?: boolean; /** The reference first. */ laps: readonly LapTrace[]; /** Which colour and number each has: by default its place. */ slots?: readonly number[]; ink: DriveInk; parts?: readonly Part[]; /** Parts of two laps that tell only together (spread.ts). */ runs?: Parameters<typeof winners>[1]; /** Corners told with the way out of them (spread.ts outsOn): the figure is that of both. */ outs?: readonly { from: number; ms: number }[]; corners?: readonly CornerCard[]; /** Whose losses the corners say. */ focus?: number; shows?: DriveShows }
 
 /** The turn at which the lap is largest in a wide picture, radians: none where that wins nothing. */
 export function turnOf(l: Pick<LapTrace, 'x' | 'y'>, wide = WIDE * 1.3): number {
@@ -30,8 +30,8 @@ function calm(v: readonly number[], t: readonly number[], s: number): number[] {
   let a = 0, b = 0
   return v.map((_, i) => { while (t[i]! - t[a]! > s) a++; while (b < n - 1 && t[b + 1]! - t[i]! <= s) b++; return (sum[b + 1]! - sum[a]!) / (b + 1 - a) })
 }
-export function driveOf({ laps, slots, ink, parts = [], runs, outs, corners = [], focus = 1, shows = 'quicker' }: DriveAsk): Drive {
-  const ref = laps[0]!, a = turnOf(ref), c = Math.cos(a), s = Math.sin(a), turned = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c]
+export function driveOf({ laps, slots, ink, parts = [], runs, outs, corners = [], focus = 1, shows = 'quicker', north }: DriveAsk): Drive {
+  const ref = laps[0]!, a = north ? 0 : turnOf(ref), c = Math.cos(a), s = Math.sin(a), turned = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c]
   const lines = laps.map((l, i): DriveLap => { const [ox, oy] = i ? offsetTo(l, ref) : [0, 0], p = l.x.map((x, k) => turned(x + ox, l.y[k]! + oy)), slot = slots?.[i] ?? i; return { x: p.map((q) => q[0]), y: p.map((q) => q[1]), t: [...l.t], ink: ink.slots[slot]!, n: slot + 1 } })
   const own = lines[0]!, n = own.x.length - 1, x0 = Math.min(...own.x), y0 = Math.min(...own.y)
   const ahead = own.t.map((t) => fractionAt(own.t, t + AHEAD_S)), at = (v: readonly number[]) => calm(ahead.map((f) => atFraction(v, f)), own.t, 0.5)
