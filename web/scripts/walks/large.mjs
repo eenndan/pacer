@@ -15,7 +15,7 @@ export const unread = () => {
   for (let n; (n = walk.nextNode());) {
     const p = n.parentElement
     if (!n.data.trim() || !seen(p) || p.getBoundingClientRect().width < 2 || p.closest('canvas, option, pre, .soc-sr')) continue
-    for (const m of n.data.matchAll(/(?<![@\w])[\p{L}\d]{3,14}(?!_)/gu)) {
+    for (const m of n.data.matchAll(/(?<![@\w\p{L}])[\p{L}\d]{3,14}(?![\p{L}\d_])/gu) /* whole words: a longer one has no line to fit in */) {
       range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length)
       const rects = [...range.getClientRects()].filter((q) => q.width > 1)
       if (new Set(rects.map((q) => Math.round(q.top))).size > 1) { out.push(`"${m[0]}" is broken in two: ${say(p)}`); break }
@@ -40,6 +40,10 @@ export const unread = () => {
   if (still > innerHeight * 0.6) out.push(`${Math.round(still)} of ${innerHeight} px stand still over it`)
   return [...new Set(out)]
 }
+/** On a pull request a third of the pages, another third with the next one: all of them took 225 and 188 s on GitHub, and everybody waited for that. After a merge, and by hand, all. By the number of the run, so one that is
+ *  run again looks at the same. `LARGE_THIRD=0`, 1 or 2: that one by hand. */
+const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
+export const FEW = third !== null
 const every = (how, size, standard) => async ({ page, ctx, go }) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
   await oneHour(page)
@@ -54,7 +58,10 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
     for (const b of bad) wrong.add(`${r} at ${how}, "${name}": ${b}`)
   }
   const calm = () => page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {})
+  let nth = 0
   for await (const r of addresses(page)) {
+    // The links of all are read all the same: a page is found by those before it.
+    if (FEW && nth++ % 3 !== Number(third)) { await go(`?social-as=apex_otter${r}`); continue }
     await go(`?social-as=apex_otter${r}`)
     await calm()
     for (let turn = 0; turn < 60; turn++) {
@@ -80,8 +87,8 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
     }
   }
   expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, Number(process.env.LARGE_MOST ?? 15)).join('\n        ')}`)
-  expect(opened > 25, `only ${opened} were opened: is it looked at any more?`)
-  return `${opened} sheets`
+  expect(opened > (FEW ? 5 : 25), `only ${opened} were opened: is it looked at any more?`)
+  return `${opened} sheets${FEW ? `, of the pages ${Number(third) + 1}, ${Number(third) + 4}, ... of every three` : ''}`
 }
 export default {
   'every-sheet-at-400': { as: {}, walk: every('400 %', { width: 320, height: 256 }, 16) },

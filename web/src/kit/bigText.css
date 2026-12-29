@@ -70,7 +70,7 @@
 /* ---- dialogs and sheets ---- */
 :root[data-big] .crt-tile { aspect-ratio: auto; min-height: calc(130px + var(--up) * 5); } :root[data-big] .crt-tile.wide > span { padding-right: 84px; }
 :root[data-big] .k-sheet-row { flex-wrap: wrap; } :root[data-big] .cm-order { flex-wrap: wrap; }
-:root[data-big] .xp-foot { flex-wrap: wrap; } :root[data-big] .sd-people button { width: calc(76px + var(--up) * 2.5); }
+:root[data-big] .xp-foot { flex-wrap: wrap; } :root[data-big] .sd-people button { width: min-content; min-width: calc(76px + var(--up) * 2.5); }
 :root[data-big] .st-pick { aspect-ratio: auto; min-height: calc(150px + var(--up) * 4); } :root[data-big] .st-pick .k-time { font-size: 13px; }
 :root[data-big] .du-half-in { padding-inline: var(--s3) !important; } :root[data-big] .du-big.time { font-size: clamp(16px, 6vw, 28px); } :root[data-big] .du-strip-who { flex-wrap: wrap; } :root[data-big] .du-strip-who small { white-space: normal; } :root[data-big] .rl-row { flex-wrap: wrap; } :root[data-big] .rl-bar { min-width: 24px; } :root[data-big] .rl-play { display: none; } :root[data-big] .rw-place { flex-wrap: wrap; } :root[data-big] .rl-row > .rl-s { white-space: nowrap; margin-left: auto; } :root[data-big] .rw-here { text-align: left; } :root[data-big] .du-strip-row { grid-auto-columns: minmax(max-content, 1fr); } :root[data-big] .du-race-map { height: auto; padding-top: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); } :root[data-big] .du-race-map .du-gap { position: relative; top: 0; justify-self: center; left: auto; transform: none; } :root[data-big] .du-race-map canvas { position: static; grid-area: 2 / 1; inset: auto; height: 300px; }
 :root[data-big] .pl-said { max-width: calc(100% - 24px); } :root[data-big] .pl-said b { flex-wrap: wrap; } :root[data-big] .pl-said > span > span { -webkit-line-clamp: 6; line-clamp: 6; }
@@ -157,3 +157,5 @@
 /* By the width in letters: from half as large again on, or who has them a little larger got smaller ones than anybody. */
 @media (max-width: 17rem) { :root[data-big] :is(.cs-all table, .cs-card, .cs-panel table, .laps) { zoom: .72; } }
 :root[data-big] .cb-dates { display: flex; flex-direction: column; }
+:root[data-big] .cmp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } :root[data-big] .k-sheet-row > h2 { hyphens: auto; }
+@media (max-width: 17rem) { :root[data-big] .cc.row { grid-template-columns: 72px minmax(0, 1fr); } }
