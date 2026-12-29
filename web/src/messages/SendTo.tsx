@@ -1,6 +1,7 @@
 // "Send to" (WEB-220): a lap or a comparison to one driver or several, each in a conversation of their own, and to the groups one is in (SRV-101), with a line of words.
 // Whoever came in a lap file has no conversation: for them a file is made, and the person sends it (WEB-287).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCaret } from '../kit/caret'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { CompareCard } from '../community/CompareCard'
@@ -39,6 +40,7 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
   const note = useCannot(seen), field = useRef<HTMLTextAreaElement>(null)
+  useCaret(!!props.first, field)
   useLayoutEffect(() => { const f = field.current!; f.style.height = 'auto'; f.style.height = `${Math.min(f.scrollHeight, 200)}px` }, [text, seen])   // and once the sheet stands: words that were there from the start are measured before it does
   const near = useMemo(() => laps.filter((p) => !p.mine).map((p) => p.author), [seen])
   // The line under a name goes with the search: who was chosen is told of here, for as long as they are (SRV-101).
@@ -59,13 +61,13 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
     <div class="nm">
       {seen && !say ? <div class="snd-what" inert><CompareCard of={seen} look="row" sent /></div> : null}
       {say && props.what.kind === 'compare' ? <Kept a={props.what.a} b={props.what.b} talk={say.talk} sound={async () => say.sound ?? null} onWords={(words) => speak({ ...say, talk: { ...say.talk, words } })} onMute={full ? () => { speak({ talk: mute(say.talk) }); noRoom(false) } : undefined} /> : null}
-      <People picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
+      <People caret={!props.first} picked={picked} onPick={pick} groups={groups} onGroup={(t) => choose(groups.includes(t) ? groups.filter((g) => g !== t) : [...groups, t])} max={6} near={near} note={note} only={(u) => (byFile(u) ? noFile : null)} />
       <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
         {/* In the bar that stays: under a list of thirty nobody saw it. */}
         <div class="snd-but" role="status">{but ? <><Icon name="lock-simple" size={16} /><span>{but}</span>{/follow you$/.test(but) && !text.includes(ask) ? <button type="button" class="k-btn small" onClick={() => { write(text.trim() ? `${text.trim()} ${ask}` : ask); field.current?.focus() }}>Ask them to follow you</button> : null}</> : null}</div>
         {/* It grows with the words: one line showed the end of them alone, and they were sent unread (SRV-101). */}
         <textarea ref={field} rows={1} class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 /* Safari's, for the one that ends a word put together */ && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.currentTarget.form!.requestSubmit() } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 /* Safari's, for the one that ends a word put together */ && matchMedia('(pointer: fine)').matches) { e.preventDefault(); if (!e.repeat) e.currentTarget.form!.requestSubmit() /* held from the face that was pressed */ } }} />
         <button type="submit" class="k-btn primary" disabled={nobody || busy}>{files.length && !here.length && !groups.length ? 'Make the file' : 'Send'}</button>
       </form>
     </div>

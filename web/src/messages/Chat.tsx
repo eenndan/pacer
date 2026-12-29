@@ -1,7 +1,7 @@
 // One conversation (WEB-220): newest at the foot, older ones as the page is scrolled up. What is sent is there at once.
 import { focusBack } from '../kit/back'
 import { gently } from '../kit/theme'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { Skeleton } from '../kit/controls'
@@ -35,6 +35,7 @@ async function read(id: string, pages: number): Promise<Shown> {
 export default function Chat(props: { id: string }) {
   const { id } = props, [pages, more] = useState(1), pagesNow = useRef(1)
   pagesNow.current = pages
+  const from = useMemo(() => document.activeElement, [id])
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
   const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<ReadonlySet<string>>(new Set()), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
   const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
@@ -172,7 +173,7 @@ export default function Chat(props: { id: string }) {
         <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
       ) : t?.people.length && t.people.every(byFile) ? (
         <div class="ms-ask"><p class="k-body"><b>{and(t.people.map((u) => u.name))}</b> came in a lap file. Nothing written here reached them.</p><div><button type="button" class="k-btn primary" onClick={(e) => { const from = e.currentTarget; void import('../friends/SendFriend').then((m) => m.sendMine(from, t.people[0]!)).catch((x) => toast(lineOf(x), { bad: true })) }}>Send my lap as a file</button></div></div>
-      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
+      ) : t ? <Composer key={id} from={from} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
     </section>
   )
 }
@@ -197,7 +198,7 @@ const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the grou
 function More({ t, close }: { t: Thread; close: () => void }) {
   const [picked, pick] = useState<string[]>([]), [busy, hold] = useState(false), there = new Set(t.people.map((u) => u.id))
   const go = () => { hold(true); addToThread(t.id, picked).then(() => { close(); toast(picked.length > 1 ? `${picked.length} drivers added` : 'Added') }, (x) => { hold(false); toast(lineOf(x), { bad: true }) }) }
-  return <div class="nm"><People picked={picked} onPick={pick} max={GROUP_MAX - 1 - t.people.length} only={(u) => (there.has(u.id) ? 'In the group' : byFile(u) ? 'Reads no messages here' : null)} /><div class="nm-foot"><button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Add ${picked.length}` : 'Add'}</button></div></div>
+  return <div class="nm"><People caret picked={picked} onPick={pick} max={GROUP_MAX - 1 - t.people.length} only={(u) => (there.has(u.id) ? 'In the group' : byFile(u) ? 'Reads no messages here' : null)} /><div class="nm-foot"><button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Add ${picked.length}` : 'Add'}</button></div></div>
 }
 const more = (t: Thread): Promise<void> => openSheet({ title: 'Add a driver', tall: 0.86 }, (close) => <More t={t} close={close} />)
 function menu(t: Thread, again: () => void): Promise<void> {
