@@ -24,17 +24,22 @@ const cornerOf = (n: ReviewNote, laps: Laps) => cornerAt(laps, n.atM / laps.leng
 const isFirst = (n: ReviewNote, v: Review, laps: Laps): boolean => n.kind === 'try' && cornerOf(n, laps)?.n === v.first
 
 /** Whether it was done is the asker's to say; whoever wrote it reads it in words. */
-function Tick({ n, q, laps, own }: { n: ReviewNote; q: ReviewRequest; laps: Laps; own?: boolean }) {
-  if (n.kind !== 'try') return null
-  if (!q.mine) return n.done && own ? <span class="k-meta rn-did"><Icon name="check" size={16} />{q.lap.author.name} tried it</span> : null
+function Tick({ n, q, v: by, laps, own }: { n: ReviewNote; q: ReviewRequest; v: Review; laps: Laps; own?: boolean }) {
+  if (n.kind === 'keep') return null
+  const asks = n.kind === 'question'
+  if (!q.mine) return n.done && own ? <span class="k-meta rn-did"><Icon name="check" size={16} />{q.lap.author.name} {asks ? 'answered' : 'tried it'}</span> : null
   const tick = () => {
     const c = cornerOf(n, laps)
-    void noteDone(n.id, !n.done).catch(oops)
-    if (c) void api.tryCorner(q.lap.id, c.n, laps.rows.length, !n.done).catch(() => {})
+    // Who sees it was asked by two of two: nothing said so.
+    void noteDone(n.id, !n.done).then(() => { if (!n.done && !by.sample && !byFile(by.by)) toast(q.lap.visibility === 'public' ? `${by.by.name} sees that you ${asks ? 'answered' : 'tried it'}` : asks ? 'Marked as answered' : 'Marked as tried') }, oops)
+    if (c && !asks) void api.tryCorner(q.lap.id, c.n, laps.rows.length, !n.done).catch(() => {})
   }
-  return <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={tick}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>{n.done ? 'Tried it' : 'I have tried it'}</button>
+  // Where a question stood there was nothing to answer it with: pressed, it did nothing. Its words go along, and what was asked is settled by the answer.
+  const answer = () => void import('./tell').then((m) => m.tellThem(n, by.by)).catch(oops)
+  return <>{asks && !n.done && !by.sample && !byFile(by.by) ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void asMe(e.currentTarget, answer)}>Answer</button> : null}
+    <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={tick}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>{asks ? (n.done ? 'Answered' : 'Answered already') : n.done ? 'Tried it' : 'I have tried it'}</button></>
 }
-const became = (q: ReviewRequest, v: Review): string => { const who = q.lap.author.name, tried = v.notes.filter((n) => n.done).length, all = v.notes.filter((n) => n.kind === 'try').length; return [...(v.helped ? [`${who} says it helped.`] : []), ...(tried ? [`${who} has tried ${tried === all ? 'it' : `${tried} of ${all}`}.`] : all && !v.helped ? [`${who} has not said whether it was tried.`] : [])].join(' ') }
+const became = (q: ReviewRequest, v: Review): string => { const who = q.lap.author.name, tried = v.notes.filter((n) => n.kind === 'try' && n.done).length, all = v.notes.filter((n) => n.kind === 'try').length; return [...(v.helped ? [`${who} says it helped.`] : []), ...(tried ? [`${who} has tried ${tried === all ? 'it' : `${tried} of ${all}`}.`] : all && !v.helped ? [`${who} has not said whether it was tried.`] : [])].join(' ') }
 export function First(props: AnswerProps) {
   const { q, v, laps } = props, [best, setBest] = useState<number | null>(null), row = laps.rows.find((r) => r.n === v.first), said = v.notes.filter((n) => isFirst(n, v, laps))
   // Who reviews may be the slower one: said by their best there, not hidden.
@@ -48,7 +53,7 @@ export function First(props: AnswerProps) {
       {v.spoken ? <Later load={voice} with={{ id: v.id, ...v.spoken }} /> : null}
       <div class="ra-first">
         <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
-        {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} laps={laps} own={props.own} /></div>)}
+        {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
         {q.mine && laps.vs && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
       </div>
@@ -72,7 +77,7 @@ export function More(props: AnswerProps) {
           return (
             <li key={n.id} class={`rn-one ${n.done && (q.mine || props.own) ? 'done' : ''} ${c && c.n === props.lit ? 'lit' : ''}`}>
               <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{placed(n.atM, c, laps.lengthM)}<Icon name="play" size={14} fill /></button>
-              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} /><Tick n={n} q={q} laps={laps} own={props.own} /></div>
+              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} /><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>
             </li>
           )
         })}
