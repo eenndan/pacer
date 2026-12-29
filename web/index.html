@@ -99,12 +99,12 @@
   /* The screen of its own: big words at the foot of two laps (social/openHero.tsx), always dark. */
   body:not(.home) #drop { position: relative; align-items: flex-start; justify-content: flex-end; overflow: hidden; background: #0b0b0d; color: var(--fg); padding: 50vh var(--s8) var(--s8); }
   body:not(.home) .target { position: relative; z-index: 1; width: min(760px, 100%); align-items: flex-start; text-align: left; } body:not(.home) .target > svg { display: none; }
-  body:not(.home) .target h1 { font-size: clamp(44px, 6.4vw, 88px); line-height: .94; font-weight: 800; letter-spacing: -.05em; } body:not(.home) .target p { margin-top: var(--s4); font-size: 17px; line-height: 24px; color: #d6d6dc; } body:not(.home) .target .row { justify-content: flex-start; } body:not(.home) .target .row button { min-height: 52px; padding: 0 var(--s5); font-size: 16px; }
+  body:not(.home) .target h1 { font-size: clamp(44px, 6.4vw, 88px); line-height: .94; font-weight: 800; letter-spacing: -.05em; } body:not(.home) .target p { margin-top: var(--s4); font-size: 17px; line-height: 24px; color: #d6d6dc; } body:not(.home) .target a { color: inherit; } body:not(.home) .target .row { justify-content: flex-start; } body:not(.home) .target .row button { min-height: 52px; padding: 0 var(--s5); font-size: 16px; }
   body:not(.home) #recent { position: relative; z-index: 1; }
   .row { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; } .row button { font-weight: 650; white-space: nowrap; }
   .home #drop { display: none; }
   .home #app { min-height: 0; }
-  @media (max-width: 767px) { body:not(.home) #drop { padding: 340px var(--gutter) var(--s5); } body:not(.home) .target h1 { font-size: 46px; } body:not(.home) .target { gap: var(--s4); } body:not(.home) .target p { margin-top: var(--s2); font-size: 15px; line-height: 21px; } body:not(.home) .target .row button { padding: 0 var(--s3); min-height: 48px; font-size: 15px; } .row button { flex: 1 1 0; } .target .row { width: 100%; } }
+  @media (max-width: 767px) { body:not(.home) #drop { padding: 340px var(--gutter) calc(var(--bar-b) + var(--s5)); } body:not(.home) .target h1 { font-size: 46px; } body:not(.home) .target { gap: var(--s4); } body:not(.home) .target p { margin-top: var(--s2); font-size: 15px; line-height: 21px; } body:not(.home) .target .row button { padding: 0 var(--s3); min-height: 48px; font-size: 15px; } .row button { flex: 1 1 0; } .target .row { width: 100%; } }
   #msg { position: fixed; z-index: 40; left: calc(var(--rail) + var(--s4)); right: var(--s4); bottom: calc(var(--bar-b) + var(--s4)); width: fit-content; max-width: 560px; margin: 0 auto; padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; }
   #msg:empty { padding: 0; }
   /* Dragging anything over the window: the whole window lights up. */
@@ -139,7 +139,7 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="heat" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f0341a"/><stop offset=".45" stop-color="#ff5a1f"/><stop offset="1" stop-color="#ffb21e"/></linearGradient></defs><path d="M8 27V12a7 7 0 0 1 7-7h3a7 7 0 0 1 0 14h-5" fill="none" stroke="url(#heat)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="13" cy="19" r="3.4" fill="currentColor"/></svg>
       <div>
         <h1>See where the time goes</h1>
-        <p>Add your GoPro video or your lap timer’s file, then put any two laps side by side.</p>
+        <p>Add your GoPro video or your lap timer’s file, then put any two laps side by side. <a href="#/about">What do I need?</a></p>
       </div>
       <div class="row">
         <button id="choose" class="primary" type="button">Add your video</button>

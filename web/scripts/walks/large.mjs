@@ -109,6 +109,12 @@ export default {
     await last.waitFor()
     for (const e of [page.locator('.xp-side button').first(), page.locator('.xp-side button').last(), last]) { await e.scrollIntoViewIfNeeded(); expect(await e.evaluate((b) => { const r = b.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.contains(o) }), `"${await e.innerText()}" cannot be reached`) }
     await page.keyboard.press('Escape')
+    step('what is on a lap at Home, on its picture')
+    await go('?social-as=apex_otter#/')
+    await page.locator('.fd-media .fd-foot').first().waitFor()
+    const over = () => [...document.querySelectorAll('.fd-media')].filter((m) => { const f = m.querySelector('.fd-foot'); return f && f.getBoundingClientRect().top < m.getBoundingClientRect().top - 1 }).map((m) => m.innerText.replace(/\s+/g, ' ').slice(0, 40))
+    await until(page, () => document.querySelector('.fd-media').offsetHeight > 0, 'no picture of a lap')
+    expect(!(await page.evaluate(over)).length, `cut off by the top of its picture: ${await page.evaluate(over)}`)
     step('letters twice as big: the figures')
     await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32 } })
     await page.setViewportSize({ width: 390, height: 844 })
