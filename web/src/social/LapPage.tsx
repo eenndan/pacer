@@ -181,7 +181,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Who was writing as the window grew goes on writing.
   const wrote = useRef(false), was = useRef(desk)
   if (desk !== was.current) wrote.current = !!root.current?.querySelector('.cm')?.contains(document.activeElement)
-  useLayoutEffect(() => { if (was.current === desk) return; was.current = desk; if (desk && wrote.current) { talkOf(true); setTimeout(() => root.current?.querySelector<HTMLElement>('.lp-side .cm-form [role=combobox]')?.focus(), 50) } }, [desk])
+  useLayoutEffect(() => { if (was.current === desk) return; was.current = desk; if (desk && wrote.current) { talkOf(true); setAsk({ from: 0 }) } }, [desk])
   /** To what is said of the lap, wherever this window has it. */
   const toTalk = () => { if (desk) talkOf(true); else if (!wide) open('comments') }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); toTalk() }
