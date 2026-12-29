@@ -118,7 +118,7 @@ function goBack() {
   if (before?.step === 'done') put(POINTS, { at: before.at, over: r.at })
   let not = ''
   try { install() } catch (e) { not = `${e.message} By hand, in web/ and in server/: npm install. Then: ` }
-  say(`\nBack at ${short(r.was)}. ${not}Start it as you always do: ${start}\nThe page is built anew first, which takes a minute or two.${same ? '' : '\nThen load the page anew, wait a minute, load it anew once more, in every browser and on every phone that had the new one open.'}`)
+  say(`\nBack at ${short(r.was)}. ${not}Start it as you always do: ${start}\nWhere the page was another, it is built anew first, which takes up to two minutes.${same ? '' : '\nThen load the page anew, wait a minute, load it anew once more, in every browser and on every phone that had the new one open.'}`)
   say(`Before the next git pull: git switch ${r.branch || '<the branch it was on>'}. Then npm run update does it all again.`)
 }
 

@@ -17,7 +17,7 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - `node scripts/first_try.mjs <folder>` (six minutes): the first run as DEPLOY.md has it, in a folder with a space and an umlaut in its name, an update and the way back. On a real Mac, with Node by Homebrew and by its installer: `.github/workflows/mac.yml`.
 - `npm run release -- new <name> | check <name> | look <https://address>`: the settings of a release out of a sheet in `.release/`, tried here as they would be sent; and a server that is out there, looked at as a stranger would. It deploys nothing.
 - `npm run away -- <export.sql> [--files <folder>] --state <new folder>`: a backup taken off Cloudflare, read back here and held against itself.
-- `npm run trouble` (four minutes): what goes wrong after opening, made to happen: a backup read back with what people did since, no clean-up for three days, a store nearly full and full, half of the migrations.
+- `npm run trouble` (four to five minutes): what goes wrong after opening, made to happen: a backup read back with what people did since, no clean-up for three days, a store nearly full and full, half of the migrations.
 - `npm run sweep`: a small server whose database and files are not of one another: nothing is deleted (`src/sweep.ts`); a server of its own too.
 - `npm run films`: what becomes of films nobody looks at (`src/domains/laps/films.ts`), on a server of its own where it is set; it is off otherwise (docs/DEPLOY.md, section 5).
 - How it is doing: `#/staff?health`, for staff alone: errors by kind and question, slow questions, storage, videos on their way, the clean-up, the last backup. The figures are
