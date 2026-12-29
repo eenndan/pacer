@@ -44,7 +44,7 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 
 ## What we keep
 
-**Your account.** Your e-mail address, the username and name you choose, and what you add to your page: a few words about you, your home track, class and kart. Your picture is drawn by the program; we ask for no photograph. That you accepted these texts, when, which wording, and that you said you are at least [[AGE]]. Your settings: who may see new laps, comment, publish comparisons with yours, and write to you.
+**Your account.** Your e-mail address, the username and name you choose and when you last changed the name, and what you add to your page: a few words about you, your home track, class and kart. Your picture is drawn by the program; we ask for no photograph. That you accepted these texts, when, which wording, and that you said you are at least [[AGE]]. Your settings: who may see new laps, comment, publish comparisons with yours, and write to you.
 
 **How you sign in.** There is no password. We send a code to your e-mail address, or you use a passkey; of a passkey we have the public half and its name, never your fingerprint or face. For each device you are signed in on: when you signed in, when it was last used, and what your browser says of itself (its name and version, and the kind of device). Whoever asks for a code leaves an e-mail address with us, also without an account. ◇ Where you switched on notices on a device: the address its browser's maker gave for them, and when it was called and looked at last.
 

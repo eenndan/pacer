@@ -8,7 +8,7 @@
   "club_posts": "id club_id by_id at text on_date at_time track_id hidden_at asked_again_at attach changed_at moved_at",
   "club_things": "id club_id kind key by_id at v",
   "club_was": "club_id user_id joined_at left_at",
-  "clubs": "id name name_key about home_track_id made_by made_at note data sample hidden_at members",
+  "clubs": "id name name_key about home_track_id made_by made_at note data sample hidden_at members named_at",
   "codes": "id email hash tries made_at ends_at purpose data user_id asker",
   "collection_items": "collection_id lap_id note at",
   "collection_looked": "collection_id user_id at",
@@ -64,5 +64,5 @@
   "ties": "kind by_id to_id at",
   "tracks": "id name name_key country length_m outline added_by added_at sample driven",
   "tried": "user_id lap_id corners of at",
-  "users": "id handle name avatar_seed bio home_track_id vehicle_class kart email created_at seen_at staff sample banned_at visibility_first comments_for compare_for messages_for fresh texts_at texts_version texts_age asks_seen_at followers ties_turn own_turn leaves_at staff_shut"
+  "users": "id handle name avatar_seed bio home_track_id vehicle_class kart email created_at seen_at staff sample banned_at visibility_first comments_for compare_for messages_for fresh texts_at texts_version texts_age asks_seen_at followers ties_turn own_turn leaves_at staff_shut named_at"
 }
