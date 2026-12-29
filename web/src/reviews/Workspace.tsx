@@ -44,6 +44,7 @@ export default function Workspace(props: WorkspaceProps) {
     if (!text.trim()) return field.current?.focus()
     const notes = [...d.notes, { key: crypto.randomUUID(), kind, atM: Math.round(place * laps.lengthM), corner, text: text.trim(), ...(meant ? { said: true as const } : {}) }].sort((a, b) => a.atM - b.atM)
     change({ notes, writing: '' })
+    mend('')
     setHere(null)
     // The button is off with that, and a suggestion had the focus: by keys the next note is begun where this one was.
     tell(`Added at ${said}: ${plural(notes.length, 'note')}`)
@@ -56,10 +57,13 @@ export default function Workspace(props: WorkspaceProps) {
   const loose = !!text.trim(), count = d.notes.length + (loose ? 1 : 0), tips = [...d.notes, ...(loose ? [{ kind, corner, said: meant }] : [])].flatMap((n) => (n.kind === 'try' && n.corner !== null ? { corner: n.corner, said: n.said } : [])),
     // What they said themselves: a corner pressed, one they name in their line, or the only one they gave a tip for. One that chose itself went out in their name (SRV-97.10).
     first = beginsAt({ chosen: d.chosen, summary: d.summary, tips }, laps.rows), some = [...new Set([...(first !== null ? [first] : []), ...q.corners, ...d.notes.flatMap((n) => n.corner ?? []), ...[...laps.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 3).filter((r) => !laps.vs || r.dMs >= r.levelMs).map((r) => r.n), ...(quick ? [...quick.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 2).filter((r) => r.dMs >= r.levelMs).map((r) => r.n) : [])])].sort((a, b) => a - b), firsts = some.length ? some : laps.rows.map((r) => r.n)
-  const [ask, asks] = useState(false), chips = useRef<HTMLDivElement>(null)
+  const [ask, asks] = useState(false), [mending, mend] = useState(''), chips = useRef<HTMLDivElement>(null)
   const go = async () => {
     if (!count && !spoken && !props.was?.spoken) return
     // Asked for, and not a grey button without a word.
+    // With one tip the answer is there: said, and sent by the same button.
+    const only = [...new Set(tips.map((t) => t.corner))]
+    if (first === null && only.length === 1 && !namedAll(d.summary, laps.rows).length) { asks(true); return change({ chosen: only[0] }) }
     if (first === null) { asks(true); chips.current?.scrollIntoView({ block: 'center' }); return chips.current?.querySelector('button')?.focus({ preventScroll: true }) }
     set(true)
     noRoom(false)
@@ -72,6 +76,7 @@ export default function Workspace(props: WorkspaceProps) {
   }
   /** Back into the field, with its kind and its place; what was being written there is a note first. */
   const again = (n: Draft['notes'][number]) => {
+    mend(n.key)
     const rest = d.notes.filter((x) => x !== n), now = text.trim() ? [...rest, { key: crypto.randomUUID(), kind, atM: Math.round(place * laps.lengthM), corner, text: text.trim() }].sort((a, b) => a.atM - b.atM) : rest, r = laps.rows.find((x) => x.n === n.corner)
     change({ notes: now, writing: n.text }); setKind(n.kind); props.onLit(n.corner)
     setHere(r && Math.abs(n.atM - r.apex * laps.lengthM) <= 1.5 ? null : { f: n.atM / laps.lengthM, lit: n.corner })
@@ -93,7 +98,7 @@ export default function Workspace(props: WorkspaceProps) {
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
         {laps.vs ? <p class="k-meta rw-of">{whoOf(laps)}: + is time lost in that corner alone, − is time won.{top ? ` Beside it against ${top}, as ${q.lap.author.name.split(' ')[0]}’s own page has it.` : ''}</p> : top ? <p class="k-meta rw-of">Against {top}: + is time lost in that corner alone, − is time won.</p> : null}
-        <Losses rows={laps.rows} lit={lit} asked={askedOf} alone={!laps.vs} all={all} onPick={pick} quick={quick} />
+        <Losses rows={laps.rows} lit={lit} asked={askedOf} alone={!laps.vs} all={all} onPick={pick} quick={quick} who={laps.vs ? (laps.vs.mine ? 'You' : laps.vs.author.id === laps.lap.author.id ? 'Theirs' : laps.vs.author.name.split(' ')[0]) : undefined} />
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
       <section class="rw-new" aria-label="New note">
@@ -105,15 +110,16 @@ export default function Workspace(props: WorkspaceProps) {
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {other ? <button type="button" class="k-chip rw-other" onClick={() => { setHere(null); props.onLit(other) }}>You write of C{other}: put it there</button> : null}
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}
-        <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name="plus" size={18} />Add note at {said}</button>
+        <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name={mending ? 'check' : 'plus'} size={18} />{mending ? 'Put back' : 'Add note'} at {said}</button>
       </section>
-      {props.was ? null : list}
       <section class="rw-end">
         <input type="text" class="rw-sum" maxLength={280} placeholder="One sentence over it all (optional)" aria-label="The review in one sentence" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />
         <h2 class="k-head" id="rw-first">First thing to work on</h2>
-        {!laps.rows.length ? <p class="k-meta">No corner was found on this lap, and a review says where to begin: this one can only be answered in a message.</p> : first !== null ? <p class="k-meta rw-of">{q.lap.author.name} reads “C{first}: work on this first” above your notes{d.chosen !== undefined ? '' : namedAll(d.summary, laps.rows).length ? ', as your line says' : ', where your tip is'}.</p> : ask && (count || spoken) ? <p class="rw-ask" role="alert">Where should {q.lap.author.name} begin? Choose a corner, then send.</p> : null}
+        {!laps.rows.length ? <p class="k-meta">No corner was found on this lap, and a review says where to begin: this one can only be answered in a message.</p> : first !== null ? <p class="k-meta rw-of" role={ask ? 'status' : undefined}>{q.lap.author.name} reads “C{first}: work on this first” above your notes{d.chosen !== undefined ? '' : namedAll(d.summary, laps.rows).length ? ', as your line says' : ', where your tip is'}.{ask && d.chosen !== undefined ? ' Press Send again, or choose another.' : ''}</p> : ask && (count || spoken) ? <p class="rw-ask" role="alert">Where should {q.lap.author.name} begin? Choose a corner, then send.</p> : null}
         <div ref={chips} class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ chosen: n })}>C{n}</button>)}</div>
       </section>
+      {/* Under what is said of all of it: from the last note to that sentence were 13 stops by the keyboard. */}
+      {props.was ? null : list}
       {/* The button alone stays in sight. With what to begin with it was 200 points high, came with the first letter and lay over the field one was typing in: three of three wrote blind (SRV-101 at a desk). */}
       <div class="rw-send"><button type="button" class="k-btn primary big wide" disabled={(!count && !spoken && !props.was?.spoken) || busy || !laps.rows.length} onClick={(e) => void asMe(e.currentTarget, go)}>{props.was ? 'Save the changes' : count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>{props.was ? <button type="button" class="k-btn wide" onClick={() => { void forget(changing(props.was!)); props.onLeave!() }}>Leave it as it was</button> : null}</div>
     </div>

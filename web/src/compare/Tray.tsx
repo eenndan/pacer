@@ -90,16 +90,19 @@ export function Share(props: { st: Studio; phone?: boolean }) {
     </div>
   }
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
-  const back = file && !slots.some((x) => x.post.mine)
+  const back = file && !slots.some((x) => x.post.mine), best = Math.min(...slots.map((x) => x.post.lapTimeS))
+  // Of another's lap that is behind here: to who is ahead there is nothing to teach.
+  const pupil = slots.find((x) => !x.post.mine && !x.local && !x.post.source && !x.post.demo && !x.post.commentsFor && x.post.lapTimeS > best)
   return (
-    <div class="cs-share">
+    <><div class="cs-share">
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {photo}{clip}
-      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
-      {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
-      {import.meta.env.VITE_ONLINE && own && !own.post.mine && !own.local && !own.post.source && !own.post.demo && !own.post.commentsFor ? <a class="k-btn" href={to.review(`lap:${own.key}`)}><Icon name="eye" size={20} />Review {own.post.author.name.split(' ')[0]}’s lap</a> : null}
+      {slots.some((x) => x.post.mine && !x.local && !x.post.source) ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
+    {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
+    {import.meta.env.VITE_ONLINE && pupil ? <a class="k-btn cs-review" href={to.review(`lap:${pupil.key}`)}><Icon name="eye" size={20} />Review {pupil.post.author.name.split(' ')[0]}’s lap</a> : null}
+    </>
   )
 }

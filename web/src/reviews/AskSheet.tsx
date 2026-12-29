@@ -32,7 +32,7 @@ function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
   return <div>{laps ? laps.map((p) => <LapRow key={p.id} post={p} onClick={() => props.onPick(p)} />) : [0, 1, 2].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}</div>
 }
 
-function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]; since?: boolean; at?: Place; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
+function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]; since?: boolean; at?: Place; own?: boolean; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
   const [lap, setLap] = useState<LapPost | null>(null), [vs, setVs] = useState<string | null>(props.vs ?? null), [card, setCard] = useState<Attached | null>(null), [spots, setSpots] = useState<Spot[]>([])
   const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>(props.corners ?? []), [whom, setWhom] = useState<Whom>(props.to ? 'drivers' : 'anyone'), [people, pick] = useState<string[]>(props.to ? [props.to] : []), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null), key = useRef(requestKey()).current
   useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
@@ -49,7 +49,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
       if (!on) return
       setVs(other)
       setCard(c)
-      if (!c.gone) { const s = await spotsOf(c.laps).catch(() => []); if (on) { setSpots(s); /* The place that was looked at, or the first three corners of a stretch: in the metres of the other lap, as a comparison tells it. */ const there = props.at ? cornersAt(await spotsOf(c.laps, true).catch(() => []), props.at) : []; if (on && there.length) setCorners((was) => (was.length ? was : there)) } }
+      if (!c.gone) { const s = await spotsOf(c.laps).catch(() => []); if (on) { setSpots(s); /* The place that was looked at, or the first three corners of a stretch: in the metres of the other lap, as a comparison tells it. */ const there = props.at ? cornersAt(await spotsOf(c.laps, !props.own).catch(() => []), props.at) : []; if (on && there.length) setCorners((was) => (was.length ? was : there)) } }
     })()
     return () => { on = false }
   }, [lap])
@@ -69,7 +69,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
       {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
       {props.since ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
-      {ask && !QUESTIONS.includes(ask) ? null : <div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>}
+      {/* They stay: gone with the first letter, all under them moved up, and "Anyone" was pressed for C2. */}<div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>
       {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to three</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length > 2} onClick={() => setCorners(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
       <section><h3 class="k-head">Whom to ask</h3>
         <Segmented label="Whom to ask" value={whom} onChange={setWhom} options={[{ value: 'anyone', label: 'Anyone' }, { value: 'drivers', label: 'Drivers' }, ...(clubs.length ? [{ value: 'club' as const, label: 'My club' }] : [])]} />
@@ -82,7 +82,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
   )
 }
 /** `to`: whom, by handle, and `corners`: which, where that is known as it opens. */
-export function openAsk(o: { lap?: string; vs?: string; to?: string; corners?: number[]; /** It is the quickest since an answer. */ since?: boolean; at?: Place } = {}): Promise<void> {
+export function openAsk(o: { lap?: string; vs?: string; to?: string; corners?: number[]; /** It is the quickest since an answer. */ since?: boolean; at?: Place; /** `at` is in the metres of one's own lap, and not of the other. */ own?: boolean } = {}): Promise<void> {
   let id = '', file: { lap: string; vs: string | null; to: string[]; note: string } | null = null as never
   return openSheet({ title: 'Ask for a review', tall: 0.92 }, (close) => <Ask {...o} close={close} file={(f) => { file = f }} done={(x) => { id = x; close() }} />).then(async () => {
     if (file) await import('../friends/SendFriend').then(async (m) => { const vs = file!.vs && await api.post(file!.vs); return m.openSendFriend(null, { post: await api.post(file!.lap), vs: vs || null, analysis: null, to: file!.to, note: file!.note }) }).catch((e) => toast(lineOf(e), { bad: true }))

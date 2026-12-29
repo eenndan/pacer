@@ -12,7 +12,7 @@ export const Kind = (props: { of: NoteKind }) => <span class={`rn-kind ${props.o
 /** `who`: whose figures they are, against whom. Of that corner alone, and it says so: "C2 Level" stood under a lead of 0.317 s at C2, and four of four coaches stopped there (SRV-97.7). */
 export const Facts = (props: { row: CornerRow | undefined; who: string }) => props.row ? <span class="rn-facts"><b>{props.who}, in C{props.row.n} alone</b>{factsIn(props.row).map((f) => <span key={f.text} class={f.tone}>{f.text}</span>)}</span> : null
 /** Every corner with its loss as a bar: where the time is. `asked`: the corners the driver asked about. */
-export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; asked: readonly number[]; /** No other lap: nothing to say of a loss. */ alone?: boolean; all: boolean; onPick: (n: number) => void; /** And against the quickest there (quickest.ts). */ quick?: Quickest | null }) {
+export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; asked: readonly number[]; /** No other lap: nothing to say of a loss. */ alone?: boolean; all: boolean; onPick: (n: number) => void; /** And against the quickest there (quickest.ts). */ quick?: Quickest | null; /** Whose the first figure is, where there are two. */ who?: string }) {
   const by = new Map(props.quick?.rows.map((r) => [r.n, r])), of = (r: CornerRow): number => { const q = by.get(r.n); return q && q.dMs >= q.levelMs ? q.dMs : 0 }
   const most = Math.max(100, ...props.rows.map((r) => Math.abs(r.dMs))), order = [...props.rows].sort((a, b) => Number(props.asked.includes(b.n)) - Number(props.asked.includes(a.n)) || Math.max(b.dMs, of(b)) - Math.max(a.dMs, of(a))), shown = props.all ? order : order.slice(0, 4)
   return (
@@ -25,7 +25,7 @@ export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; 
               <b>C{r.n}</b>
               <span class="rl-bar" aria-hidden="true">{alone || level ? null /* a bar beside "Too close" was read as a loss (SRV-97.7) */ : <i class={r.dMs > 0 ? 'loss' : 'gain'} style={{ width: `${Math.max(3, (Math.abs(r.dMs) / most) * 100)}%` }} />}</span>
               {props.asked.includes(r.n) ? <span class="rl-asked">Asked</span> : null}
-              {alone ? null : <span class={`rl-s ${level ? 'even' : r.dMs > 0 ? 'loss' : 'gain'}`}>{level ? 'Too close' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)}`}</span>}
+              {alone ? null : <span class={`rl-s ${level ? 'even' : r.dMs > 0 ? 'loss' : 'gain'}`}>{props.quick && props.who ? <small>{props.who}</small> : null}{level ? 'Too close' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)}`}</span>}
               {props.quick && by.has(r.n) ? <span class="rl-q"><small>{short(props.quick)}</small>{of(r) ? `+${(Math.round(of(r) / 10) / 100).toFixed(2)}` : by.get(r.n)!.dMs <= -by.get(r.n)!.levelMs ? `−${(Math.round(-by.get(r.n)!.dMs / 10) / 100).toFixed(2)}` : 'close'}</span> : null}
               <Icon name="play" size={16} fill class="rl-play" />
             </button>
