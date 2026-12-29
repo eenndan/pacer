@@ -16,6 +16,7 @@
 
 import type { Columns, Laps } from '../core/index'
 import { median } from './np'
+import { rounds } from './sky'
 import { MISSING_FIX_PERIODS, SMOOTH_WINDOW } from './signal'
 
 export const MIN_LAP_TIME = 5.0
@@ -80,6 +81,8 @@ export function classifyLaps(laps: Laps): { valid: number[]; reasons: Map<number
     const c = laps.lapColumns(i)
     cols.set(i, c)
     if (isOpen(c)) reasons.set(i, 'open')
+    // SRV-100: several rounds in one, GPS having missed the line each time: before the medians, or where all are such one of them is the best lap.
+    else if (rounds(c) > 1) reasons.set(i, 'band')
     else closed.push(i)
   }
   basic = closed
