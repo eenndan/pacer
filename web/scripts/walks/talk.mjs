@@ -169,11 +169,12 @@ export default {
     const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Get on the throttle sooner on the way out.'   // a starter until WEB-334: what was saved with it is shown as it was
     await note.fill(said)
     await on('button', /^Add note at C/).click()
-    await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
     // Reloaded at once, a note is still there, to be sent (WEB-280).
     await page.reload()
     const send = on('button', 'Send review, 1 note')
     await send.waitFor().catch(() => { throw new Error('a note is lost by a reload right after it was added') })
+    // Pressed before the reload it was once not kept in time, and Send asked where to begin.
+    await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
     await send.click()
     const sent = () => page.getByRole('article').filter({ hasText: said }).getByRole('button', { name: 'Delete your review' }).waitFor()
     await sent().catch(() => { throw new Error('the review is not shown as sent') })

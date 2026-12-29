@@ -148,7 +148,13 @@ step anywhere (smoke included) leaves no record. The required check,
 job (soak + slow tier, `pixi run test-long`, skipped only on a pull request) and runs ONE deciding
 step, `_ci_shards.py verdict`: every shard succeeded, `long` succeeded (or was skipped on a PR),
 and the records prove the names: one listing, shards 1..N once each, each record ok against its
-own plan, the union of what ran equal to the listing by digest. No step or job in ci.yml has
+own plan, the union of what ran equal to the listing by digest.
+On a push to main the shards are not run a second time when the pull request that brought it has
+tested this very tree (`_ci_shards.py proved`, since 2026-12-29: GitHub had dropped 68 of 169 Macs
+asked for in three days, and all of the last 20 merges had their pull request's tree). The same
+verdict then reads THAT run's records, each naming the tree it tested, and the run's summary links
+to it. A record missing, red or of another tree, a newest run that is not green, a file the caches
+are made from, anything unclear: the shards run. No step or job in ci.yml has
 `continue-on-error` but two allow-listed warnings.
 Each shard's build compiles through ccache (restored from main's latest run on the same pixi.lock,
 saved by shard 1 on pushes to main): measured in CI, 13 s of compiling cold, 4 s warm. Only a push
