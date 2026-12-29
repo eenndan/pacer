@@ -701,7 +701,7 @@ export interface SessionCorners {
  *  chapter file names it needs are not in RawTelemetry. */
 export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols, lapTime: (id: number) => number,
   hasDropout: (t: Float64Array) => boolean, gapInside: (t: Float64Array) => boolean,
-  closed: number[] = []): SessionCorners {
+  closed: number[] = [], /** SRV-100: a lap whose start or end is not sure: the best only where every other is that too (stats.ts). */ unsure: (t: Float64Array) => boolean = () => false, /** And one that is known to be wrong: never. */ wrong: (t: Float64Array) => boolean = () => false): SessionCorners {
   // One crossing into the core per lap: every read below shares it.
   const memo = new Map<number, LapCols>()
   const cols = (id: number): LapCols => {
@@ -720,7 +720,7 @@ export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols
   }
   const offLine = offLineMetres(measured)
   const clean = valid.filter((id) => !dropout.has(id) && !offLine.has(id))
-  const cands = clean.length ? clean : valid.filter((id) => !offLine.has(id))
+  const left = valid.filter((id) => !offLine.has(id) && !wrong(cols(id).t)), sure = left.filter((id) => !unsure(cols(id).t)), cands = clean.length ? clean : sure.length ? sure : left
   let best: number | null = null
   for (const id of cands) if (best === null || lapTime(id) < lapTime(best)) best = id
   const ids = best !== null && !clean.includes(best) ? [...clean, best] : clean

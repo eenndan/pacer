@@ -12,6 +12,7 @@ import {
 import { meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
+import { layoutOf, missed, type Own } from '../../../web/src/social/outOf'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
@@ -161,7 +162,7 @@ async function told(c: Ctx, rows: readonly Row[], now = c.now): Promise<Challeng
     const first = at.find((p) => p.cid === r.id && p.n === 1), mine = c.me && at.find((p) => p.cid === r.id && p.author_id === c.who)
     return { id: r.id, title: r.title, track: { id: r.track_id, name: r.t_name, country: r.country, lengthM: r.length_m }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}),
       ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(level.get(r.id) ? { level: level.get(r.id)! } : {}),
-      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id, ...((mine.n === 1 ? level.get(r.id) : mine.even || isLevel(gap(mine), by(timed(first!), timed(mine)))) ? { level: true as const } : {}) } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
+      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id, ...((mine.n === 1 ? level.get(r.id) : mine.even || isLevel(gap(mine), by(timed(first!), timed(mine)))) ? { level: true as const } : {}) } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.closed ? { closed: true as const } : {}), ...(r.hid ? { hidden: true } : {}) }
   })
 }
 /** What runs or is to come, and the last that ended: of everyone's or of a club's, those the reader did not hide. */
@@ -194,8 +195,8 @@ function times(now: number, asked: unknown, end: unknown, was?: number): { start
   if (!(endsAt - startsAt >= CHALLENGE_MIN_MS && endsAt - startsAt <= CHALLENGE_MAX_MS)) throw no('A challenge runs for an hour at least, and a year at most.')
   return { startsAt, endsAt }
 }
-/** Somebody else has a lap in `challenges` row `x`, of those the reader may know of. */
-const others = (c: Ctx): Sql => sql`EXISTS (SELECT 1 FROM laps l WHERE ${counts('l', c.now)} AND l.author_id <> ${c.who} AND ${unblocked(c, of('l.author_id'))})`
+/** Somebody else has a lap in `challenges` row `x`. Whom its maker has blocked counts as well: else who was behind blocked the leader, and moved the end or took it away. That who blocked its maker is in it is not told. */
+const others = (c: Ctx): Sql => sql`EXISTS (SELECT 1 FROM laps l WHERE ${counts('l', c.now)} AND l.author_id <> ${c.who} AND NOT EXISTS (SELECT 1 FROM ties cut WHERE cut.kind = 'block' AND cut.by_id = l.author_id AND cut.to_id = ${c.who}))`
 async function mineToChange(c: Ctx, id: unknown, line: string): Promise<Row> {
   need(c)
   const r = await rowOf(c, id)
@@ -382,6 +383,8 @@ async function whereAt(c: Ctx, x: Record<string, unknown>): Promise<{ track: str
 
 /** So many cards are a page. */
 const CARDS = 24
+/** A lap posted so long before or after a challenge may have been meant for it. */
+const NEAR_MS = 7 * DAY
 const from = (cursor: unknown): number => { const at = Number(cursorIn(cursor as string, 1)?.[0] ?? 0); if (!Number.isInteger(at) || at < 0) throw no('That could not be read.'); return at }
 const cut = <T>(all: readonly T[], at: number): Page<T> => ({ items: all.slice(at, at + CARDS), next: at + CARDS < all.length ? cursorOf(at + CARDS) : null })
 export const more = {
@@ -398,6 +401,22 @@ export const more = {
     },
     /** Two that are running, one to come and the last that ended. */
     few: async (c) => { const all = await listed(c, null); return told(c, ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((r) => stateOf(r, c.now) === s).slice(0, n))) },
+    /** The reader's own laps that are quicker than the one that counts, with why they do not: nobody else is told of them, for all may not see them. One that staff has hidden says so on its own page. */
+    missed: async (c, id: unknown) => {
+      const r = await rowOf(c, id)
+      if (!c.me || c.now < r.starts_at) return []
+      // As `counts` has it: of a club's, who was in it at its end. Whoever was not has another reason than their lap.
+      const over = c.now >= r.ends_at, me = sql`${c.who}`
+      if (r.club_id && !(await c.one(sql`SELECT 1 FROM challenges x WHERE x.id = ${r.id} AND ${over ? wasIn(of('x.club_id'), me, of('x.ends_at - 1')) : isIn(of('x.club_id'), me)}`))) return []
+      // Posted a little before or after it, a lap is spoken of only to who has none in it: every record of the year was "not in it".
+      const best = (await c.one<{ s: number | null }>(sql`SELECT MIN(l.lap_time_s) AS s FROM challenges x JOIN laps l ON l.author_id = ${me} WHERE x.id = ${r.id} AND ${counts('l', c.now)}`))?.s ?? undefined, near = best === undefined ? NEAR_MS : 0
+      const mine = sql`l.author_id = ${me} AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0 AND l.hidden_at IS NULL AND l.created_at >= ${r.starts_at - near} AND l.created_at < ${r.ends_at + near}`
+      const there = (await c.all<{ id: string; name: string }>(sql`SELECT DISTINCT t.id, t.name FROM laps l JOIN tracks t ON t.id = l.track_id WHERE ${mine}`)).filter((t) => t.id === r.track_id || layoutOf(t.name, r.t_name)).map((t) => t.id)
+      const then = (k: string, now: Sql): Sql => sql`COALESCE((SELECT ${of(`g.value ->> '$[${k}]'`)} FROM json_each(l.tags) g WHERE g.value ->> '$[0]' >= ${r.ends_at} ORDER BY g.key LIMIT 1), ${now})`
+      const own = await c.all<Own>(sql`SELECT l.id, l.lap_time_s AS lapTimeS, l.track_id AS trackId, t.name AS track, l.vehicle_class AS vehicleClass, l.conditions, ${then('1', of('l.vehicle_class'))} AS classThen, ${then('2', of('l.conditions'))} AS conditionsThen, l.visibility, l.created_at AS createdAt, l.open_at AS openAt
+        FROM laps l JOIN tracks t ON t.id = l.track_id WHERE ${mine} AND l.track_id IN ${list(there)} ORDER BY l.lap_time_s LIMIT 500`)
+      return missed({ track: { id: r.track_id, name: r.t_name }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}), startsAt: r.starts_at, endsAt: r.ends_at }, own, best)
+    },
     /** The last one like it, of those that are listed, that had a lap in it. */
     like: async (c, id: unknown) => {
       const r = await rowOf(c, id), all = (await listed(c, r.club_id, 'over')).filter((x) => x.track_id === r.track_id && x.vehicle_class === r.vehicle_class && x.conditions === r.conditions)

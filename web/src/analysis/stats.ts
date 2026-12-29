@@ -12,8 +12,10 @@ export const MIN_SPREAD_LAPS = 3
  *  only flag is a dropout — never a lap that left the line (`lap_off_the_circuit`). */
 export function bestCandidates(laps: readonly Lap[]): Lap[] {
   const clean = laps.filter((l) => l.clean)
-  return clean.length ? clean
-    : laps.filter((l) => l.valid && !l.offLine && l.excludedBy !== 'missing-chapter')
+  if (clean.length) return clean
+  // SRV-100: under a roof every lap has a hole, and its time is right all the same where it begins and ends in the open; one that does not was the best, 0.4 s too quick.
+  const left = laps.filter((l) => l.valid && !l.offLine && l.excludedBy !== 'missing-chapter'), sure = left.filter((l) => !l.unsure)
+  return sure.length ? sure : left
 }
 
 export function summarize(laps: readonly Lap[]): Summary {
