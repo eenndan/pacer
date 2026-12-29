@@ -18,16 +18,28 @@ export function thirdOf(a: Pick<CompareAnswer, 'parts' | 'unsteady'>, focus: num
   return most >= Math.max(sumLevel(a, 'third', focus, ref), k === 1 ? 0 : atLine(a, k, k ? a.parts.length - 1 : 0, focus, ref)) && most > all / 2 && most <= all ? NTH[k]! : null
 }
 
-export interface Third { name: (typeof NTH)[number]; span: Span; /** + where the focus lap loses. */ ms: number; level: number }
+/** "C3 to C6": which corners are in it; '': none. "The middle third" by itself was looked for by three of three (SRV-104.34). */
+const cornersIn = (ps: CompareAnswer['parts']): string => { const c = ps.filter((p) => p.corner), [x, y] = [c[0]?.name, c.at(-1)?.name]; return !x ? '' : x === y ? x : `${x} to ${y}` }
+const inThird = (p: { from: number; to: number }, k: number): boolean => Math.min(2, Math.floor(1.5 * (p.from + p.to))) === k
+/** The corners of one of them. */
+export const cornersOf = (a: Pick<CompareAnswer, 'parts'>, name: (typeof NTH)[number]): string => cornersIn(a.parts.filter((p) => inThird(p, NTH.indexOf(name))))
+export interface Third { name: (typeof NTH)[number]; /** Its corners. */ at: string; span: Span; /** + where the focus lap loses. */ ms: number; level: number }
 /** The third where the gap between two laps grows the most, whichever way, by more than GPS can tell of a third (WEB-272): what there is to look at
  *  when every part is level. null: in none, or a lap has no GPS there. */
 export function widestThird(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Third | null {
   const of = NTH.map((name, k): Third | null => {
-    const ps = a.parts.filter((p) => Math.min(2, Math.floor(1.5 * (p.from + p.to))) === k), first = ps[0], last = ps[ps.length - 1]
-    return first && last ? { name, span: [first.from, last.to], ms: ps.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), level: Math.max(sumLevel(a, 'third', focus, ref), k === 1 ? 0 : atLine(a, k, k ? a.parts.length - 1 : 0, focus, ref)) } : null
+    const ps = a.parts.filter((p) => inThird(p, k)), first = ps[0], last = ps[ps.length - 1]
+    return first && last ? { name, at: cornersIn(ps), span: [first.from, last.to], ms: ps.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), level: Math.max(sumLevel(a, 'third', focus, ref), k === 1 ? 0 : atLine(a, k, k ? a.parts.length - 1 : 0, focus, ref)) } : null
   })
   const most = of.reduce((x, y) => (y && (!x || Math.abs(y.ms) > Math.abs(x.ms)) ? y : x), null)
   return most && Math.abs(most.ms) >= most.level && ![focus, ref].some((i) => a.spans[i]!.holes.some(([p, q]) => p < most.span[1] && q > most.span[0])) ? most : null
+}
+
+/** What the focus lap lost in each third with its corners, where it lost in all of them and in none much more than in another; null: not so. One third of three alike is no place where "most" is lost: 0.28, 0.32 and 0.27 s
+ *  (SRV-101's 28f77e5d). */
+export function alikeIn(a: Pick<CompareAnswer, 'parts' | 'spans'>, focus: number, ref = 0): { ms: number; at: string }[] | null {
+  const by = NTH.map((_, k) => { const ps = a.parts.filter((p) => inThird(p, k)); return { ms: ps.reduce((s, p) => s + p.ms[focus]! - p.ms[ref]!, 0), at: cornersIn(ps) } }), ms = by.map((x) => x.ms)
+  return [focus, ref].some((i) => a.spans[i]!.holes.length) || Math.min(...ms) <= 0 || Math.max(...ms) > 1.6 * Math.min(...ms) || by.some((x) => !x.at) ? null : by
 }
 
 /** What neighbouring parts must come to together to be told, ms, by the worse lap's clock; none by the poorest (WEB-290). Their edges cancel, so a
