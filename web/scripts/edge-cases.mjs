@@ -1279,7 +1279,7 @@ const cases = {
       else expect(got.video?.startsWith(`${file}: This recording has no GPS, so no lap can be timed; the video still plays. `), `says ${JSON.stringify(got)}`)
       if (typeof want === 'string') {
         const plain = name === 'phone' || name === 'pcm', line = plain || name === 'timelapse' ? got.video : got.error   // the page has more to offer for one than the desktop (WEB-313)
-        expect(line === (plain ? `${file}: a video without telemetry, so no lap can be timed from it. A GoPro’s laps are in the file the camera wrote.` : `${file}: ${want}${got.video ? ' The video still plays.' : ''}`), `says ${JSON.stringify(got)}`)
+        expect(line === (plain ? `${file}: this video does not know where the kart was, so no lap can be timed from it.` : `${file}: ${want}${got.video ? ' The video still plays.' : ''}`), `says ${JSON.stringify(got)}`)
       }
       expect(!got.notices.length, `a notice: ${got.notices}`)
       // By the clock, not by frames drawn (WEB-291): run 51658721745 had the right line on screen and 15 s without a look at it.
