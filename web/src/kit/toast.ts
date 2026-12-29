@@ -56,6 +56,13 @@ function wordsUnder(): boolean {
 }
 /** Away until then (social/shelves.ts): what comes of itself is not said. */
 const isAway = (): boolean => { try { return Number(localStorage.getItem('pacer.away')) > Date.now() } catch { return false } }
+/** Once the page has kept its size for a moment, 5 s at most: one that still comes in slid its buttons under the news (SRV-103). */
+function settled(then: () => void): void {
+  const main = document.querySelector('main'), go = () => { clearTimeout(still); clearTimeout(last); grows.disconnect(); then() }, last = setTimeout(go, 5000)
+  let still = setTimeout(go, 700)
+  const grows = new ResizeObserver(() => { clearTimeout(still); still = setTimeout(go, 700) })
+  if (main) grows.observe(main)
+}
 /** So often a line of news looks for a free place, every so many ms, and how long it stays: nobody waits for it. */
 const LOOKS = 10, AGAIN_MS = 3000, NEWS_MS = 6000, /** As long as it takes to read: gone before, it is said again. */ READ_MS = 2000
 /** `news`: nobody asked for it by what they did. Said once no other line is up, if this still answers true then; of several that wait, the last. `looks`: how often it looked for a place before.
@@ -132,13 +139,17 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     t.addEventListener('pointerdown', () => { down = true })
     addEventListener('hashchange', goes)   // it was of the page before: on the next it lay over what that one says first
     addEventListener('scroll', moved, { capture: true, passive: true })
+    // And a page that still comes in slides its buttons under it without a scroll (SRV-103).
+    const grew = new ResizeObserver(moved), main = document.querySelector('main')
+    if (main) grew.observe(main)
     addEventListener('touchend', lift, true)
     addEventListener('touchcancel', lift, true)
-    leave = () => { removeEventListener('hashchange', goes); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
+    leave = () => { grew.disconnect(); removeEventListener('hashchange', goes); removeEventListener('scroll', moved, true); removeEventListener('touchend', lift, true); removeEventListener('touchcancel', lift, true); leave = () => {} }
   }
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()
   if (over?.classList.contains('going')) over.addEventListener('close', show, { once: true })
+  else if (apart) settled(show)
   else show()
   return () => { if (mine === turn) turn++; end() }
 }
