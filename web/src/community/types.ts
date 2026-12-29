@@ -207,7 +207,7 @@ export interface ClubAnswer { id: string; user: User; at: number; yes?: boolean;
 /** What it was when the reader said whether they come: `at` and `track` as they were then, where there was one; an empty name is a track they may not see, and null none. */
 export interface ClubWas { yes: boolean; on: string; at?: string; track?: string | null }
 export interface ClubPost {
-  id: string; by: User; at: number; /** When it was changed last. */ changed?: number; text: string
+  id: string; by: User; at: number; /** When it was changed last. */ changed?: number; text: string; /** Results of a race that were changed since. */ old?: true
   /** Two laps compared, one, or a posted comparison, as this reader may see it. */
   attach?: Attached
   /** It asks who comes that day: `on` 2026-12-20, `at` 09:00, as the track's clock has it. */
