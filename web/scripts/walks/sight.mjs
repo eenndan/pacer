@@ -302,15 +302,15 @@ export default {
       for (const theme of ['light', 'dark']) {
         await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
         await drawn(page)
-        const { all, wrong: laid } = await page.evaluate(words), at = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom] }, box), down = await page.evaluate(() => scrollY), drawn = figures ? await page.evaluate(inCanvases, figures) : []
+        const { all, wrong: laid } = await page.evaluate(words), at = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom] }, box), down = await page.evaluate(() => scrollY), figured = figures ? await page.evaluate(inCanvases, figures) : []
         const shot = (await page.screenshot({ scale: 'css' })).toString('base64')
         await page.evaluate(() => document.documentElement.toggleAttribute('data-wordless', true))
         const bare = (await page.screenshot({ scale: 'css' })).toString('base64')
         await page.evaluate(() => document.documentElement.removeAttribute('data-wordless'))
         const on = all.map((x) => ({ ...x, box: [x.box[0], x.box[1] - down, x.box[2], x.box[3]] })).filter(({ box: b }) => b[0] >= at[0] && b[1] >= at[1] && b[0] + b[2] <= at[2] && b[1] + b[3] <= at[3])
-        expect(on.length + drawn.length && (!figures || drawn.length), `${what}: nothing is written on the film`)
-        n += on.length + drawn.length
-        for (const x of new Set([...laid.filter((l) => /lie on each other/.test(l)), ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: drawn })])) wrong.push(`${what}, ${theme}: ${x}`)
+        expect(on.length + figured.length && (!figures || figured.length), `${what}: nothing is written on the film`)
+        n += on.length + figured.length
+        for (const x of new Set([...laid.filter((l) => /lie on each other/.test(l)), ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: figured })])) wrong.push(`${what}, ${theme}: ${x}`)
       }
     }
     for (const [width, height] of [[390, 844], [320, 640], [844, 390], [1024, 768], [1440, 900]]) {
