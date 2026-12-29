@@ -10,7 +10,7 @@ import type { Env } from '../src/ctx'
 
 export { Live }
 const WRITES = /^\s*(INSERT|UPDATE|DELETE|WITH)\b/i
-/** That it was asked at all, which every tenth question writes (src/limit.ts `admit`): no step of what it does, and not the same twice. */
+/** That it was asked at all, which every twentieth question writes (src/limit.ts `admit`): no step of what it does, and not the same twice. */
 const ASKED = /^\s*INSERT INTO limits \(key, n, ends_at\) SELECT \?, \?, \? WHERE NOT/
 type Hook = (n: number, when: 'before' | 'after', text: string) => Promise<void>
 function counted(env: Env, hook: Hook): Env {

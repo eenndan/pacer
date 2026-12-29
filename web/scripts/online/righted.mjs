@@ -94,6 +94,22 @@ try {
     const next = await lap(mia, 1.29); await eve.ask('social/comment', next.id, 'C1 looks quick from here.'); const e = await desk('eve'); await e.go(`#/lap/${next.id}`); await e.page.getByText('C1 looks quick from here.').waitFor(); await e.page.waitForTimeout(2000)   // nothing is to come: she looks after nobody
     return !(await e.page.getByRole('button', { name: /^Keep as advice/ }).count()) || 'it is'
   })
+  // The laps came late and the words were drawn anew, elsewhere: the focus was gone, and what one was about to press (SRV-104).
+  for (const [what, size] of [['at a desk', { width: 1440, height: 900 }], ['on a phone', { width: 390, height: 844 }]]) await line(`as the laps come, nothing under the hand moves or is drawn anew, and what is half written stays, ${what}`, async () => {
+    const f = what === 'at a desk' ? 1.32 : 1.34, late = await lap(mia, f), k = await mia.ask('community/reviews/askReview', { postId: late.id, ask: 'And here?', corners: [], to: { handles: [h('rob')] }, key: `righted-late-${salt}-${size.width}` }), at = (x) => Math.round(x * M)
+    await rob.ask('community/reviews/sendReview', k.id, { key: `righted-late-rv-${salt}-${size.width}`, notes: [{ atM: at(0.165), kind: 'try', text: 'Later on the brake.' }, { atM: at(0.165), kind: 'question', text: 'Which gear is that?' }, { atM: at(0.6), kind: 'try', text: 'Look up.' }], first: 1, summary: 'Two things.' }); await lap(mia, f - 0.005)   // one since: what came of it stands above the words
+    await m.page.setViewportSize(size); let go = () => {}; const held = new Promise((y) => (go = y)); await m.page.route('**/api/social/telemetry', async (x) => { await held; await x.continue() })
+    await m.go(`#/review/${k.id}`); const write = m.page.getByRole('button', { name: /^Write to rob_/ }), ask = m.page.getByRole('button', { name: 'Answer', exact: true }), top = (x) => x.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY + (e.closest('.rv-side')?.scrollTop ?? 0))); await write.waitFor(); await ask.waitFor(); await m.page.evaluate(() => { scrollTo(0, 0) })
+    await write.evaluate((e) => { e.focus({ preventScroll: true }); window.was = e }); const y = await top(write), words = await top(m.page.getByText('Two things.'))
+    await ask.click(); const field = m.page.getByRole('dialog').getByRole('textbox'); await field.fill('Second, and I'); await field.evaluate((e) => { window.box = e })
+    go(); await m.page.locator('.rs-player').waitFor({ state: 'attached' }); await m.page.getByText('Did it work?').first().waitFor({ state: 'attached' }); await m.page.locator('.rb').waitFor({ state: 'attached' }); await m.page.locator('.ra-first:not([data-late])').waitFor({ state: 'attached' })
+    if (await field.inputValue() !== 'Second, and I' || !(await field.evaluate((e) => e === window.box && e === document.activeElement))) return 'the answer that was being written'
+    await m.page.keyboard.press('Escape'); await m.page.getByRole('dialog').waitFor({ state: 'detached' }); if (!(await ask.evaluate((e) => e === document.activeElement))) return 'the way back from the sheet'
+    if (!(await write.evaluate((e) => e === window.was && e.isConnected))) return 'it is another button'
+    await m.shot(`late-${size.width}`); const by = await top(m.page.getByText('Two things.')) - words, down = await top(write) - y; await m.page.unroute('**/api/social/telemetry'); const over = await m.page.evaluate(() => { const b = (x) => document.querySelector(x).getBoundingClientRect(); return b('.rb').bottom > b('.ra-by').top }); if (over) return 'what came of it lies over the words'
+    return (Math.abs(by) <= 60 && Math.abs(down) <= 90) || `the words moved by ${by}, the button by ${down}; what came of it is ${await m.page.locator('.rb').evaluate((e) => e.offsetHeight)} high`
+  })
+  await m.page.setViewportSize({ width: 1440, height: 900 })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

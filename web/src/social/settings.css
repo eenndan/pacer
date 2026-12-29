@@ -42,3 +42,4 @@
 @media (max-width: 767px) { .set { gap: var(--s4); } .wide-only { display: none; } .st-line.wide { flex-wrap: wrap; padding-bottom: var(--s4); } .st-line.wide > .k-seg { flex: 1 0 100%; } .st-line em { max-width: 38%; } .st-themes { padding: var(--s4) var(--s3); gap: var(--s2); } .st-in { padding-left: var(--s4); } }
 @media (max-width: 420px) { .st-holds { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 768px) { .st-shot { aspect-ratio: 2 / 1; } }
+.st-me > span { min-width: 0; overflow-wrap: anywhere; }

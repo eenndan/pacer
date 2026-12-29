@@ -37,7 +37,7 @@ try {
   await line('each time is said, and nothing over it', async () => { await deaf(page); await type('12', '44.5'); const is = await said(page, /Hana Ito, 44\.500: 1st so far/)
     await page.waitForTimeout(6500)   // nothing is to come: what is not sent yet is said after five seconds, and this has gone
     const all = await page.evaluate(() => window.__said.filter((x) => /sent|No kart/i.test(x))); return is !== true ? is : !all.length || all.join(' | ') })
-  await line('a time that is refused is typed over by the next', async () => { await type('7', 'abc'); const is = await said(page, /A time looks like/); if (is !== true) return is; await page.keyboard.type('45.001'); await key('Enter'); return said(page, /Ben Okoro, 45\.001: 2nd so far/) })
+  await line('a time that is refused is typed over by the next', async () => { await type('7', 'abc'); const is = await said(page, /time looks like/); if (is !== true) return is; await page.keyboard.type('45.001'); await key('Enter'); return said(page, /Ben Okoro, 45\.001: 2nd so far/) })
   await line('"Typed wrong": what was struck out is said, and the next kart can be typed', async () => { await main.getByRole('button', { name: 'Typed wrong' }).focus(); await key('Enter'); const is = await said(page, /Ben Okoro, 45\.001 is struck out/); return is !== true ? is : at(page, /Kart/) })
   await type('7', '44.1'); await type('21', '46.0')
   await line('a driver put right in the sheet: the focus is on that driver again, wherever they stand by then', async () => {

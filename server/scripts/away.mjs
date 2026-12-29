@@ -44,7 +44,7 @@ async function* statements(path) {
   if (s.trim()) yield s
 }
 const wrangler = join(here, 'node_modules/.bin/wrangler')
-const made = spawnSync(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--command', 'CREATE TABLE beginning (n)'], { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' } })
+const made = spawnSync(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--command', 'CREATE TABLE beginning (n)'], { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true' } })
 if (made.status) stop(made.stderr)
 const home = join(state, 'v3/d1/miniflare-D1DatabaseObject'), at = readdirSync(home).filter((f) => f.endsWith('.sqlite')).map((f) => join(home, f)).find((f) => tables(f).includes('beginning')), db = new DatabaseSync(at)
 db.exec('PRAGMA foreign_keys = OFF; PRAGMA cache_size = -500000; DROP TABLE beginning; BEGIN')

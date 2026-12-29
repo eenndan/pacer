@@ -76,7 +76,7 @@ export function drawQuickMap(ctx: CanvasRenderingContext2D, size: Size, ink: Ink
     const who = winners(m.parts, m.runs)
     m.parts.forEach((p, i) => {
       const w = who[i]!, slot = w === null ? null : m.laps[w]!.slot, line = pathOf(size, v, ref, p.from, p.to)
-      ctx.lineWidth = WIDTH
+      ctx.lineWidth = slot === null ? WIDTH - 3 : WIDTH   // nor is that nobody was quicker told by a grey alone
       ctx.strokeStyle = slot === null ? ink.fg3 : ink.slots[slot]!
       if (slot !== null) { ctx.save(); ctx.shadowColor = ink.slots[slot]!; ctx.shadowBlur = ink.dark ? 14 : 0; faint(ctx, 0.35, () => ctx.stroke(line)); ctx.restore() }
       ctx.setLineDash(slot === null ? [] : SLOTS[slot]!.dash.map((d) => 2 * d))
@@ -90,21 +90,22 @@ export function drawQuickMap(ctx: CanvasRenderingContext2D, size: Size, ink: Ink
   } else {
     const own = m.laps[m.focus]?.lap ?? ref, gain = m.mode === 'gain' && own !== ref, val = gain ? gainRate(own, ref) : m.mode === 'speed' ? own.speed : null, n = ref.x.length - 1
     if (!val) { ctx.strokeStyle = ink.fg3; ctx.lineWidth = WIDTH; ctx.stroke(all) } else {
-      const lo = gain ? -0.01 : own.minSpeed, hi = gain ? 0.01 : own.maxSpeed, ramp = gain ? [ink.gain, ink.fg3, ink.loss] : ink.speed, runs = new Map<string, Path2D>()
+      const lo = gain ? -0.01 : own.minSpeed, hi = gain ? 0.01 : own.maxSpeed, ramp = gain ? [ink.gain, ink.fg3, ink.loss] : ink.speed, runs = new Map<string, Path2D>(), wide = new Map<string, number>()
       for (let i = 0; i < n; i++) {
-        const c = mix(ramp, (val[i]! - lo) / (hi - lo || 1)), p = runs.get(c) ?? new Path2D()
+        const f = (val[i]! - lo) / (hi - lo || 1), c = mix(ramp, f), p = runs.get(c) ?? new Path2D()
         runs.set(c, p)
+        wide.set(c, Math.max(0, Math.min(1, f)))
         p.moveTo(...toPx(size, v, ref.x[i]!, ref.y[i]!))
         p.lineTo(...toPx(size, v, ref.x[i + 1]!, ref.y[i + 1]!))
       }
       ctx.lineCap = 'round'
-      ctx.lineWidth = WIDTH
-      for (const [c, p] of runs) { ctx.strokeStyle = c; ctx.stroke(p) }
+      // Lost is wide and won is thin: red and green are one colour to one man in twelve, and to all in the sun (SRV-105).
+      for (const [c, p] of runs) { ctx.strokeStyle = c; ctx.lineWidth = gain ? WIDTH + ((g) => 5 * Math.sign(g) * Math.sqrt(Math.abs(g)))(2 * wide.get(c)! - 1) /* what is lost in most corners is little for each metre, and is to be seen */ : WIDTH; ctx.stroke(p) }
       ctx.lineCap = 'butt'
     }
   }
   // What is outside the window steps back.
-  if (m.window && m.window[1] - m.window[0] < 0.999) for (const [a, b] of [[0, m.window[0]], [m.window[1], 1]] as const) if (b > a) { ctx.strokeStyle = ink.bg; ctx.lineWidth = WIDTH + 1; faint(ctx, 0.65, () => ctx.stroke(pathOf(size, v, ref, a, b))) }
+  if (m.window && m.window[1] - m.window[0] < 0.999) for (const [a, b] of [[0, m.window[0]], [m.window[1], 1]] as const) if (b > a) { ctx.strokeStyle = ink.bg; ctx.lineWidth = m.mode === 'gain' ? WIDTH + 6 : WIDTH + 1; faint(ctx, 0.65, () => ctx.stroke(pathOf(size, v, ref, a, b))) }
   // The line.
   const [sx, sy, nx, ny] = across(size, v, ref, 0)
   for (const [c, w] of [[ink.bg, 7], [ink.fg, 3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(sx - 11 * nx, sy - 11 * ny); ctx.lineTo(sx + 11 * nx, sy + 11 * ny); ctx.stroke() }

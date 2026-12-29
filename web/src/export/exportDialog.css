@@ -81,3 +81,5 @@
   @keyframes xp-in { from { transform: translateY(40px); opacity: 0; } }
 }
 @media (prefers-reduced-motion: reduce) { .xp, .xp * { animation: none !important; transition: none !important; } }
+/* A window enlarged to 400 % (SRV-105): the preview was all there was, and nothing could be chosen. It scrolls as one, to the button at its end. */
+@media (max-height: 340px) { .xp-in.xp-in { display: block; overflow-y: auto; } .xp-stage.xp-stage { height: 180px; } .xp-side.xp-side { overflow: visible; } }

@@ -25,7 +25,7 @@ import { apart } from '../social/setupSays'
 const MOST = 6
 /** Days in the story of a corner. */
 const STORY = 8
-export interface Row { q: ReviewRequest; v: Review; state: State; /** Nothing at all was driven since it was named first. */ waits: boolean; /** What is to be known of it: from how much on it is sure, or why it is another than the last time. */ more: string; /** What was said of that corner and what each day since had, to be read with its date. */ story: () => Promise<Told[]>; /** Nothing was driven since it was said last: it is still to be tried, whatever was said of that corner before has brought. */ fresh: boolean; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
+export interface Row { q: ReviewRequest; v: Review; state: State; /** Nothing at all was driven since it was named first. */ waits: boolean; /** What is to be known of it: from how much on it is sure, or why it is another than the last time. */ more: string; /** What was said of that corner and what each day since had, to be read with its date. */ story: (() => Promise<Told[]>) | undefined; /** Nothing was driven since it was said last: it is still to be tried, whatever was said of that corner before has brought. */ fresh: boolean; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
 /** `gain`: sure. */
 export interface Told { at: number; on: string; says: string; gain?: boolean; words?: string; href: string }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
@@ -58,7 +58,8 @@ export async function rowsOf(o: { handle: string | null; me: string; trackId: st
     const [y, z] = rows.slice(-2).map((r) => laps.get(r.id)), why = turned(rows, z && y ? apart(z.setup, y.setup) : [])
     // Where the corner is, on the lap the notes are of, by itself as its review has it: there may be no other to hold it against.
     const corner = await Promise.all([api.telemetry(q.lap.id), outlineOf(q.lap.track.id)]).then(([t, outline]) => askCompare({ laps: [t], ref: 0, outline })).then((x) => comparedOf(x, 0).compared.rows.find((c) => c.n === v.first), () => undefined)
-    const story = async (): Promise<Told[]> => {
+    /** Without a server nobody writes twice: the sample's drivers answer once. */
+    const story = !import.meta.env.VITE_ONLINE ? undefined : async (): Promise<Told[]> => {
       const { since } = heldTo(own, began.q.lap, began.v.at, STORY), full = await lapsOf([held.was, ...since.map((l) => l.id)]), base = full.get(held.was), ids = new Set(since.map((l) => l.id)), sky = since[0]?.conditions ?? began.q.lap.conditions
       const days = await Promise.all(since.map(async (l): Promise<Told> => { const x = full.get(l.id), r = x && base ? await at(x, base) : undefined; return { at: dayOf(l).at, on: dayOf(l).on, href: `${to.compare(held.was, l.id)}?p=c${v.first}`, ...(r && r.dMs <= -r.levelMs ? { gain: true } : {}), says: r ? gapSaid(r) : 'No telling: GPS was not good enough there' } }))
       // A day in other weather is there, and is held against nothing.
@@ -77,7 +78,7 @@ function Line({ r: { q, v, first, says, more, moved, words, left, story }, own }
     <li>
       <a class="cm-what" href={to.review(q.id)}><span class="cm-c">C{v.first}</span><span><b class={moved ? 'gain' : undefined}>{says}</b>{more ? <small>{more}</small> : null}<small class="cm-tip">{own ? `${v.by.name}, ` : ''}{dayOf({ createdAt: v.at }).on}{first && dayOf({ createdAt: first }).on !== dayOf({ createdAt: v.at }).on ? `, first on ${dayOf({ createdAt: first }).on}` : ''}{words ? `: “${words}”` : ''}</small></span><Icon name="caret-right" size={16} /></a>
       {left ? <a class="cm-left" href={left.href}><Icon name="square-split-horizontal" size={18} />Still {s2(left.ms)} slower there than {own ? v.by.name : 'you'}<Icon name="caret-right" size={16} /></a> : null}
-      <details class="cm-story" onToggle={(e) => open(e.currentTarget.open)}><summary>C{v.first} day by day<Icon name="caret-down" size={16} /></summary>{on ? <Story of={story} /> : null}</details>
+      {import.meta.env.VITE_ONLINE && story ? <details class="cm-story" onToggle={(e) => open(e.currentTarget.open)}><summary>C{v.first} day by day<Icon name="caret-down" size={16} /></summary>{on ? <Story of={story} /> : null}</details> : null}
     </li>
   )
 }
