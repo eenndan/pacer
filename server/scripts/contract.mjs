@@ -26,15 +26,19 @@ async function at({ seeded, site, tmp, port }) {
   const child = spawn(wrangler, ['dev', seeded.code, '--config', join(here, 'wrangler.jsonc'), '--no-bundle', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--assets', site, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { said = (said + d).slice(-200_000) })
-  const gone = new Promise((ok) => child.once('close', ok)), url = `http://127.0.0.1:${port}/`
+  // Its last word comes after its end; whoever it leaves behind may hold the pipe open, and is waited for a second and no longer.
+  const within = (p, ms) => { let t; return Promise.race([p.then(() => true), new Promise((ok) => { t = setTimeout(ok, ms, false) })]).finally(() => clearTimeout(t)) }
+  const said_all = new Promise((ok) => child.once('close', ok)), gone = new Promise((ok) => child.once('exit', ok)).then(() => within(said_all, 1000))
+  const end_it = async () => { child.kill('SIGTERM'); if (!await within(gone, 10_000)) { child.kill('SIGKILL'); await gone } }
+  const url = `http://127.0.0.1:${port}/`
   let over = false
   void gone.then(() => { over = true })
   for (const end = Date.now() + 60_000; ;) {
-    if (!over && Date.now() > end) { child.kill('SIGTERM'); await gone }
+    if (!over && Date.now() > end) await end_it()
     if (over) throw new Error(`the server did not start: ${said.slice(-1500)}`)
     // Its own word first: whoever has its address may answer too, another case's server as well, or take the question and never answer.
     if (new RegExp(`Ready on .*:${port}\\b`).test(said) && await fetch(`${url}scripts/contract/index.html`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) break
     await new Promise((r) => setTimeout(r, 200))
   }
-  return { url, said: () => said, stop: async () => { child.kill('SIGTERM'); await gone } }
+  return { url, said: () => said, stop: end_it }
 }
