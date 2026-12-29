@@ -3,6 +3,7 @@ import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { across, againstSaid, becameSaid, dated, daysIn, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
+import { type Draft, laid } from '../reviews/laid'
 import type { LapPost } from '../social/contracts'
 import { beginsAt, cornersAt, factsIn, namedAll, topOf } from '../reviews/facts'
 import { nearer } from '../compare/say'
@@ -113,5 +114,11 @@ same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review'
   const t = (x: Partial<Told>) => headOf({ waits: false, state: 'unknown', ...x } as Told).word
   same([t({ waits: true }), t({ state: 'moved' }), t({ state: 'none' }), t({ state: 'worse' }), t({ state: 'unsure' }), t({})], ['No lap since', 'Helped', 'No gain', 'No gain', 'Not known yet', 'Not known yet'], 'one word for what came of it')
 }
+{ // What was written before the kept words had been read (SRV-97.38).
+  const n = (key: string, text = key) => ({ key, kind: 'try' as const, atM: Number(key.slice(1)), corner: 1, text }), of = (k: Draft, m: Partial<Draft>, base: ReturnType<typeof n>[] = []) => { const d = laid(k, m, base); return [d.notes.map((x) => x.text).join(' '), d.summary, d.writing, d.chosen] }, b1 = n('b1'), b2 = n('b2')
+  same([of({ notes: [n('y5')], summary: 'Kept.', writing: 'half', chosen: 2 }, { notes: [n('x7')], writing: '' }), of({ notes: [], summary: 'Kept.', writing: 'half' }, { summary: 'New.', writing: 'other' }), of({ notes: [], summary: '', writing: 'half a' }, { writing: 'half a word' })],
+    [['y5 x7', 'Kept.', 'half', 2], ['', 'Kept. New.', 'half other', undefined], ['', '', 'half a word', undefined]], 'nothing of either is lost')
+  same([of({ notes: [n('b1', 'mended'), b2, n('y5')], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2, n('y5')], summary: '' }, { notes: [b2] }, [b1, b2])[0], of({ notes: [b2], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2], summary: '' }, { notes: [n('b1', 'anew'), b2] }, [b1, b2])[0]],
+    ['mended b2 y5 x7', 'b2 y5', 'b2 x7', 'anew b2'], 'a review that was sent and is put right') }
 if (bad) process.exit(1)
 console.log('ok   one\'s own drivers, and where a review begins')
