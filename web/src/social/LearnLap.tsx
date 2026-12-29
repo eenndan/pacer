@@ -33,7 +33,7 @@ import type { Walk } from './lessonWork'
 import { atFraction, warped } from './maths'
 import { MentionInput } from './MentionInput'
 import { going, useDraft } from './draft'
-import { Rewrite, Undo, typing, type Gone } from './Rewrite'
+import { isChanging, Rewrite, Undo, typing, type Gone } from './Rewrite'
 import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Canvas } from './plot'
@@ -147,7 +147,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
   const [text, setText, sent] = useDraft(`${post.id} ${row.n}`)
   const [error, say] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [rewriting, rewrite] = useState<string | null>(null), [gone, setGone] = useState<Gone | null>(null)
+  const [{ id: rewriting }, change] = useState<{ id: string | null }>({ id: null }), rewrite = (id: string | null) => change({ id }), [gone, setGone] = useState<Gone | null>(null)   // drawn also where it was none already: one that stood there from before is done
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null)
   const key = useRef(requestKey()).current
   const send = async (e: Event) => {
@@ -193,9 +193,9 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
       <h2 ref={head} tabIndex={-1}>{props.isMine ? `Your notes on C${row.n}` : `Try this, says ${post.author.name}`}</h2>
       {notes.map((c) => (
         <div key={c.id} data-id={c.id}>
-          {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) props.onSaid(now); back(c.id) }} />
+          {rewriting === c.id || (props.isMine && isChanging(c)) ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) props.onSaid(now); back(c.id) }} />
             : <p><Words {...c} /> <time class="k-meta" title={day(c.createdAt)} dateTime={new Date(c.createdAt).toISOString()}>{ago(c.createdAt)}</time><Edited at={c.editedAt} /></p>}
-          {props.isMine && rewriting !== c.id ? (
+          {props.isMine && rewriting !== c.id && !isChanging(c) ? (
             <div class="soc-does">
               <button type="button" aria-label="Edit your note" onClick={() => rewrite(c.id)}>Edit</button>
               <button type="button" aria-label="Delete your note" onClick={() => void remove(c)}>Delete</button>
