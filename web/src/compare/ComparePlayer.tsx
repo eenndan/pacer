@@ -34,6 +34,7 @@
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
 import { focusBack } from '../kit/back'
+import { TEXT } from '../kit/textSize'
 import { ofName } from './names'
 import { inWords } from '../kit/inWords'
 import { dragDown, thrown } from '../kit/drag'
