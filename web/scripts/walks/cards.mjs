@@ -100,7 +100,7 @@ export default {
     step('the opponent drives')
     free()
     await answers(page, () => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const db = q.result, all = db.transaction('social').objectStore('social').getAll(); all.onsuccess = () => { db.close(); ok(all.result.some((r) => JSON.stringify(r).includes(' for the duel.'))) } } }), undefined, { what: 'the opponent drove a lap' })
-    await page.waitForTimeout(1000)   // it was said some ms after the lap was kept
+    await page.waitForTimeout(1000)   // nothing is to come: what is said of the lap, some ms after it was kept, does not take Undo's place
     expect(await undo.count() === 1, `Undo is gone: "${await page.getByRole('status').allInnerTexts()}"`)
     await undo.click()
     await words.waitFor()

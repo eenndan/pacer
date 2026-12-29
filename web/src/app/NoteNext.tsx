@@ -11,10 +11,11 @@ import { noted, noteNext } from './keepNext'
 import './noteNext.css'
 
 function Note({ s, close }: { s: Session; close: () => void }) {
-  const all = s.corners?.list ?? [], [n, set] = useState(all[0]?.n ?? 0), [words, write] = useState(''), [busy, hold] = useState(false), [had, know] = useState(new Map<number, string>())
-  // A note there is already stands in the field, and is changed there: an empty one wrote over it without a word.
-  useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || (m.get(n) ?? '')) }).catch((e) => console.warn('[note]', e)) }, [])
-  const go = (to: number): void => { if (!words.trim() || words === had.get(n)) write(had.get(to) ?? ''); set(to) }
+  const all = s.corners?.list ?? [], [n, set] = useState(all[0]?.n ?? 0), [words, write] = useState(''), [busy, hold] = useState(false), [had, know] = useState<Awaited<ReturnType<typeof noted>>>(new Map())
+  // A note there is already stands in the field, and is changed there: an empty one wrote over it without a word. One for the drive that is over is only shown: new words went into the middle of it (SRV-97.25).
+  const now = (m: typeof had, k: number): string => { const x = m.get(k); return x && !x.old ? x.words : '' }
+  useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || now(m, n)) }).catch((e) => console.warn('[note]', e)) }, [])
+  const go = (to: number): void => { if (!words.trim() || words === now(had, n)) write(now(had, to)); set(to) }
   const keep = async (e: Event): Promise<void> => {
     e.preventDefault()
     if (!words.trim() || busy) return
@@ -32,7 +33,7 @@ function Note({ s, close }: { s: Session; close: () => void }) {
   return (
     <form class="db-note" onSubmit={(e) => void keep(e)}>
       <div class="k-chips" role="group" aria-label="Which corner">{all.map((c) => <Chip key={c.n} on={c.n === n} label={`Corner ${c.n}`} onClick={() => go(c.n)}>C{c.n}</Chip>)}</div>
-      <textarea aria-label={`What to do in corner ${n}`} placeholder="What to do there, such as: brake later" maxLength={WORDS} rows={3} value={words} onInput={(e) => write(e.currentTarget.value)} />
+      <textarea aria-label={`What to do in corner ${n}`} placeholder={had.get(n)?.old ? `Last time: ${had.get(n)!.words}` : 'What to do there, such as: brake later'} maxLength={WORDS} rows={3} value={words} onInput={(e) => write(e.currentTarget.value)} />
       <button type="submit" class="k-btn primary big wide" disabled={!words.trim() || busy}>Keep it for next time</button>
     </form>
   )

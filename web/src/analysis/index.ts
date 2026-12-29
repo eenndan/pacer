@@ -29,6 +29,7 @@ import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMat
 import { classifyLaps, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
 import { lagOf, pathReference, rotationInputs, yawRateSeries, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
+import { RULES } from './rules'
 import { near, packYaw, unpackYaw, type Kept } from './retime'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { buildStrip, lapDropoutSpans, noFixShare, qualityBar, stripRow, type Strip } from './quality'
@@ -376,7 +377,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
     const session: Session = {
-      key: meta.key, name: meta.name, bytes: meta.bytes,
+      key: meta.key, name: meta.name, bytes: meta.bytes, rules: RULES,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out,
       track,

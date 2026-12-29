@@ -49,7 +49,7 @@ try {
     void page.evaluate(([t, key]) => void window.T.ask('community/messages/send', [t, { key, text: 'Later' }]), [thread, crypto.randomUUID()])
     await until(async () => (await dues(page)) === 1)
     const two = await open()
-    await two.waitForTimeout(1500)
+    await two.waitForTimeout(1500)   // nothing is to come: the same, sent by this tab
     ok('another tab leaves alone what this one is still sending', !(await texts()).includes('Later') && (await dues(two)) === 1, await texts())
     await two.close(); await page.close()
     const [a, b] = await Promise.all([open(), open()])
@@ -70,7 +70,7 @@ try {
   { // How a thing is to be: right now, or not at all.
     await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })
     void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(400)   // nothing is to come: a line in what is due
     ok('a setting is not left for tomorrow', (await dues(page)) === 0, await dues(page))
     await page.unroute('**/api/social/setPrivacy')
   }
@@ -95,7 +95,8 @@ try {
     // The browser still believes that the other reads; by the server it is this one.
     await page.evaluate((id) => localStorage.setItem('pacer.online.who', id), other.id)
     await page.close(); page = await open()
-    await page.waitForTimeout(2500)
+    await until(async () => (await dues(page)) === 1)
+    await page.waitForTimeout(2500)   // nothing is to come: either of the two
     ok('nothing is sent in the name of whoever signed in since, nor after a day', !(await texts()).some((x) => x === 'Not mine' || x === 'Yesterday'), await texts())
     ok('what is a day old is gone, another person’s waits for them', (await dues(page)) === 1, await dues(page))
     await leaves(page, 'x3', me.id, 'social/like', ['s1', true])

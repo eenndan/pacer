@@ -12,6 +12,7 @@ import type { OnRoad } from '../compare/motion'
 import type { Aside } from './refusals'
 import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
+import type { Old } from '../analysis/newer'
 import type { TrackSeed } from '../analysis/track'
 import { summarize } from '../analysis/stats'
 import { degraded } from '../analysis/timing'
@@ -34,6 +35,8 @@ export interface ScanRequest {
    *  Session's GPS) once, then answers every later request for the same key from memory. */
   sectors?: SectorsRequest
   /** SRV-90: what the camera felt of the road, read from `files` for these laps (compare/road.ts): motion.ts onRoad's own arguments. */
+  /** SRV-100: a kept Session, to be read again by the rules of today (analysis/newer.ts). */
+  older?: Old
   road?: { laps: { m: ArrayLike<number>; at: ArrayLike<number> }[]; ref: number; on: (ArrayLike<number> | null)[] }
 }
 
@@ -97,6 +100,7 @@ export type ScanWorkerMessage =
     }
   | { type: 'error'; line: string }
   | { type: 'road'; laps: (OnRoad | null)[] }
+  | { type: 'newer'; session: Session | null }
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
@@ -303,6 +307,14 @@ export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'split
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
 let held: { key: string; session: Session; analysis: Analysis; at: string } | null = null
 
+function tablesOf(a: Analysis, lines: readonly SectorLine[]): SectorStats | null {
+  if (!a.sectors || !lines.length) return null
+  const t = a.sectors(lines)
+  return { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
+    ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}),
+    ...(t.quickest ? { quickestS: t.quickest } : {}) }
+}
+
 async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   const t0 = performance.now()
   if (held?.key !== r.key) {
@@ -322,13 +334,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   if (r.steady) return postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: performance.now() - t0, steady: a.steady() })
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
   const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
-  let tables: SectorStats | null = null
-  if (a.sectors && lines.length) {
-    const t = a.sectors(lines)
-    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
-      ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}),
-      ...(t.quickest ? { quickestS: t.quickest } : {}) }
-  }
+  const tables = tablesOf(a, lines)
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
     ...(r.retime || lines.length ? { circuit: a.asTrack(r.start ?? held!.session.track.line, lines) } : {}),   // WEB-179: kept with them
@@ -339,6 +345,14 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
 async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanRequest['road']>): Promise<void> {
   const [{ onRoad, stripped }, { imu }] = await Promise.all([import('../compare/motion'), readRecording(groupRecordings(files)[0]!, undefined, { imu: true })]), felt = imu && stripped(imu)
   post({ type: 'road', laps: felt ? onRoad(felt, laps, ref, on) : laps.map(() => null) })
+}
+
+/** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
+async function again(old: Old, coreUrl: string): Promise<void> {
+  const [{ newer }, core] = await Promise.all([import('../analysis/newer'), loadCore(coreUrl)]), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
+  if (lines) s.sectorLines = lines
+  if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
+  post({ type: 'newer', session: s })
 }
 
 /** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */
@@ -362,6 +376,7 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     return
   }
   if (e.data.road) return road(e.data.files, e.data.road).catch((err) => { console.warn('[road]', err); post({ type: 'road', laps: e.data.road!.laps.map(() => null) }) })
+  if (e.data.older) return again(e.data.older, e.data.coreUrl).catch((err) => { console.error(err); post({ type: 'newer', session: null }) })
   if (e.data.demo) {
     try {
       await scanDemo(e.data.demo, e.data.coreUrl)

@@ -28,7 +28,7 @@ import { named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
 import { readAsked } from '../reviews/mine'
-import { cornerAt, myBest, useLaps } from '../reviews/useLaps'
+import { bareOf, cornerAt, myBest, useLaps } from '../reviews/useLaps'
 import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
@@ -82,7 +82,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const writing = (may && mode === 'write') || !!right, pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
   const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
-  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me, onChange: () => { put_(open); show(open.first) } } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
+  const with_ = open ? { q, v: open, laps: laps ?? bareOf(q.lap), late: !laps && !error, lit, onPlay: play, own: open.by.id === me, onChange: error ? undefined : () => { put_(open); show(open.first) } } : null, near = with_ && laps && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
@@ -96,7 +96,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
       <header class="k-top rv-top">
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
-        <div class="rv-ask"><Heading title={q.ask || (q.mine ? `${open?.by.name ?? 'Somebody'} reviewed your lap` : `Your review of ${q.lap.author.name}’s lap`)} class="k-title" /><p class="k-meta">{q.offered ? (q.mine ? 'You had not asked' : 'Not asked for') : q.mine ? (q.to.anyone ? 'Any driver can answer' /* "You asked anyone · Junior": only those? */ : `You asked ${whom || 'nobody'}`) : q.lap.author.name}{q.corners.length ? ` · ${q.corners.map((n) => `C${n}`).join(', ')}` : '' /* which it is about: only the first of them was lit on the map, and who had asked could not make sure (SRV-104.35) */}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
+        <div class="rv-ask"><Heading title={q.ask || (q.mine ? `${open?.by.name ?? 'Somebody'} reviewed your lap` : `Your review of ${q.lap.author.name}’s lap`)} class="k-title" /><p class="k-meta">{q.offered ? (q.mine ? 'For you alone' : `Only ${q.lap.author.name} reads it`) /* "Not asked for" stood over every review of one who had asked each time, in the words of the post (SRV-97.24) */ : q.mine ? (q.to.anyone ? 'Any driver can answer' /* "You asked anyone · Junior": only those? */ : `You asked ${whom || 'nobody'}`) : q.lap.author.name}{q.corners.length ? ` · ${q.corners.map((n) => `C${n}`).join(', ')}` : '' /* which it is about: only the first of them was lit on the map, and who had asked could not make sure (SRV-104.35) */}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
         {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
         <button type="button" class="k-icon-btn" aria-label="More" {...sheet.near} onClick={(e) => {
@@ -119,7 +119,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}
-          </> : error ? null : <Skeleton h={420} radius={18} />}
+          </> : <>{phone || writing ? null : head}{with_ && !writing ? <More {...with_} /> : null /* where the laps cannot be read at all the words are what there is */}{error ? null : <Skeleton h={420} radius={18} />}</>}
         </aside>
       </div>
     </div>

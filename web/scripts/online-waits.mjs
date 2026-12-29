@@ -19,9 +19,11 @@ const keepsake = (page) => {
   const take = page.screenshot.bind(page)
   page.screenshot = (o = {}) => take(o).catch((e) => { if (!o.path || !(e.name === 'TimeoutError' || /Unable to capture screenshot/.test(e.message))) throw e; console.log(`told: no picture ${o.path.split('/').slice(-2).join('/')}: ${e.message.split('\n')[0]}`) })
 }
+/** `npm run online -- --throttle 8`: each page has an eighth of a processor, as beside the walks of the app alone. */
+const slow = Number(process.env.PACER_THROTTLE ?? 1), slowed = async (p) => { if (slow > 1) await p.context().newCDPSession(p).then((c) => c.send('Emulation.setCPUThrottlingRate', { rate: slow })).catch(() => {}) }
 chromium.launch = async (o = {}) => {
   const b = await launch({ ...o, args: [...(o.args ?? []), ...AWAKE] }), look = awake(b, woke, 3, 2000), open = b.newContext.bind(b)
-  b.newContext = async (...a) => { const c = await open(...a); c.on('page', (p) => { keepsake(p); void look(p) }); return c }
+  b.newContext = async (...a) => { const c = await open(...a); c.on('page', (p) => { keepsake(p); void look(p); void slowed(p) }); return c }
   const p = await b.newPage()
   guardWaits(p)
   await p.close()

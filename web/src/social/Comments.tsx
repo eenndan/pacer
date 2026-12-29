@@ -66,6 +66,8 @@ export interface CommentsProps {
 
 const ORDERS: [Order, string][] = [['top', 'Top'], ['new', 'Newest'], ['lap', 'Along the lap']]
 const QUICK = ['🔥', '👏', '😮', '😂', '🏁', '💜']
+/** A corner is named in it. Whether there is one of that number is seen by what this brings. */
+const NAMES = /\b[CT]\d|\b(?:turn|corner) ?\d/i, asReview = () => import('../reviews/AsReview')
 const FIRST = 2   // of the answers, before "View more"
 const PENDING = '…'
 const picture = () => import('../place/DrawnPicture')
@@ -323,6 +325,7 @@ export default function Comments(props: CommentsProps) {
               </div>
             ) : null}
           {post.source ? <p class="k-meta cm-kept">Kept here. {post.author.name} won't see it: send them a file.</p> : null}
+          {import.meta.env.VITE_ONLINE && me && !answered && !drawn && post.author.id !== me.id && !post.demo && !post.source && text.length > 24 && NAMES.test(text) ? <Later quiet load={asReview} with={{ post, corners, text, done: sent }} /> : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text && stood.current === null) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}

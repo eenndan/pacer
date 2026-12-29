@@ -13,7 +13,7 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { store } from './store'
 import { watch, type Watch } from './away'
 import { loadExport, loadMapLine, loadSectors, loadVideo } from './slotChunks'
-import { holdNone, homeOf, listSessions, refsOf, storedSectors, unmix } from '../store/sessions'
+import { holdNone, homeOf, listSessions, loadCached, refsOf, type SessionRecord, storedSectors, unmix } from '../store/sessions'
 import { bind, filmless, setAway } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
@@ -235,6 +235,11 @@ const loadFilm = () => import('./filmBeside')
 const lostFilm = (e: unknown): void => { console.error(e); store.set({ error: "The video didn't load beside the laps — reload the page and add it again." }) }
 /** What was changed on the open recording, kept as an opening keeps it. */
 export const keepNow = (s: Session): void => keep(s, bootOpts)
+/** SRV-100: the open recording, from what is kept of it now. */
+export async function openAgain(rec: SessionRecord): Promise<void> {
+  const { files } = store.get(), kept = files.length ? undefined : await loadCached(rec.id, true)
+  await reboot(files, { ...bootOpts, cachedId: rec.id, without: kept && { kept, rec } })
+}
 /** SRV-100: its film was found again, elsewhere than where it was. */
 export const keepFound = (s: Session): void => { bootOpts = {}; keep(s, bootOpts) }
 
@@ -262,7 +267,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, unkept: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, unkept: undefined, older: undefined, stale: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts, want)
 }
