@@ -231,7 +231,7 @@ try {
   let nth = 0
   await ben.page.route('**/api/more/clubs/answer', async (r) => { const wait = ++nth === 1 ? 300 : 900; await new Promise((f) => setTimeout(f, wait)); await r.continue() })
   const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
-  await colours.getByRole('button', { name: 'Answer', exact: true }).click(); await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
+  await colours.getByRole('button', { name: 'Answer', exact: true }).click(); ok('the field that a press opens has the cursor', await colours.getByRole('textbox', { name: 'Answer' }).evaluate((e) => e === document.activeElement)); await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
   await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
   await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
   ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)

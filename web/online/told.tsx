@@ -164,7 +164,7 @@ function Was({ was, d, yes }: { was: ClubWas; d: NonNullable<ClubPost['day']>; y
 }
 /** `put`: shows it as it was answered, before all are asked for again. */
 function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void; /** The day or race it is about, where there is one. */ its?: Its }) {
-  const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
+  const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false), opened = useRef(false)
   const d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no - (p.mine && p.me?.yes === undefined ? 1 : 0) : 0, had = (d?.before ?? 0) - (p.mine && p.me?.yes === undefined && p.me?.was?.yes ? 1 : 0)   // who asks waits for nobody's answer but the others'
   // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
   const answer = async (what: { yes?: boolean | null; text?: string; on?: string; at?: string | null }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); touch(LIST); return r }
@@ -190,7 +190,7 @@ function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: strin
       ) : null}
       {count ? <button type="button" class="to-count" onClick={() => void openSheet({ title: d ? over ? 'Who said they come' : 'Who comes' : 'Answers' }, () => <Who p={p} club={club.id} />)}><span class="bd-faces">{p.answers.filter((a) => !d || a.yes).slice(0, 5).map((a) => <Avatar key={a.id} user={a.user} size={28} />)}</span><span>{count}</span><Icon name="caret-right" size={16} /></button> : null}
       {lines.length ? <ul class="to-lines">{lines.filter((a, i) => i < LINES || a.user.id === me).map((a) => <Line key={a.id} a={a} own={a.user.id === me} old={!!a.old} change={() => type(a.text)} />)}</ul> : null}
-      {p.mine || (p.me?.text && text === null) ? null : !d && text === null ? <button type="button" class="k-btn small to-reply" onClick={(e) => { const box = e.currentTarget.closest('li')!; type(''); requestAnimationFrame(() => box.querySelector<HTMLElement>('form input')?.focus()) }}>Answer</button> : <form onSubmit={(e) => void send(e)}><input aria-label="Answer" placeholder="Answer, for all in the club" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
+      {p.mine || (p.me?.text && text === null) ? null : !d && text === null ? <button type="button" class="k-btn small to-reply" onClick={() => { opened.current = true; type('') }}>Answer</button> : <form onSubmit={(e) => void send(e)}><input ref={(el) => { if (el && opened.current) { opened.current = false; el.focus() } }} aria-label="Answer" placeholder="Answer, for all in the club" maxLength={CLUB_ANSWER_MAX} value={text ?? ''} onInput={(e) => type(e.currentTarget.value)} />{text?.trim() || (text !== null && p.me?.text) ? <button type="submit" class="k-icon-btn" aria-label="Send" disabled={busy}><Icon name="paper-plane-tilt" fill /></button> : null}</form>}
     </li>
   )
 }
