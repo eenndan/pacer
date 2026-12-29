@@ -49,7 +49,8 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   return (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
-      {few ? <p class="k-meta" role="note"><Icon name={few === 'private' ? 'lock-simple' : 'users'} size={16} /> {few === 'private' ? 'Only you can open it' : shut?.of ? `Only who follows ${shut.of} can open it` : 'Only your followers can open it'}</p> : null}
+      {few ? <p class="k-meta" role="note"><Icon name={few === 'private' ? 'lock-simple' : 'users'} size={16} /> {few === 'private' ? 'Only you can open it' : shut?.of ? `Only who follows ${shut.of} can open it` : 'Only your followers can open it'}{shut && !shut.of && shut.to !== 'public' && clubs.length ? '. A club can be told of it once everybody can: that is under the pencil' : ''}</p> : null}
+      {import.meta.env.VITE_ONLINE && what.kind === 'collection' && shut && !shut.of ? <p class="k-meta">On its page is a button to say “I looked at it”. You see there who pressed it.</p> : null}
       {first ? row(first) : null}
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">

@@ -33,8 +33,8 @@ try {
   await r.waitForFunction(() => document.querySelector('.cln-note b')?.textContent.startsWith('1. Otto'))
   ok('another one first, with the word that was typed', (await who()).map((x) => x.split(' ')[1]).join() === 'Otto,Pia,Milo' && await seen(r.locator('.cln-item').first(), 'How late Otto turns in'), (await who()).join()); await shot(r, 'mine')
   const id = decodeURIComponent(r.url().split('/').at(-1))
-  await r.getByRole('button', { name: 'Send', exact: true }).click(); await top.getByRole('button', { name: /^My followers/ }).click(); await seen(top, 'Only your followers can open it')
-  ok('for followers alone: a club is not told of it, and it says who opens it', !(await top.getByRole('button', { name: `Tell School ${run}` }).count()) && await seen(top, 'Only your followers can open it')); await r.keyboard.press('Escape'); await top.waitFor({ state: 'detached' })
+  await r.getByRole('button', { name: 'Send', exact: true }).click(); await top.getByRole('button', { name: /^My followers/ }).click(); await seen(top, /Only your followers can open it/)
+  ok('for followers alone: a club is not told of it, and it says who opens it', !(await top.getByRole('button', { name: `Tell School ${run}` }).count()) && await seen(top, /A club can be told of it once everybody can/) && await seen(top, /You see there who pressed it/)); await r.keyboard.press('Escape'); await top.waitFor({ state: 'detached' })
   await P.robin.ask('community/collections/putCollection', { id, title: 'Three to learn from', about: 'For Thursday', visibility: 'public' }); await r.reload(); await r.getByRole('button', { name: 'Send', exact: true }).click(); await top.getByRole('button', { name: `Tell School ${run}` }).click()
   await top.getByRole('button', { name: /^Send to 2 drivers/ }).click(); await r.getByText('Sent to everybody in the club').waitFor()
 
