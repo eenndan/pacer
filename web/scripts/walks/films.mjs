@@ -66,6 +66,11 @@ export default {
     await page.locator('main h1').waitFor({ state: 'attached' })
     await go('#/compare/s50/s156')
     step('of the lap one came from, not the first on the table')
+    // A long name makes no phone's page wider than the phone (WebKit's letters: 4 px).
+    const was = page.viewportSize()
+    await page.setViewportSize({ width: 300, height: 844 })
+    await until(page, () => { const r = document.querySelector('.cs-film')?.getBoundingClientRect(); return r && r.width > 200 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth }, 'the button for one’s own film sticks out')
+    await page.setViewportSize(was)
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Your own film beside Mika Marrow/).click()])
     await asked.setFiles(path)
     const mark = async (name, s) => {
