@@ -22,7 +22,7 @@ const dayOf = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { da
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
   if (!day) return null
-  const all = await listSessions(), mine = all.find((r) => r.wall === from), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : alike(daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here), mine?.diary)).slice(0, LOOKED)
+  const kept = await listSessions(), mine = kept.find((r) => r.wall === from), all = kept.filter((r) => r.driver === mine?.driver), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : alike(daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here), mine?.diary)).slice(0, LOOKED)
   if (of.length) wait()
   for (const r of of) {
     const then = (await loadCached(r.id))?.session, d = then?.raw?.mediaT

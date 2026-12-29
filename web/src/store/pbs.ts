@@ -63,7 +63,7 @@ export const sameRecording = (a: PbRow, b: PbRow): boolean =>
 async function seed(prior: PbRecord, mineId: string): Promise<PbRow[]> {
   const rows: PbRow[] = []
   for (const r of await getAll<SessionRecord>('sessions')) {
-    if (r.track !== prior.track || r.id === mineId) continue
+    if (r.track !== prior.track || r.id === mineId || r.driver) continue
     const row = r.cached && rowOf((await get<CachedSession>('cache', r.id))?.session ?? ({ laps: [] } as unknown as Session))
     if (row) rows.push(row)
   }

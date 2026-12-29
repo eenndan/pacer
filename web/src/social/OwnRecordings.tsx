@@ -18,7 +18,7 @@ import { to } from './routes'
 import { day, Later, lineOf, plural, useAsync } from './ui'
 
 const logbook = () => import('./Logbook')
-const timed = (k: Kept): boolean => k.rec.fastestN !== null
+const timed = (k: Kept): boolean => k.rec.fastestN !== null && !k.rec.driver
 const newest = (a: Kept, b: Kept): number => drivenAt(b.rec) - drivenAt(a.rec)
 const lapsIn = (all: readonly Kept[]): number => all.reduce((n, k) => n + k.rec.lapCount, 0)
 /** Asked again when a recording opened here has been kept, or a lap of one was shared. */
@@ -39,7 +39,7 @@ async function against(k: Kept): Promise<string> {
 const openIt = (rec: SessionRecord): Promise<unknown> => import('./Library').then((m) => m.openKept(rec, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast(`${nameOf(rec)} didn't open. Try again`, { bad: true }) })
 /** The open recording where it is one of them, else the last one driven. `none`: with nothing kept. */
 export function LastSession(props: { none: ComponentChildren }) {
-  const { data } = useKept(), [busy, hold] = useState(false), [opening, setOpening] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => timed(x) && x.token === tokenOf(up)), k = open ?? data?.find(timed), place = usePlace(up)
+  const { data } = useKept(), [busy, hold] = useState(false), [opening, setOpening] = useState(false), up = useStore((x) => (x.demo ? null : x.session)), open = up && data?.find((x) => x.rec.fastestN !== null && x.token === tokenOf(up)), k = open ?? data?.find(timed), place = usePlace(up)
   // Its line is read off the recording once, after the card is there.
   useAsync(async () => { if (k && !artOf(k.rec)) { await look(k.rec); return true } return false }, [k?.rec.id, k?.rec.savedAt], 'still')
   if (!k || (up && !open)) return <>{data ? props.none : null}</>   // one that is open and not kept has the way back to it

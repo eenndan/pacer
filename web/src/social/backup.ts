@@ -342,6 +342,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     const set: Partial<SessionRecord> = {}, lines = (s: SessionRecord) => JSON.stringify([s.sectorLines ?? [], s.sectorFrame, s.startLine ?? null, s.earth ?? null])
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!(r.sectorFrame || r.earth) && lines(r) !== lines(was) && (!(was.sectorFrame || was.earth) || other('the lines of a recording'))
+    if (r.driver && !was.driver) set.driver = r.driver
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
     if (r.steadier && was.steadier === undefined) set.steadier = true
     const wrote = (d: SessionRecord['diary']) => JSON.stringify(d && Object.entries(d).filter(([k]) => k !== 'updated').map(([k, v]) => [k, typeof v === 'string' ? shown(v) : v]).sort())

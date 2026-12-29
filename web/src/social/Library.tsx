@@ -61,6 +61,8 @@ const NO_RECORD = 'none'
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
+/** A day is looked for by its best lap: one's own, and of one track. */
+const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => driven(k) && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && own.every((k) => trackAt(k.rec) === trackAt(own[0]!.rec)) ? <small class="k-meta">{plural(of.length, 'run')}, your best {lapTime(Math.min(...t))}</small> : null }
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files, demo } = store.get(), refs = refsOf(files), r = s && !demo && refs[0] ? homeOf(all, s.key, refs) : undefined
@@ -153,7 +155,7 @@ function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where
         {picking && can ? <span class="lib-pick">{picked || null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
         {bad ? <span class="lib-bad" title={FILES[files][1]}><Icon name="warning-circle" size={16} />{bad}</span> : null}
       </button>
-      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
+      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, rec.driver, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
         <button type="button" class="k-icon-btn lib-dots" aria-label={`More for ${name}`} onClick={props.onMore}><Icon name="dots-three" /></button></div>
     </li>
   )
@@ -244,7 +246,7 @@ export default function Library() {
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -312,9 +314,9 @@ export default function Library() {
           <p class="soc-sr" role="status">{rows.length < all.length ? `${rows.length} of ${plural(all.length, 'recording')}` : plural(all.length, 'recording')}</p>
           {groups.map(([d, of]) => (
             <section key={d || 'all'} aria-label={d || 'Recordings'}>
-              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a> : null}</h2> : null}
+              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <><a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a>{bestToday(of)}</> : null}</h2> : null}
               <ul class="lib-grid">
-                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={byDays && !months ? '' : short(drivenAt(k.rec))} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
+                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={!byDays || months ? short(drivenAt(k.rec)) : driven(k) ? new Date(k.rec.wall!).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : ''} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
               </ul>
             </section>
           ))}
