@@ -39,6 +39,8 @@ export function openCreate(): void {
         <Make lap={laps ? `From ${s!.track.name ?? s!.name}` : 'From a recording'} onVideo={row(() => dispatchEvent(new Event('pacer:add')))} onLap={row(() => (laps ? post(false) : shareALap()))} />
         {laps > 1 ? <SheetRow icon={<Icon name="rows" />} title="Post the whole session" line={`${laps} laps`} onClick={row(() => post(true))} /> : null}
         <SheetRow icon={<Icon name="plus-circle" />} title="Add to your story" onClick={row(() => setTimeout(() => void asMe(from(), () => import('../stories/AddStory').then((m) => m.openAddStory())).catch(lost), 220))} />
+        {/* Three of three coaches looked for it here (SRV-101); it was under Me, Saved. */}
+        <SheetRow icon={<Icon name="bookmark-simple" />} title="Put laps together" line="A collection, for you or for others" onClick={row(() => setTimeout(() => void asMe(from(), () => import('./Collect').then((m) => m.newWithLaps())).catch(lost), 220))} />
         <SheetRow icon={<Icon name="file-arrow-up" />} title="Open a lap file" line="From a friend" onClick={row(chooseLapFile)} />
         {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
       </>
@@ -55,6 +57,8 @@ export function openMore(): void {
       {/* Whoever runs one looked for it here and went round (SRV-101); on one's own page "Find a club" stood over one's laps. */}
       <SheetRow icon={<Icon name="users" />} title="Clubs" line="Yours, and others to join" href="#/clubs" />
       <SheetRow icon={<Icon name="chat-circle-dots" />} title="Reviews" line="Asked of you, and your own" href={to.reviews()} />
+      {/* A phone that never had a recording has "Add video" for Create, and there was no other way to these but by Me (SRV-98). */}
+      <SheetRow icon={<Icon name="bookmark-simple" />} title="Collections" line="Laps put together, and those you saved" href="#/me?saved" />
       <SheetRow icon={<Icon name="flag-checkered" />} title="Duels" href={to.duels()} />
       <SheetRow icon={<Icon name="trophy" />} title="Season" line="Your year in a few pictures" href={to.recap(String(new Date().getFullYear()))} />
       <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />

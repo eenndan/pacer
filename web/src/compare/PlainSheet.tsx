@@ -1,6 +1,7 @@
 // My lap beside a video that has no telemetry (WEB-286): a helmet camera's, a phone's. The marking sheet and its player, a chunk of its own that no
 // comparison loads. The video is stopped where the kart crosses the line and, if one likes, in the corners, beside my own picture of the same place;
 // then the two go in step by place (plain.ts), on the player's engine. It never becomes a lap: nothing here reaches the studio, a post or a board.
+import { inWords } from '../kit/inWords'
 import type { MutableRef } from 'preact/hooks'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
@@ -199,7 +200,7 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
   const early = useRef(false)
   const pair = useMemo(() => paired(tele.t, film?.t ?? tele.t, marks), [marks, film])
   const paint = (f: number) => {
-    if (bar.current) bar.current.value = String(f)
+    if (bar.current) { bar.current.value = String(f); inWords(bar.current, `${Math.round(100 * f)}% of the lap`) }
     if (said.current) said.current.textContent = `${Math.round(f * 100)}% of the lap`
     dot.current(f)
   }
