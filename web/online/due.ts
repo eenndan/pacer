@@ -57,6 +57,15 @@ export async function carry<T>(path: string, body: string, bare: boolean, f: (n:
 /** They signed out, or somebody else is signed in by now: it is not said in their name. */
 export class Left extends Error {}
 
+/** The messages that a closed page left and that are sent now, by the draft they had (mine.ts): the page was gone before it had written that they are no longer a draft, and they came back into their field (SRV-94). */
+export const wentAs = new Map<string, { text: string; attach?: unknown }>()
+function went(path: string, body: string): void {
+  if (path !== 'community/messages/send') return
+  const { 0: thread, 1: m } = JSON.parse(body) as { 0: string; 1: { text: string; attach?: unknown } }
+  wentAs.set(`typed.${thread}`, m)
+  dispatchEvent(new Event('pacer:went'))
+}
+
 /** What closed pages left goes now, each once. `missed`: not now, it stays. `done`: each that was answered, or why it was refused. True: something stays. */
 export async function finish(ask: (path: string, body: string) => Promise<unknown>, missed: (e: unknown) => boolean, done: (path: string, v: unknown, refused?: Error) => void): Promise<boolean> {
   const me = who(), stays = new Set<string>()
@@ -67,7 +76,7 @@ export async function finish(ask: (path: string, body: string) => Promise<unknow
       const go = async (): Promise<void> => {
         // Another tab had it meanwhile; and none goes before the one of its kind that was pressed first.
         if (me !== who() || stays.has(d.path) || !localStorage.getItem(KEY + id)) return
-        try { done(d.path, await ask(d.path, d.body)) } catch (e) { if (missed(e)) return void stays.add(d.path); done(d.path, null, e as Error) }
+        try { done(d.path, await ask(d.path, d.body)); went(d.path, d.body) } catch (e) { if (missed(e)) return void stays.add(d.path); done(d.path, null, e as Error) }
         write(id, null)
       }
       // Held: by another tab that is at it, or still by the page that was closed a moment ago. It is looked for once more either way.
