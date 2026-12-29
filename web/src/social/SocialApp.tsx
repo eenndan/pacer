@@ -131,6 +131,7 @@ function SocialApp() {
 export function warm(home: boolean): void {
   if (!home) {
     ahead(location.hash)
+    requestAnimationFrame(() => setTimeout(() => day(0)))   // the first date a browser writes costs: after a picture of the page, and while its files are on their way
     return
   }
   void import('../stories/StoryRow').catch(() => {})
@@ -177,7 +178,7 @@ export function mountSocial(el: HTMLElement): void {
   const from = performance.now(), later = (): void => {
     if (el.querySelector('[aria-busy=true]') && performance.now() - from < 60_000) setTimeout(later, 1000)
     else {
-      day(0)   // the first date costs; by now a worker has had it (kit/art.worker.ts, SRV-100)
+      day(0)   // the first date costs; by now a worker has had it (world/poster.worker.ts, SRV-100)
       setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
     }
   }

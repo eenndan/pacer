@@ -58,11 +58,20 @@ export const mapPlugin = () => ({
       const rows = s.split(' ').map((r) => r.split(':')), to = new Map(rows.map(([k, of]) => [k, of?.split(',').map((d) => place.get(rows[parseInt(d, 36)][0])).join() ?? '']))
       return order.map(([k]) => to.get(k) ?? '').join(' ').trimEnd()
     }
-    const text = new Map(), name = new Map(all.map((f) => [f, cut(f)]))
-    for (const f of all.filter((x) => x.endsWith('.js'))) {
-      const js = readFileSync(join(at, f), 'utf8'), page = key.has(f) && !inWorkers.has(f)
-      const is = js.replace(said, (whole, rel = '', stem, js = '') => {
-        const of = stem.endsWith('.css') ? stem : `${stem}.js`
+    const name = new Map(all.map((f) => [f, cut(f)])), at7 = (stem) => (stem.endsWith('.css') ? stem : `${stem}.js`), text = new Map(all.filter((f) => f.endsWith('.js')).map((f) => [f, readFileSync(join(at, f), 'utf8')]))
+    /** `js` with every file in it called as `to` says, as something that is asked for or in a list of names. */
+    const with_ = (js, to) => js.replace(said, (_, rel = '', stem, js = '') => to(at7(stem), rel, js))
+    // A worker's files name each other, so each goes by its own text and by those of all it leads to, before any of them has a name. Rollup's own signs do not do: they know nothing of what a file is called here,
+    // and a browser would keep one for good that asks for a neighbour under the name of another build.
+    const plain = new Map([...inWorkers].map((f) => [f, with_(text.get(f), (of, rel, js) => rel + (key.get(of) ?? name.get(of)) + js)]))
+    for (const f of inWorkers) {
+      const under = new Set(), go = (x) => { if (!under.has(x)) { under.add(x); const c = bundle[`assets/${x}`]; for (const d of [...c.imports, ...c.dynamicImports]) go(own(d)) } }
+      go(f)
+      name.set(f, file(key.get(f), hash([f, ...[...under].filter((x) => x !== f).sort((x, y) => (key.get(x) < key.get(y) ? -1 : 1))].map((x) => plain.get(x)).join('\n')).slice(0, SIGNS)))
+    }
+    for (const [f, js] of text) {
+      const page = key.has(f) && !inWorkers.has(f)
+      const is = with_(js, (of, rel, js) => {
         if (page && key.has(of) && (rel && js === '.js"' || !rel && !js)) return rel ? `"${key.get(of)}"` : key.get(of)
         if (!page && key.has(of) && !inWorkers.has(of)) throw new Error(`map-plugin: ${f} is a worker's, and leads to ${of}, which is the page's`)
         return rel + name.get(of).replace(/\.js$/, '') + js

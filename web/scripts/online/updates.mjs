@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { mp4 } from '../../../server/scripts/files.mjs'
-import { oldServer, until, wait } from './oldserver.mjs'
+import { oldServer, until, wait, whichBuild } from './oldserver.mjs'
 
 const commit = process.argv[2], salt = Math.random().toString(36).slice(2, 6)
 if (!commit) { console.error('node scripts/online/updates.mjs <commit> [--keep]'); process.exit(1) }
@@ -22,7 +22,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.stack.split('\n').slice(0, 3).join(' '))); page.on('response', (r) => { if (r.status() >= 500 || (r.status() === 404 && r.url().includes('/assets/'))) errors.push(`${r.status()} ${new URL(r.url()).pathname}`) })
   const ask = (path, ...a) => page.evaluate(async ([path, a]) => { const r = await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v]))) })).json(); if (r.error) throw new Error(`${path}: ${r.error.code} ${r.error.message}`); return r.value }, [path, a])
   const go = (h) => page.evaluate((x) => { location.hash = x }, h), put = (b) => page.evaluate(async (b) => ({ $blob: (await (await fetch('/api/blob', { method: 'PUT', body: new Uint8Array(b) })).json()).value.key }), [...b])
-  const shown = () => page.evaluate(() => [...document.scripts].map((s) => s.src).find((s) => /assets\/index-/.test(s))?.replace(/^.*?assets/, 'assets')), box = () => page.getByRole('main').getByRole('textbox').first(), word = () => page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).filter({ visible: true }).first()
+  const shown = async () => whichBuild(await page.content()), box = () => page.getByRole('main').getByRole('textbox').first(), word = () => page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).filter({ visible: true }).first()
   const rows = (name, store) => page.evaluate(([name, store]) => new Promise((yes) => { const q = indexedDB.open(name); q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => yes([]); q.onsuccess = () => { const g = q.result.transaction(store).objectStore(store).getAll(); g.onsuccess = () => { q.result.close(); yes(JSON.parse(JSON.stringify(g.result))) } } }), [name, store])
 
   // ---- in the old one

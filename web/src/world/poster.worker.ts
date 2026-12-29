@@ -34,5 +34,5 @@ onmessage = ({ data }: MessageEvent<PosterJob | ClipAsk>) => {
   void (clips ??= import('./clip.worker')).then((m) => m.asked(data), (e) => setTimeout(() => { throw e }))   // out of the promise, or the page is told of no error
 }
 
-// A date, for the page: see kit/art.worker.ts.
+// The first date that is written in a browser takes a slow phone a sixth of a second, in which nothing else moves, and what it is made of is there once for the page and its workers: on Home, which has time for it, this one writes it (SRV-100).
 void new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short' })
