@@ -77,7 +77,7 @@ export default {
     await page.setViewportSize({ width: 375, height: 667 })
     await page.goto('about:blank')
     await go('?social-as=apex_otter#/compare/s1/s39')
-    await page.locator('.cs-loss li').first().waitFor()
+    await page.locator('.cs-loss').waitFor()
     const low = await page.locator('.k-tabs').evaluate((e) => e.getBoundingClientRect().bottom - document.querySelector('#nav').getBoundingClientRect().top)
     expect(low < 0, `the tabs are ${low} px under the bar`)
     const two = await page.getByRole('group', { name: 'The laps compared' }).locator('.cs-lap .who').allInnerTexts()
