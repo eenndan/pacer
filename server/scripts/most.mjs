@@ -1,6 +1,8 @@
 // `npm run most`: that no question comes to read more of the store than it did (SRV-99). In the small stores of the other checks a question that goes through everybody's laps reads as few rows as one that does not,
 // and with 20,000 drivers it holds up all of them: "whom I follow, at this track" read 1.9 million before anybody looked. So a town is laid in, always the same (many.mjs), the server set on it, every question of the
 // pages (asked.mjs) asked as one who follows hundreds, one who follows few and nobody, and what each reads is held against most.json: a fifth more, and it is red.
+// And what one does (does.mjs), rows read and written, by who has many followers: only what is looked at was held here, and for two days a lap shared by somebody with followers at a busy track read 140 million rows, held up everybody
+// for a minute and was refused, while all was green.
 // Read less on purpose, or more for a reason: `npm run most -- --write`, and look at the difference. A question that is new has to stand in asked.mjs, or in NOT below with why it need not.
 //   --state <folder>: a town laid in before, which is kept (`many.mjs` with the sizes below). --show: all of them, the most first.
 import { spawnSync } from 'node:child_process'
@@ -8,13 +10,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { asked } from './asked.mjs'
+import { does } from './does.mjs'
 import { own } from './own.mjs'
 
 const args = process.argv.slice(2), has = (a) => args.includes(a), of = (a) => (has(a) ? args[args.indexOf(a) + 1] : undefined), here = new URL('.', import.meta.url).pathname, file = join(here, 'most.json')
-const SIZE = ['--town', '--laps', '12000', '--people', '3100', '--tracks', '250'], READERS = { most: 'many_7', few: 'many_2900', nobody: undefined }
+const SIZE = ['--town', '--laps', '12000', '--people', '3100', '--tracks', '250'], READERS = { most: 'many_7', few: 'many_2900', nobody: undefined }, DOER = 'many_7'
 /* What it does not see: a town has nothing in some tables (words in a day or a duel, highlights, what is laid by, reports, points on a corner), so a question that goes through all of one of those reads nothing here. */
 /** A fifth more, and a few rows: what is counted from "now" is a little other every day. */
-const may = (had) => Math.round(had * 1.2 + 60)
+const may = (had, kind) => Math.round(had * 1.2 + (kind === 'wrote' ? 6 : 60))
 /** So many more are shut out, and all of them are read no more often than that by all the questions together: before SRV-99 it was 782 times. */
 const OUT = 1000, READ_OUT = 230
 /** Questions no page asks as it opens, by why. */
@@ -72,6 +75,15 @@ try {
       console.log(`${is ? 'ok  ' : 'FAIL'} with ${OUT} more who are shut out: all of them read ${grown.toFixed(0)} times by all questions together, ${READ_OUT} at most`)
     }
   }
+  // Last, for it changes the store. As who shares and is followed by hundreds, at the fullest track.
+  const doer = Object.assign(await as(DOER), { handle: DOER }), gone = []
+  await does(doer, async (name, path, ...a) => {
+    const r = await doer.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(a.flatMap((v, i) => (v === undefined ? [] : [[i, v]])))) }), text = await r.text(), cost = JSON.parse(r.headers.get('x-cost') ?? '[]'), sum = (i) => cost.reduce((n, x) => n + x[i], 0)
+    if (!r.ok) gone.push(`${name}: ${r.status} ${text.slice(0, 120)}`)
+    now[`${path}, ${name}`] = { read: r.ok ? sum(0) : `refused, ${r.status}`, wrote: r.ok ? sum(1) : `refused, ${r.status}` }
+    return r.ok ? JSON.parse(text).value : null
+  })
+  if (gone.length) { bad++; console.log(`FAIL not done: ${gone.join(' | ')}`) }
   const none = reads.filter((p) => !seen.has(p) && !Object.values(NOT).some((r) => r.test(p)))
   if (none.length) { bad++; console.log(`FAIL what do these read? They are to stand in scripts/asked.mjs, or in NOT here with why not: ${none.join(', ')}`) }
 } finally { await server.end(); if (dir) rmSync(dir, { recursive: true, force: true }) }
@@ -82,10 +94,10 @@ for (const [k, v] of Object.entries(now)) for (const [kind, n] of Object.entries
   const had = was[k]?.[kind]
   if (had === undefined) { bad++; console.log(`FAIL ${k}: ${n} rows, and no figure for it yet (npm run most -- --write)`) }
   else if (typeof n !== typeof had || (typeof n === 'string' && n !== had)) { bad++; console.log(`FAIL ${k}, for ${kind}: ${n}, where it was ${had}`) }
-  else if (n > may(had)) { bad++; console.log(`FAIL ${k}, for ${kind === 'nobody' ? 'nobody signed in' : `one who follows ${kind}`}: ${n} rows, where it was ${had}`) }
+  else if (n > may(had, kind)) { bad++; console.log(`FAIL ${k}, for ${kind === 'nobody' ? 'nobody signed in' : kind === 'read' || kind === 'wrote' ? `what it ${kind}` : `one who follows ${kind}`}: ${n} rows, where it was ${had}`) }
   else if (n < had * 0.7 - 60) less.push(k)
 }
 for (const [k, v] of Object.entries(was)) for (const kind in v) if (now[k]?.[kind] === undefined) { bad++; console.log(`FAIL ${k} has a figure for ${kind} and is asked no more`) }
 if (less.length) console.log(`     less than it was, so write it down (npm run most -- --write), or it may creep back: ${[...new Set(less)].join('; ')}`)
-console.log(`${bad ? 'FAIL' : 'ok  '} ${Object.keys(now).length} questions, each as three readers, ${took()}${bad ? `: ${bad} to look at` : ''}`)
+console.log(`${bad ? 'FAIL' : 'ok  '} ${Object.keys(now).length} questions, each as three readers, and what one does, ${took()}${bad ? `: ${bad} to look at` : ''}`)
 process.exit(bad ? 1 : 0)

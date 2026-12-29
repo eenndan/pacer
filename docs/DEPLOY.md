@@ -206,6 +206,9 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
 | **in all, first month → after a year** | **about $12 → $95** | **about $110 → $915** |
 
+**For 100, 1,000 and 20,000 drivers** (SRV-99, 2026-12-29, measured anew, *an estimate* all the same): $5.5, $13 and $275 in the first month, $13, $92 and $1,870 in the twelfth, nearly all of it clips. Line by line, with what is supposed:
+[many-drivers.md](research/many-drivers.md), "A Sunday evening, a race day, and what a month costs"; to suppose something else: `node server/scripts/month.mjs`.
+
 **A day of 20,000 drivers** (SRV-99, 2026-12-28): each spends one long evening (`web/scripts/online/spent.mjs`: 18 pages, some 380 questions and 390 files, on a store of 20,000 drivers), by D1's prices without what the plan has of it. *Estimate*: such a day is
 more than a race day would be, and at 20 visits a month of 150 questions or files each of them does a tenth to a fifth of it.
 

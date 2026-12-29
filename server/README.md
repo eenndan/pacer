@@ -27,3 +27,4 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - What a full store costs: `node scripts/many.mjs` (20,000 laps in `.many`), then the server on it and `node scripts/many.mjs --time`.
   `--town` makes 5,000 people and 50,000 laps (700 MB); `PACER_SERVER=... node scripts/cost.mjs` says what each question reads, `crowd.mjs 250` asks many at once. Not on a state you want to keep.
   `--city` makes 20,000 people and 200,000 laps (1.5 GB); `writes.mjs` says what each change costs, `cost.mjs --sweep` what the clean-up reads, and with `--plans` either one names the tables gone through whole.
+  `sunday.mjs` lets 200 people have the evenings that browsers had (`web/scripts/online/spent.mjs`), `raceday.mjs` has sixty at a track and two who type, `month.mjs` says what a month comes to at Cloudflare's prices.

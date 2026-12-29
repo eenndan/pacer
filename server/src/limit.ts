@@ -86,8 +86,10 @@ export const most = (env: Ctx['env']): number => +(env.DB_MOST ?? 0) || 10_000 *
 /** So full of that, that nobody new lays more into it; and that nobody at all saves anything long, for signing in, leaving and every short word need the rest (SRV-102). */
 const FULL = 0.9, FULL_ALL = 0.95
 export const NO_ROOM = 'There is no room on this server to save anything more just now. What is here can still be read, taken along and deleted.'
-/** Counted each time from here on; what is less by chance, one in fifty for all fifty: else the counting would cost more than what is counted. */
-const EACH = 10_000, EACH_BYTE = 2000, ONE_IN = 50
+/** What a question cost is written down by chance, the dearer the likelier, and then for all that were not: in steps of a million, but one in two hundred at the least. The mean is what it cost, and nobody is taken for more than a
+ *  million too much at once, of the sixty and more that a day has (five, where their line has used up its own). It was one in fifty, and each from 10,000 on, which a press on Like is for its eleven rows: with every tenth question of a
+ *  minute the counting was a third of all that an evening cost (SRV-99.32). Bytes from `EACH_BYTE` on are counted each time. */
+const STEP = M, ONE_IN = 200, EACH_BYTE = 2000
 const dayOf = (c: Ctx): number => Math.floor(c.now / DAY)
 /** The rows a question is counted in: `cost` and `stored`, each of whoever asks, of the line's guests and new accounts, and of all on it. */
 function keys(c: Ctx) {
@@ -106,10 +108,10 @@ export function over(c: Ctx, writes = false): Sql {
 export const writes = (path: string): boolean => { const [kind, a = '', b = ''] = path.split('/'), all: Record<string, Record<string, string>> = kind === 'community' ? COMMUNITY : kind === 'more' ? MORE : { [a]: SOCIAL }; return Object.hasOwn(all, a) && Object.hasOwn(all[a]!, kind === 'social' ? a : b) && all[a]![kind === 'social' ? a : b] === 'writes' }
 /** What signing in, looking after the account and leaving need, and to report a problem: they go on when the day is over for whoever asks (limit.ts). */
 export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close', 'comeBack'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
-/** Of the questions of a minute every tenth is written down, for all ten: counted here in between, by each instance for itself, so that one has at most nine more a minute with each, and nobody is turned away before their time. (By
+/** Of the questions of a minute every fortieth is written down, for all forty: counted here in between, by each instance for itself, so that one has at most thirty-nine more a minute with each, of 600 or 1,200, and nobody is turned away before their time. (By
  *  chance, as `charge` does it, somebody who asked 514 was taken for 600.) Each was a row written, which costs as much as a thousand read: more than all that the questions themselves read (SRV-99.23). */
-const ASKED_IN = 10, asked = { min: 0, n: new Map<string, number>() }
-function tenth(key: string, min: number): boolean {
+const ASKED_IN = 40, asked = { min: 0, n: new Map<string, number>() }
+function isWritten(key: string, min: number): boolean {
   if (asked.min !== min) { asked.min = min; asked.n.clear() }
   const n = (asked.n.get(key) ?? 0) + 1
   asked.n.set(key, n)
@@ -119,7 +121,7 @@ function tenth(key: string, min: number): boolean {
 export async function admit(c: Ctx, { free = false, writes = false } = {}): Promise<void> {
   const min = Math.floor(c.now / 6e4), most_ = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`, asks = (): Promise<unknown> => c.one(sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most_}`)
   // Where nothing more can be written down, what this instance counted itself still holds.
-  if (!(tenth(key, min) ? await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most_} RETURNING n`).catch((e: unknown) => { if (isFull(e)) return (asked.n.get(key) ?? 0) < most_ && asks(); throw e }) : await asks())) {
+  if (!(isWritten(key, min) ? await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most_} RETURNING n`).catch((e: unknown) => { if (isFull(e)) return (asked.n.get(key) ?? 0) < most_ && asks(); throw e }) : await asks())) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
     if (!r.stored) throw new SocialError('unavailable', LOT)
     // The line's first: of IPv6 it has 65,536 networks, and each would have a row of its own.
@@ -159,10 +161,10 @@ export async function dear(c: Ctx, path: string, args: readonly unknown[]): Prom
 export const FILE = 360
 /** After each, however it ended: what it cost, and what it laid into the database, to whoever asked and to the line they are on. Said twice, only what came since is counted. */
 export function charge(c: Ctx, more = 0): void {
-  const is = c.read + ROW_WRITTEN * Math.min(c.wrote, WRITTEN_MOST) + REQUEST + more, bytes = c.stored - c.taken, each = is >= EACH || c.stored >= EACH_BYTE || c.taken > 0
+  const is = c.read + ROW_WRITTEN * Math.min(c.wrote, WRITTEN_MOST) + REQUEST + more, bytes = c.stored - c.taken, chance = c.stored >= EACH_BYTE || c.taken > 0 ? 1 : Math.min(1, Math.max(is / STEP, 1 / ONE_IN))
   c.read = c.wrote = c.stored = c.taken = 0
-  if (!each && Math.random() * ONE_IN >= 1) return
-  const k = keys(c), ends = (dayOf(c) + 1) * DAY, of = (x: { own: string; fresh: string; all: string }, n: number) => (n ? [...(c.me ? [x.own] : []), ...(isNew(c) ? [x.fresh] : []), x.all].map((key) => ({ key, n: each ? n : n * ONE_IN })) : [])
+  if (Math.random() >= chance) return
+  const k = keys(c), ends = (dayOf(c) + 1) * DAY, of = (x: { own: string; fresh: string; all: string }, n: number) => (n ? [...(c.me ? [x.own] : []), ...(isNew(c) ? [x.fresh] : []), x.all].map((key) => ({ key, n: Math.round(n / chance) })) : [])
   c.later(c.batch([...of(k.cost, is), ...of(k.stored, bytes)].map(({ key, n }) => sql`INSERT INTO limits (key, n, ends_at) VALUES (${key}, ${n}, ${ends}) ON CONFLICT (key) DO UPDATE SET n = n + ${n}`)))
 }
 
