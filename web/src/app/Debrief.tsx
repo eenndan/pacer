@@ -337,13 +337,7 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     box.remove()
     if (from) return focusBack(from)
     // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
-    // The page under it may come only now (boot.ts `under`): who pressed at once stood at that button again, for good. Until it is there, or they went on themselves (SRV-99).
-    const at = document.activeElement, on = (left: number): void => {
-      if (document.activeElement !== at && document.activeElement !== document.body) return
-      const to = [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)
-      if (to) to.focus({ preventScroll: true }); else if (left) setTimeout(() => on(left - 1), 50)
-    }
-    if (at === document.body || at?.closest('#nav, #topbar')) on(100)
+    if (document.activeElement === document.body || document.activeElement?.closest('#nav, #topbar')) [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)?.focus({ preventScroll: true })
   })
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)
