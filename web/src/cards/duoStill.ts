@@ -20,7 +20,7 @@ export type DuoShape = keyof typeof DUO_SHAPES
 export type DuoLayout = 'stack' | 'split' | 'wipe' | 'ghost' | 'pip' | 'map'
 
 /** Who drove a lap, as the clip says it. */
-export interface DuoWho { name: string; seed: number; lapTimeS: number; /** By an invented driver, or of the demo: it cannot be left out. */ sample: boolean }
+export interface DuoWho { name: string; seed: number; lapTimeS: number; /** Instead of the lap time: "32.5 s", where a hand took it. */ took?: string; /** By an invented driver, or of the demo: it cannot be left out. */ sample: boolean }
 export interface DuoWords { track: string; /** Class and conditions; ''. */ about: string; stretch: string; where: string; says: readonly [string, string] }
 export interface DuoAsk {
   answer: CompareAnswer; slots: Pair<number>; who: Pair<DuoWho>; faces: Pair<CanvasImageSource>; words: DuoWords
@@ -113,7 +113,7 @@ function plate(c: C, w: DuoWho, img: CanvasImageSource, x: number, y: number, mo
   c.shadowColor = '#000a'
   c.shadowBlur = 10
   line(c, w.name, tx, y + 40, room, 42, THEME.fg, 700, align)
-  const t = line(c, lapTime(w.lapTimeS), tx, y + 88, room, 42, THEME.fg, 700, align)
+  const t = line(c, w.took ?? lapTime(w.lapTimeS), tx, y + 88, room, 42, THEME.fg, 700, align)
   c.shadowBlur = 0
   if (!w.sample) return
   // Beside the time where there is room, under it where there is not.
@@ -217,7 +217,7 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
     const x = mid + (i ? off : -off), w = q.who[i]
     face(e, q.faces[i], x, y0 + R, R, ink.slots[i], i + 1)
     line(e, w.name, x, y0 + 2 * R + 60, 2 * off - 24, 46, THEME.fg, 700, 'center')
-    line(e, lapTime(w.lapTimeS), x, y0 + 2 * R + 116, 2 * off - 24, 46, THEME.fg, 700, 'center')
+    line(e, w.took ?? lapTime(w.lapTimeS), x, y0 + 2 * R + 116, 2 * off - 24, 46, THEME.fg, 700, 'center')
     if (w.sample) tag(e, x, y0 + 2 * R + 176, 'center')
   }
   const big = tall ? 170 : 130, gy = y0 + 2 * R + 210 + big * 0.95

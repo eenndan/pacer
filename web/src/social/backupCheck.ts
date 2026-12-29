@@ -245,5 +245,7 @@ export const film = (v: unknown): Kept | null => held(() => {
   const k = obj(v), marks = list(k.marks, 200, (x) => { const m = obj(x); return { id: key(m.id, /^[\w-]{1,20}$/), at: num(m.at, 0, 1), t: num(m.t, 0, FAR_M), frame: num(m.frame, 0, 60) } })
   const inOrder = [...marks].sort((a, b) => a.at - b.at)
   if (!marks.length || new Set(marks.map((m) => m.id)).size < marks.length || inOrder.some((m, i) => i && m.t < inOrder[i - 1]!.t)) no()
-  return { lap: key(k.lap, /^\d{1,6}\.\d{3} \d{1,6}$/), name: key(k.name, /^[^\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,400}$/u), size: int(k.size, 0, 1e14), turn: int(k.turn, 0, 3) as 0 | 1 | 2 | 3, marks }
+  return { lap: key(k.lap, /^\d{1,6}\.\d{3} \d{1,6}$/), name: key(k.name, /^[^\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,400}$/u), size: int(k.size, 0, 1e14), turn: int(k.turn, 0, 3) as 0 | 1 | 2 | 3, marks,
+    ...maybe('post', k.post, (p) => key(p, /^[\w:.-]{1,120}$/)), ...maybe('who', k.who, (w) => text(w, 80, 1)), ...maybe('track', k.track, (w) => text(w, 120, 1)), ...maybe('lapS', k.lapS, (s) => num(s, 0.001, DAY_S)),
+    ...maybe('took', k.took, (t) => { const [s, off] = list(t, 2, (x) => num(x, 0, DAY_S)); return [s ?? no(), off ?? no()] as [number, number] }) }
 })

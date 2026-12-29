@@ -95,36 +95,26 @@ export default {
       await p.close()
     }
   } },
-  // SRV-104.33: at the line both stand for two seconds and it says who was first; it had gone on into the next round before one could read it (six of six). "Pause" then stays there.
+  // SRV-104.33, .43: at the line both stand and it says who was first, until somebody presses: after two seconds it had gone on into the next round before one could read it (two of two).
   'compare-finish': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const won = page.locator('.cmp-finish'), paused = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused))
     const near = async (at) => { await page.goto('about:blank'); await go(`?social-as=tuck_n_roll#/compare/${at}?at=0.93`); await page.locator('.cmp-stage video').nth(1).waitFor(); await on('button', 'Play').first().click(); await won.waitFor({ timeout: 40_000 }) }
     await near('s141/s23')
-    const since = Date.now(), says = (await won.innerText()).replace(/\s+/g, ' ')
+    const says = (await won.innerText()).replace(/\s+/g, ' ')
     expect(/^Finish Captain Understeer 0\.28\d s quicker$/.test(says) && await paused(), `at the line: ${says}, ${await paused() ? '' : 'they play on'}`)
-    expect(await on('button', 'Pause').first().isVisible(), 'the button says that they stand')
+    await page.waitForTimeout(4000)
+    expect(await won.count() === 1 && await paused(), 'it goes round, or no longer says who was first')
+    step('once more')
+    await on('button', 'Play').first().click()
     await won.waitFor({ state: 'detached' })
-    expect(Date.now() - since > 1300, `gone after ${Date.now() - since} ms`)
     await plays(page, 2)
-    expect((await page.locator('.cmp-stage video').first().evaluate((v) => v.currentTime)) < 6, 'it does not go round')
-    step('stopped at the line')
+    expect((await page.locator('.cmp-stage video').first().evaluate((v) => v.currentTime)) < 6, 'it does not begin again')
+    step('sent elsewhere it says so no more, and stays there')
     await near('s141/s23')
-    await on('button', 'Pause').first().click()
-    await on('button', 'Play').first().waitFor({ timeout: 2000 })
-    await page.waitForTimeout(3000)
-    expect(await won.count() === 1 && await paused(), 'stopped there it goes on, or no longer says who was first')
     await page.locator('.cmp-scrub input').evaluate((e) => { e.value = '500'; e.dispatchEvent(new Event('input', { bubbles: true })) })
     await won.waitFor({ state: 'detached' })
-    step('sent elsewhere while they stand, they play on; the loop off, they stay')
-    await near('s141/s23')
-    await page.locator('.cmp-scrub input').evaluate((e) => { e.value = '300'; e.dispatchEvent(new Event('input', { bubbles: true })) })
-    await plays(page, 2)
-    await page.goto('about:blank')
-    await go('?social-as=tuck_n_roll#/compare/s141/s23?at=0.93&loop=0')
-    await on('button', 'Play').first().click()
-    await won.waitFor({ timeout: 40_000 })
-    await page.waitForTimeout(3000)
-    expect(await won.count() === 1 && await paused(), 'with the loop off it goes round')
+    await page.waitForTimeout(600)
+    expect(await paused(), 'sent elsewhere it plays')
   } },
   // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. A corner still goes round, and the button says what a press does.
   'compare-slow-machine': async ({ page, go, on, step }) => {

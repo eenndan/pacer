@@ -1,10 +1,18 @@
 // The marks put on a video without telemetry (WEB-286), kept in this browser alone: which lap they are for, what the file is called and how large it is,
-// and where each place is in it. The file itself is not kept, and a page that is opened anew asks for it again. A backup has these
+// where each place is in it, whose lap it is beside and what came out. The film is kept as well where there is room (store/ownFilm.ts, SRV-104.44); else a page that is opened anew asks for it. A backup has these
 // (social/backup.ts); no post, no lap file and no server does: they name a file.
 import type { LapPost } from '../social/contracts'
 import type { PlainMark } from './plain'
 
-export interface Kept { lap: string; name: string; size: number; turn: 0 | 1 | 2 | 3; marks: PlainMark[] }
+export interface Kept {
+  lap: string; name: string; size: number; turn: 0 | 1 | 2 | 3; marks: PlainMark[]
+  /** The lap it is beside, by its address, and whose; its own seconds. Absent: marked before these were kept, or beside a lap of the open recording. */
+  post?: string; who?: string; track?: string; lapS?: number
+  /** From Start to Finish by hand, and what that may be off by, s. */
+  took?: [number, number]
+  /** Its files, for the copy of them here. Not in a backup. */
+  files?: { name: string; size: number; lastModified: number }[]
+}
 const KEY = 'pacer.compare.films'
 /** So many are kept, the last ones used. */
 export const MOST = 20
@@ -27,6 +35,9 @@ export function keep(k: Kept): void {
   const rest = read().filter((x) => keyOf(x) !== keyOf(k))
   try { localStorage.setItem(KEY, JSON.stringify((k.marks.length ? [k, ...rest] : rest).slice(0, MOST))) } catch { /* no storage: until the sheet is closed */ }
 }
+/** What can be gone on with from Compare's first page (OldFilms.tsx). */
+export const goesOn = (): Kept[] => read().filter((k) => k.post && k.who && k.marks.length)
+export const forget = (k: Kept): void => keep({ ...k, marks: [] })
 /** Out of a backup: in the place of those for the same lap and video, or after all that are here. False: there was no room. */
 export function takeIn(more: readonly Kept[]): boolean {
   const by = new Map([...read(), ...more].map((k) => [keyOf(k), k]))

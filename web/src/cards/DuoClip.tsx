@@ -40,7 +40,8 @@ const MP4 = 'video/mp4', SCALE = 0.5
 /** A corner is shown from this long before it to this long after it, s. */
 const LEAD_S = 1.5
 
-export interface DuoOf { /** The reference, and the lap held against it. */ slots: Pair<Slot>; answer: CompareAnswer; /** Which laps of the answer they are. */ at: Pair<number>; /** Chosen where it was opened from. */ part?: number | null }
+export interface DuoOf { /** The reference, and the lap held against it. */ slots: Pair<Slot>; answer: CompareAnswer; /** Which laps of the answer they are. */ at: Pair<number>; /** Chosen where it was opened from. */ part?: number | null; /** The second is a film lined up by hand (compare/plainClip.ts): the whole lap, and of it the time alone. */ hand?: HandOf }
+export interface HandOf { film: DuoFilm; turn: number; name: string; /** Whom it is for; '': nobody by name. */ to: string; took: string; told: Told; says: string }
 type State = { is: 'ready' } | { is: 'making'; p: ExportProgress | null } | { is: 'saved'; line: string; name: string; file: () => Promise<Blob> } | { is: 'failed'; line: string }
 type Films = Pair<DuoFilm | null>
 
@@ -48,9 +49,9 @@ const LAYOUTS: [DuoLayout, string][] = [['split', 'Side'], ['stack', 'Stack'], [
 const slug = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'lap'
 
 function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; who: Pair<DuoWho> }) {
-  const { of: { answer, slots, at: [ra, rb] }, films, faces, who } = props, ref = answer.laps[ra]!, lap = answer.laps[rb]!, { t } = ref.lap
+  const { of: { answer, slots, at: [ra, rb], hand: eye }, films, faces, who } = props, ref = answer.laps[ra]!, lap = answer.laps[rb]!, { t } = ref.lap
   const at = useMemo(() => films.map((f, i) => f && warped(f.t, (i ? lap : ref).warp)) as Pair<number[] | null>, [])
-  const most = useMemo(() => props.of.part ?? mostIn(answer, rb, ra), []), filmed = at.filter(Boolean).length
+  const most = useMemo(() => eye ? null : props.of.part ?? mostIn(answer, rb, ra), []), filmed = at.filter(Boolean).length
   const spanOf = (p: number): Span => {
     const { from, to } = answer.parts[p]!, c = answer.corners.find((x) => x.part === p), m = ref.lap.lengthM
     const brake = c ? Math.min(c.enter, ...[ra, rb].flatMap((i) => { const b = c.laps[i]!.brakeM; return b === null ? [] : [c.apex - b / m] })) : from
@@ -64,7 +65,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   const engine = useRef<ElementEngine | null>(null), job = useRef<RunHandle | null>(null), main = useRef<HTMLButtonElement>(null)
 
   // Slow through the corner that is chosen; of a longer stretch, through the one that matters most in it.
-  const slowPart = part ?? (() => { const p = mostIn(answer, rb, ra), c = p === null ? null : answer.parts[p]!; return c && c.from >= span[0] && c.to <= span[1] ? p : null })()
+  const slowPart = eye ? null : part ?? (() => { const p = mostIn(answer, rb, ra), c = p === null ? null : answer.parts[p]!; return c && c.from >= span[0] && c.to <= span[1] ? p : null })()
   const slowSpan = useMemo((): Span | null => (slowPart === null ? null : [answer.parts[slowPart]!.from, answer.parts[slowPart]!.to]), [slowPart])
   // Both stopped at the corner's brake point, apex and exit (WEB-271).
   const [Holds, setHolds] = useState<typeof import('./DuoHolds') | null>(null), [frozen, freeze] = useState<Freezes>({ s: 2, at: {} }), [at60, set60] = useState(true), can60 = films.every((v) => (v?.fps ?? 0) > 45)
@@ -92,12 +93,12 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   }, [span, part])
   const laid = useMemo(() => layDuo({
     align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slotLevel(answer, ra, rb),
-    words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
+    words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: eye ? [eye.says, 'No GPS in the second film: lined up by eye.'] : stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
   }), [shape, layout, map, crops, span, part, slow])
   const made = useMemo(() => {
     const holds = stops.flatMap((s): DuoHold[] => { const drawn = frozen.at[s.name]; return drawn ? [{ at: s.at, s: frozen.s, name: `C${corner!.n} · ${s.name}`, says: [...s.says], drawn }] : [] })
-    const named = part === null ? '' : answer.parts[part]!.name, last = own ? { ...laid.duo.last, told: own, where: !named ? 'here' : `${/^C\d+$/.test(named) ? 'in' : 'on'} ${named}` } : laid.duo.last
-    return { ...laid, duo: { ...laid.duo, holds, last } }
+    const named = part === null ? '' : answer.parts[part]!.name, last = eye ? { ...laid.duo.last, told: eye.told, where: 'over the lap, by hand' } : own ? { ...laid.duo.last, told: own, where: !named ? 'here' : `${/^C\d+$/.test(named) ? 'in' : 'on'} ${named}` } : laid.duo.last
+    return { ...laid, duo: { ...laid.duo, holds, last, ...(eye ? { hand: { turn: eye.turn } } : {}) } }
   }, [laid, frozen, stops])
 
   const now = useRef({ made, f: span[0], ended: false, span, drawn: null as typeof made | null, hold: null as DuoHold | null, past: null as number | null, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current
@@ -215,9 +216,9 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
         {making ? null : <button type="button" class={`k-icon-btn on-media duo-play ${playing ? 'on' : ended ? 'end' : ''}`} aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : ended ? 'arrow-counter-clockwise' : 'play'} fill size={24} /></button>}
       </div>
       <div class="card-set">
-        <Strip film={film} from={t0} to={t0 + long} trace={slots[0].post.trace} at={inRow(f)} off={making} say={(v) => `${(v * long).toFixed(1)} s`} cut={[inRow(span[0]), inRow(span[1])]}
+        {eye ? null : <><Strip film={film} from={t0} to={t0 + long} trace={slots[0].post.trace} at={inRow(f)} off={making} say={(v) => `${(v * long).toFixed(1)} s`} cut={[inRow(span[0]), inRow(span[1])]}
           onAt={(v) => from(Math.min(span[1], Math.max(span[0], onLap(v))), false)} onCut={([a, b]) => { hand.current = true; pick(null); setSpan([onLap(a), onLap(b)]) }} />
-        <div class="k-chips" role="group" aria-label="Part of the lap" ref={chips}><Chip on={whole} onClick={() => choose(null)}>Whole lap</Chip>{answer.corners.map((c) => <Chip key={c.n} on={part === c.part} label={`Corner ${c.n}`} onClick={() => choose(c.part)}>C{c.n}</Chip>)}</div>
+        <div class="k-chips" role="group" aria-label="Part of the lap" ref={chips}><Chip on={whole} onClick={() => choose(null)}>Whole lap</Chip>{answer.corners.map((c) => <Chip key={c.n} on={part === c.part} label={`Corner ${c.n}`} onClick={() => choose(c.part)}>C{c.n}</Chip>)}</div></>}
         {filmed ? <div class="card-looks" role="radiogroup" aria-label="Layout">{LAYOUTS.filter(([v]) => v === 'stack' || v === 'split' || filmed > 1).map(([v, said]) => <button key={v} type="button" role="radio" aria-checked={v === layout} onClick={() => { if (!making) setLayout(v) }}><i class={`duo-${v}`} />{said}</button>)}</div> : <p class="k-meta">No video on these laps: a clip of the map.</p>}
         <Segmented label="Shape" options={(Object.keys(DUO_SHAPES) as DuoShape[]).map((s) => ({ value: s, label: s }))} value={shape} onChange={(s) => { if (!making) setShape(s) }} />
         <Shows label="Options" off={making} of={[
@@ -239,7 +240,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
             {state.is === 'saved' ? <ShareButton name={state.name} type={MP4} file={state.file} /> : null}
           </>}
         </div>
-        <p class="card-said"><span role="status">{able ? state.is === 'saved' ? state.line : `About ${Math.max(1, Math.round(bytes / 1e6))} MB, ${Math.round(fps)} pictures a second` : 'This browser cannot make a video.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
+        <p class="card-said"><span role="status">{able ? state.is === 'saved' ? `${state.line}${eye?.to ? `. Send it to ${eye.to} with any messenger` : ''}` : `About ${Math.max(1, Math.round(bytes / 1e6))} MB, ${Math.round(fps)} pictures a second` : 'This browser cannot make a video.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
       </div>
     </div>
   )
@@ -251,9 +252,9 @@ function DuoClip(props: { of: () => Promise<DuoOf> }) {
   useEffect(() => {
     let gone = false, films: Films | null = null
     void (async () => {
-      const of = await props.of(), names = namesOf(of.slots), who = of.slots.map((x, i) => ({ name: names[i]!, seed: x.post.author.avatarSeed, lapTimeS: x.post.lapTimeS, sample: sampleLap(x) })) as Pair<DuoWho>
+      const of = await props.of(), names = namesOf(of.slots), who = of.slots.map((x, i) => ({ ...(i && of.hand ? { name: of.hand.name, took: of.hand.took } : { name: names[i]! }), seed: x.post.author.avatarSeed, lapTimeS: x.post.lapTimeS, sample: sampleLap(x) })) as Pair<DuoWho>
       // A video that can't be had is a lap on the map.
-      const all = await Promise.all([facesOf(who), ...of.slots.map((x) => filmOf(x, () => gone).catch((e) => { console.warn('[duo] no video:', e); return null }))] as const)
+      const all = await Promise.all([facesOf(who), ...of.slots.map((x, i) => (i && of.hand ? Promise.resolve(of.hand.film) : filmOf(x, () => gone).catch((e) => { console.warn('[duo] no video:', e); return null })))] as const)
       films = [all[1]!, all[2]!]
       if (gone) films.forEach((v) => v?.close())
       else set({ of, films, faces: all[0], who })
@@ -264,9 +265,11 @@ function DuoClip(props: { of: () => Promise<DuoOf> }) {
   return got ? <Maker {...got} /> : <div class="card-both clip duo" aria-busy="true"><div class="card-view duo-wait"><p role="status">Preparing the videos</p></div><div class="card-set"><span class="k-skel duo-w1" /><span class="k-skel duo-w2" /><span class="k-skel duo-w2" /></div></div>
 }
 
-const open = (from: HTMLElement, of: () => Promise<DuoOf>) => openSheet(from, 'Save a clip', () => <DuoClip of={of} />)
+const open = (from: HTMLElement, of: () => Promise<DuoOf>, title = 'Save a clip') => openSheet(from, title, () => <DuoClip of={of} />)
 /** Of two laps on the comparison's table, with its own answer. */
 export const duoOf = (from: HTMLElement, of: DuoOf): void => open(from, async () => of)
+/** Of what is still to be put together. */
+export const duoLater = (from: HTMLElement, of: () => Promise<DuoOf>, title: string): void => open(from, of, title)
 /** Of any two laps here, by their names: `ref` is the one the other is held against. `base`: as in analyses/compared.ts. `at`: the part that is meant, in the metres of `ref`: from C6 a clip of C2 was offered (SRV-104.37). */
 export const duoOfIds = (from: HTMLElement, ref: string, lap: string, base: 0 | 1 = 0, at?: { atM: number; toM?: number }): void => open(from, async () => {
   const [a, b] = await Promise.all([slotOf(ref), slotOf(lap)])

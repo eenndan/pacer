@@ -7,6 +7,7 @@ import { setAway } from '../analysis/beside'
 import { store } from '../app/store'
 import { getAll } from './db'
 import { type ChapterRef, holdNone, type SessionRecord } from './sessions'
+import { read as marked } from '../compare/plainKept'
 
 type Ref = Pick<ChapterRef, 'name' | 'size' | 'lastModified'>
 const nameOf = (c: Ref): string => { let h = 0x811c9dc5; for (const x of `${c.name}|${c.lastModified}`) h = Math.imul(h ^ x.charCodeAt(0), 0x01000193) >>> 0; return `${h.toString(16)}-${c.size}` }
@@ -85,6 +86,8 @@ export async function keepFilm(files: readonly ChapterFile[]): Promise<boolean> 
   } finally { now = stop = null; tell() }
 }
 
+/** All that this browser has a use for: the recordings' films, and those without GPS that were lined up by hand (SRV-104.44). */
+const wanted = async (): Promise<Set<string>> => new Set([...(await getAll<SessionRecord>('sessions')).flatMap((r) => r.chapters.map(nameOf)), ...marked().flatMap((k) => (k.files ?? []).map(nameOf))])
 /** One recording's, taken out again. */
 export const dropFilm = (files: readonly ChapterFile[]): Promise<void> => alone(async () => { const dir = await folder(); for (const f of files) await dir?.removeEntry(nameOf(refOf(f))).catch(() => {}); tell() }, () => { throw new Busy() })
 /** Films of no recording in the library go, but not at once: a removal can be taken back, and a recording may not be written yet. When each was first seen without one: */
@@ -100,7 +103,7 @@ const others = async (): Promise<Set<string> | null> => {
 export async function sweepFilms(): Promise<number> {
   const dir = await folder(), theirs = dir && await others()
   if (!dir) return 0
-  const want = new Set((await getAll<SessionRecord>('sessions')).flatMap((r) => r.chapters.map(nameOf))), was = lone(), next: Record<string, number> = {}
+  const want = await wanted(), was = lone(), next: Record<string, number> = {}
   let bytes = 0
   for (const n of await names(dir)) {
     if (!want.has(n) && (!theirs || theirs.has(n))) continue
@@ -115,7 +118,7 @@ export async function sweepFilms(): Promise<number> {
 const names = async (dir: FileSystemDirectoryHandle): Promise<string[]> => { const all: string[] = []; for await (const n of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) all.push(n); return all }
 /** All of them, by the driver's press. Throws where one stays; `Busy` while one is being copied. */
 export const takeOutFilms = (): Promise<void> => alone(async () => {
-  const dir = await folder(), theirs = dir && await others(), own = theirs ? null : new Set((await getAll<SessionRecord>('sessions')).flatMap((r) => r.chapters.map(nameOf)))
+  const dir = await folder(), theirs = dir && await others(), own = theirs ? null : await wanted()
   for (const n of dir ? await names(dir) : []) if (own ? own.has(n) : !theirs!.has(n)) await dir!.removeEntry(n)
   // The recording that is open with one goes on without it.
   const { session, files } = store.get()
