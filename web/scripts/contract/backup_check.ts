@@ -120,8 +120,9 @@ for (const [f, s] of files) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)
     if (name) kept.add(name)
     // DuelPage's: which duel's end was told of in this tab (sessionStorage). The composer's: what is typed and not sent, in this tab.
+    // store.ts's: a draft for the moment until its record is written (atOnce), which is in no backup either.
     // draft.ts's: half a comment, one's own words in this tab alone (sessionStorage). No part of a backup, as half a message is none: it is gone with the tab, and signing out ends it.
-    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id') && !(f.endsWith('CardPage.tsx') && arg === 'DRAFT + id') && !(f.endsWith('social/draft.ts') && arg === 'PRE + key')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
+    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id') && !(f.endsWith('CardPage.tsx') && arg === 'DRAFT + id') && !(f.endsWith('social/draft.ts') && arg === 'PRE + key') && !(f.endsWith('community/store.ts') && arg === 'key(v.id)')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
 for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS) && !((AS_RECORDS[n] ?? '') in SAMPLES)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)
