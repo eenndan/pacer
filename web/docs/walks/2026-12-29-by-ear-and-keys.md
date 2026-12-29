@@ -11,7 +11,7 @@ The race day, the club's list and leaving were one pair's; Compare's finish, "My
 | A driver put right in the sheet: back in the list the focus was on another | hears | on that driver, wherever they stand (`data-spot`, `keepPlace.ts`) |
 | "7 2 1 + 1": a row of the day in bare figures | hears | in words |
 | Each time that was typed brought two more sentences; a list, one for each letter | both | heard only if it stays unsent; a list once one has stopped typing |
-| Writing a review, the panel at the foot covered what had the focus; a note was taken out unseen | sees | scrolled clear, on every page (`keepPlace.ts`) |
+| Writing a review, the panel at the foot covered what had the focus; a note was taken out unseen | sees | the panel is the button alone (SRV-101, meanwhile); and on every page what the keys come to is scrolled clear (`keepPlace.ts`) |
 | "After sending": the focus on a picture of the driver | hears | on "Sent to ..." |
 | A conversation opened at "Messages", up to 24 stops from the field; all of it was read out | both | opens at whose it is, then "Write a message"; what is new is read |
 | Laps chosen and attached: not counted, not said | hears | said |

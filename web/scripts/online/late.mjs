@@ -87,7 +87,7 @@ for (let t = 0; t < TIMES; t++) {
     await starts(one, name('ann'), ids.ann)
     two = await tab()
     await two.goto(`${BASE}/#/review/${asked.id}`)
-    const line = two.getByRole('textbox', { name: 'The review in one line' })
+    const line = two.getByRole('textbox', { name: 'The review in one sentence' })
     await line.waitFor()
     await deaf(two)
     await out(one)
@@ -132,7 +132,7 @@ for (let t = 0; t < TIMES; t++) {
     // 5. Their session is over, the page does not know it, and somebody else signs in there: what was half written is not theirs to go on with.
     await starts(one, name('ann'), ids.ann)
     await one.goto(`${BASE}/#/review/${asked.id}`)
-    const mine = one.getByRole('textbox', { name: 'The review in one line' })
+    const mine = one.getByRole('textbox', { name: 'The review in one sentence' })
     await mine.fill(WORD)
     await one.waitForTimeout(900 * SLOW)
     two = await tab()

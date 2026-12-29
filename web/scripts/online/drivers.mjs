@@ -70,7 +70,7 @@ try {
     await page.getByText(/^Where should mia_.* begin\? Choose a corner, then send\.$/).waitFor(); await shot('where'); return !(await mia.ask('community/reviews/reviewRequest', q.id)).reviews.length || 'it went out'
   })
   await line('and what the line says is where it begins', async () => {
-    await on('textbox', 'The review in one line').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
+    await on('textbox', 'The review in one sentence').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
     const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
   })
   await line('what they were told stands with them, and of who was told nothing that too', async () => { await go('#/drivers'); await page.reload(); await rows.nth(0).getByText(/^C2, told .*: no lap you can see since$/).waitFor(); await rows.nth(1).getByText('No review from you yet').waitFor(); await shot('told') })

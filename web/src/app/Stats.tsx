@@ -390,24 +390,24 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
             against your best lap's. A row shows the corner feeding that straight on lap {target ?? '—'}.</>}>
             <Grid name="Straights" class="stats-straights" hover="straights" by={id('straights')} heads={STRAIGHT_COLUMNS} rows={st!.straights!.rows.map(place)} />
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
-            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{straightsSays(st!.straights!.note, leadOf(s))}</p> : null}
+            {st!.straights!.note ? <p class="sc-note">{straightsSays(st!.straights!.note, leadOf(s))}</p> : null}
           </Card> : null}
           {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
             muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>
-            <Grid name="Corners by lap" class="stats-bylap" hover="bylap" by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
+            <Grid name="Corners by lap" class="stats-bylap" hover="bylap" rest by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
               const cid = s.corners?.list[k]?.n
               return <td key={k} onContextMenu={(e) => { if (cid) { e.preventDefault(); menu(r.n, cid, e) } }} onClick={(e) => {
                 if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's
                 e.stopPropagation()
                 void passes(s, (m) => m.playLapPass(s, r.n, cid))
-              }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}><span>{c}</span></td>
+              }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}><span>{/^▼\s*/.test(c) ? <><i>▼ </i>{c.replace(/^▼\s*/, '')}</> : c}</span></td>
             })] }))} />
           </Card> : null}
           {on('sectors') ? <Card id="sectors" title="SECTORS" about="Each sector's best, typical and spread over your clean laps, from your sector lines.">
             <Grid name="Sectors" class="stats-sectors" hover="sectors" by={id('sectors')} heads={SECTOR_COLUMNS} rows={st!.sectors!.map((r) => plain(r.cells))} />
           </Card> : null}
           {on('splits') ? <Card id="splits" title="SPLITS" about={`${st!.splits!.note} A row selects that lap.`}>
-            <Grid name="Splits" class="stats-splits" hover="splits" by={id('splits')} heads={st!.splits!.columns} rows={st!.splits!.rows.map(lapRow)} />
+            <Grid name="Splits" class="stats-splits" hover="splits" rest by={id('splits')} heads={st!.splits!.columns} rows={st!.splits!.rows.map(lapRow)} />
           </Card> : null}
           {/* WEB-65: STINTS (statsStints.ts): one row per run on track; no row action (the desktop has none) */}
           {on('stints') ? <Card id="stints" title={st!.stints!.heading} about={<>Each run on track and how it went: a run ends where the recording holds unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns say whether the

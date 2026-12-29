@@ -10,7 +10,8 @@ import { toast } from '../kit/toast'
 import { openSend } from '../community/send'
 import { REVIEWS, closeReview, reviewRequest } from '../community/api/reviews'
 import { whoReads } from '../community/reader'
-import type { ReviewRequest } from '../community/types'
+import type { Review, ReviewRequest } from '../community/types'
+import { api } from '../social/api'
 import { useLive } from '../community/use'
 import { useMatch } from '../watch/use'
 import type { Span } from '../compare/types'
@@ -26,6 +27,7 @@ import type { Draft } from '../reviews/drafts'
 import { named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
+import { readAsked } from '../reviews/mine'
 import { cornerAt, myBest, useLaps } from '../reviews/useLaps'
 import '../reviews/reviews.css'
 import type { PageProps } from './index'
@@ -33,16 +35,29 @@ import type { PageProps } from './index'
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
 const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
 
+/** `#/review/lap:<id>`: a review of a lap whose driver did not ask (SRV-97.21). Nothing is kept of it before it is sent. */
+const OF = 'lap:'
+async function unasked(id: string): Promise<ReviewRequest> {
+  const lap = await api.post(id.slice(OF.length))
+  if (lap.mine) throw new Error('That is your own lap.')
+  // Asked for after all, or written already: that one is meant, and no second beside it.
+  const had = (await readAsked()).filter((q) => q.lap.id === lap.id), one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
+  if (one) return one
+  if (lap.commentsFor) throw new Error("This driver doesn't take reviews from everyone.")
+  return { id, lap, ask: '', corners: [], to: {}, at: lap.createdAt, state: 'open', reviews: [], offered: true }
+}
 export default function ReviewPage({ args, q: after }: PageProps) {
-  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
+  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([id.startsWith(OF) ? unasked(id) : reviewRequest(id).catch((e) => { if ((e as { code?: string }).code === 'not-found') return null; throw e }), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
-  return live.data ? <One q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
+  // What was there and is not any more goes from the page: a review nobody asked for goes with its request, and its words stood on.
+  if (live.data && !live.data.q) return <NotHere title="That request isn't here any more." label="All reviews" href={to.reviews()} />
+  return live.data?.q ? <One key={id} q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 
 const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
 function One(props: { q: ReviewRequest; me: string; /** One came for that note (SRV-104.32): pressed in Compare on C5, the page opened at "C6. Work on this first". */ note: string | null }) {
   // Asked without a lap to hold it against, nothing said where the time goes, and an answer was a guess (SRV-101): it stands beside one's own then.
-  const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own
+  const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), may = !q.mine && q.state !== 'closed' && !own, [right, put_] = useState<Review | null>(null)
   const [beside, put] = useState<string | null | undefined>(q.vs?.id ?? (may || own ? undefined : null))   // and once it is answered: with that lap gone, what had been sent looked like another thing
   useEffect(() => { if (beside === undefined) void myBest(q.lap).then((p) => put(p?.id ?? null), () => put(null)) }, [])
   const { laps, error } = useLaps(q.lap.id, beside), vs = q.vs ?? laps?.vs
@@ -62,15 +77,15 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   // It begins at the corner that was asked about, else where most of the time is.
   useEffect(() => { if (laps && asked && !writing) { const f = asked.atM / laps.lengthM, c = cornerAt(laps, f); if (c) show(c.n); play(c ? { corner: c.n } : { f, id: asked.id }, true) } else if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   // Sent: the focus was on the driver's picture, and that it went stood above it.
-  const went = useRef<HTMLParagraphElement>(null), sent = useRef(false)
-  useLayoutEffect(() => { if (sent.current && went.current) { sent.current = false; went.current.focus() } })
-  const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
+  const went = useRef<HTMLParagraphElement>(null), sent_ = useRef(false)
+  useLayoutEffect(() => { if (sent_.current && went.current) { sent_.current = false; went.current.focus() } })
+  const writing = (may && mode === 'write') || !!right, pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
   const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
-  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
+  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me, onChange: () => { put_(open); show(open.first) } } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
-    {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
+    {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
     {q.reviews.length ? <Later load={next} with={{ q }} quiet /> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
@@ -81,7 +96,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
       <header class="k-top rv-top">
         <a class="k-icon-btn" href={to.reviews()} aria-label="All reviews"><Icon name="arrow-left" /></a>
         <a href={to.user(q.lap.author.handle)} class="rv-face" aria-label={q.lap.author.name}><Avatar user={q.lap.author} size={48} /></a>
-        <div class="rv-ask"><Heading title={q.ask} class="k-title" /><p class="k-meta">{q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
+        <div class="rv-ask"><Heading title={q.ask || (q.mine ? `${open?.by.name ?? 'Somebody'} reviewed your lap` : `Your review of ${q.lap.author.name}’s lap`)} class="k-title" /><p class="k-meta">{q.offered ? (q.mine ? 'You had not asked' : 'Not asked for') : q.mine ? `You asked ${whom || 'nobody'}` : q.lap.author.name}{q.sample ? ' · Sample' : ''} · <a href={to.track(q.lap.track.id)}>{q.lap.track.name}</a> · {q.lap.vehicleClass} · {q.lap.conditions} · <time title={full(q.at)}>{ago(q.at).replace(' ', '\u00a0')}</time></p></div>
         <div class="rv-times"><span class="a"><i /> <LapTime s={q.lap.lapTimeS} size="m" /></span>{vs ? <><span class="b"><i />{q.vs ? null : <span class="k-meta">You</span>}<LapTime s={vs.lapTimeS} size="m" /></span><p class="rv-who">{whoSaid(...(q.lap.author.id === vs.author.id ? [q.mine ? 'your lap' : 'this lap', 'the other one'] as const : [called(q.lap), called(vs)] as const), q.lap.lapTimeS - vs.lapTimeS, q.lap.author.id === vs.author.id ? ownLevel(q.lap, vs) : lapLevel(q.lap, vs))}.</p></> : null}</div>
         {/* One button sends here, and that is the review: a plane at the top was taken for it (SRV-97.7). */}
         <button type="button" class="k-icon-btn" aria-label="More" {...sheet.near} onClick={(e) => {
@@ -100,7 +115,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
             {phone ? null : tabs}
             {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
             {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-            {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { sent.current = true; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
+            {writing ? <Later key={right?.id ?? 'new'} load={write} with={{ q, laps, lit, stage, ...(right ? { was: right, onLeave: () => { put_(null); show(open?.first ?? null) } } : {}), chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: (sent?: ReviewRequest) => { if (sent && q.id.startsWith(OF)) return location.replace(to.review(sent.id)); sent_.current = !right; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent_.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; put_(null); go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}
@@ -111,10 +126,10 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   )
 }
 function menu({ SheetRow, openSheet }: typeof import('../kit/Sheet'), q: ReviewRequest, from: HTMLElement): Promise<void> {
-  return openSheet({ title: q.mine ? 'Your request' : `${q.lap.author.name}’s request` }, (close) => <>
-    <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Send this request to somebody" line="The question and the laps" onClick={() => { close(); void openSend({ kind: 'review', id: q.id }, from) }} />
+  return openSheet({ title: q.offered ? 'This review' : q.mine ? 'Your request' : `${q.lap.author.name}’s request` }, (close) => <>
+    {q.offered ? null : <SheetRow icon={<Icon name="paper-plane-tilt" />} title="Send this request to somebody" line="The question and the laps" onClick={() => { close(); void openSend({ kind: 'review', id: q.id }, from) }} />}
     <SheetRow icon={<Icon name="path" />} title="Open the lap" href={to.lap(q.lap.id)} />
     {q.vs ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Open in Compare" href={to.compare(q.vs.id, q.lap.id)} /> : null}
-    {q.mine && q.state !== 'closed' ? <SheetRow icon={<Icon name="x" />} title="Close the request" line="No more reviews; those written stay" onClick={() => { close(); void closeReview(q.id).then(() => toast('Closed'), (e) => toast(lineOf(e), { bad: true })) }} /> : null}
+    {q.mine && !q.offered && q.state !== 'closed' ? <SheetRow icon={<Icon name="x" />} title="Close the request" line="No more reviews; those written stay" onClick={() => { close(); void closeReview(q.id).then(() => toast('Closed'), (e) => toast(lineOf(e), { bad: true })) }} /> : null}
   </>)
 }

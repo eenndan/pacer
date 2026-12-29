@@ -3,13 +3,14 @@ import type { BesideRow, MyBest, MyDriver, Thread, Review, ReviewRequest } from 
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { becameSaid, otherOf, saidThere, sinceOf } from '../reviews/since'
-import type { TrackProgress } from '../social/contracts'
-import { beginsAt, namedAll } from '../reviews/facts'
+import type { LapPost, TrackProgress } from '../social/contracts'
+import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
 import { does, withWhom } from './does'
 import { askedBack, waiting, type Still } from './waiting'
+import type { Spot } from '../messages/places'
 
 let bad = 0
 const same = (is: unknown, should: unknown, what: string): void => { if (JSON.stringify(is) !== JSON.stringify(should)) { bad++; console.log(`FAIL ${what}: ${JSON.stringify(is)}, not ${JSON.stringify(should)}`) } }
@@ -63,8 +64,14 @@ same(waiting([x('ask', false, 12, 'me'), x('ask', true, 3, 'them')], [t('Hm?')])
   same(askedBack([q('q1', v('a', 'rob', 8, ['try', 'Later'], ['question', 'Which mark?'], ['question', 'Which gear?', true])), q('q2', v('b', 'rob', 20, ['question', 'Older?'])), q('q3', v('c', 'eve', 40, ['question', 'Long ago?'])), q('q4', v('d', 'ida', 9, ['question', 'And you?']))], now).all.map((o) => [o.of, o.text, o.note!.q]), [['ida', 'And you?', 'q4'], ['rob', 'Which mark?', 'q1']], 'what a review asks back: of each reviewer the newest, not what was answered, nor of last season')
   same([askedBack([q('q3', v('c', 'eve', 40, ['question', 'Long ago?']))], now).left, askedBack([q('q1', v('a', 'rob', 8, ['question', 'So?']))], now, (id) => id === 'rob'), askedBack([q('q1', v('a', 'rob', 8, ['try', 'Later']))], now).left], [true, { left: true, all: [] }, false], 'and what is left out is known, so that nobody reads "nothing"')
   same([t('“Which mark?” The board.'), t('“Which mark?” The board. Right?')].map(asked), [false, true], 'an answer that quotes the question asks nothing by it') }
+// Against whom a review holds a lap (reviews/quickest.ts), and the corners of a place.
+{ const p = (id: string, who: string, lapTimeS: number) => ({ id, author: { id: who, name: who }, lapTimeS }) as unknown as LapPost, mia = p('m', 'mia', 40.5), at = (...board: LapPost[]) => { const t = topOf(board, mia, { id: 'v' }); return t && [t.lap.id, t.first] }
+  same([at(p('b', 'ben', 39), mia), at(p('m2', 'mia', 39.5), p('b', 'ben', 40)), at(p('v', 'rob', 39)), at(p('b', 'ben', 41)), at(mia), at()], [['b', true], ['b', false], null, null, null, null], 'the quickest other driver, the quickest of all only where the driver is no quicker themselves; not the lap beside it already')
+  const s = [[1, 10, 50], [2, 53, 90], [3, 120, 160]].map(([n, fromM, toM]) => ({ n, fromM, toM }) as Spot)
+  same([cornersAt(s, { atM: 60 }), cornersAt(s, { atM: 51 }), cornersAt(s, { atM: 53, toM: 90 }), cornersAt(s, { atM: 20, toM: 130 }), cornersAt(s, { atM: 105 })], [[2], [1], [2], [1, 2, 3], []], 'the corner that was looked at, and not its neighbour') }
 const rows = [1, 2, 9].map((n) => ({ n })), at = (tips: number[], summary = '', chosen?: number, itself: number[] = []) => beginsAt({ tips: [...tips.map((corner) => ({ corner, said: true })), ...itself.map((corner) => ({ corner }))], summary, chosen }, rows)
 same(namedAll('Turn 2, then C9, and T2 again, corner 12', rows), [2, 9], 'the corners words name, each once, and none that is not there')
+same([namedAll('Leave the corner 9 km/h quicker', rows), namedAll('Out of the corner 1.5 s', rows), namedAll('In corner 9 kerb', rows), namedAll('Turn 2, more', rows)], [[], [], [9], [2]], 'a speed or a time after the word is no corner')
 same([at([]), at([1]), at([1, 1]), at([1, 2]), at([1], '', 9)], [null, 1, 1, null, 9], 'by the tips, or by what was pressed')
 same([at([], '', undefined, [2]), at([1], '', undefined, [2]), at([], 'Turn 2 first', undefined, [2])], [null, null, 2], 'a tip where the page began says nothing by itself, and is one all the same')
 same([at([], 'Turn 2 was perfect'), at([2, 1], 'Turn 2 first'), at([1], 'Turn 2 first'), at([1], 'C2 and C9'), at([1], 'Well driven')], [null, 2, null, null, 1], 'by the line, where a tip stands')
