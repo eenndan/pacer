@@ -218,8 +218,11 @@ export default {
         // The last stop of the page, and from there back: Tab leaves it for the browser's own.
         if (key === 'End') { await page.locator('.rw :is(button, input, textarea):not(:disabled)').last().focus(); continue }
         if (key) await page.keyboard.press(key)
-        const under = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body ? 'nothing' : (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}"`) })))
-        if (under === '"nothing"' || under === 'nothing') { const last = await page.evaluate(() => window.__last?.isConnected && window.__last === [...document.querySelectorAll('main :is(button, input, select, textarea, a[href]):not(:disabled)')].filter((e) => e.checkVisibility() && e.tabIndex >= 0).at(-1)); if (last) continue }
+        // Once it has come to rest: WebKit scrolls to what has the focus after it has it. A second is not what somebody waits for a ring.
+        const hidden = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body ? 'nothing' : (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}" at ${[r.x, r.y, r.width, r.height].map(Math.round)}, under ${o?.tagName}.${o?.className}`) })))
+        let under = await hidden()
+        for (let i = 0; i < 9 && under && under !== 'nothing'; i++) { await page.waitForTimeout(100); under = await hidden() }
+        if (under === 'nothing') { const last = await page.evaluate(() => window.__last?.isConnected && window.__last === [...document.querySelectorAll('main :is(button, input, select, textarea, a[href]):not(:disabled)')].filter((e) => e.checkVisibility() && e.tabIndex >= 0).at(-1)); if (last) continue }
         await page.evaluate(() => { window.__last = document.activeElement })
         if (under) wrong.push(`${key ?? 'after the note was added'}: the focus is out of sight, on ${under}`)
       }

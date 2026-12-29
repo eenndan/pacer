@@ -104,7 +104,7 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
       <div class="du-race-map"><canvas ref={layers.still} role="img" aria-label={`Both laps on the map, ${props.names[0]} and ${props.names[1]}`} /><canvas ref={layers.moving} aria-hidden="true" />
         <span ref={gap} class="du-gap tnum">Level</span></div>
       {props.bare ? null : (<>
-        <p class="k-meta du-race-key">A piece in colour: that one was quicker there{runs.length ? ', though some tell only together' : ''}. Grey: too close for GPS to tell.</p>
+        <p class="k-meta du-race-key">A piece in colour: that one was quicker there{runs.length ? ', though some tell only together' : ''}. Dashed: {props.names[1] === 'You' ? 'you' : props.names[1]}. Thin and grey: too close for GPS to tell.</p>
         <div class="du-race-bar">
           <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && run.s >= whole) run.s = 0; ended.current = false; play(!playing) }}><Icon name={playing ? 'pause' : 'play'} fill /></button>
           <input ref={slider} type="range" min={0} max={1000} defaultValue="0" aria-label="Moment of the lap" onInput={(e) => { ended.current = false; play(false); run.s = (Number(e.currentTarget.value) / 1000) * whole; layers.over(); now.current() }} />

@@ -27,7 +27,7 @@ const here = new URL('..', import.meta.url).pathname, state = resolve(of('--stat
 if (existsSync(state)) { console.error(`${state} is there already.`); process.exit(1) }
 if (city && statfsSync(here).bavail * statfsSync(here).bsize < 8e9) { console.error('That takes 3 GB, and twice as much for a while: the disk has less than 8 free.'); process.exit(1) }
 mkdirSync(state, { recursive: true })
-const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1', WRANGLER_HIDE_BANNER: 'true' }, run = (cmd, a) => { const r = spawnSync(cmd, a, { cwd: here, env, stdio: ['ignore', 'ignore', 'inherit'] }); if (r.status) process.exit(r.status) }
+const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', DO_NOT_TRACK: '1', CI: '1', WRANGLER_HIDE_BANNER: 'true' }, run = (cmd, a) => { const r = spawnSync(cmd, a, { cwd: here, env, stdio: ['ignore', 'ignore', 'inherit'] }); if (r.status) process.exit(r.status) }
 const wrangler = join(here, 'node_modules/.bin/wrangler'), d1 = (file) => run(wrangler, ['d1', 'execute', 'pacer', '--local', '--persist-to', state, '--file', file])
 run(wrangler, ['d1', 'migrations', 'apply', 'pacer', '--local', '--persist-to', state])
 run(join(here, '../web/node_modules/.bin/tsx'), ['scripts/seed.ts', join(state, 'seed.sql')])
