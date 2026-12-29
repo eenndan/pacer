@@ -6,7 +6,8 @@ import { to } from '../social/routes'
 import { lapTime } from './format'
 import { stays } from '../analysis/newer'
 import { leave, leavePosts, readAgain } from './readAgain'
-export { look } from './readAgain'   // one piece: neither is needed without the other
+export { look } from './readAgain'   // one piece to fetch, with what else goes through the kept recordings
+export { keepOthers, look as lookBeside } from './keepOthers'
 import { store, useStore } from './store'
 
 const list = (n: readonly string[]): string => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]!)

@@ -86,3 +86,5 @@ export async function keepNext(s: Session, lead: Lead, tip: string): Promise<str
   })
   return of.name
 }
+/** Asked for at the same moment: one piece to fetch. */
+export { toldHere } from './toldHere'

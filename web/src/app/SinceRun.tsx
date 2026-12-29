@@ -30,7 +30,7 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     // A camera that still ran as this one began is another kart's.
     if (!then || !d || r.wall + 1000 * (d[d.length - 1] ?? 0) + BREAK_MS > from) continue
     // What the driver wrote down since that day, or else what a coach said, comes before what the app had said: it is what one went out with (SRV-97.24, .25).
-    const day = !ran.length, first = lead(then), plan = day ? await import('./keepNext').then((m) => m.planned(then, s, trackAt(r), r.wall, from)).catch(() => null) : null, told = plan || !day ? null : await import('./toldHere').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null), went = plan ?? told, f = await factsOf(then, s, went && !(plan?.app && plan.n === first?.n) ? { n: went.n, why: '', kind: kindSaid(went.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
+    const day = !ran.length, first = lead(then), plan = day ? await import('./keepNext').then((m) => m.planned(then, s, trackAt(r), r.wall, from)).catch(() => null) : null, told = plan || !day ? null : await import('./keepNext').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null), went = plan ?? told, f = await factsOf(then, s, went && !(plan?.app && plan.n === first?.n) ? { n: went.n, why: '', kind: kindSaid(went.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue
