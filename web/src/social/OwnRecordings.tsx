@@ -22,7 +22,7 @@ const timed = (k: Kept): boolean => k.rec.fastestN !== null && !k.rec.driver
 const newest = (a: Kept, b: Kept): number => drivenAt(b.rec) - drivenAt(a.rec)
 const lapsIn = (all: readonly Kept[]): number => all.reduce((n, k) => n + k.rec.lapCount, 0)
 /** Asked again when a recording opened here has been kept, or a lap of one was shared. */
-const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late), [out, count] = useState(0); useEffect(() => { let on = true; onShared(() => { if (on) count((n) => n + 1) }); return () => { on = false } }, []); return useAsync(async () => (await kept()).sort(newest), [pb, late, out], 'still') }
+const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late), [out, count] = useState(0); useEffect(() => { let on = true; const again = () => { if (on && !document.hidden) count((n) => n + 1) }; onShared(again); document.addEventListener('visibilitychange', again); return () => { on = false; document.removeEventListener('visibilitychange', again) } }, []); return useAsync(async () => (await kept()).sort(newest), [pb, late, out], 'still') }
 const Mine = () => <span class="own-only" title="In this browser alone: nobody sees them until you share a lap"><Icon name="lock-simple" size={14} />Only you</span>
 
 /** Its best lap beside the one there is most to say about: a quicker driver here, my best before it, my usual lap. */
@@ -85,6 +85,7 @@ export default function OwnProgress(props: { /** Nothing is shared: what to say 
 }
 function OnTrack(props: { track: string; recs: SessionRecord[]; all: Kept[]; way?: number }) {
   // Each way round is a track of its own, and only a lap whose time can be trusted is a best: the library's own rules.
+  const [whole, setWhole] = useState(false)
   const { track } = props, pbs = props.recs.map(pbOf), way = props.way ?? 0
   if (!way && bothWays(pbs, track)) return <>{[1, -1].map((w) => <OnTrack key={w} {...props} way={w} recs={props.recs.filter((_, i) => pbs[i]!.way === w)} />)}</>
   const recs = props.recs, top = bestOne(pbs)?.id, best = recs.find((r) => r.id === top), key = (r: SessionRecord) => { const k = props.all.find((x) => x.rec === r)!; return `${k.token}.${r.fastestN}` }
@@ -92,10 +93,11 @@ function OnTrack(props: { track: string; recs: SessionRecord[]; all: Kept[]; way
     <div class="own-track">
       {recs.length > 1 ? null : <h3>{track}{way ? `, ${wayWord(way)}` : ''}</h3>}{/* the chart says it */}
       {recs.length > 1 ? <Later key={recs.length} load={logbook} with={{ what: 'chart' as const, recs, track, onDone: () => {} }} /> : null}
-      <ul class="own-rows">{recs.slice(0, 12).map((r) => (
+      <ul class="own-rows">{recs.slice(0, whole ? undefined : 12).map((r) => (
         <li key={r.id}><span><b>{day(drivenAt(r))}</b><small>{plural(r.lapCount, 'lap')}</small></span><LapTime s={r.fastestS} />
-          {recs.length < 2 ? null : !best || r === best ? <span class="own-best">{best ? 'Best' : ''}</span> : <a class="k-btn small" href={to.mine(key(best), key(r))} aria-label={`Compare ${day(drivenAt(r))} with your best`}>Compare</a>}</li>
+          {recs.length < 2 ? null : !best || r === best ? <span class="own-best">{best ? 'Best' : ''}</span> : !r.cached || !best.cached ? null : <a class="k-btn small" href={to.mine(key(best), key(r))} aria-label={`Compare ${day(drivenAt(r))} with your best`}>Compare</a>}</li>
       ))}</ul>
+      {recs.length > 12 && !whole ? <button type="button" class="k-btn small" onClick={() => setWhole(true)}>All {recs.length} runs</button> : null}
       {recs.length > 1 ? null : <p class="k-meta">Drive here again and this shows what changed.</p>}
     </div>
   )

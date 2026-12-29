@@ -23,7 +23,8 @@ const q = await mia.ask('community/reviews/askReview', { postId: hers.id, ask: '
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), on = (role, name) => page.getByRole(role, { name }), go = (x) => page.evaluate((y) => { location.hash = y }, x)
+  // Without the app being put by: 800 files, out of a server on the same machine, just as the first pages are pressed (SRV-94). `first`, `person`, `tabs`, `together` and others go with it.
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), on = (role, name) => page.getByRole(role, { name }), go = (x) => page.evaluate((y) => { location.hash = y }, x)
   const shot = async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${++n}-${what}.png` }) } }, rows = page.locator('.dv'), sheet = page.getByRole('dialog')
   page.setDefaultTimeout(8_000)
   page.on('pageerror', (e) => errors.push(e.message))

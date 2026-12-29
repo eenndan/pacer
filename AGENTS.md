@@ -124,7 +124,9 @@ building and running its part of `test`'s selection at `-j3`, bin-packed by CI s
 (`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs steps 2–5 before its tests and 7 after them.
 One status, `build + test + lint (macos-14 / arm64)`, needs every job, and its one deciding step
 (`_ci_shards.py verdict`) fails unless every job succeeded and the shards' records prove each
-registration ran, cleanly, exactly once. On a push to main, a tag, a manual run or the
+registration ran, cleanly, exactly once. A push to main whose very tree its pull request tested
+green is proved from that run's records instead (`_ci_shards.py proved`; in doubt the shards run).
+On a push to main, a tag, a manual run or the
 weekly schedule a `long` job runs the soak and the slow tier (`pixi run test-long`); on a PR the
 shards report them Skipped by name. Reproduce shard 2 of 2 locally, after `pixi run build`:
 `pixi run python tests/_ci_shards.py plan --shard 2/2 --out "$TMPDIR/shard.txt" && pixi run test --tests-from-file "$TMPDIR/shard.txt"`

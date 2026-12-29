@@ -17,7 +17,8 @@
 .recent-x { flex: none; width: var(--tap); height: var(--tap); margin: 2px 0; padding: 0; font-size: 22px;
   line-height: 1; background: none; border: 0; color: var(--dim); }
 .recent-x:hover { color: var(--fg); }
-@media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
+@media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: minmax(0, 1fr) auto auto; } }
+@media (max-width: 360px) { .r-laps { display: none; } }
 .home .recent-list { max-height: 144px; }   /* the band over Home's laps: three rows, then it scrolls; one on a phone (WEB-178) */
 @media (max-width: 480px) { .home .recent-list { max-height: 48px; } }
 .recent-all { float: right; color: var(--dim); font-size: 14px; font-weight: 600; text-decoration: none; }

@@ -1,5 +1,11 @@
 ### Added
 
+- Web: the library removes several recordings at once, or a whole day, and keeps your best lap at a
+  track unless you say otherwise.
+- Web: the library finds "9 August" and "2 laps", shows your best at each track with its day, and
+  says how much quicker you got since the first day there.
+- Web: a day's files put in at once are all on the first page, each by its time of day, laps and
+  best lap, with who drove; a lap somebody else drove is asked about before it is posted.
 - Web: say who drove a recording on the day's page; what a friend drove with your camera counts for
   none of your bests, and the library shows the day's best lap of your own.
 - Web: of a day's files put in at once the others are kept in the library by one press, and those
@@ -37,6 +43,8 @@
 
 ### Fixed
 
+- Web: the laps of your best recording at a track are no longer dropped to make room for newer ones,
+  and the library says which recordings have only their times left.
 - Web: a second layout at the same place no longer takes the first one's name and best times.
 - Web: two circuits of a similar shape far from each other are no longer taken for one.
 - Web: on a phone, back from another page, a recording's film has its full place again.

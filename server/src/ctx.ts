@@ -38,7 +38,7 @@ export interface Env {
   /** The migrations this Worker was made with, by name, a space between (scripts/release.mjs): before all are in the database nothing is answered (ready.ts). */
   NEEDS?: string
 }
-export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean; /** When the account was made. */ since: number }
+export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean; /** When the account was made. */ since: number; /** Which wording of the texts they accepted. */ texts?: string | null }
 
 /** What lays something of whoever asks into the database; not what is worked out for everybody by whoever comes first (finds.ts, duels.ts). */
 const OWN = /^\s*(INSERT|UPDATE)(?! (OR IGNORE )?INTO (finds|parts|corner_scores)\b)/

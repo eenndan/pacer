@@ -26,6 +26,8 @@ const likes = await Promise.all([bob, bob, eve].map((w) => w.ask(S('likeAnalysis
 ok('liked by two, once each, and one takes it back', Math.max(...likes.map((l) => l.likeCount)) === 2 && (await eve.ask(S('likeAnalysis'), x.id, false)).likeCount === 1)
 const said = await Promise.all([1, 2].map(() => bob.ask(S('commentAnalysis'), x.id, 'True', 20, key)))
 ok('a comment, once', said[0].id === said[1].id && (await nobody.ask(S('analysisComments'), x.id)).length === 1 && (await nobody.ask(S('analysis'), x.id)).commentCount === 1 && await bob.fails('invalid', S('commentAnalysis'), x.id, ' '))
+{ const more = await bob.ask(S('commentAnalysis'), x.id, 'Too much')
+  ok('taken back by who wrote it, and by nobody else', await amy.fails('not-found', S('unsayAnalysis'), more.id) && await nobody.fails('signed-out', S('unsayAnalysis'), more.id) && await bob.ask(S('unsayAnalysis'), more.id).then(() => true) && await bob.fails('not-found', S('unsayAnalysis'), more.id) && (await nobody.ask(S('analysisComments'), x.id)).map((k) => k.text).join() === 'True' && (await nobody.ask(S('analysis'), x.id)).commentCount === 1) }
 const re = await bob.ask(S('postAnalysis'), { ...draft, a: b.id, b: a.id, answers: x.id })
 ok('answered with a lap of their own', (await nobody.ask(S('answersTo'), x.id))[0].id === re.id && (await nobody.ask(S('analysis'), x.id)).answerCount === 1)
 const e = await amy.ask(S('editAnalysis'), x.id, { title: 'Mine', visibility: 'private', talk: { ...talk, words: 'There.', ms: 1 } })
@@ -133,6 +135,9 @@ ok('refused', await nobody.fails('signed-out', P('guess'), p.id, { quicker: 'a' 
 const corner = p.corners[0].n, told = await Promise.all(['a', 'b'].map((quicker) => fresh.ask(P('guess'), p.id, { quicker, corner })))
 ok('the first guess stands, and is told', told[0].mine.quicker === told[1].mine.quicker && told[0].answer.laps[0].author.handle && told[0].guesses.of >= 1 && told[0].guesses.byCorner[corner] >= 1)
 const [la, lb] = told[0].answer.laps
+const by = await nobody.ask(P('answer'), p.id, { quicker: 'b', corner }), unsaid = await nobody.ask(P('puzzle'))
+ok('signed out it is told the same, and nothing of it is kept', by.mine.quicker === 'b' && JSON.stringify(by.answer) === JSON.stringify(told[0].answer) && by.guesses.of === (await fresh.ask(P('puzzle'))).guesses.of && !unsaid.answer && !unsaid.mine && await nobody.ask(P('waiting')))
+ok('not without a guess, not of a day to come, and not to who could guess after it', await nobody.fails('invalid', P('answer'), p.id, {}) && await nobody.fails('invalid', P('answer'), p.id, { quicker: 'a', corner: 99 }) && await nobody.fails('not-found', P('answer'), `d${p.day + 1}`, { quicker: 'a' }) && await fresh.fails('invalid', P('answer'), p.id, { quicker: 'a', corner }))
 ok('the answer is true', (la.lapTimeS < lb.lapTimeS ? 'a' : 'b') === told[0].answer.quicker && Math.abs(Math.abs(la.lapTimeS - lb.lapTimeS) * 1000 - told[0].answer.totalMs) < 2)
 ok('done for the day', !(await fresh.ask(P('waiting'))) && (await nobody.ask(P('waiting'))) && (await fresh.ask(P('puzzleDays')))[0].done)
 
@@ -153,7 +158,7 @@ else {
   const w = await zoe.ask(R('sendReview'), k.id, { notes: [], first: 1, summary: 'x', spoken: over, sound: await zoe.put(sound()) }), c = await zoe.ask(C('putCollection'), { title: 'Z', visibility: 'public' })
   await zoe.ask(S('likeAnalysis'), x.id); await zoe.ask(S('commentAnalysis'), x.id, 'Zoe')
   const m = await talkOf(nobody)
-  await boss.ask('more/staff/ban', name)
+  await boss.ask('more/staff/ban', name, true, 'Not here')
   ok('shut out: comparisons, reviews, sounds, collections, words and likes are nowhere', m !== n && (await talkOf(nobody)) === n && await nobody.fails('not-found', S('analysis'), y.id) && !(await nobody.ask(S('analyses'), { lapId: b.id })).items.some((z) => z.id === y.id) && !(await nobody.ask(S('analysisComments'), x.id)).some((z) => z.text === 'Zoe')
     && !(await amy.ask(R('reviewRequest'), k.id)).reviews.length && (await amy.ask(R('reviewRequest'), k.id)).state === 'open' && (await amy.go(`/media/talk/review/${w.id}`)).status === 404 && (await amy.go(`/media/talk/analysis/${y.id}`)).status === 404 && await nobody.fails('not-found', C('collectionOf'), c.id))
   await boss.ask('more/staff/ban', name, false)

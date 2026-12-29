@@ -1,6 +1,6 @@
 // What can be done with a lap or a comparison (WEB-204), one sheet from everywhere: whom to send it to, then the actions (actions/*.action.ts).
 import { focusBack } from '../kit/back'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { heard } from '../kit/caret'
 import { Icon } from '../kit/Icon'
@@ -40,8 +40,8 @@ function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; w
   useEffect(() => { if (import.meta.env.VITE_ONLINE) void myClubs().then((all) => tells(all.filter(mayTell)), () => {}) }, [])
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
-  // A name typed here is looked for: there is no field on this sheet, and the letters went nowhere (SRV-104.36).
-  useEffect(() => {
+  // A name typed here is looked for: there is no field on this sheet, and the letters went nowhere (SRV-104.36). From when it is drawn: a step later the first letter was lost.
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => { if (gone.current || (e.target as Element).matches('input, textarea') || e.ctrlKey || e.metaKey || e.altKey || !/^\p{L}$/u.test(e.key)) return; e.preventDefault(); heard(e.key); then(() => asMe(from, () => import('../messages/SendTo').then((m) => m.openSendTo(what, undefined, undefined, words)))) }
     addEventListener('keydown', key, true)   // a sheet lets none of them out
     return () => removeEventListener('keydown', key, true)

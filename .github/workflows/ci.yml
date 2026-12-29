@@ -51,10 +51,20 @@ concurrency:
 # files' names alone; while the build now runs under the recordings' restore (background steps,
 # below), so a hit would save ~3 s of 11 runs in 40. What a shard reuses is ccache's objects, by
 # content (the build step).
+#   `proved` on a push to main alone: has the pull request tested this very tree? Then the shards are
+#            not run a second time (2026-12-29: of 20 merges in a row all had the pull request's tree,
+#            and 13 of the 20 runs after them were red, mostly for want of a Mac: GitHub dropped 68
+#            of 169 asked for in three days). Two Macs less for each merge, and no test less: `ci`
+#            proves the partition from THAT run's records, each naming the tree it tested, and says
+#            so on the run. Anything missing, red, older or of another tree: the shards run.
 jobs:
   shard:
     # The NAME is stable: `test shard <k>`. tests/_ci_shards.py refresh-costs reads the jobs by it.
     name: test shard ${{ matrix.shard }}
+    # `proved` is skipped but on main, and may fail there: whatever became of it, without a run's id
+    # the shards run.
+    needs: proved
+    if: ${{ !cancelled() && needs.proved.outputs.run == '' }}
     # macos-15 is Apple-silicon (arm64) — matches the project's only pixi platform (osx-arm64).
     runs-on: macos-15
     strategy:
@@ -321,6 +331,28 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  proved:
+    name: tested by its pull request? (main only)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.proved.outputs.run }}
+    steps:
+      - name: Checkout (this commit and its two parents)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: The pull request's run of this tree, if there is one (tests/_ci_shards.py proved)
+        id: proved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCK: ${{ hashFiles('pixi.lock') }}
+        run: python3 tests/_ci_shards.py proved --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF"
+
   long:
     name: soak + slow tiers (push / tag / schedule / manual)
     # The compare-toggle crash soak (`soak.*`, ~360 s in CI) and the slow re-measurements
@@ -379,9 +411,12 @@ jobs:
     # skipped required check would read as passing.
     name: build + test + lint (macos-14 / arm64)
     if: always()
-    needs: [shard, long]
+    needs: [proved, shard, long]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read   # the records of the pull request's run, where that stands for the shards
     steps:
       - name: Checkout (the shard script only)
         uses: actions/checkout@v5
@@ -396,13 +431,16 @@ jobs:
           pattern: shard-*
           merge-multiple: true
           path: shards
+          # This run's own, as ever; or those of the run that `proved` named, for which alone it takes a token.
+          run-id: ${{ needs.proved.outputs.run || github.run_id }}
+          github-token: ${{ needs.proved.outputs.run && github.token || '' }}
       - name: Verdict (tests/_ci_shards.py verdict)
         # The WHOLE decision, in one tested function (`verdict_problems`): every shard succeeded;
         # `long` succeeded, or was skipped on a pull request and only there; and the records prove
         # each registration of the one shared listing ran, cleanly, in exactly one shard. The three
         # values are GitHub's own (a result word, an event name), never text a PR author controls.
         # Its summary lists what was Skipped, by name. Nothing else in this job decides.
-        run: python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" --shard-result "${{ needs.shard.result }}" --long-result "${{ needs.long.result }}" shards
+        run: python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" --shard-result "${{ needs.shard.result }}" --long-result "${{ needs.long.result }}" --proved-by "${{ needs.proved.outputs.run }}" shards
 
   next-runner:
     name: next runner early warning (macos-latest; schedule / manual)

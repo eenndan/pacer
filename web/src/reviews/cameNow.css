@@ -1,0 +1,10 @@
+/* What came of the last advice, on the page after a recording (SRV-97.31): dark whatever the theme (debrief.css). */
+.cmn { max-width: 520px; margin: 16px 0; padding: 16px; border-radius: 18px; background: #ffffff12; display: grid; gap: 6px; } .cmn.wait { min-height: 254px; background: #ffffff0a; }
+.cmn h3 { margin: 0; font-size: 15px; font-weight: 700; } .cmn h3 span { font-weight: 500; color: #b4b4bd; } .cmn h4 { margin: 6px 0 0; font-size: 14px; font-weight: 650; }
+.cmn p, .cmn q, .cmn li { margin: 0; font-size: 15px; line-height: 1.4; color: #b4b4bd; overflow-wrap: anywhere; } .cmn .cmn-is { font-size: 22px; line-height: 28px; letter-spacing: -.02em; color: #f5f5f7; } .cmn-is strong { font-weight: 750; font-variant-numeric: tabular-nums; }
+.cmn.gain .cmn-is strong, .cmn li .gain { color: var(--gain); } .cmn.loss .cmn-is strong { color: var(--loss); } .cmn q { color: #f5f5f7; }
+.cmn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .cmn li { display: grid; grid-template-columns: minmax(4.5em, auto) 1fr; gap: 10px; } .cmn li b { color: #f5f5f7; } .cmn li small { display: block; font-size: 13px; color: #b4b4bd; }
+.cmn details { display: grid; } .cmn details > :not(summary) { margin-top: 6px; } .cmn summary, .cmn a { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 15px; font-weight: 650; color: #f5f5f7; text-decoration: none; cursor: pointer; list-style: none; } .cmn summary::-webkit-details-marker { display: none; } .cmn details[open] > summary svg { rotate: 180deg; }
+.cmn .cmn-two { color: #f5f5f7; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cmn:has(.cmn-more[open] > q) .cmn-two { display: none; }   /* whole, a line below */
+.cmn-sky { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -30,7 +30,8 @@ for (const text of [`Results: ${BASE}/#/compare/${first.id}/${best.id}.`, 'Thank
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 async function person(who, viewport = { width: 390, height: 844 }) {
-  const phone = viewport.width < 768, ctx = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone }), page = await ctx.newPage()
+  // Without the app being put by: 800 files, out of a server on the same machine, just as the first pages are pressed (SRV-94). `first`, `person`, `tabs`, `together` and others go with it.
+  const phone = viewport.width < 768, ctx = await browser.newContext({ serviceWorkers: 'block', viewport, isMobile: phone, hasTouch: phone }), page = await ctx.newPage()
   page.setDefaultTimeout(8_000)
   page.on('pageerror', (e) => errors.push(`${who} ${e.message}`))
   await page.goto(BASE)
@@ -82,7 +83,8 @@ try {
   await page.route('**/api/more/races/of', async (r) => { await new Promise((f) => setTimeout(f, 2500)); await r.continue().catch(() => {}) }); await page.reload()
   await line('what comes late moves nothing that is shown', async () => {
     const last = news.getByText('Thank you all'), y = async () => (await last.isVisible() ? Math.round((await last.boundingBox())?.y ?? -1) : null), seen = []
-    for (let i = 0; i < 50; i++) { const at = await y(); if (at !== null) seen.push(at); await page.waitForTimeout(100) }
+    // However late it comes: from its first moment on.
+    for (const end = Date.now() + 25_000; seen.length < 30 && Date.now() < end; await page.waitForTimeout(100)) { const at = await y(); if (at !== null) seen.push(at) }
     return seen.length > 5 && Math.max(...seen) - Math.min(...seen) < 3 || `it stood at ${[...new Set(seen)].join(', ') || 'nowhere'}`
   })
   await page.unroute('**/api/more/races/of')

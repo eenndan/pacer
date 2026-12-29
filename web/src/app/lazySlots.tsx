@@ -42,6 +42,11 @@ function NewerNow(props: { class: string; act?: string; close?: (then?: () => vo
   const mod = useLoaded(loadNewer)
   return mod ? <mod.default {...props} /> : null
 }
+function PutInNow(props: { close?: (then?: () => void) => void }) {
+  const mod = useLoaded(loadNewer)
+  return mod ? <mod.PutIn {...props} /> : null
+}
+export const LazyPutIn = (props: { close?: (then?: () => void) => void }) => (useStore((s) => (s.beside?.rows.length ?? 0) > 1) ? <PutInNow {...props} /> : null)
 /** SRV-100: nothing of it is fetched but for a recording that has such a line. */
 export const LazyNewer = (props: { class: string; act?: string; close?: (then?: () => void) => void }) => (useStore((s) => !!s.older || !!s.stale) ? <NewerNow {...props} /> : null)
 let condP: Promise<PanelMod> | null = null

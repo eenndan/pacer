@@ -30,7 +30,7 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
     dayAt(token, not, () => live).then((x) => { if (live) set(x) }, (e) => { console.error(e); if (live) fail(lineOf(e)) })
     return () => { live = false }
   }, [token, not, turn])
-  useEffect(() => { const on = () => again((n) => n + 1); addEventListener('pacer-diary', on); return () => removeEventListener('pacer-diary', on) }, [])
+  useEffect(() => { const on = () => again((n) => n + 1); addEventListener('pacer-diary', on); const seen = () => { if (!document.hidden && !document.querySelector('.md-who')) on() }; document.addEventListener('visibilitychange', seen); return () => { removeEventListener('pacer-diary', on); document.removeEventListener('visibilitychange', seen) } }, [])   // another tab may have said who drove; not under a name that is being typed
   // Kept in the address: it is so again after a reload, and on the way back from a run.
   const without = (of: readonly string[]) => { leave(of); history.replaceState(history.state, '', `#/myday/${encodeURIComponent(token)}${of.length ? `?not=${of.join('.')}` : ''}`) }
   // All that the page says is of other runs then: whoever does not see it hears so, once it is. What put a run back is gone with that press, and the next thing to press was the table below.

@@ -7,7 +7,8 @@ import { lapTime } from './format'
 import { stays } from '../analysis/newer'
 import { leave, leavePosts, readAgain } from './readAgain'
 export { look } from './readAgain'   // one piece to fetch, with what else goes through the kept recordings
-export { keepOthers, look as lookBeside } from './keepOthers'
+export { keepDay, look as lookBeside } from './keepOthers'
+export { default as PutIn } from './PutIn'
 import { store, useStore } from './store'
 
 const list = (n: readonly string[]): string => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]!)
@@ -19,7 +20,7 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
     void readAgain(o!).then((no) => { if (no) { set(false); return toast(no, { bad: true }) }
       close()
       if (no === null) return
-      toast('Read again')
+      { const { laps, summary: { fastestN: n } } = store.get().session!, l = laps.find((x) => x.n === n); toast(`Read again${l ? `: your best lap is ${lapTime(l.timeS)}` : ''}`) }
       requestAnimationFrame(() => requestAnimationFrame(() => focusUnder([...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length))))   // the button is gone with the page it was on; a phone shows no heading
     }, lost)
   }
@@ -28,7 +29,7 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
     <div class={c}>
       <span>Pacer times laps better than when you kept this recording. {o.says} {stays(o.now)}{o.posted ? `, and what you posted keeps its time until you change that yourself` : ''}.</span>
       <button type="button" class={act} disabled={busy} onClick={again}>{busy ? 'Reading…' : 'Read it again'}</button>
-      <button type="button" class={act} disabled={busy} onClick={() => void leave(o).catch(lost)}>Leave it</button>
+      <button type="button" class={act} disabled={busy} onClick={() => void leave(o).then(() => toast('It stays, and is not asked again', { ms: 10_000, action: { label: 'Undo', run: () => void leave(o, true).catch(lost) } }), lost)}>Leave it</button>
     </div>
   )
   if (!stale || !s) return null

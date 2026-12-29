@@ -15,7 +15,7 @@ import { atFraction, fractionAt } from './maths'
 import { secs } from './quicker'
 
 /** The lap this one is held against: its clock and speed at this lap's places (compare/ask.ts). */
-export interface Against { id: string; name: string; short: string; lapTimeS: number; /** What it asks for (level.ts). */ levelS?: number; t: readonly number[]; speed: readonly number[] }
+export interface Against { id: string; name: string; short: string; lapTimeS: number; /** What it asks for (level.ts). */ levelS?: number; t: readonly number[]; speed: readonly number[]; /** Its line, laid on the lap it is held against. */ line?: LapTrace }
 /** 'own': the lap is the record itself; null: there is nothing to hold it against; undefined: not known yet. */
 export type Rival = Against | 'own' | null | undefined
 export const against = (r: Rival): Against | null => (r && r !== 'own' ? r : null)
@@ -89,6 +89,11 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ink; ctx.fill()
 }
 const spot = ({ px, py }: Place, f: number): [number, number] => [atFraction(px as unknown as number[], f), atFraction(py as unknown as number[], f)]
+/** The ground of what is written over the film: white with sun, a shadow alone does not carry it (SRV-105). */
+function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.fillStyle = '#0b0b0db8'
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill()
+}
 function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, h = 28 * TEXT): void {
   const { text, tone } = gapSaid(d)
   ctx.font = face(750, h / 2)
@@ -97,8 +102,7 @@ function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, si
   for (const c of text) w += c >= '0' && c <= '9' ? ctx.measureText('0').width : ctx.measureText(c).width
   w += h * 0.8
   const x0 = x - side * w
-  ctx.fillStyle = '#0b0b0db8'
-  ctx.beginPath(); ctx.roundRect(x0, y, w, h, h / 2); ctx.fill()
+  plate(ctx, x0, y, w, h)
   ctx.fillStyle = colours('dark')[tone]
   figure(ctx, text, x0 + h * 0.4, y + h / 2 + 1, 0)
   ctx.textBaseline = 'alphabetic'
@@ -127,7 +131,13 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
     g.fillText(U.speed, gx, gy + 14 + 11 * TEXT)
     g.textAlign = 'left'
     g.font = face(600, 12 * TEXT)
-    if (o) g.fillText(`vs ${o.short}, so far`, 17, 37 + 43 * TEXT)
+    if (o) {
+      const says = `vs ${o.short}, so far`, y = 37 + 44 * TEXT
+      unlit(g)
+      plate(g, 14, y - 13 * TEXT, g.measureText(says).width + 18, 18 * TEXT)
+      g.fillStyle = '#fff'
+      g.fillText(says, 23, y)
+    }
     return (ctx, f) => {
       const v = atFraction(lap.speed, f), part = Math.min(1, v / top)
       ctx.lineCap = 'round'
@@ -158,7 +168,7 @@ export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Aga
     ctx.textBaseline = 'middle'
     ctx.font = face(800, 28)
     ctx.fillStyle = c.me
-    const x = Math.max(16, w / 2 - 170), l = figure(ctx, kmh(atFraction(a.speed, f)), x, h / 2 + 1, 0)
+    const x = Math.max(16, w / 2 - 190), l = figure(ctx, kmh(atFraction(a.speed, f)), x, h / 2 + 1, 0)
     ctx.fillStyle = c.rival
     const s = figure(ctx, kmh(atFraction(b.speed, f)), w - x, h / 2 + 1, 1)
     ctx.font = face(600, 11 * TEXT)
@@ -167,53 +177,6 @@ export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Aga
     ctx.textAlign = 'right'; ctx.fillText(U.speed, w - x - s - 5, h / 2 + 5)
     unlit(ctx)
   })
-}
-
-const TAIL_S = 1.6, TAIL = 22
-/** The kart on the track art, its last second and a half glowing behind it; `b`: the other's, as far as it was at the same clock. */
-export function comet(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, art: { head: number; foot: number; side: number }, b: Against | null): () => void {
-  const c = colours('dark')
-  let place: Place | null = null, was: [number, number, number, number] | null = null, dpr = 1, last = 0
-  const one = (ctx: CanvasRenderingContext2D, t: readonly number[], s: number, ink: string | null, box: number[]) => {
-    const p = place!, f = fractionAt(t, s)
-    let [x, y] = spot(p, f)
-    const [hx, hy] = [x, y], add = (X: number, Y: number) => { box[0] = Math.min(box[0]!, X); box[1] = Math.min(box[1]!, Y); box[2] = Math.max(box[2]!, X); box[3] = Math.max(box[3]!, Y) }
-    add(x, y)
-    ctx.globalCompositeOperation = 'lighter'
-    for (let i = 1; i <= TAIL; i++) {
-      const back = s - (TAIL_S * i) / TAIL
-      if (back < 0) break
-      const g = fractionAt(t, back), [X, Y] = spot(p, g)
-      ctx.globalAlpha = 0.75 * (1 - i / TAIL) ** 1.5
-      ctx.strokeStyle = ink ?? heat((atFraction(lap.speed, g) - lap.minSpeed) / (lap.maxSpeed - lap.minSpeed || 1))
-      ctx.lineWidth = p.w * (2.6 - (1.6 * i) / TAIL)
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X, Y); ctx.stroke()
-      x = X; y = Y
-      add(x, y)
-    }
-    ctx.globalCompositeOperation = 'source-over'
-    const r = p.w * 5, glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, r)
-    ctx.globalAlpha = 0.6
-    glow.addColorStop(0, ink ?? c.flame); glow.addColorStop(1, '#0000')
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(hx, hy, r, 0, 7); ctx.fill()
-    ctx.globalAlpha = 1
-    dot(ctx, hx, hy, Math.max(5, p.w * 1.25), ink ?? '#fff')
-  }
-  const paint = (f: number) => {
-    last = f
-    const ctx = canvas.getContext('2d')
-    if (!ctx || !place) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (was) ctx.clearRect(...was)   // where it was, not the whole of a phone's screen
-    const s = atFraction(lap.t, f), box = [Infinity, Infinity, -Infinity, -Infinity], pad = place.w * 5 + 4
-    ctx.lineCap = 'round'
-    if (b) one(ctx, b.t, Math.min(s, b.t[b.t.length - 1]!), c.rival, box)
-    one(ctx, lap.t, s, b ? c.me : null, box)
-    was = [box[0]! - pad, box[1]! - pad, box[2]! - box[0]! + 2 * pad, box[3]! - box[1]! + 2 * pad]
-  }
-  const off = tick.on((_, seen) => paint(seen))
-  const gone = observeCanvasSize(canvas, (s) => { place = s.w && s.h ? placeOf({ line: lap, ...art }, s.w, s.h) : null; dpr = s.dpr; was = null; paint(last) })
-  return () => { off(); gone() }
 }
 
 export const RIBBON = { l: 12, r: 12, t: 22 * TEXT, b: 20 * TEXT }

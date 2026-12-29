@@ -57,6 +57,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -509,6 +510,170 @@ def test_plan_without_a_build_says_so():
     print("ok `plan` without a build or a ctest prints one line and exits 2")
 
 
+# ------------------------------------------------------------------------------ proved before
+TREE, OTHER = "a" * 40, "b" * 40
+
+
+def _of_tree(records, tree=TREE):
+    return [dict(r, tree=tree) for r in _copy(records)]
+
+
+def _good_push(names):
+    return {"event": "push", "ref": "refs/heads/main", "tree": TREE,
+            "changed": ["web/src/main.ts", "changes/x.md", "studio/session.py"],
+            "runs": [{"id": 7, "status": "completed", "conclusion": "success"}],
+            "records": _of_tree(_records(names, 2)), "lock": "L",
+            "caches": ["ccache-L-1", "synth-1-L-1", "synth-2-L-1", "ccache-M-2"]}
+
+
+def test_the_shards_are_spared_only_for_a_proof_of_this_very_tree():
+    names, _ = _synthetic()
+    good = _good_push(names)
+    assert cs.not_proved(**good) == ""
+    run, recs = good["runs"][0], good["records"]
+    red, twice = _copy(recs), _copy(recs)
+    red[1].update(ok=False, problems=["failed or not run: test_x"])
+    twice[1]["shard"] = 1
+    doubt = {
+        "a pull request": {"event": "pull_request", "ref": "refs/pull/1/merge"},
+        "a tag": {"ref": "refs/tags/v1.0.0"},
+        "the weekly run": {"event": "schedule"},
+        "a run by hand": {"event": "workflow_dispatch"},
+        "another branch": {"ref": "refs/heads/x"},
+        "what changed is not known": {"changed": None},
+        "GitHub does not answer": {"runs": None, "records": []},
+        "no run of that head (a push past the pull requests)": {"runs": [], "records": []},
+        "its newest run red, an older one green": {"runs": [dict(run, id=8, conclusion="failure"), run]},
+        "its newest run still going": {"runs": [dict(run, status="in_progress", conclusion=None)]},
+        "its newest run cancelled": {"runs": [dict(run, conclusion="cancelled")]},
+        "the records gone (kept seven days)": {"records": []},
+        "one record missing": {"records": recs[:-1]},
+        "one shard twice": {"records": twice},
+        "one record red": {"records": red},
+        "records of another tree": {"records": _of_tree(recs, OTHER)},
+        "one record of another tree": {"records": [recs[0], dict(recs[1], tree=OTHER)]},
+        "records from before they named their tree": {"records": _records(names, 2)},
+        "records that name none": {"records": _of_tree(recs, None)},
+        "this tree not known": {"tree": None},
+        "main's caches not known": {"caches": None},
+        "no compiler cache for this lock": {"caches": ["ccache-M-1", "synth-1-L-1", "synth-2-L-1"]},
+        "one shard's recordings not kept": {"caches": ["ccache-L-1", "synth-1-L-1"]},
+        "the lock not known": {"lock": ""},
+        "neither tree known": {"tree": None, "records": _of_tree(recs, None)},
+    }
+    for f in ("pixi.lock", "pyproject.toml", "pacer/laps/laps.cpp", "bindings/pacer/CMakeLists.txt",
+              "3rdparty/nanobind", "CMakeLists.txt", ".gitmodules", "studio/dev/synth_gopro.py",
+              "studio/dev/make_demo.py", "tests/ci_costs.txt",
+              "tests/_ci_shards.py", "tests/CMakeLists.txt", ".github/workflows/ci.yml"):
+        doubt[f"{f} changed"] = {"changed": ["web/a.ts", f]}
+    for what, other in doubt.items():
+        assert cs.not_proved(**{**good, **other}), f"the shards were spared for {what}"
+    print(f"ok the shards are spared for the same tree with whole and green records, and run in "
+          f"{len(doubt)} cases of doubt")
+
+
+def test_a_verdict_on_another_run_s_records():
+    """With a run named: a push alone, shards skipped alone, `long` green alone, and every record of
+    this tree. Without one a skipped shard fails as ever (the truth table)."""
+    names, _ = _synthetic()
+    good = _of_tree(_records(names, 2))
+    for event in cs.EVENTS:
+        for shard in cs.RESULTS:
+            for long in cs.RESULTS:
+                want = (event, shard, long) == ("push", "skipped", "success")
+                got = cs.verdict_problems(event, shard, long, good, "7", TREE)
+                assert (got == []) == want, (event, shard, long, got)
+    ask = ("push", "skipped", "success")
+    assert cs.verdict_problems(*ask, good, "", TREE), "skipped shards passed with no run named"
+    for what, records, tree in (("none", None, TREE), ("one missing", good[:-1], TREE),
+                                ("another tree", good, OTHER), ("an unknown tree", good, None),
+                                ("no tree named", _records(names, 2), TREE)):
+        assert cs.verdict_problems(*ask, records, "7", tree), f"records: {what}: passed"
+    print("ok another run's records pass on a push alone, whole, green and of this tree")
+
+
+def test_proved_end_to_end_in_a_repository_of_its_own():
+    """The step as main runs it: a merge in a real repository, `gh` a stand-in that hands out the
+    records. The run's id reaches GITHUB_OUTPUT and its address the summary; and with anything wrong
+    it still exits 0, names no run and says why."""
+    names, _ = _synthetic()
+    with tempfile.TemporaryDirectory() as d:
+        repo, bin_, store = (os.path.join(d, x) for x in ("repo", "bin", "store"))
+        for x in (repo, bin_, store):
+            os.makedirs(x)
+
+        def git(*a):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test",
+                                   "-c", "commit.gpgsign=false", *a], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        git("commit", "-q", "--allow-empty", "-m", "one")
+        git("checkout", "-q", "-b", "side")
+        with open(os.path.join(repo, "web.txt"), "w", encoding="utf-8") as f:
+            f.write("x")
+        git("add", "."), git("commit", "-q", "-m", "two"), git("checkout", "-q", "main")
+        git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        tree, head = git("rev-parse", "HEAD^{tree}"), git("rev-parse", "HEAD^2")
+        with open(os.path.join(bin_, "gh"), "w", encoding="utf-8") as f:
+            f.write(f"""#!{sys.executable}
+import json, os, shutil, sys
+a, store = sys.argv[1:], {store!r}
+if a[0] == "api" and "/actions/caches?" in a[1]:
+    print("ccache-L-1", "synth-1-L-1", "synth-2-L-1", sep="\\n")
+elif a[0] == "api":
+    assert "head_sha={head}" in a[1] and "event=pull_request" in a[1], a
+    print(open(os.path.join(store, "runs.json")).read())
+else:
+    assert a[:3] == ["run", "download", "42"], a
+    shutil.copytree(os.path.join(store, "records"), a[a.index("--dir") + 1], dirs_exist_ok=True)
+""")
+        os.chmod(os.path.join(bin_, "gh"), 0o755)
+
+        def step(records, conclusion="success", raw=None):
+            shutil.rmtree(os.path.join(store, "records"), ignore_errors=True)
+            for r in records:
+                sub = os.path.join(store, "records", f"shard-{r['shard']}")
+                os.makedirs(sub)
+                with open(os.path.join(sub, f"shard-{r['shard']}.json"), "w", encoding="utf-8") as f:
+                    json.dump(r, f)
+            with open(os.path.join(store, "runs.json"), "w", encoding="utf-8") as f:
+                f.write(raw if raw is not None else json.dumps({"workflow_runs": [
+                    {"id": 42, "status": "completed", "conclusion": conclusion}]}))
+            out, summary = os.path.join(d, "out"), os.path.join(d, "summary")
+            for x in (out, summary):
+                open(x, "w", encoding="utf-8").close()
+            env = {"PATH": bin_ + os.pathsep + os.environ["PATH"], "GITHUB_OUTPUT": out,
+                   "GITHUB_STEP_SUMMARY": summary, "GITHUB_REPOSITORY": "o/r", "LOCK": "L",
+                   "GITHUB_SERVER_URL": "https://github.com"}
+            with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch.object(cs, "_REPO", repo), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                assert cs.main(["proved", "--event", "push", "--ref", "refs/heads/main"]) == 0
+            with open(out, encoding="utf-8") as f, open(summary, encoding="utf-8") as g:
+                return f.read(), g.read()
+        good = _of_tree(_records(names, 2), tree)
+        out, said = step(good)
+        assert out == "run=42\n" and "not run again" in said and tree in said, (out, said)
+        assert "https://github.com/o/r/actions/runs/42" in said, said
+        for what, args in {"red": (good, "failure"), "none kept": ([],), "one missing": (good[:1],),
+                           "another tree": (_of_tree(good, OTHER),), "no answer": (good, "success", "?"),
+                           "an odd answer": (good, "success", '{"workflow_runs": [3]}'),
+                           "odd records": ([{"shard": 1}],)}.items():
+            out, said = step(*args)
+            assert out == "run=\n" and "The test shards run" in said, (what, out, said)
+        # and the verdict on them, as the required check runs it
+        flat = os.path.join(d, "flat")
+        os.makedirs(flat)
+        for r in good:
+            with open(os.path.join(flat, f"{r['shard']}.json"), "w", encoding="utf-8") as f:
+                json.dump(r, f)
+        with unittest.mock.patch.object(cs, "_REPO", repo), contextlib.redirect_stdout(io.StringIO()) as o:
+            args = ["verdict", "--event", "push", "--shard-result", "skipped", "--long-result", "success"]
+            assert cs.main([*args, "--proved-by", "42", flat]) == 0
+            assert "Not run again here" in o.getvalue() and "/actions/runs/42" in o.getvalue()
+            assert cs.main([*args, "--proved-by", "", flat]) == 1
+    print("ok `proved` in a repository of its own: the run named and linked, or none and why")
+
+
 # ------------------------------------------------------------------------------ the workflow
 def _shard_n(text: str) -> list[int]:
     m = re.search(r"^        shard: \[([0-9, ]+)\]\s*$", text, re.M)
@@ -522,7 +687,12 @@ CONTINUE_ON_ERROR_OK = {("shard", "Demo asset reachable (non-blocking)"),
 #: The required check's one deciding step, character for character.
 VERDICT_RUN = ('python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" '
                '--shard-result "${{ needs.shard.result }}" '
-               '--long-result "${{ needs.long.result }}" shards')
+               '--long-result "${{ needs.long.result }}" '
+               '--proved-by "${{ needs.proved.outputs.run }}" shards')
+#: `proved` runs on a push to main and nowhere else; the shards run unless it named a run, whatever
+#: became of it (skipped, failed, cut off): character for character too.
+PROVED_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+SHARD_IF = "${{ !cancelled() && needs.proved.outputs.run == '' }}"
 
 
 def workflow_problems(text: str) -> list[str]:
@@ -557,6 +727,14 @@ def workflow_problems(text: str) -> list[str]:
     found = len(re.findall(r"^\s*-?\s*continue-on-error\s*:", text, re.M))
     if found != allowed and not any("continue-on-error" in p for p in problems):
         problems.append(f"{found} continue-on-error keys in ci.yml, {allowed} on allow-listed steps")
+    proved = jobs.get("proved", {"keys": {}, "text": "", "steps": []})
+    if proved["keys"].get("if") != PROVED_IF:
+        problems.append(f"`proved` must run `if: {PROVED_IF}`: anywhere else the shards run")
+    if "      run: ${{ steps.proved.outputs.run }}\n" not in proved["text"] or [
+            s.get("id") for s in proved["steps"] if "_ci_shards.py proved " in s.get("run", "")] != ["proved"]:
+        problems.append("`proved` must hand on the run that its one tested step names, and no other")
+    if shard["keys"].get("if") != SHARD_IF or shard["keys"].get("needs") != "proved":
+        problems.append(f"the shards must run `if: {SHARD_IF}` after `proved`: without a run's id, always")
     steps = shard["steps"]
     runs = [s.get("run", "") for s in steps]
     plan = [i for i, r in enumerate(runs) if "_ci_shards.py plan" in r]
@@ -596,9 +774,12 @@ def workflow_problems(text: str) -> list[str]:
         problems.append("the required check must run `if: always()`, or a red shard skips it")
     needs = set(re.findall(r"[\w-]+", agg["keys"].get("needs", "")))
     others = {jid for jid, j in jobs.items() if j is not agg and jid != "next-runner"}
-    if needs != {"shard", "long"} or needs != others:
+    if needs != {"proved", "shard", "long"} or needs != others:
         problems.append(f"the required check needs {sorted(needs)}, not every job "
-                        f"{sorted(others)} (next-runner aside) = shard + long")
+                        f"{sorted(others)} (next-runner aside) = proved + shard + long")
+    if "          run-id: ${{ needs.proved.outputs.run || github.run_id }}\n" not in agg["text"]:
+        problems.append("the required check must read the records of the run that `proved` named, "
+                        "else its own")
     # ONE step decides, and it is the tested verdict over GitHub's own three values
     deciding = [s for s in agg["steps"] if "run" in s]
     if [s["run"] for s in deciding] != [VERDICT_RUN]:
@@ -620,7 +801,16 @@ def test_the_workflow_shards_and_one_status_needs_them_all():
     up = "      - name: Hand the record to the aggregate job (LAST)\n"
     smoke = "      - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)\n"
     plants = {
-        "drop a shard from needs": ("needs: [shard, long]", "needs: [long]"),
+        "drop a shard from needs": ("needs: [proved, shard, long]", "needs: [proved, long]"),
+        "a verdict that is not told whose records these are": (
+            ' --proved-by "${{ needs.proved.outputs.run }}"', ""),
+        "the records of another run than was named": (
+            "needs.proved.outputs.run || github.run_id", "github.run_id"),
+        "shards skipped on a pull request": (f"(main only)\n    if: {PROVED_IF}\n",
+                                              "(main only)\n"),
+        "shards skipped when `proved` failed": (SHARD_IF, "${{ needs.proved.outputs.run == '' }}"),
+        "shards never run on main": (SHARD_IF, "github.event_name != 'push'"),
+        "a run that no test looked at": ("run: ${{ steps.proved.outputs.run }}", "run: '1'"),
         "a gap in the matrix": ("shard: [1, 2]", "shard: [1, 3]"),
         "the aggregate only on success": ("    if: always()\n    needs:", "    needs:"),
         "no verdict": (VERDICT_RUN, "true"),
@@ -1015,6 +1205,9 @@ if __name__ == "__main__":
     test_the_records_check_proves_names_not_a_count()
     test_the_verdict_truth_table()
     test_plan_without_a_build_says_so()
+    test_the_shards_are_spared_only_for_a_proof_of_this_very_tree()
+    test_a_verdict_on_another_run_s_records()
+    test_proved_end_to_end_in_a_repository_of_its_own()
     test_the_workflow_shards_and_one_status_needs_them_all()
     test_the_recording_cache_is_keyed_on_the_lock()
     test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock()

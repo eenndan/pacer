@@ -197,7 +197,8 @@ export const undo = {
     need(c)
     const id = idIn(of), v = await c.one<{ by_id: string; asker: string }>(sql`SELECT v.by_id, k.by_id AS asker FROM reviews v JOIN review_asks k ON k.id = v.ask_id WHERE v.id = ${id} AND v.gone_at IS NULL`)
     if (!v) throw lost('That review')
-    if (v.by_id !== c.who) throw mayNot("That isn't yours to delete.")
+    // To whoever does not see it there is none (SRV-98).
+    if (v.by_id !== c.who) throw (await c.one(sql`SELECT 1 FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)) ? mayNot("That isn't yours to delete.") : lost('That review')
     await c.batch([sql`UPDATE reviews SET gone_at = ${c.now} WHERE id = ${id} AND by_id = ${c.who} AND gone_at IS NULL`, unsay(`reviewed:${id}`)])
     tell(c, [c.who, v.asker], { names: NAMES })
   },

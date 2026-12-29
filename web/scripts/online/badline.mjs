@@ -97,7 +97,8 @@ try {
       'a lap with its film': { path: 'social/share', at: '#/analyse', open: async () => {
         await page.locator('input[type=file]').first().setInputFiles(recording())
         const open = button('Open analysis'), share = main.getByRole('button', { name: 'Share', exact: true })
-        await share.or(open).first().waitFor({ timeout: 90_000 }); await open.click({ timeout: 3000 }).catch(() => {}); await share.click({ timeout: 30_000 })
+        // The first page lies down over the analysis whenever it is ready, on a slow machine more than three seconds after it: it is put away then, and not only at once (SRV-94).
+        await page.addLocatorHandler(open, () => open.click()); await share.waitFor({ timeout: 90_000 }); await share.click({ timeout: 30_000 })
         await page.getByRole('menuitem', { name: /^Post lap/ }).first().click(); await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
         // Where nobody has been it asks what the track is called.
         press: async () => { await button(/^(Next|Post)$/).click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,

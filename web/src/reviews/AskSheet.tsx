@@ -1,4 +1,5 @@
 // "Ask for a review" (WEB-220): one of my own laps, one question, some of its corners, and whom.
+import { readMine } from './mine'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useCaret } from '../kit/caret'
 import { openSheet } from '../kit/Sheet'
@@ -40,8 +41,10 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
   const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>(props.corners ?? []), [whom, setWhom] = useState<Whom>(props.to ? 'drivers' : 'anyone'), [people, pick] = useState<string[]>(props.to ? [props.to] : []), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null), key = useRef(requestKey()).current
   useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
   // Whom it was opened for, by name on its button; not there any more: nobody is chosen.
-  const [toWhomName, call] = useState('')
+  const [toWhomName, call] = useState(''), touched = useRef(false), first = useRef(props.to)
   useEffect(() => { if (props.to) void api.user(props.to).then((u) => call(u.user.name), () => pick((was) => was.filter((h) => h !== props.to))) }, [])
+  // Whom one asked the last time, by name on the button: every evening it stood at "Anyone", and a coach was looked for by their letters (SRV-97.30).
+  useEffect(() => { if (!props.to) void readMine().then(async (all) => { const u = all.find((q) => !q.offered)?.to.users?.[0]; if (!u || touched.current || !(await api.user(u.handle)).user) return; if (!touched.current) { first.current = u.handle; call(u.name); setWhom('drivers'); pick([u.handle]) } }).catch(() => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
   useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
@@ -75,8 +78,8 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
     } catch (e) { hold(false); toast(lineOf(e), { bad: true }) }
   }
   return (
-    <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
-      {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
+    <form class="rq" onPointerDownCapture={() => { touched.current = true }} onKeyDownCapture={() => { touched.current = true }} onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
+      {card ? <span inert class="rq-card"><CompareCard of={card} look="row" corner={corners.length === 1 ? corners[0] : undefined} /></span> : <Skeleton h={104} radius={12} />}
       {props.since ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea ref={field} rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {/* They stay: gone with the first letter, all under them moved up, and "Anyone" was pressed for C2. */}<div class="rw-hints">{asks.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>
@@ -88,7 +91,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
         {whom === 'club' && clubs.length > 1 ? <div class="rw-hints">{clubs.map((c) => <Chip key={c.id} on={club === c.id} onClick={() => setClub(c.id)}>{c.name}</Chip>)}</div> : null}
       </section>
       {seen === 'private' && !alone ? <div class="rq-private"><span>Only you can see this lap.</span><button type="button" class="k-btn small" onClick={() => void api.setVisibility(lap.id, 'followers').then(() => setSeen('followers'), (e) => toast(lineOf(e), { bad: true }))}>Let followers see it</button></div> : null}
-      <div class="nm-foot"><button type="submit" class="k-btn primary big wide" disabled={!ready || busy}>{alone ? 'Make the file' : whom === 'anyone' ? 'Ask any driver' : whom === 'club' ? `Ask ${clubs.find((c) => c.id === club)?.name ?? 'my club'}` : people.length === 1 && people[0] === props.to && toWhomName ? `Ask ${toWhomName}` : people.length ? `Ask ${people.length} ${people.length > 1 ? 'drivers' : 'driver'}` : 'Ask for a review'}</button></div>
+      <div class="nm-foot"><button type="submit" class="k-btn primary big wide" disabled={!ready || busy}>{alone ? 'Make the file' : whom === 'anyone' ? 'Ask any driver' : whom === 'club' ? `Ask ${clubs.find((c) => c.id === club)?.name ?? 'my club'}` : people.length === 1 && people[0] === first.current && toWhomName ? `Ask ${toWhomName}` : people.length ? `Ask ${people.length} ${people.length > 1 ? 'drivers' : 'driver'}` : 'Ask for a review'}</button></div>
     </form>
   )
 }

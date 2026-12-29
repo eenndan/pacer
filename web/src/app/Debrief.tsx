@@ -23,10 +23,10 @@ import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
 import { DebriefFilm } from './DebriefFilm'
-import { Others, unkeptSays } from './Others'
+import { unkeptSays } from './Others'
 import Elsewhere from './Elsewhere'
-import { SinceRun, useBefore } from './SinceRun'
-import { LazyNewer } from './lazySlots'
+import { clockOf, SinceRun, useBefore } from './SinceRun'
+import { LazyNewer, LazyPutIn } from './lazySlots'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
@@ -38,7 +38,10 @@ import { openWhere } from './WhereTime'
 import { onBest } from './onBest'
 import { matters, straightsOf, type Straight } from './finish'
 import { to } from '../social/routes'
-import type { Tried, Worked as WorkedView } from './Worked'
+import type { Tried, Thank as ThankView, Worked as WorkedView } from './Worked'
+import type { CameNow } from '../reviews/CameNow'
+import type { Came } from '../reviews/today'
+import { numberAt } from './numberAt'
 
 
 /** One best to say, never more than was measured: closer than 0.07 s two times are level. */
@@ -92,6 +95,7 @@ function Strip({ session: s, pick }: { session: Session; pick: (n: number) => vo
 function Page({ session: s, close, line: asked }: { session: Session; close: (then?: () => void) => void; /** Come to say where laps begin. */ line?: boolean }) {
   const late = useStore((x) => x.late)
   const pb = useStore((x) => x.pb), demo = useStore((x) => !!x.demo)
+  const driver = useStore((x) => x.driver)   // not me: nothing here is a best of mine, or beside a run of mine
   const [stood, setStood] = useState<Standing | null>(null), [prev, setPrev] = useState<SessionRecord | null>(null)
   useEffect(() => {
     let live = true
@@ -115,14 +119,24 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
-  const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView } | null>(null)
+  const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView; Thank: typeof ThankView; can: (t: Tried) => boolean } | null>(null)
   useEffect(() => {
     let live = true
-    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked } : null) }).catch((e) => console.warn('[debrief]', e))
+    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked, Thank: m.Thank, can: m.thanks } : null) }).catch((e) => console.warn('[debrief]', e))
     return () => { live = false }
   }, [s, demo])
+  // What a coach advised last, and what came of it: one figure of a corner, and no other one beside it (SRV-97.31).
+  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null)
+  useEffect(() => {
+    let live = true, off = (): void => {}
+    setCame(null)
+    if (import.meta.env.VITE_ONLINE && !demo && !driver) void import('../reviews/CameNow').then((m) => { if (live) off = m.watch(s, (of) => setCame(of.length ? { of, View: m.CameNow } : null)) }).catch((e) => console.warn('[debrief]', e))
+    return () => { live = false; off() }
+  }, [s, demo, driver])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
-  const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
+  const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
+  // Until it is said whether it rained, nothing came of anything.
+  const its = came && !(before && before !== 'wait' && before.rain) ? came : null, of_ = its && its.of !== 'wait' ? its.of.filter((c, i) => !i || c.days.length) : [], nOf = (t: Tried): number | undefined => numberAt(s.corners!, t.c.pair!.here), rest = worked?.all.filter((t) => !of_.some((c) => c.here === nOf(t))) ?? [], thank = of_[0]?.state === 'moved' ? worked?.all.find((t) => nOf(t) === of_[0]!.here && worked.can(t)) : undefined
   const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
@@ -167,9 +181,9 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing ? weakly(s.timing, roof) : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
-  const unkept = useStore((x) => x.unkept), began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
+  const unkept = useStore((x) => x.unkept), ran = useStore((x) => x.others?.length) && s.stats?.report?.wall ? ` of the run at ${clockOf(s.stats.report.wall)}` : ''
   const left = useStore((x) => x.left)
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
@@ -221,23 +235,24 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         <p class="db-key" aria-hidden="true">{speeds[0]}<i />{speeds[1]} {U.speed}</p>
       </div>
       <div class="db-lead">
-        {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap</p>}
+        <LazyPutIn close={close} />
+        {left ? <p class="db-weak">{left}</p> : null}
+        {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}{driver ? `, driven by ${driver}` : ''}</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {before ? <SinceRun of={before} s={s} /> : null}
+        {before ? <SinceRun of={before} s={s} bare={its ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
+        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         <div role="status"><LazyNewer class="db-weak db-line" close={close} /></div>
-        {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
-        {left ? <p class="db-weak">{left}</p> : null}
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
         {s.track.unlike && !s.track.name ? <p class="db-weak db-line">Not the layout of {s.track.unlike}, though it is there: its best times stay apart from these.</p> : null}
         {s.track.unpassed && !s.track.name ? <p class="db-weak db-line">GPS hardly ever caught the start line of {s.track.unpassed}, or this is another layout of it. Laps begin elsewhere here, and its best times stay apart from these.</p> : null}
         {s.track.provisional && !demo && !before && !s.track.unlike && !s.track.unpassed ? <Elsewhere /> : null}
-        {worked ? <worked.View all={worked.all} close={close} /> : null}
+        {worked && rest.length ? <worked.View all={rest} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (
           <section class="db-find" aria-label="Where to start">

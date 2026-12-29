@@ -157,7 +157,7 @@ function paintDial(c: CanvasRenderingContext2D, d: Dial, { w, h, ink, acc, dim, 
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.fillStyle = dim
-  c.globalAlpha = 0.8
+  c.globalAlpha = 1
   c.font = `${Math.max(8, r * 0.13)}px ${font}`
   c.fillText('1.0', cx + mid, cy - mid)
   if (d.have) {
