@@ -17,7 +17,7 @@ What was asked, and the right answers, were [written before anybody walked](2026
 
 ## What was mended
 
-1. **Watch is the lap driven** (`src/watch/Ride.tsx`): Compare's road and karts, a camera that goes along, beside the lap it is held against. It was one glowing outline with a dot for every lap of a track. North up, as the small map beside it.
+1. **Watch is the lap driven** (`src/compare/DriveMap.tsx`): Compare's road and karts, a camera that goes along, beside the lap it is held against. It was one glowing outline with a dot for every lap of a track. North up, as the small map beside it.
 2. **"For you" is mixed**, in Watch and now first in Explore (`src/social/forYou.ts`): while no lap has a film, laps near their track's record stand between the newest. A club's day filled the first two screens with one shape; five in a row were enough for all of the first four. "Latest" is the newest alone, as before.
 3. **Explore says who drove each lap**, on the large ones on a phone too. "Video" without one says that nobody has put up a film yet and what it takes, and is not what Explore opens with the next time. Twelve laps no longer leave a hole of half a row on a computer.
 4. **A picture pressed in Explore is on the lap's page**, dimmed behind the line. Two of two before looked for it. Whoever presses play still expects it to move (four of four after).

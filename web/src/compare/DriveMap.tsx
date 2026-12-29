@@ -1,9 +1,11 @@
 // Where no lap has a film: both karts driven on the track, large, with a camera that goes along (WEB-290). It paints at every frame and renders for
 // nothing that moves; the painter is driveDraw.ts, and a clip is painted by it too.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks'
 import { TEXT } from '../kit/textSize'
 import type { LapTrace } from '../social/contracts'
+import type { Corner } from '../social/learn'
+import type { Ticker } from '../social/watchHud'
 import { type Drive, type Seen, paintDrive, seenAt } from './driveDraw'
 import { type DriveAsk, type DriveShows, driveOf } from './drive'
 import { partAt } from './mapDraw'
@@ -74,4 +76,13 @@ export function DriveMap(props: {
       {props.children}
     </div>
   )
+}
+
+/** A lap without a film, in Watch: driven on its track with a camera that goes along, and beside it the lap it is held against (SRV-101, docs/walks/2026-12-29-without-films.md).
+ *  The whole line with a dot on it was one picture for every lap of a track. Here, not in a file of its own, as it is only ever loaded with the painter. */
+export default function Ride(props: { lap: LapTrace; other: LapTrace | null; corners: readonly Corner[]; tick: Ticker; tall: boolean }) {
+  const { lap, other, corners, tick } = props, laps = useMemo(() => (other ? [lap, other] : [lap]), [lap, other])
+  const cards = useMemo(() => corners.map(({ n, enter, apex, exit }) => ({ n, enter, apex, exit, part: -1, laps: [] }) as unknown as CornerCard), [corners])
+  const join = useCallback<Join>((move) => tick.on((_, seen) => move(seen)), [tick])
+  return <DriveMap laps={laps} corners={cards} join={join} near={props.tall ? 1.5 : 1} north inset={false} label="The lap driven again on its track" />
 }
