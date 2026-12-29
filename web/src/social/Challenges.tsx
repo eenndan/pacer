@@ -1,6 +1,7 @@
 // A challenge (WEB-126): a track, a class and a time; who is where in it, the podium once it has ended, "beat this lap" into my goals
 // (WEB-119). Its list, and the form that makes one. What counts is groups.ts's to say; a lap goes by when it was shared, and the page says so.
 
+import { LANG } from '../kit/lang'
 import { type Named, trackNames } from '../boards/names'
 import { isLevel, placeLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -26,9 +27,9 @@ import { shareALap } from './shareALap'
 import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
 import { secs } from './quicker'
 
-const AT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const AT = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** By the reader's clock. */
-const ZONED = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+const ZONED = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 
 /** Who stands at the front as far as GPS can tell: the first, and those level with them. */
 const front = (c: ChallengePage) => c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0] ?? 0)))

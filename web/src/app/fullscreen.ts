@@ -12,6 +12,7 @@
 //   * Where the browser has no full screen for a page's part (iPhone), or refuses it, the slot fills the page instead.
 //   * The rest of the page is inert meanwhile, and the keyboard goes back to where it was.
 
+import { focusBack } from '../kit/back'
 import { Dial, convexHull, dialGeom, dialSize, figuresAt, gAt, hasIdeal, leadTip, onDial, passLine } from '../analysis/readout'
 import type { Session } from '../contracts'
 import { deltaRoll } from './deltaRoll'
@@ -59,8 +60,8 @@ function enter(slot: Slot): void {
     if (full) return
     slot.removeAttribute('tabindex')
     if (location.hash !== page) return slot.blur() // Back, to another page: its place and its focus are its own
-    if (was && was !== document.body && was.isConnected) was.focus({ preventScroll: true })
-    else if (document.activeElement === slot) slot.blur()
+    if (was !== document.body) focusBack(was, slot)
+    if (document.activeElement === slot) slot.blur()
     scrollTo({ top: y, behavior: 'instant' }) // what has the focus again may be out of sight, and is scrolled to (social/keepPlace.ts)
   } }
   full = me

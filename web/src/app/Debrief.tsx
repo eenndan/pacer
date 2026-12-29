@@ -2,6 +2,7 @@
 // with the corners to work on ringed, how it stands at its track, the first finding in a sentence, every lap as a bar. A new recording opens
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
+import { focusBack } from '../kit/back'
 import { MORE, NONE } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
@@ -187,15 +188,15 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
   const note = (): void => void import('./NoteNext').then((m) => m.openNote(s)).catch(lost)
   const keepIt = async (): Promise<void> => {
-    const m = await import('./keepNext').catch(lost)
+    const from = document.activeElement, m = await import('./keepNext').catch(lost)
     if (!m || !lead) return
-    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => document.querySelector<HTMLElement>('.db-kept a')?.focus({ preventScroll: true })) } catch (e) {
+    try { setKeeps(await m.keepNext(s, lead, did?.[1] ?? lead.why)); queueMicrotask(() => focusBack(document.querySelector('.db-kept a'), from)) } catch (e) {
       const { FULL } = await import('../store/card'), { toast } = await import('../kit/toast'), full = (e as Error).message === FULL
       if (!full) console.error(e)
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
   }
-  const line = () => close(() => { if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 60)) })
+  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 60)) })
   return (
     <>
       <header class="db-top">
@@ -290,7 +291,7 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
-    if (from?.isConnected) from.focus({ preventScroll: true })
+    focusBack(from)
   })
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)

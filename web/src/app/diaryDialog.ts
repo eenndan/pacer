@@ -2,6 +2,7 @@
 // words, opened from the library and from the open recording. It is kept in the recording's own record in IndexedDB and nowhere else. A chunk
 // of its own, fetched at the press.
 
+import { digits } from '../kit/digits'
 import { carriedLine, INTS, NOTES_MAX, NUMS, num, OWN_KART, prefill, summaryLine, TAG_LABELS, TAGS, TEXT_MAX, TEXTS, tidy, UNITS, type Diary, type Field } from '../analysis/diary'
 import { change, getAll } from '../store/db'
 import { nameOf, type SessionRecord, unsure } from '../store/sessions'
@@ -31,7 +32,7 @@ function read(d: HTMLElement): Record<string, unknown> | string {
   for (const k of TEXTS) v[k] = at(k).value
   for (const k of ['conditions', 'pressure_unit']) v[k] = d.querySelector<HTMLInputElement>(`[name=${k}]:checked`)?.value ?? ''
   for (const [k, [lo, hi]] of Object.entries({ ...NUMS, ...INTS })) {
-    const t = at(k).value.trim().replace(',', '.'), n = Number(t)
+    const t = digits(at(k).value).trim().replace(',', '.'), n = Number(t)
     if (!t) continue
     if (!Number.isFinite(n) || n < lo || n > hi || (k in INTS && !Number.isInteger(n))) {
       const fold = at(k).closest('details')
@@ -80,7 +81,7 @@ export async function editDiary(from: HTMLElement | null, id: string): Promise<b
     try { fold.open = localStorage.getItem(FOLD) === '1' } catch { /* storage off */ }
     if (OWN_KART.some((k) => start[k] !== undefined)) fold.open = true
     at('summary').addEventListener('click', () => { try { localStorage.setItem(FOLD, fold.open ? '0' : '1') } catch { /* storage off */ } })
-    const after = () => { const n = /^\s*\d+\s*$/.test(laps.value) ? Number(laps.value) + rec.lapCount : null; at('[data-after]').textContent = n === null ? '' : `→ ${n} laps on the tyres after this session` }
+    const after = () => { const n = /^\s*\d+\s*$/.test(digits(laps.value)) ? Number(digits(laps.value)) + rec.lapCount : null; at('[data-after]').textContent = n === null ? '' : `→ ${n} laps on the tyres after this session` }
     laps.oninput = after
     after()
     if (rec.diary) {

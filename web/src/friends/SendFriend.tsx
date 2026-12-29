@@ -1,6 +1,7 @@
 // "Send to a friend" (WEB-229, after WEB-115's lap file): one file with my lap, whatever stands beside it, a note, and an analysis if there is one.
 // What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
 // nothing: the system's own share sheet, or a file to be sent any way one likes.
+import { focusBack } from '../kit/back'
 import { lapLevel, ownLevel } from '../compare/level'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
@@ -236,7 +237,7 @@ export async function openSendFriend(from: HTMLElement | null, what: ToSend): Pr
   await asNamed(from, async () => {
     const me = (await api.me())!, vs = what.vs ?? null, r = await withOwn(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
     await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
-    if (from?.isConnected) from.focus({ preventScroll: true })
+    focusBack(from)
   })
   return done
 }

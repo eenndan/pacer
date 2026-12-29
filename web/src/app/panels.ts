@@ -2,6 +2,7 @@
 // window, and how wide each is. The keys (Shortcuts.tsx), ⌘K (Palette.tsx) and the page itself (App.tsx) all go by it; sizes are
 // kept in this browser.
 
+import { focusBack } from '../kit/back'
 import { useEffect, useState } from 'preact/hooks'
 
 export type Tab = 'track' | 'laps' | 'corners' | 'coach' | 'stats' | 'marks'
@@ -115,6 +116,7 @@ export function resetSizes(): void {
 
 /** SRV-37: to the switch of the steadier times, at the foot of the laps: under all of them on a phone. */
 export function toSteadier(): void {
+  const from = document.activeElement
   showTab('laps')
-  requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.steadier .switch'); b?.scrollIntoView({ block: 'center' }); b?.focus({ preventScroll: true }) }, 120))
+  requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.steadier .switch'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 120))
 }

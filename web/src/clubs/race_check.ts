@@ -10,6 +10,8 @@ assert.deepEqual(read.bad, ['Kart Driver Time', '11', '43.512', '14 1:99.000']) 
 
 // What the second reader found misread without a word: a time that is taken for another wins a heat.
 const one = (s: string) => { const { rows, bad } = linesOf(s); return bad.length ? 'bad' : rows.map((x) => [x.kart, x.name, x.ms ?? 0].join('|')).join(' ') }
+// On a phone in Arabic, Persian or Hindi, and with a Japanese keyboard (SRV-105).
+assert.deepEqual([msOf('٤٣٫٥١٢'), msOf('۱:۰۳.۲۵'), msOf('４３．５'), kartOf('٠٧'), kartOf('१२'), one('٧ Omar ٤٣٫٥١٢')], [43512, 63250, 43500, '7', '12', '7|Omar|43512'])
 assert.deepEqual(['1:03.250', '1:43.512', '12,43', '12,43.512', '12 Hana Ito 43.512 44.105', '12 Hana Ito 43.512 +0.345', '1 12 Hana Ito 43.512', '12 Hana Ito 43,512 + 1,2 s', '7 8 9'].map(one), ['bad', 'bad', 'bad', '12||43512', 'bad', '12|Hana Ito|43512', 'bad', '12|Hana Ito|43512', 'bad'])
 assert.equal(one('1 12 Hana Ito 43.512\n2 8 Milo Hart 43.900 +0.388\n3 31 Sven 44.1'), '12|Hana Ito|43512 8|Milo Hart|43900 31|Sven|44100')   // places in front, counted down the list
 assert.deepEqual(otherNames({ karts: [], drivers: [{ id: '12', kart: '12', name: 'Hana Ito' }, { id: '8', kart: '8', name: '' }] }, linesOf('12 Milo Hart 44.1\n8 Bo 44\n8 Bo 44.0').rows, 1), [{ kart: '12', list: 'Milo Hart', to: 'Hana Ito', toKart: '12' }])

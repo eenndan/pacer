@@ -1,5 +1,6 @@
 // A race day as who runs the club writes it down (SRV-98): karts and names, times by heat, what is struck out and why. Pure, and one for both sides: the server keeps what these steps make, and the page lays
 // those that were not sent yet over what the server said last. So each step can be done twice, and in the order it was done in: a time is its driver, its heat and itself, and pasted again it is the same.
+import { digits } from '../kit/digits'
 import { CONDITIONS, type Conditions, type User } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { isDay } from './rules'
@@ -126,18 +127,18 @@ export const changedAt = (t: RaceTime): number => Math.max(t.at, t.struck?.at ??
 
 /** "43.512", "43,5", "1:03.250", "1.03.25": in ms. Whole seconds alone are no lap time: "43" may be a kart. */
 export function msOf(s: string): number | null {
-  const m = /^(?:(\d{1,2})[:.,'])?(\d{1,3})[.,](\d{1,3})$/.exec(s.trim())
+  const m = /^(?:(\d{1,2})[:.,'])?(\d{1,3})[.,](\d{1,3})$/.exec(digits(s).trim())
   if (!m || (m[1] !== undefined && Number(m[2]) > 59)) return null
   const ms = (Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000 + Number(m[3]!.padEnd(3, '0'))
   return ms >= 1000 && ms <= 36e5 ? ms : null
 }
-export const kartOf = (s: string): string | null => { const k = s.trim().replace(/^#/, '').toUpperCase().replace(/^0+(?=.)/, ''); return KART.test(k) ? k : null }
+export const kartOf = (s: string): string | null => { const k = digits(s).trim().replace(/^#/, '').toUpperCase().replace(/^0+(?=.)/, ''); return KART.test(k) ? k : null }
 export interface Line { kart: string; name: string; ms?: number }
 const TIME = /(?:^|[\s;,|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/
 /** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. A place in front of the kart is known by its counting 1, 2, 3 down the list; how far behind somebody was, at the end, is left
  *  out. `bad`: what could be read in two ways or in none, as it stood: a time that is taken for another wins a heat. */
 export function linesOf(s: string): { rows: Line[]; bad: string[] } {
-  const all = s.split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
+  const all = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
   const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l)![1]) === i + 1)
   for (const line of all) {
     const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(/[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/, '')
