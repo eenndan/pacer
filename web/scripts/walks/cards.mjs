@@ -69,9 +69,10 @@ export default {
     await on('link', new RegExp(`^C${n} at `)).click()
     await words.waitFor()
     expect((await words.inputValue()) === 'Brake at the second board', `the words: "${await words.inputValue()}"`)
-    step('the same corner once more is the same note')
+    step('the same corner once more is the same note, and it is read there')
     await go('?social-as=apex_otter#/learn/s91?c=' + n)
-    await on('button', 'Write one only you see').click()
+    await page.getByText('Only you see: “Brake at the second board”').waitFor()
+    await on('button', 'Change it').click()
     await words.waitFor()
     expect((await page.locator('.nc-one').count()) === 1 && (await words.inputValue()) === 'Brake at the second board', 'a second card for the same corner, or its words are gone')
   } },

@@ -9,6 +9,7 @@ import { LapTime } from '../kit/marks'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { openTalk } from '../talk/live'
+import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { useState } from 'preact/hooks'
 import { apart, said } from '../social/setupSays'
@@ -24,7 +25,7 @@ import { MAX_LAPS } from './types'
 import './Tray.css'
 
 const failed = (x: unknown): void => void toast(lineOf(x), { bad: true }), actions = soon(() => import('../community/actions')), menu = soon(() => import('./TrayMenu'))
-const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
+const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st, id === 'review'); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
 /** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
 export function Setups(props: { st: Studio }) {
   const { st } = props, [open, set] = useState(false), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
@@ -89,14 +90,19 @@ export function Share(props: { st: Studio; phone?: boolean }) {
     </div>
   }
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
-  const back = file && !slots.some((x) => x.post.mine)
+  const back = file && !slots.some((x) => x.post.mine), best = Math.min(...slots.map((x) => x.post.lapTimeS))
+  // Of another's lap that is behind here: to who is ahead there is nothing to teach.
+  const pupil = slots.find((x) => !x.post.mine && !x.local && !x.post.source && !x.post.demo && !x.post.commentsFor && x.post.lapTimeS > best)
   return (
-    <div class="cs-share">
+    <><div class="cs-share">
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {photo}{clip}
-      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
+      {slots.some((x) => x.post.mine && !x.local && !x.post.source) ? <button type="button" class="k-icon-btn" data-lit aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
+    {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
+    {import.meta.env.VITE_ONLINE && pupil ? <a class="k-btn cs-review" href={to.review(`lap:${pupil.key}`)}><Icon name="eye" size={20} />Review {pupil.post.author.name.split(' ')[0]}’s lap</a> : null}
+    </>
   )
 }
