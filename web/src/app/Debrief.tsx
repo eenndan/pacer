@@ -328,9 +328,10 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
   const best = s.laps.find((l) => l.n === s.summary.fastestN)
   if (best) box.setAttribute('aria-description', `Best lap ${lapTime(best.timeS)}, lap ${best.n} of ${s.laps.length}`)
   box.addEventListener('keydown', (e) => e.stopPropagation()) // the page's own keys stay out
-  const off = store.subscribe((x) => { if (x.session !== s) box.close() }), away = (): void => box.close()
+  const off = store.subscribe((x) => { if (x.session !== s) shut() }), away = (): void => shut()
   addEventListener('hashchange', away)   // Back, or a link: it is a page of this recording, and does not stay over another (WEB-289)
-  box.addEventListener('close', () => {
+  const gone = (): void => {
+    if (!box.isConnected) return
     off()
     removeEventListener('hashchange', away)
     render(null, box)
@@ -338,9 +339,12 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     if (from) return focusBack(from)
     // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
     if (document.activeElement === document.body || document.activeElement?.closest('#nav, #topbar')) [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)?.focus({ preventScroll: true })
-  })
+  }
+  box.addEventListener('close', gone)
+  /** And at once: on a busy machine Chrome sends that word seconds later, and until then the keys were at the menu's button (SRV-100). */
+  function shut(): void { box.close(); gone() }
   document.body.append(box)
-  render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)
+  render(<Page session={s} line={line} close={(then) => { shut(); then?.() }} />, box)
   modal(box)
   box.focus()
 }
