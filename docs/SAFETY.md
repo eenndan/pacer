@@ -110,7 +110,7 @@ each lap of a collection; "I looked"; race days; what a coach's word came to; th
 | a race day looked at, with everybody's names, after leaving the club, and after signing out | open: it stayed in the browser. **Mended** (`web/scripts/online/taken.mjs`) |
 | half a message, after signing out | open to whoever reads the browser's store by hand, not on any page. **Mended** |
 | the second person at one browser | no page shows them anything of the first. But **a film the first had kept there was deleted** after two minutes, for it belonged to no recording of the second. **Mended**; and it goes now with its driver's account |
-| a day of recordings that is being read as somebody else signs in | the rest of it went into the library of the second. **Mended**; read, not walked |
+| a day of recordings that is being put into the library as somebody else signs in | read, not tried: the rest of it would go into the library of the second. Since #1829 it is a matter of moments, after one press; left |
 | advice kept from a comment (#1819) | read: it is a review as any other, and no question of the server is new |
 
 *Left as it is*: a browser that was not on line since, or where nobody opened that lap since, shows without a line what was read last, for a week at most ([OWNER-CHOICES.md](OWNER-CHOICES.md), 26). One's own recordings, with the places they were made, stay in the browser after signing out; no page

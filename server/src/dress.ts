@@ -96,9 +96,12 @@ export const unseenOn = (c: Ctx, lap: Sql, said: Sql): Sql => {
 }
 const MANY_SAID = 50
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
-/** Whether only one driver is on that leaderboard, as the reader has it: of somebody who blocked them it is not told by a mark that is missing (SRV-98). In what their laps are marked by, too (marked.ts). Those they do not
- *  see are few, and are looked for only where no more drivers than those and one are; to look for anybody else went past all that one driver had there. */
-export const aloneAt = (c: Ctx, track: Sql, cls: Sql): Sql => sql`(SELECT b.drivers - CASE WHEN b.drivers < 2 OR b.drivers > 1 + (SELECT COUNT(*) FROM ${cut(c)}) THEN 0 ELSE (SELECT COUNT(*) FROM drove d WHERE d.track_id = b.track_id AND d.author_id IN ${cut(c)} AND d.vehicle_class = b.vehicle_class) END = 1 FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
+/** Whether nobody but `who` is on that leaderboard, as the reader has it: of somebody who blocked them it is not told by a mark that is missing (SRV-98). In what their laps are marked by, too (marked.ts). The first other
+ *  driver they do see is enough, looked for before and after that one in the order of who drove: past all the laps of `who`, of whom there may be thousands. */
+export const aloneAt = (c: Ctx, track: Sql, cls: Sql, who: Sql): Sql => {
+  const there = (side: '<' | '>'): Sql => sql`EXISTS (SELECT 1 FROM laps e INDEXED BY laps_ranked WHERE e.track_id = b.track_id AND e.vehicle_class = b.vehicle_class AND e.author_id ${new Sql(side, [])} ${who} AND ${ranks('e')} AND ${unblocked(c, new Sql('e.author_id', []))})`
+  return sql`(SELECT CASE WHEN b.drivers < 2 OR NOT EXISTS ${cut(c)} THEN b.drivers = 1 ELSE NOT (${there('<')} OR ${there('>')}) END FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
+}
 /** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
 export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
   const all = [...new Set(ids)]
@@ -117,7 +120,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    ${aloneAt(c, new Sql('l.track_id', []), new Sql('l.vehicle_class', []))} AS alone,
+    ${aloneAt(c, new Sql('l.track_id', []), new Sql('l.vehicle_class', []), new Sql('l.author_id', []))} AS alone,
     ${own(sql`json_array(e.lap_time_s, e.level_s, e.open_ms, e.id)`, before)} AS own_was, ${own(sql`e.lap_time_s`)} AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
   await stoodAt(c, rows, gone, same)
