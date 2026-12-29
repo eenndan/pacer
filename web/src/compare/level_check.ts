@@ -88,6 +88,7 @@ holds(open > asks / 4 && open < (3 * asks) / 4, `Compare calls ${open} of ${asks
 // ---- every place there is
 /** Files that hold two lap times against each other and ask nobody how level they are, for they do not say who is quicker. */
 const LET: Record<string, string> = {
+  'reviews/facts.ts': 'which lap to hold it against as well: how far the two are apart is told corner by corner, with its limit',
   'compare/ownLaps.ts': 'whether two of one’s own are the very same lap, shared and as recorded',
   'drivers/words.ts': 'whom it says is behind, and how sure, is social/came.ts’s', 'social/MyTracks.tsx': 'the same', 'social/cameLines.ts': 'finds which pairs are to be read',
   'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
