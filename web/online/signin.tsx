@@ -195,7 +195,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const welcome = () => { toast('Welcome. Your account is made'); props.done() }
   // Something was pressed and waits for it: who types goes on typing (SRV-105). Not under a finger, whose keyboard would lie over what is said here.
   const field = useRef<HTMLInputElement>(null), asks = !!st && step === 'start'
-  useEffect(() => { if (asks && props.act && matchMedia('(pointer: fine)').matches && !field.current?.closest('dialog')?.querySelector('input:focus')) field.current?.focus({ preventScroll: true }) }, [asks])
+  useLayoutEffect(() => { if (asks && props.act && matchMedia('(pointer: fine)').matches && !field.current?.closest('dialog')?.querySelector('input:focus')) field.current?.focus({ preventScroll: true }) }, [asks])
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
