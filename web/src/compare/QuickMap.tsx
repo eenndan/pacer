@@ -1,5 +1,6 @@
 // Who is quicker where (WEB-212): the track in the laps' colours, gliding to whatever window the charts and the videos are on; close up it
 // shows the lines themselves. It paints with the cursor and renders for nothing that moves.
+import { inks } from './inks'
 import { U } from '../app/format'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { atFraction } from '../social/maths'
@@ -105,9 +106,9 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
       <div class="cs-map-foot" onPointerDown={(e) => e.stopPropagation()}>
         <MapView st={st} lines race={props.race} is={mode} />
       </div>
-      {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
+      {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `${inks()[0]} and wide: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. ${inks()[1]} and thin: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
         : slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n || (focus && slots.length === 2) ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${((w) => (w === 'You' ? 'you are' : `${w} is`))(nameIn(slots, slots[i]!, slots[focus]).replace(/^Your/, 'your'))} quicker: ${placesOf(answer.parts, won, i) || 'nowhere'}` /* whose number and colour it is, and no other: "1 you are slower" was read as of 1 (SRV-104.35) */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 && mode === 'quicker' ? 'Grey: too close to tell' : `Too close to tell${slots.length > 2 ? ' who is quickest' : ''} in ${level} of ${answer.parts.length} parts`}</span></p>
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n || (focus && slots.length === 2) ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${((w) => (w === 'You' ? 'you are' : `${w} is`))(nameIn(slots, slots[i]!, slots[focus]).replace(/^Your/, 'your'))} quicker: ${placesOf(answer.parts, won, i) || 'nowhere'}` /* whose number and colour it is, and no other: "1 you are slower" was read as of 1 (SRV-104.35) */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 && mode === 'quicker' ? 'Thin and grey: too close to tell. Dashed: 2' : `Too close to tell${slots.length > 2 ? ' who is quickest' : ''} in ${level} of ${answer.parts.length} parts`}</span></p>
       ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )

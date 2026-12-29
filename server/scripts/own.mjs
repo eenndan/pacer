@@ -22,7 +22,7 @@ export const RELEASE = { MAIL_FROM: 'pacer@example.test', CODE_KEY: randomBytes(
 /** `on`: a state that is there already, instead of an empty one; it is not taken away. `main`: another beginning than the server's own (cuts.ts). `PACER_OWN_PORT`: where it is to be. */
 export async function own(on, main = 'src/index.ts') {
   const here = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = on ?? join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
-  const port = +(process.env.PACER_OWN_PORT ?? 0) || await freePort(), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
+  const port = +(process.env.PACER_OWN_PORT ?? 0) || await freePort(), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true', DO_NOT_TRACK: '1', CI: '1' }
   const { rawConfig: { $schema: _, ...base } } = experimental_readRawConfig({ config: join(here, 'wrangler.jsonc') })
   const write = ({ mail = true, rate, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, main), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),
     vars: { ...base.vars, ...Object.fromEntries(Object.entries(vars).filter(([, v]) => v !== undefined)) }, ...(mail ? { send_email: [{ name: 'EMAIL' }] } : {}), ...(rate ? { ratelimits: Object.entries(rate).map(([name, limit], i) => ({ name, namespace_id: String(1001 + i), simple: { limit, period: 60 } })) } : {}) }))
