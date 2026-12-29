@@ -85,6 +85,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   [data-stacked] > .split-a { display: none; } [data-stacked] > .split-side { grid-area: 1 / 2 / 4 / 3; } [data-stacked] > .split-top { grid-area: 2 / 1; } [data-stacked] > .split-map { display: block; grid-area: 1 / 2; align-self: end; height: var(--g); margin-bottom: calc(-1 * var(--g)); cursor: row-resize; }
 }
 @media (min-width: 701px) { .main[data-stacked]:not([data-max]) .slot-map { padding-bottom: 26px; } } /* low: what stands under the track lies in its corners */
+/* A low window at a desk (SRV-103): the curve's name and what is laid over it in one row; of 237 px the curve itself had 90. */
+@media (min-width: 1200px) and (max-height: 759px) and (pointer: fine) { :where(#app) .main { --hands: 30px; } .pane-chart { position: relative; } .pane-chart > .pane-head { position: absolute; z-index: 2; right: 0; top: 1px; padding: 0 6px 0 0; } .pane-chart > .pane-head > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .pane-chart .chart-tools { right: 126px; } }
 /* The head gives way by its own width. */
 :where(#app) .head { container: head / inline-size; }
 /* A window of just over a thousand: the track's whole name, in a wide font too (WEB-280). */

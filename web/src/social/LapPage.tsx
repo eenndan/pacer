@@ -12,9 +12,10 @@ import { CompareButton } from '../compare/href'
 import { WHOLE } from '../compare/axis'
 import type { Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
-import { Chip, Skeleton } from '../kit/controls'
+import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
+import { TEXT } from '../kit/textSize'
 import { posted } from '../kit/time'
 import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
@@ -42,9 +43,10 @@ import { patchFeed, refreshFeed } from './kept'
 import { cursorOf } from './lapCursor'
 import LapMore, { Section } from './LapMore'
 import './lapPage.css'
+import './lapDesk.css'
 import { LapPeek } from './LapPeek'
 import { LapStage } from './LapStage'
-import { LapTraces } from './LapTraces'
+import { GCircle, LapMap, LapTraces } from './LapTraces'
 import type { Corner } from './learn'
 import { stretchOf } from './lesson'
 import { arrived, cameBackDown } from './openLap'
@@ -59,9 +61,12 @@ import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, p
 const thread = soon(() => import('./Comments')), talk_ = () => thread().then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
 /** The comments beside the lap for good; and only while they are open, as on a tablet and a phone held across: a sheet lay over the film they are about. */
 const WIDE = matchMedia('(min-width: 1000px)'), ROOM = matchMedia('(min-width: 768px)')
+/** A computer's window (SRV-103): the film, the line, the curve and the corners in one, without a scroll, as a recording has them. Larger letters need a page that is as long as they are. */
+const DESK = matchMedia(TEXT < 1.2 ? '(min-width: 1200px) and (min-height: 600px) and (pointer: fine)' : 'not all'), TALL = matchMedia('(min-height: 800px)')
 function useWidth(of: MediaQueryList): boolean {
   const [on, set] = useState(of.matches)
-  useEffect(() => { const f = () => set(of.matches); of.addEventListener('change', f); return () => of.removeEventListener('change', f) }, [])
+  // A film that has the whole screen is no taller window.
+  useEffect(() => { const f = () => { if (!document.fullscreenElement) set(of.matches) }; of.addEventListener('change', f); return () => of.removeEventListener('change', f) }, [])
   return on
 }
 
@@ -95,7 +100,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
   const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
-  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, marks = useMarks(post)
+  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(false), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
@@ -107,7 +112,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(false) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
@@ -117,6 +122,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const heldName = !vs ? null : pick.picked ? (d!.isMine ? 'your other lap' : 'you') : vs.post && vs.post.author.id === d!.me?.id ? 'you' : vs.post?.author.name ?? vs.label
   const held = useAsync(async () => (whole && rest && !wait ? heldTo(whole, vs, heldName) : null), [whole?.post.id, whole?.post.vehicleClass, whole?.post.conditions, vs?.id, heldName, rest, wait], 'still')
   const against = held.data?.by ? held.data : null, judged = against && loop ? judgedSaid(against.answer, loop.n, against.by!.name, against.second?.name) : '', rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
+  // The corners beside it are told against the quickest here: so is the curve, or it showed one's own lap where the talk was of what the other does (two of two at a desk).
+  const both_ = useMemo(() => against && { by: against.by!.name, record: against.by!.id === whole?.record?.id, answer: { ...against.answer, laps: against.answer.laps.slice(0, 2), spans: against.answer.spans.slice(0, 2) } }, [against])
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
   const all = useRef(corners)
@@ -148,9 +155,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // The keys of Compare, on the lap somebody was sent: Space scrolled the page away, and the arrows did nothing (SRV-101). Only while the picture is in sight: further down Space is the page's own.
   const byKey = useRef<(e: KeyboardEvent) => void>(() => {}), byHand = useRef(false)
   byKey.current = (e) => {
-    const el = e.target as HTMLElement, box = root.current?.querySelector('.ls')?.getBoundingClientRect(), s = clip.current
-    if (pen || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !s || !box || box.bottom < 120 || el.closest?.('dialog, input:not(.ls-scrub input), textarea, select, [contenteditable], [role=slider], [role=radiogroup], [role=tablist]') || document.querySelector('dialog[open]')) return
-    const step = (by: number) => { const t = post?.trace.t; if (t) scrub(Math.min(1, Math.max(0, fractionAt(t, Math.min(t.at(-1)!, Math.max(0, atFraction(t, cursor.at) + by)))))) }, i = loop ? corners.findIndex((c) => c.n === loop.n) : -1, digit = /^Digit(\d)$/.exec(e.code)?.[1]
+    const el = e.target as HTMLElement, box = root.current?.querySelector('.ls')?.getBoundingClientRect(), s = clip.current, digit = /^Digit(\d)$/.exec(e.code)?.[1]
+    if (pen || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !s || !box || box.bottom < 120 || el.closest?.('dialog, input:not(.ls-scrub input), textarea, select, [contenteditable]') || (el.closest?.('[role=slider], [role=radiogroup], [role=tablist]') && !digit /* what has the arrows for itself has no figures: after Tab they were dead (SRV-103) */ && !(e.shiftKey && /^Arrow(Up|Down)$/.test(e.key))) || document.querySelector('dialog[open]')) return
+    const step = (by: number) => { const t = post?.trace.t; if (t) scrub(Math.min(1, Math.max(0, fractionAt(t, Math.min(t.at(-1)!, Math.max(0, atFraction(t, cursor.at) + by)))))) }, i = loop ? corners.findIndex((c) => c.n === loop.n) : -1
     const near = (d: 1 | -1) => (i >= 0 ? corners[i + d] : d > 0 ? corners.find((c) => c.enter > cursor.at) : [...corners].reverse().find((c) => c.exit < cursor.at)), to_ = (c?: Corner) => { if (c && c.n !== loop?.n) loopOn(c) }
     const act = e.key === ' ' ? (!byHand.current && el.closest?.('button, a, [role=button]') ? undefined : toggle) : e.key === 'ArrowRight' && !e.shiftKey ? () => step(1) : e.key === 'ArrowLeft' && !e.shiftKey ? () => step(-1)
       : e.shiftKey && e.key === 'ArrowDown' ? () => to_(near(1)) : e.shiftKey && e.key === 'ArrowUp' ? () => to_(near(-1)) : digit && !e.shiftKey && corners.length ? () => (digit === '0' ? loop && loopOn(null) : to_(corners.find((c) => c.n === Number(digit)))) : undefined
@@ -168,16 +175,20 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   }, [])
   // It stands still where something is read or said.
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
-  const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
+  /** To what is said of the lap, wherever this window has it. */
+  const toTalk = () => { if (desk) talkOf(true); else if (!wide) open('comments') }
+  const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); toTalk() }
   const toCorners = () => { const to = document.getElementById('corners'); to?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); to?.querySelector('h2')?.focus({ preventScroll: true }) }
   const goTo = (f: number) => { stand(); if (!room) open(null); scrub(f); show() }
   const draw = (f: number | null) => { if (f === null) return setDrawing(null); goTo(f); takePen(true) }
-  const drew = (made: Drawing | null) => { takePen(false); if (made) { setDrawing(made); setAsk({ from: made.at }) } if (!wide) open('comments') }
+  const drew = (made: Drawing | null) => { takePen(false); if (made) { setDrawing(made); setAsk({ from: made.at }) } toTalk() }
+  // The corner that was gone to by keys is in the list beside it, which goes on under the window's edge.
+  useEffect(() => { if (desk && loop) root.current?.querySelector('.lp-tab .dr li.loop')?.scrollIntoView({ block: 'nearest' }) }, [desk, loop])
   // Come by a link to a place: there, and standing.
   const linked = useMemo(() => { const m = Number(new URLSearchParams(location.hash.split('?')[1]).get('at') ?? NaN); return m >= 0 ? m : null }, [props.id])
   useEffect(() => { if (post && linked !== null) scrub(Math.min(1, linked / len)) }, [post?.id, linked])
   // While a corner goes round, "here" is that corner.
-  const commentAt = (from: number, to?: number) => { const c = to === undefined && within(loop, from) ? loop : null, f = c?.enter ?? from, end = c?.exit ?? to; stand(); setAsk({ from: f, ...(end === undefined ? {} : { to: end }) }); if (!wide) open('comments') }
+  const commentAt = (from: number, to?: number) => { const c = to === undefined && within(loop, from) ? loop : null, f = c?.enter ?? from, end = c?.exit ?? to; stand(); setAsk({ from: f, ...(end === undefined ? {} : { to: end }) }); toTalk() }
   // Once the lap has made room for them: with the page still moving the film was left out of sight.
   const beside_ = room && sheet === 'comments'
   useLayoutEffect(() => { if (beside_) root.current?.querySelector('.ls')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }) }, [beside_, ask])
@@ -209,7 +220,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     else history.replaceState(history.state, '', href)
     dispatchEvent(new HashChangeEvent('hashchange'))
   }
-  const said_ = { post, onHidden, corners, place, went, round: loop, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
+  const said_ = { post, onHidden, corners, place, went, round: loop, ask, show: pressed, bare: !wide || desk, vs: vs?.post?.id, onPlace: (f: number) => { if (!room) open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }, comments = <Later load={thread} with={said_} />, shut = () => { open(null); setAsk(null) }
   const count = told ?? said.data?.total ?? post.commentCount
 
   // What it was driven with is held to the lap laid over it, else to my best of its class here.
@@ -233,14 +244,35 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       {post.session ? <SheetRow icon={<Icon name="images" size={22} />} title={`${plural(post.session.laps.length, 'lap')} that day`} href={to.session(post.id)} /> : null}
     </>
   )
+  const about = <About post={post} beside={beside} counts={d.counts} first={d.first} />
+  /** The line stands beside the film; of a lap without one the picture is the line already. */
+  const mapped = desk && (!!post.media || !!vs)
   const moderate = () => { open(null); void import('./Moderate').then((m) => m.openModeration(dots.current!, { user: post.author, post }, onHidden), (e) => toast(failed(e), { bad: true })) }
+  const laps_ = desk && !vs && both_ && !alone ? both_.answer : answer
+  const traces = laps_ && { answer: laps_, names: [isMine ? 'This lap' : name, laps_ === answer ? vsName ?? undefined : both_!.by] as const, cursor, onAt: scrub, playing, onToggle: toggle, window: window_, onWindow: setWindow, pins }
+  /** What may be laid over it. In a computer's window that lap is there already, and any other is behind "Compare". */
+  const laid = desk ? <>{both_ && !vs ? <Chip on={!alone} onClick={() => only(!alone)}>{both_.by === 'you' ? 'Your lap' : `${both_.record ? 'Record, ' : ''}${both_.by}`}</Chip> : null}<span class="lp-keys"><kbd>⇧↓</kbd><kbd>⇧↑</kbd> next corner, back <kbd>Space</kbd> play</span></> : (
+    <>
+      <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
+      {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
+      {own[0] && !(isMine && own[0].id === record?.id) ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
+      {vs && vs.id !== record?.id && vs.id !== own[0]?.id ? <Chip on>{vsName} {lapTime(vs.lapTimeS)}</Chip> : null}
+      {own.length > 1 ? <Chip icon="caret-down" onClick={() => open('laps')}>My laps</Chip> : null}
+      {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post comparison</Chip> : null}
+    </>
+  )
+  /** Once the lap to hold it against is there or is not to come: one line became two under who had begun to read it. */
+  const ready = !!traces && rest && !(desk && !vs && !held.data && !held.error && !wait)
+  const unsure = vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null
+  const cornered = answer && rest && !wait ? <Driven post={post} got={held} narrow={desk} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.enter, c.exit)} /> : null
   // The focus goes with the fold: the button that was pressed is no longer there.
   const turn = (on: boolean) => { unfold(on); queueMicrotask(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
   return (
-    <article ref={root} class={`lp ${beside_ ? 'talked' : ''}`}>
+    <article ref={root} class={`lp ${beside_ ? 'talked' : ''} ${desk ? 'desk' : ''} ${mapped ? 'mapped' : ''}`}>
       {title}
       <div class="lp-main">
         {stage(isMine, ranks)}
+        {mapped ? <div class="lp-map">{ready ? <LapMap {...traces!} /> : null}</div> : null}
         <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
         {wide ? null : driver}
         <div class="lp-acts">
@@ -253,6 +285,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
           </div>
         </div>
+        {desk ? <div class="lp-curve" id="telemetry">{unsure}{tele.error ? <Failed line={tele.error} retry={tele.retry} /> : ready ? <LapTraces {...traces!} desk={laid} /> : <Skeleton class="lt-plot" radius="var(--r-m)" />}</div> : null}
         {/* Folded it still hears the key C. */}
         <div class="lp-more" id="lp-react" hidden={!wide && !reacting}><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
         {wide ? <div class="k-chips lp-chips">
@@ -268,28 +301,25 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button></div>}
 
         {d.me && rest && !post.demo && !post.source ? <Later quiet load={aDay} with={{ lap: post.id }} /> : null}
-        {answer && rest && !wait ? <Section id="corners" title="Corner by corner"><Driven post={post} got={held} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.enter, c.exit)} /></Section> : null}
-        <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
+        {cornered && !desk ? <Section id="corners" title="Corner by corner">{cornered}</Section> : null}
+        {desk ? answer?.laps[0]!.lap.g ? <Section title="The g circle"><GCircle answer={answer} cursor={cursor} /></Section> : null : <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
           {full ? <>
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
-            <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
-            {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
-            {own[0] && !(isMine && own[0].id === record?.id) ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
-            {vs && vs.id !== record?.id && vs.id !== own[0]?.id ? <Chip on>{vsName} {lapTime(vs.lapTimeS)}</Chip> : null}
-            {own.length > 1 ? <Chip icon="caret-down" onClick={() => open('laps')}>My laps</Chip> : null}
-            {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post comparison</Chip> : null}
+            {laid}
           </div>
-          {vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null}
-          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer && rest ? (
-            <LapTraces answer={answer} names={[isMine ? 'This lap' : name, vsName ?? undefined]} cursor={cursor} onAt={scrub} playing={playing} onToggle={toggle} window={window_} onWindow={setWindow} pins={pins} deep={props.deep} />
-          ) : <Skeleton h={360} radius="var(--r-m)" />}
+          {unsure}
+          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : traces && rest ? <LapTraces {...traces} deep={props.deep} /> : <Skeleton h={360} radius="var(--r-m)" />}
           </> : <LapPeek trace={post.trace} cursor={cursor} onOpen={() => turn(true)} />}
-        </Section></div>
+        </Section></div>}
         {isMine && board.data && !board.data.rows.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Comparisons with this lap' }} />}
         {board.data && rest ? <LapMore post={post} board={board.data.rows} total={board.data.total} me={d.me} isMine={isMine} /> : null}
       </div>
-      {wide ? <aside class="lp-side">{driver}<About post={post} beside={beside} counts={d.counts} first={d.first} />{comments}</aside> : null}
+      {desk ? <aside class="lp-side">{driver}{tall ? about : null}
+        <Segmented label="Of this lap" look="tabs" options={[{ value: 'corners', label: 'Corners' }, { value: 'talk', label: count ? plural(count, 'comment') : 'Comments' }]} value={talks ? 'talk' : 'corners'} onChange={(v) => talkOf(v === 'talk')} />
+        <div class="lp-tab" id="corners" hidden={talks}>{cornered ?? <Skeleton h={360} radius="var(--r-m)" />}</div>
+        <div class="lp-tab" hidden={!talks}>{tall ? null : about}{comments}</div>
+      </aside> : wide ? <aside class="lp-side">{driver}{about}{comments}</aside> : null}
 
       {beside_ ? <Later quiet key="talk" load={talk_} with={{ ...said_, open: true, onClose: shut }} /> : null}
       <Sheet open={sheet === 'comments' && !wide && !room} title={plural(count, 'comment')} tall={0.72} onClose={shut} class="lp-sheet">{comments}</Sheet>
