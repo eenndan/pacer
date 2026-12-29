@@ -6,6 +6,7 @@
 - A lap sent in a chat with a corner shows that corner lit and named on its track.
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
 - Write yourself a note on a corner of your lap: only you see it, under Next session.
+- A lap's page takes keys: Space plays, arrows go a second, Shift and an arrow a corner, 1–9 to one.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
@@ -42,6 +43,10 @@
 - Fewer words: "Track days", no "Following" beside whom you follow, dry weather goes unsaid.
 - A copied link says who can open it; a driver's page says who is quicker, and by how much.
 - In a review with a note written, "Send review" stays in sight.
+- A best time on Me opens that lap, no longer a list of how it came.
+- On a lap that is not its driver's best, the top says what their best is and where it ranks.
+- Activity shows six drivers to follow in full on a computer, where the fourth was cut in half.
+- Who can see a lap is told in plainer words.
 
 ### Fixed
 - Compare finds every driver of a long leaderboard, not just the first forty.
@@ -95,3 +100,5 @@
 - A lap attached before is still chosen when you add another to it.
 - Compare's switches for the map are behind one button, Map view, and say what they show.
 - The top of a club stands still while it loads: its buttons no longer jump under your thumb.
+- A duel whose leader wins no single corner says so and where the lead is, not "quicker in 0".
+- Picking the first of two laps to compare no longer moves the next one from under your thumb.

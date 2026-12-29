@@ -48,8 +48,8 @@ try {
 
   // ---- for followers only
   await main.getByRole('button', { name: 'More', exact: true }).click(); await sheet.getByRole('button', { name: /Who can see it/ }).click(); await shot('who')
-  ok('where it is chosen it says what it costs', await has(/On no leaderboard: for others your best is your best public lap/, sheet))
-  await sheet.getByRole('button', { name: /^Followers/ }).click(); ok('and once it is done', await has(/It still counts as yours for you, and on no leaderboard/, page.locator('body')))
+  ok('where it is chosen it says what it costs', await has(/It is on no leaderboard, and others see the best of your public laps there/, sheet))
+  await sheet.getByRole('button', { name: /^Followers/ }).click(); ok('and once it is done', await has(/It stays among your own times, and is on no leaderboard/, page.locator('body')))
   ok('it stays one\'s best', await until(() => page.evaluate(() => /Personal best/.test(document.querySelector('main.soc').innerText)))); await page.goto('about:blank'); await page.goto(`${BASE}/#/lap/${best.id}`)
   await main.getByText('Where it ranks').waitFor(); ok('where it ranks says that this one does not, and what others know of', await has(new RegExp(`Not this lap: only your followers see it. For others your best here is ${time(slow)}`))); await shot('ranks')
   await page.goto(`${BASE}/#/track/${best.track.id}`); ok('and so does the leaderboard', await has(new RegExp(`Your ${time(best)} is not in it: only your followers see that lap`))); await shot('board')

@@ -66,9 +66,11 @@ try {
     const t = await page.locator('.ls-stand').innerText()
     return /^C3 .*(slower|quicker|as quick)/i.test(t) || t
   })
+  await line('of a lap that is not her best it is said at its top how good she is', async () => { await go(`#/lap/${first.id}`); const t = await page.locator('.ls-stand').getByText(/best public lap here /).innerText(); return new RegExp(`best public lap here 0?:?.*${String(Math.round(best.lapTimeS * 1000) % 1000).padStart(3, '0')}, \\d+(st|nd|rd|th) of \\d+ drivers`).test(t) || t })
   // One's own page (SRV-103, docs/walks/2026-12-28-own-page.md).
   await go('#/me')
   await line('one’s own page begins with each track, its best time and how much quicker it is', async () => { const row = page.getByRole('region', { name: 'Your best times' }).getByRole('listitem').first(); await row.waitFor(); const t = await row.innerText(); return t.includes(`.${String(Math.round(best.lapTimeS * 1000) % 1000).padStart(3, '0')}`) || t })
+  await line('and that time is the lap itself', async () => { const h = await page.getByRole('region', { name: 'Your best times' }).getByRole('link').first().getAttribute('href'); return h === `#/lap/${best.id}` || h })
   await line('who follows one is told by name', async () => { await on('button', /^1\s*Followers?$/).click(); await dialog.getByRole('link', { name: `@tom_${salt}` }).waitFor() })
   await shot('followers'); await close()
   await line('and one’s page can be shown to somebody from there', async () => { await on('button', 'Share page').click(); await dialog.getByRole('heading', { name: 'Share your page' }).waitFor() })
