@@ -46,7 +46,7 @@
 - A best time on Me opens that lap, no longer a list of how it came.
 - On a lap that is not its driver's best, the top says what their best is and where it ranks.
 - Activity shows six drivers to follow in full on a computer, where the fourth was cut in half.
-- Who can see a lap, and a race day kept without internet, are told in plainer words.
+- Who can see a lap is told in plainer words.
 
 ### Fixed
 - Compare finds every driver of a long leaderboard, not just the first forty.
