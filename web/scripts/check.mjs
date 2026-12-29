@@ -5,9 +5,10 @@
 import { spawn } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deal } from './edge-runner.mjs'
 
-const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modules/.bin/tsx')
+const web = fileURLToPath(new URL('..', import.meta.url)), tsx = join(web, 'node_modules/.bin/tsx')
 const CHECKS = {
   changes: ['node', 'scripts/changes_check.mjs'],
   css: ['node', 'scripts/css_check.mjs'],

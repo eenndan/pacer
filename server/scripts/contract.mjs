@@ -2,8 +2,9 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const here = new URL('..', import.meta.url).pathname, wrangler = join(here, 'node_modules/.bin/wrangler'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true', DO_NOT_TRACK: '1', CI: '1' }
+const here = fileURLToPath(new URL('..', import.meta.url)), wrangler = join(here, 'node_modules/.bin/wrangler'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true', DO_NOT_TRACK: '1', CI: '1' }
 const run = (cmd, a) => { const r = spawnSync(cmd, a, { cwd: here, env, encoding: 'utf8' }); if (r.status) throw new Error(`${a[0]}: ${r.stderr || r.stdout}`) }
 
 /** The store every case begins with, and the server built once, so that a file saved meanwhile starts none of them anew; answers with where they are. */

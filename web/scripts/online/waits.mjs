@@ -6,11 +6,12 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { front } from './front.mjs'
 import { line } from './line.mjs'
 
-const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), web = new URL('../..', import.meta.url).pathname
+const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), web = fileURLToPath(new URL('../..', import.meta.url))
 const times = Number(of('--times', 5)), cpu = Number(of('--cpu', 4)), mbit = Number(of('--mbit', 1.5)), kinds = of('--as', 'new,kept').split(','), look = of('--look', ''), DAY = 864e5
 const servers = (process.env.PACER_SERVER ?? 'http://127.0.0.1:8787').split(',').map((s) => { const [, name = 'now', url] = /^(?:(\w+)=)?(.+)$/.exec(s); return { name, url: url.replace(/\/$/, '').replace('127.0.0.1', 'localhost') } })
 const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1]

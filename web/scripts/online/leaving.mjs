@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium, devices } from 'playwright'
 
 process.env.PACER_SERVER ??= 'http://localhost:8787'
@@ -96,7 +97,7 @@ try {
   now('the laps out of the file')
   await p.go('#/'); await p.go('#/me?privacy')
   const pick = async (path) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), p.button('Bring laps from a file').click()]); await c.setFiles(path) }
-  await pick(new URL(import.meta.url).pathname)
+  await pick(fileURLToPath(import.meta.url))
   ok('another file is none, and which it is is said', await p.page.getByText('Choose the zip whose name begins with pacer-').waitFor().then(() => true, () => false))
   await pick(zip)
   await p.page.getByText('2 laps are in the file.').waitFor(); await p.shot('bring')

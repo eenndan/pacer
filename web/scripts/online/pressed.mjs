@@ -1,11 +1,12 @@
 // What is pressed, in which order and by whom (SRV-94): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/pressed.mjs
 // online/wire.ts itself in a page with nothing else, a real server behind it, and the line cut just where it would hurt. Real clicks and what the pages say: badline.mjs.
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 import { sampleDrive } from '../../../server/scripts/client.mjs'
 import { webm } from '../../../server/scripts/files.mjs'
 
-const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), web = fileURLToPath(new URL('../..', import.meta.url))
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
 /** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */

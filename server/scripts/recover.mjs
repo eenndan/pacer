@@ -7,11 +7,12 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } f
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { jpeg, mp4 } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
-const here = new URL('.', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-recover-')), state = join(dir, 'state'), node = (script, ...a) => spawnSync(process.execPath, [join(here, script), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } })
+const here = fileURLToPath(new URL('.', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-recover-')), state = join(dir, 'state'), node = (script, ...a) => spawnSync(process.execPath, [join(here, script), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } })
 const rest = (ms) => new Promise((r) => setTimeout(r, ms)), from = (s) => performance.now() - s
 let server = null, bad = 0
 let last = 'nothing yet'

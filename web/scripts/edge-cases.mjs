@@ -16,6 +16,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, u
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { firefox, webkit } from './quiet.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -36,7 +37,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--throttle') throttle = Number(args[++i])
   else if (args[i] === '--browser') browserName = args[++i]
 }
-const web = new URL('..', import.meta.url).pathname
+const web = fileURLToPath(new URL('..', import.meta.url))
 const root = join(web, '..')
 const python = process.env.PACER_PYTHON || 'python3'
 // WEB-130: this file is the parent (no browser, no directory: it hands out the cases) or one of its workers.
@@ -2101,5 +2102,5 @@ async function runCase(name) {
 }
 
 if (worker) await serve(runCase, () => browser.close())
-process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only: skip.length ? new Set(Object.keys(cases).filter((n) => !skip.includes(n) && (!only || only.has(n)))) : only, repeat, throttle,
+process.exit(await runAll({ script: fileURLToPath(import.meta.url), names: Object.keys(cases), only: skip.length ? new Set(Object.keys(cases).filter((n) => !skip.includes(n) && (!only || only.has(n)))) : only, repeat, throttle,
   preview: () => preview(dist), env: { PACER_FFMPEG: ffmpeg }, o: options(args) }).catch((e) => (console.error(e.message), 2)))

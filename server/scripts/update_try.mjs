@@ -6,9 +6,10 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { databaseAt, open, tables } from './state.mjs'
 
-const root = new URL('../..', import.meta.url).pathname, commit = process.argv[2], dir = mkdtempSync(join(tmpdir(), 'pacer-update-')), theirs = join(dir, 'pacer'), at = join(theirs, 'server'), state = join(at, '.state'), copies = join(dir, 'copies')
+const root = fileURLToPath(new URL('../..', import.meta.url)), commit = process.argv[2], dir = mkdtempSync(join(tmpdir(), 'pacer-update-')), theirs = join(dir, 'pacer'), at = join(theirs, 'server'), state = join(at, '.state'), copies = join(dir, 'copies')
 if (!commit) { console.error('node scripts/update_try.mjs <commit> [--keep]'); process.exit(1) }
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`); if (!is && more) console.log(String(more).trimEnd().replace(/^/gm, '     ')) }

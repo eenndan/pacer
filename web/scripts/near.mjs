@@ -3,13 +3,14 @@
 // Read off the runs' own logs through `gh`; the limits are those of this checkout (smoke.mjs `most`).
 import { execFile, execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const hours = Number(process.argv[2] ?? 24), repo = process.env.GITHUB_REPOSITORY ?? 'eenndan/pacer', since = new Date(Date.now() - hours * 36e5).toISOString()
 let unread = 0
 const gh = (path, jq) => new Promise((ok) => execFile('gh', ['api', path, ...(jq ? ['--jq', jq] : [])], { maxBuffer: 2 ** 28 }, (e, out) => { if (e) unread++; ok(e ? '' : out) }))
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
-const limit = Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
+const limit = Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
 
 const runs = []
 for (let page = 1; page < 9; page++) {

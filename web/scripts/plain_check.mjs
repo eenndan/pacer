@@ -3,8 +3,9 @@
 // `npm run check -- words`; the text of a file is what stands in quotes or between tags.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const web = new URL('..', import.meta.url).pathname
+const web = fileURLToPath(new URL('..', import.meta.url))
 const PEOPLE = ['online', ...['social', 'community', 'messages', 'stories', 'watch', 'cards', 'friends', 'talk', 'analyses', 'badges', 'clubs', 'days', 'pages', 'duels', 'boards', 'collections'].map((d) => `src/${d}`)]
 /** What was read twice, and what is said for it. */
 const SAY = [

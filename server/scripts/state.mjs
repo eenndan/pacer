@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const server = new URL('..', import.meta.url).pathname, spot = (port) => join(server, `.wrangler/state-at-${port}`)
+const server = fileURLToPath(new URL('..', import.meta.url)), spot = (port) => join(server, `.wrangler/state-at-${port}`)
 export const STATE = join(server, '.state')
 /** What a Mac lays into a folder that somebody looked at, or on a disk that is not its own: it is nobody's. */
 export const BESIDE = /^(\.DS_Store|\._.*)$/

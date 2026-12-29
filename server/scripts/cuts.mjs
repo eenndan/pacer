@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { jpeg, mp4, webm } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
@@ -12,7 +13,7 @@ const asked = process.argv.slice(2), loud = asked.includes('--loud'), part = ask
 let bad = 0, n = 0
 const say = (is, what) => { n++; if (!is) bad++; if (!is || loud) console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 // The sample's laps are what is driven here: with nothing there is no line to post.
-const here = new URL('..', import.meta.url).pathname, seed = join(dir, 'seed.sql'), run = (cmd, ...a) => { const r = spawnSync(join(here, cmd), a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
+const here = fileURLToPath(new URL('..', import.meta.url)), seed = join(dir, 'seed.sql'), run = (cmd, ...a) => { const r = spawnSync(join(here, cmd), a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
 run('../web/node_modules/.bin/tsx', 'scripts/seed.ts', seed)
 run('node_modules/.bin/wrangler', 'd1', 'execute', 'pacer', '--local', '--config', server.config, '--persist-to', server.state, '--file', seed)
 await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled'])

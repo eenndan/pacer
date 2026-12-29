@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { sampleDrive, unbroken } from '../../../server/scripts/client.mjs'
 
@@ -16,7 +17,7 @@ const FEW = { things: ['a comment', 'a message', 'a comparison'], ways: ['after'
 const dir = mkdtempSync(join(tmpdir(), 'pacer-badline-'))
 let bad = 0, made = null
 /** A made-up recording with a film. */
-const recording = () => (made ??= execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')[0])
+const recording = () => (made ??= execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)', fileURLToPath(new URL('../../..', import.meta.url)), dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')[0])
 const table = {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 // No 3D where there is no graphics card, as keep.mjs has it.
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.env.PACER_PLAIN ? ['--disable-gpu', '--disable-software-rasterizer'] : []), '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
