@@ -12,3 +12,4 @@ button.col-card:hover { background: none; }
 .soc-sheet.flat { padding: 0; } .soc-sheet .full.k-chips { grid-column: 1 / -1; }
 @media (min-width: 768px) { .col-list .col-cover { aspect-ratio: 16 / 10; border-radius: var(--r-l); } }
 .col-none { margin: var(--s3) 0 0; }
+.col-done { position: sticky; bottom: var(--s2); margin-top: var(--s3); }

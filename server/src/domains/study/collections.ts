@@ -6,7 +6,7 @@ import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
 import { lapsBy, peopleOf, personAt } from '../../dress'
 import { limit } from '../../limit'
 import { tell } from '../../live'
-import { open, seesLap, stays, unmuted } from '../../see'
+import { inSight, open, seesLap, stays, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { idIn, keyed, only, text } from './typed'
@@ -14,7 +14,7 @@ import { idIn, keyed, only, text } from './typed'
 interface Row { id: string; owner_id: string; title: string; about: string; visibility: Visibility; at: number }
 const OWNER = new Sql('s.owner_id', [])
 /** The most of one person, how many of everybody's are listed, and how many laps a list of collections holds: past that each shows its first ones. */
-const OWN_MAX = 100, LISTED = 24, IN_ALL = 600, SHELF = 8
+const OWN_MAX = 100, LISTED = 24, IN_ALL = 600, SHELF = 8, LOOKERS = 200
 const rows = (c: Ctx, where: Sql, n: number): Promise<Row[]> => c.all<Row>(sql`SELECT s.* FROM collections s WHERE ${and(where, open(c, OWNER, new Sql('s.visibility', [])), stays(OWNER))} ORDER BY s.at DESC, s.id DESC LIMIT ${n}`)
 /** `few`: so many laps of each, and how many there are. */
 async function dress(c: Ctx, all: readonly Row[], few?: number): Promise<Collection[]> {
@@ -30,7 +30,13 @@ async function dress(c: Ctx, all: readonly Row[], few?: number): Promise<Collect
 }
 /** Those of these the reader may see, by id: for whatever they are attached to. */
 export const collectionsBy = async (c: Ctx, ids: Iterable<string>): Promise<Map<string, Collection>> => new Map((await dress(c, await rows(c, sql`s.id IN ${list(new Set(ids))}`, 100))).map((s) => [s.id, s]))
-async function one(c: Ctx, id: unknown): Promise<Collection> { const [s] = await dress(c, await rows(c, sql`s.id = ${idIn(id)}`, 1)); if (!s) throw lost('That collection'); return s }
+async function one(c: Ctx, id: unknown): Promise<Collection> { const [s] = await dress(c, await rows(c, sql`s.id = ${idIn(id)}`, 1)); if (!s) throw lost('That collection')
+  // Who said that they looked is told to whose it is, and to each their own: not that anybody else did. Who may see it no more could not take it back, and is not named.
+  if (!c.me) return s
+  if (!s.mine) return await c.one(sql`SELECT 1 FROM collection_looked WHERE collection_id = ${s.id} AND user_id = ${c.who}`) ? { ...s, looked: true } : s
+  const said = await c.all<{ user_id: string; at: number }>(sql`SELECT w.user_id, w.at FROM collection_looked w WHERE w.collection_id = ${s.id} AND ${inSight(c, new Sql('w.user_id', []))} AND ${s.visibility === 'public' ? sql`1` : s.visibility === 'followers' ? sql`EXISTS (SELECT 1 FROM ties f WHERE f.kind = 'follow' AND f.by_id = w.user_id AND f.to_id = ${c.who})` : sql`0`} ORDER BY w.at DESC LIMIT ${LOOKERS}`), who = await peopleOf(c, said.map((w) => w.user_id))
+  return { ...s, lookers: said.flatMap((w) => { const user = who.get(w.user_id); return user ? [{ user, at: w.at }] : [] }) }
+}
 async function own(c: Ctx, id: string): Promise<void> {
   need(c)
   if (await c.one(sql`SELECT 1 FROM collections WHERE id = ${id} AND owner_id = ${c.who}`)) return
@@ -82,6 +88,28 @@ export const collections = {
       if (!put) throw no(`${COLLECTION_MAX} laps at most.`)
     }
     tell(c, [c.who], { names: ['set-items'] })
+    return one(c, id)
+  },
+  /** Its laps in this order. One it does not name, for it is not to be seen just now or came meanwhile, stays in the place it has. */
+  orderLaps: async (c, of: unknown, laps: unknown): Promise<Collection> => {
+    const id = idIn(of)
+    if (!Array.isArray(laps) || laps.length > COLLECTION_MAX || !laps.every((x) => typeof x === 'string')) throw no('That could not be read.')
+    await own(c, id)
+    const had = await c.all<{ lap_id: string; at: number }>(sql`SELECT lap_id, at FROM collection_items WHERE collection_id = ${id} ORDER BY at, lap_id`), at = new Map((laps as string[]).map((x, i) => [x, i])), first = had[0]?.at ?? c.now, said = had.filter((x) => at.has(x.lap_id)).sort((a, b) => at.get(a.lap_id)! - at.get(b.lap_id)!)
+    const now = had.map((x) => (at.has(x.lap_id) ? said.shift()! : x)).map((x, i) => ({ id: x.lap_id, at: first + i }))
+    await c.run(sql`UPDATE collection_items SET at = (SELECT value ->> 'at' FROM json_each(${JSON.stringify(now)}) WHERE value ->> 'id' = lap_id) WHERE collection_id = ${id} AND lap_id IN (SELECT value ->> 'id' FROM json_each(${JSON.stringify(now)}))`)
+    tell(c, [c.who], { names: ['set-items'] })
+    return one(c, id)
+  },
+  /** The reader's own word that they looked at it, or that they did not. */
+  looked: async (c, of: unknown, on: unknown = true): Promise<Collection> => {
+    const id = idIn(of), me = need(c)
+    // Taken back also where it is no more to be seen.
+    if (!on) await c.run(sql`DELETE FROM collection_looked WHERE collection_id = ${id} AND user_id = ${me.id}`)
+    const s = await one(c, id)
+    if (s.mine) throw mayNot('It is yours.')
+    if (on) { await limit(c, 'looked', 60, 36e5); await c.run(sql`INSERT INTO collection_looked (collection_id, user_id, at) SELECT id, ${me.id}, ${c.now} FROM collections WHERE id = ${id} ON CONFLICT DO NOTHING`) }
+    tell(c, [c.who, s.owner.id], { names: ['sets'] })
     return one(c, id)
   },
 } satisfies Table

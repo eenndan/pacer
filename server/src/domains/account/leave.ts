@@ -82,6 +82,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['highlights', sql`SELECT * FROM highlights WHERE by_id = ${me}`],
     ['collections', sql`SELECT * FROM collections WHERE owner_id = ${me}`],
     ['collectionItems', sql`SELECT i.* FROM collection_items i JOIN collections k ON k.id = i.collection_id WHERE k.owner_id = ${me}`],
+    ['collectionsLookedAt', sql`SELECT collection_id, at FROM collection_looked WHERE user_id = ${me}`],
     ['guesses', sql`SELECT day, quicker, corner, at FROM guesses WHERE user_id = ${me}`],
     ['activity', sql`SELECT id, kind, who_id, ${handle('who_id')} AS handle, at, data FROM news WHERE user_id = ${me}`],
     ['records', sql`SELECT c, id, v, at FROM kept WHERE user_id = ${me}`],
