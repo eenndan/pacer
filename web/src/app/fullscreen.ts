@@ -19,7 +19,7 @@ import { deltaRoll } from './deltaRoll'
 import { put } from '../kit/words'
 import './fullscreen.css'
 import { U } from './format'
-import { type PassSync, subject } from './pass'
+import { costly, type PassSync, subject } from './pass'
 import { pickedRef, shown as onPage, store } from './store'
 
 const TIP_ON = 'Make the video fill the screen (F, or double-click the video)'
@@ -273,21 +273,21 @@ export function attach(sync: PassSync): () => void {
     if (!s) return
     const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
     for (const [el, off] of [[plate, !readout || two], [cv, !dialOn || two || !s.g?.t.length]] as const) if (el.hidden !== off) el.hidden = off
-    const p = subject()
+    const p = subject(), q = costly()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
     const against = store.get().reference, rest = s === s0 && rests(t)
     // a lap's first picture may be the one a frame before its line: that lap's, not the one before
     const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), { lines: l, gap, base, run: said } = figuresAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: vsIdeal === null ? !!own && own.n !== s.summary.fastestN : !vsIdeal, ref: against })
-    const cost = vsIdeal === null && !against ? cornerGap(s, p) : null
+    const cost = vsIdeal === null && !against ? cornerGap(s, q) : null
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.classList.toggle('fs-dim', !!l.dim)
       // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
       const words = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/
-      roll.to(cost ? cost.gap : gap, cost ? `cost ${p!.lapN} ${p!.key}` : `${base} ${against?.label ?? ''}`, sync.playing && !cost, (v) => {
+      roll.to(cost ? cost.gap : gap, cost ? `cost ${q!.lapN} ${q!.key}` : `${base} ${against?.label ?? ''}`, sync.playing && !cost, (v) => {
         const g = cost ?? (v === gap || v === null ? l : said(v)), [, , figure, arrow] = words.exec(g.delta) ?? ['', '', g.delta]
         put(run, figure!)
-        put(unit, figure === '—' ? '' : cost ? `s in C${p!.key}` : arrow ? `s ${arrow}` : 's')
+        put(unit, figure === '—' ? '' : cost ? `s in C${q!.key}` : arrow ? `s ${arrow}` : 's')
         if (inks !== g.tone) big.className = `fs-big ${inks = g.tone}`
       })
       const gone = s.estimate ? 'none' : ''

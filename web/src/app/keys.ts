@@ -12,7 +12,7 @@ const keep: LapClick = (...row) => void (early = row)
 /** A lap row was clicked with the pointer (after the selection was set). */
 export let lapClicked = keep
 /** SRV-103: while a corner is looked at another lap is that lap's pass through it, not its start: it took three presses to be there again. Answers whether it was. */
-export const atCorner: { to: (lapN: number) => boolean } = { to: () => false }
+export const atCorner: { on: () => boolean; to: (lapN: number) => boolean } = { on: () => false, to: () => false }
 /** Before the player is there, Space is a press on the lap selected. */
 let space = (): void => keep(store.get().selectedLapN!)
 
@@ -84,7 +84,8 @@ function onKey(e: KeyboardEvent): void {
   switch (e.key) {
     case 'ArrowUp':
     case 'ArrowDown':
-      if (ownsArrows(e.target)) return
+      // The line over the film says "↓: next lap": so it is in a table that scrolls, too, where one had just pressed a cell.
+      if (ownsArrows(e.target) && !(atCorner.on() && !(e.target as Element).closest('input, select, textarea, [role=menu]'))) return
       e.preventDefault()
       moveSelection(e.key === 'ArrowUp' ? -1 : 1)
       break

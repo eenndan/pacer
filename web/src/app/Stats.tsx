@@ -359,7 +359,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
               <Out s={s} out={out} />
               <Grid name="Corners" class={desk ? 'corners wide' : 'corners'} hover="corners" by={id('corners')} heads={slow(COLUMNS.slice(0, grip ? 8 : 7), 'Slowest')} tips={slow(COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c)), 'Slowest (s)')}
                 more={(r, e) => target != null && menu(target, r.key as number, e, true)}
-                rows={st!.corners.map((r) => ({ key: r.n, class: r.marked && !out.length ? 'marked' : undefined, onClick: () => go(r.n), cells: slow(out.length ? kept(r.n)!.cells.concat(grip ? '—' : []) : r.cells.slice(1), kept(r.n)?.slowest ?? '—', 1),
+                rows={st!.corners.map((r) => ({ key: r.n, class: r.marked && !out.length ? 'marked' : undefined, onClick: () => go(r.n), cells: slow((out.length ? kept(r.n)!.cells.concat(grip ? '—' : []) : r.cells.slice(1)).map((c, k) => (k === 2 && c !== '—' ? `±${c}` : c)), kept(r.n)?.slowest ?? '—', 1),
                   head: <CornerName name={r.cells[0]!} way={r.direction} play={() => play(r.n)} says={`${r.cells[0]}, ${r.direction}-hand: play lap ${target ?? ''}'s pass`} /> }))} />
             </Card>
             {/* WEB-61: the desktop Corners tab's Quickest passes (QuickestPassTable), off CORNERS BY LAP */}

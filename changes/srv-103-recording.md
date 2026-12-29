@@ -6,12 +6,16 @@
 - Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
 - A track's page says how many corners it has and which way round, what a usual lap is, where you
   stand, the one corner to work on, your club's next day there, and the place's other layouts.
+- In a recording a lap that was spoiled can be left out of the corners' tables, which now have the
+  slowest time too.
 
 ### Changed
 - Compare at a computer: films, map, curves and the corner's figures in one window without a scroll,
   each following the others, with the keys for play and the next corner beside them.
 - A lap at a computer: film, track, curve and corners in one window without a scroll, the curve with
   the lap it is told against. The comments are one press away, beside it.
+- In a recording a corner's cost is one figure: over the film, in the table and at "Next loss".
+- Another lap while you look at a corner is that lap at the same corner, by one key.
 - A recording in a low window: every corner with its speed on the way out, a higher curve, and the
   keys for the next corner under the film.
 - A lap's page says how good each corner was, against the quickest lap there and your lap before,
@@ -41,3 +45,4 @@
 - On a lap the keys 1 to 9 work after Tab too, and in a recording Alt and an arrow no longer change
   the tab.
 - By keys through a club's page as it comes in: what has the focus stays in sight.
+- In a recording Alt, Shift and an arrow go on by one picture without the film in hand.

@@ -54,7 +54,7 @@ let slowWas: number | null = null // the speed Slow replaced, while Slow is on
 let mine = 0
 let drag = false
 let hush = 0
-let tour: { of: unknown; k: number } | null = null
+let tour: { of: unknown; k: number; at?: { key: number; lapN: number } | undefined } | null = null
 let dropRing: (() => void) | null = null
 let followed: number | null = null // the lap the playhead was last in
 let dropScale: (() => void) | null = null
@@ -331,9 +331,9 @@ export function nextLoss(): void {
   frame(framed(onAxis(lap.n, [d.own[a]! - first, d.own[b]! - first])), null)
   const i = sampleAtLapDist(s, lap.n, d.own[a]!)
   if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
-  tour = { of: d, k }
   // Of a corner what the whole of it cost, as its table has it: "+0.268", for the steepest part of it, was held against the table's +0.40 (SRV-103).
   const own = placed(s, lap).own, mid = (d.own[a]! + d.own[b]!) / 2 - first, at = s.corners?.list.find((c) => own(c.startDist) <= mid && mid <= own(c.endDist)), cost = at && cornerGap(s, { lapN: lap.n, key: at.n })
+  tour = { of: d, k, at: cost && cost.gap > 0 ? { key: at.n, lapN: lap.n } : undefined }
   tell(`${cost && cost.gap > 0 ? `C${at.n} cost +${cost.gap.toFixed(2)} s against your best · loss ${k + 1} of ${all.length}` : lossStatus(k, all.length, lap.n, lost)} · N: ${k + 1 < all.length ? 'next' : 'whole lap'}`)
   draw()
 }
@@ -420,7 +420,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // WEB-209: the tools under the seek bar, always there; what is about one pass joins them while one plays.
   const b = (cls: string, icon: IconName, name: string, tip: string, more = ''): string => `<button type="button" class="${cls}" aria-label="${name}" title="${tip}"${more}>${lineIcon(icon)}</button>`
   host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl" role="toolbar" aria-label="Video tools"><span class="tool-group">' +
-    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
+    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + '<small>frame</small>' + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
     b('t-prev', 'back', 'Previous corner', 'Play the corner before (⌥←)') + '<button type="button" class="t-at" title="Play this corner">C–</button>' + b('t-next', 'fwd', 'Next corner', 'Play the next corner (⌥→)') + `</span><small class="t-keys" aria-hidden="true">${/Mac/.test(navigator.platform) ? '⌥' : 'Alt'} ← →</small>` +  // on page three of the keys, and two of two at a desk tried five others first (SRV-103)
     
     b('t-loop', 'loop', 'Loop this corner', 'Loop this corner (L): again from its lead-in each time it ends. A seek, a lap pick or a comparison stops it.') +
@@ -444,6 +444,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   me.frame = (way) => frameStep(way < 0 ? 'ArrowLeft' : 'ArrowRight')()
   q('fb').onclick = () => me.frame(-1)
   q('ff').onclick = () => me.frame(1)
+  atCorner.on = () => !!pass && !!zoom && pass.key > 0
   atCorner.to = (n) => {
     const s = store.get().session
     if (!s || !pass || !zoom || pass.key < 1 || n === pass.lapN || passRefusal(s, n, pass.key)) return false
@@ -578,7 +579,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     removeEventListener('pointerup', up, true)
     removeEventListener('pointercancel', up, true)
     if (ui !== me) return
-    atCorner.to = () => false
+    atCorner.on = atCorner.to = () => false
     left = pass && zoom ? { p: pass, s: store.get().session } : null
     endZoom()
     endPass()
@@ -590,4 +591,6 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
 }
 /** What the full screen's readout names (app/fullscreen.ts). */
 export const looping = (): boolean => !!pass && loop
+/** The corner whose cost the readout says: the one that plays, or that the next loss lies in (SRV-103). */
+export const costly = (): { key: number; lapN: number } | null => pass ?? tour?.at ?? null
 export const subject = (): { key: number; lapN: number; loop: boolean } | null => pass && { key: pass.key, lapN: pass.lapN, loop }

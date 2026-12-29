@@ -14,8 +14,8 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
   ['Navigation', [
     ['← / →', 'Step the video back / forward 1 second'],
     ['Shift + ← / →', 'Step the video back / forward 5 seconds'],
-    ['⌥⇧→', 'With the video focused: step one frame forward', 'Step one frame forward'],
-    ['⌥⇧←', 'With the video focused: step one frame back', 'Step one frame back'],
+    ['⌥⇧→', 'Step one frame forward', 'Step one frame forward'],
+    ['⌥⇧←', 'Step one frame back', 'Step one frame back'],
     ['B', 'Mark this moment — write down what just happened'],
     ['Comma', 'Jump to the previous mark'],
     ['Period', 'Jump to the next mark'],

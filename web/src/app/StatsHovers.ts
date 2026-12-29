@@ -120,6 +120,13 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     // viewport (DATA TRUST's card at 360 px is ~1.8 screens) is pinned to the page instead, from the
     // viewport's top, so scrolling the page reads the rest; fixed, its end was off-screen for good.
     tip.style.position = 'fixed'
+    // At a desk beside the table, over the map: under its row it lay on the ones that are pressed next (SRV-103).
+    const side = el.closest('.stats-scroll') ? el.closest('.pane-side')?.getBoundingClientRect().left ?? 0 : 0
+    tip.style.maxWidth = side > 640 ? '300px' : 'min(36rem,92vw)'
+    if (side > 640) {
+      tip.style.left = `${side - tip.offsetWidth - 8}px`
+      return void (tip.style.top = `${Math.max(4, Math.min(el.getBoundingClientRect().top, innerHeight - tip.offsetHeight - 4))}px`)
+    }
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
     const tall = h + 8 > vh
