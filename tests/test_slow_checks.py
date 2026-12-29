@@ -228,8 +228,8 @@ def test_the_tier_runs_somewhere_and_not_on_a_pull_request():
     assert not problems, "\n".join(problems)
     plants = {   # each rule bites on a planted copy of the workflow or the task
         "the long job on every event": ("    if: github.event_name != 'pull_request'\n", ""),
-        "the long job dropped from the required check": ("needs: [shard, long]",
-                                                         "needs: [shard]"),
+        "the long job dropped from the required check": ("needs: [proved, shard, long]",
+                                                         "needs: [proved, shard]"),
         "a shard setting PACER_SLOW": ("    timeout-minutes: 20\n",
                                        "    timeout-minutes: 20\n    env:\n      PACER_SLOW: '1'\n"),
         "no job running the tiers": ("        run: pixi run test-long", "        run: true"),
