@@ -119,6 +119,49 @@ try {
   // Of the day her lap was driven on, which may be over by now.
   const from = new Date(hers.createdAt).setHours(0, 0, 0, 0), day = await ask('community/days/makeDay', { trackId: track, from, to: from + 864e5, date: new Date(from + 432e5).toISOString().slice(0, 10) })
   await twice('a word on a day', { path: 'community/days/sayInDay', at: `#/day/${day.id}`, press: field('Say something', 'Rain at three'), back: still('Say something', 'Rain at three'), count: async () => (await ask('community/days/dayTalk', day.id)).filter((w) => w.text === 'Rain at three').length })
+  // Sent, and the page closed in the same breath: what one types is kept for one's other devices as well, and it came back out of there into the field, though it was sent.
+  if (!process.argv[2] || 'closed as it is sent'.includes(process.argv[2])) {
+    const f = page.getByRole('textbox', { name: say }), sent = async (words) => (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === words).length
+    const shelf = () => page.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open('pacer-community'); q.onerror = no; q.onsuccess = () => { const all = q.result.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { q.result.close(); ok(JSON.stringify(all.result.filter((r) => r.c.endsWith('|my-drafts')))) } } }))
+    // Closed before the shelf had written that they are gone, which is a matter of milliseconds; and the message itself is held, so that the next page sends it.
+    const closed = async (words, before = () => {}, between = () => {}) => {
+      await ann.go(`#/messages/${t.id}`); await page.reload(); await f.waitFor()
+      // On the server too: this page's clock runs ahead, and what goes up after another device's words would be the later.
+      const up = page.waitForResponse((r) => r.url().endsWith('/more/kept/put') && r.request().postData().includes(words))
+      await f.fill(words); await up
+      for (let i = 0; i < 100 && !(await shelf()).includes(words); i++) await page.waitForTimeout(100)
+      const kept = (await shelf()).includes(words)
+      await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (r) { const is = put.call(this, r); if (r.c?.endsWith('|my-drafts')) this.transaction.abort(); return is } })
+      await page.route('**/api/community/messages/send', () => {}, { times: 1 })
+      await f.press('Enter')
+      await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('pacer.online.due.')))
+      await page.evaluate(before)
+      const me = await page.evaluate(() => localStorage.getItem('pacer.online.who'))
+      await page.goto('about:blank'); await between(me)
+      await page.goto(`${BASE}/#/messages/${t.id}`); await f.waitFor()
+      return kept
+    }
+    const one = `At once ${salt}`, kept = await closed(one)
+    for (let i = 0; i < 100 && !(await sent(one)); i++) await page.waitForTimeout(150)
+    await page.waitForTimeout(2500)   // nothing is to come: the words, back in the field
+    ok('closed as it is sent: it is there once, and no longer in its field', kept && await sent(one) === 1 && await f.inputValue() === '' && !(await shelf()).includes(one), `kept ${kept}, there ${await sent(one)}, the field "${await f.inputValue()}"`)
+    // And closed before it was even on its way: then these are the only words there are.
+    const two = `Not yet ${salt}`
+    await closed(two, () => { for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.online.due.')) localStorage.removeItem(k) })
+    for (let i = 0; i < 100 && await f.inputValue() !== two; i++) await page.waitForTimeout(100)
+    ok('closed before it is sent: the words are in their field', await f.inputValue() === two && await sent(two) === 0, `there ${await sent(two)}, the field "${await f.inputValue()}"`)
+    await f.fill('')
+    // Written on at another device meanwhile: what was sent is sent, and the newer words stay.
+    const three = `Sent ${salt}`, more = `Sent ${salt}, and more`
+    await closed(three, () => {}, async (me) => {
+      const id = `typed.${t.id}`, a = await page.context().request.post(`${BASE}/api/more/kept/put`, { headers: { Origin: BASE }, data: { 0: [{ c: 'my-drafts', id, v: { id, ver: 1, v: JSON.stringify({ text: more }) }, at: Date.now() }], 1: me } })
+      if (!a.ok()) throw new Error(`the other device: ${a.status()} ${await a.text()}`)
+    })
+    for (let i = 0; i < 100 && (await sent(three) !== 1 || await f.inputValue() !== more); i++) await page.waitForTimeout(150)
+    await page.waitForTimeout(1500)   // nothing is to come: the end of them
+    ok('closed as it is sent, and written on elsewhere: the newer words stay', await sent(three) === 1 && await f.inputValue() === more, `there ${await sent(three)}, the field "${await f.inputValue()}"`)
+    await f.fill('')
+  }
   // Typed in the moment the field is there: the page emptied it once more just after.
   if (!process.argv[2] || 'typed at once'.includes(process.argv[2])) {
     const at = await ann.page.context().newPage()
@@ -164,6 +207,6 @@ try {
   const title = page.getByRole('textbox', { name: /title/i }).first(), post = page.getByRole('button', { name: 'Post', exact: true }).last()
   await twice('a comparison, and the page loaded again', { path: 'community/analyses/postAnalysis', at: `#/analysis/new?a=${hers.id}&b=${his.id}`, press: async (again) => { if (!again) await title.fill(`Mine ${salt}`); await post.click() }, back: async () => { await page.waitForTimeout(500); await page.reload(); await title.waitFor(); if ((await title.inputValue()) !== `Mine ${salt}`) throw new Error('the draft is gone') }, count: async () => (await ask('community/analyses/analyses', { handle: ann.handle })).items.filter((a) => a.title === `Mine ${salt}`).length })
   const club = await ask('social/makeClub', { name: `Again ${salt}`, homeTrackId: track })
-  await twice('a day of a club', { path: 'more/clubs/planDay', at: `#/club/${club.id}?tab=results`, press: async (again) => { if (!again) { await page.getByRole('button', { name: 'New day' }).click(); await page.getByRole('button', { name: /^A day at a track/ }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') } await page.getByRole('button', { name: 'Make the day' }).click() }, back: () => page.getByRole('dialog').getByRole('alert').waitFor(), count: async () => (await ask('more/clubs/days', club.id)).length })
+  await twice('a day of a club', { path: 'more/clubs/planDay', at: `#/club/${club.id}`, press: async (again) => { if (!again) { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('button', { name: /^A day at a track/ }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Winter') } await page.getByRole('button', { name: 'Make the day' }).click() }, back: () => page.getByRole('dialog').getByRole('alert').waitFor(), count: async () => (await ask('more/clubs/days', club.id)).length })
 } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

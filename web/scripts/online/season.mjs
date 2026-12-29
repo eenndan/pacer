@@ -76,7 +76,7 @@ try {
   await line('and one’s page can be shown to somebody from there', async () => { await on('button', 'Share page').click(); await dialog.getByRole('heading', { name: 'Share your page' }).waitFor() })
   await shot('sharepage'); await close()
   await go(`#/club/${club.id}`)
-  const news = page.getByRole('region', { name: 'Club news' })
+  const news = page.locator('main.soc')
   await news.waitFor()
   await line('the day to come stands over what was said since', async () => /Next one/.test(await news.locator('.to-one').first().innerText()) || await news.locator('.to-one').first().innerText())
   await line('and does not put the last two that were said out of sight', async () => await news.getByText('Thank you all').isVisible() && await news.getByText('Results:').isVisible() || 'one of them is')
@@ -91,7 +91,7 @@ try {
   await go(`#/club/${club.id}`)
   await line('nor does the club’s page ask about the race', async () => {
     const more = news.getByRole('button', { name: 'Show earlier news' }), old = news.locator('.to-one').filter({ hasText: 'Race day' })
-    await news.waitFor(); if (await more.count()) await more.click()
+    await news.locator('.to-one').first().waitFor(); if (await more.count()) await more.click()
     await old.waitFor()
     return !(await old.getByRole('button', { name: "I'm coming" }).count()) || 'it does'
   })

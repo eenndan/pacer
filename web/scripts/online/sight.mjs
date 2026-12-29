@@ -57,7 +57,7 @@ try {
       ['a conversation with a duel in it', async () => { await who.go(`#/messages/${talk.id}`); await who.page.locator('.ms-beside').first().waitFor() }],
     ]).then((is) => console.log(`ok   ${is}`), (e) => { bad++; console.log(`FAIL ${e.message}`) })
     else await everyState(who, [
-      ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^Invite/ }).first().click(); await who.page.locator('.inv-code').waitFor() }],
+      ['the code of a club', async () => { await who.go(`#/club/${club.id}`); await who.page.getByRole('button', { name: /^More about/ }).first().click(); await who.page.getByRole('button', { name: /^Invite/ }).click(); await who.page.locator('.inv-code').waitFor() }],
       ['what a club is told, with laps', async () => {
         const { page } = who
         await who.go(`#/club/${club.id}`)
@@ -77,8 +77,8 @@ try {
         await bare.getByRole('button', { name: 'Take it back for everybody?' }).waitFor()
         const out = await bare.evaluate((e) => Math.max(...[...e.querySelectorAll('header > *')].map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right)
         if (out > 0) throw new Error(`what the bin asks is ${Math.round(out)} px out of its card`)
-        const lines = await one.locator('.to-whom').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
-        if (lines > 3) throw new Error(`whom it went to stands on ${lines} lines, squeezed by the buttons beside it`)
+        const lines = await one.locator('header .k-meta').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
+        if (lines > 1) throw new Error(`when it was said stands on ${lines} lines, squeezed by the buttons beside it`)
         await one.getByRole('button', { name: 'Change', exact: true }).click()
         await page.getByRole('button', { name: 'Another day' }).click()
         await page.locator('.to-month').waitFor()
