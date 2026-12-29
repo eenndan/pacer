@@ -4,6 +4,7 @@
 // random pick as the last resort. Lines are LOCAL METRES about the session origin, always.
 
 import type { Core, Laps, Line, Origin } from '../core/index'
+import type { Shape } from '../social/layouts'
 import { bandLapIds } from './laps'
 import { runningMedianEdge } from './np'
 
@@ -14,6 +15,8 @@ export interface TrackSeed {
   /** WEB-172: of a track the user saved: its sector lines, and the extent of the drive it was saved from (track_db.make_entry). */
   sectors?: [[number, number], [number, number]][]
   bbox?: [number, number, number, number]
+  /** SRV-100: the best lap it was saved from, as an outline: another layout at the place is not it. Absent on one saved before, and on the built-in ones. */
+  shape?: Shape
 }
 
 export const DETECT_RADIUS_M = 1500.0
@@ -58,6 +61,13 @@ export function detectTrack(lat: number, lon: number, seeds: readonly TrackSeed[
     if (d <= bestD) { best = e; bestD = d }
   }
   return best
+}
+
+/** SRV-100: those the drive may be on: all that lie there and have a shape, the nearest first, and the nearest without one, as ever. By the place alone the second layout of a venue was the first one's in
+ *  90 of 90 made-up drives, and in 42 its best. */
+export function tracksAt(lat: number, lon: number, seeds: readonly TrackSeed[]): { shaped: TrackSeed[]; bare: TrackSeed | null } {
+  const far = (e: TrackSeed): number => equirectMetres(lat, lon, e.centroid[0], e.centroid[1])
+  return { shaped: seeds.filter((e) => e.shape && far(e) <= DETECT_RADIUS_M).sort((a, b) => far(a) - far(b)), bare: detectTrack(lat, lon, seeds.filter((e) => !e.shape)) }
 }
 
 /** track_db.all_tracks: the built-in ones with the user's over them; one of the same name takes its place. */

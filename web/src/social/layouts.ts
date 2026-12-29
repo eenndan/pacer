@@ -46,5 +46,11 @@ export function layouts(a: Shape, b: Shape, known: Known = 'shape'): Layouts {
   const calm = (w: Walked | null) => !!w && w.roamM < CALM_M
   return calm(together(p, back(), known)) ? 'turned' : calm(together(p, named(begun(a, b)), known)) ? 'line' : 'other'
 }
+/** How well a drive fits the track it may be of, to choose by where several do (SRV-100): the metres that are left, and far behind them one whose line lies elsewhere, and one that goes the other way
+ *  round. Infinity: it is not of it. */
+export function offBy(track: Shape, s: Shape): number {
+  const how = layouts(track, s, 'said'), w = how === 'same' && together(named(track), named(s), 'said')
+  return w ? Math.hypot(w.leftM, w.roamM) : how === 'line' ? 1e3 : how === 'turned' ? 1e4 : Infinity
+}
 /** Two laps of one recording, and yet their roads part by more than two recordings' may: the receiver, most likely, and it is said beside them. */
 export const roadUnsure = (a: Shape, b: Shape): boolean => { const w = together(named(a), named(b), 'one'); return !!w && parts(w, 'shape') }

@@ -1,6 +1,7 @@
 // The pieces the social pages share (WEB-98): the avatar, a lap in a grid, a paged list,
 // and one async hook with one way to say that something failed. The canvases are in plot.tsx: Home's first screen has none of them (SRV-96).
 
+import { LANG } from '../kit/lang'
 import { faceFor } from '../world/face'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren, ComponentType } from 'preact'
@@ -19,7 +20,7 @@ import { to } from './routes'
 
 let days: Intl.DateTimeFormat | null = null
 /** The first one takes the browser milliseconds, so SocialApp.tsx has it made between two tasks (WEB-138). */
-export const day = (ms: number): string => (days ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })).format(ms)
+export const day = (ms: number): string => (days ??= new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' })).format(ms)
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** What to print for a failed call: the contract's own line, or a plain one. */

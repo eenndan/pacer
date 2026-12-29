@@ -103,7 +103,9 @@ export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const out = exitOf(s, mph), most = out && out.lostS > (top?.lostS ?? 0) && !(top && out.next === top.n && top.lostS >= FLOOR_S && /^(?:You are off both pedals|Brake later)/.test(top.why)) ? out : top
   // Lost in the corner as well as after it, and gained once: the coaching ranks no corner for one lap, and the way out alone is the smaller part.
   const once = most && most === out ? rows.find((r) => r[0] === most.n && !r[4] && secs(r[1]) >= FLOOR_S && /^Not ranked: only your best lap/.test(r[3])) : undefined, both = once && most!.lostS + secs(once[1])
-  const fades = s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
+  // "Slower towards the end" right under "Best lap: 7 of 8" was read twice by three of four (SRV-100): not where the best came in the last third.
+  const valid = s.laps?.filter((l) => l.valid) ?? [], late = valid.length > 0 && valid.findIndex((l) => l.n === s.summary?.fastestN) >= (2 * valid.length) / 3
+  const fades = late ? '' : s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
   if (most && most.lostS >= FLOOR_S) return { lead: both ? { ...most, lostS: both, lost: `${both.toFixed(2)} s`, whole: true } : most, none: '', fades }
   // One it does not rank may have lost more than any that it does: it is said for what it is.
   const [left] = rows.filter((r) => !r[4] && secs(r[1]) >= FLOOR_S).sort((x, y) => secs(y[1]) - secs(x[1])), l = left?.[1].replace('+', '')

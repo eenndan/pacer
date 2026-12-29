@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'preact/hooks'
 import { U, gap, hundredths } from '../app/format'
 import { Segmented } from '../kit/controls'
+import { alongAt, howAt } from './toTry'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
@@ -56,6 +57,9 @@ export default function Losses(props: { st: Studio }) {
   const says = (x: Item): string => {
     if (x.usual) return x.usual.told ? `on ${x.usual.n} of ${x.usual.of} laps` : ''
     if (x.run) {
+      // "0.07 s of it between C2 and C3", and the other 0.33? (three of four)
+      const how = x.ms > 0 ? howAt(answer, x.run.span, focus, 0) : howAt(answer, x.run.span, 0, focus)
+      if (how) return `On average ${how.by} ${x.ms > 0 ? 'slower' : 'quicker'} ${how.where}`
       return x.of ? x.of.map((y) => `${signed(Math.abs(y.ms)).replace('+', '')} s of it ${y.of ? `in ${runName(y as { name: string })}` : / to /.test(y.name) ? `between ${y.name.replace(' to ', ' and ').replace(/\bline\b/i, 'the line')}` : `in ${y.name}`}`).join(', ') : 'Together, no one part by itself'
     }
     if (x.of && x.of[0]!.ms * x.of[1]!.ms < 0) { const [c, way] = x.of as [Item, Item], s = (y: Item) => `${hundredths(y.ms)} s ${y.ms > 0 ? 'lost' : 'won'}`; return `${s(c)} in the corner, ${s(way)}${c.ms > 0 ? ' back' : ' again'} on the way out` }
@@ -82,8 +86,10 @@ export default function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const lead = first(answer, focus, usual), third = lead && isThird(lead) ? lead : null, wide = third && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length && !trades.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs), line = usual ? null : lineOf(answer, focus)
+  const lead = first(answer, focus, usual), third = lead && isThird(lead) ? lead : null, along = usual || !lead ? null : lead.ms > 0 ? alongAt(answer, focus, 0) : alongAt(answer, 0, focus), wide = third && !along && { name: third.run!.name, span: third.run!.span, ms: third.ms, level: third.level }, only = !lose.length && !gain.length && !trades.length, there = !!third && isOn(st, third), rest = usual ? 0 : restOf(answer, focus, 0, runs), line = usual ? null : lineOf(answer, focus)
   const thinly = usual || !only ? null : thinIn(answer, focus), thin = thinly && thinSays(thinly)
+  // Above the rows, of which none is where "most" is lost.
+  const all3 = along && <p class="k-meta cs-none">{lead!.ms > 0 ? 'Lost' : 'Won'} all along the lap: {along.map((t) => `${hundredths(t.ms)}\u00a0s in ${t.at}`).join(', ')}.</p>
   const more = usual ? rows.rest.map((x) => () => row(x)) : level.map((r) => () => row(plain(r), '', lists.blind.includes(r)))
   /** The folded rows say what they come to: that is what is spread over the lap, and is not said again. */
   const summed = !usual && !lists.blind.length && more.length > 0 && !only
@@ -92,14 +98,15 @@ export default function Losses(props: { st: Studio }) {
   const least = usual ? (corner: boolean) => { const v = usual.rows.filter((r) => !!answer.parts[r.from]!.corner === corner && !r.parts).map((r) => r.limit / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo!.toFixed(2) === hi!.toFixed(2) ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` } : null
   return (
     <div class="cs-loss">
-      <div class="cs-loss-top"><h2 class="k-head">{lose.length ? `Where ${you ? 'you' : mid} ${usual ? 'usually ' : ''}${you ? 'lose' : 'loses'} time` : only && !usual ? (thin && !line ? 'No corner GPS is sure of' : 'No one corner stands out') : `${usual ? 'Usually no' : 'No'} time lost that GPS can tell`}</h2>
+      <div class="cs-loss-top"><h2 class="k-head">{lose.length ? `Where ${you ? 'you' : mid} ${usual ? 'usually ' : ''}${you ? 'lose' : 'loses'} time` : only && !usual ? (thin && !line ? 'No corner GPS is sure of' : 'No one corner stands out') : usual ? 'Usually no time lost that GPS can tell' : trades.length ? 'No time lost for good' : `${ref} ${ref === 'You' ? 'are' : 'is'} quicker nowhere, as far as GPS can tell`}</h2>
         {lose.length > 1 ? <button type="button" class="k-btn small" onClick={() => step(st, 1, 3)}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {known ? <Segmented label="Whose losses are listed" options={[{ value: 'lap', label: 'This lap' }, { value: 'usual', label: 'Usual' }]} value={usual ? 'usual' : 'lap'} onChange={(by) => { st.chose = true; st.set({ by }) }} /> : null}
-      {lose.length ? <><ol>{lose.slice(0, few).map((x, i) => row(x, String(i + 1)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : only && !usual ? <p class="k-meta cs-none">{Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Every part is too close for GPS to tell.' : `${line ? `${hundredths(line.ms)} s shows ${line.name}` : thin ?? SPREAD}${thin && !line ? '.' : ', each part within GPS error.'}`}</p> : null}
-      {/* Nothing stands out by itself: the third in which the gap grows, where GPS can tell that much. */}
+      {all3}
+      {/* The third in which the gap grows, where GPS can tell that much and no row has as much. First, as the film and the headline have it: last, and without a word why, it was looked for by three of three (SRV-104.34). */}
       {wide && third ? <ol class="cs-third"><li><button type="button" class="cs-row" aria-pressed={there} aria-label={`${wide.name} third of the lap: ${hundredths(wide.ms)} s ${wide.ms > 0 ? 'lost' : 'won'}. ${there && playing ? 'Pause' : 'Play it'}`} onClick={() => (there ? st.toggle() : goTo(st, third))}>
         <span class="n" /><span class="what"><b>{third.name}</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
         <span class="ls-ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
+      {lose.length ? <><ol>{lose.slice(0, few).map((x, i) => row(x, String(i + 1)))}</ol>{few < lose.length ? <button type="button" class="cs-more" aria-expanded={false} onClick={() => open(true)}>All {lose.length} places<Icon name="caret-down" size={16} /></button> : null}</> : only && !usual ? <p class="k-meta cs-none">{Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Every part is too close for GPS to tell.' : `${line ? `${hundredths(line.ms)} s shows ${line.name}` : thin ?? SPREAD}${thin && !line ? '.' : ', each part within GPS error.'}`}</p> : null}
       {gain.length ? <><h2 class="k-head">Where {you ? 'you are' : `${mid} is`} {usual ? 'usually ' : ''}quicker</h2><ol>{gain.map((x) => row(x))}</ol></> : null}
       {!usual && !gain.length && !lists.gain.length && gapOf(answer, focus) >= lapMs(answer, 0, focus) ? <p class="k-meta cs-none">Where {you ? 'you are' : `${mid} is`} quicker: nowhere that GPS can tell.</p> : null}
       {trades.length ? <><h2 class="k-head">Traded: {trades.every((x) => x.of![0]!.ms > 0) ? 'lost, then won back' : trades.every((x) => x.of![0]!.ms < 0) ? 'won, then lost again' : 'lost here, won there'}</h2><ol>{trades.map((x) => row(x, '', false, false, true))}</ol></> : null}

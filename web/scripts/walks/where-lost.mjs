@@ -7,7 +7,7 @@ export default {
   // Two laps of one's own, by where the time is: in several corners together, in a third, in one place too small to be sure of; and which of the two is meant.
   'where-it-is-lost': { as: PHONE, walk: async ({ page, go, step }) => {
     const seen = []
-    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, where GPS is sure only from 0.15 s.']]) {
+    for (const [pair, head, says] of [['s71/s127', 'You lose most from C1 to C3', '0.27 of the 0.44 s against your other lap. The rest is a little everywhere.'], ['s77/s127', 'You lose most in the last third, C4 to C6', '0.27 of the 0.59 s against your other lap. No one corner stands out.'], ['s13/s37', 'You may lose it in C6', '0.08 s against your other lap. 0.08 s shows there, where GPS is sure only from 0.15 s.']]) {
       step(pair)
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
@@ -17,7 +17,7 @@ export default {
       // The quicker one is "your other lap", with its day as in the row over it; the line on the film is of the slower: it was called the other one too.
       const first = flat(await page.locator('.cs-first b').innerText())
       expect(/^Your other lap \(.+\) was 0\.\d{3} s quicker$/.test(first), `first: ${first}`)
-      if (pair !== 's13/s37') { await page.locator('.cs-most').waitFor(); const on = flat(await page.locator('.cs-most > span').innerText()); expect(/^You lose most in /.test(on), `on the film: ${on}`) }
+      if (pair !== 's13/s37') { await page.locator('.cs-most').waitFor(); const on = flat(await page.locator('.cs-most > button > span').innerText()); expect(/^You lose most in /.test(on), `on the film: ${on}`) }
       seen.push(h)
     }
     return seen.join('; ')
@@ -63,7 +63,7 @@ export default {
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
       await page.locator('.cs-most').waitFor()
-      const [most, h, w] = [flat(await page.locator('.cs-most > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
+      const [most, h, w] = [flat(await page.locator('.cs-most > button > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
       expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
       expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
     }
@@ -89,6 +89,19 @@ export default {
     await page.waitForURL((u) => !u.hash.includes('#/compare/s88/') && !/[?&]on=/.test(u.hash))
     await page.locator('.cs-loss li').first().waitFor()
   } },
+  // Said in words, not left to be put together (SRV-104.34): what the other does through several corners of which none is lost by itself; that they are quicker nowhere, and where they may be; what a coach may tell them.
+  'said-in-words': { as: PHONE, walk: async ({ page, go }) => {
+    const card = async (at, head) => { await page.goto('about:blank'); await go(at); await page.locator('.ti h2').getByText(head, { exact: true }).waitFor(); return flat(await page.locator('.ti').innerText()) }
+    const lost = await card('?social-as=marshal_mallow#/compare/s16/s121', 'You lose most from C2 to C4')
+    expect(/You are on average about 2 km\/h slower than they are out of the three corners, most in C3 \(4 at the slowest point\)\. You brake at the same places\./.test(lost), lost)
+    expect(/On average about 2 km\/h slower out of the three corners/.test(flat(await page.locator('.cs-loss .cs-row').first().innerText())), 'the list says something else')
+    const level = await card('?social-as=marshal_mallow#/compare/s16/s121?p=c3', 'Try in C3')
+    expect(/^Try in C3 Carry 4 km\/h more at the slowest point: \d+ km\/h\. Level by itself, but from C2 to C4 you lose 0\.40 s\./.test(level), level)
+    const ahead = await card('?social-as=pebble_pike#/compare/s41/s181', 'Marshal Mallow is quicker nowhere for sure')
+    expect(/ 0\.\d\d s in C2 and 0\.\d\d s on the way out, each too little for GPS to be sure of\. You win most in C3 with the way out, 0\.29 of the 0\.45 s\. For Marshal Mallow to try there: \w+/.test(ahead), ahead)
+    const coach = await card('?social-as=pebble_pike#/compare/s181/s41', 'Marshal Mallow loses most in C3 with the way out')
+    expect(/0\.29 of the 0\.45 s against you\. They are quicker nowhere for sure\. For Marshal Mallow to try there: \w+/.test(coach), coach)
+  } },
   // A reviewer's words on a corner stand under Compare's own tip for it, with their name and the way to the review; and where nobody said anything there is nothing (SRV-104.32).
   'a-reviewers-word-at-its-corner': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('?social-as=tuck_n_roll#/compare/s141/s23?p=c5')
@@ -105,7 +118,7 @@ export default {
     await word.getByText('Pit Lane Pixel on C6:').waitFor()
     expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
     const level = flat(await page.locator('.ti p').first().innerText())
-    expect(/^Leave it with \d+ km\/h more: level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    expect(/^Brake ~\d+ m later: at \d+ km\/h, ~\d+ m before the apex\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
     await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
     await page.locator('.ti h2').getByText(/C1$/).waitFor()
     await page.waitForTimeout(600)
@@ -167,7 +180,6 @@ export default {
     await page.locator('.cs-most').waitFor()
     const first = await is()
     expect(first === 'You lose most in C1 with the way to it', `it says: ${first}`)
-    await page.locator('.cs-most button').click()
     await page.locator('.ti').getByRole('button', { name: /^Watch C1/ }).click()
     await page.waitForTimeout(500)
     expect(await is() === first, `watched, it says: ${await is()}`)

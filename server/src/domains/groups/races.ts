@@ -1,8 +1,9 @@
 // A club's race days (SRV-98, migrations/0110_race.sql). Who made the club writes them; who is in it reads them, from the moment they are to the moment they leave; to anybody else there is none: most of those who stand
 // there have no account and were never asked. What a step does is said once, in web/src/clubs/race.ts, for the page does the same with what it could not send yet.
-import { DRIVER, RACE, RACE_ID, goodOp, tidy, type Race, type RaceHead, type RaceOp } from '../../../../web/src/clubs/race'
-import { KEY_RE, SocialError, type Conditions, type Page } from '../../../../web/src/social/contracts'
+import { DRIVER, RACE, RACE_ID, goodOp, tidy, type Race, type RaceHead, type RaceHeads, type RaceOp } from '../../../../web/src/clubs/race'
+import { KEY_RE, SocialError, type Conditions } from '../../../../web/src/social/contracts'
 import { cursorIn, cursorOf, lost, mayNot, need, no, wordIn, type Ctx } from '../../ctx'
+import { isDay } from '../../../../web/src/clubs/rules'
 import { counted, limit } from '../../limit'
 import { tell } from '../../live'
 import { inSight } from '../../see'
@@ -11,7 +12,7 @@ import { clubRow, membersOf } from '../groups'
 import type { Table } from '../table'
 import { alike } from './names'
 
-const of = (s: string): Sql => new Sql(s, []), PAGE = 6, HOUR = 36e5
+const of = (s: string): Sql => new Sql(s, []), PAGE = 6, AHEAD = 30, HOUR = 36e5
 /** So many a club keeps. */
 const HOLDS = 1000, HANDS = 10, DAY = 864e5
 /** "For that day alone" (SRV-98.18): till the end of the third day after it, or after it was begun where it is written down later. Whoever helps can neither move the day nor lengthen it. */
@@ -66,10 +67,13 @@ function laid(id: string, k: RaceOp['k'], ops: readonly RaceOp[], now: number, /
 const heard = async (c: Ctx, club: string): Promise<void> => tell(c, await membersOf(c, club), { names: ['races'] })
 
 export const races = {
-  /** The last ones first. */
-  of: async (c, club: unknown, cursor?: unknown): Promise<Page<RaceHead>> => {
-    const k = await member(c, club), at = cursorIn(cursor as string, 3), rows = await c.all<Row>(sql`SELECT id, title, on_date, at, final_at FROM races WHERE ${and(sql`club_id = ${k.id}`, at && sql`(on_date, at, id) < (${at[0]}, ${at[1]}, ${at[2]})`)} ORDER BY on_date DESC, at DESC, id DESC LIMIT ${PAGE + 1}`), on = rows.slice(0, PAGE), last = on.at(-1)
-    return { items: on.map((r) => ({ id: r.id, title: r.title, on: r.on_date, ...(r.final_at ? { final: r.final_at } : {}) })), next: rows.length > PAGE && last ? cursorOf(last.on_date, last.at, last.id) : null }
+  /** The last ones first. `today`, as the reader's calendar has it: those after it stand by themselves, the next one first, or a season that is planned would hide both the last race and the next. */
+  of: async (c, club: unknown, cursor?: unknown, today?: unknown): Promise<RaceHeads> => {
+    if (today !== undefined && today !== null && (typeof today !== 'string' || !isDay(today))) throw no('That could not be read.')
+    const till = typeof today === 'string' ? today : null, head = (r: Row): RaceHead => ({ id: r.id, title: r.title, on: r.on_date, ...(r.final_at ? { final: r.final_at } : {}) })
+    const k = await member(c, club), at = cursorIn(cursor as string, 3), rows = await c.all<Row>(sql`SELECT id, title, on_date, at, final_at FROM races WHERE ${and(sql`club_id = ${k.id}`, till ? sql`on_date <= ${till}` : null, at && sql`(on_date, at, id) < (${at[0]}, ${at[1]}, ${at[2]})`)} ORDER BY on_date DESC, at DESC, id DESC LIMIT ${PAGE + 1}`), on = rows.slice(0, PAGE), last = on.at(-1)
+    const ahead = !at && till ? await c.all<Row>(sql`SELECT id, title, on_date, at, final_at FROM races WHERE club_id = ${k.id} AND on_date > ${till} ORDER BY on_date, at, id LIMIT ${AHEAD}`) : null
+    return { items: on.map(head), ...(ahead ? { ahead: ahead.map(head) } : {}), next: rows.length > PAGE && last ? cursorOf(last.on_date, last.at, last.id) : null }
   },
   at: async (c, id: unknown): Promise<Race> => whole(c, await raceAt(c, id)),
   /** The steps of who keeps it, in their order; the first of a new one says what day it is. Sent again they change nothing. */
