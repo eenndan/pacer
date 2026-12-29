@@ -56,7 +56,7 @@ export const missed = (): boolean => { try { const was = sessionStorage.getItem(
 if (missed()) { undue(); drop(); void clear() }
 try { hears() } catch { /* storage off: there are no drafts */ }
 // Come back to as it was left (the browser's Back), it was not told either.
-addEventListener('pageshow', (e) => { if (!e.persisted) return; going = false; if (missed()) reload() })
+addEventListener('pageshow', (e) => { if (!e.persisted) return; going = false; if (missed() || (own && read() && read() !== own)) reload() })
 tabOf(read())
 /** Whose this page is (SRV-18): what is kept on the device alone goes by this. A session that ran out leaves it as it is, so that nothing open is lost; another
  *  person begins with a page of their own. '': nobody's yet. */
@@ -110,7 +110,7 @@ export function left(): void {
   clearing = true
   noRaces()
   // Half a word to a club goes as half a message does: put away with their settings it stayed for whoever reads this browser's store (SRV-98).
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.told.')) localStorage.removeItem(k) } catch { /* storage off: there is none */ }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.told.') || k === 'pacer.left' /* where the installed app was: with a search in it */) localStorage.removeItem(k) } catch { /* storage off: there is none */ }
   try { swap('') } catch { /* storage off */ } finally { clearing = false }
 }
 addEventListener('storage', (e) => {
