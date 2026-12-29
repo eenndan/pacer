@@ -1,8 +1,9 @@
 // online/offline.ts itself, in a page with nothing else (SRV-102): the page is made anew once the line is back, and not for an answer that was on its way as it went. node scripts/online/lineback.mjs
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
-const web = new URL('../..', import.meta.url).pathname
+const web = fileURLToPath(new URL('../..', import.meta.url))
 let bad = 0
 /** What Vite gives as an address (`…?url`): none of it is used here. */
 const addresses = { name: 'addresses', setup(b) { b.onResolve({ filter: /\?/ }, (a) => ({ path: a.path, namespace: 'address' })); b.onLoad({ filter: /./, namespace: 'address' }, () => ({ contents: "export default ''" })) } }

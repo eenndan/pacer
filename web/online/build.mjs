@@ -1,10 +1,11 @@
 // `node online/build.mjs`: the app whose pages ask the server, into dist-online/. `npm run build` knows nothing of it: that app stays on this machine.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { inWorkers, words } from './instead.mjs'
 
-const web = new URL('..', import.meta.url).pathname, here = join(web, 'online')
+const web = fileURLToPath(new URL('..', import.meta.url)), here = join(web, 'online')
 const FILES = ['analyses', 'beside', 'collections', 'days', 'drivers', 'duels', 'messages', 'places', 'puzzle', 'reviews', 'stories']
 /** Modules of src/, by what stands in their place here. One that is not written yet leaves the page's own. */
 const INSTEAD = {

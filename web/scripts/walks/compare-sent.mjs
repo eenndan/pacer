@@ -141,6 +141,30 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
     await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s50?'))
     await page.locator('.cs-loss li').first().waitFor()
   },
+  // Laps that are long on their way, after a pair that is on the table and after one that was refused: neither is written over what was asked for (SRV-104.42). What reads one's own laps is held back.
+  'compare-link-to-slow-laps': async ({ page, go, on, step }) => {
+    let let_, asked = 0
+    const held = new Promise((ok) => { let_ = ok })
+    await page.route(/\/assets\/ownLaps-[\w-]+\.js/, async (r) => { asked++; await held; await r.continue() })
+    const address = () => page.evaluate(() => location.hash.split('?')[0]), follow = (h) => page.evaluate((h) => { location.hash = h }, h)
+    await go('?social-as=nobody#/compare/s156/s1')
+    await page.waitForURL(/s156\/s1\?/)
+    step('after a pair')
+    await follow('#/compare/s50/rec:none.1')
+    await page.waitForTimeout(1500)   // nothing is to come: what must not be written
+    expect(asked > 0, 'nothing was held back: this walk shows nothing')
+    expect(await address() === '#/compare/s50/rec:none.1', `the address was written over: ${await address()}`)
+    step('after one that was refused')
+    await follow('#/compare/s156/s23')
+    await page.getByText("These laps can't be compared").waitFor()
+    await follow('#/compare/s50/rec:none.1')
+    await page.waitForTimeout(1500)   // nothing is to come: what must not be written
+    expect(await address() === '#/compare/s50/rec:none.1', `after a refusal the address was written over: ${await address()}`)
+    let_()
+    step('and once they are there it goes on')
+    await page.waitForURL((u) => /^#\/compare\/(s\d+\/s50|s50\/s\d+)\?/.test(u.hash))
+    await page.locator('.cs-loss li').first().waitFor()
+  },
   // The very link the page was opened by, followed once more after another corner was chosen: to the app it is no other address, and it was written over for good (SRV-104.42).
   'compare-the-same-link-again': async ({ page, go, on, step }) => {
     const link = '#/compare/s156/s1?p=c6'

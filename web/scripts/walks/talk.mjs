@@ -235,9 +235,9 @@ export default {
     await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
     expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
     // WEB-306: one figure for one corner, in the talk and in the table under it.
-    const said = page.locator('.tk .cmp-won')
+    const said = page.locator('.tk .cmp-delta[data-part]')
     await said.waitFor()
-    const [, inTalk] = /([\d.]+) s\s*quicker in C2/.exec(await said.innerText()) ?? [], [, inTable] = /([\d.]+) s/.exec(await page.getByRole('row').filter({ has: page.getByRole('button', { name: 'C2', exact: true }) }).locator('td small').first().innerText()) ?? []
+    const [, inTalk] = /([\d.]+) s\s+.* quicker in C2/.exec(await said.innerText()) ?? [], [, inTable] = /([\d.]+) s/.exec(await page.getByRole('row').filter({ has: page.getByRole('button', { name: 'C2', exact: true }) }).locator('td small').first().innerText()) ?? []
     expect(inTalk && Math.abs(inTalk - inTable) < 0.006, `C2 is ${inTalk} s in the talk and ${inTable} s in the table`)
     return `C2: ${inTalk} and ${inTable} s`
   },

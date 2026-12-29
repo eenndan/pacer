@@ -1,0 +1,4 @@
+.ofs > ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; } .ofs li { display: flex; align-items: center; gap: var(--s1); }
+.ofs-go { flex: 1; display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 64px; padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf1); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.ofs-go > span { flex: 1; display: grid; min-width: 0; } .ofs-go b { font-size: 15px; line-height: 20px; font-weight: 650; overflow-wrap: anywhere; } .ofs-go small { color: var(--fg-2); font-size: 13px; line-height: 18px; } .ofs-go > svg { flex: none; }
+@media (hover: hover) { .ofs-go:hover { background: var(--sf2); } }

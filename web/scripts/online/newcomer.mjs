@@ -8,12 +8,13 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { stands } from '../wait-guard.mjs'
 
 process.env.PACER_SERVER ??= 'http://localhost:8879'
 const { as } = await import('../../../server/scripts/client.mjs')
-const BASE = process.env.PACER_SERVER, wide = process.argv.includes('--wide'), shots = process.argv.slice(2).find((a) => a !== '--wide'), web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
+const BASE = process.env.PACER_SERVER, wide = process.argv.includes('--wide'), shots = process.argv.slice(2).find((a) => a !== '--wide'), web = fileURLToPath(new URL('../..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
 const MAKE = `import sys, datetime as dt; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/scripts']
 import make_line_film as ml
 from studio.dev import synth_gopro as sg
@@ -108,7 +109,7 @@ try {
     // Both, and at rest: they have their picture, and are sent to their place once more a moment later, so one look found them on their way, or just before it (SRV-94). For a whole second they stand.
     let now = await films()
     for (let i = 0, rests = 0; i < 100 && rests < 5; i++) { await page.waitForTimeout(200); now = await films(); rests = /^still(,still)*$/.test(now.films) ? rests + 1 : 0; if (i === 99) now.films += ', and never for a second' }
-    const seen = (await told.innerText()).replace(/\s+/g, ' ')
+    const seen = (await Promise.all(['b', 'small'].map((x) => told.locator(x).innerText()))).join(' ')
     ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && /^still(,still)*$/.test(now.films) && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
     // Each waited for, and which one is missing is said: at one look it was red once on GitHub, and nobody knew of what (SRV-99).
