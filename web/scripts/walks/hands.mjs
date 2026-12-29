@@ -175,7 +175,8 @@ export default {
       await page.evaluate(() => document.querySelectorAll('.k-toasts').forEach((e) => e.style.setProperty('display', 'none', 'important')))   // news lies over what is under it, and goes
       let found = await page.evaluate(small, 22)
       // What a page still coming in shifts under the finger is no fault: it has to be so twice.
-      if (found.length) { await page.waitForTimeout(500); const again = new Map(await page.evaluate(small, 22)); found = found.filter(([k]) => again.has(k)).map(([k, v]) => [k, [Math.max(v[0], again.get(k)[0]), Math.max(v[1], again.get(k)[1]), v[2], v[3]]]) }
+      if (found.length) { await page.waitForTimeout(500)   // nothing is to come: a page that has come in stands
+        const again = new Map(await page.evaluate(small, 22)); found = found.filter(([k]) => again.has(k)).map(([k, v]) => [k, [Math.max(v[0], again.get(k)[0]), Math.max(v[1], again.get(k)[1]), v[2], v[3]]]) }
       for (const [k, v] of found) { const is = all.get(k); all.set(k, is ? [Math.min(is[0], v[0]), Math.min(is[1], v[1]), is[2], is[3] + v[3], is[4]] : [...v, r]) }
       await page.evaluate(() => scrollTo(0, 0))
     }
