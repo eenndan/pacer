@@ -87,7 +87,7 @@ async function ann() {
   step('Ben at her browser')
   const ben = await one.as(b)
   await one.go('#/library')
-  await one.page.waitForTimeout(1500)
+  await one.page.waitForTimeout(1500)   // nothing is to come: anything of hers
   ok('none of her recordings', (await one.page.locator('.lib-dots').count()) === 0 && !(await one.db(`pacer@${ben}`, 'sessions'))?.length)
   ok('none of her settings, line-ups or film marks', await one.page.evaluate(() => !localStorage.getItem('pacer.compare.films') && !localStorage.getItem('pacer.compare.align') && localStorage.getItem('pacer.theme') !== 'light' && localStorage.getItem('pacer.units') !== 'mph' && !(+localStorage.getItem('pacer.recent'))))
   const asked = await one.restore(file, async (s) => { const off = await s.getByRole('button', { name: 'Restore', exact: true }).isDisabled(), t = await s.locator('[data-other]').innerText(); await s.getByRole('button', { name: 'Cancel' }).click(); return `${off} ${t}` }).catch((e) => String(e))
@@ -102,7 +102,7 @@ async function ann() {
   await one.go('#/me?privacy')
   await one.on('radio', 'Dark').click()
   await one.ask('more/account/local', b)
-  await one.page.waitForTimeout(2500)
+  await one.page.waitForTimeout(2500)   // nothing is to come: her choice, at the other's
   const kept = async () => (await one.ask('more/kept/since')).records.filter((r) => r.c === 'my-look').map((r) => `${r.id} ${r.v.v}`)
   ok('it is not put with the other\'s', !(await kept()).some((x) => x.startsWith('theme')))
   await one.ask('more/account/local', a)
@@ -148,8 +148,7 @@ async function ann() {
   await one.page.getByText('Your account is closed').waitFor()
   await one.on('button', 'Done').click()
   await one.page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
-  await one.page.waitForTimeout(2000)
-  ok('nothing of hers is left in the browser', !(await one.db(`pacer@${id}`, 'sessions')) && await one.page.evaluate((id) => !Object.keys(localStorage).some((k) => k.includes(id)), id))
+  ok('nothing of hers is left in the browser', await until(async () => !(await one.db(`pacer@${id}`, 'sessions')) && await one.page.evaluate((id) => !Object.keys(localStorage).some((k) => k.includes(id)), id)))
   await Promise.all([one.ctx.close(), two.ctx.close()])
 }
 async function cara() {
@@ -197,7 +196,7 @@ async function cara() {
   await c.page.evaluate(async () => { const w = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle('u-nobodys.mp4', { create: true })).createWritable(); await w.write('x'); await w.close(); sessionStorage.setItem('two hours later', '1') })
   await c.as(`kp_dan_${salt}`)
   ok('the clean-up takes a file that is nobody\'s', await until(async () => !(await clips()).includes('u-nobodys'), 40_000))
-  await c.page.waitForTimeout(1500)
+  await c.page.waitForTimeout(1500)   // nothing is to come: the end of one more
   ok('and none of hers', (await clips()) === hers)
   await c.page.evaluate(() => sessionStorage.removeItem('two hours later'))
   await c.as(handle)
