@@ -12,3 +12,6 @@ button.cln-pick { width: 100%; min-height: 0; padding: 0; border: 0; } button.cl
 @media (max-width: 767px) { .soc .cln-head { margin: calc(-1 * var(--s4)) calc(-1 * var(--gutter)) 0; border-radius: 0; } .cln-acts .k-btn { flex: 1; } .cln-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* The shade goes with the words (SRV-105). */
 .cln-id { flex: 1; padding-top: 64px; background: linear-gradient(#0b0b0d00, #0b0b0dd4 64px); }
+/* A word to each, its place, and who looked (SRV-98). */
+.cln-say { display: block; min-height: 32px; padding: 0; border: 0; background: none; color: var(--fg-2); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .cln-move { display: flex; flex-wrap: wrap; gap: var(--s2); } .cln-move .k-btn { flex: 1; }
+.cln-looked { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); } .cln-looked p { margin: 0; } .cln-looked ul { margin: 0; padding: 0; list-style: none; } .cln-looked li { display: flex; align-items: center; gap: var(--s3); min-height: 44px; } .cln-looked li a { display: inline-flex; align-items: center; gap: var(--s2); }
