@@ -22,6 +22,7 @@ import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { challengesPage, lastLike, myClubs } from './lists'
 import { Rest, usePages } from './pages'
+import { LONG } from '../days/when'
 import { to } from './routes'
 import { shareALap } from './shareALap'
 import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
@@ -132,7 +133,7 @@ function Editing(props: { c: ChallengePage; others: boolean; me: User | null; on
 /** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
 /** When a new one runs: whole days, by the clock of who makes it. "January" wanted two dates with minutes (SRV-101's third week). */
 type When = 'week' | 'month' | 'next' | 'days'
-const midnightOf = (iso: string, more = 0): number => { const [y, m, d] = iso.split('-').map(Number); return new Date(y!, m! - 1, d! + more).getTime() }, monthOf = (more: number): Date => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + more) }, MONTH = new Intl.DateTimeFormat(undefined, { month: 'long' }), LONG = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+const midnightOf = (iso: string, more = 0): number => { const [y, m, d] = iso.split('-').map(Number); return new Date(y!, m! - 1, d! + more).getTime() }, monthOf = (more: number): Date => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + more) }, MONTH = new Intl.DateTimeFormat('en', { month: 'long' })
 /** `start` absent: now. The end is the midnight after its last day. */
 function spanOf(when: When, from: string, until: string): { start?: number; end: number } {
   const today = local(Date.now()).slice(0, 10)
