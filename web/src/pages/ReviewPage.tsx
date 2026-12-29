@@ -33,7 +33,7 @@ import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
-const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
+const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before'), dueNext = () => import('../drivers/DueLine')
 
 /** `#/review/lap:<id>`: a review of a lap whose driver did not ask (SRV-97.21). Nothing is kept of it before it is sent. */
 const OF = 'lap:'
@@ -86,6 +86,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
+    {own && import.meta.env.VITE_ONLINE && Date.now() - (q.reviews.find((v) => v.by.id === me)?.at ?? 0) < 36e5 ? <Later load={dueNext} with={{ after: q.lap.author.id }} quiet /> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
     {q.reviews.length ? <div class="rv-since" data-held={(!!q.after && !error) || undefined}><Later load={next} with={{ q }} quiet /></div> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}

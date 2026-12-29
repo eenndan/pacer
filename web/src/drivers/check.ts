@@ -9,6 +9,8 @@ import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
 import { does, withWhom } from './does'
+import { daySaid as whenSaid, dueOf, headOf, nowOf } from './now'
+import type { Told } from './told'
 import { askedBack, waiting, type Still } from './waiting'
 import type { Spot } from '../messages/places'
 
@@ -96,5 +98,15 @@ const b_ = (kind: string, mine: boolean, who: string, at_ = 1, sample = false): 
 same([does([], 0), does([b_('ask', false, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'a')], 0), does([b_('ask', true, 'a'), b_('ask', true, 'b'), b_('review', false, 'a')], 2)], [false, false, false, false], 'who asks, or is asked by one friend, looks after nobody')
 same([does([b_('review', true, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'b')], 0), does([], 3), does([b_('review', true, 'a', 1, true)], 0)], [true, true, true, false], 'who reviewed, was asked by two, or held others against each other does; of the sample none')
 same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review', true, 'c', 3), b_('duel', true, 'd')]).map((u) => u.id), ['c', 'b', 'a'], 'those reviewed first')
+// SRV-97.33: whom a coach looks at first
+{
+  const NOW = new Date(2026, 5, 20, 21).getTime(), l = (id: string, day: number, s: number, hour = 12) => lap(id, s, day, 'Dry', hour), d = (id: string, laps: DayLap[], more: object = {}): MyDriver => ({ ...driver(id, best('q', laps)), ...more }) as MyDriver, at = (day: number, hour: number) => new Date(2026, 5, day, hour).getTime(), of = (x: MyDriver) => { const n = nowOf(x, 'q Senior', NOW); return [n.lap, n.due] }
+  same([of(d('a', [l('old', 12, 40), l('new', 19, 41)], { spoke: { 'q Senior': at(13, 9) } })), of(d('a', [l('noon', 20, 40), l('five', 20, 41, 17)], { spoke: { 'q Senior': at(20, 13) } })), of(d('a', [l('x', 19, 40)], { spoke: { 'q Senior': at(19, 20) } })), of(d('a', [l('x', 19, 40)], { closed: true })), of(d('a', [l('x', 19, 40)], { spoke: { 'other Senior': at(20, 9) } })), of(d('a', [])), nowOf(d('a', [{ ...l('x', 1, 40), createdAt: NOW - 22 * 864e5 }]), 'q Senior', NOW).due],
+    [['new', true], ['five', true], ['x', false], [null, false], ['x', true], [null, false], false], 'the lap to look at is of their newest day and was not answered yet; an old one waits for nothing')
+  same(dueOf([d('a', [l('x', 18, 40)]), d('b', [l('y', 19, 40)]), d('c', [l('z', 19, 40)], { spoke: { 'q Senior': at(19, 20) } })], NOW).map((x) => x.d.user.id), ['b', 'a'], 'who drove last stands first, and who was answered is not among them')
+  same([whenSaid(at(20, 1), NOW), whenSaid(at(19, 23), NOW), whenSaid(at(18, 23), NOW).startsWith('on ')], ['today', 'yesterday', true], 'the day by the calendar, and not by hours')
+  const t = (x: Partial<Told>) => headOf({ waits: false, state: 'unknown', ...x } as Told).word
+  same([t({ waits: true }), t({ state: 'moved' }), t({ state: 'none' }), t({ state: 'worse' }), t({ state: 'unsure' }), t({})], ['No lap since', 'Helped', 'No gain', 'No gain', 'Not known yet', 'Not known yet'], 'one word for what came of it')
+}
 if (bad) process.exit(1)
 console.log('ok   one\'s own drivers, and where a review begins')
