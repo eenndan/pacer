@@ -164,6 +164,8 @@ export interface TimingQuality {
 
 export interface Session {
   key: string; name: string; bytes: number
+  /** SRV-100: by which rules its laps were read (analysis/rules.ts); absent: by those before there were any. */
+  rules?: number
   t: Float64Array; mediaT: Float64Array
   x: Float64Array; y: Float64Array; dist: Float64Array; speed: Float64Array
   /** WEB-60: the smoothed GPS altitude (m) per track sample (load._smooth_track's, the core's

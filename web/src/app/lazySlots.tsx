@@ -36,6 +36,14 @@ export function LazyShortcuts() {
   const mod = useLoaded(loadKeys)
   return mod ? <mod.Shortcuts /> : null
 }
+let newerP: Promise<typeof import('./Newer')> | null = null
+const loadNewer = () => (newerP ??= import('./Newer'))
+function NewerNow(props: { class: string; act?: string; close?: (then?: () => void) => void }) {
+  const mod = useLoaded(loadNewer)
+  return mod ? <mod.default {...props} /> : null
+}
+/** SRV-100: nothing of it is fetched but for a recording that has such a line. */
+export const LazyNewer = (props: { class: string; act?: string; close?: (then?: () => void) => void }) => (useStore((s) => !!s.older || !!s.stale) ? <NewerNow {...props} /> : null)
 let condP: Promise<PanelMod> | null = null
 const loadCond = (): Promise<PanelMod> => (condP ??= import('./Conditions'))
 export function LazyConditions(props: { session: Session }) {
