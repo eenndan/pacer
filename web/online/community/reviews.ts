@@ -15,6 +15,8 @@ export const askReview = w('askReview')
 export const closeReview = w('closeReview')
 const answer = w('sendReview')
 export const sendReview: typeof own.sendReview = async (id, d) => { const v = await answer(id, d); if (d.spoken) lend(d.spoken.b, d.spoken.a); return v }
+export const changeReview = w('changeReview')
+export const reviewLap = w('reviewLap')
 export const noteDone = w('noteDone')
 export const markHelped = w('markHelped')
 export const helped = q('helped')

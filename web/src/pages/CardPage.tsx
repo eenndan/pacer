@@ -15,6 +15,7 @@ import { gently } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { Taken } from '../place/DrawnPicture'
+import { api } from '../social/api'
 import { to } from '../social/routes'
 import { artOf } from '../social/LibraryCard'
 import { drivenAt, kept, look } from '../social/libraryWork'
@@ -120,7 +121,8 @@ export default function CardPage({ args, q }: PageProps) {
   const asked = args[0]?.toLowerCase(), list = useRef<HTMLOListElement>(null), [at, turn] = useState(0)
   const live = useLive(async () => {
     const all = await allCards((await whoReads()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
-    return { all, card, of: card ? await measured(card) : null }
+    const me = card?.trackId && card.corners.filter((c) => !c.auto).length < 3 ? (await whoReads()).me : null, lap = me && await api.userLaps(me.handle, null, 1, { trackId: card!.trackId! }).then((p) => p.items[0], () => undefined)
+    return { all, card, of: card ? await measured(card) : null, more: lap ? to.learn(lap.id) : null }
   }, [asked], [CARDS]), d = live.data, card = d?.card
   useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
   // Come to write on one corner (social/ownNote.ts): it is in front, with the caret in its words.
@@ -143,6 +145,7 @@ export default function CardPage({ args, q }: PageProps) {
         <button type="button" class="k-btn" onClick={() => print()}>Print</button></header>
       {d.all.length > 1 ? <nav class="k-chips nc-tracks" aria-label="Tracks">{d.all.map((c) => <a key={c.id} class={`k-chip ${c === card ? 'on' : ''}`} aria-current={c === card ? 'page' : undefined} href={to.card(c.name)}>{c.name}</a>)}</nav> : null}
       <ol class="nc-list" data-n={n} ref={list} onScroll={(e) => { const l = e.currentTarget; turn(Math.min(n - 1, Math.round(l.scrollLeft / Math.max(1, l.clientWidth)))) }}>{shown.map((x) => <One key={x.c.id} card={card} x={x} of={d.of!} />)}</ol>
+      {d.more ? <p class="nc-more"><a class="k-btn" href={d.more}><Icon name="plus" size={20} />Another corner</a></p> : null}
       {dry ? <p class="nc-dry"><span>{dry.ask}</span><button type="button" class="k-btn small" onClick={() => void import('../store/focus').then((m) => m.markDry(dry.ids)).then(live.retry).catch(oops)}>{dry.does}</button></p> : null}
       {n > 1 ? <nav class="nc-turn" aria-label="Corners">
         <button type="button" class="k-icon-btn" aria-label="Corner before" disabled={!at} onClick={() => go(at - 1)}><Icon name="caret-left" size={24} /></button>
