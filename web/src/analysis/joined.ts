@@ -20,7 +20,7 @@ export function joinedOf(laps: readonly Lap[]): Joined[] {
   const u = usual(laps)
   return !u ? [] : laps.flatMap((l) => {
     const k = Math.round(l.timeS / u[0])
-    return !l.valid && k >= 2 && k <= MOST && near(l.timeS, k * u[0]) && near(l.distanceM, k * u[1]) ? [{ n: l.n, laps: k, timeS: l.timeS }] : []
+    return !l.valid && !l.hand && k >= 2 && k <= MOST && near(l.timeS, k * u[0]) && near(l.distanceM, k * u[1]) ? [{ n: l.n, laps: k, timeS: l.timeS }] : []
   })
 }
 const COUNT = ['', '', 'two', 'three', 'four']

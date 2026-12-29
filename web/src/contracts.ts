@@ -74,6 +74,8 @@ export interface Lap {
   /** SRV-34: how far its time is known, ms (analysis/open.ts), where that came with the lap: a shared one's (social/toSession.ts). */
   openMs?: number
   valid: boolean; clean: boolean
+  /** SRV-100: not valid because the driver left it out (Session.out). */
+  hand?: true
   /** SRV-48: only on steadyLaps.ts's view by the film: what its time is of, and the decimals it is good for. */
   by?: 'film' | 'drift' | 'gps'; dp?: 1 | 2
   /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
@@ -166,6 +168,8 @@ export interface Session {
   key: string; name: string; bytes: number
   /** SRV-100: by which rules its laps were read (analysis/rules.ts); absent: by those before there were any. */
   rules?: number
+  /** SRV-100: laps that the driver said do not count, each by a moment in the middle of it on the GPS clock (Lap.startT): the lap that holds it is out, wherever the start line lies. */
+  out?: number[]
   t: Float64Array; mediaT: Float64Array
   x: Float64Array; y: Float64Array; dist: Float64Array; speed: Float64Array
   /** WEB-60: the smoothed GPS altitude (m) per track sample (load._smooth_track's, the core's
