@@ -546,11 +546,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- full screen ----
   const enter = async () => {
+    const el = root.current!
     try {
-      await root.current!.requestFullscreen({ navigationUI: 'hide' })
+      el.dataset.going = ''
+      await el.requestFullscreen({ navigationUI: 'hide' }).finally(() => { delete el.dataset.going })
       setFull('native')
       if (phone) await (screen.orientation as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('landscape').catch(() => {})
-    } catch { setFull('fixed') }   // iPhone: only a <video> alone may
+    } catch { delete el.dataset.going; setFull('fixed') }   // iPhone: only a <video> alone may
   }
   const leave = () => { if (document.fullscreenElement === root.current && root.current) void document.exitFullscreen(); setFull(false) }
   useEffect(() => {

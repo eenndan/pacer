@@ -80,5 +80,12 @@ export default {
     step('and back, the window taller for good: the desk, at the same corner')
     await page.evaluate(() => { window.__full = false; document.dispatchEvent(new Event('fullscreenchange')) })
     await page.locator('.cs-desk .cs-now', { hasText: 'C3' }).waitFor()
+    step('a window that grows from a phone’s is the desk at once, and not a page between the two')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.cs-phone').waitFor()
+    await page.evaluate(() => { window.__between = 0; new MutationObserver(() => { if (document.querySelector('.cs:not(.cs-desk, .cs-phone)')) window.__between++ }).observe(document.querySelector('main'), { childList: true, subtree: true }) })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.locator('.cs-desk .cs-now table').waitFor()
+    expect(!await page.evaluate(() => window.__between), 'another page was made on the way')
   } },
 }

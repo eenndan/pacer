@@ -87,28 +87,25 @@ const Waiting = () => (
 const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead'), aim = () => import('../compare/TryIt')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), desk = matchMedia('(min-width: 1200px) and (min-height: 700px) and (pointer: fine)'), upright = matchMedia('(max-width: 959px)')
-function useMedia(m: MediaQueryList): boolean {
-  const [on, set] = useState(m.matches)
-  useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
-  return on
-}
 const corner = () => import('../compare/Desk')
-/** Not while a film has the whole screen: that is taller than the window, and the page made anew for it took the film out of it (SRV-103). */
-function useDesk(): boolean {
-  const [on, set] = useState(desk.matches)
+/** All of them asked at once: each heard by itself, a window that grew was another page on its way, and who had begun to draw lost it (SRV-103).
+ *  The desk neither comes nor goes while a film has the whole screen: that is taller than the window, and the page made anew for it took the film out of it. `data-going`: the window has grown for the film and does not say yet that it has it (ComparePlayer.tsx). */
+const layout = (was?: string): string => { const full = !!document.fullscreenElement || !!document.querySelector('.cmp[data-going]'); return [phone, small, upright].map((m) => +m.matches).join('') + (full && was ? was[3] : +desk.matches) }
+function useLayout(): [boolean, boolean, boolean, boolean] {
+  const [is, set] = useState(() => layout())
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>
-    const f = () => { clearTimeout(t); t = setTimeout(() => { if (!document.fullscreenElement) set(desk.matches) }, 250) }
+    const f = () => set(layout), all = [phone, small, upright, desk]
     f()
-    desk.addEventListener('change', f); document.addEventListener('fullscreenchange', f)
-    return () => { clearTimeout(t); desk.removeEventListener('change', f); document.removeEventListener('fullscreenchange', f) }
+    for (const m of all) m.addEventListener('change', f)
+    document.addEventListener('fullscreenchange', f)
+    return () => { for (const m of all) m.removeEventListener('change', f); document.removeEventListener('fullscreenchange', f) }
   }, [])
-  return on
+  return [is[0] === '1', is[1] === '1', is[2] === '1', is[3] === '1']
 }
 const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), isDesk = useDesk() && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), [isPhone, isSmall, isTall, wide] = useLayout(), isDesk = wide && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
