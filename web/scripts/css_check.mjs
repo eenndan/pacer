@@ -11,9 +11,10 @@
 // The kit and index.html are there for everybody, and app.css is that to the studio's other sheets. Another web folder may be named.
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { hoverCss, parts as rules } from './hover-plugin.mjs'
 
-const web = process.argv[2] ?? new URL('..', import.meta.url).pathname
+const web = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))
 const FOR_ALL = (file) => file === 'index.html' || file.startsWith('src/kit/')
 const STUDIO = 'src/app/app.css'
 /** Rule 5: what a hover brings in sight, by the last class of what is hidden without it. */

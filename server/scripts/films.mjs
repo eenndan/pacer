@@ -4,12 +4,13 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { done, ok } from './client.mjs'
 import { jpeg, mp4 } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open } from './state.mjs'
 
-const DAY = 864e5, dir = mkdtempSync(join(tmpdir(), 'pacer-films-')), state = join(dir, 'state'), made = spawnSync(process.execPath, [new URL('many.mjs', import.meta.url).pathname, '--state', state, '--people', '100', '--laps', '300', '--tracks', '5'], { encoding: 'utf8' })
+const DAY = 864e5, dir = mkdtempSync(join(tmpdir(), 'pacer-films-')), state = join(dir, 'state'), made = spawnSync(process.execPath, [fileURLToPath(new URL('many.mjs', import.meta.url)), '--state', state, '--people', '100', '--laps', '300', '--tracks', '5'], { encoding: 'utf8' })
 if (made.status) throw new Error(made.stderr)
 const server = await own(state)
 const sql = (text, ...a) => { const db = open(databaseAt(server.state)); try { return /^\s*SELECT/i.test(text) ? db.prepare(text).all(...a) : db.prepare(text).run(...a) } finally { db.close() } }

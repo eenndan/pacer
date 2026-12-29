@@ -4,9 +4,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const BASE = process.env.PACER_SERVER ??= 'http://localhost:8840', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), root = new URL('../../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-cameof-')), DAY = 864e5
+const BASE = process.env.PACER_SERVER ??= 'http://localhost:8840', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), root = fileURLToPath(new URL('../../..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-cameof-')), DAY = 864e5
 const PY = `import sys, datetime as dt
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg

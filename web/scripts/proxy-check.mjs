@@ -15,6 +15,7 @@
 
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const args = process.argv.slice(2)
@@ -44,7 +45,7 @@ const freePort = () =>
 
 async function serve(dev) {
   const port = await freePort()
-  const web = new URL('..', import.meta.url).pathname
+  const web = fileURLToPath(new URL('..', import.meta.url))
   const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, ...(dev ? [] : ['preview']), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
     cwd: web,
     stdio: ['ignore', 'pipe', 'inherit'],

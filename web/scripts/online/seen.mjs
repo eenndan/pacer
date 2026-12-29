@@ -1,5 +1,6 @@
 // Who sees what, said where it is chosen; and what a round of a mother, a stranger by a link, a driver back after a month and an organiser at the track could not do (SRV-101; docs/walks). Half a minute.
 // PACER_SERVER=http://localhost:8802 npx tsx scripts/online/seen.mjs [folder for pictures]
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const BASE = process.env.PACER_SERVER ??= 'http://localhost:8802', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7)
@@ -154,7 +155,7 @@ try {
   await pick.waitFor({ state: 'detached' })
 
   // A film of a track that nobody has named: that it is not set beside one's laps elsewhere is said, and why.
-  await page.locator('input[type=file]').first().setInputFiles(new URL('../../src/demux/fixtures/GX019001.MP4', import.meta.url).pathname)
+  await page.locator('input[type=file]').first().setInputFiles(fileURLToPath(new URL('../../src/demux/fixtures/GX019001.MP4', import.meta.url)))
   await page.getByText(`nothing here to compare with your laps at ${drive.track.name}.`, { exact: false }).waitFor()
   ok('a film of a new track says so, and with which laps it cannot be compared', true)
   await shot('new-track')

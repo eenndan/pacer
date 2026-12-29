@@ -1,8 +1,9 @@
 // No script plays a film aloud on the machine it runs on: WebKit and Firefox come from quiet.mjs alone (SRV-68), and Chrome keeps Playwright's own muting.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('../..', import.meta.url).pathname, wrong = []
+const root = fileURLToPath(new URL('../..', import.meta.url)), wrong = []
 for (const dir of ['web/scripts', 'web/src', 'web/online', 'server/scripts']) for (const f of readdirSync(join(root, dir), { recursive: true })) {
   if (!/\.m?[jt]s$/.test(f) || f.includes('node_modules') || /(^|\/)quiet(_check)?\.mjs$/.test(f)) continue
   const text = readFileSync(join(root, dir, f), 'utf8')

@@ -1,6 +1,7 @@
 // Reports, walked in the online build (SRV-98): a problem told without an account, a message, a story and a comparison reported where they are, staff who decide with a reason, the log, and an objection of somebody shut
 // out: PACER_SERVER=http://127.0.0.1:8787 [PACER_STATE=...] node scripts/online/notices.mjs [folder for pictures]
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { as, sampleDrive } from '../../../server/scripts/client.mjs'
 import { stateOf } from '../../../server/scripts/state.mjs'
@@ -9,7 +10,7 @@ const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', shots = proces
 let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const [eve, bob, boss] = await Promise.all(['eve', 'bob', 'boss'].map((x) => as(h(x))))
-spawnSync(process.execPath, [new URL('../../../server/scripts/staff.mjs', import.meta.url).pathname, h('boss'), '--state', stateOf(BASE)])
+spawnSync(process.execPath, [fileURLToPath(new URL('../../../server/scripts/staff.mjs', import.meta.url)), h('boss'), '--state', stateOf(BASE)])
 for (const [w, n] of [[eve, 'Eve Marsh'], [bob, 'Bob Ode'], [boss, 'Kim Staff']]) await w.ask('social/updateMe', { handle: (await w.ask('social/me')).handle, name: n })
 const mail = `${h('eve')}@example.test`, six = async () => /\d{6}/.exec((await eve.ask('more/account/outbox', mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], of = await eve.ask('more/account/sendCode', mail, 'email')
 await eve.ask('more/account/enterCode', mail, await six(), 'email', of)

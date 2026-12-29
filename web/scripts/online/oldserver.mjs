@@ -4,11 +4,12 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 export const until = async (f, ms = 20_000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if (await f().catch(() => false)) return true; return false }
 export async function oldServer(commit) {
-  const root = new URL('../../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-updates-')), theirs = join(dir, 'pacer'), state = join(dir, 'state'), copies = join(dir, 'copies')
+  const root = fileURLToPath(new URL('../../..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-updates-')), theirs = join(dir, 'pacer'), state = join(dir, 'state'), copies = join(dir, 'copies')
   const git = (at, ...a) => execFileSync('git', ['-C', at, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   const port = await new Promise((yes) => { const x = createServer().listen(0, '127.0.0.1', () => { const { port: p } = x.address(); x.close(() => yes(p)) }) }), BASE = `http://localhost:${port}`
   let server = null, log = ''
