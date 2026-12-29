@@ -66,17 +66,19 @@ The whole way through, at 1.6 Mbit/s, the middle of three (web/main and this in 
 
 | | before | now |
 |---|---|---|
-| a minute of Home | 7.7 MB, 1,006 requests | 4.6 MB, 196 requests |
+| a minute of Home | 7.7 MB, 1,006 requests | 4.0 MB, 131 requests |
 | ten laps | 257 questions | 192 |
 | a comment can be written, after the lap is opened (the middle of five) | 3,403 ms | 921 ms |
 
 At 4 Mbit/s a minute of Home is what it was, 14.2 MB: that line carries it. Ten laps ask 193 there and not 263, and a comment can be written after 1,075 ms and not 1,856.
 
-- What is put by for later (4.6 MB) waits for a good line where the browser says that data is saved, "3g" or less, or under 2 Mbit/s; it comes once the line is better, and at once for an app on the home screen. Until then the app does not open without a line in that browser. Where a recording is opened its reader comes on any line.
+- What is put by for later (4.6 MB) waits for a good line where the browser says that data is saved, or "3g" or less, or where the page's own files came at under 2 Mbit/s (the quickest 100 KB in a row; 1.6 is measured as 1.2 to 1.6 and 4 as 3.1 to 3.9; what the last visit measured stands until there is enough); it comes once the line is better, and at once for an app on the home screen. Until then the app does not open without a line in that browser. Where a recording is opened its reader comes on any line.
 - The comments' files came with all of that, so without it a press on them took two seconds longer. They come now by themselves once the lap's page has settled, on every line.
 - The parts of a lap's page asked for its reader three times and for its comments, faces and telemetry twice, a moment after each other: an answer is good for three seconds, or until something is written or the server says that something changed. The bell asked four questions after each page: while the line on which the server tells is open it is every twenty seconds.
 - Held by `web/scripts/online/spared.mjs`, which counts.
 
-**Not mended, not measured:** a browser that has the app already takes each new version whole on any line, as the browser itself begins it. The films are most of what is left. No real phone was in this; Chrome says nothing of a line to its own machine, so `oldphone.mjs` tells the page what a phone would hear, in both builds.
+**Not mended, not measured:** a browser that has the app already takes each new version whole on any line, as the browser itself begins it. The films are most of what is left. No real phone was in this.
 
 How the measuring was wrong this time: the build called "before" was not web/main but one with the four tries in it, and so what helped looked useless and the other way round; and the two servers' stores had drifted apart. Look at what is served, and copy the store, before each round.
+
+The line was taken first from what Chrome says of it (`navigator.connection.downlink`), and every walk of this page gave it a made-up figure. A Chrome that has measured nothing yet says 1.3 to 1.6 Mbit/s on any line: everybody's first visit would have been a slow one, and nobody's app put by. The checks of the service worker on GitHub found it.

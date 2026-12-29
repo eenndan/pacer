@@ -22,15 +22,41 @@ function calm(fn: () => void): void {
 interface Line extends EventTarget { saveData?: boolean; effectiveType?: string; downlink?: number }
 /** Mbit/s: of less the pages and their films need all. */
 const NARROW = 2
+/** What the line carries, Mbit/s, by what this page got over it: the quickest 100 KB in a row, for a film beside them takes its part. Undefined: too few to tell by. Not by the browser's
+ *  own figure: a Chrome that has measured nothing yet says 1.3 to 1.6 on any line. */
+function carried(): number | undefined {
+  const all = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((x) => x.transferSize > 0 && !/video|audio/.test(x.initiatorType)).sort((x, y) => x.responseStart - y.responseStart)
+  let best: number | undefined
+  all.forEach((first, i) => {
+    let bytes = 0, end = 0
+    for (let k = i; k < all.length && bytes < 100_000; k++) { bytes += all[k]!.transferSize; end = Math.max(end, all[k]!.responseEnd) }
+    if (bytes >= 100_000) best = Math.max(best ?? 0, (bytes * 8) / Math.max(1, end - first.responseStart) / 1000)
+  })
+  return best
+}
 /** SRV-99: what is put by for later is 4.6 MB, and on a phone's slow line, or for somebody who saves data, it was more than half of a minute of Home. There it waits until the
- *  line is a better one, this visit or another; an app on the home screen is there to open without a line, and has it at once. (Safari and Firefox say nothing of the line.) */
+ *  line is a better one, this visit (where the browser tells: Chrome) or another; an app on the home screen is there to open without a line, and has it at once. */
 function wide(fn: () => void): void {
   const c = (navigator as { connection?: Line }).connection
-  const narrow = () => !!c && (!!c.saveData || /2g|3g/.test(c.effectiveType ?? '') || (c.downlink ?? 9) < NARROW)
-  if (!narrow() || matchMedia('(display-mode: standalone)').matches) return fn()
-  const on = () => { if (!narrow()) { c!.removeEventListener('change', on); calm(fn) } }
-  c!.addEventListener('change', on)
+  if (matchMedia('(display-mode: standalone)').matches) return fn()
+  let done = false
+  const go = () => { if (!done) { done = true; c?.removeEventListener('change', on); fn() } }
+  const says = () => !!c?.saveData || /2g|3g/.test(c?.effectiveType ?? '')
+  // Another line, which nothing has come over yet: there it is the browser's word.
+  const on = () => { if (!says() && (c!.downlink ?? 9) >= NARROW) { keep(false); calm(go) } }
+  // Somebody who was here before has most of it, and too little comes to tell by: then it is what it was the last time, until there is enough.
+  const look = () => {
+    const is = carried()
+    if (is !== undefined) keep(is < NARROW)
+    if (!says() && !kept()) return go()
+    if (is === undefined && !done) setTimeout(look, 30_000)
+  }
+  c?.addEventListener('change', on)
+  look()
 }
+const SLOW = 'pacer.line.slow'
+const kept = (): boolean => { try { return !!localStorage.getItem(SLOW) } catch { return false } }
+const keep = (slow: boolean): void => { try { if (slow) localStorage.setItem(SLOW, '1'); else localStorage.removeItem(SLOW) } catch { /* no storage: this visit alone */ } }
 
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200))

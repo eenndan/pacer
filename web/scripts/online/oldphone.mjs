@@ -35,8 +35,6 @@ async function person(server, k) {
     await ctx.request.post(`${l.url}api/more/account/local`, { data: { 0: 'quick_me' }, headers: { Origin: l.url.slice(0, -1) } })
     const first = async (h) => (await ask('social/userLaps', h)).items[0].id, [a, b] = [await first('quick_1'), await first('quick_2')], feed = []; for (let at = null, n = 0; n < 6 && feed.length < laps + 2; n++) { const p = await ask('social/feed', at); feed.push(...p.items.map((x) => x.id)); if (!(at = p.next)) break }
     await ctx.addInitScript(watch)
-    // Of a server on this machine Chrome learns nothing about a line: it says what a phone behind this one would hear.
-    await ctx.addInitScript((downlink) => Object.defineProperty(navigator, 'connection', { value: Object.assign(new EventTarget(), { saveData: false, effectiveType: '4g', downlink, rtt: 150 }) }), mbit)
     const page = await ctx.newPage(), cdp = await ctx.newCDPSession(page), touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] })
     page.setDefaultTimeout(60_000)
     page.on('pageerror', (e) => console.log(`     thrown in the page: ${e.message.split('\n')[0]}`))

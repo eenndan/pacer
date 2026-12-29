@@ -20,7 +20,7 @@ async function visitor(more, init, arg) {
   return { ctx, page, ask, asked, me, go: (hash) => page.evaluate((h) => { location.hash = h }, hash), n: (re) => asked.filter((q) => re.test(q)).length }
 }
 try {
-  // ---- What is put by for later. The browser's word for its line is made up; whether the worker was asked for is noted and it is not begun.
+  // ---- What is put by for later. What the browser says of its line is made up, how quick it is is not; whether the worker was asked for is noted and it is not begun.
   const LATER = /\/(assets\/(scan\.worker|demo)[\w.-]*|core[\w.-]*\.wasm)$/, line = ({ is, app }) => {
     const c = Object.assign(new EventTarget(), is)
     Object.defineProperty(navigator, 'connection', { configurable: true, value: c })
@@ -30,17 +30,23 @@ try {
     if (app) { const was = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? Object.defineProperty(was('all'), 'matches', { value: true }) : was(q)) }
   }
   const good = { saveData: false, effectiveType: '4g', downlink: 10 }, put = (v) => v.page.evaluate(() => window.__put)
-  const of = async (is, app) => { const v = await visitor({ serviceWorkers: 'allow' }, line, { is: { ...good, ...is }, app }); await v.page.goto(`${BASE}/#/tracks`); return v }
-  const slow = [['somebody who saves data', { saveData: true }], ['1.6 Mbit/s', { downlink: 1.6 }], ['3g', { effectiveType: '3g' }]], held = []
-  for (const [name, is] of slow) held.push([name, await of(is)])
+  const of = async (is, app, mbit) => { const v = await visitor({ serviceWorkers: 'allow' }, line, { is: { ...good, ...is }, app })
+    if (mbit) await (v.cdp = await v.ctx.newCDPSession(v.page)).send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (mbit * 1e6) / 8, uploadThroughput: 1e5 })
+    await v.page.goto(`${BASE}/#/tracks`); return v }
+  const slow = [['somebody who saves data', { saveData: true }], ['1.6 Mbit/s', {}, 1.6], ['3g', { effectiveType: '3g' }]], held = []
+  for (const [name, is, mbit] of slow) held.push([name, await of(is, false, mbit)])
   // Opened after them: once these have it, the others would have had it long ago.
-  const wide = await of({}), home = await of({ saveData: true }, true)
-  ok('on a good line the app is put by for later', await until(() => put(wide)) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
+  const wide = await of({ downlink: 1.4 }), home = await of({ saveData: true }, true)
+  ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide)) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
   ok('and for an app on the home screen on any', await until(() => put(home)))
   await wait(1500)
   for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.n(LATER) === 0)
+  // Again a day later: all but a few answers is in the browser's own store, and there is nothing to measure a line by.
+  const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
+  ok('nor the next time, where too little comes to tell by', await again.evaluate(() => window.__put) === 0); await again.close()
   await held[1][1].page.evaluate(() => window.__line({ downlink: 1.8 })); await wait(300)
   ok('a line that is a little better changes nothing', await put(held[1][1]) === 0)
+  await held[1][1].cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
   await held[1][1].page.evaluate(() => { window.__line({ downlink: 9 }); window.__line({ downlink: 9.5 }) })
   ok('on a good one it comes, once', await until(() => put(held[1][1])) && (await wait(1500), await put(held[1][1])) === 1)
   const own = await visitor({ serviceWorkers: 'allow' }, line, { is: { ...good, saveData: true } })
