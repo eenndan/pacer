@@ -1,0 +1,6 @@
+/* What it takes to have a lap of one's own (Film.tsx, SRV-101). */
+.flm p { margin: 0; } .flm h3 { margin: var(--s5) 0 var(--s2); font-size: 17px; line-height: 22px; font-weight: 650; }
+.flm ul { display: grid; gap: var(--s2); margin: var(--s3) 0 0; padding: 0; list-style: none; } .flm ul > li { display: flex; gap: var(--s3); padding: var(--s3); border-radius: var(--r-m); background: var(--sf2); } .flm ul > li > .k-icon { flex: none; }
+.flm ul b { display: block; font-weight: 650; } .flm ul span { min-width: 0; font-size: 15px; line-height: 21px; }
+.flm ol { display: grid; gap: var(--s2); margin: 0; padding-left: 1.4em; font-size: 15px; line-height: 21px; }
+.flm-do { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s5); } .flm-do > .k-btn { flex: 1 1 auto; }

@@ -21,6 +21,9 @@ try {
   const page = await ctx.newPage()
   page.setDefaultTimeout(15_000)
   page.on('pageerror', (e) => ok('nothing is thrown in the page', false, e.message))
+  // Each time the page hears that something is another way now: what it asked ahead before that is thrown away, and rightly asked again (src/social/kept.ts).
+  await page.addInitScript(() => { window.__changed = 0; addEventListener('pacer:changed', () => window.__changed++) })
+  const changes = () => page.evaluate(() => window.__changed)
   let asked = [], held = null
   const hold = () => { asked = []; let free; const p = new Promise((go) => (free = go)); held = p; return () => { held = null; free() } }
   await page.route('**/api/**', async (r) => { asked.push(`${r.request().url().split('/api/')[1]} ${r.request().postData() ?? ''}`); await held; await r.continue().catch(() => {}) })
@@ -35,13 +38,15 @@ try {
   await card.waitFor(); await wait(1500)   // nothing is to come: a second question for the laps
   ok('and once', n === 1 && asked.filter((x) => x.startsWith('social/feed {"0":null')).length === 1, asked.filter((x) => x.startsWith('social/feed')).join(' | '))
 
+  const before = await changes()
   free = hold()
   await card.locator('.k-media-hit').tap()
   await page.locator('.ls-foot').waitFor().then(() => ok('a lap from Home stands there without an answer: as Home had it', true), () => ok('a lap from Home stands there without an answer: as Home had it', false, 'after 15 s it does not'))
   await has('what goes by its track is asked beside the lap', ['social/post', his.id], ['social/track'], ['social/recordBook'])
   free()
   await page.locator('main .lp-acts button[aria-pressed]').first().waitFor(); await wait(1500)   // nothing is to come: a second question for the lap
-  ok('the lap itself is asked for once', asked.filter((x) => x.startsWith('social/post') && x.includes(his.id)).length === 1, asked.filter((x) => x.startsWith('social/post')).join(' | '))
+  const posts = asked.filter((x) => x.startsWith('social/post') && x.includes(his.id)).length, heard = await changes() - before
+  ok(`the lap itself is asked for once${posts === 2 && heard ? ' (and once more, for the page heard meanwhile that something had changed)' : ''}`, posts === 1 || (posts === 2 && heard > 0), asked.filter((x) => x.startsWith('social/post')).join(' | '))
 
   free = hold()
   await page.locator('#nav a[href="#/me"]').tap()

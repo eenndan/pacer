@@ -49,7 +49,8 @@ export default {
     await go('#/')
     await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
     // Chosen where a video is: what somebody new presses with the file he was sent (SRV-79).
-    const [sent] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'Add your video').click()])
+    await on('button', 'Add your video').click()
+    const [sent] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'I have such a file').click()])
     await sent.setFiles({ name: 'one.pacerlap', mimeType: 'application/octet-stream', buffer: Buffer.from(files[0]) })
     await on('heading', 'Dan sent you this lap').waitFor()
     await go('#/')
