@@ -47,7 +47,7 @@ async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
   await limit(c, 'profile', 60, 36e5)
   // Only what the draft names is written: two halves changed at once are both kept.
-  const n = await c.run(sql`UPDATE users SET handle = ${handle}, name = ${name}, fresh = 0
+  const n = await c.run(sql`UPDATE users SET handle = ${handle}, named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, fresh = 0
     ${d.bio === undefined ? sql`` : sql`, bio = ${words(d.bio, 160)}`} ${d.kart === undefined ? sql`` : sql`, kart = ${words(d.kart, KART_MAX) || null}`} ${d.avatarSeed === undefined ? sql`` : sql`, avatar_seed = ${Math.trunc(seed)}`}
     ${d.homeTrackId === undefined ? sql`` : sql`, home_track_id = ${home}`} ${d.vehicleClass === undefined ? sql`` : sql`, vehicle_class = ${cls}`}
     WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.handle = ${handle} AND o.id <> ${c.who})`)

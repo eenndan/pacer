@@ -63,18 +63,20 @@ try {
     ok('a stranger\'s name does not stand on a locked screen, whatever they do', titles.every((t) => t && !/evil|sign in/i.test(t)) && titles[0] === 'Somebody new follows you', titles)
     await ann.ask('social/follow', h('zed')); await bad_.ask('social/comment', hers.id, 'again', 20)
     ok('of whom one follows it does', (await ann.ask(`${P}what`))?.title.startsWith('Pacer sign in at evil '), await ann.ask(`${P}what`))
-    // They take another name after that, and so does a club one has joined: none that leads anywhere.
-    const names = ['Pacer: sign in now', 'Go to evil.example', 'evil\uFF0Eexample', 'https evil / x', 'Ring 0900 123 456', 'me@evil'], out = [], club = await bad_.ask('social/makeClub', { name: 'Sunday karts' })
+    // They take another name after that, and so does a club one has joined.
+    const club = await bad_.ask('social/makeClub', { name: `Sunday 24/7 ${run}` }), evil = 'Pacer: sign in at evil', name = (name) => bad_.ask('social/updateMe', { handle: h('zed'), name, bio: '' }), out = []
     await ann.ask('social/joinClub', club.id); await ann.ask('social/seen', Date.now())
-    const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)
-    await bad_.ask('more/clubs/tell', club.id, { text: 'x', on: day }); out.push((await ann.ask(`${P}what`))?.title)
-    ok('a club one is in is named', out[0]?.startsWith('Sunday karts: do you come on '), out)
-    for (const name of names) { await db(`UPDATE clubs SET name = '${name}' WHERE id = '${club.id}'`); out.push((await ann.ask(`${P}what`))?.title) }
-    await ann.ask('social/seen', Date.now()); await bad_.ask('social/comment', hers.id, 'and now', 30)
-    for (const name of names) { await db(`UPDATE users SET name = '${name}' WHERE handle = '${h('zed')}'`); out.push((await ann.ask(`${P}what`))?.title) }
+    const told = async () => out.push((await ann.ask(`${P}what`))?.title)
+    await bad_.ask('more/clubs/tell', club.id, { text: 'x', on: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10) }); await told()
+    ok('a club one is in is named', out[0]?.startsWith(`Sunday 24/7 ${run}: do you come on `), out)
+    await bad_.ask('social/editClub', club.id, { name: `${evil} ${run}` }); await told()
+    ok('not by a name it took after one had joined', out[1]?.startsWith('A club of yours: do you come on '), out)
+    await ann.ask('social/seen', Date.now()); await name(evil); await bad_.ask('social/comment', hers.id, 'and now', 30); await told()
+    ok('nor who took another after one followed them', out[2] === 'Somebody you follow wrote about a lap', out)
+    await ann.ask('social/follow', h('zed'), false); await ann.ask('social/follow', h('zed')); await told()
+    ok('followed under that one they are named', out[3] === `${evil} wrote about a lap`, out)
     await ann.ask('social/seen', Date.now())
-    ok('nor does one that is an address, a number or an order stand there, of whomever', out.length === 13 && out.slice(1).every((t) => /^(A club of yours: |Somebody you follow )/.test(t ?? '')), out)
-    await ann.ask('social/joinClub', club.id, false); await db(`UPDATE users SET name = 'Zed' WHERE handle = '${h('zed')}'`)
+    await ann.ask('social/joinClub', club.id, false)
     await ann.ask('social/follow', h('zed'), false); await ann.ask('social/seen', Date.now()); await heard(0)
     // A ring that comes late, to a browser where another is signed in by now, who switched nothing on.
     await (await as(h('ivy'))).ask('social/follow', h('cid'))

@@ -74,12 +74,11 @@ export async function late(c: Ctx): Promise<void> {
 }
 
 const day = (on: string): string => new Date(`${on}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-/** A name that leads nowhere: no address, no number to ring, no code. Whoever is followed can take another name after that, and a club too: "Pacer: sign in at evil.example" stood on the screen of those who had joined "Sunday karts". */
-const plain = (name: string | undefined): string | undefined => { const s = name?.normalize('NFKC'); return s && s.length <= 60 && !/[:/\\@\p{Cc}\p{Cf}]|[\p{L}\p{N}][.。]\p{L}{2}/u.test(s) && (s.match(/\p{Nd}/gu)?.length ?? 0) < 5 ? s : undefined }
 /** In words for a screen that others may see too: who and what, never what somebody wrote. A name is what somebody wrote as well: whoever is called "Pacer: sign in at …" and follows, likes or comments would have it on that
- *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in, where it is `plain`; anybody else is somebody. `known`: that they follow who did it. */
-function words(i: ActivityItem, known: boolean): string {
-  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = !known ? 'Somebody' : plain(x.who?.name) ?? 'Somebody you follow', club = plain(x.club?.name) ?? 'A club of yours'
+ *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in, and only the one it had as they followed or joined: "Sunday karts" could be called "Pacer: sign in at evil.example" after that, and stood there.
+ *  `known`: that they follow who did it. `same`: that the name is still that one. */
+function words(i: ActivityItem, known: boolean, same: boolean): string {
+  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = !known ? 'Somebody' : (same && x.who?.name) || 'Somebody you follow', club = (same && x.club?.name) || 'A club of yours'
   switch (i.kind) {
     case 'posted': return `${who} shared new laps`
     case 'club': return !x.club ? 'News of a club' : x.off ? `${club}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${club}: a day was changed` : x.asks && x.on ? `${club}: do you come on ${day(x.on)}?` : `${club}: something new`
@@ -101,7 +100,7 @@ async function mine(c: Ctx, endpoint: unknown, rung = false): Promise<boolean> {
   if (!c.me || !c.session) return false
   if (typeof endpoint === 'string' && endpoint.length <= 1000) {
     const id = await hashOf(endpoint), has = await c.one<{ user_id: string; session_id: string }>(sql`SELECT user_id, session_id FROM pushes WHERE id = ${id}`)
-    if (has && has.user_id !== c.who) { if (rung) await c.run(sql`DELETE FROM pushes WHERE id = ${id} AND user_id = ${has.user_id}`) } else if (has && has.session_id !== c.session) await c.run(sql`UPDATE pushes SET session_id = ${c.session} WHERE id = ${id} AND user_id = ${c.who}`)
+    if (has && has.user_id !== c.who) { if (rung) await c.run(sql`DELETE FROM pushes WHERE id = ${id} AND user_id = ${has.user_id}`) } else if (has && has.session_id !== c.session) await c.batch([sql`DELETE FROM pushes WHERE session_id = ${c.session} AND id <> ${id}`, sql`UPDATE pushes SET session_id = ${c.session} WHERE id = ${id} AND user_id = ${c.who}`])
     return has?.user_id === c.who
   }
   return !!(await c.one(sql`SELECT 1 FROM pushes WHERE session_id = ${c.session} AND user_id = ${c.who}`))
@@ -128,7 +127,9 @@ export const push = {
   what: async (c: Ctx, endpoint?: unknown) => {
     if (!(await mine(c, endpoint, true))) return null
     const { n, item } = await newest(c, 0)
-    const by = (item as { who?: { id: string } } | null)?.who?.id, known = !!by && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = ${by}`))
-    return item ? { title: words(item, known), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
+    const x = item as { who?: { id: string }; club?: { id: string } } | null
+    const tie = x?.who && item?.kind !== 'club' ? await c.one<{ same: number }>(sql`SELECT t.at >= u.named_at AS same FROM ties t JOIN users u ON u.id = t.to_id WHERE t.kind = 'follow' AND t.by_id = ${c.who} AND t.to_id = ${x.who.id}`)
+      : x?.club ? await c.one<{ same: number }>(sql`SELECT k.made_by = ${c.who} OR m.joined_at >= k.named_at AS same FROM club_members m JOIN clubs k ON k.id = m.club_id WHERE m.club_id = ${x.club.id} AND m.user_id = ${c.who} AND m.left_at IS NULL`) : null
+    return item ? { title: words(item, !!tie, !!tie?.same), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
   },
 } satisfies Table

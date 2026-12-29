@@ -118,6 +118,13 @@ try {
     await c.addCookies(signed); await p.goto(driver); await p.reload(); await sw.waitFor()
   }
 
+  // The cookie went, and she signed in again: the worker says its address with the question, or the old session's ring would have no words.
+  {
+    const anew = await as(h('ann')), [n, v] = anew.cookie().split('='), [w] = c.serviceWorkers(); await anew.ask('social/seen', Date.now()); await ben.ask('more/clubs/tell', club.id, { text: 'x', on: new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10) })
+    await c.addCookies([{ name: n, value: v.split(';')[0], url: BASE }]); await w.evaluate((endpoint) => { PushManager.prototype.getSubscription = async () => ({ endpoint }) }, `http://127.0.0.1:${maker.address().port}/${h('ann')}`); await ring()
+    ok('signed in anew after a cookie was lost, it still says what it is', await until(async () => /do you come on/.test((await shown())[0]?.[0] ?? '')), await shown())
+  }
+
   // ---- in Activity's own settings, and off
   await p.goto(`${BASE}/#/me?privacy`); const there = p.getByRole('switch', { name: /Notices on this device/ }); await there.scrollIntoViewIfNeeded()
   await until(() => there.isChecked()); await shot('settings')

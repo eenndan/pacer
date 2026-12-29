@@ -252,7 +252,7 @@ export const social = {
     const r = await mineToRun(c, id), d = fields<ClubDraft>(edit), name = d.name === undefined ? r.name : nameOf(d.name), about = d.about === undefined ? r.about : aboutOf(d.about)
     // A home track that is not there any more is no reason to refuse the rest.
     const home = d.homeTrackId === undefined ? (r.t_name === null ? null : r.home_track_id) : d.homeTrackId === null ? null : await trackThere(c, d.homeTrackId)
-    if (!(await c.run(sql`UPDATE clubs SET name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
+    if (!(await c.run(sql`UPDATE clubs SET named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
       await clubRow(c, r.id)
       throw taken(name)
     }
