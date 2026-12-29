@@ -10,4 +10,6 @@ export const near = picker.near
 export const openPicker = (st: Studio, at?: number): void => run((m) => m.openPicker(st, at))
 export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => run((m) => m.openTwo(onPair))
 export const openOne = (onOne: (x: Slot) => void): void => run((m) => m.openOne(onOne))
-export const openVideo = (slot: Slot, files: readonly File[]): void => run((m) => m.openVideo(slot, files))
+export const openVideo = (slot: Slot, files: readonly File[], inOrder = false): void => run((m) => m.openVideo(slot, files, inOrder))
+/** `onFile`: once one is chosen. */
+export const askFilm = (slot: Slot, onFile?: () => void): void => run((m) => m.askFilm(slot, onFile))

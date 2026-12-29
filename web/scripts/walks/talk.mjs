@@ -1,7 +1,7 @@
 // Messages, duels, reviews and talks over a lap. Loaded by ../smoke.mjs, which says how to run them.
 
 import { held } from '../held.mjs'
-import { expect, PHONE, until, voice } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, until, voice } from '../smoke-kit.mjs'
 import { answers } from '../wait-guard.mjs'
 
 /** Two seconds of it, by the button that begins it. */
@@ -163,6 +163,26 @@ export default {
     await page.getByText(`Waiting for ${who}`).first().waitFor()
     if (await page.getByText(`${who} challenges you`).count()) throw new Error('the first terms still wait for an answer')
   },
+  /** The words of a review are kept in the very moment, however the page goes (SRV-97.35): of a note that was just added 12 of 12 were gone with a reload in the same moment, and 9 of 12 with the tab. At an eighth of the speed in Chrome, which alone lets a walk set it; the others go through all of it at their own. */
+  'review-words-stay': { as: { viewport: { width: 1280, height: 800 } }, walk: async ({ page, go: to, step }) => {
+    await to('?social-as=chicane_moth#/reviews')
+    const base = page.url().split('#')[0].split('?')[0], at = `${base}?social-as=chicane_moth#/review/rq-s9`, ctx = page.context(), lost = [], ADD = "[...document.querySelectorAll('.rw button')].find((x) => /^Add note at/.test(x.textContent.trim())).click()"
+    const open = async (init) => { const p = await ctx.newPage(); if (init) await p.addInitScript(init); await p.goto(at); await p.getByRole('textbox', { name: /^Note at/ }).waitFor(); return p }
+    const has = (p, text) => p.waitForFunction((t) => `${document.querySelector('.rn')?.textContent ?? ''} ${document.querySelector('.rw textarea')?.value}`.includes(t), text, { timeout: 6000 }).then(() => true, () => false)
+    const ways = { 'loaded anew': (p) => p.evaluate(`${ADD}; location.reload()`), 'left for elsewhere': (p) => p.evaluate(`${ADD}; location.href = 'about:blank'`), 'the tab closed': async (p) => { await p.evaluate(ADD); await p.close() }, 'another lap opened': (p) => p.evaluate(`${ADD}; location.hash = '#/lap/s3'`), 'typed, and loaded anew': (p) => p.evaluate('location.reload()') }
+    for (const [name, go] of Object.entries(ways)) {
+      step(name); const p = await open(); await p.getByRole('textbox', { name: /^Note at/ }).fill(`Word ${name}`); if (engine === 'chrome') await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: 8 }); await go(p).catch(() => {}); if (!p.isClosed()) await p.close()
+      const q = await open(); if (!(await has(q, `Word ${name}`))) lost.push(name)
+      // From the start again for the next: what is typed there is what stands in the field.
+      await q.getByRole('textbox', { name: /^Note at/ }).fill(''); await q.waitForTimeout(600); await q.close()   // nothing is to come: typing is written after 0.4 s
+    }
+    step('written before what was kept has been read')
+    const slow = () => { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { const r = get.call(this, k); if (!/review/.test(String(k?.[0]))) return r; const like = { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } }; return like } }
+    const p = await open(slow); await p.getByRole('textbox', { name: /^Note at/ }).fill('Word too early'); await p.evaluate(ADD); await p.waitForTimeout(3500); await p.close()   // nothing is to come: the kept ones were read after 2.5 s
+    const q = await open(); if (!(await has(q, 'Word too early'))) lost.push('written too early'); if (!(await has(q, 'Word loaded anew'))) lost.push('those from before, by one that was written too early')
+    expect(!lost.length, `the words of a review are lost: ${lost.join(', ')}`); await q.close()
+    return engine === 'chrome' ? 'at an eighth of the speed' : 'at full speed: only Chrome lets a walk slow the page'
+  } },
   review: async ({ page, go, on }) => {
     await go('#/reviews')
     await on('link', /What am I doing wrong here/).click()
@@ -235,9 +255,9 @@ export default {
     await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
     expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
     // WEB-306: one figure for one corner, in the talk and in the table under it.
-    const said = page.locator('.tk .cmp-won')
+    const said = page.locator('.tk .cmp-delta[data-part]')
     await said.waitFor()
-    const [, inTalk] = /([\d.]+) s\s*quicker in C2/.exec(await said.innerText()) ?? [], [, inTable] = /([\d.]+) s/.exec(await page.getByRole('row').filter({ has: page.getByRole('button', { name: 'C2', exact: true }) }).locator('td small').first().innerText()) ?? []
+    const [, inTalk] = /([\d.]+) s\s+.* quicker in C2/.exec(await said.innerText()) ?? [], [, inTable] = /([\d.]+) s/.exec(await page.getByRole('row').filter({ has: page.getByRole('button', { name: 'C2', exact: true }) }).locator('td small').first().innerText()) ?? []
     expect(inTalk && Math.abs(inTalk - inTable) < 0.006, `C2 is ${inTalk} s in the talk and ${inTable} s in the table`)
     return `C2: ${inTalk} and ${inTable} s`
   },

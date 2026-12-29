@@ -23,9 +23,13 @@ import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
 import { TEXT } from '../kit/textSize'
 import { toast } from '../kit/toast'
+import { Icon } from '../kit/Icon'
+import { nameOf } from '../compare/names'
 import { api } from '../social/api'
 import { postOf } from '../social/kept'
 import { parseRoute, to } from '../social/routes'
+import { lapSeen } from '../compare/lastSeen'
+import { askFilm, near } from '../compare/pick'
 import { Later } from '../social/ui'
 import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
@@ -149,7 +153,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // A slow phone has the laps and their pictures first, and what is under them in the next task (SRV-99): all in one it stood still for a quarter of a second.
   const [under_, more] = useState(() => !isSlow())
   useEffect(() => { const t = requestAnimationFrame(() => void breath().then(() => more(true))); return () => cancelAnimationFrame(t) }, [])
-  const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
+  // Who has no lap here came to look at a friend's; what they have is a film, and it was asked for under all the drivers of a sheet (SRV-104.44).
+  const beside = document.documentElement.dataset.mine !== undefined /* a lap or a recording of one's own (social/nav.ts) */ || slots.some((x) => x.post.mine || x.local) ? null : slots.find((x) => x.key === lapSeen()) ?? slots[0]!
+  const from = <>{beside ? <button type="button" class="k-chip cs-film" {...near} onClick={() => { if (st.engine?.playing) st.toggle(); askFilm(beside) }}><Icon name="video-camera" size={18} />Your own film beside {nameOf(beside.post)}’s lap</button> : null}{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     const told = <Fragment key="told">{two ? <Headline st={st} first={false}><Share st={st} phone /></Headline> : null}<Setups st={st} /></Fragment>, held = <div key="held" class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} row />}</div>

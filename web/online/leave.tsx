@@ -49,7 +49,7 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
       // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-102). First what was still to be sent: it goes by who is signed in.
       await import('./send').then((m) => m.gone(null)).catch((err: unknown) => console.warn('[close]', err))
       left()
-      went.current = import('../src/store/ownFilm').then((m) => m.takeOutFilms()).catch(() => {}).then(() => forget(props.me.id)).catch((err: unknown) => console.warn('[close]', err))
+      went.current = import('../src/store/ownFilm').then((m) => m.takeOutFilms(props.me.id)).catch(() => {}).then(() => forget(props.me.id)).catch((err: unknown) => console.warn('[close]', err))
       if (!there.current) return void begin('#/', () => went.current!)
       await went.current
       over({ until })

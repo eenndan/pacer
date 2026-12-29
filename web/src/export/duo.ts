@@ -66,6 +66,8 @@ export interface Duo {
   /** Seconds under which two laps are level (compare/level.ts slotLevel): of one recording too (SRV-63), or a clip says "ahead" where Compare says "level". */
   level: number
   gain: string; loss: string
+  /** The second film was lined up by hand and knows no speed, and between two marks no gap: neither is drawn (SRV-104.44). `turn`: as its picture was turned by hand, degrees. */
+  hand?: { turn: number }
 }
 
 export const DUO_SLOW = 0.5, DUO_FPS = 30
@@ -145,7 +147,7 @@ function karts(c: Ctx, d: Duo, m: DuoMap, f: number): void {
   const s = atFraction(d.laps[0].t, f)
   c.lineCap = 'round'
   const clock = (i: 0 | 1) => Math.min(s, d.laps[i].t[d.laps[i].t.length - 1]!), place = (i: 0 | 1) => (i ? fractionAt(d.laps[1].t, clock(1)) : f)
-  for (const i of [1, 0] as const) {
+  for (const i of (d.hand ? [0] : [1, 0]) as (0 | 1)[]) {
     const l = d.laps[i], at = clock(i)
     let was = spot(m, place(i))
     c.strokeStyle = l.ink
@@ -163,7 +165,7 @@ function karts(c: Ctx, d: Duo, m: DuoMap, f: number): void {
     }
     c.globalAlpha = 1
   }
-  for (const i of [1, 0] as const) {
+  for (const i of (d.hand ? [0] : [1, 0]) as (0 | 1)[]) {
     const [x, y] = spot(m, place(i))
     c.fillStyle = d.laps[i].ink
     c.strokeStyle = '#0b0b0d'
@@ -232,6 +234,7 @@ function measured(c: Ctx, d: Duo, says: Pair<string>): void {
 
 /** One frame: both laps at the place `f`; `card`: how much of the card at the end shows over it; `hold`: the two stand there. */
 export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasImageSource, pics: Pair<Picture | null>, f: number, card: number, hold: DuoHold | null = null): void {
+  if (d.hand?.turn && pics[1]) pics = [pics[0], { ...pics[1], turn: ((pics[1].turn ?? 0) + d.hand.turn) % 360 }]
   c.fillStyle = '#0b0b0d'
   c.fillRect(0, 0, d.w, d.h)
   for (const v of d.drives ?? []) paintDrive(c, v, v.drive, f, { follow: followIn(d.laps[0].t, f, d.from, d.to), u: d.w < d.h ? 2.6 : 2.3, head: v.head, foot: v.foot, inset: v.inset, near: Math.min(1.9, Math.max(1, v.h / ((v.w * 9) / 16))) })
@@ -253,6 +256,7 @@ export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasIm
   c.drawImage(still, 0, 0)
   for (const m of d.maps) karts(c, d, m, f)
   d.laps.forEach((l, i) => {
+    if (d.hand && i) return
     const p = d.speeds[i as 0 | 1], v = String(Math.round(atFraction(l.speed, f) * U.kmh)), unit = Math.max(36, p.px * 0.42), gap = p.px * 0.14
     if (p.side === 'left') {
       c.font = font(p.px, 750)
@@ -266,7 +270,7 @@ export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasIm
       drawTabular(c, v, p.x - w - gap, p.y, '#fff', p.px * 0.045, 'right')
     }
   })
-  gapPlate(c, d, f, d.gap, null)
+  if (!d.hand) gapPlate(c, d, f, d.gap, null)
   if (hold) { chip(c, d, hold.name); measured(c, d, hold.says) } else if (slowAt(d, f)) chip(c, d, '½×')
   if (card > 0) {
     c.globalAlpha = card
