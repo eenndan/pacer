@@ -251,6 +251,11 @@ would disagree on), and put its "why" in the module docstring, with its seconds 
 (single digits: the suite has ~306 registrations and 180 s × 4 lanes). A test that only reads uses
 its file's shared window where the file has one (`_shared_window.py`); a new window per test is for
 open, close, first launch and persisted state.
+**On a pull request into `web/main`** no Mac runs. What needs nothing built is asked on Linux
+instead, in under a minute (`.github/workflows/web-python.yml`): `ruff`, the public pages, and the
+files of `tests/unbuilt.txt`. `python tests/_unbuilt.py` runs those anywhere with Python and numpy,
+and `--find` names files that could join. The Mac stays the gate and asks them again.
+
 To iterate on one test, `pixi run python -m pytest tests/test_<name>.py -k <part>` (add
 `--durations=5` for timings): [conftest.py](conftest.py) jails it and makes it run what the file's
 runner runs. Why pytest is not the gate: `studio/docs/refused-2026-09.md` §18. CMake registers every

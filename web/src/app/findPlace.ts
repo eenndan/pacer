@@ -1,5 +1,6 @@
 import type { Session } from '../contracts'
 import { openSlots } from '../compare/storeLaps'
+import { api } from '../social/api'
 import { savePlace } from '../store/sessions'
 import { store } from './store'
 
@@ -7,11 +8,13 @@ import { store } from './store'
 const NONE = /^(My|Unnamed) track( \d+)?$/
 /** The track that an unnamed recording was driven on, if one here has its line (WEB-308): beside the lap out of a friend's file it was "Unknown track". */
 async function find(s: Session): Promise<void> {
-  if (s.track.name || s.videoOnly || s.summary.fastestN === null) return
-  const t = (await openSlots(s.summary.fastestN)).slots[0]?.post.track
+  if (s.videoOnly || s.summary.fastestN === null) return
+  // SRV-100: of one that the driver calls otherwise too: the others' laps are found by what they call it.
+  const { trackId, slots } = await openSlots(s.summary.fastestN), at = trackId ?? slots[0]?.post.track.id, t = at ? (await api.tracks()).find((x) => x.id === at) ?? slots[0]!.post.track : undefined
   // Not the name an unnamed one was given to be sent (keepLap.ts named): it is nobody's.
   if (t?.id && !NONE.test(t.name) && store.get().session === s) {
-    store.set({ place: { s, name: t.name } })
+    store.set({ place: { s, name: t.name, id: t.id } })
+    if (s.track.name) return
     // For the library, once it is closed. It may not be kept yet: that takes a moment.
     const { files, demo } = store.get(), keep = (): void => void savePlace(s, files, t.name).catch(console.warn)
     if (!demo && !(await savePlace(s, files, t.name))) addEventListener('pacer-kept', keep, { once: true })

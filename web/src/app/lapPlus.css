@@ -15,7 +15,7 @@
 .lap-out button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 36px; padding: var(--s1) 16px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .lap-out button:focus-visible { outline-offset: -2px; } .lap-out button > span { flex: 1; min-width: 0; } .lap-out :is(b, span span) { display: block; font-weight: inherit; }
 .lap-out svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; } .lap-out [aria-expanded=true] .caret { transform: rotate(90deg); }
-.lap-out.warn button { color: var(--acc); } .lap-out.warn span span { color: var(--fg); }
+.lap-out .count-it { display: inline; width: auto; padding: 0 var(--s1); color: var(--flame-t, var(--acc)); font-weight: 650; } .lap-out.warn button { color: var(--acc); } .lap-out.warn span span { color: var(--fg); }
 .lap-out p { margin: 0; padding: var(--s1) var(--s3); }
 .lap-out ul { max-height: 9em; margin: 0; padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s2)); overflow: auto; list-style: none; font-variant-numeric: tabular-nums; }
 .lap-out ul:focus-visible { outline-offset: -2px; }
