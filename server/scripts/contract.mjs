@@ -16,19 +16,23 @@ export function prepare(tmp) {
   run(join(here, 'node_modules/.bin/esbuild'), ['scripts/contract.ts', '--bundle', '--format=esm', '--target=es2023', '--conditions=workerd,worker,browser', '--external:cloudflare:*', '--external:node:*', '--jsx=automatic', '--jsx-import-source=preact', `--outfile=${code}`])
   return { state, code }
 }
-/** One of them, on 127.0.0.1:`port`, which hands out the page in `site`. */
+/** One of them on 127.0.0.1, which hands out the page in `site`. `port`: gives a free one; it is free as it is asked, and may be somebody else's by the time the server takes it: then with the next, three times at most. */
 export async function start({ seeded, site, tmp, port }) {
+  for (let n = 1; ; n++) try { return await at({ seeded, site, tmp, port: await port() }) } catch (e) { if (n === 3 || !/address already in use|EADDRINUSE/i.test(e.message)) throw e }
+}
+async function at({ seeded, site, tmp, port }) {
   const state = mkdtempSync(join(tmp, 'state-'))
   cpSync(seeded.state, state, { recursive: true })
-  const child = spawn(wrangler, ['dev', seeded.code, '--config', join(here, 'wrangler.jsonc'), '--no-bundle', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--assets', site, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--log-level', 'error'], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(wrangler, ['dev', seeded.code, '--config', join(here, 'wrangler.jsonc'), '--no-bundle', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--assets', site, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
-  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { said = (said + d).slice(-20000) })
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { said = (said + d).slice(-200_000) })
   const gone = new Promise((ok) => child.once('exit', ok)), url = `http://127.0.0.1:${port}/`
   let over = false
   void gone.then(() => { over = true })
   for (let i = 0; ; i++) {
-    if (over || i > 300) throw new Error(`the server did not start: ${said.slice(-500)}`)
-    if (await fetch(`${url}scripts/contract/index.html`).then((r) => r.ok, () => false)) break
+    if (over || i > 300) throw new Error(`the server did not start: ${said.slice(-1500)}`)
+    // Its own word first: whoever has its address may answer too, another case's server as well, or take the question and never answer.
+    if (new RegExp(`Ready on .*:${port}\\b`).test(said) && await fetch(`${url}scripts/contract/index.html`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) break
     await new Promise((r) => setTimeout(r, 200))
   }
   return { url, said: () => said, stop: async () => { child.kill('SIGTERM'); await gone } }
