@@ -69,3 +69,5 @@ export const saidThere = (v: Pick<Review, 'notes' | 'summary'>, corner: { enter:
 export const againstSaid = (o: { n: number; today: boolean; sky: string; was: string; by?: string | undefined }): string => `${o.n > 1 ? `Your last ${o.n} ${o.sky.toLowerCase()} days here` : o.today ? 'Today' : `Your last ${o.sky.toLowerCase()} day here`} against your lap of ${o.was}${o.by ? `, which ${o.by} began with` : ''}.`
 /** Of how many days `verdictOf` speaks. */
 export const daysIn = (rows: readonly Gap[]): number => { const late = across(rows.slice(-LATE)); return late && sure(late) ? Math.min(LATE, rows.length) : rows.length }
+/** The same, to be read on another day. */
+export const dated = (t: string, on: string): string => t.replace(/\btoday\b/gi, (x) => `${x[0] === 'T' ? 'On' : 'on'} ${on}`)

@@ -236,7 +236,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {before ? <SinceRun of={before} s={s} bare={its?.of === 'wait' ? -1 : of_[0]?.here} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
+        {before ? <SinceRun of={before} s={s} bare={its ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
         {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}

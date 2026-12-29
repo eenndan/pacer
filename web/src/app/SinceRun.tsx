@@ -46,15 +46,15 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
   return null
 }
 
-export function SinceRun({ of, s, but, bare }: { of: Before | 'wait'; s: Session; /** The corners that have their figure under it: no second one, against another lap (SRV-97.31). */ but?: ReadonlySet<number>; /** This corner has its own place under it, with what was advised there and what came of it. */ bare?: number | undefined }) {
+export function SinceRun({ of, s, but, bare }: { of: Before | 'wait'; s: Session; /** The corners that have their figure under it: no second one, against another lap (SRV-97.31). */ but?: ReadonlySet<number>; /** This corner has its own place under it, with what was advised there and what came of it; those after it are said there too. */ bare?: readonly number[] | undefined }) {
   // Its room at once: what stands under it does not move away from a finger.
   if (of === 'wait') return <section class="db-since wait" aria-busy="true" aria-label="Beside the run before" />
-  const x = of.says, own = !!bare && (!!of.day || of.n === bare)   // of a run the same day what that one had said is said nowhere else
+  const x = of.says, own = !!bare && (!!of.day || !bare.length || of.n === bare[0])   // of a run the same day what that one had said is said nowhere else
   return (
     <section class={`db-since ${x.tone}`} aria-label={of.day ? 'Beside your last time here' : 'Beside the run before'}>
       <p class="db-say">{x.lap}</p>
       {x.advice && !own ? <p class="db-told"><b>{x.advice}</b>{of.n && but?.has(of.n) ? null : ` ${x.came}`}</p> : null}
-      {x.where && !(bare && new RegExp(`\\b${bare} \\(`).test(x.where)) ? <p class="db-why">{x.where}</p> : null}
+      {x.where && !bare?.some((n) => new RegExp(`\\b${n} \\(`).test(x.where)) ? <p class="db-why">{x.where}</p> : null}
       {of.rain ? <><p class="db-why">That is more than a driver loses. Was the track wet?</p><div class="db-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void import('../store/weather').then((m) => m.weatherWas(s, k)).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></>
         : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.{of.told && !own ? <> <a href="#/me?progress">All you were told, and what came of it</a></> : null}</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
     </section>

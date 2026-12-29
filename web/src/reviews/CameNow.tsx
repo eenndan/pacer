@@ -10,6 +10,7 @@ import { listSessions } from '../store/sessions'
 import { weatherWas } from '../store/weather'
 import './cameNow.css'
 import { lasts } from './last'
+import { dated } from './since'
 import { cameOf, type Came } from './today'
 
 /** Told again: of the weather, once it is kept, and once its track or its drift is known. What stands there stays until the new one is in, also where that does not come. Answers with what ends it. */
@@ -27,7 +28,7 @@ export function watch(s: Session, tell: (of: Came[] | 'wait') => void): () => vo
 }
 /** Home says it too, until something else is advised (LastSaid.tsx): with its day, for it is read on others. Not before it is known whether it rained; and what was said there of this drive goes when nothing is to be said any more. */
 function keep(c: Came | undefined, wall: number): void {
-  const day = (t: string): string => t.replace(/\bT?today\b/i, (x) => `${x[0] === 'T' ? 'On' : 'on'} ${dayOf({ createdAt: wall }).on}`)
+  const day = (t: string): string => dated(t, dayOf({ createdAt: wall }).on)
   void lasts.change('last', (was) => (was && was.at > wall ? was : !c || c.ask ? (was?.at === wall ? undefined : was) : { id: 'last', at: wall, n: c.n, by: c.by, says: day(c.says), tone: tone(c), against: day(c.against || c.more), track: c.track, review: c.review })).catch((e) => console.warn('[came]', e))
 }
 /** So much of it stands there whole, on two lines of a phone. */
@@ -47,13 +48,13 @@ export function CameNow({ s, of, close, children }: { s: Session; of: Came[] | '
       {words ? <p class="cn-two">“{words}”</p> : null}
       <p class="cn-is"><b>C{c.here}</b> <strong>{c.says}</strong></p>
       {c.against ? <p>{c.against}</p> : null}
+      {c.did ? <p>{c.did}</p> : null}
       {c.more ? <p>{c.more}</p> : null}
       {c.here !== c.n ? <p>It is C{c.n} on the track’s own map, and in what {c.by} wrote.</p> : null}
       {c.later && !c.own ? <p>{c.by} changed these words after you had driven.</p> : null}
       {children}
       <details class="cn-more"><summary>More on C{c.here}<Icon name="caret-down" size={16} /></summary>
         {words.length > SHORT ? <q>{words}</q> : null}
-        {c.did ? <p>{c.did}</p> : null}
         {c.days.length > 1 ? <><h4>Each day against that lap</h4><ul>{c.days.map((d) => <li key={d.on}><b>{d.on}</b><span class={d.gain ? 'gain' : undefined}>{d.says}</span></li>)}</ul></> : null}
         {c.left ? <a href={c.left.href} onClick={go(c.left.href)}>{c.left.says}<Icon name="caret-right" size={16} /></a> : null}
         <a href={to.review(c.review)} onClick={go(to.review(c.review))}>All that {c.by} said<Icon name="caret-right" size={16} /></a>

@@ -10,6 +10,7 @@ import { useLive } from '../community/use'
 import { Empty, Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import type { Card } from '../store/card'
+import { LAST, type Last } from '../reviews/last'
 import { api } from './api'
 import type { FeedScope } from './contracts'
 import './feed.css'
@@ -43,9 +44,11 @@ function Open() {
 /** What is kept for the next session: every pupil kept a corner and looked for it here in vain (SRV-104). Not what the app itself suggested on opening a recording. Online a card is the person's by its shelf (online/card.ts). */
 function Kept({ me }: { me: string }) {
   const by = import.meta.env.VITE_ONLINE ? 'me' : me, c = useLive(() => collection<Card>(CARDS).list(), [], [CARDS]).data?.map((k) => ({ ...k, corners: k.corners.filter((n) => !n.auto).sort((a, b) => b.at - a.at) /* what was put there last is for next time: C4, done with for two weeks, stood before it with the words of a rainy day */ })).filter((k) => k.by === by && k.corners.length).sort((a, b) => b.at - a.at)[0]
+  // One corner, one line: what is said of it last stands over this (LastSaid.tsx). And what was put there since one drove is for next time, not all that is on the card still: "C6, C2, C4" was read as three things to do.
+  const news = useLive(() => collection<Last>(LAST).list(), [], [LAST]).data?.sort((a, b) => b.at - a.at), top = news?.[0], drove = news?.find((x) => x.id === 'last')?.at ?? 0, put = c?.corners.filter((k) => k.at > drove) ?? [], to_ = (put.length ? put : c?.corners ?? []).filter((k) => !top || k.n !== top.n || k.at > top.at)
   // With a helmet on, what it says and not only where (SRV-101).
-  const said = c?.corners.find((k) => k.words) ?? c?.corners.find((k) => k.tip)
-  return <>{import.meta.env.VITE_ONLINE && me !== 'me' && hasRecordings() ? <Later quiet load={lastSaid} with={{ kept: c?.corners[0]?.at ?? 0 }} /> : null}{c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span class="fd-kept"><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span>{said ? <small>{c.corners.length > 1 ? `C${said.n}: ` : ''}{said.words ?? said.tip}</small> : null}</span><Icon name="caret-right" size={16} /></a> : null}</>
+  const said = to_.find((k) => k.words) ?? to_.find((k) => k.tip)
+  return <>{import.meta.env.VITE_ONLINE && me !== 'me' && hasRecordings() ? <Later quiet load={lastSaid} with={{ kept: c?.corners[0]?.at ?? 0 }} /> : null}{c && to_.length ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span class="fd-kept"><span><b>{to_.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span>{said ? <small>{to_.length > 1 ? `C${said.n}: ` : ''}{said.words ?? said.tip}</small> : null}</span><Icon name="caret-right" size={16} /></a> : null}</>
 }
 
 /** The filters in use, each taken away by a tap. */

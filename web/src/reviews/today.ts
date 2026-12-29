@@ -17,8 +17,9 @@ import { postsFrom } from '../social/mine'
 import { to } from '../social/routes'
 import { allCards } from '../store/card'
 import { numberAt } from '../app/numberAt'
+import { kindSaid } from '../app/runs'
 import { mineHeld } from './Became'
-import { againstSaid, becameSaid, daysIn, gapSaid, heldTo, saidThere, type State, turned, verdictOf } from './since'
+import { againstSaid, becameSaid, dated, daysIn, gapSaid, heldTo, saidThere, type State, turned, verdictOf } from './since'
 
 export interface Came {
   /** The corner as the track counts it, and on this recording. */ n: number; here: number
@@ -59,19 +60,24 @@ export async function cameOf(s: Session, sky: string | undefined, live: () => bo
   const bestOf = (handle: string) => { const p = bests.get(handle) ?? api.userLaps(handle, null, 100, { trackId: track.id }).then((r) => r.items.filter((l) => l.vehicleClass === vehicleClass && l.conditions === conditions && l.visibility !== 'private').sort((a, b) => a.lapTimeS - b.lapTimeS)[0], () => undefined); bests.set(handle, p); return p }
   /** The lap of now beside another. */
   const beside = async (id: string) => { const answer = await askCompare({ laps: [tele, await api.telemetry(id)], ref: 0, outline }); return { answer, row: (n: number) => comparedOf(answer, 1).compared.rows.find((r) => r.n === n) } }
+  /** Opened on another day than it was driven. */
+  const now_ = isoDay(Date.now()) === on ? (t: string): string => t : (t: string): string => dated(t, dayOf({ createdAt: wall, droveOn: on }).on)
   const one = async ({ q, v }: { q: ReviewRequest; v: Review }): Promise<Came | null> => {
     const began = said.filter((x) => key(x) === `${v.by.id} ${v.first}`).at(-1)!, held = heldTo(rest, began.q.lap, began.v.at), spot = (await spotsOf([q.lap])).find((x) => x.n === v.first), m = q.lap.trace.lengthM, here = spot && numberAt(c, (spot.fromM + spot.toM) / 2 / m)
     if (!here || held.was === NOW) return null
     const laps = await lapsOf([held.was, ...held.since.flatMap((l) => (l.id === NOW ? [] : [l.id]))]), was = laps.get(held.was), now = held.since.some((l) => l.id === NOW) && was ? await beside(was.id) : null, day = dayOf({ createdAt: wall, droveOn: on }).on
     // The day has one lap, its quickest: that may be of another run, as the list has it.
-    const rows = (await Promise.all(held.since.map(async (l) => { const p = laps.get(l.id), r = l.id === NOW ? now?.row(v.first) : p && was ? (await factsOf(p, was)).compared.rows.find((x) => x.n === v.first) : undefined; return r ? [{ on: dayOf(l).on, dMs: r.dMs, levelMs: r.levelMs, today: dayOf(l).on === day }] : [] }))).flat(), ran = held.since.some((l) => dayOf(l).on === day)
+    const rows = (await Promise.all(held.since.map(async (l) => { const p = laps.get(l.id), r = l.id === NOW ? now?.row(v.first) : p && was ? (await factsOf(p, was)).compared.rows.find((x) => x.n === v.first) : undefined; return r ? [{ on: dayOf(l).on, dMs: r.dMs, levelMs: r.levelMs, today: dayOf(l).on === day }] : [] }))).flat(), ran = held.since.some((l) => dayOf(l).on === day), old = !!held.since.length && !ran
     const { says, more, state } = becameSaid({ own: true, since: !!held.since.length, n: rows.length, weather: held.since[0]?.conditions, other: held.other, row: verdictOf(rows) }), v_ = verdictOf(rows), n = daysIn(rows), used = rows.slice(-n)
-    const them = await bestOf(v.by.handle), left = them && (await beside(them.id)).row(v.first), k = now?.answer.corners.find((x) => x.n === v.first), even = left && Math.abs(left.dMs) < left.levelMs
+    const them = await bestOf(v.by.handle), left = them && (await beside(them.id)).row(v.first), k = now?.answer.corners.find((x) => x.n === v.first), even = left && Math.abs(left.dMs) < left.levelMs, words = saidThere(v, spot && { enter: spot.fromM / m, exit: spot.toM / m }, m).replace(/^(?:@\S+\s+)+/, ''), is = k && now ? didAt(now.answer, k, 0, 1) : ''
+    const held_ = rows.length && was ? againstSaid({ n, today: !!used.at(-1)?.today, sky: held.since[0]!.conditions, was: dayOf(was).on, by: held.was === began.q.lap.id ? v.by.name.split(' ')[0] : undefined }) : ''
+    // Whether it was done is the first thing one wants to know, also where it was not (two of two): one brakes where one did, if that was what was to be otherwise.
+    const did = k && now && kindSaid(words) === 'brake' && !/\bbrake\b/.test(is) && k.laps[0]!.brakeM !== null && k.laps[1]!.brakeM !== null ? `You brake where you did then, as far as GPS can tell.${is ? ` ${is}` : ''}` : is
     return {
-      n: v.first, here, by: v.by.name.split(' ')[0]!, ...(wet ? { ask: wet } : {}), ...(v.changed && v.changed > wall ? { later: true as const } : {}), words: saidThere(v, spot && { enter: spot.fromM / m, exit: spot.toM / m }, m).replace(/^(?:@\S+\s+)+/, ''), review: q.id, says: !held.since.length && held.other ? `Not known yet: it was ${conditions.toLowerCase()} today` : cap(says), s: v_ && Math.abs(v_.dMs) >= v_.levelMs ? v_.dMs / 1000 : null, state,
-      more: [!held.since.length && held.other ? `It was said of a ${began.q.lap.conditions.toLowerCase()} lap, and is not held against one of other weather.` : '', held.since.length && !ran ? `It was ${conditions.toLowerCase()} today, which says nothing of it.` : ran && !now ? 'By your quickest lap today, which is of another run.' : '', turned(rows), more].filter(Boolean).join(' '),
-      against: rows.length && was ? againstSaid({ n, today: !!used.at(-1)?.today, sky: held.since[0]!.conditions, was: dayOf(was).on, by: held.was === began.q.lap.id ? v.by.name.split(' ')[0] : undefined }) : '',
-      did: k && now ? didAt(now.answer, k, 0, 1) : '', days: rows.map((r) => ({ on: r.today ? 'Today' : r.on, says: gapSaid(r), gain: r.dMs <= -r.levelMs, today: r.today })),
+      n: v.first, here, by: v.by.name.split(' ')[0]!, ...(wet ? { ask: wet } : {}), ...(v.changed && v.changed > wall ? { later: true as const } : {}), words, review: q.id, says: now_(old ? `Nothing new: it was ${conditions.toLowerCase()} today` : !held.since.length && held.other ? `Not known yet: it was ${conditions.toLowerCase()} today` : cap(says)), s: v_ && Math.abs(v_.dMs) >= v_.levelMs ? v_.dMs / 1000 : null, state: old ? 'unknown' : state,
+      more: now_([!held.since.length && held.other ? `It was said of a ${began.q.lap.conditions.toLowerCase()} lap, and is not held against one of other weather.` : '', old ? `Until then: ${says}. ${held_}` : ran && !now ? 'By your quickest lap today, which is of another run.' : '', turned(rows), more].filter(Boolean).join(' ')),
+      against: old ? '' : now_(held_),
+      did,  days: rows.map((r) => ({ on: r.today ? now_('Today').replace(/^On /, '') : r.on, says: gapSaid(r), gain: r.dMs <= -r.levelMs, today: r.today })),
       left: left && them ? { says: even ? `Level with ${v.by.name.split(' ')[0]}` : `${gapSaid(left)} than ${v.by.name.split(' ')[0]}`, href: `${to.compare(them.id, slot.key)}?p=c${v.first}` } : null,
       at: v.at, driven: wall, track: track.name }
   }
