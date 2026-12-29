@@ -29,18 +29,18 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     if (!live()) return null
     // A camera that still ran as this one began is another kart's.
     if (!then || !d || r.wall + 1000 * (d[d.length - 1] ?? 0) + BREAK_MS > from) continue
-    // What a coach said since that day comes before what the app had said: it is what one went out with (SRV-97.24).
-    const day = !ran.length, first = lead(then), told = day ? await import('./toldHere').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null) : null, f = await factsOf(then, s, told ? { n: told.n, why: '', kind: kindSaid(told.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
+    // What the driver wrote down since that day, or else what a coach said, comes before what the app had said: it is what one went out with (SRV-97.24, .25).
+    const day = !ran.length, first = lead(then), plan = day ? await import('./keepNext').then((m) => m.planned(then, s, r.wall, from)).catch(() => null) : null, told = plan || !day ? null : await import('./toldHere').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null), went = plan ?? told, f = await factsOf(then, s, went && !(plan?.app && plan.n === first?.n) ? { n: went.n, why: '', kind: kindSaid(went.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue
     // Where one of the two days has its weather written down, the other was dry if it says nothing.
-    const dry = { conditions: 'dry', updated: 0 } as const, wrote = day && (r.diary?.conditions || mine?.diary?.conditions), x = judge(f, wrote ? [{ ...dry, ...r.diary }, { ...dry, ...mine?.diary }] : [r.diary, mine?.diary], U.mph), says = saysOf(x, at, !!r.first && r.first < from, day), was = told?.n ?? first?.n, n = x.asked?.n
+    const dry = { conditions: 'dry', updated: 0 } as const, wrote = day && (r.diary?.conditions || mine?.diary?.conditions), x = judge(f, wrote ? [{ ...dry, ...r.diary }, { ...dry, ...mine?.diary }] : [r.diary, mine?.diary], U.mph), says = saysOf(x, at, !!r.first && r.first < from, day), was = went?.n ?? first?.n, n = x.asked?.n
     if (day && !mine?.diary?.conditions && rained(f)) return { says: { ...says, where: '', advice: '', came: '', tone: 'even' }, id: r.id, at, day, rain: true }
     // In the words it was kept in: what somebody set out to do is what they look for (SRV-100).
-    const own = told || !says.advice || !n || was === undefined ? '' : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
+    const own = told || !says.advice || !n || was === undefined ? '' : plan ? plan.words : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
     if (!live()) return null
-    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
+    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
     return { says: own ? { ...saysOf(x, at, false, day), advice: `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
   }
   return null
@@ -64,8 +64,9 @@ export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
 export function useBefore(s: Session, on: boolean): Before | 'wait' | null {
   const [is, set] = useState<Before | 'wait' | null>(null), from = useStore((x) => x.late) !== undefined || !!s.stats?.report?.wall   // its clock comes with the late message
   useEffect(() => {
-    let live = true, found = false
-    const look = (wait: () => void): void => void beforeOf(s, () => live, wait).then((b) => { if (live) { found = !!b; set(b) } }, (e) => { console.warn('[runs]', e); if (live) set(null) })
+    let live = true, found = false, last = 0
+    // Two may be under way: the one asked first knew neither who reads nor the track's name, and came back after the other.
+    const look = (wait: () => void): void => { const nth = ++last, mine = (): boolean => live && nth === last; void beforeOf(s, mine, wait).then((b) => { if (mine()) { found = !!b; set(b) } }, (e) => { console.warn('[runs]', e); if (mine()) set(null) }) }
     set(null)
     if (!on) return
     look(() => { if (live) set('wait') })

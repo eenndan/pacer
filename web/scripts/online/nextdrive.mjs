@@ -13,14 +13,14 @@ const PY = `import sys, datetime as dt
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 now = dt.datetime.now(dt.UTC).replace(microsecond=0)
-for name, seed, days, slow in (('first', 41, -1, 1), ('second', 77, 4, 0), ('rain', 78, 11, 2), ('dry', 79, 18, 0)):
+for name, seed, days, slow in (('first', 41, -1, 1), ('second', 77, 4, 0), ('rain', 78, 11, 2), ('dry', 79, 18, 0), ('last', 80, 25, 0)):
     sg.START_UTC = now + dt.timedelta(days=days)
     sg.RECORDING_NUMBER = 300 + seed
     h = tuple(sg.Habit(cid=c, grip=.8, brake=.8) for c in range(1, 8)) if slow == 2 else sg.Habit(cid=4, grip=.80, brake=.62, clean_laps=(5,)) if slow else None
     print(sg.generate(sys.argv[2] + '/' + name, seed=seed, laps=8, chapters=1, ffmpeg=sys.argv[3] or None, habit=h).paths[0])`
 let bad = 0, n = 0, asked = 0
 const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !saw ? '' : `: ${saw}`}`) }, errors = []
-const [first, second, rain, dry] = execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', PY, root, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
+const [first, second, rain, dry, last] = execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', PY, root, dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), on = (role, name) => page.getByRole(role, typeof name === 'string' ? { name, exact: true } : { name }).filter({ visible: true }).first()
@@ -109,8 +109,23 @@ try {
   await add(dry)
   await since.getByText(/last time here/).first().waitFor()
   { const t = await since.innerText(), four = /\((\d+ \w+|\w+ \d+)\)/.exec(now)?.[1]; ok('the next dry day is held against a dry one, and not the wet one between', !/wet/i.test(t) && !/2\.\d\d s/.test(t) && !!four, t) }
-  await since.getByText(/said to begin in corner 2: “Begin with C2”/).waitFor().then(() => ok('and speaks of the corner the coach named', true), async () => ok('and speaks of the corner the coach named', false, await since.innerText()))
+  await since.getByText(/said to begin in corner 2: “Begin with C2”\./).waitFor().then(() => ok('and speaks of the corner the coach named', true), async () => ok('and speaks of the corner the coach named', false, await since.innerText()))
   await shot('dry')
+  // What one wrote down oneself comes before both, in whichever corner (SRV-97.25). Written on a day between two drives.
+  await page.evaluate((by) => { const D = Date; globalThis.Date = class extends D { constructor(...x) { super(...(x.length ? x : [D.now() + by])) } static now() { return D.now() + by } } }, 20 * 864e5)
+  await page.locator('.db-more').click()
+  await on('button', 'Write a note for next time').click()
+  const pad = page.getByRole('dialog').filter({ hasText: 'Note for next time' })
+  await pad.getByRole('button', { name: 'Corner 4' }).click()
+  ok('a note for a drive that is over is shown and not in the field', (await pad.getByRole('textbox').inputValue()) === '')
+  await pad.getByRole('button', { name: 'Corner 6' }).click()
+  await pad.getByRole('textbox').fill('Brake 2 m later. Let it roll')
+  await pad.getByRole('button', { name: 'Keep it for next time' }).click()
+  await page.waitForTimeout(1500)
+  await home()
+  await add(last)
+  await since.getByText(/You wanted to try in corner 6: brake 2 m later\. Let it roll\./).waitFor().then(() => ok('one’s own note is what the page speaks of', true), async () => ok('one’s own note is what the page speaks of', false, await since.innerText()))
+  await shot('own')
   ok('no error on any page', !errors.length, errors.join(' | '))
 } finally {
   await browser.close()

@@ -64,7 +64,7 @@ const WALKS = {
   moved: { s: 10 },
   newcomer: { s: 75 },
   'newcomer-wide': { s: 75, of: 'newcomer', args: ['--wide'] },
-  nextdrive: { s: 40 },
+  nextdrive: { s: 70 },
   notices: { s: 44 },
   outlasts: { s: 82 },
   outside: { s: 45 }, race: { s: 75 }, clubdays: { s: 40 }, person: { s: 45, own: true },
