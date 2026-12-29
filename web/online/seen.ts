@@ -109,6 +109,8 @@ export function left(): void {
   setWho('')
   clearing = true
   noRaces()
+  // Half a word to a club goes as half a message does: put away with their settings it stayed for whoever reads this browser's store (SRV-98).
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacer.told.')) localStorage.removeItem(k) } catch { /* storage off: there is none */ }
   try { swap('') } catch { /* storage off */ } finally { clearing = false }
 }
 addEventListener('storage', (e) => {

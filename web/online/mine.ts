@@ -39,7 +39,8 @@ function wrote(s: Storage, k: string, v: string | null): void {
 /** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. */
 const isLate = (k: string): boolean => k.startsWith(PRE) && !k.startsWith('pacer.online.') && k !== OUT && !isClearing() && missed()
 Storage.prototype.setItem = function (k: string, v: string) { if (isLate(String(k))) return; set.call(this, k, v); wrote(this, String(k), String(v)) }
-Storage.prototype.removeItem = function (k: string) { if (isLate(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }
+// Closing an account takes away what stands under its id, and they are signed out by then: that is not the next person's.
+Storage.prototype.removeItem = function (k: string) { if (isLate(String(k)) && !/:u-[\w-]+$/.test(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }
 
 /** What an open page shows of it at once; the rest is read when it is next needed. */
 async function show(ids: readonly string[]): Promise<void> {
