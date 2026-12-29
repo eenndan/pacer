@@ -1,13 +1,25 @@
-// Words not sent yet, by what they are about; for as long as the page is open, so another comparison, another corner, another page or the way
-// to sign in and back loses none (WEB-137).
+// Words not sent yet, by what they are about; for as long as the tab is open, so another comparison, another corner, another page, the way
+// to sign in and back (WEB-137) or a page loaded anew, as each new version asks for (SRV-102), loses none.
 import { useLayoutEffect, useState } from 'preact/hooks'
 
 const drafts = new Map<string, string>(), fields = new Map<string, Set<() => void>>()
+const PRE = 'pacer.words.', read = (key: string): string => { try { return sessionStorage.getItem(PRE + key) ?? '' } catch { return '' } }
+function keep(key: string, v: string): void {
+  drafts.set(key, v)
+  try { if (v) sessionStorage.setItem(PRE + key, v); else sessionStorage.removeItem(PRE + key) } catch { /* storage off or full: for as long as the page is open */ }
+}
 /** What stands there now, also for a page that was left as it was sending. */
-export const draftOf = (key: string): string => drafts.get(key) ?? ''
+export const draftOf = (key: string): string => drafts.get(key) ?? read(key)
+/** `ask`, those words on their way: the tab forgets them till it is known that they did not get there. A page closed meanwhile is finished by what waits for its answer (online/due.ts), and they would stand here as if they had never gone. */
+export function going<T>(key: string, ask: Promise<T>): Promise<T> {
+  const whose = (): string | null => { try { return sessionStorage.getItem('pacer.online.last') } catch { return null } }, was = whose()   // online/seen.ts: somebody else may be here by the time it is known
+  try { sessionStorage.removeItem(PRE + key) } catch { /* it was never there */ }
+  ask.catch(() => { if (whose() === was) keep(key, draftOf(key)) })
+  return ask
+}
 /** `sent`: those are gone; what was typed since stays. All three work after the page was left too, and the field that is there by then shows it. */
 export function useDraft(key: string): [text: string, set: (v: string) => void, sent: (v: string) => void] {
-  const [, draw] = useState(0), set = (v: string) => { if (v) drafts.set(key, v); else drafts.delete(key); fields.get(key)?.forEach((f) => f()) }
+  const [, draw] = useState(0), set = (v: string) => { keep(key, v); fields.get(key)?.forEach((f) => f()) }
   useLayoutEffect(() => {
     const all = fields.get(key) ?? new Set(), mine = () => draw((n) => n + 1)
     fields.set(key, all.add(mine))

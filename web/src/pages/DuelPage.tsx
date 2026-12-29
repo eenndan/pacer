@@ -25,7 +25,7 @@ import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { Dots } from '../social/Dots'
 import { NotHere } from '../social/NotHere'
-import { useDraft } from '../social/draft'
+import { going, useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -49,7 +49,7 @@ function Talk({ d }: { d: Duel }) {
     const form = e.currentTarget as HTMLFormElement
     set(true)
     tell('')
-    try { await sayInDuel(d.id, text, key.of([d.id, text])); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
+    try { await going(`duel ${d.id}`, sayInDuel(d.id, text, key.of([d.id, text]))); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { toast(lineOf(err), { bad: true }) }
     set(false)
   }
   return (

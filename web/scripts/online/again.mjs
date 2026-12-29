@@ -141,7 +141,9 @@ try {
     const name = `left on its way, ${what}`, words = `Left ${salt}`
     if (process.argv[2] && !name.includes(process.argv[2])) continue
     try {
-      await ann.go(at); await page.reload(); await f.waitFor(); await f.fill('')
+      await ann.go(at); await page.reload(); await f.waitFor(); await f.fill('Half of it'); await page.reload(); await f.waitFor()
+      const half = await f.inputValue()
+      ok(`${what}: half of it is there after the page is loaded anew`, half === 'Half of it', `"${half}"`); await f.fill('')
       const was = cut
       await lose(path)
       await f.fill(words); await f.press('Enter')

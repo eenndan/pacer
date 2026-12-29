@@ -88,7 +88,7 @@ const WALKS = {
 /** What is no walk to be run by itself, and why. */
 const NOT = {
   drifted: 'made-up laps, for others', line: 'a slow line, for others', front: 'HTTP/2 before a local server, for others',
-  quick: 'measures; it holds nothing', oldphone: 'measures one whole way through the app', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own',
+  quick: 'measures; it holds nothing', oldphone: 'measures one whole way through the app', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own', updates: 'by hand, with the commit an older server is at',
 }
 const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own time hangs
 /** Seconds of longer walks a pull request takes with it: on two machines, two at a time, under three minutes more. With 500 `together` would not have been among those of #1702.
