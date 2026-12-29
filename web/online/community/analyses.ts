@@ -22,6 +22,7 @@ export const likeAnalysis = w('likeAnalysis')
 export const answersTo = q('answersTo')
 export const analysisComments = q('analysisComments')
 export const commentAnalysis = w('commentAnalysis')
+export const unsayAnalysis = w('unsayAnalysis')
 // The page's own two that go by the functions above.
 export const wroteOf: typeof own.wroteOf = async () => {
   const me = await api.me(), out = new Set<string>()

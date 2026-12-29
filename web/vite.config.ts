@@ -63,8 +63,9 @@ export default defineConfig({
     // the page gzipped. Here they come at once anyway: index.html names the first page's, chunk-plugin.mjs asks for each later one's.
     // Preact in one: its smallest part, 291 bytes, was a file of its own that some 200 others each named in a line, 5 KB of them gzipped (SRV-94).
     // With it two small ones that nearly every page brings: as files of their own they cost 0.5 KB of the first load, most of it names (SRV-105).
+    // And five more of 170 to 570 bytes, all but one or two of which the first page brings already: Icon alone was named by 155 others. 3 KB less in all, and the first load no larger (SRV-103).
     // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
-    rollupOptions: { output: { ...names, chunkFileNames, hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\/|\/src\/kit\/(lang|back)\.ts$/.test(id) ? 'preact' : id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined), onlyExplicitManualChunks: true } },
+    rollupOptions: { output: { ...names, chunkFileNames, hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\/|\/src\/(kit\/(lang|back|textSize|inWords|scrub|Icon)|friends\/names)\.tsx?$/.test(id) ? 'preact' : id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
   worker: { format: 'es', rollupOptions: { output: names } },

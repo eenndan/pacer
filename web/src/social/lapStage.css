@@ -2,7 +2,7 @@
 .ls { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(74vh, 720px); overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #fff; isolation: isolate; touch-action: manipulation; }
 .ls-pic, .ls-pic > :is(video, img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; } .ls-pic > :is(video, img) { object-fit: cover; } .ls-was { opacity: .35; } .ls-was + .k-art { mix-blend-mode: screen; }
 /* Dark where something is written, and nowhere else: over the whole foot and the whole top it took the picture's day away (WEB-259). */
-.ls-scrim { position: absolute; inset: 0; background: linear-gradient(to top, #000000d9 0, #0000008c 64px, #0000 130px), radial-gradient(78% 84% at 0 100%, #000000e0 0, #000000bd 52%, #0000 100%); pointer-events: none; }
+.ls-scrim { position: absolute; inset: 0; background: linear-gradient(to top, #000000d9 0, #0000008c 64px, #0000 130px), radial-gradient(90% 96% at 0 100%, #000000e0 0, #000000bd 55%, #0000 100%); pointer-events: none; }
 .ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto auto; width: 330px; height: 170px; background: radial-gradient(100% 100% at 100% 0, #000000d9 0, #000000a6 45%, #0000 100%); pointer-events: none; }
 .ls-hit { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none !important; -webkit-user-select: none; user-select: none; } .ls-hit:focus-visible { outline-offset: -4px; }
 .ls-top { position: absolute; z-index: 2; left: var(--s4); top: var(--s4); display: flex; align-items: center; gap: var(--s3); pointer-events: none; font-size: 14px; font-weight: 700; text-shadow: 0 1px 6px #000a; } .ls-top .k-rank { text-shadow: none; }
@@ -47,3 +47,5 @@
 :root[data-big] .ls-scrim { inset: 0; background: linear-gradient(#0b0b0d8c, #0b0b0db3 35%, #0b0b0de6); }
 .pl.none > .pl-said { display: none; }
 .ls-heat { position: absolute; z-index: 1; right: var(--s4); top: 76px; color: #ffffffd9; }
+/* Nor are the corners named where the words lie over the track (SRV-105). */
+:root[data-big] :is(.ls-numbers, .ls-heat) { display: none; } @media (max-height: 400px) { .ls-numbers { display: none; } }

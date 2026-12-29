@@ -10,7 +10,7 @@ const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' 
 /** The lines of laps: one by itself is asked for at one address, several in one moment at another (online/gather.ts). */
 const LAPS = /\/api\/(social\/telemetry|more\/circle\/telemetries)$/
 /** One may fail and the next are asked all the same. */
-const line = async (what, f) => { try { const r = await f(); ok(what, r === true || r === undefined, r) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 3).join(' ')) } }
+const line = async (what, f) => { try { const r = await f(); ok(what, r === true || r === undefined, r) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 14).join(' ') /* of three lines one read that a button was not there, which was only waited for */) } }
 const drive = await sampleDrive(), h = (x) => `${x}_${salt}`, [rob, mia, eve] = await Promise.all(['rob', 'mia', 'eve'].map((x) => as(h(x))))
 await monthOld(rob, mia, eve)
 const lap = (who, f) => {
@@ -68,20 +68,21 @@ try {
     const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
     await e.go(`#/lap/${other.id}`); await e.page.getByRole('link', { name: 'Review this lap' }).first().waitFor(); return !(await e.page.locator('body').innerText()).includes('Look up at the exit.') || 'it stands under the lap'
   })
+  // `?talk`, as from Activity: in a computer's window the comments are beside the corners, one press away (SRV-103).
   await line('a comment is no advice by itself; one press under it makes it that, and it says so to both', async () => {
     const next = await lap(mia, 1.27); await rob.ask('social/comment', next.id, 'Lovely lap.'); const said = async () => (await mia.ask('community/reviews/reviews', 'mine')).items.filter((x) => x.lap.id === next.id)
     if ((await said()).length) return 'it was advice already'
     // Written as one does, and offered right then.
-    await r.page.reload(); await r.go(`#/lap/${next.id}`); await r.page.getByRole('combobox', { name: 'Add a comment' }).fill('Brake five metres later in C1 and let it roll.'); await r.page.locator('.cm-send').click(); const b = r.page.getByRole('button', { name: /^Keep as advice for C/ }); await b.first().waitFor(); if (await b.count() !== 1) return `offered ${await b.count()} times`
+    await r.page.reload(); await r.go(`#/lap/${next.id}?talk`); await r.page.getByRole('combobox', { name: 'Add a comment' }).fill('Brake five metres later in C1 and let it roll.'); if (await r.page.locator('.cm-line textarea').inputValue() !== 'Brake five metres later in C1 and let it roll.') return 'the words are taken back'; await r.page.locator('.cm-send').waitFor(); /* there, and in its place within 0.3 s; the press waits for the page: 0.5 s at an eighth of the speed, up to 6 at a twentieth, and on GitHub's machine 8 s ran out twice (24 presses looked at) */ await r.page.locator('.cm-send').click({ timeout: 40_000 }); const b = r.page.getByRole('button', { name: /^Keep as advice for C/ }); await b.first().waitFor(); if (await b.count() !== 1) return `offered ${await b.count()} times`
     await r.shot('offered'); await b.click(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); await r.page.getByText(/reads it as advice for C1/).waitFor(); if (await b.count()) return 'it is offered still'
     const [k, more] = await said(); if (more || k.reviews[0].first !== 1 || k.reviews[0].notes[0].text !== 'Brake five metres later in C1 and let it roll.') return JSON.stringify(k)
-    await m.page.reload(); await m.go(`#/lap/${next.id}`); await m.page.getByRole('link', { name: 'Advice for C1' }).click(); await m.page.getByText('Brake five metres later in C1').first().waitFor(); await m.shot('advice')
-    await r.page.reload(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); const e = await desk('eve'); await e.go(`#/lap/${next.id}`); await e.page.getByText('Brake five metres later in C1').waitFor(); await e.page.waitForTimeout(1500)   // nothing is to come: it is between those two
+    await m.page.reload(); await m.go(`#/lap/${next.id}?talk`); await m.page.getByRole('link', { name: 'Advice for C1' }).click(); await m.page.getByText('Brake five metres later in C1').first().waitFor(); await m.shot('advice')
+    await r.page.reload(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); const e = await desk('eve'); await e.go(`#/lap/${next.id}?talk`); await e.page.getByText('Brake five metres later in C1').waitFor(); await e.page.waitForTimeout(1500)   // nothing is to come: it is between those two
     return !(await e.page.getByRole('link', { name: /^Advice for/ }).count()) || 'another one is told that it is advice'
   })
   await line('taken back and kept again; and what the driver asked waits for a whole answer all the same', async () => {
     const next = await lap(mia, 1.3), k = await mia.ask('community/reviews/askReview', { postId: next.id, ask: 'Is C3 right?', corners: [3], to: { handles: [h('rob')] }, key: `righted-ask2-${salt}` }), c = await rob.ask('social/comment', next.id, 'try c2 a gear lower, and turn 1 later')
-    await r.go(`#/lap/${next.id}`); await r.page.getByRole('button', { name: 'Keep as advice for C1' }).waitFor(); const b = r.page.getByRole('button', { name: 'Keep as advice for C2' }), a = r.page.getByRole('link', { name: 'Advice for C2' }); await b.click(); await a.waitFor()
+    await r.go(`#/lap/${next.id}?talk`); await r.page.getByRole('button', { name: 'Keep as advice for C1' }).waitFor(); const b = r.page.getByRole('button', { name: 'Keep as advice for C2' }), a = r.page.getByRole('link', { name: 'Advice for C2' }); await b.click(); await a.waitFor()
     if (!(await a.evaluate((x) => x === document.activeElement))) return 'the keyboard is nowhere'
     await r.on('button', 'Undo').click(); await b.waitFor(); await b.click(); await a.waitFor(); if ((await mia.ask('community/reviews/reviewRequest', k.id)).state !== 'open') return 'one comment has answered the question'
     await rob.ask('social/editComment', c.id, 'try c2 a gear higher, and turn 1 later'); await r.page.reload(); await r.page.getByRole('button', { name: 'Change it there too' }).click(); await r.page.getByRole('button', { name: 'Change it there too' }).waitFor({ state: 'detached' })
@@ -90,10 +91,10 @@ try {
     return (now.state === 'answered' && now.reviews[0].notes[0].text === c3.text) || JSON.stringify(now).slice(0, 300)
   })
   await line('and a kept comment is no whole review: there is one to write all the same', async () => {
-    const next = await lap(mia, 1.31); await rob.ask('social/comment', next.id, 'C1 later, please.'); await r.go(`#/lap/${next.id}`); await r.page.getByRole('button', { name: 'Keep as advice for C1' }).click(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); await r.go(`#/review/lap:${next.id}`); await r.on('textbox', /^Note at C/).waitFor()
+    const next = await lap(mia, 1.31); await rob.ask('social/comment', next.id, 'C1 later, please.'); await r.go(`#/lap/${next.id}?talk`); await r.page.getByRole('button', { name: 'Keep as advice for C1' }).click(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); await r.go(`#/review/lap:${next.id}`); await r.on('textbox', /^Note at C/).waitFor()
   })
   await line('nor is it offered to who only passes by', async () => {
-    const next = await lap(mia, 1.29); await eve.ask('social/comment', next.id, 'C1 looks quick from here.'); const e = await desk('eve'); await e.go(`#/lap/${next.id}`); await e.page.getByText('C1 looks quick from here.').waitFor(); await e.page.waitForTimeout(2000)   // nothing is to come: she looks after nobody
+    const next = await lap(mia, 1.29); await eve.ask('social/comment', next.id, 'C1 looks quick from here.'); const e = await desk('eve'); await e.go(`#/lap/${next.id}?talk`); await e.page.getByText('C1 looks quick from here.').waitFor(); await e.page.waitForTimeout(2000)   // nothing is to come: she looks after nobody
     return !(await e.page.getByRole('button', { name: /^Keep as advice/ }).count()) || 'it is'
   })
   // The laps came late and the words were drawn anew, elsewhere: the focus was gone, and what one was about to press (SRV-104).

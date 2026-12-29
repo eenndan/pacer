@@ -108,6 +108,7 @@ export function left(): void {
   undue()
   setWho('')
   clearing = true
+  noRaces()
   try { swap('') } catch { /* storage off */ } finally { clearing = false }
 }
 addEventListener('storage', (e) => {
@@ -141,13 +142,27 @@ async function tidy(): Promise<void> {
   const all = (await shelf<Answer[]>('answers', (s) => s.getAll())).sort((a, b) => b.at - a.at), go = all.filter((a, i) => (i >= MOST && !a.id.startsWith('more/circle/known')) || Date.now() - a.at > OLD_MS)
   if (go.length) await shelf('answers', (s) => { for (const a of go) s.delete(a.id) }, true)
 }
+export const raceKeys = (): string[] => { try { return Object.keys(localStorage).filter((k) => k.startsWith('pacer.race.')) } catch { return [] } }
+/** Race days looked at, with everybody's name on them (raceKeep.ts): of a club one is in no more, or of all as somebody signs out. What was typed here and never sent stays, by itself. */
+export function noRaces(club?: string): void {
+  for (const k of raceKeys()) try {
+    const r = JSON.parse(localStorage.getItem(k)!) as { club: string; race: unknown; due: unknown[] }
+    if (club !== undefined && r.club !== club) continue
+    if (r.due.length) localStorage.setItem(k, JSON.stringify({ ...r, race: null })); else localStorage.removeItem(k)
+  } catch { if (club === undefined) localStorage.removeItem(k) /* not readable: of nobody */ }
+}
+/** The server says that there is no `x`: a lap, a driver, a comparison, a club. Taken back while this page was closed, nobody told it (live.ts), and a word of it stood here for a week (SRV-98). */
+export const noMore = (x: string): void => { noRaces(x); void forget((p) => p.id === x || (p as { author?: { handle: string } }).author?.handle === x, x).catch(() => {}) }
 /** What a reader may see no more is not kept for them either. */
-async function forget(gone: Gone): Promise<void> {
+async function forget(gone: Gone, x?: string): Promise<void> {
   const all = await shelf<Answer[]>('answers', (s) => s.getAll())
   await shelf('answers', (s) => {
     for (const a of all) {
-      const [path = '', body = ''] = a.id.split(' '), of = /^social\/(post|telemetry|comments)$/.test(path) ? (JSON.parse(body || '{}') as { 0?: string })[0] : undefined
-      const v = of && gone({ id: of }) ? undefined : spared(a.v, gone)
+      // Whatever was asked of it by its id goes: what was said of it, too. What was looked for may have spaces in it: by the first alone it is parted.
+      const path = a.id.split(' ', 1)[0]!, of = /^{"0":"([^"\\]+)"/.exec(a.id.slice(path.length + 1))?.[1]
+      let v = of && gone({ id: of }) ? undefined : spared(a.v, gone)
+      // What is no lap and names it still.
+      if (x && JSON.stringify(v)?.includes(`"${x}"`)) v = undefined
       if (v === undefined && a.v !== undefined) s.delete(a.id)
       // A part of the reader without its mark: it is sent whole again (reader.ts).
       else if (v !== a.v) s.put({ ...a, v: path === 'more/circle/known' ? { ...v as object, v: '' } : v })

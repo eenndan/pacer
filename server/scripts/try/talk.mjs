@@ -108,6 +108,8 @@ const onNow = await bob.ask(`${C}duels/answerDuel`, d.id, true)
 ok('accepted, for seven days', onNow.state === 'running' && onNow.endsAt - onNow.startsAt === 7 * 864e5 && (await eve.ask(`${C}duels/duel`, d.id)).me === undefined && await ann.fails('invalid', `${C}duels/dropDuel`, d.id))
 await ann.ask(`${C}duels/sayInDuel`, d.id, 'come on')
 ok('talk, by the two', (await eve.ask(`${C}duels/duelTalk`, d.id))[0].text === 'come on' && await eve.fails('forbidden', `${C}duels/sayInDuel`, d.id, 'me too'))
+await bob.ask(`${C}duels/sayInDuel`, d.id, 'not so'); const his = (await bob.ask(`${C}duels/duelTalk`, d.id)).find((w) => w.mine).id
+ok('taken back by who said it, and by nobody else', await ann.fails('not-found', `${C}duels/unsayInDuel`, his) && await bob.ask(`${C}duels/unsayInDuel`, his).then(() => true) && await bob.fails('not-found', `${C}duels/unsayInDuel`, his) && (await ann.ask(`${C}duels/duelTalk`, d.id)).map((w) => w.text).join() === 'come on')
 for (const [what, x] of [['oneself', { handle: h[0] }], ['a format', { format: 'x' }], ['days', { days: 8 }], ['nothing to improve on', { format: 'improved' }]]) ok(`refused: ${what}`, await ann.fails('invalid', `${C}duels/askDuel`, { ...draft, ...x }))
 const many = await Promise.all([2, 3, 4].flatMap((i) => ['best', 'corners'].map((format) => ann.raw(`${C}duels/askDuel`, { ...draft, handle: h[i], format }))))
 ok('five open at most, also at once', many.filter((x) => x.value).length === 4 && many.filter((x) => x.error?.code === 'invalid').length === 2)

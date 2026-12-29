@@ -35,6 +35,8 @@
 .stats-table :is(th, td).end { position: sticky; right: 0; width: 40px; padding: 0 6px 0 0; background: linear-gradient(to right, #0000, var(--row) 10px); }
 /* WEB-263: beside the video, and on a phone, one figure more is there whole; what is cut fades out before the dots. */
 @container stats (max-width: 420px) { .stats-table :is(th, td) { padding: 0 5px; } .stats-table :is(th, td).end { width: 46px; background: linear-gradient(to right, #0000, var(--row) 16px); } }
+/* At a desk the corner's way out is there without a scroll: it was cut in two of two windows, and read off the curve (SRV-103). */
+@media (min-width: 1200px) and (pointer: fine) { @container stats (min-width: 372px) and (max-width: 420px) { .stats-lapcorners :is(th, td) { padding: 0 3px; font-size: 13px; } .stats-lapcorners thead th { font-size: 11px; } .stats-lapcorners :is(th, td):first-child { padding-left: 8px; } .stats-lapcorners :is(th, td).end { width: 24px; padding: 0; } .stats-lapcorners .cn-play { width: 24px; height: 24px; } } }
 .stats-table tbody tr { cursor: pointer; } .stats-table tr[data-still] { cursor: default; }
 .stats-table tbody tr:not([data-still]):hover, .stats-table tr.current { --row: var(--p2); background: var(--row); }
 .stats-table .best { color: var(--rank-record); font-weight: 700; } .stats-table .loss { color: var(--loss); font-weight: 700; } .stats-table .gain { color: var(--gain); font-weight: 700; }

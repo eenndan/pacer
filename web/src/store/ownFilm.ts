@@ -90,13 +90,20 @@ export const dropFilm = (files: readonly ChapterFile[]): Promise<void> => alone(
 /** Films of no recording in the library go, but not at once: a removal can be taken back, and a recording may not be written yet. When each was first seen without one: */
 const LONE = 'pacer.films.lone', WAIT_MS = 120_000
 const lone = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(LONE) ?? '{}') as Record<string, number> } catch { return {} } }
+/** Those of whoever else signs in in this browser: they lie in the same folder, and are neither counted, swept nor taken out here (SRV-98). Null: the browser does not say who there is, and then all may be. */
+const others = async (): Promise<Set<string> | null> => {
+  if (!import.meta.env.VITE_ONLINE) return new Set()
+  const all = await import('../../online/home').then((m) => m.otherRecordings())
+  return all && new Set(all.flatMap((r) => r.chapters.map(nameOf)))
+}
 /** Answers with the bytes of those that are there. */
 export async function sweepFilms(): Promise<number> {
-  const dir = await folder()
+  const dir = await folder(), theirs = dir && await others()
   if (!dir) return 0
   const want = new Set((await getAll<SessionRecord>('sessions')).flatMap((r) => r.chapters.map(nameOf))), was = lone(), next: Record<string, number> = {}
   let bytes = 0
   for (const n of await names(dir)) {
+    if (!want.has(n) && (!theirs || theirs.has(n))) continue
     const since = want.has(n) ? 0 : was[n] ?? Date.now()
     if (since && Date.now() - since > WAIT_MS && (await alone(() => dir.removeEntry(n).then(() => true, () => false), () => false))) continue
     if (since) next[n] = since
@@ -108,8 +115,8 @@ export async function sweepFilms(): Promise<number> {
 const names = async (dir: FileSystemDirectoryHandle): Promise<string[]> => { const all: string[] = []; for await (const n of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) all.push(n); return all }
 /** All of them, by the driver's press. Throws where one stays; `Busy` while one is being copied. */
 export const takeOutFilms = (): Promise<void> => alone(async () => {
-  const dir = await folder()
-  for (const n of dir ? await names(dir) : []) await dir!.removeEntry(n)
+  const dir = await folder(), theirs = dir && await others(), own = theirs ? null : new Set((await getAll<SessionRecord>('sessions')).flatMap((r) => r.chapters.map(nameOf)))
+  for (const n of dir ? await names(dir) : []) if (own ? own.has(n) : !theirs!.has(n)) await dir!.removeEntry(n)
   // The recording that is open with one goes on without it.
   const { session, files } = store.get()
   if (session && files.some((f) => mine.has(f.file))) { holdNone({ chapters: files.map(refOf) }); setAway(session, true); store.set({ files: [] }) }

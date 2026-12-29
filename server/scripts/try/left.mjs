@@ -116,7 +116,7 @@ ok('her address begins anew, with nothing', (await code(anew)).fresh && !(await 
 await mate.ask(`${A}close`, h('mate'), true)
 ok('at once, if one says so', (await db(`SELECT COUNT(*) FROM users WHERE handle = '${h('mate')}'`))[0][0] === 0)
 const staff = await as(h('staff')); await db(`UPDATE users SET staff = 1 WHERE handle = '${h('staff')}'`); await staff.ask(`${A}local`, h('staff'))
-await other.ask(`${A}close`, h('other')); await staff.ask('more/staff/ban', h('other')); const ob = await as(h('other')), os = await ob.ask(`${A}state`)
+await other.ask(`${A}close`, h('other')); await staff.ask('more/staff/ban', h('other'), true, 'Not here'); const ob = await as(h('other')), os = await ob.ask(`${A}state`)
 ok('shut by staff while it is closed: no way back by oneself', os.shut && !os.leaves && await ob.fails('invalid', `${A}comeBack`))
 await staff.ask('more/staff/ban', h('other'), false); await ob.ask(`${A}local`, h('other')); await ob.ask(`${A}comeBack`)
 ok('let in by staff, and had back by herself', (await ob.ask('social/me')).handle === h('other'))

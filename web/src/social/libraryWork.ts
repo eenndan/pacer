@@ -60,6 +60,17 @@ export const pbOf = (r: SessionRecord): PbSession => {
   return { id: r.id, track: trackAt(r), date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) || r.driver ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
 }
 
+const WORD = /[^\p{L}\p{N}]+/u
+/** SRV-100: a season is asked for as it is spoken of: "9 August", "aug 9", "2 laps". A day with its month is the day it was driven, whatever else is numbered so; a small number alone is that number, and no part of another. */
+export function finds(text: string): (t: string, laps: number, at: number) => boolean {
+  let n = 0, date = ''
+  const month = (w: string): number => (w.length > 2 ? MONTHS.findIndex((m) => m.startsWith(w)) : -1)
+  const words = text.toLowerCase().replace(/(?<!\S)(\d+) ?laps?(?!\S)/, (_, k) => { n = +k; return '' }).replace(/[,.](?=\s|$)/g, '').split(/\s+/).filter(Boolean)
+  const k = words.findIndex((w, i) => month(w) >= 0 && [words[i - 1], words[i + 1]].some((d) => /^\d{1,2}$/.test(d ?? '')))
+  if (k >= 0) { const d = /^\d{1,2}$/.test(words[k - 1] ?? '') ? k - 1 : k + 1; date = `${month(words[k]!)} ${+words[d]!}`; words.splice(Math.min(k, d), 2) }
+  return (t, laps, at) => { const of = t.toLowerCase(), day = new Date(at); return (!n || laps === n) && (!date || date === `${day.getMonth()} ${day.getDate()}`) && words.every((w) => (/^\d{1,2}$/.test(w) ? of.split(WORD).includes(w) : of.includes(w))) }
+}
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 export interface Shared { href: string; label: string }
 /** What was shared from each recording and is still there, by its token. */
 async function shares(): Promise<Map<string, Shared[]>> {
@@ -105,19 +116,20 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
 export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** SRV-100: the films kept here go with their recordings, some minutes later: a removal can be taken back. With the page closed by then, the next visit does it (later.ts). */
 const films = (): void => { for (const s of [1, 180]) setTimeout(() => void sweepFilms().catch(() => {}), s * 1000) }
-/** Out of the store, and what is needed to put it back. */
-export async function remove(rec: SessionRecord): Promise<Removed> {
-  let out: Removed = { rec }
-  await change(['sessions', 'cache', 'social'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
-    out = { rec: now ?? rec, cache }
-    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
+/** Out of the store in one step, all of them or none, and what is needed to put them back. */
+export async function removeAll(recs: readonly SessionRecord[]): Promise<Removed[]> {
+  let out: Removed[] = []
+  await change(['sessions', 'cache', 'social'], recs.flatMap((r) => [['sessions', r.id], ['cache', r.id]] as ['sessions' | 'cache', string][]), (...was: unknown[]) => {
+    out = recs.flatMap((_, i) => { const rec = was[2 * i] as SessionRecord | undefined; return rec ? [{ rec, cache: was[2 * i + 1] as CachedSession | undefined }] : [] })   // what another tab took out meanwhile is not brought back
+    return recs.flatMap(({ id }) => [{ store: 'sessions' as const, del: id }, { store: 'cache' as const, del: id }, { store: 'social' as const, del: `~lib:${id}` }])   // its best lap, noted by compare/storeLaps.ts
   })
   films()
   dispatchEvent(new Event('pacer-kept'))
   return out
 }
+export const remove = (rec: SessionRecord): Promise<Removed> => removeAll([rec]).then((l) => l[0] ?? { rec: { ...rec, cached: false } })
 /** `add`: opened again meanwhile, the newer one stands. */
-export const putBack = ({ rec, cache }: Removed): Promise<void> => write([{ store: 'sessions', add: rec }, ...(cache ? [{ store: 'cache' as const, add: cache }] : [])])
+export const putBack = ({ rec, cache }: Removed): Promise<void> => write([{ store: 'sessions', add: rec }, ...(cache ? [{ store: 'cache' as const, add: cache }] : [])]).then(films)   // looked at now: those of a recording that is back wait anew, should it go again
 /** WEB-263: "Clear library" (LibraryController._clear_library): every recording out in one step, all of them or none; what the desktop keeps apart
  *  as session records and marks is in the record here, and goes with it. Nothing else is touched. What comes back is for the way back. */
 export async function clear(): Promise<Removed[]> {
@@ -135,7 +147,7 @@ export const putAllBack = (gone: Removed[]): Promise<void> =>
   change(['sessions', 'cache'], [['sessions', null]], (now: SessionRecord[]) => {
     const here = new Set(now.map((r) => r.id))
     return gone.filter(({ rec }) => !here.has(rec.id)).flatMap(({ rec, cache }) => [{ store: 'sessions' as const, put: rec }, ...(cache ? [{ store: 'cache' as const, put: cache }] : [])])
-  })
+  }).then(films)
 
 export const TITLE_MAX = 60
 /** An empty name is the files' again. */

@@ -3,11 +3,12 @@ import { Icon } from '../kit/Icon'
 import { Cells } from './CornerCards'
 import Inside from './Inside'
 import { litCorner, nextCorner } from './lit'
+import { cornerOn } from './walk'
 import { type Studio, useStudio } from './store'
 
 /** Of the corner that what to try over it names (lit.ts). */
 export function DeskCorner({ st }: { st: Studio }) {
-  const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), c = useStudio(st, (s) => (s.answer ? litCorner(s.answer, s) : null))
+  const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), c = useStudio(st, (s) => (s.answer ? litCorner(s.answer, s, cornerOn(st)) : null))
   if (!answer || !c || answer.laps.length !== slots.length) return answer && !answer.corners.length ? null : <div class="cs-now wait" aria-busy="true" />
   return (
     <section class="cs-now" data-many={slots.length > 2 || undefined} aria-label={`C${c.n} in figures`}>

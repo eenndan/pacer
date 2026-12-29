@@ -10,6 +10,10 @@
 ### Changed
 - Compare at a computer: films, map, curves and the corner's figures in one window without a scroll,
   each following the others, with the keys for play and the next corner beside them.
+- A lap at a computer: film, track, curve and corners in one window without a scroll, the curve with
+  the lap it is told against. The comments are one press away, beside it.
+- A recording in a low window: every corner with its speed on the way out, a higher curve, and the
+  keys for the next corner under the film.
 - A lap's page says how good each corner was, against the quickest lap there and your lap before,
   with the corners' numbers on the track. The thirds "to best" and "Laps like this one" are gone.
 - Your own page begins with each track and your best time there; Laps, Progress, Goals and Saved
@@ -34,3 +38,6 @@
 - Back from a lap laid over another leads to that other, and no longer out of the app.
 - On a track's page the names in a record's history are whole on a phone, and Corners, Laps and
   About open at their beginning.
+- On a lap the keys 1 to 9 work after Tab too, and in a recording Alt and an arrow no longer change
+  the tab.
+- By keys through a club's page as it comes in: what has the focus stays in sight.

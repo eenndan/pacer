@@ -36,7 +36,7 @@ if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff
 else {
   const count = async () => (await nobody.ask('social/post', id)).commentCount, n = await count(), r = (await reportsOf(boss)).find((x) => x.aboutId === said.id)
   ok('staff read it', r.times === 1 && r.by === 'ties_ben' && r.reasons[0] === 'Rude or hateful')
-  await boss.ask('more/staff/decide', r.key, 'hide')
+  await boss.ask('more/staff/decide', r.key, 'hide', 'Not here')
   ok('hidden for others at once, and counted so; its writer sees it', !(await sees(cid)).includes(said.id) && (await sees(amy)).includes(said.id) && (await count()) === n - 1 && await amy.fails('forbidden', 'social/editComment', said.id, 'x'))
   ok('settled once', await boss.fails('invalid', 'more/staff/decide', r.key, 'nothing') && !(await reportsOf(boss)).some((x) => x.aboutId === said.id) && (await reportsOf(boss, true)).some((x) => x.aboutId === said.id && x.outcome === 'hide'))
   const settled = (await reportsOf(boss, true)).find((x) => x.aboutId === said.id)
@@ -51,7 +51,7 @@ else {
   const p = `ties_x${run}`.slice(0, 20), bad = await as(p), his = await bad.ask('social/comment', id, `spam ${run}`), m = await count()
   await bad.ask('social/follow', 'ties_cid'); await bad.ask('social/likeComment', answer.id)
   const fans = (await u(cid, 'ties_cid')).followers
-  await boss.ask('more/staff/ban', p)
+  await boss.ask('more/staff/ban', p, true, 'Not here')
   ok('shut out: nowhere, signed out, counted nowhere', await cid.fails('not-found', 'social/user', p) && (await bad.ask('social/me')) === null && !(await sees(cid)).includes(his.id) && (await count()) === m - 1 && (await u(cid, 'ties_cid')).followers === fans - 1 && !(await cid.ask('social/comments', id)).find((c) => c.id === answer.id).likeCount)
   await boss.ask('more/staff/ban', p, false)
   ok('let in again, their words are back', (await sees(cid)).includes(his.id) && (await count()) === m && await boss.fails('invalid', 'more/staff/ban', 'ties_staff'))

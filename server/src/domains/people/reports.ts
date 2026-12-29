@@ -242,6 +242,8 @@ const saidOf = (x: { ref: string; words: string; name: string | null; mail: stri
 const notOwn = async (c: Ctx, whose: string | null): Promise<void> => { if (whose === c.who && await c.one(sql`SELECT 1 FROM users WHERE staff = 1 AND banned_at IS NULL AND id <> ${c.who}`)) throw no('That is about you: somebody else of staff decides it.') }
 /** What staff wrote to those it is about. */
 const wrote = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : plainText(text(v).trim().slice(0, 500)) || undefined)
+/** The same where it cannot be left out (SRV-102): whoever has something hidden, or an account shut, reads it, and nobody can object to what was not said. */
+const owed = (v: unknown): string => { const s = wrote(v); if (!s) throw no('Write why, in a few words: they read it.'); return s }
 export const staffTable: Table = {
   health: async (c: Ctx) => { staff(c); return health(c) },
   /** Open ones, those that wait the longest first, so that no number of new ones puts them out of sight; or with `done` the settled, the latest first. Each thing once with how many said so. */
@@ -272,8 +274,9 @@ export const staffTable: Table = {
   },
   /** Settles every open report about the same thing: nothing is wrong with it, it is hidden, or whoever made it is shut out. `key`: a report's, as `reports` has it. */
   decide: async (c: Ctx, key: unknown, outcome: unknown, words?: unknown) => {
-    const me = staff(c), what = OUTCOMES.find((o) => o === outcome), why = wrote(words)
+    const me = staff(c), what = OUTCOMES.find((o) => o === outcome)
     if (!what) throw no('Pick what is to be done.')
+    const why = what === 'hide' || what === 'ban' ? owed(words) : wrote(words)
     const r = await c.one<Row>(sql`SELECT * FROM reports WHERE id = ${text(key)}`)
     if (!r) throw lost('That report')
     if (r.done_at) throw no('That report was settled already.')
@@ -321,14 +324,14 @@ export const staffTable: Table = {
   },
   hide: async (c: Ctx, kind: unknown, id: unknown, on: unknown = true, reason?: unknown) => {
     staff(c)
-    const why = wrote(reason)?.slice(0, 200)
+    const why = (on === false ? wrote(reason) : owed(reason))?.slice(0, 200)
     if (on === false && typeof kind === 'string' && Object.hasOwn(HIDES, kind)) { const [table, by] = HIDES[kind as HiddenKind]; await notOwn(c, (await c.one<{ by: string | null }>(sql`SELECT ${new Sql(`${by} AS "by" FROM ${table}`, [])} WHERE id = ${text(id)}`))?.by ?? null) }
     await hide(c, kind, id, on !== false, why, (who) => [logged(c, on !== false ? 'hide' : 'show', String(kind), text(id), who, why)])
   },
   /** What a link names, for what was told in words: whoever wrote it may not have seen it, staff may take it away all the same. What it is comes back, not what it says. */
   hideAt: async (c: Ctx, link: unknown, reason?: unknown): Promise<{ kind: string; id: string }> => {
     staff(c)
-    const at = leadsTo(text(link)), why = wrote(reason)?.slice(0, 200)
+    const at = leadsTo(text(link)), why = owed(reason).slice(0, 200)
     if (!at || !Object.hasOwn(HIDES, at.kind)) throw no('That is no link to a lap, a comparison, a club or a challenge.')
     if (!(await hide(c, at.kind, at.id, true, why, (who) => [logged(c, 'hide', at.kind, at.id, who, why)]))) throw no('That is out of sight already.')
     return { kind: at.kind, id: at.id }
@@ -338,7 +341,7 @@ export const staffTable: Table = {
     staff(c)
     const u = await c.one<{ id: string }>(sql`SELECT id FROM users WHERE handle = ${text(handle).toLowerCase()}`)
     if (!u) throw lost('That driver')
-    const why = wrote(words)
+    const why = on === false ? wrote(words) : owed(words)
     await ban(c, u.id, on !== false, (who) => [logged(c, on !== false ? 'ban' : 'unban', 'driver', u.id, who, why)], why)
   },
   /** All that staff did, the latest first. */
@@ -355,7 +358,7 @@ export const staffTable: Table = {
   },
   /** `back`: the account is opened again; else it stays shut. They are told either way, with what staff wrote. */
   answer: async (c: Ctx, id: unknown, back: unknown, words?: unknown) => {
-    const me = staff(c), why = wrote(words), o = await c.one<{ user_id: string; email: string | null; handle: string }>(sql`SELECT o.user_id, u.email, u.handle FROM objections o JOIN users u ON u.id = o.user_id WHERE o.id = ${text(id)} AND o.done_at IS NULL`)
+    const me = staff(c), why = back === false ? owed(words) : wrote(words), o = await c.one<{ user_id: string; email: string | null; handle: string }>(sql`SELECT o.user_id, u.email, u.handle FROM objections o JOIN users u ON u.id = o.user_id WHERE o.id = ${text(id)} AND o.done_at IS NULL`)
     if (!o) throw lost('That objection')
     if (typeof back !== 'boolean') throw no('Pick what is to be done.')
     // Of two of staff at once the first answers, and one mail goes.

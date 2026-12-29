@@ -49,6 +49,6 @@ const s2 = (ms: number) => `${hundredths(ms)} s`
 /** One sentence under the headline: the two largest that are told. `you`: the reader's laps. */
 export function usuallySays(u: Usually, name: string): string {
   const you = name === 'You', top = (sign: 1 | -1) => u.rows.filter((r) => r.told && sign * r.ms > 0).sort((p, q) => sign * (q.ms - p.ms)).slice(0, 2), lose = top(1), win = top(-1)
-  const list = (v: typeof lose) => v.map((r) => `${s2(r.ms)} in ${r.name.replace(' and out of it', ' with the way out')} on ${r.n} of ${r.of} laps`).join(', ')
+  const list = (v: typeof lose) => v.map((r) => `${s2(r.ms)} in ${r.name} on ${r.n} of ${r.of} laps`).join(', ')
   return lose.length ? `Usually ${you ? 'you lose' : `${name} loses`} ${list(lose)}.` : win.length ? `Usually ${you ? 'you are' : `${name} is`} quicker: ${list(win)}.` : 'No usual loss that GPS can tell in any one place.'
 }
