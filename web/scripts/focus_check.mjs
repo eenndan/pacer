@@ -6,7 +6,6 @@ import { join } from 'node:path'
 const web = new URL('..', import.meta.url).pathname
 /** By file, the word in it, and why it waits. */
 const WAITS = [
-  ['src/app/App.tsx', 'heading.current', 'a recording opens: until then its page is hidden'],
   ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],
   ['src/app/FilmAgain.tsx', '.slot-video .player-btn', 'the film is opened first, and brings its own buttons'],
   ['src/app/panels.ts', '.steadier .switch', 'another part of the page is drawn first, and it is scrolled to'],

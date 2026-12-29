@@ -301,7 +301,7 @@ export default {
     const look = async (what, box, figures) => {
       for (const theme of ['light', 'dark']) {
         await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
-        await page.waitForTimeout(250)
+        await drawn(page)
         const { all, wrong: laid } = await page.evaluate(words), at = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom] }, box), down = await page.evaluate(() => scrollY), drawn = figures ? await page.evaluate(inCanvases, figures) : []
         const shot = (await page.screenshot({ scale: 'css' })).toString('base64')
         await page.evaluate(() => document.documentElement.toggleAttribute('data-wordless', true))
