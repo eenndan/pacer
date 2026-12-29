@@ -1,5 +1,6 @@
 ### Changed
 - A lap pressed on Home opens with what Home knows of it, and its page is asked for at the press.
+- The first video saved or made on a slow line begins sooner: its files are asked for all at once.
 - Your own page, Compare and the start of the app are there sooner on a slow line.
 - The web app is lighter: 70 KB less to keep on the device, and a sample film asks for 34 KB less.
 
