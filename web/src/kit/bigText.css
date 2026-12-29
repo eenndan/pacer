@@ -149,3 +149,10 @@
 :root[data-big] body { --fit: 9999px; --low: 9999px; }
 /* What a review says of a place, under it and not beside it: "Answered already" found no room there. */
 @media (max-width: 16rem) { :root[data-big] .rn-one { flex-direction: column; } :root[data-big] .rn-what { width: 100%; } }
+/* The analysis on a phone (SRV-105): the question over the map was cut through its second line, and heads ran under their buttons. */
+:root[data-big] .pane-video { position: relative; top: 0; } :root[data-big] .side-head { top: var(--bar-t); }
+:root[data-big] .map-ctl.map-ask { height: auto; flex-wrap: wrap; padding-block: var(--s2); } :root[data-big] .map-ask > b { flex-basis: 100%; line-height: 1.25; } :root[data-big] .slot-map:has(.map-ask) { height: calc(min(66vw, 320px) + 13rem); }
+:root[data-big] .pane-head { height: auto; min-height: 42px; } :root[data-big] .pane-head h2 { white-space: normal; }
+/* A table of figures at one and a half times and not at twice: the difference, which one comes for, was cut off at the right of every row, and was read by going sideways in each (SRV-105). */
+@media (max-width: 30rem) { :root[data-big] :is(.cs-all table, .cs-card, .cs-panel table, .laps) { zoom: .72; } }
+:root[data-big] .cb-dates { display: flex; flex-direction: column; }

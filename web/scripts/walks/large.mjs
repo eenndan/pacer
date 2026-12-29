@@ -1,6 +1,6 @@
 // What a press opens, at 400 % (320 by 256) and with letters twice as big (SRV-105): the pages themselves are `every-route-large`'s. Loaded by ../smoke.mjs, which says how to run them.
 import { addresses, oneHour } from '../addresses.mjs'
-import { engine, expect, PHONE } from '../smoke-kit.mjs'
+import { engine, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 const NOT = /^(Delete|Remove everything|Sign out|Choose a folder|Choose|Add (your )?video|Open a (friend's )?file|Record|Play|Pause|Mute|Sound|Follow|Like|Save this)/
 /** In the page: what of the sheet on top cannot be read or reached. */
@@ -80,5 +80,32 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
 }
 export default {
   'every-sheet-at-400': { as: {}, walk: every('400 %', { width: 320, height: 256 }, 16) },
+  /** An opened recording and Compare, whose pictures stay in sight: there is room under them, and all that Export asks can be come to. */
+  'recording-at-400': { as: {}, walk: async ({ page, ctx, go, on, step }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await page.setViewportSize({ width: 320, height: 256 })
+    const room = async (what) => { const is = await page.evaluate(() => { const all = [...document.querySelectorAll('body *')].filter((e) => /fixed|sticky/.test(getComputedStyle(e).position) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('dialog')).map((e) => e.getBoundingClientRect()).filter((r) => r.width > innerWidth / 2 && r.height > 8); return all.reduce((n, r) => n + Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)), 0) }); expect(is < 140, `${what}: ${Math.round(is)} of 256 px stand still`) }
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await page.locator('.side-head').waitFor()
+    await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' }))
+    await room('an opened recording')
+    step('export')
+    await page.locator('.xp-open').click()
+    const last = page.locator('.xp-foot button').last()
+    await last.waitFor()
+    for (const e of [page.locator('.xp-side button').first(), page.locator('.xp-side button').last(), last]) { await e.scrollIntoViewIfNeeded(); expect(await e.evaluate((b) => { const r = b.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.contains(o) }), `"${await e.innerText()}" cannot be reached`) }
+    await page.keyboard.press('Escape')
+    step('letters twice as big: the figures')
+    await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+    await page.setViewportSize({ width: 390, height: 844 })
+    const cut = (sel) => page.locator(sel).evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.textContent.trim().slice(0, 20)))
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/compare/s156/s1?t=corners')
+    await page.locator('.cs-all td[data-is]').first().waitFor()
+    await until(page, () => 'big' in document.documentElement.dataset && document.querySelector('.cs-all td[data-is]').getBoundingClientRect().right <= innerWidth + 1, 'what is lost in each part is cut off at the right')
+    expect(!(await cut('.cs-all td, .cs-card:first-child td')).length, `cut off at the right: ${await cut('.cs-all td, .cs-card:first-child td')}`)
+  } },
   'every-sheet-in-large-letters': { as: PHONE, walk: every('letters of 200 %', { width: 390, height: 844 }, 32) },
 }
