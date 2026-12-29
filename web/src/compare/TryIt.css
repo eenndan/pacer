@@ -9,3 +9,5 @@
 .cs-phone .ti { align-content: start; min-height: 138px; } @media (max-width: 374px) { .cs-phone .ti { min-height: 161px; } } .cs-phone[data-tips] .cs-share > .primary { background: var(--sf2); color: var(--fg); }
 @media (max-width: 640px) { :root:not([data-big]) .cs-phone:not([data-short]) .ti[data-chosen] .k-delta { display: none; } }
 :is(:root[data-big] .cs-phone, .cs-phone[data-short])[data-tips] .cs-why { display: none; }
+/* On a phone it took the button under the thumb out of sight. */
+@media (max-width: 767px) { .ti-why.wide { display: none; } }

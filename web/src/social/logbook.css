@@ -8,5 +8,5 @@
 .your-tracks { overflow-wrap: anywhere; outline: none; } .your-tracks p { margin: 0; } .your-tracks ul { list-style: none; margin: var(--s3) 0 0; padding: 0; }
 .your-tracks li { display: flex; align-items: center; gap: var(--s3); min-height: 88px; padding: var(--s2) 0; } .your-tracks li + li { border-top: 1px solid var(--hair); }
 .track-art { position: relative; flex: none; width: 72px; height: 72px; border-radius: var(--r-m); overflow: hidden; display: grid; place-items: center; background: var(--sf2); } .track-art .lib-over { display: none; }
-.your-tracks li p { flex: 1; min-width: 0; } .your-tracks li p :is(b, .k-meta) { display: block; } .track-acts { display: flex; }
+.your-tracks li p { flex: 1; min-width: 0; } .your-tracks li p :is(b, a, .k-meta) { display: block; } .your-tracks li a { color: var(--me); font-size: 14px; padding: 4px 0; } .track-acts { display: flex; }
 .lib-name { display: flex; flex-wrap: wrap; flex: 1; gap: var(--s2); } .lib-name input { flex: 1 1 160px; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 16px; }

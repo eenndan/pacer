@@ -32,7 +32,7 @@ export default {
     await page.locator('.dr-head p', { hasText: 'This is the quickest Senior lap here.' }).waitFor()
   } },
   // What a stranger, a week and a tablet had stopped at on it (SRV-101, 105).
-  'back-from-the-record': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, step }) => {
+  'back-from-the-record': { as: { viewport: { width: 1190, height: 900 } } /* wider it has "Compare" alone (SRV-103) */, walk: async ({ page, go, step }) => {
     await go('?social-as=apex_otter#/lap/s11')
     const chip = page.getByRole('group', { name: 'Laid over it' }).getByRole('button', { name: /^Record / })
     await chip.scrollIntoViewIfNeeded()

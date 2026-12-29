@@ -104,6 +104,7 @@ function Side({ session, view }: { session: Session; view?: Session | null | und
   // SRV-35: the other tabs are of the measured laps
   const list = TABS.filter(([t]) => (t !== 'track' || narrow) && (!view || t === 'track' || t === 'laps') && (t !== 'coach' || session.coaching) && (t === 'laps' || t === 'track' || session.laps.length))
   const key = (e: KeyboardEvent): void => {
+    if (e.altKey) return   // the next corner's: who had pressed "Corners" came to "Coaching" with the keys that stand under the film (SRV-103)
     const i = list.findIndex(([t]) => t === tab), n = list.length
     const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
     if (to === undefined) return
@@ -150,7 +151,8 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
     const el = box.current!
     applySizes(el)
     // by the room there is, not the window's width: the rail beside the page opens and closes
-    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < 1230 * TEXT)
+    // In a low window one of 1280 has them too: under each other the map and the tabs had 216 and 310 px, and of seven corners two were to be seen (SRV-103).
+    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < (innerHeight < 760 && matchMedia('(pointer: fine)').matches ? 1120 : 1230) * TEXT)
     const ro = new ResizeObserver(fit)
     fit()
     ro.observe(el)
@@ -219,13 +221,14 @@ export function App(props: AppProps) {
 
   // WEB-42: when a session view mounts, focus goes to its heading once — only if it was lost (on
   // the page body, or on a drop-screen control that is now hidden), never taken from a control.
+  // With the page, not after it: social/keepPlace.ts sees to what nobody has, and had whoever opened a kept one in the navigation (SRV-105).
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    setPanels({ max: null, picker: false })
+  useEffect(() => setPanels({ max: null, picker: false }), [session])
+  useLayoutEffect(() => {
     const el = heading.current
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !a.isConnected || a.offsetParent === null
-    if (el && lost) el.focus({ preventScroll: true })
+    if (el && lost) (el.getClientRects().length ? el : document.querySelector<HTMLElement>('.session [role=tab][aria-selected=true]'))?.focus({ preventScroll: true })   // a phone shows no heading
   }, [session])
 
   return (

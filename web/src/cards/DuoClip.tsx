@@ -267,12 +267,13 @@ function DuoClip(props: { of: () => Promise<DuoOf> }) {
 const open = (from: HTMLElement, of: () => Promise<DuoOf>) => openSheet(from, 'Save a clip', () => <DuoClip of={of} />)
 /** Of two laps on the comparison's table, with its own answer. */
 export const duoOf = (from: HTMLElement, of: DuoOf): void => open(from, async () => of)
-/** Of any two laps here, by their names: `ref` is the one the other is held against. `base`: as in analyses/compared.ts. */
-export const duoOfIds = (from: HTMLElement, ref: string, lap: string, base: 0 | 1 = 0): void => open(from, async () => {
+/** Of any two laps here, by their names: `ref` is the one the other is held against. `base`: as in analyses/compared.ts. `at`: the part that is meant, in the metres of `ref`: from C6 a clip of C2 was offered (SRV-104.37). */
+export const duoOfIds = (from: HTMLElement, ref: string, lap: string, base: 0 | 1 = 0, at?: { atM: number; toM?: number }): void => open(from, async () => {
   const [a, b] = await Promise.all([slotOf(ref), slotOf(lap)])
   if (!a || !b) throw new Error('One of the two laps is not here any more.')
   const no = fits(a, b)
   if (no) throw new Error(no)
   const slots: Pair<Slot> = [a, b], [ta, tb, outline] = await Promise.all([telemetryFor(a), telemetryFor(b), outlineFor(slots)])
-  return { slots, at: [0, 1], answer: await askCompare({ laps: [ta, tb], ref: base, outline }) }
+  const answer = await askCompare({ laps: [ta, tb], ref: base, outline }), f = at && (at.atM + (at.toM ?? at.atM)) / 2 / a.post.trace.lengthM, part = f === undefined ? -1 : answer.parts.findIndex((p) => f >= p.from && f <= p.to)
+  return { slots, at: [0, 1], answer, ...(part < 0 ? {} : { part }) }
 })

@@ -6,7 +6,7 @@ import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/c
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
 import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
-import { keep, keeps, last, missed as isLeft, says, turn, turnOver, who } from './seen'
+import { keep, keeps, last, missed as isLeft, noMore, noRaces, raceKeys, says, turn, turnOver, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
@@ -103,7 +103,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   if (!is) {
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => { first(r); return r.text() }).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) {
       const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
       going.set(key, q)
@@ -113,6 +113,15 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   const text = await is
   // Each has its own: a page may change what it was given.
   try { return text === null ? null : answerIn(JSON.parse(text) as Answer) } catch { return null }
+}
+/** The first answer after Pacer was opened says whether the terms have another wording than this person accepted (server/src/domains/account/texts.ts): then they are asked, once. A later one
+ *  does not: nobody is asked in the middle of something. An app on a phone is not opened for weeks, only come back to: after a while away that is an opening too. */
+let opened = false, away = Infinity
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (Date.now() - away >= 5 * 60_000) opened = false })
+function first(r: Response): void {
+  if (opened || !r.ok) return
+  opened = true
+  if (r.headers.get('x-texts') && !AS) void import('./signin').then((m) => m.newWording()).catch((e: unknown) => console.warn('[texts]', e))
 }
 const bodyOf = async (args: readonly unknown[]): Promise<string> => JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
 const files = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === 'object' && Object.values(v).some(files))
@@ -135,7 +144,12 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     const a = await send(path, body, (then = turn()))
     if (!a) { const was = await last(path, body); if (was) { old = true; reached(false); fromHere(); return was.v } }
     return told(a)
-  }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
+  }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => {
+    if (missed(e)) { if (!BESIDE.test(path)) gaveUp() } else if ((path === 'more/clubs/top' || (keeps(path) && path !== 'social/telemetry')) && typeof args[0] === 'string' && e instanceof SocialError && e.code === 'not-found') noMore(args[0])
+    throw e
+  }) as T
+  // Nor is somebody in it whose session ran out, and then what they typed is still to go: first it is asked who reads.
+  if (path === 'more/clubs/top' && !(v as { member: boolean }).member && raceKeys().length) void once('social/me', []).then((me) => { if (me) noRaces(args[0] as string) }, () => {})
   // Three answers say who reads; signing out is api.ts `clean`.
   const tells = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (tells && !says((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '', then)) {

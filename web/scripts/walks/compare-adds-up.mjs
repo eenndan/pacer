@@ -13,7 +13,7 @@ export default Object.fromEntries([['compare-adds-up'], ['compare-adds-up-phone'
   step('a trade')
   const titles = await list.locator('h2').allInnerTexts(), groups = await list.evaluate((e) => { const out = {}; let at = ''; for (const x of e.querySelectorAll('h2, li')) { if (x.tagName === 'H2') at = x.textContent; else (out[at] ??= []).push(x.querySelector('.what b').textContent) } return out })
   const lost = groups['Where you lose time'], traded = groups[titles.find((t) => /^Traded/.test(t))]
-  expect(!lost.some((t) => /C8/.test(t)) && traded?.join() === 'C8 and out of it', `lost: ${lost}; traded: ${traded}`)
+  expect(!lost.some((t) => /C8/.test(t)) && traded?.join() === 'C8 with the way out', `lost: ${lost}; traded: ${traded}`)
   const top = await list.locator('ol:not(li ol) > li > .cs-row .ls-ms').allInnerTexts(), left = of(await list.locator('.cs-more').last().innerText().then((t) => t.split(':')[1])), all = top.reduce((s, t) => s + of(t), left), gap_ = of(/[\d.]+(?=\s+s\b)/.exec(await page.locator('.cs-first b').innerText())[0])
   expect(Math.abs(all - gap_) < 0.0015, `the rows ${top.map(of)} and ${left} come to ${all.toFixed(3)}, the gap is ${gap_}`)
   step('the rows of a corner that is chosen')

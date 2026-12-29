@@ -128,23 +128,23 @@ function ByLink(p: { link: string; close: () => void }) {
   return (
     <form class="si stf-sure" onSubmit={(e) => void go(e)}><p>A lap, a comparison, a club or a challenge. Nobody but its author sees it then, and they are told. Open the link first: it is what somebody typed.</p>
       <label>Link<input required value={link} onInput={(e) => { put(e.currentTarget.value); say(null) }} /></label>
-      <label>Why? They read this<textarea rows={3} maxLength={200} value={why} onInput={(e) => write(e.currentTarget.value)} /></label>
+      <label>Why? They read this<textarea rows={3} maxLength={200} required value={why} onInput={(e) => write(e.currentTarget.value)} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
-      <button type="submit" class="k-btn big wide danger" disabled={busy || !link.trim()}>Hide it</button></form>
+      <button type="submit" class="k-btn big wide danger" disabled={busy || !link.trim() || !why.trim()}>Hide it</button></form>
   )
 }
 /** Before what is felt by whoever it is about: why, in words they are sent. Null: not done. */
 async function sure(r: StaffReport, what: Outcome): Promise<string | null> {
   let why: string | null = null
-  await openSheet({ title: what === 'ban' ? `Shut @${r.who!.handle}'s account?` : what === 'hide' ? `Hide the ${KIND[r.kind].toLowerCase()}?` : what === 'done' ? 'Was something done?' : 'Is nothing wrong?' }, (close) => <Why line={what === 'ban' ? 'They are signed out, and nothing of theirs is seen any more. Undo brings back all but their likes and whom they follow.' : what === 'hide' ? 'Nobody but its author sees it then. Undo brings it back.' : what === 'done' ? 'Whoever wrote hears that you did something about it.' : 'Whoever wrote hears that it stays.'} hint={r.reasons.join(', ')} act={what === 'ban' ? 'Shut the account' : what === 'hide' ? 'Hide it' : 'Send the answer'} danger={what === 'ban' || what === 'hide'} done={(w) => { why = w; close() }} />)
+  await openSheet({ title: what === 'ban' ? `Shut @${r.who!.handle}'s account?` : what === 'hide' ? `Hide the ${KIND[r.kind].toLowerCase()}?` : what === 'done' ? 'Was something done?' : 'Is nothing wrong?' }, (close) => <Why message={r.kind === 'message' && (what === 'ban' || what === 'hide')} line={what === 'ban' ? 'They are signed out, and nothing of theirs is seen any more. Undo brings back all but their likes and whom they follow.' : what === 'hide' ? 'Nobody but its author sees it then. Undo brings it back.' : what === 'done' ? 'Whoever wrote hears that you did something about it.' : 'Whoever wrote hears that it stays.'} hint={r.kind === 'message' ? undefined : r.reasons.join(', ')} must={what === 'ban' || what === 'hide'} act={what === 'ban' ? 'Shut the account' : what === 'hide' ? 'Hide it' : 'Send the answer'} danger={what === 'ban' || what === 'hide'} done={(w) => { why = w; close() }} />)
   return why
 }
-function Why(p: { line: string; hint?: string; act: string; danger?: boolean; done: (why: string) => void }) {
+function Why(p: { line: string; hint?: string; act: string; danger?: boolean; /** Not to be left out: whoever it is about reads it. */ must?: boolean; /** Of a conversation: whoever wrote it knows who could read it. */ message?: boolean; done: (why: string) => void }) {
   const [text, write] = useState('')
   return (
-    <form class="si stf-sure" onSubmit={(e) => { e.preventDefault(); p.done(text.trim()) }}><p>{p.line}</p>
-      <label>Why? They and whoever reported it read this<textarea rows={3} maxLength={500} placeholder={p.hint} value={text} onInput={(e) => write(e.currentTarget.value)} /></label>
-      <button type="submit" class={`k-btn big wide ${p.danger ? 'danger' : 'primary'}`}>{p.act}</button></form>
+    <form class="si stf-sure" onSubmit={(e) => { e.preventDefault(); p.done(text.trim()) }}><p>{p.line}</p>{p.message ? <p>Its author reads what you write. Name the rule, not what was reported or by whom.</p> : null}
+      <label>Why? They and whoever reported it read this<textarea rows={3} maxLength={500} required={p.must} placeholder={p.hint} value={text} onInput={(e) => write(e.currentTarget.value)} /></label>
+      <button type="submit" class={`k-btn big wide ${p.danger ? 'danger' : 'primary'}`} disabled={p.must && !text.trim()}>{p.act}</button></form>
   )
 }
 /** Those who are shut out and say that it is wrong. */
@@ -153,7 +153,7 @@ function Objections() {
   if (!got.data?.length) return got.error ? <Failed line={got.error} retry={got.retry} /> : null
   const answer = async (o: Objection, back: boolean) => {
     let why: string | null = null
-    await openSheet({ title: back ? `Open @${o.who.handle}'s account again?` : `Leave @${o.who.handle}'s account shut?` }, (close) => <Why line="They get a mail that says so." act={back ? 'Open it again' : 'Leave it shut'} done={(w) => { why = w; close() }} />)
+    await openSheet({ title: back ? `Open @${o.who.handle}'s account again?` : `Leave @${o.who.handle}'s account shut?` }, (close) => <Why line="They get a mail that says so." must={!back} act={back ? 'Open it again' : 'Leave it shut'} done={(w) => { why = w; close() }} />)
     if (why === null || busy) return
     set(true)
     try { await ask('more/staff/answer', [o.id, back, why || undefined]); got.set((all) => all.filter((x) => x.id !== o.id)); toast(back ? 'Open again' : 'It stays shut') } catch (e) { toast(lineOf(e), { bad: true }) }

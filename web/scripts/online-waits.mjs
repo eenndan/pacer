@@ -2,7 +2,7 @@
 // And a Chrome that draws nothing more is woken (not one with a folder of its own, as `homescreen` has), as beside the walks of the app alone (awake.mjs).
 import { chromium } from 'playwright'
 import { AWAKE, awake } from './awake.mjs'
-import { guardWaits } from './wait-guard.mjs'
+import { guardWaits, tellsWhy } from './wait-guard.mjs'
 
 const launch = chromium.launch.bind(chromium)
 let times = 0
@@ -25,7 +25,7 @@ chromium.launch = async (o = {}) => {
   const b = await launch({ ...o, args: [...(o.args ?? []), ...AWAKE] }), look = awake(b, woke, 3, 2000), open = b.newContext.bind(b)
   b.newContext = async (...a) => { const c = await open(...a); c.on('page', (p) => { keepsake(p); void look(p); void slowed(p) }); return c }
   const p = await b.newPage()
-  guardWaits(p)
+  tellsWhy(guardWaits(p))
   await p.close()
   return b
 }

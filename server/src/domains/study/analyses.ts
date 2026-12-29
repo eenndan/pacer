@@ -146,6 +146,14 @@ export const analyses = {
     tell(c, [x.to_id, c.who], { names: ['analysis-talk'] })
     return { id: cid, analysisId: id, author: me.user, text: x.text, at: x.at, ...(x.at_m === null ? {} : { atM: x.at_m }), mine: true }
   },
+  /** One's own words alone, also where the comparison is not to be seen any more. */
+  unsayAnalysis: async (c, word: unknown): Promise<void> => {
+    need(c)
+    const w = await c.one<{ analysis_id: string }>(sql`DELETE FROM analysis_comments WHERE id = ${idIn(word)} AND author_id = ${c.who} RETURNING analysis_id`)
+    if (!w) throw lost('That')
+    await c.run(recountAnalyses(sql`id = ${w.analysis_id}`))
+    tell(c, [c.who, ...(await c.all<{ id: string }>(sql`SELECT author_id AS id FROM analyses WHERE id = ${w.analysis_id}`)).map((x) => x.id)], { names: ['analysis-talk'] })
+  },
 } satisfies Table
 
 /** For people/reports.ts: one comment as the reader has it before them. */
