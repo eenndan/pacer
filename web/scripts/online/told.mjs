@@ -36,7 +36,7 @@ try {
   await say.waitFor()
   const box = await say.boundingBox()
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
-  await boss.page.waitForTimeout(800)
+  await boss.page.waitForTimeout(800)   // nothing is to come: anything above it
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
   if (late) {
     // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
@@ -233,7 +233,7 @@ try {
   const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
   await colours.getByRole('button', { name: 'Answer', exact: true }).click(); ok('the field that a press opens has the cursor', await colours.getByRole('textbox', { name: 'Answer' }).evaluate((e) => e === document.activeElement)); await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
   await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
-  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
+  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.news.getByText('2 coming').waitFor(); await ben.page.waitForTimeout(800)   // nothing is to come: the first answer over the second
   ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
   await ben.page.unrouteAll({ behavior: 'wait' })
   ok('Ann, whose page is open, is told nothing of it', await ann.news.getByText("1 coming · 1 can't").count() === 1)
@@ -246,7 +246,7 @@ try {
   const day = ann.news.locator('.to-one', { hasText: 'Practice day' })
   await day.getByRole('textbox', { name: 'Answer' }).fill('My kart is sold')
   await ann.button("I can't").click(); await ann.page.waitForTimeout(300); await day.getByRole('button', { name: 'Send' }).click()
-  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
+  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)   // nothing is to come: the first answer over the second
   ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
   await ann.page.unrouteAll({ behavior: 'wait' })
 
@@ -259,7 +259,7 @@ try {
   ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
   const oldest = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
   await oldest.getByRole('button', { name: 'Answer', exact: true }).click(); await oldest.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await oldest.getByRole('button', { name: 'Send' }).click()
-  await oldest.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)
+  await oldest.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)   // nothing is to come: the news without it
   ok('and answered like any other', await oldest.locator('.to-lines').getByText('I was there').count() === 1)
 
   now('taken back')

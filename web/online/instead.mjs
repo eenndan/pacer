@@ -228,7 +228,7 @@ export const WORDS = [
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],
   ['stories/StoryRow.tsx', '  useEffect(() => { void whoReads()', '  useBack(error ? retry : undefined)\n  useEffect(() => { void whoReads()'],
-  ['stories/StoryRow.tsx', 'aria-busy={!data}', 'aria-busy={!data && !error}'],
+  ['stories/StoryRow.tsx', 'aria-busy={!data || !asked}', 'aria-busy={(!data && !error) || !asked}'],
   ['stories/StoryRow.tsx', '<i class="k-skel" />', "<i class={error ? 'k-skel off-still' : 'k-skel'} />"],
   ['stories/StoryRow.tsx', "import './row.css'", "import { useBack } from '../../online/offline'\nimport './row.css'"],
   // ---- at the top of Home and on Messages (top.ts, requests.ts)

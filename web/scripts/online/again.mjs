@@ -49,7 +49,7 @@ try {
       const heard = page.waitForResponse((r) => r.url().endsWith(path))
       await press(true)
       await heard
-      await page.waitForTimeout(300)
+      await page.waitForTimeout(300)   // nothing is to come: a second one
       const n = await count()
       ok(`${name}: once`, cut > was + 1 && n === 1, `(${n} times, cut ${cut - was})`)
     } catch (e) { ok(name, false, e.message.split('\n').slice(0, 4).join(' ')) }
@@ -63,8 +63,10 @@ try {
     // Two that say the same are two; and what was begun meanwhile stays, after what comes back.
     const f = page.getByRole('textbox', { name: say })
     await f.fill('Yes'); await f.press('Enter'); await f.fill('Yes'); await f.press('Enter')
-    await page.waitForTimeout(1500)
-    ok('the same said twice is there twice', (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'Yes').length === 2)
+    const yes = async () => (await ask('community/messages/messages', t.id)).items.filter((m) => m.text === 'Yes').length
+    for (let i = 0; i < 100 && await yes() < 2; i++) await page.waitForTimeout(150)
+    await page.waitForTimeout(500)   // nothing is to come: a third
+    ok('the same said twice is there twice', await yes() === 2)
     await lose('community/messages/send', async () => { await f.fill('And then') })
     await f.fill('First'); await f.press('Enter')
     await page.waitForTimeout(500); await givenUp('community/messages/send')
@@ -123,7 +125,7 @@ try {
     await at.addInitScript(() => new MutationObserver((_, o) => { const f = document.querySelector('.dy-talk input'); if (!f) return; o.disconnect(); f.value = 'Early'; f.dispatchEvent(new Event('input', { bubbles: true })) }).observe(document, { childList: true, subtree: true }))
     await at.goto(`${BASE}/#/day/${day.id}`)
     await at.locator('.dy-talk input').waitFor()
-    await at.waitForTimeout(1000)
+    await at.waitForTimeout(1000)   // nothing is to come: an empty field in its place
     const is = await at.locator('.dy-talk input').inputValue()
     ok('what is typed on a day as the field comes stays', is === 'Early', `"${is}"`)
     await at.close()
