@@ -61,6 +61,8 @@ const NO_RECORD = 'none'
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
+/** A day is looked for by its best lap: one's own, and of one track. */
+const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => driven(k) && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && own.every((k) => trackAt(k.rec) === trackAt(own[0]!.rec)) ? <small class="k-meta">{plural(of.length, 'run')}, {of.length > own.length ? 'your ' : ''}best {lapTime(Math.min(...t))}</small> : null }
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files, demo } = store.get(), refs = refsOf(files), r = s && !demo && refs[0] ? homeOf(all, s.key, refs) : undefined
@@ -91,12 +93,12 @@ const IDEAL = 'The quickest time through each corner and each straight, stitched
 interface SheetOf { k: Kept; files?: Files; behind: string; like: string; many: boolean; /** Another of its day is here. */ day: boolean; onOpen: () => void; onGone: (r: Removed) => void; onNamed: (title: string) => void; close: () => void }
 function Sheet(props: SheetOf) {
   const { rec, token, shared } = props.k, name = nameOf(rec), { close } = props
-  const [doing, set] = useState<'name' | 'remove' | null>(null), [busy, setBusy] = useState(false)
+  const [doing, set] = useState<'name' | 'driver' | 'remove' | null>(null), [busy, setBusy] = useState(false)
   const failed = (e: unknown) => { console.error(e); setBusy(false); toast("That wasn't kept: this browser's store refused it. Try again", { bad: true }) }
   const save = (e: SubmitEvent) => {
     e.preventDefault()
     const typed = String(new FormData(e.currentTarget as HTMLFormElement).get('title')).replace(/\s+/g, ' ').trim(), title = typed === rec.name ? '' : typed
-    rename(rec.id, title).then(() => { props.onNamed(title); close() }, failed)
+    ;(doing === 'driver' ? import('../store/pbs').then((m) => m.droveBy([rec], typed)) : rename(rec.id, title)).then(() => { props.onNamed(title); close() }, failed)
   }
   // The record's form is a dialog of its own: this one goes first.
   const record = () => { close(); setTimeout(() => void import('../app/diaryDialog').then((m) => m.editDiary(document.querySelector<HTMLElement>(`[data-id="${CSS.escape(rec.id)}"] .lib-dots`), rec.id)).catch((e) => { console.error(e); toast("The session record didn't open. Try again", { bad: true }) }), 260) }
@@ -104,9 +106,9 @@ function Sheet(props: SheetOf) {
   const sum = figures(rec), ideal = sum?.idealS ?? null, same = ideal !== null && rec.fastestS !== null && Math.abs(ideal - rec.fastestS) < 5e-4, trust = unsure(rec) ? 'provisional' : sum?.trust ?? ''
   const written = summaryLine(rec.diary), note = rec.diary?.notes, [said, more] = props.files ? FILES[props.files] : ['Files …', '']
   const { session: up, demo, files: of } = store.get(), beside = up && !demo && rec.track && up.track.name === rec.track && rec.fastestN !== null && up.summary.fastestN !== null && homeOf([rec], up.key, refsOf(of)) === undefined
-  if (doing === 'name') return (
+  if (doing === 'name' || doing === 'driver') return (
     <form class="lib-form" onSubmit={save}>
-      <input name="title" aria-label={`Name of ${rec.name}`} maxLength={TITLE_MAX} defaultValue={name} autocomplete="off" ref={(i) => { if (i && !i.dataset.on) { i.dataset.on = '1'; i.focus(); i.select() } }} />
+      <input name="title" aria-label={doing === 'driver' ? 'Who drove it? Empty: you' : `Name of ${rec.name}`} placeholder={doing === 'driver' ? 'You' : ''} maxLength={doing === 'driver' ? 40 : TITLE_MAX} defaultValue={doing === 'driver' ? rec.driver : name} autocomplete="off" ref={(i) => { if (i && !i.dataset.on) { i.dataset.on = '1'; i.focus(); i.select() } }} />
       <button type="submit" class="k-btn primary big">Save</button><button type="button" class="k-btn" onClick={() => set(null)}>Back</button>
     </form>
   )
@@ -136,6 +138,7 @@ function Sheet(props: SheetOf) {
       {beside ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare with the open recording" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/best').then((m) => m.beside(rec)) }} /> : null}
       {shared.map((s) => <SheetRow key={s.href} icon={<Icon name="share-network" />} title={`Shared: ${s.label}`} href={s.href} />)}
       <SheetRow icon={<Icon name="sun" />} title="Session record" line={[written, note?.replace(/\s+/g, ' ')].filter(Boolean).join(' · ') || 'Weather, tyres, a note'} onClick={record} />
+      <SheetRow icon={<Icon name="steering-wheel" />} title="Who drove it" line={rec.driver ?? 'You'} onClick={() => set('driver')} />
       <SheetRow icon={<Icon name="pencil-simple" />} title="Rename" line={rec.title ? rec.name : undefined} onClick={() => set('name')} />
       <SheetRow icon={<Icon name="trash" />} title="Remove" line="Its laps and times go. Laps you posted stay" onClick={() => set('remove')} />
     </>
@@ -153,7 +156,7 @@ function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where
         {picking && can ? <span class="lib-pick">{picked || null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
         {bad ? <span class="lib-bad" title={FILES[files][1]}><Icon name="warning-circle" size={16} />{bad}</span> : null}
       </button>
-      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
+      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, rec.driver, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
         <button type="button" class="k-icon-btn lib-dots" aria-label={`More for ${name}`} onClick={props.onMore}><Icon name="dots-three" /></button></div>
     </li>
   )
@@ -244,7 +247,7 @@ export default function Library() {
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -312,9 +315,9 @@ export default function Library() {
           <p class="soc-sr" role="status">{rows.length < all.length ? `${rows.length} of ${plural(all.length, 'recording')}` : plural(all.length, 'recording')}</p>
           {groups.map(([d, of]) => (
             <section key={d || 'all'} aria-label={d || 'Recordings'}>
-              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a> : null}</h2> : null}
+              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <><a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a>{bestToday(of)}</> : null}</h2> : null}
               <ul class="lib-grid">
-                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={byDays && !months ? '' : short(drivenAt(k.rec))} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
+                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={!byDays || months ? short(drivenAt(k.rec)) : driven(k) ? new Date(k.rec.wall!).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : ''} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
               </ul>
             </section>
           ))}

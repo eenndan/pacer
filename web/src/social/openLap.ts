@@ -2,7 +2,7 @@
 // the browser can (view transitions). Everywhere else, and with reduced motion, it is a link like any other.
 import { reducedMotion } from '../kit/theme'
 
-type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void>; skipTransition(): void } }
+type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { ready: Promise<void>; finished: Promise<void>; skipTransition(): void } }
 /** The lap page marks its picture with data-lap-media; until it does, its first picture is taken. */
 const HERO = '[data-lap-media]', NAME = 'view-transition-name'
 const WAIT = 320, BACK = 140
@@ -45,6 +45,7 @@ function morph(from: HTMLElement, go: () => void, find: () => HTMLElement | null
     to?.style.setProperty(NAME, 'lap-media')
     landed = true
   })
+  t.ready.catch(() => {})   // the phone is turned meanwhile, or the page is hidden: it is there without the movement, and nothing is wrong (SRV-104)
   skip = () => t.skipTransition()
   over = t.finished.catch(() => {}).then(() => {
     skip = () => {}
