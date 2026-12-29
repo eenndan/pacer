@@ -22,11 +22,13 @@ const gh = async (path, jq) => {
 const reasons = () => [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([said, n]) => `${n} × ${said}`).join('; ')
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
-const limit = Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
+/** By what the run was for: a pull request asks some walks for a third of what they ask after a merge (smoke.mjs FEW), and gives them less. Held against the one limit of the machine this runs on, 239 of 450 s were "133 %". */
+const limits = (event) => Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, GITHUB_EVENT_NAME: event } }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
+const limit = { pull_request: limits('pull_request'), push: limits('push') }, of = (event) => limit[event === 'pull_request' ? 'pull_request' : 'push']
 
 const runs = []
 for (let page = 1; page < 9; page++) {
-  const some = (await gh(`repos/${repo}/actions/workflows/web.yml/runs?per_page=100&page=${page}&status=completed&created=${encodeURIComponent(`>=${since}`)}`, '.workflow_runs[].id')).trim().split('\n').filter(Boolean)
+  const some = (await gh(`repos/${repo}/actions/workflows/web.yml/runs?per_page=100&page=${page}&status=completed&created=${encodeURIComponent(`>=${since}`)}`, '.workflow_runs[] | "\\(.id) \\(.event)"')).trim().split('\n').filter(Boolean)
   runs.push(...some)
   if (some.length < 100 || runs.length >= MOST) break
 }
@@ -34,8 +36,8 @@ const all = runs.length
 runs.splice(MOST)
 const each = async (all, f) => { const left = [...all]; await Promise.all(Array.from({ length: 6 }, async () => { for (let x; (x = left.shift());) await f(x) })) }
 const jobs = [], took = {}
-await each(runs, async (id) => jobs.push(...(await gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '.jobs[] | select(.name | startswith("smoke (")) | select(.conclusion == "success" or .conclusion == "failure") | .id')).trim().split('\n').filter(Boolean)))
-await each(jobs, async (id) => { for (const [, n, s] of (await gh(`repos/${repo}/actions/jobs/${id}/logs`)).matchAll(/Z ok +([\w-]+) {2}([\d.]+) s/g)) (took[n] ??= []).push(Number(s)) })
+await each(runs, async (run) => { const [id, event] = run.split(' '); jobs.push(...(await gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '.jobs[] | select(.name | startswith("smoke (")) | select(.conclusion == "success" or .conclusion == "failure") | .id')).trim().split('\n').filter(Boolean).map((job) => [job, event])) })
+await each(jobs, async ([id, event]) => { for (const [, n, s] of (await gh(`repos/${repo}/actions/jobs/${id}/logs`)).matchAll(/Z ok +([\w-]+) {2}([\d.]+) s/g)) (took[n] ??= []).push({ s: Number(s), limit: of(event)[n] }) })
 if (!Object.keys(took).length) {
   // GitHub's limit is no fault of ours, and tomorrow there is another table. Anything else is: then this has stopped telling, and nobody would see it.
   const limited = why.size > 0 && [...why.keys()].every((x) => /rate limit|HTTP 429/i.test(x)), left = await new Promise((ok) => execFile('gh', ['api', 'rate_limit', '--jq', '.resources.core | "\\(.remaining) of \\(.limit) questions left"'], (e, out) => ok(e ? 'what is left of its limit it did not say' : out.trim())))
@@ -44,8 +46,8 @@ if (!Object.keys(took).length) {
   process.exit(limited ? 0 : 1)
 }
 
-const rows = Object.entries(took).filter(([n]) => limit[n]).map(([n, all]) => { all.sort((a, b) => a - b); return { n, runs: all.length, mid: all[all.length >> 1], most: all.at(-1), part: all.at(-1) / limit[n] } }).sort((a, b) => b.part - a.part)
-const out = `## Smoke walks and their limits\n\nThe last ${hours} hours: ${jobs.length} jobs of ${runs.length} runs${all > runs.length ? ', the newest of more' : ''}${unread ? `; **${unread} could not be read** (${reasons()})` : ''}. The fifteen nearest to being called stuck.\n\n| walk | runs | usual, s | longest, s | limit, s | of it |\n|---|---|---|---|---|---|\n${rows.slice(0, 15).map((r) => `| ${r.part > 0.75 ? `**${r.n}**` : r.n} | ${r.runs} | ${r.mid.toFixed(0)} | ${r.most.toFixed(0)} | ${limit[r.n]} | ${(100 * r.part).toFixed(0)} % |`).join('\n')}\n`
+const rows = Object.entries(took).map(([n, all]) => [n, all.filter((x) => x.limit).sort((a, b) => a.s - b.s)]).filter(([, all]) => all.length).map(([n, all]) => { const near = all.reduce((a, b) => (b.s / b.limit >= a.s / a.limit ? b : a)); const like = all.filter((x) => x.limit === near.limit); return { n, runs: like.length, mid: like[like.length >> 1].s, most: near.s, limit: near.limit, part: near.s / near.limit } }).sort((a, b) => b.part - a.part)
+const out = `## Smoke walks and their limits\n\nThe last ${hours} hours: ${jobs.length} jobs of ${runs.length} runs${all > runs.length ? ', the newest of more' : ''}${unread ? `; **${unread} could not be read** (${reasons()})` : ''}. The fifteen nearest to being called stuck.\n\n| walk | runs | usual, s | nearest, s | its limit, s | of it |\n|---|---|---|---|---|---|\n${rows.slice(0, 15).map((r) => `| ${r.part > 0.75 ? `**${r.n}**` : r.n} | ${r.runs} | ${r.mid.toFixed(0)} | ${r.most.toFixed(0)} | ${r.limit} | ${(100 * r.part).toFixed(0)} % |`).join('\n')}\n`
 console.log(out)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, out)
-for (const r of rows.filter((r) => r.part > 0.75)) console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=A walk near its limit::' : 'near its limit: '}${r.n}: ${r.most.toFixed(0)} of ${limit[r.n]} s`)
+for (const r of rows.filter((r) => r.part > 0.75)) console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=A walk near its limit::' : 'near its limit: '}${r.n}: ${r.most.toFixed(0)} of ${r.limit} s`)

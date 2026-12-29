@@ -9,7 +9,7 @@ import type { TrackSeed } from './track'
 
 type Line = [number, number, number, number]
 /** What is asked of a kept Session. */
-export type Old = Pick<Session, 'key' | 'name' | 'bytes' | 't' | 'x' | 'y' | 'raw' | 'track' | 'kept' | 'g' | 'thetaB' | 'gpsLagS' | 'sectorLines'>
+export type Old = Pick<Session, 'key' | 'name' | 'bytes' | 't' | 'x' | 'y' | 'raw' | 'track' | 'kept' | 'g' | 'thetaB' | 'gpsLagS' | 'sectorLines' | 'out'>
 export interface Newer { session: Session; analysis: Analysis; sectorLines?: Line[] }
 
 /** How far the frame has moved, m: its middle is that of the fixes that are believed, and they are others now. */
@@ -26,7 +26,7 @@ function moved(old: Old, now: Session): (l: readonly number[]) => Line {
 
 export function newer(old: Old, core: Core): Newer {
   const read = (tracks: TrackSeed[]) => analyzeDetailed({ ...old.raw, imu: undefined } as never, core, { key: old.key, name: old.name, bytes: old.bytes },
-    { gpsLagS: old.gpsLagS ?? 0, kept: { imu: old.kept, g: old.g, thetaB: old.thetaB }, tracks })
+    { gpsLagS: old.gpsLagS ?? 0, kept: { imu: old.kept, g: old.g, thetaB: old.thetaB }, tracks, out: old.out })
   const { name, line, fitted, confirmed, unlike, unpassed } = old.track
   let a = read([])
   const to = moved(old, a.session), own = to(line)
