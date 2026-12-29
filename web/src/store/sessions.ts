@@ -72,6 +72,10 @@ export interface SessionRecord {
   lineMode?: string
   /** SRV-35: its laps are looked at by the steadier times (Session.steadier). */
   steadier?: boolean
+  /** SRV-100: the rules its laps were read by (analysis/rules.ts), those that were asked about: it is asked no more; and that laps posted from it may stand with a time that it had before. */
+  rules?: number
+  asked?: number
+  stale?: 1
   /** SRV-48: what the film told of its passes of the start line (Session.film). */
   byFilm?: FilmTimes
   /** WEB-161: the driver's own marks (app/myMarks.ts), in the desktop's fields. Private: nothing that is shared is made from a record. */
@@ -219,6 +223,7 @@ export async function remember(
     first: Date.now(),
     cached: true,
     wall: session.stats?.report?.wall,
+    ...(session.rules ? { rules: session.rules } : {}),
   }
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
@@ -227,7 +232,8 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}),
+      ...(prev?.asked ? { asked: prev.asked } : {}), ...(prev && (prev.stale || (r.rules ?? 0) > (prev.rules ?? 0)) ? { stale: 1 as const } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */
@@ -313,7 +319,7 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
     if (!was) return []
     is = { id: was.id, date: was.date }
     // WEB-172: of some chapters alone, the lines and laps are not the fuller recording's.
-    return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ({ ...c, session })] }]
+    return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ((c.session.rules ?? 0) > (session.rules ?? 0) ? c : { ...c, session })] }]   // SRV-100: read again in another tab meanwhile
   })
   return is
 }
@@ -325,8 +331,20 @@ const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was
 export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
   chapters = wholeOf(chapters)
   const sum = await sumOf(session)
-  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined } : {}) }))
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined, ...((session.rules ?? 0) > (was.rules ?? 0) ? { rules: session.rules!, stale: 1 as const } : {}) } : {}) }))
 }
+
+/** SRV-100: it was read again by the rules of today: its laps, and what the driver set on it where that lies now. */
+export async function saveNewer(session: Session, chapters: ChapterFile[]): Promise<SessionRecord | null> {
+  chapters = wholeOf(chapters)
+  const sum = await sumOf(session), is = await saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, ...(session.sectorLines ? { sectorLines: session.sectorLines } : {}), startLine: startOf(session), sectorFrame: frameOf(session), ...lapsOf(session), sum, lib: undefined, rules: session.rules!, stale: 1 }))
+  if (!is) return null
+  await write([{ store: 'social', del: `~lib:${is.id}` }])   // as in `saveSteadier`
+  dispatchEvent(new Event('pacer-kept'))
+  return (await get<SessionRecord>('sessions', is.id)) ?? null
+}
+/** Asked, or nothing to ask. */
+export const saveAsked = (id: string, set: Pick<SessionRecord, 'asked'> | { stale: undefined }): Promise<void> => change(['sessions'], [['sessions', id]], (was?: SessionRecord) => (was ? [{ store: 'sessions', put: { ...was, ...set } }] : []))
 
 /** WEB-172: the recording is of a track the user has just saved: named, and timed by that track's own line from then on (Session.adopt_track). */
 export const saveTrack = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
