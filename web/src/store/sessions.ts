@@ -203,7 +203,7 @@ export async function remember(
   session: Session,
   chapters: ChapterFile[],
   /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
-  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean },
+  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean; /** Who drove it, if that was somebody else. */ driver?: string },
 ): Promise<SessionRecord | null> {
   chapters = wholeOf(chapters)   // now: what follows waits, and another recording may be open by then
   const first = chapters[0]?.file
@@ -226,6 +226,7 @@ export async function remember(
     cached: true,
     wall: session.stats?.report?.wall,
     ...(session.rules ? { rules: session.rules } : {}),
+    ...(extra.driver ? { driver: extra.driver } : {}),
   }
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.

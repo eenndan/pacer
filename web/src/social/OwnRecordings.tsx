@@ -22,7 +22,7 @@ const timed = (k: Kept): boolean => k.rec.fastestN !== null && !k.rec.driver
 const newest = (a: Kept, b: Kept): number => drivenAt(b.rec) - drivenAt(a.rec)
 const lapsIn = (all: readonly Kept[]): number => all.reduce((n, k) => n + k.rec.lapCount, 0)
 /** Asked again when a recording opened here has been kept, or a lap of one was shared. */
-const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late), [out, count] = useState(0); useEffect(() => { let on = true; onShared(() => { if (on) count((n) => n + 1) }); return () => { on = false } }, []); return useAsync(async () => (await kept()).sort(newest), [pb, late, out], 'still') }
+const useKept = () => { const pb = useStore((x) => x.pb), late = useStore((x) => x.late), [out, count] = useState(0); useEffect(() => { let on = true; const again = () => { if (on && !document.hidden) count((n) => n + 1) }; onShared(again); document.addEventListener('visibilitychange', again); return () => { on = false; document.removeEventListener('visibilitychange', again) } }, []); return useAsync(async () => (await kept()).sort(newest), [pb, late, out], 'still') }
 const Mine = () => <span class="own-only" title="In this browser alone: nobody sees them until you share a lap"><Icon name="lock-simple" size={14} />Only you</span>
 
 /** Its best lap beside the one there is most to say about: a quicker driver here, my best before it, my usual lap. */

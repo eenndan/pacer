@@ -48,7 +48,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null, est = s.estimate, top = laps.find((l) => l.n === u.fastestN), best = top?.label ?? u.fastestN, film = !!top?.by
   const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
-  const { picker } = usePanels()
+  const { picker } = usePanels(), driver = useStore((x) => x.driver)
   const wide = useMemo(() => (est ? 0 : wanderLevel(s)), [s, s.laps, useStore((x) => x.late)]), second = u.gapToSecondS !== null && Math.round(1000 * u.gapToSecondS) < 1000 * wide   // SRV-30: no more is claimed than its GPS can tell
   const prov = s.track.provisional, place = usePlace(s)
   return (
@@ -57,6 +57,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <h1 class="track-name" ref={props.heading} tabIndex={-1} title={demo ? 'Generated, not filmed: a simulated kart on a fictional circuit' : undefined}>{place}</h1>
         <div class="head-sub">
           {demo ? null : <span class="file" title={s.name}>{s.name}</span>}
+          {driver ? <span class="chip">Driven by {driver}</span> : null}
           {prov ? <span class="chip" title="The start line was placed by Pacer, not known: drag it on the map">Provisional timing</span> : null}
           {demo ? null : <LazyConditions session={s} />}
         </div>

@@ -1,6 +1,7 @@
 // A recording as a poster (WEB-218): its best lap's line under floodlights, the time large, the track; what the library, the way to post and
 // every picker of one's own recordings draw.
 
+import { LANG } from '../kit/lang'
 import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { Icon } from '../kit/Icon'
@@ -26,7 +27,7 @@ export function Poster({ rec, foot = 0.34, titled }: { rec: SessionRecord; foot?
   return (
     <span class="lib-art" data-theme="dark">
       {art ? <TrackArt line={art} foot={foot} /> : <span class="lib-noart"><Icon name="flag-checkered" size={32} /></span>}
-      <span class="lib-over"><LapTime s={rec.fastestS} size="m" class={unsure(rec) ? 'prov' : ''} /><span>{trackAt(rec) ?? (titled ? 'My track' : nameOf(rec))}</span></span>
+      <span class="lib-over"><LapTime s={rec.fastestS} size="m" class={unsure(rec) ? 'prov' : ''} /><span>{titled ? trackAt(rec) ?? 'My track' : [trackAt(rec), rec.wall ? new Date(rec.wall).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : nameOf(rec), rec.driver].filter(Boolean).join(' · ')}</span></span>
     </span>
   )
 }

@@ -32,7 +32,7 @@ import { Failed, Heading, day, useAsync } from './ui'
 
 const WHY = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' } as const
 const partsOf = (at: string | null): [token: string, lap: number] => { const [t = '', n = ''] = (at ?? '').split('.'); return [t, Number(n)] }
-const titleOf = ({ rec }: Kept): string => `${nameOf(rec)} · ${day(drivenAt(rec))}`
+const titleOf = ({ rec }: Kept): string => `${rec.driver ? `${rec.driver} · ` : ''}${nameOf(rec)} · ${day(drivenAt(rec))}`
 
 interface Side { k: Kept; session: Session; lap: Lap; tele: LapTelemetry; /** Laid on the other side's lap. */ on?: LapTelemetry }
 async function sideOf(k: Kept, n: number): Promise<Side | null> {
@@ -91,7 +91,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
     if (!a) return { at: `${props.a} ${props.b}`, a: null, b: null, how: null, same: new Set<string>() }
     const mine = shapeOf(a.tele), same = new Set(all.filter((k) => k.rec.lib?.shape && layouts(mine, k.rec.lib.shape) === 'same').map((k) => k.token))
     // Unless the address names one: my quickest lap on this layout in another recording.
-    const kb = all.find((k) => k.token === tb) ?? all.filter((k) => k !== ka && same.has(k.token)).sort((x, y) => x.rec.fastestS! - y.rec.fastestS!)[0]
+    const kb = all.find((k) => k.token === tb) ?? all.filter((k) => k !== ka && !k.rec.driver && same.has(k.token)).sort((x, y) => x.rec.fastestS! - y.rec.fastestS!)[0]
     const b = (kb && await sideOf(kb, kb.token === tb ? nb : 0)) || null
     const how = b && (kb === ka ? 'same' : layouts(mine, shapeOf(b.tele)))   // two laps of one recording are of one track (WEB-233)
     if (b && how === 'same') b.on = (await askAligned(a.tele, b.tele, [])).lap
@@ -103,7 +103,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
 
   if (list.error || pair.error) return <Failed line={(list.error ?? pair.error)!} retry={list.error ? list.retry : pair.retry} />
   if (!all || !d) return <div class="soc-study" aria-busy="true" aria-label="Loading the laps"><div class="soc-skel head" /><div class="soc-skel map" /></div>
-  const top = (end: ComponentChildren) => <header class="k-top"><a class="k-icon-btn" href="#/library" aria-label="Back to the library"><Icon name="arrow-left" /></a><Heading title="My two laps" />{end}</header>
+  const top = (end: ComponentChildren) => <header class="k-top"><a class="k-icon-btn" href="#/library" aria-label="Back to the library"><Icon name="arrow-left" /></a><Heading title={d?.a?.k.rec.driver || d?.b?.k.rec.driver ? 'Two laps' : 'My two laps'} />{end}</header>
   if (!d.a) {
     return (
       <article class="mine">{top(null)}
