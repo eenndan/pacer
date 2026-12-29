@@ -11,11 +11,11 @@ Two new people a way, one at 1440 x 900 and one at 1280 x 720, five tasks each; 
 
 | ten tasks a way | as it was | A | B | A as built |
 |---|---|---|---|---|
-| done | 10 | 10 | 10 | DONE |
-| dear halts | 7 | 0 | 0 | DEAR |
-| cheap halts | 26 | 29 | 36 | CHEAP |
-| presses, keys | 7, 22 | 9, 10 | 10, 10 | PRESS |
-| scrolls | 11 | 0 | 0 | SCROLL |
+| done | 10 | 10 | 10 | 10 |
+| dear halts | 7 | 0 | 0 | 1 |
+| cheap halts | 26 | 29 | 36 | 28 |
+| presses, keys | 7, 22 | 9, 10 | 10, 10 | 9, 11 |
+| scrolls | 11 | 0 | 0 | 0 |
 | map, curve and figures in one picture, of 8 answers | 2 | 8 | 8 | 8 |
 
 **A was built.** The halts that cost something are gone in both; B had more small ones, for its narrow columns cut words and laid the gap, the loading and the film's own sentence on one another; and A keeps the films beside each other, as they are everywhere else. With two people a way the choice between A and B is a weak one, that between either and the old page is not.
