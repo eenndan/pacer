@@ -68,6 +68,12 @@ export const __vitePreload = (load, name) => {
 }
 `
 
+/** The scripts every page of the app is made of: index.html names them. */
+function boot(bundle) {
+  const all = new Set(), take = (c) => { if (c?.type === 'chunk' && !all.has(c.fileName)) { all.add(c.fileName); for (const f of c.imports) take(bundle[f]) } }
+  for (const c of Object.values(bundle ?? {})) if (c.moduleIds?.some((id) => /\/social\/(SocialApp\.tsx|nav\.ts)$/.test(id))) take(c)
+  return all
+}
 const own = (f) => f.replace(/^assets\//, ''), bare = (f) => own(f).replace(/\.js$/, '')
 /** Puts the names in place of Vite's lists, and the table in the helper. */
 function share(bundle) {
@@ -83,6 +89,9 @@ function share(bundle) {
   // A file that another one named before it brings anyway need not be named, unless they lead in a circle.
   const leads = new Map([...next.keys()].map((f) => [f, walk(f)]))
   const few = new Map([...next].map(([f, all]) => [f, all.filter((d, i) => !all.slice(0, i).some((b) => leads.get(b)?.has(d) && !leads.get(b).has(f)))]))
+  // What index.html names is there before any import() is asked, and is in no list (SRV-96); of the style sheets below it that is not said, and they stand in its place.
+  const booted = boot(bundle)
+  for (const [f, all] of few) few.set(f, [...new Set(all.flatMap((d) => (booted.has(d) ? [...leads.get(d)].filter((x) => x.endsWith('.css')) : d)))])
   const asked = new Set()
   for (const c of files) {
     const list = /^const __vite__mapDeps=.*?m\.f=(\[[^\]]*\]).*?;\n/.exec(c.code), named = JSON.parse(list?.[1] ?? '[]').map((f) => f.replace('./', 'assets/'))
@@ -90,7 +99,8 @@ function share(bundle) {
     c.code = c.code.slice(list?.[0].length ?? 0).replace(/\/\* empty css +\*\//g, '').replace(/import\("\.\/([^"]+\.js)"\)|Promise\.resolve\(\{\s*\}\)|,__vite__mapDeps\(\[([\d,]+)\]\)/g, (all, name, deps) => {
       if (!deps) { to = name ? `assets/${name}` : ''; return all }
       if (!to && !deps.includes(',')) to = named[deps]   // a style sheet alone: Vite leaves no chunk of it
-      const want = deps.split(',').map((i) => named[i]).filter((f) => !leads.get(c.fileName).has(f)), got = [...walk(to, few)].filter((f) => !leads.get(c.fileName).has(f))   // what the chunk that asks came with is there
+      const there = (f) => booted.has(f) || leads.get(c.fileName).has(f)   // and what the chunk that asks came with
+      const want = deps.split(',').map((i) => named[i]).filter((f) => !there(f)), got = [...walk(to, few)].filter((f) => !there(f))
       if (want.join() !== got.join()) throw new Error(`chunk-plugin: ${c.fileName} asks for ${to} with\n${want.join('\n')}\nand the table says\n${got.join('\n')}`)
       asked.add(to)
       return `,"${bare(to)}"`
@@ -117,8 +127,6 @@ export const chunkPlugin = () => ({
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
   // named here would count as one that is there (`fetched`).
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
-    const all = new Set(), take = (c) => { if (c?.type === 'chunk' && !all.has(c.fileName)) { all.add(c.fileName); for (const f of c.imports) take(bundle[f]) } }
-    for (const c of Object.values(bundle ?? {})) if (c.moduleIds?.some((id) => /\/social\/(SocialApp\.tsx|nav\.ts)$/.test(id))) take(c)
-    return [...all].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${f}` }, injectTo: 'head' }))
+    return [...boot(bundle)].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${f}` }, injectTo: 'head' }))
   } },
 })
