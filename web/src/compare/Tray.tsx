@@ -51,7 +51,7 @@ export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewh
             <span class="who"><b>{/* A phone has no second line: the day, or of one day the hour, stands beside the name. */}{props.bare && mine ? `${name}, ${mine.split(', ').pop()}` : name}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? (name === 'You' ? post.caption : 'Your lap') : [mine, odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : ''].filter(Boolean).join(', ') || 'Lap') : x.local && name === 'You' ? `${post.caption}, reference` : ['Reference', mine].filter(Boolean).join(', ')}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i && slots.length > 2 ? <small data-is={isLevel(d, answer ? Math.max(clockLevel(post, slots[0]!.post), slotLevel(answer, 0, i)) : lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
             </button>
-            {i ? <button type="button" class="cs-ref" aria-label={`Make ${name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
+            {i ? <button type="button" class="cs-ref" aria-label={`Make ${name === 'You' ? 'your lap' : name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
           </div>
         )
       })}

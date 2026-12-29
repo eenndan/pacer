@@ -1,5 +1,6 @@
 // Two laps racing on one map (WEB-221): both leave the line, or the start of a corner, together. The gap is read where the one behind is now. Nothing here
 // draws the page again while it runs: the dots are on a canvas of their own and the figures are written into their places.
+import { inWords } from '../kit/inWords'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, type Dot, viewOf } from '../compare/mapDraw'
 import type { Span } from '../compare/types'
@@ -61,7 +62,7 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
   }, [face, from, to, props.part])
   const show = () => {
     layers.over()
-    if (slider.current) slider.current.value = String(Math.round((1000 * run.s) / whole))
+    if (slider.current) { slider.current.value = String(Math.round((1000 * run.s) / whole)); inWords(slider.current, `${Math.min(run.s, whole).toFixed(1)} of ${whole.toFixed(1)} s`) }
     if (!gap.current) return
     const p = Math.min(place(0, run.s), place(1, run.s)), d = atFraction(b.t, p) - at0[1]! - (atFraction(a.t, p) - at0[0]!), ahead = isLevel(d, near) /* as Compare says it: "0.01 s ahead" was read off two dots that lie side by side */ ? null : d > 0 ? 0 : 1
     // No sign beside a name: "You +0.48" was asked whether that is good, beside a lead of 0.693 (SRV-97.6). On the way it is so far; at the end the figure the page has, not a second one.

@@ -23,8 +23,7 @@ import { invented } from '../../friends/names'
 import { lapsOf, withLaps, withOwn, withTies } from '../reader'
 import { cardOf, othersOf, pairs, withCards, type Extra } from './kinds'
 import { boardNear } from '../../boards/places'
-import { NEAR_S } from '../../social/discover'
-import { besideSaid } from '../../social/quicker'
+import { NEAR_S, besideSaid } from '../../social/quicker'
 import './home.css'
 
 export interface Suggested { user: User; why: string }

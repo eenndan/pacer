@@ -2,6 +2,7 @@
 // or any other stretch, as an MP4 to post somewhere. The preview plays with the comparison's own engine (compare/elementEngine.ts) and is
 // painted by the function the export worker paints with (export/duo.ts). The person saves the file; nothing is sent.
 
+import { ofName } from '../compare/names'
 import { slotLevel } from '../compare/level'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, gap } from '../app/format'
@@ -227,7 +228,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
         {Holds && Object.keys(frozen.at).length ? <Holds.DuoHolds stops={stops} is={frozen} on={froze} off={making} duo={duo} canvas={canvas} films={films} names={[who[0].name, who[1].name]} /> : null}
         {can60 ? <Segmented label="Pictures a second" options={[{ value: '30', label: '30 fps' }, { value: '60', label: '60 fps' }]} value={at60 ? '60' : '30'} onChange={(v) => { if (!making) set60(v === '60') }} /> : null}
         {slack.map((i) => (
-          <label key={i} class="duo-crop"><span>{who[i].name}'s picture</span><input type="range" min={0} max={1} step={0.01} value={crops[i]} disabled={making} aria-label={`${who[i].name}'s picture, left to right`} onInput={(e) => { const v = Number(e.currentTarget.value); setCrops((c) => (i ? [c[0], v] : [v, c[1]])) }} /></label>
+          <label key={i} class="duo-crop"><span>{ofName(who[i].name, 'picture')}</span><input type="range" min={0} max={1} step={0.01} value={crops[i]} disabled={making} aria-label={`${ofName(who[i].name, 'picture')}, left to right`} aria-valuetext={`${Math.round(100 * crops[i]!)}% from the left`} onInput={(e) => { const v = Number(e.currentTarget.value); setCrops((c) => (i ? [c[0], v] : [v, c[1]])) }} /></label>
         ))}
         <div class="card-acts">
           {making ? <>

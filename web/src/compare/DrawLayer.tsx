@@ -1,5 +1,6 @@
 // Drawing on the paused pictures (WEB-206): a sheet of glass over each of the two, and the tools. A chunk of its own, loaded with
 // the first press on the pencil or the first drawing there is to show. Shapes and the painter: drawing.ts.
+import { ofName } from './names'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Ico } from './ComparePlayerIcons'
@@ -67,7 +68,7 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
   const pc = (v: number) => `${v * 100}%`
   return (
     <div class="cmp-glass" data-on={pen ? '1' : ''} style={{ left: pc(box.x), top: pc(box.y), width: pc(box.w), height: pc(box.h) }}>
-      <canvas ref={el} role="img" aria-label={`On ${props.name}'s picture: ${describe(shapes)}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { live.current = null; paint() }} />
+      <canvas ref={el} role="img" aria-label={`On ${ofName(props.name, 'picture').replace(/^Your/, 'your')}: ${describe(shapes)}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { live.current = null; paint() }} />
       {at ? <input class="cmp-glass-text" style={{ left: pc(at[0]), top: pc(at[1]) }} maxLength={140} aria-label="Text on the picture" placeholder="Text" ref={(e) => { if (e && document.activeElement !== e) requestAnimationFrame(() => e.focus()) }}
         onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => say(e.currentTarget.value)}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur() } }} /> : null}
