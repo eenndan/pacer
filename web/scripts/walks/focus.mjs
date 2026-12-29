@@ -139,6 +139,14 @@ export default {
     await page.getByRole('button', { name: /^Session record/ }).click()
     await page.locator('.form-dialog').waitFor()
     expect(await shut('the record of a session'), 'the record of a session does not close')
+    step('a kept recording, opened again')
+    await page.goto('about:blank')
+    await go('#/analyse')
+    await page.locator('.recent-open').focus()
+    await page.keyboard.press('Enter')
+    await page.locator('main.session h1').waitFor()
+    await page.waitForTimeout(300)   // nothing is to come: the focus on something else
+    expect(await page.evaluate(() => document.activeElement?.matches('main.session h1')), `the focus is on "${await page.evaluate(() => document.activeElement?.textContent.slice(0, 40))}", not on the page's heading`)
     expect(!wrong.length, wrong.join('\n        '))
     expect(told > 4, `of ${opened} only ${told} closed after the reader had gone on: is it looked at any more?`)
     return `${opened} dialogs, ${told} told of it late`

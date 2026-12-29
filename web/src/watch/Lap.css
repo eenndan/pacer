@@ -5,7 +5,7 @@
 /* The finger is on the box, which stays: a still that gives way to its video under it took the swipe's end, and its throw, along (WEB-258). */
 .w-pic > * { pointer-events: none; }
 .w-pic > .w-blur { display: none; opacity: .55; }
-.w-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, #000000d9 0, #0009 18%, #0000 42%), linear-gradient(to bottom, #0009 0, #0005 110px, #0000 190px), linear-gradient(to left, #0006 40px, #0000 100px); }
+.w-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, #000000d9 0, #0009 max(18%, 172px), #0000 max(42%, 270px)), linear-gradient(to bottom, #0009 0, #0005 110px, #0000 190px), linear-gradient(to left, #0008 44px, #0000 104px); }
 .w-paused { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: #0b0b0d80; color: #fff; pointer-events: none; animation: w-in var(--d-2) var(--out); } @keyframes w-in { from { transform: scale(1.4); opacity: 0; } }
 .w-hud { position: absolute; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); width: 100%; height: 100px; pointer-events: none; }
 .w-facts { position: absolute; z-index: 3; left: var(--s4); right: 76px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; text-shadow: 0 1px 4px #000a; } .w-facts > :is(p, a, button) { pointer-events: auto; } .w-facts p { margin: 0; max-width: 100%; } .w-facts a:not(.k-btn) { color: inherit; text-decoration: none; }
@@ -35,7 +35,7 @@
   .w-item:not(.w-end) { display: grid; grid-template-columns: min(1100px, 100cqw - 24px - 172px, (100cqh - 64px - 20px - 132px) * 16 / 9) 64px; justify-content: center; align-content: center; gap: 12px 16px; padding: 64px 88px 20px 24px; }
   .w-stage { position: relative; inset: auto; aspect-ratio: 16 / 9; border-radius: 16px; isolation: isolate; } .w-pic > :is(video, img) { object-fit: contain; } .w-pic > .w-blur { display: block; }
   .w-hud { top: 10px; width: calc(100% - 8px); left: 4px; } .w-item > .w-acts { position: static; align-self: end; bottom: auto; gap: 8px; }
-  .w-shade { background: linear-gradient(to top, #000c 0, #0008 16%, #0000 38%), linear-gradient(to bottom, #0008 0, #0000 130px); }
+  .w-shade { background: linear-gradient(to top, #000c 0, #0009 max(16%, 164px), #0000 max(38%, 270px)), linear-gradient(to bottom, #0008 0, #0000 130px); }
   .w-facts { left: 24px; right: 72px; } .w-facts .w-react { right: -60px; }
   .w-item > .w-panel { height: 120px; }
   .w-cap { max-width: 60ch !important; }

@@ -41,7 +41,7 @@
 .du-rate { min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font-weight: 750; }
 .du-cut { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--s2); margin: 0; font-size: 15px; } .du-cut [class^=s] { color: var(--side); font-weight: 700; } .du-cut .k-btn { margin-left: auto; }
 .du-against { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); font-size: 15px; } .du-against b { margin-left: auto; font-size: 17px; text-align: right; font-weight: 800; letter-spacing: -.02em; }
-.du-talk ul { display: grid; gap: var(--s4); margin: 0 0 var(--s4); padding: 0; list-style: none; } .du-talk li { display: flex; gap: var(--s3); } .du-talk p { margin: 0; } .du-talk .k-meta b { color: var(--fg); } .soc .du-talk .du-h { margin-top: 0; }
+.du-talk ul { display: grid; gap: var(--s4); margin: 0 0 var(--s4); padding: 0; list-style: none; } .du-talk li { display: flex; gap: var(--s3); } .du-talk li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .du-talk p { margin: 0; } .du-talk .k-meta b { color: var(--fg); } .soc .du-talk .du-h { margin-top: 0; }
 .du-say { display: flex; align-items: center; border-radius: 999px; background: var(--sf2); } .soc .du-say input { flex: 1; min-width: 0; min-height: 48px; padding: 0 var(--s4); border: 0; border-radius: 999px; background: none; font-size: 16px; } .du-say .k-icon-btn { color: var(--flame-t); }
 
 /* All of them. */

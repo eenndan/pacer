@@ -43,6 +43,10 @@ try {
         await fresh()
       }
     }
+    // A lap without a film is drawn, its corners named: C6 stood under the time of the lap, and C8 under the track's name.
+    await page.goto('about:blank'); await page.goto(`${BASE}/#/lap/${his.id}`); await page.waitForFunction(() => document.querySelector('.ls-foot .k-time') && document.querySelector('.ls-pic > *'), null, { timeout: 15_000 }); await page.waitForTimeout(1500)   // nothing is to come: a name under the time
+    const under = await page.evaluate(() => { const of = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()]), words = of('.ls-foot > *'); return of('.ls-numbers b').filter(([, b]) => words.some(([, w]) => b.x < w.right && b.right > w.x && b.y < w.bottom && b.bottom > w.y)).map(([n]) => n) })
+    ok(`${how}: no corner of a lap is named under its time`, !under.length, under.join(' '))
     ok(`${how}: ${opened} sheets can be read and reached`, !wrong.size && opened > 12, [`${wrong.size}`, ...wrong].join('\n        '))
     await c.close()
   }

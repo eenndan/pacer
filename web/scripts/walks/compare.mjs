@@ -187,7 +187,7 @@ export default {
     step('the two films')
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
     step('a corner')   // lost, won or level
-    const lost = on('button', /^C\d+( and out of it)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    const lost = on('button', /^C\d+( with the way out)?: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
     // Space means the films, though the row that was clicked has the focus (SRV-69).
     await plays(page, 2)
@@ -355,7 +355,7 @@ export default {
       // Dan has eight laps here, so what he usually loses can be asked for, and that is C5; Mia's four are all alike. The list opens on this lap (SRV-104.30).
       if (b === dan) {
         await on('radio', 'Usual').click()
-        await on('button', /^C5( and out of it)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
+        await on('button', /^C5( with the way out)?: 0\.\d\d s lost\. on 6 of 8 laps/).waitFor()
         await on('radio', 'This lap').click()
       }
       await page.getByText(`C5 ${says}.`).waitFor()
@@ -391,7 +391,7 @@ export default {
     await page.getByText(/^Lap 7 loses most in C5$/).waitFor()
     await on('button', /^C1: .*Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer/).or(page.getByText(/^Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer$/)).first().waitFor()
     await on('radio', 'Usual').click()
-    const usual = on('button', /^C1 and out of it: 0\.\d\d s lost\. on 6 of 8 laps/)
+    const usual = on('button', /^C1 with the way out: 0\.\d\d s lost\. on 6 of 8 laps/)
     await usual.waitFor()
     const said = await usual.getAttribute('aria-label')
     await page.getByText(/^Usually you lose 0\.\d\d.s in C1 with the way out on 6 of 8 laps\.$/).waitFor()

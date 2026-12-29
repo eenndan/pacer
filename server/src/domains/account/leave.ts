@@ -128,6 +128,8 @@ const NOBODY: User = { id: 'gone', handle: 'gone', name: 'A closed account', ava
 
 /** So long the address of somebody staff had shut out opens no new account. */
 const OUT = 180 * 864e5
+/** Of a row of `users`: staff shut it, whatever its owner did before or after. */
+const STAFF_SHUT = sql`(banned_at IS NOT NULL AND (leaves_at IS NULL OR staff_shut = 1))`
 
 const LEAVES = LEAVES_DAYS * 864e5
 const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).user; if (typeof typed !== 'string' || typed.trim().replace(/^@/, '').toLowerCase() !== handle) throw no(`Type @${handle} to close the account.`) }
@@ -237,9 +239,17 @@ export async function leftAgain(c: Ctx): Promise<void> {
 }
 
 /** At once and for good: who staff has shut out, who refused the texts, and who has closed it already and does not want to wait. */
-export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c, typed); const { id } = need(c); await erase(c, id); c.later(note(c, id, 0)) }
-/** The account and all it did, in one go: either everything is gone, or nothing is. Of one that staff has shut the hash of its address stays, and no more. */
-async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
+export async function close(c: Ctx, typed: unknown): Promise<void> {
+  handleIs(c, typed)
+  const { id, user } = need(c), was = await c.one<{ email: string | null; out: number }>(sql`SELECT email, ${STAFF_SHUT} AS out FROM users WHERE id = ${id}`)
+  // Asked twice at once, by two tabs: one mail.
+  const did = await erase(c, id)
+  c.later(note(c, id, 0))
+  // Once it is done, and to the address it had: whoever sat at somebody else's open account did the most harm here, and its owner heard nothing of it. The last mail there is.
+  if (did && was?.email) c.later(mailer(c).send({ to: was.email, subject: 'Your Pacer account is deleted', text: `The account @${user.handle} and all that was shared with it were deleted just now, at once and for good, as it was asked for in Pacer. ${was.out ? `A code made from this address is kept for ${OUT / 864e5} days, so that it opens no new account; the address itself is not.` : 'This address is not kept.'} Safety copies of the store have it up to ${COPIES_DAYS} days longer.\n\nIf it was not you: look after your e-mail and your devices first, for whoever did it had one of them. Then write to us${c.env.CONTACT_MAIL ? `, at ${c.env.CONTACT_MAIL}` : ''}: a person looks into it. We cannot promise that anything comes back.` }))
+}
+/** The account and all it did, in one go: either everything is gone, or nothing is. Answers whether it was this that deleted it. Of one that staff has shut the hash of its address stays, and no more. */
+async function erase(c: Ctx, id: string, still?: Sql): Promise<boolean> {
   const all_ = await c.all<{ id: string; visibility: string; kept_by: string | null; hidden_at: number | null }>(sql`SELECT id, visibility, kept_by, hidden_at FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`), own = all_.map((r) => r.id), boards = await firsts(c, id)
   const near = (await c.all<{ id: string; follows: number }>(sql`SELECT id, MAX(follows) AS follows FROM (SELECT by_id AS id, 1 AS follows FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id, 0 FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id, 0 FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) x WHERE id <> ${id} AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = x.id AND to_id = ${id}) AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = ${id} AND to_id = x.id) GROUP BY id ORDER BY follows DESC, id LIMIT 200`)).concat((await nearLaps(c, all_.filter((l) => shown(l, false)).map((l) => l.id), id)).map((x) => ({ id: x, follows: 0 })))
   const theirs = (await c.all<{ r: string; id: string; name: string; own: string }>(sql`SELECT d.race_id AS r, d.id, d.name, u.name AS own FROM race_drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ${id}`)).filter((d) => alike(d.name, d.own)).map((d) => [d.r, d.id])
@@ -248,7 +258,7 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     // Two questions: of more than five parts in one the database wants none.
     said = sql`(SELECT id FROM stories WHERE by_id = ${id} UNION SELECT id FROM messages WHERE by_id = ${id} UNION SELECT id FROM reviews WHERE by_id = ${id})`, words = sql`(SELECT id FROM analysis_comments WHERE author_id = ${id} UNION SELECT id FROM duel_words WHERE by_id = ${id} UNION SELECT id FROM day_words WHERE by_id = ${id})`
   const marked = (what: string): Sql => sql`(SELECT of_id FROM marks WHERE what = ${what} AND by_id = ${id})`
-  await c.batch([...(still ? [still] : []),
+  const done = await c.batch([...(still ? [still] : []),
     // What others see counted, as it will be without this person. An answer goes with the comment it answers.
     sql`UPDATE laps SET likes = likes - 1 WHERE id IN ${marked('lap-like')}`,
     sql`UPDATE laps SET saves = saves - 1 WHERE id IN ${marked('lap-save')}`,
@@ -276,6 +286,9 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     ...boards.flatMap((b) => told(c, b)),
     // Files: the clean-up takes the bytes.
     sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE user_id = ${id}`,
+    // Whom somebody else's caption or comment names: their words stay as they are, and what was kept beside them of who that is goes. The place stays taken: whoever has that
+    // username next is not whom an old text meant, when it is changed. Looked for in all there are: that is dear once, and rare.
+    ...(['laps', 'comments'] as const).map((t) => sql`UPDATE ${new Sql(t, [])} SET mentions = (SELECT json_group_array(json(CASE WHEN m.value ->> '$.user.id' = ${id} THEN json_set(m.value, '$.user', json(${JSON.stringify({ id: NOBODY.id })})) ELSE m.value END)) FROM json_each(${new Sql(t, [])}.mentions) m) WHERE mentions IS NOT NULL AND instr(mentions, ${id}) > 0`),
     // What names these things without the database knowing.
     sql`DELETE FROM marks WHERE (what = 'comment-like' AND of_id IN ${comments}) OR (what = 'analysis-like' AND of_id IN ${analyses})`,
     sql`DELETE FROM reactions WHERE of_id IN (SELECT 'comment:' || id FROM comments WHERE author_id = ${id} UNION ALL SELECT 'message:' || id FROM messages WHERE by_id = ${id} UNION ALL SELECT 'story:' || id FROM stories WHERE by_id = ${id})`,
@@ -288,7 +301,7 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     // A race they drove in keeps its places, and not their name (SRV-98); a name that is somebody else's stays.
     sql`UPDATE race_drivers SET name = '' WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
     // Looked at here, not before: staff may be shutting it at this moment.
-    sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND banned_at IS NOT NULL AND (leaves_at IS NULL OR staff_shut = 1) AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,
+    sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND ${STAFF_SHUT} AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,
@@ -299,4 +312,5 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     tell(c, near.filter((n) => n.follows === follows).map((n) => n.id), { names: ['messages', 'stories', 'activity', 'duels', 'days', 'reviews', 'analyses'], ...(seen.length ? { gone: { all: seen.slice(0, 2000) } } : {}) })
   }
   c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end())
+  return done.at(-1)! > 0
 }

@@ -38,17 +38,28 @@ const found = async () => (await Promise.all(tables.map(async (t) => {
   const cols = (await db(`SELECT name FROM pragma_table_info('${t}')`)).map((r) => r[0])
   return Promise.all(cols.map(async (c) => { const n = (await db(`SELECT COUNT(*) FROM "${t}" WHERE ${[id, h, mail, WORD, mine.id].map((x) => `instr(LOWER(CAST("${c}" AS TEXT)), '${x.toLowerCase()}')`).join(' OR ')}`))[0][0]; return n ? [`${t}.${c}`] : [] }))
 }))).flat(2)
+// Named by others, in a comment and under a lap: their words stay, and nothing beside them says who that was.
+const names = await bob.ask('social/comment', his.id, `Ask @${h} or @gn_cat_${run}`); await bob.ask('social/editPost', his.id, { caption: `With @${h}` })
+ok('a comment and a caption name them', names.mentions?.some((m) => m.user.id === id) && (await bob.ask('social/post', his.id)).mentions?.[0].user.id === id)
 const before = await found()
 ok(`somebody is in ${new Set(before.map((x) => x.split('.')[0])).size} tables`, before.length > 30)
-await me.ask('more/account/close', h, true)
+await Promise.allSettled([me, me].map((x) => x.ask('more/account/close', h, true)))
 await bob.go('/__scheduled?cron=*')
 await new Promise((r) => setTimeout(r, 1500))
 // What was counted goes within the day (cron.ts); a settled report keeps the bare id of what it was about. A file of the lap that bob had taken is bob's own, with the name that stood in it.
 // Who had reported them hears ten minutes later that it is not there any more: by that bare id, and by nothing else (another trial turns that clock on meanwhile).
 const onlyTold = !(await db(`SELECT COUNT(*) FROM news WHERE key LIKE '%${id}%' AND key <> 'report:driver:${id}'`))[0][0]
-const left = (await found()).filter((x) => !(x === 'news.key' && onlyTold) && !['limits.key', 'reports.about_id', 'laps.said_by', 'laps.caption', 'laps.caption_was'].includes(x))
+const last = await db(`SELECT subject FROM outbox WHERE to_email = '${mail}'`)
+ok('one mail says that it was deleted, though two tabs asked for it, to the address it had, and nothing else to it is left', last.length === 1 && last[0][0] === 'Your Pacer account is deleted')
+const left = (await found()).filter((x) => !(x === 'news.key' && onlyTold) && !['limits.key', 'reports.about_id', 'laps.said_by', 'laps.caption', 'laps.caption_was', 'laps.mentions', 'comments.text', 'comments.mentions', 'outbox.to_email', 'outbox.text'].includes(x))
 if (left.length) console.log(`     left: ${left.join(' ')}`)
 ok('and in none after it', !left.length)
+// The username stays there as it stays in the words, with nobody behind it: whoever takes it next is not whom the old words meant, when they are changed.
+const kept = (await db(`SELECT mentions FROM comments WHERE id = '${names.id}' UNION ALL SELECT mentions FROM laps WHERE id = '${his.id}'`)).map(([m]) => JSON.parse(m).map((x) => [x.handle, x.user.id === 'gone', JSON.stringify(x.user).length]))
+ok('of whom others name only the one who left is taken out', kept.length === 2 && kept.every((k) => k[0][0] === h && k[0][1] && k[0][2] === 13) && kept.flat().some((k) => k[0] === `gn_cat_${run}` && !k[1]) && (await bob.ask('social/comments', his.id)).some((k) => k.text.startsWith(`Ask @${h}`) && k.mentions.length === 1))
+const next = await as(h), nextId = (await next.ask('social/me')).id
+const again = await bob.ask('social/editComment', names.id, `Ask @${h} or @gn_cat_${run}, or me`), cap = await bob.ask('social/editPost', his.id, { caption: `With @${h}, once` })
+ok('who has the username next is not named by the old words, nor told of them', nextId !== id && again.mentions.length === 1 && !cap.mentions?.length && (await db(`SELECT COUNT(*) FROM news WHERE user_id = '${nextId}'`))[0][0] === 0)
 ok('nor are the files there', file.length > 0 && (await db(`SELECT COUNT(*) FROM blobs WHERE key IN (${file.map((k) => `'${k}'`).join()})`))[0][0] === 0)
 ok('the way in is shut', (await me.ask('more/account/state')).me === null)
 done()

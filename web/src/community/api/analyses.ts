@@ -142,5 +142,11 @@ export async function commentAnalysis(id: string, text: string, atM?: number, ke
   await talk.put({ id: cid, by: r.id, of: id, text: t, at, ...(atM === undefined ? {} : { atM }) })
   return { id: cid, analysisId: id, author: me, text: t, at, ...(atM === undefined ? {} : { atM }), mine: true }
 }
+/** One's own words alone. */
+export async function unsayAnalysis(word: string): Promise<void> {
+  const r = await reader(), was = await talk.get(word)
+  if (!was || was.by !== signedIn(r).id) throw new SocialError('not-found', "That isn't here any more.")
+  await talk.remove(word)
+}
 /** The laps of the reader that could answer: of the same track, quickest first. */
 export const answerWith = async (id: string): Promise<LapPost[]> => { const x = await analysis(id); return answersOf(x, await api.myLaps(x.a.track.id)) }

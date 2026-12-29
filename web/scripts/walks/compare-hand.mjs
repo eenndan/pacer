@@ -31,7 +31,7 @@ export default {
     step('two quick taps')
     await on('button', 'Next corner').first().tap()
     await page.evaluate(() => scrollTo(0, 0))   // the tap may have moved the page to come to its button
-    const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2: you lose 0\.\d\d s$/ })
+    const way = page.getByRole('region', { name: 'C3: nothing to try' }).getByRole('button', { name: /^Go to C2 with the way out: you lose 0\.\d\d s$/ })
     // Where it is once it stands still and nothing is over it: measured while the card still moved, both taps went beside it (SRV-94).
     await way.tap({ trial: true })
     const r = await way.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height * 0.7
@@ -51,8 +51,8 @@ export default {
     step('what adds up')
     await go('?social-as=apex_otter#/compare/s156/s1')
     await page.locator('.cs-loss li').first().waitFor()
-    const adds = (t, of) => { const m = /(\d\.\d+) \+ (\d\.\d+) s/.exec(t); expect(m && Math.round(1000 * m[1]) + Math.round(1000 * m[2]) === Math.round(1000 * of), `${t.replace(/\s+/g, ' ')} is not ${of}`); return m[0] }
-    const said = (await page.locator('.cs-say').innerText()).replace(/\s+/g, ' '), sum = adds(said, /lose ([\d.]+) s/.exec(said)[1]), row = page.locator('.cs-row').filter({ hasText: 'C2 and out of it' })
+    const adds = (t, of) => { const m = /(\d\.\d+) \+ (\d\.\d+) s/.exec(t); expect(m && Math.abs(1000 * m[1] + 1000 * m[2] - 1000 * of) <= (/\.\d\d$/.test(of) ? 5.01 : 0.01), `${t.replace(/\s+/g, ' ')} is not ${of}`); return m[0] }
+    const said = (await page.locator('.cs-say').innerText()).replace(/\s+/g, ' '), sum = adds(said, /lose ([\d.]+) s/.exec(said)[1]), row = page.locator('.cs-row').filter({ hasText: 'C2 with the way out' })
     adds(await row.innerText(), /\+(\d\.\d{3})/.exec(await row.innerText())[1])
     step('the tabs')
     await page.evaluate(() => scrollTo(0, 0))

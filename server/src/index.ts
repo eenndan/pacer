@@ -12,6 +12,7 @@ import { tell } from './live'
 import { LOOKS, lookOf, only } from './look'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
+import { anotherWording } from './domains/account/texts'
 import { inTheClear, shutHere } from './ready'
 import { isFull } from './sql'
 import { callIfStopped } from './health'
@@ -58,6 +59,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (c.told.size) c.later(toldNow(c).then((who) => tell(c, who, { names: ['activity'] })))
   // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
   const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
+  if (anotherWording(c)) cost['X-Texts'] = '1'
   // An answer too long to be held at once (account/leave.ts), or put together already.
   if (v instanceof Response) { for (const k in cost) v.headers.set(k, cost[k]!); return v }
   const asked = c.cost.length && c.req.headers.has('x-asked') ? { asked: c.cost.map((x) => x[3]) } : {}

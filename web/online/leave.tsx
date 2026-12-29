@@ -92,7 +92,7 @@ export function Closed(props: { user: User; until: number; back: (r: Entered) =>
 }
 
 /** Who has just shown that a shut account is theirs. `again`: it is shut only for not accepting the texts, and this leads back to them. */
-export function Shut(props: { user: User; objected?: true; again?: (() => Promise<void>) | false }) {
+export function Shut(props: { user: User; /** What staff wrote. */ why?: string; objected?: true; again?: (() => Promise<void>) | false }) {
   const { user, again } = props, [closing, go] = useState(false), [busy, set] = useState(false), [taking, take] = useState(false), [error, wrong] = useState<string | null>(null)
   const [writing, write] = useState(false), [text, put] = useState(''), [objected, did] = useState(!!props.objected)
   const send = async (e: Event) => { e.preventDefault(); set(true); wrong(null); try { await object(text); did(true); write(false) } catch (x) { wrong(x instanceof SocialError && x.code === 'signed-out' ? 'That took more than ten minutes. Copy your words, then sign in again with a new code.' : lineOf(x)) } finally { set(false) } }
@@ -102,6 +102,7 @@ export function Shut(props: { user: User; objected?: true; again?: (() => Promis
     <div class="si">
       <h3>{again ? 'Not accepted' : 'This account is shut'}</h3>
       <p class="k-meta">{again ? `Without the new terms @${user.handle} can't be used. It stays as it is. You can save what is yours, or delete the account.` : `Our staff closed @${user.handle}. You can still save what is yours, or delete the account.`}</p>
+      {props.why && !again ? <p>They wrote: “{props.why}”</p> : null}
       {again ? null : objected ? <p role="status">You objected. A person looks at it again, and we write to your e-mail.</p> : writing ? (
         <form class="si-why" onSubmit={(e) => void send(e)}><label>Why is that wrong?<textarea autofocus rows={5} maxLength={3000} value={text} onInput={(e) => { put(e.currentTarget.value); wrong(null) }} /></label>
           <button type="submit" class="k-btn primary big wide" disabled={busy || !text.trim()}>Send</button></form>

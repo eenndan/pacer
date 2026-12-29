@@ -15,7 +15,7 @@
 .to-people a { display: flex; align-items: center; gap: var(--s3); min-height: 48px; color: var(--fg); text-decoration: none; } .to-people a > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .to-one > header .k-meta { white-space: nowrap; } .to-who p { margin: var(--s2) 0 0; }
 .soc :is(.to-text, .to-lines) a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.to-part { margin: var(--s4) 0 var(--s2); font-size: 15px; font-weight: 650; color: var(--fg-2); } .to-link { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; color: var(--fg-2); }
+.to-link { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; color: var(--fg-2); }
 .to-with { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; } .to-with > span { display: block; width: 100%; } .to-card { max-width: 440px; }
 .to-link { flex-wrap: wrap; } .to-link > button { margin-left: auto; }
 .to-one > header > p { min-width: 0; } .to-one > header > p > span { display: block; overflow: hidden; text-overflow: ellipsis; } .to-one > header > button { flex: none; }
@@ -26,7 +26,6 @@
 .cb-form select { width: 100%; height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; }
 .to-is > span { display: block; font-size: 15px; line-height: 21px; color: var(--fg-2); } .to-is { margin: 0; font-size: 20px; line-height: 26px; } .soc .to-day .to-was { display: block; padding: var(--s3); border-radius: var(--r-m); background: var(--sf2); font-size: 15px; line-height: 21px; } .soc .to-day .to-was b { font-size: 15px; line-height: 21px; letter-spacing: 0; }
 /* Whom it went to is read whole, beside two buttons too. */
-.to-one > header > p > .to-whom { white-space: normal; }
 /* A narrow phone, and any with large letters: what is done to one's own stands under its head, which was a word a line beside it. */
 @media (max-width: 374px) { .to-one > header:has(> .k-btn) { flex-wrap: wrap; } .to-one > header:has(> .k-btn) > p { flex-basis: calc(100% - 40px - var(--s3)); } .to-one > header > p + .k-btn { margin-left: auto; } .to-one > header > .k-btn { flex: 0 1 auto; max-width: 100%; } }
 /* Of a weekday its letter where the letters are large for the month, which is as wide in any window: one name lay over the next. */

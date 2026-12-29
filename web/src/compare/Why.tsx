@@ -7,7 +7,7 @@ import { Icon } from '../kit/Icon'
 import { nameIn } from './names'
 import { barAt, differsAt, longerM, lossesOf, nearer, signed, slower } from './say'
 import { atFraction } from '../social/maths'
-import { cornerPlayed } from './walk'
+import { cornerOn, cornerPlayed } from './walk'
 import { type Studio, useCursor, useStudio } from './store'
 import { type CornerCard, partLevel, speedLevel } from './types'
 import './Why.css'
@@ -24,7 +24,7 @@ export default function Why(props: { st: Studio; lap: number; open: () => void }
   useCursor(st, () => { const i = cornerNow(all, st.at); if (i >= 0) come(i) }, [answer])
   const blind = useMemo(() => new Set(answer && focus ? lossesOf(answer, focus).blind.map((r) => r.part) : []), [answer, focus])
   if (!answer || !focus || !slots[focus]) return null
-  const own = part ?? cornerPlayed(answer, stretch)?.part ?? null, c = own !== null ? all.find((x) => x.part === own) : all[near], k = c?.part ?? part, p = k === null ? undefined : answer.parts[k]
+  const own = part ?? cornerOn(st) ?? cornerPlayed(answer, stretch)?.part ?? null, c = own !== null ? all.find((x) => x.part === own) : all[near], k = c?.part ?? part, p = k === null ? undefined : answer.parts[k]
   if (!p || k === null) return null
   const ms = p.ms[focus]! - p.ms[0]!, none = blind.has(k), far = Math.abs(ms) >= partLevel(p, 0, focus)
   const cells: Cell[] = [{ name: none ? 'Time' : far ? `${ms > 0 ? 'Lost' : 'Won'} in ${p.corner ? `C${p.corner}` : 'it'}` /* alone: right over it stands who is ahead on the lap so far, and five of five read the two as one */ : Math.abs(ms) < 5 ? 'Level' : `${ms > 0 ? 'Lost' : 'Won'} here?` /* "Too close 0.05 s": which way was asked by three of three; and "Won, unsure" under "ahead on the lap so far" was read as of the lap by five of six (SRV-104.36) */, text: none ? '–' : signed(Math.abs(ms)).replace('+', ''), unit: none ? undefined : 's', is: none || !far ? 'level' : ms > 0 ? 'loss' : 'gain', said: none ? 'no GPS here' : `${far ? (ms > 0 ? 'lost' : 'won') : `too close to tell, ${ms > 0 ? 'lost' : 'won'}`} ${signed(Math.abs(ms)).replace('+', '')} s` }]

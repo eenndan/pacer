@@ -1,7 +1,7 @@
 // One duel (WEB-221): the two of them, who leads and for how long still, corner by corner, both laps racing, the talk; at the end who won and why.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
-import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel } from '../community/api/duels'
+import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel, unsayInDuel } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
 import { GoesBy } from '../compare/GoesBy'
@@ -55,7 +55,7 @@ function Talk({ d }: { d: Duel }) {
   return (
     <section class="du-talk" aria-label="Talk">
       <h2 class="du-h">Talk</h2>
-      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div>{w.mine ? null : <Dots user={w.author} thing={{ kind: 'duel-word', id: w.id }} />}</li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
+      {said.data?.length ? <ul>{said.data.map((w) => <li key={w.id}><Avatar user={w.author} size={32} /><div><p class="k-meta"><b>{w.mine ? 'You' : w.author.name}</b> {ago(w.at)}</p><p class="k-body">{w.text}</p></div>{w.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsayInDuel(w.id).then(() => toast('Taken back'), (err: unknown) => toast(lineOf(err), { bad: true }))}><Icon name="trash" size={18} /></button> : <Dots user={w.author} thing={{ kind: 'duel-word', id: w.id }} />}</li>)}</ul> : said.data ? <p class="k-meta">Nothing said yet.</p> : <Skeleton h={48} />}
       <p class="soc-sr" role="status">{told}</p>
       {d.me ? <form class="du-say" onSubmit={(e) => void send(e)}><input aria-label="Say something" placeholder="Say something" maxLength={500} value={text} onInput={(e) => type(e.currentTarget.value)} />{text.trim() ? <button type="submit" class="k-icon-btn" aria-label="Send" aria-disabled={busy || undefined}><Icon name="paper-plane-tilt" fill /></button> : null}</form> : null}
     </section>
