@@ -2,7 +2,7 @@
 // words, opened from the library and from the open recording. It is kept in the recording's own record in IndexedDB and nowhere else. A chunk
 // of its own, fetched at the press.
 
-import { digits } from '../kit/lang'
+import { digits } from '../kit/digits'
 import { carriedLine, INTS, NOTES_MAX, NUMS, num, OWN_KART, prefill, summaryLine, TAG_LABELS, TAGS, TEXT_MAX, TEXTS, tidy, UNITS, type Diary, type Field } from '../analysis/diary'
 import { change, getAll } from '../store/db'
 import { nameOf, type SessionRecord, unsure } from '../store/sessions'

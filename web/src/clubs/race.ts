@@ -1,6 +1,6 @@
 // A race day as who runs the club writes it down (SRV-98): karts and names, times by heat, what is struck out and why. Pure, and one for both sides: the server keeps what these steps make, and the page lays
 // those that were not sent yet over what the server said last. So each step can be done twice, and in the order it was done in: a time is its driver, its heat and itself, and pasted again it is the same.
-import { digits } from '../kit/lang'
+import { digits } from '../kit/digits'
 import { CONDITIONS, type Conditions, type User } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { isDay } from './rules'

@@ -1,6 +1,6 @@
 // What a lap was driven with, to be typed (WEB-283): the kart type, the age of the tyres, the weight and who sees it. On the share sheet and
 // where a lap is edited. Nothing has to be said; a field left empty is not sent.
-import { digits } from '../kit/lang'
+import { digits } from '../kit/digits'
 import { useEffect, useState } from 'preact/hooks'
 import { Chip, Segmented } from '../kit/controls'
 import { KART_TYPES, VISIBILITIES, TYRE_UNITS, WEIGHT_KG, type LapSetup, type TyreAge } from './contracts'

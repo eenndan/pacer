@@ -2,7 +2,7 @@
 // Facts of the laps alone: no forecast, no score, no trend (studio/docs/refused-2026-09.md §8, §10, §38). Pure, no DOM;
 // check.mjs holds it. The reference for a backend, in a chunk fetched only for a reader who has or opens any of it.
 
-import { digits } from '../kit/lang'
+import { digits } from '../kit/digits'
 import { linesOf } from '../compare/apart'
 import { keptOf, placeFor } from '../compare/level'
 import type { ActivityItem, Goal, LapPost, ProgressLap, Track, TrackProgress, User } from './contracts'

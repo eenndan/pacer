@@ -1,7 +1,7 @@
 // Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
 import { focusBack } from '../src/kit/back'
 import { handleOf } from '../src/social/handle'
-import { digits } from '../src/kit/lang'
+import { digits } from '../src/kit/digits'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Skeleton } from '../src/kit/controls'
