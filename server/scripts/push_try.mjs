@@ -113,6 +113,8 @@ try {
     const again = await as(); await enter(again); const id = (await again.ask('more/account/state')).me.id; await ben.ask('social/follow', (await again.ask('more/account/state')).me.handle).catch(() => {})
     ok('a cookie that was lost: signed in again, the device is told what it is, and its switch is on', (await db(`SELECT COUNT(*) FROM news WHERE user_id = '${id}'`))[0][0] > 0 && !!(await again.ask(`${P}what`, its))?.title && (await again.ask(`${P}key`, its)).on, await again.ask(`${P}what`, its))
     ok('and it goes with who is signed in now', (await sid())[0]?.[0] !== now)
+    const third = await as(); await enter(third); await third.ask(`${P}on`, `${its}?2`); await again.ask(`${P}key`, `${its}?2`)
+    ok('a second address that comes to a session takes the place of the first', (await db(`SELECT endpoint FROM pushes WHERE user_id = '${id}'`)).flat().join() === `${its}?2`); await again.ask(`${P}on`, its)
     ok('with another signed in there it says nothing, and is rung no more', (await cid.ask(`${P}what`, its)) === null && (await sid()).length === 0, await sid())
     await heard(0); got.length = before_
   }
