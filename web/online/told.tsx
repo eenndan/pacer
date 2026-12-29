@@ -1,5 +1,6 @@
 // What everybody in a club is told, on its page (SRV-99): who made it says it, once, with a day to come to if there is one; whoever is in it reads it here and in their Activity, answers in a tap or a line,
 // or wants none of it in Activity. Nobody else reads any of it (server/src/domains/groups/posts.ts).
+import { LANG } from '../src/kit/lang'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { trackNames } from '../src/boards/names'
 import { onward } from '../src/boards/onward'
@@ -31,7 +32,7 @@ import './told.css'
 const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5, AWAY = 20e3   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
-const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
+const long = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
 // ---- to say it --------------------------------------------------------------------------------------------

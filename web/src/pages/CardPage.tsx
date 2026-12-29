@@ -1,5 +1,6 @@
 // The card for the next session (WEB-282): one to three corners, each with the other driver's picture there, the measured difference and the driver's own
 // words. To be read at arm's length: a corner to a swipe on a phone, side by side on a computer, all on one sheet of paper.
+import { LANG } from '../kit/lang'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
@@ -25,7 +26,7 @@ import type { Slot } from '../compare/store'
 import type { PageProps } from './index'
 import './card.css'
 
-const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), oops = (e: unknown) => void toast(lineOf(e), { bad: true })
+const day = (ms: number) => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' }), oops = (e: unknown) => void toast(lineOf(e), { bad: true })
 
 /** Another lap of one's own may be on it too. */
 const nameFor = ({ post, local }: Slot): string => (post.mine ? (local ? post.caption : 'Your other lap') : nameOf(post))

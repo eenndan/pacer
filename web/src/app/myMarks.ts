@@ -5,6 +5,7 @@
 // They are kept in the recording's own record in IndexedDB (store/sessions.ts `marks`), changed there in one transaction by
 // id, so that two tabs lose nothing of one another's. Never on the Session: what is shared or exported is made from that.
 
+import { focusBack } from '../kit/back'
 import { modal } from '../kit/modal'
 import './marks.css'
 import { anchor, cap, clockOf, COLOURS, extended, newMark, normMark, type OwnMark, typeColour, TYPES } from '../analysis/ownMarks'
@@ -196,7 +197,7 @@ function ask(m: OwnMark, title: string, t: number | null): Promise<OwnMark | nul
   return new Promise((ok) => d.addEventListener('close', () => {
     removeEventListener('hashchange', cancel)
     d.remove()
-    if (from?.isConnected) from.focus()
+    focusBack(from, null, {})
     ok(d.returnValue === 'ok' ? { ...m, type: type.value, colour: colour.value, note: note.value.trim() } : null)
   }))
 }

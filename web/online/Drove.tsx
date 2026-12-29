@@ -1,5 +1,6 @@
 // The day a lap was driven (SRV-64), offered where it was another than today: a lap counts in the day it was posted unless its driver switches this on, as a date tells more than a lap does. The
 // server gives the date to nobody else; whoever drove there that day finds the lap in it.
+import { LANG } from '../src/kit/lang'
 import { Icon } from '../src/kit/Icon'
 import type { Lap, Session } from '../src/contracts'
 import { isoOf, starts } from '../src/days/when'
@@ -12,7 +13,7 @@ export function dayOf(s: Session, lap: Lap): string | null {
   const wall = s.stats?.report?.wall ?? (s.raw as { gpsMs?: Float64Array }).gpsMs?.find((v) => v > 0) ?? 0, on = wall > 0 ? isoOf(wall + 1000 * (lap.startT - (s.t[0] ?? 0))) : null
   return on && on >= isoOf(starts()[0]! + 432e5) && on < isoOf(Date.now()) ? on : null
 }
-export const dayText = (iso: string): string => new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) }).format(new Date(`${iso}T12:00:00`))
+export const dayText = (iso: string): string => new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) }).format(new Date(`${iso}T12:00:00`))
 export function Drove(props: { day: string; on: boolean; set: (on: boolean) => void }) {
   const flip = (): void => { props.set(!props.on); try { localStorage.setItem(KEPT, props.on ? '0' : '1') } catch { /* asked again next time */ } }
   return (
