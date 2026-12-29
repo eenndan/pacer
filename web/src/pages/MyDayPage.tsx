@@ -1,5 +1,6 @@
 // One's own day at a track (SRV-103), for the evening: what to take into the next one, what got better and what did not, each run, and corner by corner which run was the
 // quickest there. `#/myday/<a recording of it>?not=<left out>`. Of the recordings in this browser alone; nothing of it leaves here. What it says is app/day.ts's.
+import { focusBack } from '../kit/back'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import type { Cell } from '../app/day'
@@ -38,7 +39,7 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
     if (!p || !d) return
     pressed.current = null
     tell(`${p.at} ${p.again ? 'put back' : 'left out'}: this page is of ${plural(d.runs.length, 'run')} now`)
-    if (p.again) more.current?.focus({ preventScroll: true })
+    if (p.again) focusBack(more.current)
   }, [d])
   const put = (r: Rec, again: boolean) => {
     pressed.current = { at: clockOf(r.wall), again }

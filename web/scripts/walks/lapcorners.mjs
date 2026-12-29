@@ -119,8 +119,8 @@ export default {
     await page.waitForTimeout(800)
     const time = /(\d+:)?\d\d\.\d{3}/.exec(said)[0]
     expect((await dialog.innerText()).replace(/\s/g, '').includes(time), `${time} was pressed, and it offers: ${(await dialog.innerText()).slice(0, 160)}`)
-    // The menu at the top names the lap that is chosen, and beside it the best (SRV-100): each is what it says.
-    for (const name of [/^Post lap 2$/, /^Post your best lap, \d+$/]) {
+    // The menu at the top names the lap that is chosen, and beside it the best (SRV-100): each is what it says; so with its film.
+    for (const name of [/^Vertical clip of your best lap, \d+$/, /^Post lap 2$/, /^Post your best lap, \d+$/]) {
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'detached' })
       await page.locator('.head-acts').getByRole('button', { name: /Share/ }).first().click()
@@ -128,7 +128,12 @@ export default {
       await item.click()
       await dialog.waitFor()
       await page.waitForTimeout(800)
-      expect((await dialog.innerText()).replace(/\s/g, '').includes(its), `${name} offers: ${(await dialog.innerText()).slice(0, 160)}`)
+      const [m, s] = its.includes(':') ? its.split(':') : [0, its], of = /clip/.test(name) ? `${(60 * m + +s).toFixed(1)}sofvideo` : its
+      expect((await dialog.innerText()).replace(/\s/g, '').includes(of), `${name} of ${its} offers: ${(await dialog.innerText()).slice(0, 160)}`)
     }
+    // Ten names, and not a word which of them the lap fits (SRV-100).
+    await dialog.getByRole('button', { name: /^Track/ }).first().click()
+    await page.getByText('Your lap has the shape of none of these. Type the name of your track.').waitFor()
+    expect(await page.getByRole('button', { name: /Your lap fits it/ }).count() === 0, 'it is said of none and of one')
   } },
 }

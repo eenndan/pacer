@@ -172,6 +172,8 @@ export interface Session {
    *  `fitted` is the loader's own and `confirmed` says that the user placed the one in use. `due`: the laps are not cut by it yet. */
   track: { name: string | null; provisional: boolean; line: [number, number, number, number]
     fitted?: [number, number, number, number]; confirmed?: boolean; due?: true
+    /** SRV-100: a saved track is at this place, and these laps are of another layout. */
+    unlike?: string
     /** WEB-172: the sector lines saved with the track, in the same metres; for the opening alone. */
     sectors?: [number, number, number, number][] }
   summary: Summary

@@ -65,7 +65,7 @@ try {
   const since = page.getByRole('region', { name: 'Beside your last time here' })
   await since.waitFor()
   const now = await since.innerText()
-  ok('the next recording says what became of it, in the words it was kept in', /last time here \(\d+ \w+\)/.test(now) && /You wanted to try in corner 4: brake ~\d+ m later/.test(now) && /This time you braked ~\d+ m later and were \d+ km\/h faster at the slowest point, and gained about 0\.\d s there/.test(now), now)
+  ok('the next recording says what became of it, in the words it was kept in', /last time here \((\d+ \w+|\w+ \d+)\)/.test(now) && /You wanted to try in corner 4: brake ~\d+ m later/.test(now) && /This time you braked ~\d+ m later and were \d+ km\/h faster at the slowest point, and gained about 0\.\d s there/.test(now), now)
   await shot('second')
   // "No video on this lap: a clip of its map." stood under the video that had come that moment (SRV-101's second week, two of two).
   let go = () => {}

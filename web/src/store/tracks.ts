@@ -6,6 +6,7 @@ import { DETECT_RADIUS_M, equirectMetres, SEED, type TrackSeed } from '../analys
 import { change, get, getAll, type Write } from './db'
 import type { PbRecord } from './pbs'
 import type { CachedSession, SessionRecord } from './sessions'
+import { layouts } from '../social/layouts'
 import { plainText } from '../social/outside'
 
 export interface Circuit extends TrackSeed { savedAt: number }
@@ -45,6 +46,8 @@ export async function saveCircuit(c: TrackSeed, own: (all: SessionRecord[]) => S
     const known: TrackSeed | undefined = was?.circuit ?? SEED.find((t) => t.name === c.name)
     if (!known && there === 'unknown') throw new NoTrack(`Your library still goes by “${c.name}”, a track that was deleted, and does not say where that was. Choose another name.`)
     if (known ? far(known.centroid) : there === 'far') throw new NoTrack(`“${c.name}” is already saved for a different circuit. Choose another name.`)
+    // SRV-100: one name for two layouts would be one best time for both.
+    if (known?.shape && c.shape && layouts(known.shape, c.shape, 'said') === 'other') throw new NoTrack(`“${c.name}” is another layout at this place. Give this one a name of its own, such as “${c.name} short”.`)
     if (was) did = 'replaced'
     return [{ store: 'social', put: { id: idOf(c.name), circuit: { ...c, savedAt: Date.now() } } satisfies CircuitRec }]
   })

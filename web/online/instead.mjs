@@ -48,7 +48,7 @@ export const WORDS = [
   ['social/Settings.tsx', 'title="Everything stays in this browser" line="No server and no upload. The other drivers are invented, their laps simulated"', 'title="What you share is on the server" line="Your laps, their telemetry, your words, your settings, and a video if you add it. Recordings stay on this device"'],
   ['social/Settings.tsx', 'Your profile and laps stay here', 'Your laps stay on the server, your recordings on this device'],
   ['social/Settings.tsx', "name: 'Laps, telemetry and messages'", "name: 'Recordings and their telemetry'"],
-  ['social/Settings.tsx', "name: 'Lap videos'", "name: 'Videos made here'"],
+  ['social/Settings.tsx', "ROOM_FILMS = 'Lap videos'", "ROOM_FILMS = 'Videos made here'"],
   ['social/Settings.tsx', "import { InstallEntry } from './Install'", "import { InstallEntry } from './Install'\nimport { BringLine } from '../../online/BringLine'"],
   ['social/Settings.tsx', '      <a class="st-line" href="#/library">', '      <BringLine />\n      <a class="st-line" href="#/library">'],
   ['social/Privacy.tsx', 'They stay in this browser: nobody else reads them.', 'We read them. Whoever it is about is not told by whom.'],

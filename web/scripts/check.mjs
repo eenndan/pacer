@@ -14,6 +14,7 @@ const CHECKS = {
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
   focus: ['node', 'scripts/focus_check.mjs'],
+  lang: [tsx, 'src/kit/lang_check.ts'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
   what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
@@ -31,6 +32,7 @@ const CHECKS = {
   plain: [tsx, 'src/compare/plain_check.ts'],
   says: [tsx, 'src/app/says_check.ts'],
   eta: [tsx, 'src/export/eta_check.ts'],
+  layouts: [tsx, 'src/analysis/layouts_check.ts'],
   finish: [tsx, 'src/app/finish_check.ts'],
   lead: [tsx, 'src/app/lead_check.ts'],
   runs: [tsx, 'src/app/runs_check.ts'],

@@ -6,6 +6,7 @@
 //      is not structured-cloneable in every browser, so boot.ts strips it)
 // Out: ScanWorkerMessage, below.
 
+import { LANG } from '../kit/lang'
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
 import type { OnRoad } from '../compare/motion'
 import type { Aside } from './refusals'
@@ -271,7 +272,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
 const label = ({ chapters: [c, ...more] }: Recording): string => more.length ? `recording ${c!.name.slice(-8, -4)}` : c!.name
 
 /** What tells two recordings of one name apart for a person: when their cameras were started, by GPS. */
-const when = (r: Recording, began: Map<Recording, number>): string => began.has(r) ? `, started ${new Date(began.get(r)!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''
+const when = (r: Recording, began: Map<Recording, number>): string => began.has(r) ? `, started ${new Date(began.get(r)!).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''
 
 /** WEB-36: the g-meter after the session is on screen (the first lap does not wait for it). */
 function postLate(key: string, late: () => LatePatch): void {

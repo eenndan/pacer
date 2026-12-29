@@ -12,9 +12,9 @@ export function sinceOf(all: readonly TrackProgress[], lap: { id: string; track:
 /** The weather of a lap since, where there is none in that of the lap it was about. */
 export const otherOf = (all: readonly TrackProgress[], lap: Parameters<typeof sinceOf>[1], at: number): ProgressLap['conditions'] | undefined => (all.find((t) => t.track.id === lap.track.id && t.vehicleClass === lap.vehicleClass)?.laps ?? []).find((l) => l.createdAt > at && l.conditions !== lap.conditions)?.conditions
 /** What became of an advice, in words: its corner in the quickest lap since against the one it was about. Not whether they tried it, which no lap tells. */
-export function becameSaid(o: { since: boolean; other?: ProgressLap['conditions'] | undefined; row?: { dMs: number; levelMs: number } | undefined }): { says: string; moved: boolean } {
+export function becameSaid(o: { /** One's own laps: there is none that one may not see. */ own?: boolean; since: boolean; other?: ProgressLap['conditions'] | undefined; row?: { dMs: number; levelMs: number } | undefined }): { says: string; moved: boolean } {
   const { row: r } = o
-  if (!o.since) return { says: o.other ? `here since only in the ${o.other.toLowerCase()}` : 'no lap you can see here since', moved: false }
+  if (!o.since) return { says: o.other ? `here since only in the ${o.other.toLowerCase()}` : o.own ? 'no lap here since' : 'no lap you can see here since', moved: false }
   if (!r) return { says: 'no telling: GPS was not good enough there', moved: false }
   if (Math.abs(r.dMs) < r.levelMs) return { says: 'no quicker there yet, as far as GPS can tell', moved: false }
   return { says: `${hundredths(r.dMs)}\u00a0s ${r.dMs < 0 ? 'quicker' : 'slower'} there since`, moved: r.dMs < 0 }

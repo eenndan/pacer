@@ -4,7 +4,15 @@ import { useEffect, useState } from 'preact/hooks'
 import type { ChapterFile } from '../contracts'
 import { size } from '../export/estimate'
 import { toast } from '../kit/toast'
-import { Busy, canKeep, copying, keepFilm, onCopying, stopCopying } from '../store/ownFilm'
+import { Busy, canKeep, copying, dropFilm, keepFilm, onCopying, stopCopying } from '../store/ownFilm'
+
+/** The film was chosen again: that it is wanted on a later day needs no question any more, and on the first nobody knew (SRV-100: four of four passed the offer by). Not where it would take a tenth of
+ *  what the browser allows, nor over 4 GB; there it is offered as before. */
+export async function keepAgain(files: ChapterFile[]): Promise<void> {
+  const bytes = files.reduce((n, f) => n + f.file.size, 0), { quota = 0, usage = 0 } = await navigator.storage.estimate()
+  if (copying() || bytes > 4e9 || bytes > (quota - usage) / 10 || !(await canKeep(files)) || !(await keepFilm(files))) return
+  toast(`Kept in Pacer, so that you need not choose it again: ${size(bytes)}`, { ms: 10_000, action: { label: 'Take out', run: () => void dropFilm(files).catch(() => toast("It wasn't taken out. Settings, Storage does it too", { bad: true })) } })
+}
 
 export default function KeepFilm({ files }: { files: ChapterFile[] }) {
   const [can, set] = useState(false), [, draw] = useState(0)
