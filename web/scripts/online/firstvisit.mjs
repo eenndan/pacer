@@ -50,7 +50,8 @@ try {
   let n = 0; for (; n < 8 && !/^BUTTON Reply/.test(await at()); n++) await key('Tab')
   ok('"Reply" is a few presses on', n < 8, `${n}: ${await at()}`)
   await key('Enter'); await page.waitForFunction(() => document.activeElement?.matches('textarea, input')); await page.keyboard.type('After the kerb, then.'); await key('Enter')
-  await page.getByText('After the kerb, then.').first().waitFor()
+  // It stands there as it is sent, with "Posting"; it is known to be there once it is out of that. It lies in the row of what it answers.
+  await page.locator('li li[data-id]:not(.pending)').filter({ hasText: 'After the kerb, then.' }).first().waitFor()
   ok('and it is answered', (await rob.ask('social/comments', id)).some((c) => /After the kerb/.test(c.text)))
   // One of many answers, and more than are shown: it is led to all the same.
   const top = (await rob.ask('social/comments', id)).find((c) => /Brake later/.test(c.text)).id

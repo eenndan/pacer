@@ -337,7 +337,13 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     box.remove()
     if (from) return focusBack(from)
     // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
-    if (document.activeElement === document.body || document.activeElement?.closest('#nav, #topbar')) [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)?.focus({ preventScroll: true })
+    // Not drawn yet on a slow machine it is waited for, as long as nobody went on by themselves (SRV-94).
+    const was = document.activeElement, until = Date.now() + 10_000, lead = (): void => {
+      if (document.activeElement !== was || store.get().session !== s || document.querySelector('dialog[open]') || !(was === document.body || was?.closest('#nav, #topbar'))) return
+      const there = [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)
+      if (there) there.focus({ preventScroll: true }); else if (Date.now() < until) setTimeout(lead, 100)
+    }
+    lead()
   })
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)

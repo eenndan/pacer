@@ -1,5 +1,8 @@
 // what.mjs leaves out no job that has work: the ways a pull request goes, and what the server's own bundler says that it reads. And reads.mjs finds the walks that look at a change.
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { deal } from '../../server/scripts/deal.mjs'
@@ -77,5 +80,16 @@ holds('each has some that go alone and some that do not', dealt.every((d) => d.a
 holds('without a part it is all of them', [...whole.alone, ...whole.beside].sort().join() === tries.join(), whole)
 holds('the job asks for its own part', job.includes('npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}'), job)
 holds('after a merge into web/main, and there alone, merged.mjs says what is left out', yml.includes(`if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ]; then\n            git fetch -q --depth 200 origin main && batch=$(git merge-base HEAD FETCH_HEAD) || batch=\n            node web/scripts/merged.mjs "$batch"`) && (yml.match(/=false/g) ?? []).length === 1, '')
+// The job's own lines, on a history of its own as GitHub gets it, cut off: the merges since the last batch are found. On the first merge they were not, for the head before had been fetched anew.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pacer-what-')), far = join(dir, 'far'), near = join(dir, 'near'), sh = (cmd, cwd, env = {}) => execFileSync('bash', ['-ec', cmd], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b', ...env } }).trim()
+  mkdirSync(far)
+  sh('git init -q -b main; git config uploadpack.allowAnySHA1InWant true; git commit -q --allow-empty -m 0; git checkout -q -b web/main; for i in 1 2 3; do git checkout -q -b s$i; git commit -q --allow-empty -m s$i; git checkout -q web/main; git merge -q --no-ff -m m$i s$i; [ $i != 1 ] || git branch -f main web/main; done', far)
+  sh(`git init -q ${near}; cd ${near}; git remote add origin file://${far}; git fetch -q --depth 200 origin web/main; git checkout -q --detach FETCH_HEAD`, dir)
+  const run = /\n      - id: what\n[\s\S]*?\n        run: \|\n([\s\S]*?)\n\n/.exec(yml)?.[1].replace(/^ {10}/gm, '') ?? '', from = run.split('\n').find((l) => l.includes('from=$BEFORE')) ?? 'false', batch = run.split('\n').find((l) => l.includes('batch=')) ?? 'false'
+  const found = sh(`${from}\n${batch}\ngit rev-list --first-parent "$batch..HEAD" | wc -l; git merge-base --is-ancestor "$batch" HEAD && echo whole || true`, near, { GITHUB_EVENT_NAME: 'push', BEFORE: sh('git rev-parse HEAD^1', near) }).split(/\s+/).join(' ')
+  holds('the job finds both merges since the last batch', found === '2 whole', found)
+  rmSync(dir, { recursive: true, force: true })
+}
 if (!bad) console.log(`what: 20 ways, 14 merges, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; the walks that look at a change; ${tries.length} parts of the server on ${on.length} machines`)
 process.exit(bad ? 1 : 0)
