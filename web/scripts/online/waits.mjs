@@ -107,11 +107,19 @@ async function go(server, name, kind, k) {
     if (!w.from) await page.addInitScript((x) => { window.__w.want = x }, want)
     await page.goto(`${l.url}${w.from ?? '#/'}`, { waitUntil: 'commit' })
     if (w.file) {
-      await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name === 'pacer:interactive')); await wait(3000)
-      const files = recording(); await page.evaluate((x) => { __w.want = { ...x, start: true }; __w.from = performance.now() }, want); await page.locator('input[type=file]').first().setInputFiles(files)
+      await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name === 'pacer:interactive'))
+      const files = recording()
+      await wait(3000)   // no look after it: so long somebody is about finding the file
+      await page.evaluate((x) => { __w.want = { ...x, start: true }; __w.from = performance.now() }, want); await page.locator('input[type=file]').first().setInputFiles(files)
     } else if (w.press) {
-      const on = page.locator(w.press).filter({ visible: true }).first(); await on.waitFor(); await wait(4000); await on.scrollIntoViewIfNeeded(); await wait(500)
-      const b = await on.boundingBox(), p = [{ x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 300) }]
+      const on = page.locator(w.press).filter({ visible: true }).first(); await on.waitFor(); await wait(4000); await on.scrollIntoViewIfNeeded()
+      let b = await on.boundingBox(), was
+      do {   // where it is once it is still
+        was = b.y
+        await wait(200)
+        b = await on.boundingBox()
+      } while (b.y !== was)
+      const p = [{ x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 300) }]
       await page.evaluate((x) => { __w.want = x; __w.armed = true }, want)
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p }); await wait(50); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }

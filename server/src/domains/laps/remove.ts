@@ -77,7 +77,7 @@ export async function removeAll(c: Ctx): Promise<{ laps: number; comments: numbe
     sql`DELETE FROM analysis_comments WHERE author_id = ${me}`,
     recountAnalyses(sql`id IN ${list(on.map((x) => x.id))}`),
     sql`DELETE FROM laid WHERE by_id = ${me}`, sql`DELETE FROM analyses WHERE author_id = ${me}`, sql`DELETE FROM review_asks WHERE by_id = ${me} OR (offered = 1 AND id IN (SELECT ask_id FROM reviews WHERE by_id = ${me}))`, sql`DELETE FROM reviews WHERE by_id = ${me}`,
-    sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`,
+    sql`DELETE FROM stories WHERE by_id = ${me}`, sql`DELETE FROM highlights WHERE by_id = ${me}`, sql`DELETE FROM collections WHERE owner_id = ${me}`, sql`DELETE FROM collection_looked WHERE user_id = ${me}`,
     sql`DELETE FROM duels WHERE from_id = ${me}`, sql`DELETE FROM duel_words WHERE by_id = ${me}`, sql`DELETE FROM club_posts WHERE by_id = ${me}`, sql`DELETE FROM club_answers WHERE user_id = ${me}`, sql`DELETE FROM day_words WHERE by_id = ${me}`, sql`DELETE FROM day_links WHERE by_id = ${me}`, sql`DELETE FROM day_people WHERE user_id = ${me}`, sql`DELETE FROM messages WHERE by_id = ${me}`,
     // What others were told of all this; who follows and who likes stays so.
     sql`DELETE FROM news WHERE who_id = ${me} AND user_id <> ${me} AND kind NOT IN ('follow', 'like')`,

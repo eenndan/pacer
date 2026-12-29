@@ -1,6 +1,6 @@
 // One request for a review (WEB-220): the two laps, and beside them what is written: by whoever reviews, or for the driver who asked.
 import { lapLevel, ownLevel } from '../compare/level'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
@@ -76,13 +76,16 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const show = (n: number | null) => { light(n); itself(false); const p = laps?.answer.parts.find((x) => x.corner === n); zoom(p ? [Math.max(0, p.from - 0.03), Math.min(1, p.to + 0.03)] : [0, 1]) }
   // It begins at the corner that was asked about, else where most of the time is.
   useEffect(() => { if (laps && asked && !writing) { const f = asked.atM / laps.lengthM, c = cornerAt(laps, f); if (c) show(c.n); play(c ? { corner: c.n } : { f, id: asked.id }, true) } else if (laps && lit === null) (writing || !open ? light : show)((writing ? null : open?.first) ?? q.corners[0] ?? named(q.ask, laps.rows) ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
+  // Sent: the focus was on the driver's picture, and that it went stood above it.
+  const went = useRef<HTMLParagraphElement>(null), sent_ = useRef(false)
+  useLayoutEffect(() => { if (sent_.current && went.current) { sent_.current = false; went.current.focus() } })
   const writing = (may && mode === 'write') || !!right, pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
   const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
   const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me, onChange: () => { put_(open); show(open.first) } } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
-    {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went"><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
+    {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
     {q.reviews.length ? <Later load={next} with={{ q }} quiet /> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
@@ -112,7 +115,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
             {phone ? null : tabs}
             {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
             {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-            {writing ? <Later key={right?.id ?? 'new'} load={write} with={{ q, laps, lit, stage, ...(right ? { was: right, onLeave: () => { put_(null); show(open?.first ?? null) } } : {}), chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: (sent?: ReviewRequest) => { if (sent && q.id.startsWith(OF)) return location.replace(to.review(sent.id)); put_(null); go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
+            {writing ? <Later key={right?.id ?? 'new'} load={write} with={{ q, laps, lit, stage, ...(right ? { was: right, onLeave: () => { put_(null); show(open?.first ?? null) } } : {}), chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: (sent?: ReviewRequest) => { if (sent && q.id.startsWith(OF)) return location.replace(to.review(sent.id)); sent_.current = !right; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent_.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; put_(null); go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}

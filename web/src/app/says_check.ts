@@ -1,7 +1,7 @@
 // SRV-30: what the analysis says of a recording beyond the desktop's words: `npm run check -- says`. Made-up laps only: an oval (fixtures/session.ts), of which
 // two laps are cut as one, as a real recording's were where its GPS passed beside the start line.
 import { joinedNote, joinedOf, joinedSays, plainOut, plainOuts } from '../analysis/joined'
-import { stops as stood, unseen } from '../analysis/unseen'
+import { roofed, stops as stood, unalike, unseen, weakly } from '../analysis/unseen'
 import type { Lap, RawTelemetry } from '../contracts'
 import { makeFixtureSession } from '../fixtures/session'
 import { asGood, goodMoment, goodSays, rough } from './asGood'
@@ -58,6 +58,17 @@ is(unseen(sky(() => 3, { logger: { format: 'VBO', hz: 10 } }), []), [], "another
 const drive = (stops: [number, number][], valid = false) => { const t = Float64Array.from({ length: 6000 }, (_, i) => i / 10); return { t, speed: t.map((x) => (stops.some(([a, b]) => x >= a && x < b) ? 0.4 : 15)), laps: [0, 1, 2].map((k) => ({ n: k + 1, valid: valid || !stops.some(([a]) => Math.floor(a / 200) === k), startIdx: k * 2000, endIdx: k * 2000 + 1999 })) } as unknown as Parameters<typeof stood>[0] }
 is([stood(drive([])), stood(drive([[250, 380]])), stood(drive([[250, 310]])), stood(drive([[250, 258]])), stood(drive([[250, 380]], true)), stood(drive([[20, 80], [450, 500]]))],
   [[], ['Lap 2 is not counted: you stopped for 2 minutes.'], ['Lap 2 is not counted: you stopped for 60 seconds.'], ['Lap 2 is not counted: you all but stopped for 8 seconds.'], [], ['Laps 1 and 3 are not counted: you stopped, or nearly, in them.']], 'a stop in the pits, a spin, a lap that counts')
+{ // Laps that are out for being unlike the others, and a roof over each (the whole of it: asfilmed)
+  const t = Float64Array.from({ length: 4000 }, (_, i) => i / 10), laps = (of: [n: number, s: number, m: number, valid: boolean][]) => ({ t, speed: new Float64Array(4000).fill(15), laps: of.map(([n, timeS, distanceM, valid]) => ({ n, timeS, distanceM, valid, clean: valid, startIdx: 10 * n, endIdx: 10 * n + 9 })) as unknown as Lap[] }), usual: [number, number, number, boolean][] = [[1, 45, 970, true], [2, 45.2, 971, true], [3, 45.1, 969, true]]
+  is([unalike(laps(usual)), unalike(laps([...usual, [4, 88, 970, false], [5, 91, 972, false], [6, 89, 969, false]])), unalike(laps([...usual, [5, 70, 970, false]])), unalike(laps([...usual, [5, 46, 700, false], [7, 45, 1200, false]])), unalike(laps([...usual, [4, 20, 300, false]]))],
+    [[], ['Laps 4 to 6 are not counted: they took about twice as long as your others, as in the rain or behind somebody.'], ['Lap 5 is not counted: it took 1.6 times as long as your others, as in the rain or behind somebody.'], ['Laps 5 and 7 are not counted: they went another way than your others, or GPS did.'], []], 'laps unlike the others; a piece of one is none')
+  is([unalike(laps([...usual, [5, 77, 970, false], [7, 130, 970, false]])), unalike(laps([...usual, [5, 22, 970, false]])), unalike(laps([...usual, [5, 22, 970, false], [6, 21, 970, false]]))],
+    [['Laps 5 and 7 are not counted: they took 1.7 to 2.9 times as long as your others, as in the rain or behind somebody.'], ['Lap 5 is not counted, though it was much quicker than your others, as when a wet track dries: your best may be that one.'],
+      ['Laps 5 and 6 are not counted, though they were much quicker than your others, as when a wet track dries: your best may be among them.']], 'no one figure for laps that are nothing alike; the quick ones are named')
+  is([weakly({ media: false, droppedFraction: 0.3, lapDropouts: [0, 9] } as never, ''), weakly({ media: false, droppedFraction: 0.3, lapDropouts: [0, 9] } as never, 'a roof'), weakly({ media: true, droppedFraction: 0.3, lapDropouts: [0, 9] } as never, 'a roof'), weakly({ media: false, droppedFraction: 0, lapDropouts: [0, 9] } as never, '')],
+    ['GPS was weak here: times are less certain', '', 'This camera’s lap times may be up to 0.15 s off', ''], 'a roof says it of the sky, and not of the clock')
+  is(roofed({ ...laps(usual), dist: t, summary: { fastestN: 1 } } as never), '', 'whole laps have no roof')
+}
 const flawed = (n: number, excludedBy?: Lap['excludedBy']) => ({ n, valid: true, clean: !excludedBy, ...(excludedBy ? { excludedBy } : {}) })
 is(unseen(sky(() => 3), [flawed(1), flawed(15, 'dropout'), flawed(23, 'missing-chapter'), flawed(35, 'dropout'), flawed(40, 'off-line')]), ['Laps 15 and 35 are not counted: GPS dropped out.', 'Lap 23 is not counted: the missing part lies in it.'], 'laps left out, and why')
 is(unseen(sky(() => 3), [flawed(9), ...[1, 2, 3, 4, 5].map((n) => flawed(n, 'dropout'))]), ['5 laps are not counted: GPS dropped out.'], 'many')
