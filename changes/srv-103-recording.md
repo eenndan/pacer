@@ -40,3 +40,4 @@
   About open at their beginning.
 - On a lap the keys 1 to 9 work after Tab too, and in a recording Alt and an arrow no longer change
   the tab.
+- By keys through a club's page as it comes in: what has the focus stays in sight.
