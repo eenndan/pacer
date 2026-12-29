@@ -1,5 +1,6 @@
 // The picture of a day (SRV-46), to keep or to send: where and when, who was there with their best, who has how many corners. Only laps that everybody may see, and the
 // reader's own: what is once saved nobody can call back.
+import { LANG } from '../kit/lang'
 import type { CornerTimes } from '../community/api/corners'
 import type { DayPage } from '../community/types'
 import { linesOf } from '../compare/apart'
@@ -23,7 +24,7 @@ export function paintDay(c: Ctx, h: number, d: DayPage, laps: readonly LapPost[]
   const all = mayGoOut(laps), first = all[0], tall = h > 1500, rows = all.slice(0, tall ? 7 : 5), rowH = tall ? 104 : 96, foot = h - 96, list = foot - 90 - rows.length * rowH
   floodlight(c, h, tall ? 620 : 420)
   say(c, d.track.name, 72, tall ? 230 : 150, { px: 92, weight: 820, most: W - 144 })
-  say(c, `${dayText(d.date).replace(/^(Today|Yesterday)$/, () => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${d.date}T12:00:00`)))}${first ? `  ·  ${first.vehicleClass}${first.conditions === 'Dry' ? '' : `, ${first.conditions.toLowerCase()}`}` : ''}`, 72, tall ? 298 : 214, { px: 44, weight: 600, ink: FG2, most: W - 144 })
+  say(c, `${dayText(d.date).replace(/^(Today|Yesterday)$/, () => new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${d.date}T12:00:00`)))}${first ? `  ·  ${first.vehicleClass}${first.conditions === 'Dry' ? '' : `, ${first.conditions.toLowerCase()}`}` : ''}`, 72, tall ? 298 : 214, { px: 44, weight: 600, ink: FG2, most: W - 144 })
   const top = tall ? 370 : 262
   if (first) track(c, first.trace, { x: 150, y: top, w: W - 300, h: Math.max(160, list - top - 70) }, undefined, tall ? 13 : 10)
   // Its lower end fades, so that the names stand clear of the line.

@@ -7,6 +7,10 @@
   press puts it right, with your best lap from each straight beside it.
 - Web: on an iPhone and in Firefox a recording's film can be kept in Pacer with one press, and
   need not be chosen again on each visit. Settings says how much room films take, and frees it.
+- Web: a note for next time can be written for any corner, from a recording's first page, Marks or
+  Coaching; Home shows it at the track.
+- Web: "Compare this lap" offers your second best lap first.
+- Web: Settings takes out the copies of videos made here, and says how much room they take.
 
 ### Changed
 
@@ -21,9 +25,15 @@
   that button is "Send as a file".
 - Web: Export opens on your best lap, and Share offers it first while you look at another.
 - Web: your last recording on Home opens with one press.
+- Web: a film you choose again on a later day is kept in Pacer by itself, with one press to undo it.
+- Web: naming a track says which of those there your lap fits, or that it fits none.
+- Web: Coaching says that it is about your usual lap, and Corners how much was lost between corners.
 
 ### Fixed
 
+- Web: a second layout at the same place no longer takes the first one's name and best times.
+- Web: two circuits of a similar shape far from each other are no longer taken for one.
+- Web: on a phone, back from another page, a recording's film has its full place again.
 - Web: a driver who brakes too early is no longer told to get on the throttle sooner, nor one who
   turns in late to brake later still.
 - Web: the page of a recording scrolls on a phone while its film plays, instead of losing frames.
@@ -35,3 +45,5 @@
 - Web: the time a film still takes never goes up while it is made.
 - Web: a lap at a track where nobody else has one is marked as no record.
 - Web: on a phone the time at the head of a recording says that it is your best lap's.
+- Web: a recording's chart draws every lap at the same place of the track. A lap could look quicker
+  in a corner where it lost time.

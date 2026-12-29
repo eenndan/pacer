@@ -17,7 +17,7 @@ export default {
       // The quicker one is "your other lap", with its day as in the row over it; the line on the film is of the slower: it was called the other one too.
       const first = flat(await page.locator('.cs-first b').innerText())
       expect(/^Your other lap \(.+\) was 0\.\d{3} s quicker$/.test(first), `first: ${first}`)
-      if (pair !== 's13/s37') { await page.locator('.cs-most').waitFor(); const on = flat(await page.locator('.cs-most > span').innerText()); expect(/^You lose most in /.test(on), `on the film: ${on}`) }
+      if (pair !== 's13/s37') { await page.locator('.cs-most').waitFor(); const on = flat(await page.locator('.cs-most > button > span').innerText()); expect(/^You lose most in /.test(on), `on the film: ${on}`) }
       seen.push(h)
     }
     return seen.join('; ')
@@ -63,7 +63,7 @@ export default {
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
       await page.locator('.cs-most').waitFor()
-      const [most, h, w] = [flat(await page.locator('.cs-most > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
+      const [most, h, w] = [flat(await page.locator('.cs-most > button > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
       expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
       expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
     }
@@ -105,7 +105,7 @@ export default {
     await word.getByText('Pit Lane Pixel on C6:').waitFor()
     expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
     const level = flat(await page.locator('.ti p').first().innerText())
-    expect(/^Leave it with \d+ km\/h more: level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    expect(/^Brake ~\d+ m later: at \d+ km\/h, ~\d+ m before the apex\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
     await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
     await page.locator('.ti h2').getByText(/C1$/).waitFor()
     await page.waitForTimeout(600)
@@ -167,7 +167,6 @@ export default {
     await page.locator('.cs-most').waitFor()
     const first = await is()
     expect(first === 'You lose most in C1 with the way to it', `it says: ${first}`)
-    await page.locator('.cs-most button').click()
     await page.locator('.ti').getByRole('button', { name: /^Watch C1/ }).click()
     await page.waitForTimeout(500)
     expect(await is() === first, `watched, it says: ${await is()}`)

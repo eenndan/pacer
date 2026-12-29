@@ -34,17 +34,18 @@ export const SHARE: readonly (readonly [IconName, () => string, (from: HTMLEleme
   ['whole', () => `Picture of lap ${lapNow()?.n ?? ''}`, (from) => post(from, false)],
   ['frameFwd', () => `Vertical clip of lap ${lapNow()?.n ?? ''}`, (from) => post(from, true)],
 ]
-function post(from: HTMLElement, clip: boolean): void {
-  const lap = lapNow()
+function post(from: HTMLElement, clip: boolean, n?: number): void {
+  const lap = store.get().session?.laps.find((l) => l.n === n) ?? lapNow()
   if (lap && dispatchEvent(new CustomEvent('pacer:post', { cancelable: true, detail: { from, lap, clip } }))) store.set({ error: 'Still loading — try again in a moment.' })
 }
 
 function Share({ from, close }: { from: HTMLElement; close: () => void }) {
   const many = (store.get().session?.laps.filter((l) => l.valid).length ?? 0) > 1
-  // SRV-100: the lap last looked at was the only one offered, and it went out for the best.
+  // SRV-100: the lap last looked at was the only one offered, and it went out for the best; so with its film.
   const best = store.get().session?.summary.fastestN ?? null, other = best !== null && lapNow()?.n !== best
   return <div role="menu" aria-label="Share">
     {other ? <button type="button" role="menuitem" onClick={() => { close(); lapPost(from, best) }}><Icon n="share" /><span>Post your best lap, {best}</span></button> : null}
+    {other ? <button type="button" role="menuitem" onClick={() => { close(); post(from, true, best) }}><Icon n="frameFwd" /><span>Vertical clip of your best lap, {best}</span></button> : null}
     {SHARE.filter((x) => many || !x[3]).map(([icon, name, run]) => (
       <button type="button" role="menuitem" key={name()} onClick={() => { close(); run(from) }}><Icon n={icon} /><span>{name()}</span></button>
     ))}

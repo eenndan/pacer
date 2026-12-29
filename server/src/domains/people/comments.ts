@@ -9,6 +9,7 @@ import { type Ctx, cursorIn, cursorOf, lost, mayNot, need, newId, no } from '../
 import { peopleOf, unseenOn, userFor, userOf, type UserRow } from '../../dress'
 import { offered } from '../../finds'
 import { limit } from '../../limit'
+import { whoSee } from '../../hears'
 import { tell } from '../../live'
 import { say } from '../../news'
 import { reach, seesLap, unblocked, unmuted } from '../../see'
@@ -164,7 +165,7 @@ export async function writeComment(c: Ctx, lapId: unknown, words: unknown, at: A
     sql`INSERT INTO comments (id, lap_id, author_id, text, created_at, at_m, to_m, vs, drawing, reply_to, mentions) SELECT ${id}, l.id, ${me}, ${s}, ${c.now}, ${m1(atM)}, ${m1(toM)}, ${vs ?? null}, ${drawing && JSON.stringify(drawing)}, ${top}, ${names.length ? JSON.stringify(names) : null}
       FROM laps l WHERE l.id = ${lap.id} AND ${free} ON CONFLICT (id) DO NOTHING`,
     ...tellOf(c, x, to_, c.now), orNot(id)])
-  tell(c, to_.map(([, u]) => u), { names: ['comments', 'activity'] })
+  tell(c, await whoSee(c, lap.id, to_.map(([, u]) => u)), { names: ['comments', 'activity'] })
   tell(c, [me], { names: ['comments'] })
   return commentAt(c, id)
 }
@@ -186,7 +187,7 @@ export const social = {
       sql`UPDATE comments SET text = ${s}, edited_at = ${c.now}, mentions = ${names.length ? JSON.stringify(names) : null} WHERE id = ${was.id} AND author_id = ${me} AND gone_at IS NULL`,
       sql`DELETE FROM news WHERE key = ${key} AND kind = 'mention' AND user_id NOT IN ${list(now)}`,
       ...tellOf(c, was, now.map((u) => ['mention', u]), c.now), orNot(was.id)])
-    tell(c, [me, was.lap_by, ...now], { names: ['comments', 'activity'] })
+    tell(c, [me, ...await whoSee(c, was.lap_id, [was.lap_by, ...now])], { names: ['comments', 'activity'] })
     return commentAt(c, id)
   },
   /** Its answers go with it: they are there while it is. `gone_with`: who may bring it back. */
@@ -197,7 +198,7 @@ export const social = {
     await c.batch([sql`UPDATE laps SET comments = comments - (SELECT COUNT(*) FROM comments x WHERE (x.id = ${was.id} OR x.reply_to = ${was.id}) AND ${new Sql(THERE('x'), [])}) WHERE id = ${was.lap_id}`,
       sql`UPDATE comments SET gone_at = ${c.now}, gone_with = ${me} WHERE id = ${was.id} AND gone_at IS NULL`,
       sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || id FROM comments WHERE id = ${was.id} OR reply_to = ${was.id})`])
-    tell(c, [me, was.lap_by, was.author_id], { names: ['comments', 'activity'] })
+    tell(c, [me, ...await whoSee(c, was.lap_id, [was.lap_by, was.author_id])], { names: ['comments', 'activity'] })
   },
   restoreComment: async (c, id) => {
     const me = need(c).id, of = text(id), line = lost('That comment')
@@ -216,7 +217,7 @@ export const social = {
       ...back.flatMap((x) => tellOf(c, x, heard(x, x.id === of ? top : was.author_id, x.mentions ? JSON.parse(x.mentions) as Named[] : []), x.created_at)),
       sql`DELETE FROM news WHERE key IN (SELECT 'comment:' || x.id FROM comments x WHERE (x.id = ${of} OR x.reply_to = ${of}) AND EXISTS (SELECT 1 FROM comments o WHERE o.id = ${of} AND o.gone_at IS NOT NULL))`])
     if (!n) { if (isBack(await c.one<{ gone_at: number | null }>(sql`SELECT gone_at FROM comments WHERE id = ${of}`))) return commentAt(c, of); throw line }
-    tell(c, [me, was.lap_by, was.author_id], { names: ['comments', 'activity'] })
+    tell(c, [me, ...await whoSee(c, was.lap_id, [was.lap_by, was.author_id])], { names: ['comments', 'activity'] })
     return commentAt(c, of)
   },
   likeComment: async (c, id, on = true) => {

@@ -34,7 +34,7 @@ async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ part:
   const cls = focus?.vehicleClass, same = cls ? (await boardNear(trackId, { vehicleClass: cls }, { first: 40, timeS: focus.lapTimeS })).rows : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
   const best = new Map<string, LapPost>()
   for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
-  const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
+  const top = [record, next].flatMap((p) => (p && !p.mine ? p : [])).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
   // Laps driven with much the same come first, and say why (WEB-283); every one of them is in its own list below as well.
   const alike = focus ? mostAlike(focus, same.map((e) => e.post).filter((p) => p.id !== focus.id && p.author.id !== focus.author.id)) : []
   return { alike, part: board.length < total, classes: page.classes, board: board.map((e) => e.post), groups: [
@@ -111,7 +111,7 @@ export function LapsOf(props: { trackId: string; /** The lists stay as they are 
           <section key={g.name} data-in={g.name}>
             <h3>{g.name}</h3>
             {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
-            {laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => { props.onPick(x); ask('') }} />)}
+            {is && !q && !cls && !part && laps.length && laps.every((x) => x.post.mine) ? <p class="k-meta">Nobody else has a public lap here yet</p> : laps.map((x) => <LapRow key={x.key} slot={x} when={x.post.mine && !x.local ? whenIn(mine, x) : undefined} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => { props.onPick(x); ask('') }} />)}
             {is && !q && (every.length > laps.length || part) ? <p class="k-meta">Slower laps: type the driver’s name</p> : null}
           </section>
         ) : null

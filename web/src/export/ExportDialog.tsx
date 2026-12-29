@@ -1,5 +1,6 @@
 // WEB-208: everything that can be exported, in one dialog: what, in which look, shape and size, with the real picture beside the
 // choices. One press on Export does it with what was chosen last. A chunk of its own, fetched when the Export button is on the page.
+import { focusBack } from '../kit/back'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { modal } from '../kit/modal'
@@ -76,7 +77,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
     modal(d)
     view.current = new Preview(canvas.current!, setTime)
     if (!window.showSaveFilePicker) void sweepTemp().then(roomNow).then(setRoom, () => {})
-    return () => { view.current?.close(); view.current = null; if (back?.isConnected) back.focus() }
+    return () => { view.current?.close(); view.current = null; focusBack(back, d, {}) }
   }, [])
 
   const lap: Lap = laps.find((l) => l.n === lapN) ?? best
