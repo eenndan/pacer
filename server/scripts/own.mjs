@@ -7,6 +7,7 @@ import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { experimental_readRawConfig } from 'wrangler'
 
 /** Free as it is asked; below those that the system gives to whatever goes out, which took one before the server had it (as web/scripts/online.mjs has it). */
@@ -21,7 +22,7 @@ export const last = (text, n = 40) => text.trimEnd().split('\n').slice(-n).map((
 export const RELEASE = { MAIL_FROM: 'pacer@example.test', CODE_KEY: randomBytes(32).toString('hex'), TERMS_URL: 'https://example.test/terms', PRIVACY_URL: 'https://example.test/privacy', TEXTS_VERSION: 'v1', LEAST_AGE: '16' }
 /** `on`: a state that is there already, instead of an empty one; it is not taken away. `main`: another beginning than the server's own (cuts.ts). `PACER_OWN_PORT`: where it is to be. */
 export async function own(on, main = 'src/index.ts') {
-  const here = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = on ?? join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
+  const here = fileURLToPath(new URL('..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-own-')), state = on ?? join(dir, 'state'), config = join(dir, 'wrangler.json'), wrangler = join(here, 'node_modules/.bin/wrangler')
   const port = +(process.env.PACER_OWN_PORT ?? 0) || await freePort(), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true', DO_NOT_TRACK: '1', CI: '1' }
   const { rawConfig: { $schema: _, ...base } } = experimental_readRawConfig({ config: join(here, 'wrangler.jsonc') })
   const write = ({ mail = true, rate, ...vars }) => writeFileSync(config, JSON.stringify({ ...base, main: join(here, main), assets: { ...base.assets, directory: join(here, '../web/dist-online') }, d1_databases: base.d1_databases.map((d) => ({ ...d, migrations_dir: join(here, 'migrations') })),

@@ -50,6 +50,8 @@ export class Ctx {
   readonly now = Date.now()
   /** Somebody staff has shut out, or who did not accept a new version of the texts, and who showed just now who they are: signed in for nothing but taking everything out and closing (domains/account.ts). */
   shut: Ctx | null = null
+  /** The browser keeps the cookie of a session that is no more: it was signed out from elsewhere, for a browser forgets it when its time is up. */
+  ended = false
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()
   /** The same, where it is of a moment before this one, by which it could not be found again (hears.ts `toldNow`). */

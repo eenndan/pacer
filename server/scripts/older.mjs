@@ -7,10 +7,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, w
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
-const commit = process.argv[2], here = new URL('..', import.meta.url).pathname, root = join(here, '..'), dir = mkdtempSync(join(tmpdir(), 'pacer-older-')), old = join(dir, 'old'), state = join(dir, 'state'), copy = join(dir, 'copy'), moved = join(dir, 'moved')
+const commit = process.argv[2], here = fileURLToPath(new URL('..', import.meta.url)), root = join(here, '..'), dir = mkdtempSync(join(tmpdir(), 'pacer-older-')), old = join(dir, 'old'), state = join(dir, 'state'), copy = join(dir, 'copy'), moved = join(dir, 'moved')
 if (!commit || commit.startsWith('--')) { console.error('node scripts/older.mjs <commit> [--keep]'); process.exit(1) }
 let bad = 0
 const ok = (what, is, why = []) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`); if (!is) for (const w of why.slice(0, 12)) console.log(`     ${w}`) }

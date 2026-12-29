@@ -16,6 +16,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFi
 import { createServer } from 'node:net'
 import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deal } from './edge-runner.mjs'
 import { byFile, reads, within } from './reads.mjs'
 
@@ -108,7 +109,7 @@ const QUICK_S = 60, PATIENCE = 4   // a walk that takes so many times its own ti
  *  Of `badlines` and `halfways` a few cases are with each pull request anyway: all of them only where their own file is changed. */
 const MORE_S = 650
 
-const web = new URL('..', import.meta.url).pathname, server = join(web, '../server'), args = process.argv.slice(2)
+const web = fileURLToPath(new URL('..', import.meta.url)), server = join(web, '../server'), args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }, has = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1) }
 const [part, parts] = after('--shard', '1/1').split('/').map(Number), jobs = Number(after('--jobs', 2)), throttle = Number(after('--throttle', 1)), list = has('--list'), quick = has('--quick'), diff = after('--for'), only = args.flatMap((a) => a.split(','))
 const wrong = (why) => { console.error(why); process.exit(2) }

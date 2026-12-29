@@ -12,7 +12,8 @@ const [what, to] = named
 if (!['save', 'restore'].includes(what) || !to || named.length > 2 || (i >= 0 && !args[i + 1]) || args.some((a) => a.startsWith('--') && !['--state', '--over'].includes(a))) stop('node scripts/keep.mjs save <folder> | restore <folder> [--over] [--state <folder>]')
 /** The real place of a path, links followed as far as it exists. */
 const real = (p) => { p = resolve(p); return existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)) }
-const within = (a, b) => (a.toLowerCase() + sep).startsWith(b.toLowerCase() + sep)
+/** As a Mac's disk compares names: without case, and an accent is one however it is put together. */
+const alike = (p) => p.normalize('NFC').toLowerCase() + sep, within = (a, b) => alike(a).startsWith(alike(b))
 const kept = real(to), state = real(i < 0 ? STATE : args[i + 1]), LIST = 'kept.json'
 for (const p of [kept, state]) if (within(p, real(join(homedir(), 'Desktop')))) stop('Not under ~/Desktop: that is not for this.')
 if (within(kept, state) || within(state, kept)) stop('The copy and the state cannot be one inside the other.')

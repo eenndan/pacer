@@ -25,7 +25,8 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   const token = inCookie(req), out = new Ctx(env, null, req, exec)
   if (!token) return out
   const id = await hashOf(token), r = await out.one<UserRow & { staff: number; texts_version: string | null; created_at: number; used_at: number; made_at: number; narrow: number; banned_at: number | null }>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.staff, u.texts_version, u.banned_at, u.created_at, s.made_at, s.used_at, s.narrow FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ${id} AND s.ends_at > ${out.now}`)
-  if (!r) return out
+  // A browser forgets its cookie when the session's time is up: with one and without a session, it was ended.
+  if (!r) { out.ended = true; return out }
   const me: Me = { id: r.id, user: userOf(r), staff: !!r.staff, since: r.created_at, texts: r.texts_version }, c = new Ctx(env, me, req, exec, id)
   c.cost.push(...out.cost)
   c.read = out.read

@@ -5,10 +5,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { stands } from '../wait-guard.mjs'
 
-const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], handle = `keys_${Math.random().toString(36).slice(2, 8)}`, web = new URL('../..', import.meta.url).pathname
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], handle = `keys_${Math.random().toString(36).slice(2, 8)}`, web = fileURLToPath(new URL('../..', import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'pacer-keys-'))
 const made = () => execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)', join(web, '..'), dir, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
 let bad = 0, n = 0, at = ''

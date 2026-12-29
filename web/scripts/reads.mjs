@@ -8,9 +8,10 @@
 // A walk that opens twenty pages is about each of them less than one that opens three. One whose own file is changed, or one that it takes from, comes before all others.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { reach } from './what.mjs'
 
-const root = new URL('../..', import.meta.url).pathname
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const one = (w) => w.toLowerCase().replace(/yses$/, 'ysis').replace(/([^is])s$/, '$1')
 /** app/ComparePane.tsx → analyse, app, compare, pane; clubs/ → club. What is in app/ is the page of an opened recording. */
 const names = (path) => [...(path.startsWith('app/') ? ['analyse'] : []), ...path.replace(/\.\w+$/, '').split(/[/_.-]|(?<=[a-z])(?=[A-Z])/).filter(Boolean).map(one)]

@@ -177,6 +177,8 @@ export async function comeBack(c: Ctx): Promise<void> {
   const id = need(c).id, u = await c.one<{ leaves_at: number | null; staff_shut: number }>(sql`SELECT leaves_at, staff_shut FROM users WHERE id = ${id}`)
   if (!u || u.leaves_at === null) throw no('This account was not closed.')
   if (u.staff_shut) throw no('Staff has shut this account.')
+  // Before the note is touched: a clean-up that came by just then found none, and gave fourteen days more to somebody whose days were over (`gone`).
+  if (u.leaves_at <= c.now) throw no('It cannot be brought back any more.')
   await limit(c, 'come-back', 5, 864e5)
   const from = (what: string, cols: string): Sql => waiting(id, what, cols), apart = (by: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${by} AND x.to_id = ${id}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${id} AND x.to_id = ${by})`
   const likes = ([['lap-like', 'laps', 'author_id'], ['comment-like', 'comments', 'author_id'], ['analysis-like', 'analyses', 'author_id']] as const).flatMap(([what, table, by]) => [
@@ -186,8 +188,8 @@ export async function comeBack(c: Ctx): Promise<void> {
   // Before it is open again: what is said beside the database would close it anew.
   const notes = await notesOf(c, id)
   if (notes.length) await c.env.MEDIA.delete(notes)
-  // In the batch once more: staff may be shutting it, or its days have just gone by.
-  await outOfSight(c, id, false, [only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at > ${c.now} AND staff_shut = 0)`)], [
+  // In the batch once more: staff may be shutting it, or its days have just gone by, and a clean-up has set others.
+  await outOfSight(c, id, false, [only(sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND leaves_at = ${u.leaves_at} AND staff_shut = 0)`)], [
     sql`INSERT INTO ties (kind, by_id, to_id, at) SELECT s.kind, ${id}, s.to_id, s.at FROM ${from('tie', 'kind to_id at')} JOIN users o ON o.id = s.to_id WHERE ${apart(new Sql('o.id', []))} ON CONFLICT DO NOTHING`,
     ...likes,
     sql`INSERT INTO reactions (of_id, by_id, what, at_m, at) SELECT s.of_id, ${id}, s.what, s.at_m, s.at FROM ${from('reaction', 'of_id what at_m at')} WHERE CASE substr(s.of_id, 1, instr(s.of_id, ':') - 1)

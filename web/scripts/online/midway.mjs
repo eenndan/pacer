@@ -1,10 +1,11 @@
 // A film on its way up, and what comes in between (SRV-87): PACER_SERVER=http://localhost:8787 node scripts/online/midway.mjs
 // online/send.ts itself in a page with nothing else, a real server behind it, and the line held or cut just where it would hurt. Each time the lap has to have its film in the end, and the newer of two.
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 import { mp4 } from '../../../server/scripts/files.mjs'
 
-const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7), web = fileURLToPath(new URL('../..', import.meta.url))
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
 /** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */
