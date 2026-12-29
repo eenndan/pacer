@@ -18,7 +18,7 @@ import { bind, filmless, setAway } from '../analysis/beside'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 import { claim, forget } from '../friends/awaited'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
-// prefetched on idle by main.ts through prefetchScan().
+// prefetched on idle by later.ts through prefetchFirst().
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 
 let root: HTMLElement | null = null
@@ -66,8 +66,7 @@ function mount(): void {
 export function onSessionReady(session: Session): void {
   store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
   hideAck()
-  mount()
-  prefetchPanels() // usually already in from the idle prefetch
+  mount()   // it asks for its own panels; what else there is comes once the first page stands (`settled`)
   // Preact renders synchronously here; mark once that frame has actually been painted, so
   // the numbers include layout and the canvases' first draw.
   requestAnimationFrame(() =>
@@ -84,17 +83,25 @@ let dropped: ChapterFile[] = [], another: ChapterFile[] = []
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
 /** What was opened is up: the line is free for what may come later (later.ts). */
-const settled = (): void => void performance.mark('pacer:settled')
+const settled = (): void => { performance.mark('pacer:settled'); prefetchPanels() }
+/** SRV-96: the best lap on the page that waits, as soon as it is read (firstBest.ts). */
+const firstBest = () => import('./firstBest')
+
+/** What a recording needs up to its first page, ahead of all else that is fetched for later (SRV-96): the sample and the panels had the line before it. */
+export const prefetchFirst = (): Promise<unknown> => Promise.allSettled([...prefetchScan(), firstBest(), loadView(), debrief()])
 
 /** Warms the HTTP cache with the scan worker and core.wasm, so a drop starts without a fetch. */
-export function prefetchScan(): void {
+function prefetchScan(): Promise<unknown>[] {
+  const all: Promise<unknown>[] = []
   for (const href of [new URL(scanWorkerUrl, document.baseURI).href, coreUrl()]) {
     if (document.querySelector(`link[rel=prefetch][href="${href}"]`)) continue
     const l = document.createElement('link')
     l.rel = 'prefetch'
     l.href = href
+    all.push(new Promise((ok) => (l.onload = l.onerror = ok)))
     document.head.append(l)
   }
+  return all
 }
 
 /** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. In a build its address has its hash
@@ -113,19 +120,38 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   const look = looked = files[0] ? watch(files[0].name, files.length - 1, () => { if (looked === look) startScan(files, demo, want, look) }, () => { if (looked === look) { worker?.terminate(); worker = null; fail(AWAY) } }, before) : null
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
+  if (!navigator.serviceWorker?.controller) for (const f of [firstBest, debrief]) void f().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after; and with the worker's, not once that is there (SRV-96)
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
     // A part or a recording that was refused while the page was away is left out, and the rest shown: that is no answer yet either.
     if ((m.type === 'error' || (m.type === 'session' && m.cutOff)) && worker === w && look?.failed()) return void w.terminate()
     look?.heard(m.type === 'progress' && m.done === m.total)
     if (m.type === 'progress') {
-      if (!navigator.serviceWorker?.controller) void debrief().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after
       store.set({ scan: { done: m.done, total: m.total } })
       return
     }
-    there(() => { if (worker === w) take(m) })
+    turn = turn.then(async () => {
+      let is = false
+      if (m.type === 'session' && worker === w) {
+        is = await hadIt(m)
+        if (!is && worker === w) {
+          if (!mounted) await firstBest().then((x) => x.show(m.session)).catch((e) => console.warn('[best]', e))
+          // It opens on its debrief: the page under that, a fifth of a second's work, is not shown for a moment first.
+          await Promise.race([debrief().catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))])
+        }
+      }
+      await loadView()
+      if (worker === w) take(m, is)
+    }).catch(console.error)
   }
-  const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' }>): void => {
+  /** One after the other: the g-meter is for a session that is there. */
+  let turn: Promise<unknown> = Promise.resolve()
+  // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
+  const hadIt = (m: Extract<ScanWorkerMessage, { type: 'session' }>): Promise<boolean> => {
+    const chapters = m.chapters.map((k) => files[k]!)
+    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters))).catch((e) => { console.warn('[sessions]', e); return true })
+  }
+  const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' }>, had: boolean): void => {
     if (m.type === 'late') {
       // WEB-36: the g-meter, after the session is shown: onto the SAME Session object (a new one
       // would rebuild the player and the views), then `late` bumped for the panels that read it.
@@ -153,27 +179,25 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
       dropped = files
       another = (m.others ?? []).map(([, of]) => files[of[0]!]!)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), began: m.began, plain: m.plain?.map((k) => files[k]!) })
-      // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
-      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
-      void Promise.all([debrief(), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
+      void Promise.all([debrief(), toFriend(m.session, !!demo)]).then(([d, friend]) => { d.place(m.session); if (friend === true) return; if (!had) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
-      if (!demo && !m.session.videoOnly && !m.more) void had.then(() => keep(m.session, bootOpts))
+      if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
       // SRV-103: the worker ended before that message: it is kept without the g-meter.
       if (!demo && !m.session.videoOnly && m.more) setTimeout(() => { if (worker === w && store.get().session === m.session) keep(m.session, bootOpts) }, 60_000)
     } else if (m.type === 'error') {
       fail(look?.away() && / Couldn't read that file /.test(m.line) ? AWAY : m.line)
     }
   }
-  w.onerror = () => {
+  w.onerror = () => void turn.then(() => {
     // The laps are there already, and only the g-meter was still to come: kept as they are.
     const { session } = store.get()
     if (worker === w && session && !session.videoOnly && !demo) { worker = null; return keep(session, bootOpts) }
@@ -181,7 +205,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
     look?.end()
     if (worker === w) worker = null
     fail('Something went wrong loading the app — reload the page and try again.')
-  }
+  })
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {
     files: files.map(({ file, name, dir }) => ({ file, name, dir })),

@@ -147,7 +147,12 @@ async function gather(collect: Promise<Collected>): Promise<Collected & { none: 
 declare const __CORE__: string
 /** SRV-100: what reads the recording, asked for as soon as one is chosen, and first. The app's own chunk (app/boot.ts), which starts it, waits for the rest of the page. Not where all of
  *  the app is on the device already: there it would only keep the thread from the laps. */
-const reads = (): void => { if (!navigator.serviceWorker?.controller) for (const u of [scanUrl, __CORE__]) void fetch(new URL(u, document.baseURI), { priority: 'high' }).catch(() => {}) }
+const reads = (): void => {
+  if (navigator.serviceWorker?.controller) return
+  // The small ones first, or they come behind the reader's 100 KB (SRV-96).
+  for (const f of [theApp, () => import('./app/firstBest')]) void f().catch(() => {})
+  for (const u of [scanUrl, __CORE__]) void fetch(new URL(u, document.baseURI), { priority: 'high', cache: 'force-cache' }).catch(() => {})
+}
 
 async function start(collect: Promise<Collected>): Promise<void> {
   if (busy) return
@@ -297,6 +302,7 @@ if (window.showDirectoryPicker) {
 async function startDemo(): Promise<void> {
   if (busy) return
   busy = true
+  performance.mark('pacer:demo')
   mark('drop')
   msg.textContent = ''
   const data = fetch(demoUrl).then((r) => {

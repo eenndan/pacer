@@ -19,27 +19,31 @@ function calm(fn: () => void): void {
   look()
 }
 
+/** The service worker (WEB-21), so that precaching never competes with the drop screen, nor with a film, nor with a recording that is being opened (SRV-96).
+ *  Production only (the dev server's modules aren't the precached files), and only where a service worker may run: https, or a loopback host. */
+const register = (): void => {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) navigator.serviceWorker.register('./sw.js').catch(() => {})
+}
+
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200))
   idle(() => calm(() => {
     // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
     // worker and core.wasm; it is loaded already when a drop beat the idle callback.
     void theApp()
-      .then((m) => {
-        m.prefetchScan()
+      .then(async (m) => {
+        // SRV-96: what a recording needs first, and once that is here the rest.
+        await m.prefetchFirst()
+        if (marked('drop')) return   // a recording is open: it asks for the rest itself, and nobody waits for the sample
         m.prefetchPanels()
-        if (marked('drop')) return   // a recording is open: nobody waits for the sample
-        // The demo's telemetry: 165 KB.
-        const l = document.createElement('link')
-        l.rel = 'prefetch'
-        l.href = demoUrl
-        document.head.append(l)
+        // The demo's telemetry: 165 KB, and off the line at once when somebody opens a recording of their own (SRV-96).
+        const stop = new AbortController()
+        new PerformanceObserver((l, o) => { if (l.getEntriesByName('pacer:drop').length) { o.disconnect(); if (!marked('demo')) stop.abort() } }).observe({ type: 'mark' })
+        void fetch(demoUrl, { priority: 'low', signal: stop.signal }).then((r) => r.arrayBuffer()).catch(() => {})
       })
       .catch(() => {})
+      .then(async () => { for (let i = 0; i < 200 && marked('drop') && !marked('settled'); i++) await new Promise((ok) => setTimeout(ok, 300)) })
+      .then(register)
     if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
-    // The service worker (WEB-21), so that precaching never competes with the drop screen, nor with a film.
-    // Production only (the dev server's modules aren't the precached files), and only where a
-    // service worker may run: https, or a loopback host.
-    if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) navigator.serviceWorker.register('./sw.js').catch(() => {})
   }))
 }

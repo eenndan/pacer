@@ -110,15 +110,16 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), SEEN_MS)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
   const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView } | null>(null)
   useEffect(() => {
     let live = true
-    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked } : null) }).catch((e) => console.warn('[debrief]', e))
-    return () => { live = false }
+    // Once the page is seen: a style sheet that is asked for before its first frame holds that back until it has come over the line (SRV-96).
+    const t = setTimeout(() => { if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked } : null) }).catch((e) => console.warn('[debrief]', e)) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t) }
   }, [s, demo])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
@@ -276,6 +277,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   )
 }
 
+/** Its first frame is there, and it has come in (debrief.css db-in). */
+const SEEN_MS = 300
 /** Opens it over the page; `from` gets the focus back. */
 export function openDebrief(from: HTMLElement | null = null, /** To say where laps begin. */ line = false): void {
   const s = store.get().session

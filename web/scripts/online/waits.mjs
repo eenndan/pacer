@@ -42,19 +42,24 @@ async function fill(server) {
   const all = await mia.ask('more/clubs/page', '', null)
   Object.assign(server, { film, club: all.items.find((c) => c.name === 'Waits'), track: film.track.id })
 }
-let rec = null
-function recording() {
-  if (rec) return rec
+const recs = new Map()
+function recording(laps, chapters) {
+  if (recs.has(laps)) return recs.get(laps)
   const dir = mkdtempSync(join(tmpdir(), 'pacer-waits-')); process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
-  execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=6, chapters=1, ffmpeg=sys.argv[3])', join(web, '..'), dir, process.env.PACER_FFMPEG ?? 'ffmpeg'], { env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' }, stdio: 'ignore' })
-  return (rec = readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).map((f) => join(dir, f)))
+  execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=int(sys.argv[4]), chapters=int(sys.argv[5]), ffmpeg=sys.argv[3])', join(web, '..'), dir, process.env.PACER_FFMPEG ?? 'ffmpeg', `${laps}`, `${chapters}`], { env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' }, stdio: 'ignore' })
+  const files = readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).map((f) => join(dir, f))
+  recs.set(laps, files)
+  return files
 }
 /** `from`: the page before, and `ready` on it; `press`: what is touched; `there`: what was wanted, to be read; `seen`: a picture or film that belongs to it (`n` of them). */
 const ways = (s) => ({
   open: { there: 'article .fd-facts', seen: 'article .k-media video, article .k-media img, article .k-media canvas' },
   lap: { from: '#/', press: `article:has(a[href="#/lap/${s.film.id}"]) .k-media-hit, article .k-media-hit`, there: '.ls-foot', seen: '.ls-pic video' },
   compare: { from: `#/lap/${s.film.id}`, press: 'main a[href^="#/compare/"]', there: '.cmp .now', seen: '.cmp-film video', n: 1 },
-  recording: { from: '#/analyse', file: true, there: 'dialog.debrief[open] .db-lead' },
+  // The first true lap time, and the first page of it whole. `straight`: from Home, by somebody who has the file at hand. `hour`: four chapters.
+  recording: { from: '#/analyse', file: [6, 1], pause: 3000, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
+  straight: { from: '#/', file: [6, 1], pause: 0, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
+  hour: { from: '#/analyse', file: [80, 4], pause: 3000, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
   chat: { from: '#/messages', press: 'main a[href^="#/messages/"]', there: '.ms-chat li, .ms-chat .ms-b' },
   board: { from: '#/tracks', press: `main :has(> a[href="#/track/${s.track}"])`, there: '.bd-podium li, .bd-rows li' },
   me: { from: '#/', press: '#nav a[href="#/me"]', there: 'section:has(#myt-h) a' },
@@ -70,7 +75,7 @@ function watch() {
   const w = (window.__w = { from: 0, there: 0, seen: 0, want: null })
   w.busy = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.busy.push([e.startTime, e.duration]) }).observe({ type: 'longtask', buffered: true })
   const on = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth }
-  const drawn = (e) => (e instanceof HTMLVideoElement ? e.readyState >= 2 && !e.seeking : e instanceof HTMLImageElement ? e.complete && e.naturalWidth > 0 : e.width > 0)
+  const drawn = (e) => (e instanceof HTMLVideoElement ? e.readyState >= 2 && !e.seeking : e instanceof HTMLImageElement ? e.complete && e.naturalWidth > 0 : e instanceof HTMLCanvasElement ? e.width > 0 : !!e.textContent.trim())
   addEventListener('pointerup', (e) => { if (w.armed && !w.from) w.from = e.timeStamp }, true)
   const look = () => {
     if (w.want && (w.from || w.want.start)) {
@@ -108,8 +113,8 @@ async function go(server, name, kind, k) {
     await page.goto(`${l.url}${w.from ?? '#/'}`, { waitUntil: 'commit' })
     if (w.file) {
       await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name === 'pacer:interactive'))
-      const files = recording()
-      await wait(3000)   // no look after it: so long somebody is about finding the file
+      const files = recording(...w.file)
+      await wait(w.pause)   // no look after it: so long somebody is about finding the file
       await page.evaluate((x) => { __w.want = { ...x, start: true }; __w.from = performance.now() }, want); await page.locator('input[type=file]').first().setInputFiles(files)
     } else if (w.press) {
       const on = page.locator(w.press).filter({ visible: true }).first(); await on.waitFor(); await wait(4000); await on.scrollIntoViewIfNeeded()
