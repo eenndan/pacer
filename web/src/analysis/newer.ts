@@ -1,5 +1,5 @@
 // SRV-100: a recording that was kept is not read again by itself, so one whose best lap was seven rounds in one had it for good. Its fixes are kept, and are read here by the rules of today: with the start line
-// where the driver put it, the names given and the sector lines. In the worker (scan.worker.ts); what it would change is said by `changes` (app/newer.ts asks first, and puts nothing on by itself).
+// where the driver put it, the names given and the sector lines. In the worker (scan.worker.ts); what it would change is said by `changes` (app/readAgain.ts asks first, and puts nothing on by itself).
 import type { Session } from '../contracts'
 import type { Core } from '../core/index'
 import { lapTime } from '../app/format'

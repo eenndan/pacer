@@ -1,9 +1,9 @@
-// SRV-100: what app/newer.ts found, a line and two presses each: the laps of a kept recording that would be others by the rules of today, and what was posted with a time that is no more.
+// SRV-100: what app/readAgain.ts found, a line and two presses each: the laps of a kept recording that would be others by the rules of today, and what was posted with a time that is no more.
 import { useState } from 'preact/hooks'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { lapTime } from './format'
-import { leave, leavePosts, readAgain } from './newer'
+import { leave, leavePosts, readAgain } from './readAgain'
 import { store, useStore } from './store'
 
 const list = (n: readonly string[]): string => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]!)
