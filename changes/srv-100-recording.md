@@ -52,7 +52,6 @@
 
 ### Fixed
 
-- Web: closing a new recording's first page puts the keys on the recording at once.
 - Web: Compare finds others' laps at a track although you call it by another name.
 - Web: the laps of your best recording at a track are no longer dropped to make room for newer ones,
   and the library says which recordings have only their times left.
