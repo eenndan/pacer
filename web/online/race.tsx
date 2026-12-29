@@ -1,5 +1,6 @@
 // A race day (SRV-98): who runs the club types it in the paddock, in one hand and without a line; everybody in the club reads who came where, what was struck out and why. Nothing of it is a lap of anybody's in the app: it is
 // what a timekeeper said, and counts for no board or record.
+import { LANG } from '../src/kit/lang'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
@@ -32,7 +33,7 @@ const sumText = (x: DayRow): string => x.places.map((p, i) => p ?? `(${x.counts[
 const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const named = (d: RaceDriver): string => d.name || `Kart ${d.kart}`
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
-const whenText = (ms: number): string => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms)
+const whenText = (ms: number): string => new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms)
 /** What was just opened to be written in has the cursor, after what stands there: `autofocus` is heard only as a page loads, and the first words went nowhere. */
 const begins = (el: HTMLTextAreaElement | HTMLInputElement | null): void => { if (el && !el.dataset.at) { el.dataset.at = '1'; el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }
 /** By whom something was typed or struck out: `n` as the sheet has it. Said only where it was somebody else than who runs the club, or where it matters. */

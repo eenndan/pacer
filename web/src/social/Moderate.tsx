@@ -1,6 +1,7 @@
 // Mute, block, report (WEB-111): what a reader can do about a driver, their lap or what they said; and hide or report a club or a challenge (WEB-173). A dialog of its own
 // chunk, fetched at the click on "⋯" (ui.tsx More). All of it is undone on Me, under Settings, or here again.
 
+import { focusBack } from '../kit/back'
 import { type ComponentChild, render } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { leave, turned } from '../kit/left'
@@ -153,7 +154,7 @@ function open(from: HTMLElement, label: string, sheet: (close: () => void) => Co
     render(null, box)
     box.remove()
     // Told of a moment after it has gone, on a slow phone half a second: not from where the reader is by then.
-    if (!left && from.isConnected && document.activeElement === document.body) from.focus()
+    if (!left) focusBack(from, null, {})
   })
   document.body.append(box)
   render(sheet(() => box.close()), box)

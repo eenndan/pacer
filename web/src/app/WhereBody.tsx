@@ -16,6 +16,7 @@ import { scrubTo } from './marker'
 import { phone } from './panels'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { plainWhy } from './plain'
+import { NoteButton } from './NoteButton'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 
@@ -108,8 +109,11 @@ export default function WhereBody({ session: s }: { session: Session }) {
       {say ? <p class="co-say">{say}</p> : null}
       {more ? <p class="co-more">{more}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
+      {/* SRV-100: beside Corners, which shows one lap, these were two answers to one question (four of four). */}
+      {rows.length ? <p class="co-more">What your usual lap loses to your best, over all your clean laps. A single lap is under Corners.</p> : null}
       {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.filter((r) => !few.includes(r)).map(one)}</ul> : null}
       {few.length ? <details class="co-same"><summary>{new Intl.ListFormat('en-GB').format(few.map((r) => r[0]).sort((a, b) => a - b).map((n) => `C${n}`))}: as quick as on your best lap, or too near for GPS to tell</summary><ul class="co-rows">{few.map((r) => one([r[0], r[1], r[2], r[3].split('\n').slice(1).join('\n'), r[4]]))}</ul></details> : null}
+      <NoteButton session={s} />
     </div>
   )
 }

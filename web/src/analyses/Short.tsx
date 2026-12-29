@@ -1,5 +1,6 @@
 // What a comparison says to whoever got it, on a phone (SRV-104): the one thing to do otherwise, where, what its author said of it, and one press to see it. Six of six pupils read their way
 // through a story, a table, a map and Compare for that. All of it is a press away, and is what everybody else opens. A chunk of its own.
+import { focusBack } from '../kit/back'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
@@ -66,12 +67,12 @@ function Page({ x, pair, all, open }: { x: Analysis; pair: Pair; /** told.ts cor
     e.preventDefault()
     if (busy || !text.trim()) return
     // Asked before it is off for the while: then it has the focus no more.
-    const form = e.currentTarget as HTMLFormElement, keyed = form.querySelector('button')?.matches(':focus-visible')
+    const form = e.currentTarget as HTMLFormElement, by = form.querySelector('button'), keyed = by?.matches(':focus-visible')
     wait(true)
     say(null)
     const m = lengthOf(cmp)
     try { const { send, startThread } = await import('../community/api/messages'), t = await startThread([x.author.handle]); await send(t.id, { key: key.of([x.id, text, c.n]), text, attach: { kind: 'compare', a: a.id, b: b.id, at: { atM: Math.round(c.enter * m), toM: Math.round(c.exit * m) } } }); key.forget(); tell({ n: c.n, thread: t.id }); write('') } catch (err) { say(failed(err) + ((err as { code?: string }).code === 'forbidden' ? ' Write it as a comment, under “All of it”.' : '')) }
-    if (keyed) form.querySelector('input')!.focus()
+    if (keyed) focusBack(form.querySelector('input'), by, {})
     wait(false)
   }
   const kept = take?.on(c.n), rest = x.notes.filter((n) => n.text && !all.some((t) => notesIn(cmp, x.notes, t.c).includes(n))).length

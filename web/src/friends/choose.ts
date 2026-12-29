@@ -1,5 +1,6 @@
 // What a lap can be held against when nobody else has one there (WEB-229): my own best, the best before it, my usual lap, another day, a friend's
 // lap. Each is a lap that was driven; nothing is made up, and what there is not is not offered.
+import { LANG } from '../kit/lang'
 import { median } from './median'
 import { otherSays } from './otherDay'
 import { fits, fromPost, librarySlots, openSlots, slotOf, sourceOf } from '../compare/storeLaps'
@@ -10,7 +11,7 @@ import type { LapPost } from '../social/contracts'
 import { sourcesOf } from '../social/mine'
 import { bestOfEach, friendLaps } from './letters'
 
-export type ChoiceKind = 'best' | 'previous' | 'usual' | 'day' | 'friend'
+export type ChoiceKind = 'best' | 'second' | 'previous' | 'usual' | 'day' | 'friend'
 export interface Choice { kind: ChoiceKind; slot: Slot; title: string; line: string }
 
 const ms = (x: { post: LapPost }): number => Math.round(x.post.lapTimeS * 1000)
@@ -47,6 +48,9 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
   const own = [...mine.map(fromPost), ...library, ...open.slice(0, 1)].filter((s) => fits(x, s) === null).sort((a, b) => ms(a) - ms(b))
   if (own[0] && ms(own[0]) < ms(x)) add('best', own[0], 'My best', own[0].local ? 'From my recordings' : 'Shared')
   if (here) {
+    // SRV-100: where it is the day's best, the one next to it is what one asks for first (two of two).
+    const next = [...here.laps].sort((a, b) => a.timeS - b.timeS).find((l) => l.n !== here.n && Math.round(l.timeS * 1000) >= ms(x))
+    if (next && here.laps.every((l) => Math.round(l.timeS * 1000) >= ms(x))) add('second', await slotOf(here.name(next.n)), here.laps.every((l) => l.n !== here.n) ? 'My best clean lap' : own[0] && ms(own[0]) < ms(x) ? 'Second best of the day' : 'My second best', `Lap ${next.n}, same day`)
     // The best there was before this lap was driven, if it was one; and the middle one of the day.
     const before = here.laps.filter((l) => l.n < here.n).sort((a, b) => a.timeS - b.timeS)[0], mid = median(here.laps)
     const days = library.filter((s) => s.post.createdAt < at).sort((a, b) => ms(a) - ms(b))[0]
@@ -54,7 +58,7 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
     if (before) add('previous', await slotOf(here.name(before.n)), out.some((c) => c.kind === 'previous') ? 'The best until then' : 'My best before', `Lap ${before.n}, same day`)
     if (mid) add('usual', await slotOf(here.name(mid.n)), 'My usual lap', `Lap ${mid.n}, the middle one of ${here.laps.length}`)
   }
-  for (const s of library.sort((a, b) => b.post.createdAt - a.post.createdAt).slice(0, 3)) add('day', s, otherSays(s.post.createdAt, at).title, new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(s.post.createdAt))
+  for (const s of library.sort((a, b) => b.post.createdAt - a.post.createdAt).slice(0, 3)) add('day', s, otherSays(s.post.createdAt, at).title, new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' }).format(s.post.createdAt))
   return out
 }
 /** The reader's lap there is most to say about: of the open recording, else the last one kept, else the last shared. */

@@ -1,11 +1,12 @@
 // Times of a conversation (WEB-220): how long ago in a list, the hour between two groups of messages.
+import { LANG } from '../kit/lang'
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
 /** "now", "5 min", "3 h", "2 d", "6 w". */
 export function ago(at: number, now = Date.now()): string {
   const d = Math.max(0, now - at)
   return d < MIN ? 'now' : d < HOUR ? `${Math.floor(d / MIN)} min` : d < DAY ? `${Math.floor(d / HOUR)} h` : d < 14 * DAY ? `${Math.floor(d / DAY)} d` : d < 365 * DAY ? `${Math.floor(d / (7 * DAY))} w` : `${Math.floor(d / (365 * DAY))} y`
 }
-const f = (o: Intl.DateTimeFormatOptions) => { let made: Intl.DateTimeFormat | null = null; return (ms: number) => (made ??= new Intl.DateTimeFormat(undefined, o)).format(ms) }
+const f = (o: Intl.DateTimeFormatOptions) => { let made: Intl.DateTimeFormat | null = null; return (ms: number) => (made ??= new Intl.DateTimeFormat(LANG, o)).format(ms) }
 const hour = f({ hour: 'numeric', minute: '2-digit' }), week = f({ weekday: 'long' }), date = f({ day: 'numeric', month: 'short' })
 export const full = f({ dateStyle: 'medium', timeStyle: 'short' })
 const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)

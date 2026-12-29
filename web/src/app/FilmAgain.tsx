@@ -1,10 +1,12 @@
 // SRV-100: the way to the film of a recording that was opened from what is kept of it, for its files are out of reach: a phone's browser hands a file over and keeps no
 // link to it. Its laps are there already; the film joins them as soon as its file is chosen, and nothing is read anew.
 
+import { focusBack } from '../kit/back'
 import { useRef } from 'preact/hooks'
 import { filmAway, setAway } from '../analysis/beside'
 import type { ChapterFile, Session } from '../contracts'
 import { toast } from '../kit/toast'
+import { canWriteFiles } from '../social/clipStore'
 import { refsOf, wholeOf } from '../store/sessions'
 import { asRead } from '../store/recent'
 import { keepFound, reboot } from './boot'
@@ -37,8 +39,10 @@ export function FilmAgain({ session: s }: { session: Session }) {
     setAway(s, false)
     store.set({ files: own.map((f, k) => ({ ...as(f, film[k]!.name, film[k]!.lastModified), ...(log ? { of: log } : {}) })) })
     keepFound(s)
+    const { files } = store.get()
+    if (!files.some((f) => f.handle || f.of) && canWriteFiles()) void import('./KeepFilm').then((m) => m.keepAgain(files)).catch((e) => console.warn('[film] not kept:', e))
     // The button that was pressed is gone: on to what it brought.
-    setTimeout(() => document.querySelector<HTMLElement>('.slot-video .player-btn')?.focus({ preventScroll: true }), 300)
+    setTimeout(() => focusBack(document.querySelector('.slot-video .player-btn')), 300)
   }
   const pick = async (): Promise<void> => {
     if (!window.showOpenFilePicker) return input.current!.click()
