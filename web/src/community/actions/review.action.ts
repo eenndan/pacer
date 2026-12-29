@@ -8,5 +8,7 @@ export default { id: 'review', label: 'Ask for a review', icon: 'chat-circle-dot
   run: async (w) => {
     const [own, vs] = w.kind === 'lap' ? [w.postId] : w.kind === 'compare' ? [w.a, w.b] : []
     if (!own || !(await api.post(own)).mine) throw new SocialError('forbidden', 'Ask about a lap of your own.')
-    location.hash = `${to.reviews()}?${new URLSearchParams({ ask: own, ...(vs ? { vs } : {}) })}`
+    // Whose lap it is and the place that was looked at go along: both were forgotten, and "Anyone" was set (SRV-101 at a desk).
+    const other = vs ? await api.post(vs).catch(() => null) : null, at = 'at' in w ? w.at : undefined
+    location.hash = `${to.reviews()}?${new URLSearchParams({ ask: own, ...(vs ? { vs } : {}), ...(other && !other.mine && !other.demo && !other.source ? { of: other.author.handle } : {}), ...(at ? { at: String(at.atM), ...(at.toM ? { to: String(at.toM) } : {}) } : {}) })}`
   } } satisfies Action

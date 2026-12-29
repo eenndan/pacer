@@ -15,6 +15,7 @@ import { to } from '../social/routes'
 import { Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Facts, Kind, placed } from './Notes'
+import { useQuickest } from './quickest'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true }), keep = () => import('./Keep'), voice = () => import('../talk/Voice').then((m) => ({ default: m.Voice }))
@@ -41,7 +42,7 @@ function Tick({ n, q, v: by, laps, own }: { n: ReviewNote; q: ReviewRequest; v: 
 }
 const became = (q: ReviewRequest, v: Review): string => { const who = q.lap.author.name, tried = v.notes.filter((n) => n.kind === 'try' && n.done).length, all = v.notes.filter((n) => n.kind === 'try').length; return [...(v.helped ? [`${who} says it helped.`] : []), ...(tried ? [`${who} has tried ${tried === all ? 'it' : `${tried} of ${all}`}.`] : all && !v.helped ? [`${who} has not said whether it was tried.`] : [])].join(' ') }
 export function First(props: AnswerProps) {
-  const { q, v, laps } = props, [best, setBest] = useState<number | null>(null), row = laps.rows.find((r) => r.n === v.first), said = v.notes.filter((n) => isFirst(n, v, laps))
+  const { q, v, laps } = props, [best, setBest] = useState<number | null>(null), row = laps.rows.find((r) => r.n === v.first), said = v.notes.filter((n) => isFirst(n, v, laps)), quick = useQuickest(laps.lap, laps.vs)
   // Who reviews may be the slower one: said by their best there, not hidden.
   useEffect(() => { void (import.meta.env.VITE_ONLINE ? reader({ author: v.by.id, track: q.lap.track.id, vehicleClass: q.lap.vehicleClass }) : reader()).then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
   return (
@@ -55,6 +56,7 @@ export function First(props: AnswerProps) {
         <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
+        <Facts row={quick?.rows.find((r) => r.n === v.first)} who={quick ? `${q.mine ? 'You' : q.lap.author.name}, against ${quick.lap.author.name}, the quickest here` : ''} />
         {q.mine && laps.vs && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
       </div>
       {q.mine ? <div class="ra-end">

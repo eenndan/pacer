@@ -33,12 +33,12 @@ export default function ReviewsPage({ q }: PageProps) {
   const box: ReviewBox = chosen ?? (!d || d.open.length ? 'open' : d.asked.length ? 'asked' : d.mine.length ? 'mine' : 'open')
   // And stays there, whoever asks meanwhile.
   useEffect(() => { if (d && !chosen) go(box) }, [d])
-  const ask = (o: { lap?: string; vs?: string } = {}) => void asMe(top.current, () => openAsk(o))
+  const ask = (o: Parameters<typeof openAsk>[0] = {}) => void asMe(top.current, () => openAsk(o))
   useEffect(() => {
     const p = new URLSearchParams(q), lap = p.get('ask')
     if (!lap) return
     history.replaceState(null, '', to.reviews())   // Back does not open it once more
-    ask({ lap, vs: p.get('vs') ?? undefined })
+    ask({ lap, vs: p.get('vs') ?? undefined, to: p.get('of') ?? undefined, ...(p.get('at') ? { at: { atM: Number(p.get('at')), ...(p.get('to') ? { toM: Number(p.get('to')) } : {}) } } : {}) })
   }, [q])
   const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls)).sort((a, b) => Number(!!a.sample) - Number(!!b.sample))   // real ones first (WEB-308)
   const mineTo = d?.asked.filter((x) => !x.reviews.some((v) => v.by.id === d.me)).length ?? 0
