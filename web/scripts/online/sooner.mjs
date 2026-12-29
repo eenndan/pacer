@@ -86,24 +86,24 @@ try {
   const settled = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-GB' })
   const [n2, v2] = (await as(h('zoe'))).cookie().split('=')   // new here: nothing of hers is written down yet
   await settled.addCookies([{ name: n2, value: v2, url: BASE }])
-  const slow = await settled.newPage(), posts = []
-  let puts = 0, let_, heard
-  const until = new Promise((go) => (let_ = go)), echo = new Promise((go) => (heard = go))
-  slow.on('websocket', (w) => w.on('framereceived', (f) => { if (String(f.payload).includes('"kept"')) heard() }))
+  const slow = await settled.newPage(), times = []
+  let puts = 0, let_, echoed
+  const until = new Promise((go) => (let_ = go)), echo = new Promise((go) => (echoed = go))
+  slow.on('websocket', (w) => w.on('framereceived', (f) => { if (String(f.payload).includes('"kept"')) echoed() }))
   await slow.route('**/api/more/kept/put', async (r) => { puts++; await until; await r.continue() })
-  await slow.route('**/api/social/post', async (r) => { if (r.request().postData()?.includes(his.id)) posts.push(1); await r.continue() })
+  await slow.route('**/api/social/post', async (r) => { if (r.request().postData()?.includes(his.id)) times.push(1); await r.continue() })
   await slow.goto(`${BASE}/#/`)
   const pressed = slow.locator(`article[data-lap="${his.id}"] .k-media-hit`)
   await pressed.waitFor()
   for (let i = 0; i < 100 && !puts; i++) await wait(100)
   await pressed.dispatchEvent('pointerup')
-  for (let i = 0; i < 40 && !posts.length; i++) await wait(100)
+  for (let i = 0; i < 40 && !times.length; i++) await wait(100)
   let_()
-  ok('its settings are written after the press, and the page hears of it', puts > 0 && posts.length === 1 && await Promise.race([echo.then(() => true), wait(8000).then(() => false)]), `${puts} written, ${posts.length} asked`)
+  ok('its settings are written after the press, and the page hears of it', puts > 0 && times.length === 1 && await Promise.race([echo.then(() => true), wait(8000).then(() => false)]), `${puts} written, ${times.length} asked`)
   await wait(300)
   await slow.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`)
   await slow.locator('main .lp-acts button[aria-pressed]').first().waitFor(); await wait(1500)   // nothing is to come: a second question for the lap
-  ok('and the lap that is opened then is still asked for once', posts.length === 1, `${posts.length} times`)
+  ok('and the lap that is opened then is still asked for once', times.length === 1, `${times.length} times`)
   await settled.close()
 
   // A lap that is no more: what Home knew of it does not stay.
@@ -114,7 +114,7 @@ try {
   ok('a lap that is gone meanwhile does not stand there as if it were', !(await page.locator('.ls-foot').count()), await page.locator('main').innerText().then((t) => t.slice(0, 200)))
 
   // A recording: its best lap stands before the first page of it is here, and is the one that page has.
-  const dir = mkdtempSync(join(tmpdir(), 'pacer-sooner-'))
+  const dir = mkdtempSync(join(tmpdir(), 'pacer-sooner-')), more = mkdtempSync(join(tmpdir(), 'pacer-beside-'))
   try {
     execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=6, chapters=2, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
     const files = [], other = await ctx.newPage()
@@ -132,6 +132,17 @@ try {
     const lead = other.locator('dialog.debrief .db-lead')
     await lead.waitFor()
     ok('and that page has the same', (await lead.innerText()).replace(/\s/g, '').includes(time), await lead.innerText())
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+
+    // A second recording beside it is read by the same worker, and by another who listens (reference.tsx): the best lap that is said ahead is not the end of the reading.
+    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=5, chapters=1, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, more, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
+    await other.keyboard.press('Escape'); await lead.waitFor({ state: 'hidden' })
+    await other.locator('[data-cmd="Compare laps…"]').first().click()
+    await other.getByRole('tab', { name: 'My recordings' }).click()
+    const press = other.getByRole('button', { name: 'Choose a file…' })
+    const [asks] = await Promise.all([other.waitForEvent('filechooser'), press.click()])
+    await asks.setFiles(readdirSync(more).filter((f) => /\.mp4$/i.test(f)).map((f) => join(more, f)))
+    const laid = other.locator('.ref-acts').getByRole('button', { name: 'Remove' })
+    ok('a second recording is laid beside it', await laid.waitFor({ timeout: 20_000 }).then(() => true, () => false), await other.locator('.ref-said').innerText())
+  } finally { for (const d of [dir, more]) rmSync(d, { recursive: true, force: true }) }
 } catch (e) { ok('to its end', false, e.message.split('\n').slice(0, 3).join(' ')) } finally { await browser.close() }
 process.exit(bad ? 1 : 0)
