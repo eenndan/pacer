@@ -349,7 +349,7 @@ export default {
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
       ['the library', async () => { await go('#/library'); await page.locator('.lib-grid .lib-under b').nth(1).waitFor() }],
       ['what was open last', async () => { await go('#/analyse'); await page.locator('.recent-open .r-best').nth(1).waitFor() }],
-      ['...with one left out', async () => { await go(day); await on('button', /Leave a run out/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', /put back$/).waitFor() }],
+      ['...with one left out', async () => { await go(day); await on('button', /Say who drove/).click(); await on('button', /^Not mine: the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],

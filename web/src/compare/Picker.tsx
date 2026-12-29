@@ -75,7 +75,7 @@ export function LapsOf(props: { trackId: string; /** The lists stay as they are 
   // The rows stay while they are asked for anew, for another lap: they went, and the list with them to its top.
   if (asked.data) had.current = { at: trackId, data: asked.data }
   const got = asked.data || asked.error || had.current?.at !== trackId ? asked : { ...asked, data: had.current.data }, local = useAsync(async () => {
-    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await boardNear(trackId, {}, { first: 1 })).rows.map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
+    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots(true).catch(() => [] as Slot[])]), beside = props.ref_ ?? (await boardNear(trackId, {}, { first: 1 })).rows.map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
     return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: others(library, open.slots).filter(ok) }]
   }, [trackId, props.ref_?.key], 'still')
   const board = useMemo(() => {
@@ -153,7 +153,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
-  const got = useAsync(async () => [...await openSlots().then(async ({ slots }) => [...slots, ...others(await librarySlots(), slots)]), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
+  const got = useAsync(async () => [...await openSlots().then(async ({ slots }) => [...slots, ...others(await librarySlots(true), slots)]), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
   return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={x.key === props.first.key ? null : props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
 }
 /** `at`: the place in the tray whose lap is replaced; else one is added. */
@@ -163,7 +163,7 @@ export const openPicker = (st: Studio, at?: number): void => void openSheet({ ti
 function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /** One is enough. */ onOne?: (x: Slot) => void }) {
   const [q, find] = useState(''), tracks = usePages(`where ${q}`, async (at) => wherePage(q, [...new Set((await friendLaps().catch(() => [])).map((p) => p.track.id))].slice(0, 200), at), (x: WhereRow) => x.track.id), many = useRef(false)
   if (tracks.data?.next) many.current = true
-  const recs = useAsync(async () => { const { slots } = await openSlots(); return [...slots.slice(0, 12), ...others(await librarySlots(), slots)] }, [], 'still').data ?? []
+  const recs = useAsync(async () => { const { slots } = await openSlots(); return [...slots.slice(0, 12), ...others(await librarySlots(true), slots)] }, [], 'still').data ?? []
   const [at, go] = useState<WhereRow | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
   const pick = (x: Slot): void => { if (props.onOne) { props.close(); props.onOne(x) } else if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
   if (!at) return <>{many.current ? <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => find(e.currentTarget.value)} /></label> : null}<div class="cp-tracks">{tracks.data && recs.length > (props.onOne ? 0 : 1) ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.items.map((t) => (

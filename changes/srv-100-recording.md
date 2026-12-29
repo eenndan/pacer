@@ -1,5 +1,7 @@
 ### Added
 
+- Web: say who drove a recording on the day's page; what a friend drove with your camera counts for
+  none of your bests, and the library shows the day's best lap of your own.
 - Web: of a day's files put in at once the others are kept in the library by one press, and those
   that cannot be read are named on the first page, with what to do.
 - Web: a recording kept by an older build says when its laps would be read otherwise today, and one

@@ -9,10 +9,10 @@ name: web
 on:
   push:
     branches: [main, web/main]
-    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', 'docs/DRAFT-*.md', '.github/workflows/web.yml']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'server/**', 'pacer/**', 'changes/**', 'docs/DRAFT-*.md', '.github/workflows/web.yml']
 
 permissions:
   contents: read
@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - run: for c in changes css quiet plain text look; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
+      - run: for c in changes css quiet plain text look texts; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
       # Of the public pages, which each stream writes on: a Mac asked it hours later, at the pull request into main.
       - run: python3 web/scripts/public_check.py
 

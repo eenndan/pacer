@@ -22,7 +22,7 @@ Everything that comes up in steps 1 to 11, in one place, before you begin; the n
 |---|---|---|---|
 | **Decide who answers for the data**: a person or a company. **Name and address stand in the privacy text, where everybody can read them** | before 3 | yours alone; hard to change later | nothing |
 | **Decide the least age**, 13 to 21 ([OWNER-CHOICES.md](OWNER-CHOICES.md), 1, where 16 is recommended; nothing is decided) | before 6 | a number in the sheet | nothing |
-| **Have terms and a privacy text**, each on a web page of its own that anybody can open. Pacer brings none, and the server stays shut without them. Any site of yours will do; without one, a page of a service that lets you publish a text (it need not be on your domain). For the copy for trying alone, two pages that say "This is a trial for two people" | before 6 | days, with somebody qualified (section 6) | what that person asks |
+| **Have terms and a privacy text**, each on a web page of its own that anybody can open. There are drafts to begin with, which no lawyer has read ([privacy](DRAFT-PRIVACY.md), [rules](DRAFT-TERMS.md)); the server stays shut without an address for each. Any site of yours will do; without one, a page of a service that lets you publish a text (it need not be on your domain). For the copy for trying alone, two pages that say "This is a trial for two people" | before 6 | days, with somebody qualified (section 6) | what that person asks |
 | **Choose the address**: a domain of yours, and what stands before it (`pacer.` for the real one, `try.` for trying). Passkeys belong to it: on another address all of them are void | 3 | half an hour, and up to a day until a new one works | about $10 to $15 a year for a `.com` (*estimate*: read it before you pay) |
 | **Decide whether the data stays in the EU**: `eu` or nothing. Cannot be changed later | 5 | one word | nothing |
 | **The account at Cloudflare**: a mail address and a password; two-factor sign-in; a card; the plan Workers Paid; a second person who can get in | 3 | half an hour | **$5 a month**, for both copies together |
@@ -323,6 +323,8 @@ The last figure hardly moved: what was read in vain was quickly read. It is what
   [many-drivers.md](research/many-drivers.md)). After that the laps have to go to several databases.
 
 ## 6. People: terms, privacy, moderation
+
+There are drafts of both, in plain words and held against the program ([DRAFT-PRIVACY.md](DRAFT-PRIVACY.md), [DRAFT-TERMS.md](DRAFT-TERMS.md); SRV-102): no lawyer has read them, and what is the owner's stands open in them, listed at the top of each.
 
 - [ ] **Terms**: what may be shared, that who shares a film may do so, what is taken away, how an account is shut and how to object.
 - [ ] **Privacy text**: e-mail, videos (faces, number plates, voices), GPS traces and times, messages, whom one follows, addresses and devices in the logs; why, how
