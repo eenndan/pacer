@@ -109,7 +109,7 @@ try {
   await add(dry)
   await since.getByText(/last time here/).first().waitFor()
   { const t = await since.innerText(), four = /\((\d+ \w+|\w+ \d+)\)/.exec(now)?.[1]; ok('the next dry day is held against a dry one, and not the wet one between', !/wet/i.test(t) && !/2\.\d\d s/.test(t) && !!four, t) }
-  await since.getByText(/said to begin in corner 2: “Begin with C2”\./).waitFor().then(() => ok('and speaks of the corner the coach named', true), async () => ok('and speaks of the corner the coach named', false, await since.innerText()))
+  await page.getByRole('region', { name: 'Did it work?' }).getByText(/^What rob\S* said for C2$/).waitFor().then(() => ok('and speaks of the corner the coach named', true), async () => ok('and speaks of the corner the coach named', false, await page.locator('.db-lead').innerText()))
   await shot('dry')
   // What one wrote down oneself comes before both, in whichever corner (SRV-97.25). Written on a day between two drives.
   await page.evaluate((by) => { const D = Date; globalThis.Date = class extends D { constructor(...x) { super(...(x.length ? x : [D.now() + by])) } static now() { return D.now() + by } } }, 20 * 864e5)
