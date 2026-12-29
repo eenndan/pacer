@@ -127,7 +127,7 @@ function ask(s: Session, req: Lines, warm = false): void {
       if (cutting?.s === s) refuse(s)
     }
   }
-  const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 }, home: { name: s.track.name, line: s.track.fitted ?? s.track.line } } : {}),
+  const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 }, home: { name: s.track.name, line: s.track.fitted ?? s.track.line, ...(s.track.unlike ? { unlike: s.track.unlike } : {}), ...(s.track.unpassed ? { unpassed: s.track.unpassed } : {}) } } : {}),
     ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...r } }
   w.postMessage(msg)
 }
