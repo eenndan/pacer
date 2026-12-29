@@ -9,10 +9,10 @@ import { SheetRow, openSheet } from '../kit/Sheet'
 
 const online = !!import.meta.env.VITE_ONLINE
 export const SEES: Record<Visibility, string> = online
-  ? { public: 'Anybody, signed in or not. It counts on leaderboards and can hold a record', followers: 'Whoever follows you, now or later. Anybody can follow; you can block them. On no leaderboard: for others your best is your best public lap', private: 'Nobody but you. On no leaderboard: for others your best is your best public lap' }
+  ? { public: 'Anybody, signed in or not. It counts on leaderboards and can hold a record', followers: 'Whoever follows you, now or later. Anybody can follow; you can block them. It is on no leaderboard, and others see the best of your public laps there', private: 'Nobody but you. It is on no leaderboard, and others see the best of your public laps there' }
   : { public: 'It counts on leaderboards and can hold a record', followers: 'It counts on no leaderboard', private: 'It counts on no leaderboard' }
 /** What is said once it is chosen: where the lap still counts, and where no more (SRV-102). */
-export const SAID: Record<Visibility, string> = { public: 'Everybody can see it, and it counts on leaderboards', followers: 'Only your followers can see it. It still counts as yours for you, and on no leaderboard', private: 'Only you can see it. It still counts as yours for you, and on no leaderboard' }
+export const SAID: Record<Visibility, string> = { public: 'Everybody can see it, and it counts on leaderboards', followers: 'Only your followers can see it. It stays among your own times, and is on no leaderboard', private: 'Only you can see it. It stays among your own times, and is on no leaderboard' }
 export const SIGN: Record<Visibility, IconName> = { public: 'eye', followers: 'users', private: 'lock-simple' }
 
 /** To choose from. Online with how many follow one now: "Followers" of nobody is nobody. */
