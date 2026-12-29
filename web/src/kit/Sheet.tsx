@@ -36,7 +36,12 @@ export function Sheet(props: SheetProps & { open?: boolean }) {
 function Opened(props: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null), going = useRef(false), gone = useRef(false), now = useRef(props)
   now.current = props
-  const end = () => { if (gone.current) return; gone.current = true; ref.current?.close(); now.current.onClose() }
+  const end = () => { if (gone.current) return; gone.current = true
+    // A sheet that came while this one went has the focus in it: the browser gives it back to what opened this one, which is out of reach by then, and an address that was typed went nowhere (SRV-105).
+    const had = document.activeElement as HTMLElement | null, over = had?.closest('dialog[open]')
+    ref.current?.close(); now.current.onClose()
+    if (over && over !== ref.current && over.isConnected && document.activeElement !== had) had!.focus({ preventScroll: true })
+  }
   const close = () => {
     if (going.current) return
     going.current = true

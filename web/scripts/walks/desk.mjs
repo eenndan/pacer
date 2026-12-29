@@ -100,7 +100,7 @@ export default {
     step('from Activity')
     await page.goto('about:blank')
     await go('?social-as=apex_otter#/activity')
-    await page.locator('main a[href*="#/lap/"][href$="?talk"]').first().click()
+    await page.locator('main a[href*="#/lap/"][href*="?talk"]').first().click()
     await page.locator('.lp.desk').waitFor()
     await until(page, () => document.querySelector('.lp-side [aria-checked=true]')?.textContent.includes('comment'), 'what one came for is not open')
     await page.locator('.lp-side .cm').waitFor()

@@ -38,7 +38,7 @@ function useDoing(): [busy: boolean, error: string | null, run: (f: () => Promis
   return [busy, error, run, say]
 }
 /** The first field of a step, with the step; and once more behind a sheet that opens with it, for that takes the focus to itself as it opens. */
-const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null), go = () => { if (document.activeElement?.matches('body, dialog')) r.current?.focus({ preventScroll: true }) }; useLayoutEffect(go, []); useEffect(go, []); return r }
+const useFirst = <T extends HTMLElement>() => { const r = useRef<T>(null), go = () => { const a = document.activeElement, own = r.current?.closest('dialog'); if (a?.matches('body, dialog') || (own && !own.contains(a)) /* in the sheet before, on its way out */) r.current?.focus({ preventScroll: true }) }; useLayoutEffect(go, []); useEffect(go, []); return r }
 
 /** Where the server asks for it: that a person wants the code, shown in a window of its own. */
 export async function person(line = 'A small window asks once, then the code is sent.'): Promise<string | null> {
@@ -193,6 +193,9 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     if (offers && step === 'code' && !props.act && canPasskey() && !s.passkeys) go('offer'); else props.done()
   }
   const welcome = () => { toast('Welcome. Your account is made'); props.done() }
+  // Something was pressed and waits for it: who types goes on typing (SRV-105). Not under a finger, whose keyboard would lie over what is said here.
+  const field = useRef<HTMLInputElement>(null), asks = !!st && step === 'start'
+  useEffect(() => { if (asks && props.act && matchMedia('(pointer: fine)').matches && !field.current?.closest('dialog')?.querySelector('input:focus')) field.current?.focus({ preventScroll: true }) }, [asks])
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
@@ -204,7 +207,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const keyed = canPasskey() && (!prove || !!prove.passkeys), first = keyed && (!!prove || hasPasskey())
   const byKey = keyed ? <button type="button" class={`k-btn big wide ${first ? 'primary' : ''}`} disabled={busy} onClick={() => void run(async () => entered(await enterPasskey()))}><Icon name="lock-simple" size={20} />Use a passkey</button> : null
   const send = <button type="submit" class={`k-btn big wide ${first ? '' : 'primary'}`} disabled={busy || !email.trim()}>{prove ? `Send a code to ${prove.email}` : 'Send me a code'}</button>
-  const byMail = !prove ? <><input type="email" name="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="E-mail" aria-label="E-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />{send}</> : prove.email ? send : null
+  const byMail = !prove ? <><input ref={field} type="email" name="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="E-mail" aria-label="E-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />{send}</> : prove.email ? send : null
   return (
     <form class="si" onSubmit={mail} noValidate>
       {props.why ? <p class="si-why">{props.why}</p> : null}

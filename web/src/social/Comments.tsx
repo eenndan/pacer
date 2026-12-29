@@ -136,9 +136,10 @@ export default function Comments(props: CommentsProps) {
     return list
   }, [all, under, order])
   const later = useRef(0)   // of two sent one upon the other the first's second look took the page back from the last (SRV-94)
-  const reach = (id: string) => requestAnimationFrame(() => {
+  const reach = (id: string, by_keys?: boolean) => requestAnimationFrame(() => {
     const li = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
     if (!li) return
+    if (by_keys) { li.tabIndex = -1; li.focus({ preventScroll: true }) }
     // Clear of the field at the foot, which lies over what is scrolled: an answer went under it (SRV-101). The field changes its height as the words leave it, so once more when it is at rest.
     const go = (behavior: ScrollBehavior) => { li.style.scrollMarginBlock = `60px ${(box.current?.querySelector<HTMLElement>('.cm-form')?.offsetHeight ?? 0) + 24}px`; li.scrollIntoView({ block: 'nearest', behavior }) }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     go(calm ? 'auto' : 'smooth')
@@ -150,6 +151,15 @@ export default function Comments(props: CommentsProps) {
   })
   const here_ = !!props.show && all.some((c) => c.id === props.show!.id)
   useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
+
+  // From Activity to what somebody said: there the keys go on, and not at the top of the lap, 21 stops before "Reply" (SRV-105).
+  const cameFor = useRef(/[?&]talk=([^&]+)/.exec(location.hash)?.[1])
+  useEffect(() => {
+    if (!cameFor.current || !thread.data) return
+    const who = decodeURIComponent(cameFor.current), said = all.filter((c) => c.author.handle === who).sort((a, b) => b.createdAt - a.createdAt)[0]
+    cameFor.current = undefined
+    if (said) reach(said.id, true)
+  }, [!!thread.data])
 
   // ---- what is done ----
   /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */

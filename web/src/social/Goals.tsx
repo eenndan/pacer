@@ -6,6 +6,7 @@ import { type Named, trackNames } from '../boards/names'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './goals.css'
 import { gap, lapTime } from '../app/format'
+import { Left } from './Left'
 import { whoReads } from '../community/reader'
 import { useLive } from '../community/use'
 import { Chip } from '../kit/controls'
@@ -119,6 +120,7 @@ function Next({ me }: { me: User }) {
 
 export default function Goals(props: { me: User }) {
   const goals = useAsync(() => api.goals(), []), rivals = useAsync((): Promise<Gaps[]> => api.rivals(), []), [tracks, setTracks] = useState<Named[]>([])
+  const drove = useAsync(() => api.progress(props.me.handle), [props.me.handle], 'still')
   useEffect(() => { trackNames().then(setTracks, () => {}) }, [])     // without them the goals there are still read
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
@@ -126,6 +128,7 @@ export default function Goals(props: { me: User }) {
       <Next me={props.me} />
       <section aria-labelledby="soc-goals">
         <h2 id="soc-goals">Goals</h2>
+        {drove.data?.[0] ? <Left t={drove.data[0]} /> : null}
         {goals.error ? <Failed line={goals.error} retry={goals.retry} /> : !goals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the goals" />
           : goals.data.length ? <ul class="soc-goals">{goals.data.map((g) => <OneGoal key={g.id} goal={g} onDrop={async () => { await api.dropGoal(g.id); await again() }} />)}</ul>
             : <p class="soc-empty">No goal yet. Set a time below, or press Beat this lap on a lap or in a leaderboard.</p>}

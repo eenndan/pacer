@@ -22,6 +22,8 @@ const FOOT = 0.27   // as the card's own art (Card.tsx): the one goes over into 
 /** From its line's first metre: when the time has landed, and when the picture under it is there again. */
 const LANDS = 800, OVER = 1150
 
+/** Said as it is posted (SRV-105): it stood in the lap's own menu alone, and one of two went through twelve presses for it. */
+const SEEN = { public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }
 export interface Win { post: LapPost; told: Told; /** The browser may delete what it keeps. Of a lap that won something it is said a tap away. */ unsafe: boolean; more: { label: string; run: () => void } }
 
 function Says({ post, told, unsafe, more }: Win) {
@@ -32,11 +34,11 @@ function Says({ post, told, unsafe, more }: Win) {
   const key = useRef(crypto.randomUUID()).current, add = () => {
     if (story !== 'no') return
     put('busy')
-    import('../community/api/stories').then((m) => m.addStory({ key, attach: what })).then((s) => { put('in'); toast(import.meta.env.VITE_ONLINE ? `In your story for 24 hours. ${{ public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }[post.visibility]}` : 'Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } }) }, (e) => { put('no'); toast(failed(e), { bad: true }) })
+    import('../community/api/stories').then((m) => m.addStory({ key, attach: what })).then((s) => { put('in'); toast(import.meta.env.VITE_ONLINE ? `In your story for 24 hours. ${SEEN[post.visibility]}` : 'Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.id) } } }) }, (e) => { put('no'); toast(failed(e), { bad: true }) })
   }
   return (
     <>
-      <p role="status">{said ? <>{post.demo ? null : <span class="soc-sr">Posted. </span>}{told.text}</> : null}</p>
+      <p role="status">{said ? <>{post.demo ? null : <span class="soc-sr">Posted. </span>}{told.text}. {SEEN[post.visibility]}</> : null}</p>
       {unsafe && !told.won ? <p class="k-meta">This browser may delete it: save a copy as a file</p> : null}
       {post.demo ? null : <Later quiet load={aDay} with={{ lap: post.id, posted: true }} />}
       <div>

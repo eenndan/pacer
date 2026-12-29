@@ -83,6 +83,8 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
     <div class="fd">
       <div class="fd-main">
         <Heading title="" class="soc-sr">Home</Heading>
+        {/* It stands beside the laps, and came after all of them: 21 presses backwards (SRV-105). */}
+        {big && document.documentElement.dataset.mine === undefined ? <button type="button" class="nav-skip" onClick={() => document.querySelector<HTMLElement>('.fd-aside .pitch .k-btn')?.focus()}>See one, or add your video</button> : null}
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
         <Waits />

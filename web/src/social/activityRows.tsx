@@ -35,7 +35,7 @@ export interface Look {
   long?: true
 }
 
-const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) : i.lap ? to.lap(i.lap.id) + (i.kind === 'comment' || i.kind === 'reply' || i.kind === 'mention' ? '?talk' : '') : to.user(i.who.handle))
+const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) : i.lap ? to.lap(i.lap.id) + (i.kind === 'comment' || i.kind === 'reply' || i.kind === 'mention' ? `?talk=${encodeURIComponent(i.who.handle)}` : '') : to.user(i.who.handle))
 const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
 const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')

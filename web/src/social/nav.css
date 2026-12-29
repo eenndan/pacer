@@ -19,9 +19,9 @@
 @media (hover: hover) { #nav.rail > .nav-i:hover { background: var(--sf1); color: var(--fg); } }
 #nav.rail > .analyse { color: var(--flame-t); }
 /* No room for the words: they come beside the icon that is pointed at, and stay its name. */
-@media (max-width: 1263px) { #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); } }
+@media (max-width: 1263px) { #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); content: attr(data-tip) / ""; /* a picture of the name: a reader said "Create Create" (SRV-105) */ } }
 body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages], [data-page=lap]) #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages], [data-page=lap]) #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); }
+body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages], [data-page=lap]) #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); content: attr(data-tip) / ""; /* a picture of the name: a reader said "Create Create" (SRV-105) */ }
 #nav.rail > .nav-i:is(:hover, :focus-visible)::after { position: absolute; left: calc(100% + 14px); top: 50%; width: max-content; padding: 6px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 13px; line-height: 18px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
 /* A finger points at nothing: the word stands under the icon, where there is the height for it, and is said aloud once (SRV-76). */
 @media (hover: none) and (min-height: 621px) and (max-width: 1263px) { #nav.rail > .nav-i::after { content: attr(data-tip); content: attr(data-tip) / ""; position: absolute; left: 50%; bottom: 3px; translate: -50%; font-size: 10px; line-height: 12px; font-weight: 600; white-space: nowrap; } #nav.rail > .nav-i { padding-bottom: 14px; } #nav.rail > .nav-i.new::before { top: 1px; } }
@@ -76,3 +76,4 @@ body:is(.social, .home) > #social { display: block; }
 @media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
 /* Beside its word there is room at the row's end: "99+" would lie on it. */
 @media (min-width: 1264px) { body:not([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages], [data-page=lap]) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }
+.nav-skip { position: fixed; z-index: 60; left: var(--s3); top: var(--s3); min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--fg); color: var(--bg); font: 700 15px/1 var(--font); } .nav-skip:not(:focus-visible) { width: 1px; min-height: 0; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
