@@ -7,11 +7,16 @@ import { loadCore } from '../core'
 import { endsOf, follows } from '../demux/seams'
 import { BESIDE_ON_M, CIRCUITS, cases, plainOnes } from './asFilmed'
 import { analyzeDetailed } from './index'
+import { roofed, stops, unalike, unseen } from './unseen'
 
 const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), print = process.argv[2] === 'all'
 /** What a time may be off, s: a lap that counts, and the best of laps that all have a hole. Slowly driven, a metre that GPS is out at the line is so much longer a time. */
 const COUNTS = 0.12, BEST = 0.3
 let held = 0, failed = 0, worst = 0
+const SAYS: [string, RegExp][] = [
+  ['the last way gone on with for 4 s', /^GPS drops out at one place in every lap/], ['the last way gone on with', /not counted|less certain|^GPS drops|^$/], ['a roof over', /^GPS drops out at one place in every lap, .*The lap times hold/],
+  ['rain from lap 6 on', /Laps 7 to 11 are not counted: they took about twice as long as your others/], ['two sessions', /^Lap \d is not counted: you stopped for 10 minutes\.$/], ['two minutes in the pits, no sky', /^No GPS in the first 2 minutes/],
+]
 const ok = (is: boolean, what: string): void => { if (is) held++; else { failed++; console.error(`asfilmed: ${what}`) } }
 for (const [cn, c] of Object.entries(CIRCUITS)) for (const m of cases(c, 3)) {
   if (/names do not say so/.test(m.name)) {   // never read as one: the clock says that the second file is not the next one
@@ -26,6 +31,9 @@ for (const [cn, c] of Object.entries(CIRCUITS)) for (const m of cases(c, 3)) {
     ok(!!best || /the last way gone on with$/.test(m.name), `${says}: no lap at all`)   // a receiver that makes up a third of each lap and calls it good: no time is better than a wrong one
     ok(!best || Math.abs(best.off) <= BEST * slow(best.l.timeS), `${says}: the best lap, ${best?.l.timeS.toFixed(2)} s, is ${best?.off.toFixed(2)} s off, of ${best?.rounds.toFixed(2)} rounds`)
     for (const x of clean) { worst = Math.max(worst, Math.abs(x.off)); ok(Math.abs(x.off) <= COUNTS * slow(x.l.timeS), `${says}: lap ${x.l.n}, ${x.l.timeS.toFixed(2)} s, counts and is ${x.off.toFixed(2)} s off, of ${x.rounds.toFixed(2)} rounds`) }
+    // And what the first page says of it: of what is missing or in doubt a sentence, and of nothing else.
+    const line = [...unseen(s.raw, s.laps, true, roofed(s)), ...stops(s), ...unalike(s)].join(' '), want = SAYS.find(([k]) => m.name.includes(k))?.[1]
+    ok(want && !(/rain/.test(m.name) && s.laps.every((l) => l.valid)) ? want.test(line) : !/bridge|as long as|another way|stopped/.test(line), `${says}: the page says "${line}"`)
     if (print) console.log(`${says}: ${of.length} laps, ${clean.length} count; best ${best?.l.timeS.toFixed(2)} (${best?.off.toFixed(2)})`)
   }
 }

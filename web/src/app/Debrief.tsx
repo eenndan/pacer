@@ -18,7 +18,7 @@ import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
-import { stops, unseen } from '../analysis/unseen'
+import { roofed, stops, unalike, unseen } from '../analysis/unseen'
 import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
@@ -165,8 +165,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const bar = first && phasesOf(s, first[0])
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
-  const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps), ...stops(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? (roof ? '' : 'GPS was weak here: times are less certain') : s.timing.logger ? 'Estimated timing' : 'This camera’s lap times may be up to 0.15 s off') : ''
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
   const steady = rough(good) && !!s.steady
