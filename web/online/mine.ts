@@ -2,7 +2,7 @@
 // go on keeping them in localStorage and sessionStorage: what they write there is seen here and put on the person's shelf (store.ts), which takes it to
 // the server; what another device says comes down that way, and is laid where the pages look for it.
 import { VER, fits } from '../../server/src/follows'
-import { OUT, isClearing, isHere, missed, onWho, who } from './seen'
+import { OUT, isClearing, isHere, missed, onWho, owner, who } from './seen'
 import { collection, look, onDown, onKept } from './store'
 import { wentAs } from './due'
 
@@ -36,10 +36,12 @@ function wrote(s: Storage, k: string, v: string | null): void {
   // Taken away, and nobody had heard of it.
   if (c && !same(`${c} ${id}`, v) && !(v === null && !known.get(`${c} ${id}`))) void keep(c, id, v)
 }
-/** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. */
-const isLate = (k: string): boolean => k.startsWith(PRE) && !k.startsWith('pacer.online.') && k !== OUT && !isClearing() && missed()
+/** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. So with a page of somebody whose session ran out, once another
+ *  person signed in in another tab: a word to a club written there lay before them. */
+const isLate = (k: string): boolean => k.startsWith(PRE) && !k.startsWith('pacer.online.') && k !== OUT && !isClearing() && (missed() || (!!owner() && !!who() && owner() !== who()))
 Storage.prototype.setItem = function (k: string, v: string) { if (isLate(String(k))) return; set.call(this, k, v); wrote(this, String(k), String(v)) }
-Storage.prototype.removeItem = function (k: string) { if (isLate(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }
+// Closing an account takes away what stands under its id, and they are signed out by then: that is not the next person's.
+Storage.prototype.removeItem = function (k: string) { if (isLate(String(k)) && !/:u-[\w-]+$/.test(String(k))) return; drop.call(this, k); wrote(this, String(k), null) }
 
 /** What an open page shows of it at once; the rest is read when it is next needed. */
 async function show(ids: readonly string[]): Promise<void> {
