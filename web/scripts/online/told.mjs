@@ -1,5 +1,5 @@
 // A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures] [--late]
-// --late: that alone which stands above the news on the club's page and comes late, one answer after another; it is a walk of its own (told-late).
+// --late: a walk of its own (told-late): what stands above the news on the club's page and comes late, one answer after another; and two laps that go with what is said.
 // Its organiser, on a phone, asks who comes on Saturday over a line that loses the first answer; Ann says yes from her Activity, Ben cannot and says why, Cid wants none of it there, and Dee, who is not in the club, sees none of it.
 import { chromium } from 'playwright'
 
@@ -59,6 +59,32 @@ try {
     // One that never comes takes the news with it for a while only.
     await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
     ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
+
+    now('two laps go with it')
+    await boss.go('#/clubs'); await boss.go(here); await cid.go(here)
+    const { sampleDrive } = await import('../../../server/scripts/client.mjs'), g = await sampleDrive(); delete g.trace.openMs
+    for (const k of [1, 1.01]) await boss.ask('social/share', { track: { name: `Two ${salt}` }, lapTimeS: g.lapTimeS * k, trace: { ...g.trace, t: g.trace.t.map((x) => x * k) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+    await boss.button('Tell everybody').click()
+    await boss.page.getByLabel('What should everybody know?').fill('Look where the second one loses it')
+    await boss.button('Add laps to compare').click()
+    const pick = boss.page.getByRole('dialog', { name: 'Attach' }), row = pick.locator('.ap-list button').filter({ hasText: `Two ${salt}` })
+    await row.first().click(); await row.nth(1).click(); await boss.shot('10-pick')
+    await pick.getByRole('button', { name: /^Attach/ }).last().click(); await pick.waitFor({ state: 'detached' })
+    await boss.page.locator('.to-with .cc').waitFor()
+    ok('what was written is still there', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
+    await boss.shot('11-with')
+    await boss.button(/^Send to \d drivers$/).click()
+    for (const p of [boss, cid]) { const card = p.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc'); await card.waitFor(); await p.page.waitForTimeout(1200) }
+    await cid.shot('12-has-them'); await boss.shot('12-has-them-phone')
+    await cid.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc a').first().click()
+    await cid.page.waitForURL(/#\/compare\//)
+    ok('and it leads to the comparison', true)
+    const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
+    await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
+    await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
+    await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
+    ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
+    await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' })
     throw DONE
   }
   await boss.shot('1-club')
@@ -219,31 +245,6 @@ try {
   await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
   ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
   await ann.page.unrouteAll({ behavior: 'wait' })
-
-  now('two laps go with it')
-  const { sampleDrive } = await import('../../../server/scripts/client.mjs'), g = await sampleDrive(); delete g.trace.openMs
-  for (const k of [1, 1.01]) await boss.ask('social/share', { track: { name: `Two ${salt}` }, lapTimeS: g.lapTimeS * k, trace: { ...g.trace, t: g.trace.t.map((x) => x * k) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
-  await boss.button('Tell everybody').click()
-  await boss.page.getByLabel('What should everybody know?').fill('Look where the second one loses it')
-  await boss.button('Add laps to compare').click()
-  const pick = boss.page.getByRole('dialog', { name: 'Attach' }), row = pick.locator('.ap-list button').filter({ hasText: `Two ${salt}` })
-  await row.first().click(); await row.nth(1).click(); await boss.shot('10-pick')
-  await pick.getByRole('button', { name: /^Attach/ }).last().click(); await pick.waitFor({ state: 'detached' })
-  await boss.page.locator('.to-with .cc').waitFor()
-  ok('what was written is still there', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
-  await boss.shot('11-with')
-  await boss.button(/^Send to \d drivers$/).click()
-  for (const p of [boss, cid]) { const card = p.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc'); await card.waitFor(); await p.page.waitForTimeout(1200) }
-  await cid.shot('12-has-them'); await boss.shot('12-has-them-phone')
-  await cid.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc a').first().click()
-  await cid.page.waitForURL(/#\/compare\//)
-  ok('and it leads to the comparison', true)
-  const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
-  await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
-  await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
-  await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
-  ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
-  await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' }); await cid.page.goBack()
 
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)

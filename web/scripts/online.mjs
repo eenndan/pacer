@@ -81,7 +81,7 @@ const WALKS = {
   tabs: { s: 29 },
   together: { s: 233, empty: true },
   told: { s: 45 },
-  'told-late': { s: 50, of: 'told', args: ['--late'] },
+  'told-late': { s: 55, of: 'told', args: ['--late'] },
   two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */
