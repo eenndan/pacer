@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
@@ -26,7 +27,7 @@ if (!mine.length || !theirs.length) {
   process.exit(2)
 }
 const tmp = mkdtempSync(join(tmpdir(), 'pacer-compare-real-'))
-const server = await preview({ root: new URL('..', import.meta.url).pathname, preview: { port: 4190, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' })
+const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: 4190, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' })
 const base = server.resolvedUrls.local[0], origin = new URL(base).origin
 let ctx = null, ok = false
 try {

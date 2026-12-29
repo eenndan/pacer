@@ -2,8 +2,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const here = new URL('..', import.meta.url).pathname, web = join(here, '../web')
+const here = fileURLToPath(new URL('..', import.meta.url)), web = join(here, '../web')
 /** When something the page is built from was changed last: every file and folder of web/ but what is made there, and of our own src/, which it takes its questions from (a folder too, for what was taken out
  *  of it leaves no other sign). By when it came to be so on this disk (ctime): a copy may bring an older date along. */
 const MADE = /^(node_modules|dist.*|docs)$/
@@ -18,8 +19,9 @@ export function page(asBuilt = false, env = process.env, quiet = false) {
   if (existsSync(index) && (asBuilt || same())) return false
   const at = Date.now()   // what is saved while it is being built is not in it
   rmSync(built, { force: true })
-  const r = spawnSync('node', ['online/build.mjs'], { cwd: web, env, stdio: ['ignore', 'ignore', quiet ? 'pipe' : 'inherit'], encoding: 'utf8' })
-  if (r.status !== 0 && quiet) console.error(r.stderr)
+  const r = spawnSync(process.execPath, ['online/build.mjs'], { cwd: web, env, stdio: ['ignore', 'ignore', quiet ? 'pipe' : 'inherit'], encoding: 'utf8' })
+  if (r.error) console.error(`The page could not be built: ${r.error.message}`)   // not even begun: that ended without a word
+  else if (r.status !== 0 && quiet) console.error(r.stderr)
   if (r.status !== 0) throw Object.assign(new Error('The page could not be built.'), { status: r.status || 1 })
   mkdirSync(join(here, '.wrangler'), { recursive: true })
   writeFileSync(built, JSON.stringify({ at, beside: beside() }))

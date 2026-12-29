@@ -1,8 +1,9 @@
 // What is said to who does not see the page, read out of its source (SRV-105): a slider has words for where it stands ("61.9599780701754" is what a reader says else), and nobody is called "You's".
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const web = new URL('..', import.meta.url).pathname, wrong = []
+const web = fileURLToPath(new URL('..', import.meta.url)), wrong = []
 /** Whose words another file gives it. */
 const GIVEN = ['src/compare/Scrubber.tsx' /* ComparePlayer.tsx: it knows the lap, the corner and the gap */]
 let sliders = 0
