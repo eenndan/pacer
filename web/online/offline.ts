@@ -8,11 +8,11 @@ const heard = new Set<() => void>()
 const missing = new Set<() => void>()
 /** Runs `f` once the server answers again. */
 export function whenBack(f: () => void): void { if (out) heard.add(f); else setTimeout(f, 0) }
-/** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty). A refusal by the server is not. */
+/** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty), also where the line was back before that was given up. A refusal by the server is not. */
 export function useBack(f: (() => void) | undefined): void {
   const now = useRef(f)
   now.current = f
-  useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
+  useEffect(() => { if (!(out || gave) || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
 }
 export const isOut = (): boolean => out
 /** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. Not where the app was opened
@@ -67,9 +67,9 @@ window.pacerFile = (go) => {
 for (const [go, ok, no] of before) window.pacerFile(go).then(ok, no)
 document.getElementById('fell')?.remove()   // said before this file was here (instead.mjs)
 
-/** Something this page asked for did not come, and the page went on without it. */
+/** Something this page asked for did not come, and the page went on without it. Asked for again as the line comes back; and if that was before it was given up, now, once the other parts have given up too (SRV-94). */
 let gave = false
-export const gaveUp = (): void => { gave = true }
+export const gaveUp = (): void => { gave = true; if (!out) setTimeout(() => { if (gave && !out) fetchAgain() }, 300) }
 addEventListener('hashchange', () => { gave = false })
 /** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
  *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
@@ -90,6 +90,13 @@ function anew(): void {
 async function sure(): Promise<void> {
   if (!(await there())) { gave = true; return reached(false) }
   if (!out && free()) anew()
+  else later()   // it still is to be: crossed off here, nobody asked any more, and the page stood there without what it was opened for (SRV-94)
+}
+/** Made anew as soon as it may be: the line back, and nobody in the middle of something. */
+let waits = 0
+function later(): void {
+  gave = true
+  waits ||= window.setInterval(() => { if (gave && (out || !free())) return; clearInterval(waits); waits = 0; if (gave) fetchAgain() }, 2000)
 }
 const there = (): Promise<boolean> => fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
 function draw(): void {
@@ -109,7 +116,7 @@ function fetchAgain(): void {
     next = 0
     if (out) return
     const all = gave && free(), run = all ? [] : [...missing]
-    gave = false
+    if (gave && !all) later(); else gave = false
     if (!all && !run.length) return
     ran = Date.now()
     pause = Math.min(pause * 2 || 2000, 6e4)
