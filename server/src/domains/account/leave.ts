@@ -16,6 +16,7 @@ import { listed } from '../talk/messages'
 import { outOf } from './codes'
 import { recountComments } from '../people/comments'
 import { outOfSight } from '../people/reports'
+import { unsaid } from '../groups/races'
 import { mailer } from '../../mail'
 
 /** The columns that hold JSON; what a person typed stays the text it is. */
@@ -299,6 +300,7 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<boolean> {
     // What they typed for somebody else's race stays, and not that it was them.
     sql`UPDATE race_times SET by_id = CASE WHEN by_id = ${id} THEN 'gone' ELSE by_id END, struck_by = CASE WHEN struck_by = ${id} THEN 'gone' ELSE struck_by END WHERE race_id IN (SELECT race_id FROM race_hands WHERE user_id = ${id}) AND ${id} IN (by_id, struck_by)`,
     // A race they drove in keeps its places, and not their name (SRV-98); a name that is somebody else's stays.
+    ...theirs.flatMap(([race, driver]) => unsaid(race!, driver!)),
     sql`UPDATE race_drivers SET name = '', bare = 1 WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
     // Looked at here, not before: staff may be shutting it at this moment.
     sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND ${STAFF_SHUT} AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,

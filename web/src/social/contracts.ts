@@ -723,6 +723,8 @@ export interface ActivityItem {
   /** Its time, 09:00, where one is said. */
   onAt?: string
   asks?: true
+  /** Results that were told, and changed since. */
+  old?: true
   /** It was called off; `had`: the date they had said that they come to, where it was another by then. */
   off?: true
   had?: string

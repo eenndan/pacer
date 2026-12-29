@@ -27,7 +27,6 @@ import { clubPeople } from '../src/social/lists'
 import { to } from '../src/social/routes'
 import { Failed, failed, plural, useAsync } from '../src/social/ui'
 import { shortDay, When } from './day'
-import { racesOf } from './raceKeep'
 import type { Its } from './raceList'
 import { ask } from './wire'
 import './told.css'
@@ -167,11 +166,6 @@ function Was({ was, d, yes }: { was: ClubWas; d: NonNullable<ClubPost['day']>; y
   return <p class="to-was"><b>Changed.</b> It was {then} when you said {said}. {yes === undefined ? was.yes ? 'Do you still come?' : 'Can you now?' : 'Does that still hold?'}</p>
 }
 const RESULT = /#\/race\/(rc-[0-9a-z-]{10,40})/
-/** Results that were told and put right since: the winner of the morning stood in the news for good (SRV-98). */
-function Later({ p, club, id }: { p: ClubPost; club: string; id: string }) {
-  const race = useLive(async () => (await racesOf(club)).items.find((r) => r.id === id) ?? null, [club, id], ['races']).data
-  return race?.fixed && race.fixed > (p.changed ?? p.at) ? <p class="to-later"><Icon name="info" size={18} /><span>These results were changed after this was written. <a href={`#/race/${encodeURIComponent(id)}`}>As they are now</a></span></p> : null
-}
 /** `put`: shows it as it was answered, before all are asked for again. */
 function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void; /** The day or race it is about, where there is one. */ its?: Its }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false), opened = useRef(false)
@@ -190,7 +184,7 @@ function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: strin
         {p.mine && !sure ? <button type="button" class="k-btn small" onClick={() => void openSheet({ title: 'Change it' }, (close) => <Say club={club} close={close} of={p} />)}><Icon name="pencil-simple" size={16} />Change</button> : null}
         {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off?' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
       {p.text ? <Words text={p.text} bare={!!p.attach} /> : null}
-      {result ? <Later p={p} club={club.id} id={result} /> : null}
+      {p.old && result ? <p class="to-later"><Icon name="info" size={18} /><span>These results were changed after this was written. <a href={`#/race/${encodeURIComponent(result)}`}>As they are now</a></span></p> : null}
       {p.attach ? <CompareCard of={p.attach} look="row" class="to-card" /> : null}
       {d ? (
         <div class="to-day">

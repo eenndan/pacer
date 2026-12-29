@@ -4,5 +4,7 @@ ALTER TABLE race_times ADD COLUMN doubt TEXT;
 ALTER TABLE race_drivers ADD COLUMN bare INTEGER NOT NULL DEFAULT 0;
 -- When it was final first, where that was taken back after it had stood for a while: what was changed since then is not forgotten with it.
 ALTER TABLE races ADD COLUMN first_at INTEGER;
--- When something that counts was changed after the results were final: what the club was told before is not right any more, and says so.
+-- Taken back before this was there, it was counted anew the next time.
+UPDATE races SET out_n = 0, out_at = NULL WHERE final_at IS NULL;
+-- When something that counts was changed last: what the club was told before is not right any more, and says so.
 ALTER TABLE races ADD COLUMN fixed_at INTEGER;
