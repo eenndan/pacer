@@ -70,6 +70,8 @@ export interface RawExtras {
 }
 
 export interface AnalyzeOptions {
+  /** SRV-96: told of the laps as soon as they are cut and nothing changes them any more: the corners' figures, the advice and the rest of the page are as long again in the making. */
+  onLaps?: (s: Pick<Session, 'laps' | 'summary' | 'track' | 'timing'>) => void
   /** The GPS stamps' latency behind the picture, s. Omitted: measured from `raw.imu` as the
    *  desktop does (./lag.ts), else 0. */
   gpsLagS?: number
@@ -309,15 +311,6 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const cols = laps.trackColumns()
     const info = laps.laps()
     const { valid, reasons } = classifyLaps(laps, hand)
-    if (recut) rotIn = null
-    else if (kept) lag = kept.imu?.lag ?? null
-    else if (opts.gpsLagS === undefined && raw.imu) {
-      // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
-      // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
-      rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
-      lag = rotIn && lagOf(rotIn, (t) => toMedia(fitted, t))
-      clock = withGpsLag(fitted, lag?.lagS)
-    }
     const validSet = new Set(valid)
     // WEB-41, Session.chapter_gap_notes: a valid lap holding a join across a missing chapter is
     // short by that chapter. The join sits at the next chapter's media start, on the telemetry
@@ -348,7 +341,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const off = sc.offLine.has(i), drop = sc.dropout.has(i), gapped = gapLaps.has(i)
       const lap: Lap = {
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
-        startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
+        startMediaT: 0, endMediaT: 0,   // below, by the clock with the lag
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
         valid: v, clean: v && !drop && !off && !gapped,
       }
@@ -370,16 +363,29 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const timing = judge(census, keptNaive, times, info.length >= 2 ? [info[0].startT, info[info.length - 1].startT] : null,
       estimated, { flagged: kinds.length, laps: valid.length, atLine: kinds.filter((k) => k[0]).length, inside: kinds.filter((k) => k[1]).length })
     if (raw.logger) timing.logger = true
+    const summary = summarize(out), track: Session['track'] = { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), ...(unpassed ? { unpassed } : {}), line: [line[0], line[1], line[2], line[3]],
+      ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
+      ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) }
+    if (!recut) opts.onLaps?.({ laps: out, summary, track, timing })
+    // After the laps, which hang on none of it (SRV-96): where in the film they are.
+    if (recut) rotIn = null
+    else if (kept) lag = kept.imu?.lag ?? null
+    else if (opts.gpsLagS === undefined && raw.imu) {
+      // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
+      // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
+      rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
+      lag = rotIn && lagOf(rotIn, (t) => toMedia(fitted, t))
+      clock = withGpsLag(fitted, lag?.lagS)
+    }
+    for (const l of out) { l.startMediaT = toMedia(clock, l.startT); l.endMediaT = toMedia(clock, l.endT) }
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
     const session: Session = {
       key: meta.key, name: meta.name, bytes: meta.bytes, rules: RULES,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out, ...(hand.length ? { out: [...hand] } : {}),
-      track: { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), ...(unpassed ? { unpassed } : {}), line: [line[0], line[1], line[2], line[3]],
-        ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
-        ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) },
-      summary: summarize(out),
+      track,
+      summary,
       raw: rawNoImu,
       lapEdges,
       // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.

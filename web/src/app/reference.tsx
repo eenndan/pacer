@@ -306,7 +306,7 @@ function read(files: ChapterFile[], my: number): Promise<Read | string> {
         out = { session: m.session, files: m.chapters.map((k) => files[k]!), fps: m.video[0]?.fps ?? 0 }
         if (!m.more) void settle()
       } else if (m.type === 'late') { Object.assign(out!.session, m.patch); void settle() }
-      else { if ('cut' in m && m.cut) Object.assign(out!.session, m.cut); end(out!) }
+      else if (m.type === 'sectors') { if ('cut' in m && m.cut) Object.assign(out!.session, m.cut); end(out!) }
     }
     post({ files: files.map(({ file, name, dir }) => ({ file, name, dir })), coreUrl: coreUrl() })
   })
