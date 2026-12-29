@@ -76,4 +76,4 @@
 @media (forced-colors: active) { .du-arena, .du-strip-row i { forced-color-adjust: none; } }
 @media (min-width: 768px) { .du-cards > li { max-width: 560px; } }
 .du-went { flex: 1 1 100%; margin: 0; } .soc .du-went a, .du-went a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-@media (pointer: coarse) { .du-page .k-title a, .du-who > a { position: relative; display: inline-block; min-width: 44px; padding-block: 14px; margin-block: -14px; } }
+@media (pointer: coarse) { .du-page .k-title a, .du-who > a { position: relative; display: inline-block; min-width: 44px; max-width: 100%; padding-block: 14px; margin-block: -14px; } }
