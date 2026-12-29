@@ -133,6 +133,9 @@ ok('refused', await nobody.fails('signed-out', P('guess'), p.id, { quicker: 'a' 
 const corner = p.corners[0].n, told = await Promise.all(['a', 'b'].map((quicker) => fresh.ask(P('guess'), p.id, { quicker, corner })))
 ok('the first guess stands, and is told', told[0].mine.quicker === told[1].mine.quicker && told[0].answer.laps[0].author.handle && told[0].guesses.of >= 1 && told[0].guesses.byCorner[corner] >= 1)
 const [la, lb] = told[0].answer.laps
+const by = await nobody.ask(P('answer'), p.id, { quicker: 'b', corner }), unsaid = await nobody.ask(P('puzzle'))
+ok('signed out it is told the same, and nothing of it is kept', by.mine.quicker === 'b' && JSON.stringify(by.answer) === JSON.stringify(told[0].answer) && by.guesses.of === (await fresh.ask(P('puzzle'))).guesses.of && !unsaid.answer && !unsaid.mine && await nobody.ask(P('waiting')))
+ok('not without a guess, not of a day to come, and not to who could guess after it', await nobody.fails('invalid', P('answer'), p.id, {}) && await nobody.fails('invalid', P('answer'), p.id, { quicker: 'a', corner: 99 }) && await nobody.fails('not-found', P('answer'), `d${p.day + 1}`, { quicker: 'a' }) && await fresh.fails('invalid', P('answer'), p.id, { quicker: 'a', corner }))
 ok('the answer is true', (la.lapTimeS < lb.lapTimeS ? 'a' : 'b') === told[0].answer.quicker && Math.abs(Math.abs(la.lapTimeS - lb.lapTimeS) * 1000 - told[0].answer.totalMs) < 2)
 ok('done for the day', !(await fresh.ask(P('waiting'))) && (await nobody.ask(P('waiting'))) && (await fresh.ask(P('puzzleDays')))[0].done)
 

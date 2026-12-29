@@ -162,7 +162,7 @@ export function LapStage(props: Props) {
     return () => ro.disconnect()
   }, [])
 
-  const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
+  const src = useFilm(film?.url, el), first = usePoster(media?.posterUrl ? null : post, '16:9', media ? 'start' : undefined)
   const toggle = () => sync.current?.toggle()
   const last = useRef({ t: 0, timer: 0 })
   useEffect(() => () => clearTimeout(last.current.timer), [])
@@ -182,7 +182,7 @@ export function LapStage(props: Props) {
     <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''} ${props.drawing ? 'pen' : near ? 'drawn' : ''}`} data-theme="dark">
       <div class="ls-pic">
         {film ? <video disableRemotePlayback ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
-          : (making || coming) && (media!.posterUrl ?? first) ? <img src={(media!.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
+          : (making || coming) && (media!.posterUrl ?? first) ? <img src={(media!.posterUrl ?? first)!} alt="" /> : <>{/* The picture it was opened by, in Explore: gone here, two of two missed it (SRV-101). */}{first ? <img class="ls-was" src={first} alt="" /> : null}<Art trace={trace} cursor={cursor} /></>}
       </div>
       <span class="ls-scrim" />
       {film || ((making || coming) && (media!.posterUrl ?? first)) ? null : <><Heat class="ls-heat" /><Numbers of={trace} corners={corners} rival={looping ? props.rival : null} from={looping?.enter ?? 0} cursor={cursor} /></>}

@@ -1,6 +1,6 @@
 /* The picture at the top of a lap's page (WEB-215). */
 .ls { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(74vh, 720px); overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #fff; isolation: isolate; touch-action: manipulation; }
-.ls-pic, .ls-pic > :is(video, img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; } .ls-pic > :is(video, img) { object-fit: cover; }
+.ls-pic, .ls-pic > :is(video, img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; } .ls-pic > :is(video, img) { object-fit: cover; } .ls-was { opacity: .35; } .ls-was + .k-art { mix-blend-mode: screen; }
 /* Dark where something is written, and nowhere else: over the whole foot and the whole top it took the picture's day away (WEB-259). */
 .ls-scrim { position: absolute; inset: 0; background: linear-gradient(to top, #000000d9 0, #0000008c 64px, #0000 130px), radial-gradient(78% 84% at 0 100%, #000000e0 0, #000000bd 52%, #0000 100%); pointer-events: none; }
 .ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto auto; width: 330px; height: 170px; background: radial-gradient(100% 100% at 100% 0, #000000d9 0, #000000a6 45%, #0000 100%); pointer-events: none; }

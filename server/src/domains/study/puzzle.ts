@@ -69,12 +69,14 @@ function asked(a: LapTrace, b: LapTrace): [LapTrace, LapTrace] {
   const cut = Math.ceil(a.t.length * 0.55), mean = a.t.map((t, i) => (t + b.t[i]!) / 2), of = (l: LapTrace): LapTrace => ({ ...l, t: l.t.map((t, i) => (i <= cut ? t : Math.round((l.t[cut]! + mean[i]! - mean[cut]!) * 1e4) / 1e4)) })
   return [of(a), of(b)]
 }
-async function said(c: Ctx, p: Row): Promise<Puzzle> {
+type Tried = { quicker: 'a' | 'b'; corner: number | null }
+/** `tried`: by somebody signed out, for this once. */
+async function said(c: Ctx, p: Row, tried?: Tried): Promise<Puzzle> {
   // Whoever may not see one of the two gets none: they are not told why.
   const who = await refs(c, [p.a_id, p.b_id]), laps = [who.get(p.a_id), who.get(p.b_id)]
   if (!laps[0] || !laps[1]) throw none()
-  const [lap, mine] = await Promise.all([c.one<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, l.vehicle_class FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id = ${p.a_id}`),
-    c.one<{ quicker: 'a' | 'b'; corner: number | null }>(sql`SELECT quicker, corner FROM guesses WHERE day = ${p.day} AND user_id = ${c.who}`)])
+  const [lap, own] = await Promise.all([c.one<{ id: string; name: string; country: string; length_m: number; vehicle_class: string }>(sql`SELECT t.id, t.name, t.country, t.length_m, l.vehicle_class FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.id = ${p.a_id}`),
+    c.one<Tried>(sql`SELECT quicker, corner FROM guesses WHERE day = ${p.day} AND user_id = ${c.who}`)]), mine = own ?? tried
   if (!lap) throw none()
   const d = JSON.parse(p.data) as Data, [a, b] = mine ? [d.a, d.b] : asked(d.a, d.b), out: Puzzle = { id: `d${p.day}`, day: p.day, track: { id: lap.id, name: lap.name, country: lap.country, lengthM: lap.length_m }, vehicleClass: lap.vehicle_class as VehicleClass, a, b, corners: d.corners }
   if (!mine) return out
@@ -83,6 +85,14 @@ async function said(c: Ctx, p: Row): Promise<Puzzle> {
     guesses: { right: sum((g) => g.quicker === quicker && g.corner === corner), quicker: sum((g) => g.quicker === quicker), of: sum(() => true), byCorner: Object.fromEntries(d.corners.flatMap(({ n }) => { const k = sum((g) => g.corner === n); return k ? [[n, k]] : [] })) } }
 }
 
+/** What was guessed, if it is about that day's two. */
+function triedIn(p: Row, v: unknown): Tried {
+  const g = only(v, 'quicker', 'corner')
+  if ((g.quicker !== 'a' && g.quicker !== 'b') || (g.corner !== undefined && !(JSON.parse(p.data) as Data).corners.some((k) => k.n === g.corner))) throw no('Pick a lap and a corner.')
+  return { quicker: g.quicker, corner: (g.corner as number | undefined) ?? null }
+}
+const dayOf = (id: unknown): number | null => (/^d\d{1,6}$/.test(idIn(id)) ? Number((id as string).slice(1)) : null)
+
 export const puzzle = {
   /** Whether that day has one, and it is still to be guessed. */
   waiting: async (c, day: unknown = today(c.now)): Promise<boolean> => (await rowOf(c, day).then(() => true, () => false)) && !(await c.one(sql`SELECT 1 FROM guesses g JOIN puzzles p ON p.day = g.day WHERE g.day = ${typeof day === 'number' ? day : -1} AND g.user_id = ${c.who} AND ${STANDS}`)),
@@ -90,11 +100,17 @@ export const puzzle = {
   /** The first guess stands. */
   guess: async (c, id: unknown, v: unknown): Promise<Puzzle> => {
     need(c)
-    const p = await rowOf(c, /^d\d{1,6}$/.test(idIn(id)) ? Number((id as string).slice(1)) : null), g = only(v, 'quicker', 'corner')
+    const p = await rowOf(c, dayOf(id))
     await said(c, p)
-    if ((g.quicker !== 'a' && g.quicker !== 'b') || (g.corner !== undefined && !(JSON.parse(p.data) as Data).corners.some((k) => k.n === g.corner))) throw no('Pick a lap and a corner.')
-    await c.run(sql`INSERT INTO guesses (day, user_id, quicker, corner, at) SELECT day, ${c.who}, ${g.quicker}, ${g.corner as number | undefined}, ${c.now} FROM puzzles WHERE day = ${p.day} AND a_id = ${p.a_id} AND b_id = ${p.b_id} ON CONFLICT DO NOTHING`)
+    const g = triedIn(p, v)
+    await c.run(sql`INSERT INTO guesses (day, user_id, quicker, corner, at) SELECT day, ${c.who}, ${g.quicker}, ${g.corner}, ${c.now} FROM puzzles WHERE day = ${p.day} AND a_id = ${p.a_id} AND b_id = ${p.b_id} ON CONFLICT DO NOTHING`)
     return said(c, p)
+  },
+  /** The same for somebody signed out: told, and kept nowhere, so it counts for nothing. Whoever is signed in guesses, or could look first. */
+  answer: async (c, id: unknown, v: unknown): Promise<Puzzle> => {
+    if (c.who) throw no('Guess it: you are signed in.')
+    const p = await rowOf(c, dayOf(id))
+    return said(c, p, triedIn(p, v))
   },
   /** The last days, the newest first, and which of them the reader has guessed. */
   puzzleDays: async (c): Promise<{ day: number; done: boolean }[]> => {
