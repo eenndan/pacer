@@ -37,7 +37,8 @@ try {
   for (const [name, is, mbit] of slow) held.push([name, await of(is, false, mbit)])
   // Opened after them: once these have it, the others would have had it long ago.
   const wide = await of({ downlink: 1.4 }), home = await of({ saveData: true }, true)
-  ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide), 60_000) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
+  // Waited for, not timed: a server that is slow at each small file is taken for a slow line at first, and looked at again.
+  ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide), 120_000) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
   ok('and for an app on the home screen on any', await until(() => put(home)))
   await wait(1500)
   for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.n(LATER) === 0)

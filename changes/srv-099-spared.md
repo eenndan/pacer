@@ -6,3 +6,7 @@
   background; it does once the line is better. An app on the home screen still does at once.
 - A slow phone stands still for less time as Compare and Home open, and as Home is scrolled.
 - Going from lap to lap asks the server less, and comments open sooner on a slow line.
+
+### Fixed
+- On a slow machine a comparison from a message or link no longer jumps from its place to the
+  beginning of the corner.
