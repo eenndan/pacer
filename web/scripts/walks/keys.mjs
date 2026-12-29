@@ -161,7 +161,7 @@ export default {
       step('the field again')
       for (const key of [null, ...Array(10).fill('Tab'), ...Array(10).fill('Shift+Tab')]) {
         if (key) await page.keyboard.press(key)
-        const under = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body || (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}"`) })))
+        const under = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body ? 'nothing' : (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}"`) })))
         if (under) wrong.push(`${key ?? 'after the note was added'}: the focus is out of sight, on ${under}`)
       }
     }

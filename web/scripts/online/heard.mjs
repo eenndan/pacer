@@ -32,10 +32,10 @@ try {
     const n = await page.evaluate(() => window.__said.length), then = await said(page, /3 new drivers/); return n ? `${n} times while it was typed` : then
   })
   await main.getByRole('button', { name: 'Put in 3 drivers' }).click(); await main.getByRole('button', { name: 'Type the times of heat 1' }).click(); await page.waitForTimeout(400)
-  await line('each time is said, and nothing over it', async () => { await deaf(page); await type('12', '44.5'); const is = await said(page, /Hana Ito, 44\.500: 1st so far/); await page.waitForTimeout(1500); const all = await page.evaluate(() => window.__said.filter((x) => /sent|No kart/i.test(x))); return is !== true ? is : !all.length || all.join(' | ') })
+  await line('each time is said, and nothing over it', async () => { await deaf(page); await type('12', '44.5'); const is = await said(page, /Hana Ito, 44\.500: 1st so far/); await page.waitForTimeout(6500); const all = await page.evaluate(() => window.__said.filter((x) => /sent|No kart/i.test(x))); return is !== true ? is : !all.length || all.join(' | ') })
   await line('a time that is refused is typed over by the next', async () => { await type('7', 'abc'); const is = await said(page, /A time looks like/); if (is !== true) return is; await page.keyboard.type('45.001'); await key('Enter'); return said(page, /Ben Okoro, 45\.001: 2nd so far/) })
   await line('"Typed wrong": what was struck out is said, and the next kart can be typed', async () => { await main.getByRole('button', { name: 'Typed wrong' }).focus(); await key('Enter'); const is = await said(page, /Ben Okoro, 45\.001 is struck out/); return is !== true ? is : /Kart/.test(await on(page)) || `on ${await on(page)}` })
-  await type('7', '44.1'); await type('21', '46')
+  await type('7', '44.1'); await type('21', '46.0')
   await line('a driver put right in the sheet: the focus is on that driver again, wherever they stand by then', async () => {
     const row = main.getByRole('button', { name: /^1st, Kart 7, Ben Okoro/ }); await row.focus(); await key('Enter'); await sheet.getByRole('button', { name: 'Strike out 44.100' }).focus(); await key('Enter')
     let is = await said(page, /Why does it not/); if (is !== true) return is
@@ -43,7 +43,7 @@ try {
     await sheet.getByLabel('Another time in heat 1').focus(); await page.keyboard.type('47.2'); await key('Enter'); is = await said(page, /47\.200 added\. Heat 1: 47\.200 counts, 3rd/); if (is !== true) return is
     await key('Escape'); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(500); return /Ben Okoro/.test(await on(page)) || `on ${await on(page)}`
   })
-  await line('the arrows go past a heat with nothing in it', async () => { await main.getByRole('button', { name: 'More about this race day' }).click(); await sheet.getByRole('button', { name: 'One more heat' }).click(); await sheet.waitFor({ state: 'detached' }); await main.locator('.cb-tabs [aria-checked=true], .cb-tabs [aria-selected=true]').focus(); await key('ArrowLeft', 'ArrowRight'); await page.waitForTimeout(400); return /Heat 2/.test(await on(page)) || `on ${await on(page)}` })
+  await line('the arrows go past a heat with nothing in it', async () => { await main.locator('.cb-tabs').getByText('Heat 1', { exact: true }).focus(); await key('ArrowRight'); await main.getByRole('heading', { name: 'Heat 2' }).waitFor(); await page.waitForTimeout(400); return /^Heat 2/.test(await on(page)) || `on ${await on(page)}` })
   await line('"A kart was changed": one can type at once', async () => { await main.getByRole('button', { name: 'A kart was changed' }).focus(); await key('Enter'); await sheet.waitFor(); await page.waitForTimeout(300); const is = await on(page); await key('Escape'); return /The kart they had/.test(is) || `on ${is}` })
 
   // ---- a chat

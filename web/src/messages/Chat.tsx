@@ -125,14 +125,15 @@ export default function Chat(props: { id: string }) {
   // What comes, and not all that was said before: opened, the whole conversation was read out.
   const [heard, hear] = useState(false), here_ = !!data, called = data ? nameOf(data.t) : '', head = useRef<HTMLHeadingElement>(null)
   // Back to it from another conversation the focus was on nothing.
+  useLayoutEffect(() => { if (live.error) document.title = 'Messages — Pacer' }, [live.error])
   useLayoutEffect(() => { if (called) { document.title = `${called} — Pacer`; focusBack(head.current) } }, [called])
   useEffect(() => { if (!here_) return; const t = setTimeout(() => hear(true), 1000); return () => clearTimeout(t) }, [here_])
 
-  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
+  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><h1 class="k-head" tabIndex={-1}>{live.error}</h1><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
   const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', since = data?.more ? all[0]?.at ?? 0 : 0, put = (from: number, to: number) => beside.filter((x) => x.at >= Math.max(from, since) && x.at < to).map((x) => <Beside key={x.id} x={x} />), by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
-      {t ? <><h1 ref={head} class="soc-sr" tabIndex={-1} key={t.id}>{name}</h1><button type="button" class="k-btn small ms-skip" onClick={() => box.current?.closest('.ms-chat')?.querySelector<HTMLElement>('.ms-say textarea')?.focus()}>Write a message</button></> : null}
+      <h1 ref={head} class="soc-sr" tabIndex={-1} key={t?.id ?? 'wait'}>{name || 'Conversation'}</h1>{t?.people.length && !t.request && !t.people.every(byFile) ? <button type="button" class="k-btn small ms-skip" onClick={() => box.current?.closest('.ms-chat')?.querySelector<HTMLElement>('.ms-say textarea')?.focus()}>Write a message</button> : null}
       <header class="ms-top">
         <Back />
         {t ? <>

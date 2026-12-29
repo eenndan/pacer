@@ -2,8 +2,8 @@
 // each letter that is typed is heard as "No kart 1 yet" by whoever types 12.
 import { useEffect, useState } from 'preact/hooks'
 
-/** `wait`: how long it has to stand, ms. `n`: another number, and the same words are said once more. */
-export function Said({ text, wait = 0, n }: { text: string; wait?: number; n?: number }) {
+/** `wait`: how long it has to stand, ms. `n`: another one, and the same words are said once more. */
+export function Said({ text, wait = 0, n }: { text: string; wait?: number; n?: number | string }) {
   const [said, say] = useState('')
   useEffect(() => {
     if (!text) return say('')

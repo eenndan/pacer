@@ -65,7 +65,7 @@ export default function Workspace(props: WorkspaceProps) {
     try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); went([q.lap.author.name]); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
-    <div class="rw">
+    <div class={`rw ${count || spoken ? 'up' : ''}`}>
       {spoken ? <Later load={recorded} with={{ a: spoken.a!, b: spoken.b!, talk: spoken.talk, sound: async () => spoken.bytes ?? null, onWords: waits.words, onRemove: () => waits.remove(), onMute: full ? () => { waits.muted(); noRoom(false) } : undefined }} />
         : <button type="button" class="k-btn wide" onClick={talk}><Icon name="microphone" size={20} />Answer by voice</button>}
       <section>

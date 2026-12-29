@@ -77,20 +77,23 @@ function Sheet_({ s, tab }: { s: Seen; tab: string }) {
 
 /** Whether all that was typed has got there: the one thing somebody asks themselves in a paddock before they put the phone away. */
 function Going({ s }: { s: Seen }) {
+  return <><Stands s={s} /><Late due={s.due} /></>
+}
+function Stands({ s }: { s: Seen }) {
   const r = s.race
   if (s.wrong) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>The server did not take the last {plural(s.due, 'entry', 'entries')}</b><span class="k-meta">{s.wrong}</span></span><button type="button" class="k-btn small" onClick={() => void sends(true)}>Try again</button><button type="button" class="k-btn small" onClick={() => forget(r.id)}>Throw them away</button></div>
   if (s.out) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>You are signed out</b><span class="k-meta">{plural(s.due, 'entry', 'entries')} kept on this phone until you sign in again.</span></span><button type="button" class="k-btn small primary" onClick={() => void import('./signin').then((m) => m.enters(true)).then((there) => { if (there) void sends(true) }, oops)}>Sign in</button></div>
   if (unwritten(r.id)) return <p class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span>This browser keeps nothing: leave this page open until all is sent.</span></p>
   const says = s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when the phone has internet` : 'All of it is sent'
-  return <p class="rd-line"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{says}</span><Late due={s.due} says={says} /></p>
+  return <p class="rd-line"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{says}</span></p>
 }
 /** Heard only where it does not go by itself within some seconds, and then that it went: with each time that was typed both were said, over the time. */
-function Late({ due, says }: { due: number; says: string }) {
+function Late({ due }: { due: number }) {
   const [late, is] = useState(false), n = useRef(due)
   n.current = due
   useEffect(() => { if (!due || late) return; const t = setTimeout(() => is(true), 5000); return () => clearTimeout(t) }, [!!due, late])
   useEffect(() => { if (due || !late) return; const t = setTimeout(() => { if (!n.current) is(false) }, 3000); return () => clearTimeout(t) }, [!!due, late])
-  return <Said text={late ? (due ? 'Not sent yet: kept on this phone, and sent when the phone has internet' : says) : ''} />
+  return <Said text={late ? (due ? 'Not sent yet: kept on this phone, and sent when the phone has internet' : 'All of it is sent') : ''} />
 }
 
 /** Who types: said where it is typed, for one who waits for a helper looks for it there. */
@@ -159,7 +162,7 @@ function Look({ r, heat, act }: { r: Race; heat: number; act: Act }) {
 
 /** One time after another: kart, Next, time, Done, and the cursor is at the kart again. */
 function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
-  const [kart, setKart] = useState(''), [time, setTime] = useState(''), [wrong, tell] = useState(''), [again, more] = useState(0), [last, did] = useState<{ d: string; ms: number } | null>(null), [list, paste] = useState<string | null>(null), a = useRef<HTMLInputElement>(null), b = useRef<HTMLInputElement>(null)
+  const [kart, setKart] = useState(''), [time, setTime] = useState(''), [wrong, tell] = useState(''), [again, more] = useState(0), /** What was done is said once, and not again as something else was begun and left. */ [past, passed] = useState(false), [last, did] = useState<{ d: string; ms: number } | null>(null), [list, paste] = useState<string | null>(null), a = useRef<HTMLInputElement>(null), b = useRef<HTMLInputElement>(null)
   // Come to a heat that has nothing in it yet one is there to type: the first number went nowhere.
   // Not whoever goes from part to part by the arrows: they were thrown out of the row at the first empty heat.
   useLayoutEffect(() => { if (!heatOf(r, heat).length && !document.activeElement?.matches('[role=radio]:focus-visible, [role=tab]:focus-visible')) a.current?.focus() }, [])
@@ -177,24 +180,24 @@ function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
     if (old) { say(old.struck ? `Kart ${k}: that time is struck out` : `Kart ${k} has that time already`); return over() }
     const id = d?.id ?? driverId(r, k)
     act(...(d ? [] : [{ k: 'driver' as const, id, kart: k, name: '' }]), { k: 'time', driver: id, heat, ms, kart: k })
-    did({ d: id, ms }); setKart(''); setTime(''); say(''); a.current?.focus()
+    did({ d: id, ms }); passed(false); setKart(''); setTime(''); say(''); a.current?.focus()
   }
   const says = k ? (d ? `Kart ${k}: ${named(d)}` : had ? `${named(had)} has kart ${kartAt(r, had, heat)} in this heat. ${k} is added as somebody else` : `No kart ${k} yet: it is added without a name`) : !last || !there ? '' : out ? `Kart ${kartAt(r, there, heat)}, ${named(there)}, ${timeText(last.ms)} is struck out: ${out.why}` : l ? `Kart ${kartAt(r, there, heat)}, ${named(there)}, ${timeText(last.ms)}: ${nth(l.place)} so far${besides(r, last.d, heat).length ? `. It has ${timeText(l.ms === last.ms ? besides(r, last.d, heat)[0]!.ms : l.ms)} too` : ''}` : ''
   // A whole list put into the small field is the list.
-  const pasted = (e: ClipboardEvent) => { const t = e.clipboardData?.getData('text') ?? ''; if (t.trim().includes('\n')) { e.preventDefault(); paste(t) } }
+  const pasted = (e: ClipboardEvent) => { const t = e.clipboardData?.getData('text') ?? ''; if (t.trim().includes('\n')) { e.preventDefault(); paste(t); passed(true) } }
   return (
     <section class="rd-entry" aria-label={`Times of heat ${heat}`}>
       {r.final ? <p class="k-meta">These results are final. What is typed now stands under “Changed since it was final”.</p> : null}<Said text={r.final ? 'These results are final' : ''} />
       <div class="rd-few" role="group" aria-label="The track in this heat"><span>Track</span><div>{CONDITIONS.map((c) => <Chip key={c} on={r.heats[heat - 1] === c} onClick={() => act({ k: 'heat', heat, is: c })}>{c}</Chip>)}</div></div>
       {list !== null ? <List r={r} heat={heat} act={act} start={list} close={() => paste(null)} /> : <>
         <form onSubmit={add} autocomplete="off">
-          <label>Kart<input ref={a} value={kart} inputMode="numeric" enterkeyhint="next" maxLength={6} onPaste={pasted} onInput={(e) => { setKart(e.currentTarget.value); say('') }} /></label>
+          <label>Kart<input ref={a} value={kart} inputMode="numeric" enterkeyhint="next" maxLength={6} onPaste={pasted} onInput={(e) => { setKart(e.currentTarget.value); say(''); passed(true) }} /></label>
           <label>Time<input ref={b} value={time} inputMode="decimal" enterkeyhint="done" maxLength={10} placeholder="43.512" onPaste={pasted} onInput={(e) => { setTime(e.currentTarget.value); say('') }} /></label>
           <button type="submit" class="k-btn primary">Add</button>
         </form>
-        <p class="rd-said">{wrong ? <span class="bd-err">{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : says) : last && there && (l || out) ? <><span>{says}</span>{out ? null : <button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); a.current?.focus() }}>Typed wrong</button>}</> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
-        <Said text={wrong || says} n={again} wait={k && !wrong ? 700 : 0} />
-        <div class="bd-acts"><button type="button" class="k-btn small" onClick={() => paste('')}><Icon name="list" size={18} />Paste a list</button><button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: `A kart was changed for heat ${heat}` }, (close) => <Changed id={r.id} heat={heat} act={act} close={close} />)}><Icon name="swap" size={18} />A kart was changed</button></div>
+        <p class="rd-said">{wrong ? <span class="bd-err">{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : says) : last && there && (l || out) ? <><span>{says}</span>{out ? null : <button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); passed(false); a.current?.focus() }}>Typed wrong</button>}</> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
+        <Said text={wrong || (k || !past ? says : '')} n={again} wait={k && !wrong ? 700 : 0} />
+        <div class="bd-acts"><button type="button" class="k-btn small" onClick={() => { paste(''); passed(true) }}><Icon name="list" size={18} />Paste a list</button><button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: `A kart was changed for heat ${heat}` }, (close) => <Changed id={r.id} heat={heat} act={act} close={close} />)}><Icon name="swap" size={18} />A kart was changed</button></div>
       </>}
     </section>
   )
@@ -300,12 +303,12 @@ function Driver({ id, driver, act, close }: { id: string; driver: string; act: A
   const k = kartOf(kart), taken = !!k && k !== d.kart && r.heats.some((_, i) => kartAt(r, d, i + 1) === d.kart && !r.karts.some((x) => x.driver === d.id && x.heat <= i + 1) && r.drivers.some((x) => x.id !== d.id && kartAt(r, x, i + 1) === k)), times = r.times.filter((t) => t.driver === d.id), heats = r.heats.map((_, i) => i + 1)
   const save = (e: Event) => { e.preventDefault(); if (!k || !KART.test(k) || taken) return; act({ k: 'driver', id: d.id, kart: k, name: name.replace(/\s+/g, ' ').trim().slice(0, RACE.name) }); toast('Saved') }
   const strike = (t: RaceTime, why: string) => { act({ k: 'strike', driver: d.id, heat: t.heat, ms: t.ms, why }); ask(null); write(''); say({ h: t.heat, what: `${timeText(t.ms)} struck out` }) }
-  const more = (e: Event, heat: number) => { e.preventDefault(); const ms = msOf(next[heat] ?? ''); if (ms === null) return toast('A time looks like 43.512 or 1:03.250', { bad: true }); act({ k: 'time', driver: d.id, heat, ms }); setNext({ ...next, [heat]: '' }); say({ h: heat, what: `${timeText(ms)} added` }) }
+  const more = (e: Event, heat: number) => { e.preventDefault(); const ms = msOf(next[heat] ?? ''); if (ms === null) return toast('A time looks like 43.512 or 1:03.250', { bad: true }); const old = times.find((t) => t.heat === heat && t.ms === ms); if (old) return toast(old.struck ? `${timeText(ms)} is struck out here: let it count again` : `${timeText(ms)} is there already`, { bad: true }); act({ k: 'time', driver: d.id, heat, ms }); setNext({ ...next, [heat]: '' }); say({ h: heat, what: `${timeText(ms)} added` }) }
   const now = did && heatOf(r, did.h).find((y) => y.d.id === d.id)
   const mine = (on: boolean) => { wait(true); void sayMe(id, d.id, on).catch(oops).finally(() => wait(false)) }
   return (
     <div class="rd-one">
-      <Said text={asks ? 'It still counts. Why does it not? Choose a reason' : did ? `${did.what}. Heat ${did.h}: ${now ? `${timeText(now.ms)} counts, ${nth(now.place)}` : 'no time'}` : ''} />
+      <Said n={asks ?? ''} text={asks ? 'It still counts. Why does it not? Choose a reason' : did ? `${did.what}. Heat ${did.h}: ${now ? `${timeText(now.ms)} counts, ${nth(now.place)}` : 'no time'}` : ''} />
       {r.may ? <form class="cb-form" onSubmit={save}>
         <div class="rd-names"><label>Kart<input value={kart} inputMode="numeric" maxLength={6} onInput={(e) => setKart(e.currentTarget.value)} /></label><label>Name<input value={name} maxLength={RACE.name} autocomplete="off" onInput={(e) => setName(e.currentTarget.value)} /></label></div>
         {taken ? <p class="bd-err" role="alert">Another driver has kart {k}.</p> : null}
@@ -320,7 +323,7 @@ function Driver({ id, driver, act, close }: { id: string; driver: string; act: A
             {all.length ? <ul>{all.map((t) => { const key = `${t.heat} ${t.ms}`; return (
               <li key={key}>
                 <div>{t.struck ? <span><s class="tnum">{timeText(t.ms)}</s><span class="k-meta">Struck out: {t.struck.why}. {byWhom(r, t.cut) ? `${byWhom(r, t.cut)}, ` : ''}{whenText(t.struck.at)}</span></span> : <span><b class="tnum">{timeText(t.ms)}</b>{(t.ms === x?.ms && all.length > 1) || t.by !== undefined ? <span class="k-meta">{[t.ms === x?.ms && all.length > 1 ? 'Counts' : '', t.by === undefined ? '' : `typed by ${byWhom(r, t.by)}`].filter(Boolean).join(', ')}</span> : null}</span>}
-                  {!r.may ? null : t.struck ? <button type="button" class="k-btn small" aria-label={`Let it count: ${timeText(t.ms)}`} onClick={() => { act({ k: 'strike', driver: d.id, heat: h, ms: t.ms, why: null }); say({ h, what: `${timeText(t.ms)} counts again` }) }}>Let it count</button> : asks === key ? <button type="button" class="k-btn small" onClick={() => ask(null)}>Cancel</button> : <button type="button" class="k-btn small" aria-label={`Strike out ${timeText(t.ms)}`} onClick={() => { ask(key); write('') }}>Strike out</button>}</div>
+                  {!r.may ? null : t.struck ? <button type="button" class="k-btn small" aria-label={`Let it count: ${timeText(t.ms)}`} onClick={() => { act({ k: 'strike', driver: d.id, heat: h, ms: t.ms, why: null }); say({ h, what: `${timeText(t.ms)} counts again` }) }}>Let it count</button> : asks === key ? <button type="button" class="k-btn small" onClick={() => ask(null)}>Cancel</button> : <button type="button" class="k-btn small" aria-label={`Strike out ${timeText(t.ms)}`} onClick={() => { ask(key); write(''); say(null) }}>Strike out</button>}</div>
                 {asks === key ? <div class="rd-why"><p><b>It still counts. Why does it not?</b><br /><span class="k-meta">Struck out once you say so. Everybody in the club reads it beside the time.</span></p><div>{WHY.map((w) => <Chip key={w} onClick={() => strike(t, w)}>{w}</Chip>)}</div><form onSubmit={(e) => { e.preventDefault(); const w = other.replace(/\s+/g, ' ').trim(); if (w) strike(t, w) }}><input aria-label="Another reason" placeholder="Another reason" maxLength={RACE.why} value={other} onInput={(e) => write(e.currentTarget.value)} /><button type="submit" class="k-btn small" disabled={!other.trim()}>Strike out</button></form></div> : null}
               </li>) })}</ul> : null}
             {r.may ? <form class="rd-next" onSubmit={(e) => more(e, h)}><input aria-label={`${all.length ? 'Another' : 'A'} time in heat ${h}`} inputMode="decimal" maxLength={10} placeholder={all.length && !x ? 'The next best time' : all.length ? 'Another time' : 'A time'} value={next[h] ?? ''} onInput={(e) => setNext({ ...next, [h]: e.currentTarget.value })} />{next[h] ? <button type="submit" class="k-btn small">Add</button> : null}</form> : null}

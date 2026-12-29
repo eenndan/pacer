@@ -765,7 +765,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const lineUp = <button type="button" class="cmp-t" title="Key A" disabled={talking} onClick={startLining}><Ico is="lineup" />Line up</button>
   const tune = !two || lining || grid ? null : view === 'ghost' && films ? (
     <div class="cmp-tune">
-      <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} aria-valuetext={`${Math.round(100 * look.mix)}% ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => put({ mix: Number(e.currentTarget.value) })} /><span>{names[1]}</span></label>
+      <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} aria-valuetext={`${Math.round(100 * look.mix)}% ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => { put({ mix: Number(e.currentTarget.value) }); e.currentTarget.setAttribute('aria-valuetext', `${Math.round(100 * look.mix)}% ${names[1]}`) /* `look` draws nothing anew */ }} /><span>{names[1]}</span></label>
       <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
         onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone || compact ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
       {compact ? null : lineUp}

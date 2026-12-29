@@ -100,7 +100,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
             {phone ? null : tabs}
             {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
             {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-            {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { sent.current = true; go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
+            {writing ? <Later load={write} with={{ q, laps, lit, stage, chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: () => { sent.current = true; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}
