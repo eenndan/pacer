@@ -36,7 +36,7 @@ try {
         if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: name[2] ? 4000 : 600, polling: 'raf' }).then(() => true, () => false)) {
           opened++
           let is = []
-          for (let k = 0; k < 8; k++) { await page.waitForTimeout(250); is = await page.evaluate(unread).catch(() => null) ?? []; if (!is.length && k) break }
+          for (let k = 0; k < 8; k++) { await page.waitForTimeout(250); is = await page.evaluate(unread).catch((e) => [e.message.split('\n')[0]]) ?? ['it was gone before it was looked at']; if (!is.length && k) break }
           for (const x of is) wrong.add(`${at.slice(0, 14)}, "${name[1]}": ${x}`)
           if (shots) await page.screenshot({ path: `${shots}/${++n}-${standard}-${name[1].replace(/\W+/g, '-')}.png` })
         }

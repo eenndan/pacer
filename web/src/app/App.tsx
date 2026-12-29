@@ -160,7 +160,7 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
     const look = (): void => {
       const el = box.current!, v = el.querySelector('.pane-video')!, r = v.getBoundingClientRect()
       if (!r.height) return   // another page is shown, and it is that one's scroll (SRV-100)
-      el.toggleAttribute('data-mini', phone.matches && !v.querySelector('.fs') && r.bottom <= 97)
+      el.toggleAttribute('data-mini', phone.matches && !v.querySelector('.fs') && r.bottom <= 97 && getComputedStyle(v).position === 'sticky' /* it does not stay where there is no room for it */)
     }
     const back = new ResizeObserver(look)   // shown again
     back.observe(box.current!.querySelector('.pane-video')!)

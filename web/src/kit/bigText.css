@@ -154,5 +154,6 @@
 :root[data-big] .map-ctl.map-ask { height: auto; flex-wrap: wrap; padding-block: var(--s2); } :root[data-big] .map-ask > b { flex-basis: 100%; line-height: 1.25; } :root[data-big] .slot-map:has(.map-ask) { height: calc(min(66vw, 320px) + 13rem); }
 :root[data-big] .pane-head { height: auto; min-height: 42px; } :root[data-big] .pane-head h2 { white-space: normal; }
 /* A table of figures at one and a half times and not at twice: the difference, which one comes for, was cut off at the right of every row, and was read by going sideways in each (SRV-105). */
-@media (max-width: 30rem) { :root[data-big] :is(.cs-all table, .cs-card, .cs-panel table, .laps) { zoom: .72; } }
+/* By the width in letters: from half as large again on, or who has them a little larger got smaller ones than anybody. */
+@media (max-width: 17rem) { :root[data-big] :is(.cs-all table, .cs-card, .cs-panel table, .laps) { zoom: .72; } }
 :root[data-big] .cb-dates { display: flex; flex-direction: column; }

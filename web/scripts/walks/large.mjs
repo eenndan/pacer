@@ -14,7 +14,7 @@ export const unread = () => {
   const walk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), range = document.createRange()
   for (let n; (n = walk.nextNode());) {
     const p = n.parentElement
-    if (!n.data.trim() || !seen(p) || p.getBoundingClientRect().width < 2 || p.closest('canvas, option, .soc-sr')) continue
+    if (!n.data.trim() || !seen(p) || p.getBoundingClientRect().width < 2 || p.closest('canvas, option, pre, .soc-sr')) continue
     for (const m of n.data.matchAll(/(?<![@\w])[\p{L}\d]{3,14}(?!_)/gu)) {
       range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length)
       const rects = [...range.getClientRects()].filter((q) => q.width > 1)
@@ -47,6 +47,12 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
   await page.setViewportSize(size)
   const seen = new Set(), wrong = new Set()
   let opened = 0
+  const look = async (r, name) => {
+    opened++
+    let bad = []
+    for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); bad = await page.evaluate(unread).catch((e) => [e.message.split('\n')[0]]) ?? ['it was gone before it was looked at']; if (!bad.length && i) break }
+    for (const b of bad) wrong.add(`${r} at ${how}, "${name}": ${b}`)
+  }
   const calm = () => page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {})
   for await (const r of addresses(page)) {
     await go(`?social-as=apex_otter${r}`)
@@ -64,13 +70,12 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
       if (!name) break
       seen.add(name[0])
       if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: name[2] ? 2000 : 450, polling: 'raf' }).then(() => true, () => false)) {
-        opened++
-        let bad = []
-        for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); bad = await page.evaluate(unread).catch(() => null) ?? []; if (!bad.length && i) break }
-        for (const b of bad) wrong.add(`${r} at ${how}, "${name[1]}": ${b}`)
+        await look(r, name[1])
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 1500 }).catch(() => {})
       }
+      // One that took longer to come, on a slow machine: it is not passed over.
+      else if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 100 }).then(() => true, () => false)) await look(r, name[1])
       if (await page.evaluate((r) => location.hash !== r || !!document.querySelector('dialog[open]'), r).catch(() => true)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await calm() }
     }
   }

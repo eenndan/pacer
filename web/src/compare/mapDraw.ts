@@ -105,7 +105,7 @@ export function drawQuickMap(ctx: CanvasRenderingContext2D, size: Size, ink: Ink
     }
   }
   // What is outside the window steps back.
-  if (m.window && m.window[1] - m.window[0] < 0.999) for (const [a, b] of [[0, m.window[0]], [m.window[1], 1]] as const) if (b > a) { ctx.strokeStyle = ink.bg; ctx.lineWidth = WIDTH + 1; faint(ctx, 0.65, () => ctx.stroke(pathOf(size, v, ref, a, b))) }
+  if (m.window && m.window[1] - m.window[0] < 0.999) for (const [a, b] of [[0, m.window[0]], [m.window[1], 1]] as const) if (b > a) { ctx.strokeStyle = ink.bg; ctx.lineWidth = m.mode === 'gain' ? WIDTH + 6 : WIDTH + 1; faint(ctx, 0.65, () => ctx.stroke(pathOf(size, v, ref, a, b))) }
   // The line.
   const [sx, sy, nx, ny] = across(size, v, ref, 0)
   for (const [c, w] of [[ink.bg, 7], [ink.fg, 3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(sx - 11 * nx, sy - 11 * ny); ctx.lineTo(sx + 11 * nx, sy + 11 * ny); ctx.stroke() }

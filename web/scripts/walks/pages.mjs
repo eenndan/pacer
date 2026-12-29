@@ -188,7 +188,7 @@ export default {
               }
             }
             // What stands still leaves half of the window to read in: Compare's pictures were higher than all of it, and nothing under them was ever seen (SRV-105).
-            const still = [...document.querySelectorAll('body *')].filter((e) => /fixed|sticky/.test(getComputedStyle(e).position) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width > innerWidth / 2 && r.height > 8 && !e.closest('dialog, .toast, [role=status]') && !(getComputedStyle(e).position === 'fixed' && r.height > innerHeight * 0.75) /* the page itself, which scrolls in it: Watch, a conversation */), sum = still.reduce((x, [, r]) => x + Math.min(r.height, innerHeight), 0)
+            const still = [...document.querySelectorAll('body *')].filter((e) => /fixed|sticky/.test(getComputedStyle(e).position) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width > innerWidth / 2 && r.height > 8 && !e.closest('dialog, .toast, [role=status]') && !(getComputedStyle(e).position === 'fixed' && r.height > innerHeight * 0.75) /* the page itself, which scrolls in it: Watch, a conversation */), sum = still.reduce((x, [, r]) => x + Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)), 0)
             if (sum > innerHeight * 0.6) out.push(`${Math.round(sum)} of ${innerHeight} px stand still: ${still.map(([e, r]) => `${e.tagName}.${e.className} ${Math.round(r.height)}`).join(', ')}`)
             return [...new Set(out)]
           })
