@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { databaseAt, open, servedBy, STATE, tables } from './state.mjs'
+import { BESIDE, databaseAt, open, servedBy, STATE, tables } from './state.mjs'
 
 const args = process.argv.slice(2), i = args.indexOf('--state'), over = args.includes('--over'), named = args.filter((a, k) => !a.startsWith('--') && (i < 0 || k !== i + 1))
 const stop = (why) => { console.error(why); process.exit(1) }
@@ -19,7 +19,7 @@ if (within(kept, state) || within(state, kept)) stop('The copy and the state can
 const s = servedBy(state)
 if (s) stop(`A server is running on ${state} (port ${s.port}, process ${s.pid}). Stop it first.`)
 
-const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name))).filter((f) => f !== LIST).sort()
+const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !BESIDE.test(f.name)).map((f) => relative(dir, join(f.parentPath, f.name))).filter((f) => f !== LIST).sort()
 /** A piece at a time: Node reads no file of 2 GB whole, and a database is that after some 400,000 laps (SRV-99). */
 const hash = (f) => { const h = createHash('sha256'), fd = openSync(f, 'r'), part = Buffer.allocUnsafe(8 << 20); try { for (let n; (n = readSync(fd, part));) h.update(part.subarray(0, n)) } finally { closeSync(fd) } return h.digest('hex') }
 const listOf = (dir, only = '') => Object.fromEntries(filesIn(dir).filter((f) => f.startsWith(only)).map((f) => [f, { bytes: statSync(join(dir, f)).size, sha256: hash(join(dir, f)) }]))
@@ -48,7 +48,7 @@ const same = (a, b, line) => { if (JSON.stringify(a) !== JSON.stringify(b)) stop
 const mark = (dir, k, v, at = Date.now()) => { const db = open(databaseAt(dir)); try { db.prepare('INSERT INTO upkeep (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').run(k, JSON.stringify(v), at) } catch (e) { if (!/no such table/.test(String(e))) throw e } finally { db.close() } }
 const read = (dir) => { try { return JSON.parse(readFileSync(join(dir, LIST), 'utf8')) } catch { return stop(`${dir} is no copy made by this: it has no ${LIST} that can be read.`) } }
 const said = (l) => `${Object.keys(l.files).length} files, ${(Object.values(l.files).reduce((n, f) => n + f.bytes, 0) / 1e6).toFixed(1)} MB, ${l.rows.users} drivers, ${l.rows.laps} laps`
-const empty = (dir) => !existsSync(dir) || !readdirSync(dir).length
+const empty = (dir) => !existsSync(dir) || !readdirSync(dir).some((f) => !BESIDE.test(f))
 
 if (what === 'save') {
   if (!empty(kept)) stop(`${kept} is not empty. Name a new folder.`)

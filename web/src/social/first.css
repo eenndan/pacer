@@ -11,4 +11,4 @@
 @media (max-width: 767px) { .soc:has(> .fst.gone) { padding-top: 0; } .fst.gone:not(.bare) { margin-top: 0; min-height: calc(100dvh - var(--bar-b)); } }
 /* The shade goes with the words (SRV-105). */
 .fst:not(.bare) > .fst-in { padding-top: 64px; background: linear-gradient(#0b0b0d00, #0b0b0dd4 64px); }
-.fst .fst-line.needs { margin-top: var(--s2); font-size: 14px; line-height: 20px; }
+.flm-ask { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .fst .fst-line.needs { margin-top: var(--s2); font-size: 14px; line-height: 20px; }

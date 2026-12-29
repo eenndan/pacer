@@ -57,7 +57,7 @@ const dayOf = (ms: number): string | null => { if (!ms) return null; const d = n
 /** As the chart of best laps reads it. */
 export const pbOf = (r: SessionRecord): PbSession => {
   const lib = known(r) ? r.lib! : undefined, sum = figures(r), startMs = r.wall || lib?.wall || 0
-  return { id: r.id, track: trackAt(r), date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
+  return { id: r.id, track: trackAt(r), date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) || r.driver ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
 }
 
 export interface Shared { href: string; label: string }

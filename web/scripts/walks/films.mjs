@@ -33,6 +33,8 @@ export default {
     for (const name of ['Start is here', 'Finish is here']) {
       await sheet.getByRole('button', { name }).waitFor()
       await still()
+      // The film stands where the other lap would be by then: marked like that, their time came back as one's own (SRV-101, docs/walks/2026-12-29-by-a-link.md).
+      if (/^Finish/.test(name)) { await press(name); await sheet.getByRole('alert').filter({ hasText: /This is only where .* would be by now/ }).waitFor(); expect(!(await sheet.getByRole('table').count()), 'a time nobody drove'); await press(name); expect(!(await sheet.getByRole('table').count()), 'a double press marks it all the same') }
       await aim(at[frame((await times())[0]) - 3 * n] + 0.002)   // lap 4, beside my lap 7
       await press(name)
     }
@@ -153,7 +155,7 @@ export default {
     await page.reload()
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('region', 'From a friend').getByRole('button', { name: 'Add my video' }).tap()])
     await asked.setFiles(film)
-    await page.getByText('trimmed.mov: a video without telemetry').waitFor()
+    await page.getByText('trimmed.mov: this video does not know where the kart was').waitFor()
     expect(!(await page.locator('.fs-read:visible').count()), 'a speed over a film that has none')
     step("Dan's lap")
     await on('link', 'Line it up with a lap').tap()

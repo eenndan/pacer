@@ -14,7 +14,7 @@
 .error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
 .error.alone > span { white-space: normal; overflow-wrap: anywhere; }
 .notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
-.notice > span { min-width: 0; overflow-wrap: anywhere; }
+.notice > span { min-width: 0; overflow-wrap: anywhere; } .notice:has(.keep-says) { flex-wrap: wrap; } .notice > .keep-says { flex: 1 0 16em; }
 .notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- the head: where this was, the time, what to do with it ------------------------------ */
@@ -299,3 +299,5 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
     .lap-foot > .diary),
   .session:not([data-tools]) .laps:not(:has(.on-chart :checked)) .on-chart, .session:not([data-tools]) .laps thead .dots, .session:not([data-tools]) .laps .vs { display: none !important; }
 }
+/* The same in a window of 400 % (SRV-105): 60 px were left between the film, the tabs and the navigation. */
+@media (max-width: 700px) and (max-height: 340px) { .pane-video.pane-video { position: relative; top: 0; } .side-head.side-head { top: var(--bar-t); } }

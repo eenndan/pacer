@@ -150,7 +150,7 @@ function OneClub(props: { id: string; q?: string }) {
         {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
         {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <Skeleton h={230} radius={18} /> : null) : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
-        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">{coming.length ? 'Join to see who comes, its news and any race days.' : 'Join to see its dates, its news and any race days.'}</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
         {on.length || club.member ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>{on.length ? <ChallengeList list={on} lines /> : <p class="k-meta">None running.</p>}</section> : null}
       </> : null}

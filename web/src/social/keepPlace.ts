@@ -115,7 +115,7 @@ addEventListener('focusin', (e) => {
   const at = place(el)
   if (!el.matches(':focus-visible')) { drop(); pressed = { ...at, quiet: true }; return }
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
-  if (going) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); clear(el) }
+  if (going) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); clear(el); requestAnimationFrame(() => setTimeout(() => { if (document.activeElement === el) clear(el) })) /* WebKit goes to it by itself once more, after this, and knows of no bar */ }
   going = false
   take(hand ? { ...at, quiet: true } : at)   // a field shows its focus to a finger too
 }, true)

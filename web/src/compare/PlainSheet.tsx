@@ -117,14 +117,18 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     setT(want.current)
     pump()
   }
-  const step = (n: number) => { vb.current?.pause(); if (known) seek(known[Math.min(known.length - 1, Math.max(0, frameOf(known, now()) + n))]!); else seek(now() + n / 30) }
-  const hop = (s: number) => { vb.current?.pause(); seek(now() + s) }
+  /** The film stands where nobody went: -Infinity, or when that was said, ms. */
+  const guess = useRef<number | null>(null)
+  const step = (n: number) => { guess.current = null; vb.current?.pause(); if (known) seek(known[Math.min(known.length - 1, Math.max(0, frameOf(known, now()) + n))]!); else seek(now() + n / 30) }
+  const hop = (s: number) => { guess.current = null; vb.current?.pause(); seek(now() + s) }
   const goTo = (s: Spot, all = marks) => {
     setAt(s.id)
     setNo(null)
     vb.current?.pause()
-    const there = all.find((m) => m.id === s.id)?.t ?? timeAt(tele.t, all, s.at)
+    const own = all.find((m) => m.id === s.id)?.t, there = own ?? timeAt(tele.t, all, s.at)
     if (there !== null) seek(there)
+    // Where the other lap would be by then: marked as it stood, their time came back as one's own, and was believed (SRV-101).
+    guess.current = own === undefined && all.length ? -Infinity : null
   }
   const put = () => {
     const v = vb.current
@@ -134,6 +138,13 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     const at = shown.current ?? v.currentTime + off.current, k = known ? frameOf(known, at + 0.001) : 0, begins = known ? known[k]! : at
     // Where a file was cut short the browser goes on showing the last picture it has: what is not seen is not marked.
     if (v.seeking || creep.current || want.current !== null || v.readyState < 2 || (cut && tells(v) && Math.abs(last.current - begins) > 0.05)) return setNo('There is no picture here. Wait a moment, or go to another place.')
+    if (guess.current !== null) {
+      // A press that is held or doubled is not a second one.
+      const since = performance.now() - guess.current
+      if (since < 700) return
+      if (guess.current < 0) { guess.current = performance.now(); return setNo(`This is only where ${mine ? 'your other lap' : name} would be by now. Go to where the kart in this video ${spot.at === 0 || spot.at === 1 ? 'crosses the line' : `is in ${spot.name}`}, then press again.`) }
+      guess.current = null
+    }
     const why = refuse(marks, spot, begins, nameIt)
     if (why) return setNo(why)
     const frame = known ? (known[k + 1] ?? begins + UNTOLD_S) - begins : UNTOLD_S, all = sorted([...marks.filter((m) => m.id !== spot.id), { id: spot.id, at: spot.at, t: begins, frame }])
@@ -225,7 +236,7 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     return () => { if (e.playing) e.toggle(); e.close(); engine.current = null; setPlaying(false); v.playbackRate = 1 }
   }, [mode, pair, length, !!known, base, ready])
   useEffect(() => { if (engine.current) engine.current.rate = rate }, [rate])
-  const play = () => { if (mode === 'play') { if (engine.current) engine.current.toggle(); else early.current = !early.current } else { const v = vb.current!; if (v.paused) void v.play().catch(() => {}); else v.pause() } }
+  const play = () => { if (mode === 'play') { if (engine.current) engine.current.toggle(); else early.current = !early.current } else { guess.current = null; const v = vb.current!; if (v.paused) void v.play().catch(() => {}); else v.pause() } }
   const show = (m: 'mark' | 'play') => { early.current = false; vb.current?.pause(); setNo(null); setMode(m) }
 
   const keys = (e: KeyboardEvent) => {
@@ -233,7 +244,7 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
     const el = e.target as HTMLElement, by = e.key === 'ArrowRight' || e.key === '.' ? 1 : e.key === 'ArrowLeft' || e.key === ',' ? -1 : 0
     if (by) { if (el.closest('[role=radiogroup]')) return; if (mode === 'play') engine.current?.step(by); else if (e.shiftKey) hop(by); else step(by) }
     else if (e.key === ' ' && !el.closest('button')) play()
-    else if (e.key === 'Enter' && mode === 'mark' && !el.closest('button')) put()
+    else if (e.key === 'Enter' && mode === 'mark' && !el.closest('button')) { if (!e.repeat) put() }
     else return
     e.preventDefault()
   }
@@ -254,7 +265,7 @@ function Plain(props: { slot: Slot; tele: LapTelemetry; outline: Track['outline'
       </div>
       {mode === 'mark' ? <>
         <p class="plain-ask" role="status">{ask}</p>
-        <div class="plain-bar"><input type="range" min={0} max={length || 1} step="any" value={t} disabled={!length} aria-label="Place in the video" aria-valuetext={clock(t)} onInput={(e) => { vb.current?.pause(); seek(Number(e.currentTarget.value)) }} />
+        <div class="plain-bar"><input type="range" min={0} max={length || 1} step="any" value={t} disabled={!length} aria-label="Place in the video" aria-valuetext={clock(t)} onInput={(e) => { guess.current = null; vb.current?.pause(); seek(Number(e.currentTarget.value)) }} />
           {length ? marks.map((m) => <i key={m.id} style={{ '--x': m.t / length }} aria-hidden="true" />) : null}{length ? from.slice(1).map((s) => <i key={s} class="seam" style={{ '--x': s / length }} aria-hidden="true" />) : null}</div>
         <div class="plain-row"><span class="plain-now tnum">{clock(t)}</span><div class="plain-keys">{hopper(-10, 'Ten seconds back')}{hopper(-1, 'One second back')}{but('caret-left', 'One frame back', () => step(-1))}{but(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', play)}{but('caret-right', 'One frame on', () => step(1))}{hopper(1, 'One second on')}{hopper(10, 'Ten seconds on')}</div>{speed}</div>
         <div class="plain-spots" role="group" aria-label="Places to mark">{spots.map((s) => { const on = marks.some((m) => m.id === s.id); return <button key={s.id} type="button" class="k-chip" aria-pressed={s.id === spot.id} aria-label={`${s.name}${on ? ', marked' : ''}`} onClick={() => goTo(s)}>{on ? <Icon name="check" size={16} /> : null}{s.name}</button> })}</div>
