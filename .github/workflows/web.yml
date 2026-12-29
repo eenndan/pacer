@@ -80,8 +80,9 @@ jobs:
 
   # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
   # longer ones those that look at what is changed; on a push to web/main and main all of them. A walk's own server and state are its runner's.
-  # On three machines, two walks at a time (SRV-94): on two this was what 27 of 40 pull requests waited for, 14 minutes of work where no other job has more than 7. After a merge it was four machines with
-  # one walk at a time, 70 minutes of them: the same walks go two at a time on every pull request that calls for them. First in this file: over 40 runs, what stood higher in it was on the average given a machine earlier.
+  # A pull request's on three machines, two at a time (SRV-94): on two this was what 27 of 40 pull requests waited for, 14 minutes of work where no other job has more than 7.
+  # After a merge on four, one at a time: tried two at a time beside the long ones, each took 31 % longer, and 6 were red in 15 jobs where 8 had been in 148.
+  # First in this file: over 40 runs, what stood higher in it was on the average given a machine earlier.
   online:
     needs: what
     if: ${{ needs.what.outputs.online == 'true' }}
@@ -90,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3]' || '[1, 2, 3, 4]') }}
     env:
       WRANGLER_SEND_METRICS: 'false'
       ONLINE_PICTURES: ${{ github.workspace }}/pictures
@@ -116,7 +117,7 @@ jobs:
       # By this the longer ones are chosen (web/scripts/reads.mjs): `together` and `left` were red on web/main alone, after pull requests that were green.
       - if: github.event_name == 'pull_request'
         run: git diff --no-renames -U0 HEAD^1 HEAD > "$RUNNER_TEMP/diff"
-      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff"' || '' }} --shard ${{ matrix.part }}/${{ strategy.job-total }}
+      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff"' || '--jobs 1' }} --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           PACER_PYTHON: python
       - uses: actions/upload-artifact@v4
