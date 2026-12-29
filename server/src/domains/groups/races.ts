@@ -1,6 +1,6 @@
 // A club's race days (SRV-98, migrations/0110_race.sql). Who made the club writes them; who is in it reads them, from the moment they are to the moment they leave; to anybody else there is none: most of those who stand
 // there have no account and were never asked. What a step does is said once, in web/src/clubs/race.ts, for the page does the same with what it could not send yet.
-import { DRIVER, RACE, RACE_ID, goodOp, tidy, type Race, type RaceHead, type RaceHeads, type RaceOp } from '../../../../web/src/clubs/race'
+import { DRIVER, RACE, RACE_ID, dayOf, goodOp, heatOf, heatsIn, tidy, type OwnRace, type Race, type RaceHead, type RaceHeads, type RaceOp } from '../../../../web/src/clubs/race'
 import { KEY_RE, SocialError, type Conditions } from '../../../../web/src/social/contracts'
 import { cursorIn, cursorOf, lost, mayNot, need, no, wordIn, type Ctx } from '../../ctx'
 import { isDay } from '../../../../web/src/clubs/rules'
@@ -76,6 +76,17 @@ export const races = {
     return { items: on.map(head), ...(ahead ? { ahead: ahead.map(head) } : {}), next: rows.length > PAGE && last ? cursorOf(last.on_date, last.at, last.id) : null }
   },
   at: async (c, id: unknown): Promise<Race> => whole(c, await raceAt(c, id)),
+  /** Where the reader said "That is me", or was known: their places and times, for their own page, where they looked for them and found "Your laps go here" (SRV-101). Of clubs they are in, and where a time of theirs counts: a season that is planned hid what they had driven. */
+  mine: async (c): Promise<OwnRace[]> => {
+    const me = need(c).id, last = await c.all<{ id: string }>(sql`SELECT r.id FROM race_drivers d JOIN races r ON r.id = d.race_id WHERE d.user_id = ${me} AND EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = r.club_id AND m.user_id = ${me} AND m.left_at IS NULL) AND EXISTS (SELECT 1 FROM race_times t WHERE t.race_id = d.race_id AND t.driver_id = d.id AND t.struck_at IS NULL) ORDER BY r.on_date DESC, r.at DESC LIMIT 3`)
+    const all = await Promise.all(last.map(async ({ id }): Promise<OwnRace | null> => {
+      const row = await rowAt(c, id), k = row && (await clubRow(c, row.club_id).catch(() => null))
+      if (!row || !k?.member) return null
+      const r = await whole(c, row), own = r.drivers.find((d) => d.user === me), day = dayOf(r), at = own && day.find((x) => x.d.id === own.id)
+      return own && at ? { id, title: r.title, on: r.on, ...(r.final ? { final: r.final } : {}), club: k.name, of: day.length, place: at.place, heats: heatsIn(r).flatMap((h) => { const x = heatOf(r, h).find((y) => y.d.id === own.id); return x ? [{ heat: h, ms: x.ms, place: x.place, is: r.heats[h - 1]! }] : [] }) } : null
+    }))
+    return all.filter((x) => x !== null)
+  },
   /** The steps of who keeps it, in their order; the first of a new one says what day it is. Sent again they change nothing. */
   put: async (c, club: unknown, id: unknown, ops: unknown, /** Of this sending: the same again does nothing. */ key?: unknown): Promise<Race> => {
     const k = await member(c, club), me = need(c)

@@ -3,7 +3,7 @@
 import { LANG } from '../src/kit/lang'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
+import { besides, cameOn, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
 import { tellClub } from '../src/clubs/tell'
 import { daysOf, hereOf } from '../src/clubs/data'
 import { isoOf } from '../src/clubs/rules'
@@ -129,7 +129,7 @@ function Heat({ r, heat, act, open }: { r: Race; heat: number; act: Act; open: (
         {r.may ? <Look r={r} heat={heat} act={act} /> : null}
         {r.may && more.length ? <p class="rd-two" role="status"><Icon name="info" size={18} /><span>More than one time: kart {more.map((x) => kartAt(r, x.d, heat)).join(', ')}. The quickest counts. Is it a slip, press the row and strike it out.</span></p> : null}
         {rows.length ? <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} kart={kartAt(r, x.d, heat)} me={me} place={x.place} open={open} under={struck(x.d)} says={`${timeText(x.ms)}${x.ms === rows[0]!.ms ? '' : `, ${timeText(x.ms - rows[0]!.ms)} behind`}`} also={besides(r, x.d.id, heat).map((t) => `also ${timeText(t.ms)}${t.by === undefined ? '' : `, typed by ${byWhom(r, t.by)}`}`)}><b class="tnum">{timeText(x.ms)}</b><span class="k-meta tnum">{x.ms === rows[0]!.ms ? '' : `+${timeText(x.ms - rows[0]!.ms)}`}</span></Row>)}</ol>
-          : <p class="k-meta">{r.may ? 'No time yet. Type one, or paste the list.' : 'No time of this heat yet.'}</p>}
+          : <p class="k-meta">{r.may ? 'No time yet. Type one, or paste the list.' : r.final ? 'No time of this heat.' : 'No time of this heat yet. They stand here once they are typed in.'}</p>}
       </section>
       {rows.length && without.length ? <section aria-labelledby="rd-w"><h2 id="rd-w">No time in this heat</h2><ul class="rd-rows">{without.map((d) => <Row key={d.id} d={d} kart={kartAt(r, d, heat)} me={me} open={open} under={struck(d)} />)}</ul></section> : null}
     </>
@@ -272,7 +272,7 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
         <p class="k-meta">The club reads it here. To anybody else it goes as text, with every name, place and time: you choose whom you send it to.</p>
       </section> : null}
       {since.length || r.out ? <section class="rd-since" aria-labelledby="rd-s"><h2 id="rd-s">Changed since it was final</h2><ul>{since.map((t) => { const d = r.drivers.find((x) => x.id === t.driver)!; const cut = !!t.struck && t.struck.at > r.final!; return <li key={`${t.driver} ${t.heat} ${t.ms}`}>Heat {t.heat}, kart {kartAt(r, d, t.heat)}, {named(d)}: {cut ? <><s class="tnum">{timeText(t.ms)}</s> struck out, {t.struck!.why}</> : <><b class="tnum">{timeText(t.ms)}</b> {t.back ? 'counts again' : 'put in'}</>} <span class="k-meta">{byWhom(r, cut || t.back ? t.cut : t.by) ? `${byWhom(r, cut || t.back ? t.cut : t.by)}, ` : ''}{whenText(changedAt(t))}</span></li> })}{r.out ? <li>{plural(r.out.n, 'driver')} taken out <span class="k-meta">{whenText(r.out.at)}</span></li> : null}</ul></section> : null}
-      {mine ? <div class="rd-own"><button type="button" onClick={() => open(own)}><b>You: {nth(mine.place)} of {rows.length}</b><span>{alone ? (() => { const x = alone.find((y) => y.d.id === mine.d.id); return x ? `${timeText(x.ms)}${x.ms > alone[0]!.ms ? `, ${timeText(x.ms - alone[0]!.ms)} behind ${named(alone[0]!.d)}` : ''}` : 'No time' })() : heats.map((h, i) => `Heat ${h}: ${mine.places[i] ? nth(mine.places[i]!) : 'no time'}`).join(' · ')}</span></button>
+      {mine ? <div class="rd-own"><button type="button" onClick={() => open(own)}><b>You: {nth(mine.place)} of {rows.length}</b><span>{alone ? (() => { const x = alone.find((y) => y.d.id === mine.d.id); return x ? `${timeText(x.ms)}${x.ms > alone[0]!.ms ? `, ${timeText(x.ms - alone[0]!.ms)} behind ${named(alone[0]!.d)}` : ''}` : 'No time' })() : heats.map((h, i) => { const t = heatOf(r, h).find((y) => y.d.id === mine.d.id); return `Heat ${h}: ${t ? `${nth(mine.places[i]!)}, ${timeText(t.ms)}` : 'no time'}` }).join(' · ')}</span>{(() => { const came = cameOn(heats.flatMap((h) => { const t = heatOf(r, h).find((y) => y.d.id === mine.d.id); return t ? [{ heat: h, ms: t.ms, is: r.heats[h - 1]! }] : [] })); return came ? <span>{came}</span> : null })()}</button>
         {said ? <p class="k-meta" role="status">Everybody in the club sees that this is you. On the next race day it says so by itself, if you are written down as “{said}”. Pressed by mistake? Press your places, then “It is not me”.</p> : null}</div> : null}
       {!own && !r.may ? <Which r={r} done={say} /> : null}
       {rows.length ? <section aria-labelledby="rd-r">
@@ -320,10 +320,12 @@ function Driver({ id, driver, act, close }: { id: string; driver: string; act: A
       </form> : <p class="k-meta">Kart {kartsOf(r, d)}</p>}
       {heats.map((h) => {
         const all = times.filter((t) => t.heat === h).sort((a, b) => a.ms - b.ms), x = heatOf(r, h).find((y) => y.d.id === d.id)
-        if (!all.length && !r.may) return <section key={h}><h3>Heat {h}</h3><p class="k-meta">No time</p></section>
+        if (!all.length && !r.may) return <section key={h}><h3>Heat {h}</h3><p class="k-meta">{r.times.some((t) => t.heat === h) || r.final ? 'No time' : 'No times yet'}</p></section>
+        const mineIs = x && d.user !== me ? heatOf(r, h).find((y) => y.d.user === me) : undefined
         return (
           <section key={h}>
             <h3>Heat {h}{x ? <span class="k-meta"> · {nth(x.place)}</span> : null}{r.karts.some((y) => y.driver === d.id) ? <span class="k-meta"> · kart {kartAt(r, d, h)}</span> : null}</h3>
+            {mineIs && x ? <p>{mineIs.ms === x.ms ? 'The same time as you' : `${timeText(Math.abs(mineIs.ms - x.ms))} s ${x.ms < mineIs.ms ? 'quicker' : 'slower'} than you`}</p> : null}
             {all.length ? <ul>{all.map((t) => { const key = `${t.heat} ${t.ms}`; return (
               <li key={key}>
                 <div>{t.struck ? <span><s class="tnum">{timeText(t.ms)}</s><span class="k-meta">Struck out: {t.struck.why}. {byWhom(r, t.cut) ? `${byWhom(r, t.cut)}, ` : ''}{whenText(t.struck.at)}</span></span> : <span><b class="tnum">{timeText(t.ms)}</b>{(t.ms === x?.ms && all.length > 1) || t.by !== undefined ? <span class="k-meta">{[t.ms === x?.ms && all.length > 1 ? 'Counts' : '', t.by === undefined ? '' : `typed by ${byWhom(r, t.by)}`].filter(Boolean).join(', ')}</span> : null}</span>}

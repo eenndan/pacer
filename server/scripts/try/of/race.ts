@@ -75,6 +75,13 @@ is = await ruth.ask(R('me'), id, '3', false); ok('who keeps the race can say so 
 await twin.ask(S('joinClub'), club.id); is = await ruth.ask(R('put'), club.id, `${id}-2`, [day, { k: 'driver', id: '8', kart: '8', name: called.milo }]); ok('two of one name: neither is taken for the driver', !me(is, '8'))
 await ruth.ask(S('block'), h('milo'), true); ok('who is blocked is not named by it', !me(await ruth.ask(R('at'), id), '8')); await ruth.ask(S('block'), h('milo'), false); void mid
 
+// ---- one's own, for one's own page (SRV-101)
+const hers = await hana.ask(R('mine')), at12 = hers.find((x) => x.id === id), full = await hana.ask(R('at'), id)
+ok('one\'s own races: where one came and in what time, and of others not a word', hers.length > 0 && at12?.of === new Set(full.times.filter((t) => !t.struck).map((t) => t.driver)).size && at12.heats.every((x) => full.times.some((t) => t.driver === '12' && t.heat === x.heat && t.ms === x.ms)) && !JSON.stringify(hers).includes(called.milo) && JSON.stringify(await ruth.ask(R('mine'))) === '[]')
+for (let i = 1; i <= 4; i++) await ruth.ask(R('put'), club.id, `${id}-plan${i}`, [{ ...day, on: `2027-01-0${i}` }, { k: 'driver', id: '12', kart: '12', name: called.hana }])
+ok('what is planned, or driven without a time, takes the place of none', JSON.stringify(await hana.ask(R('mine'))) === JSON.stringify(hers)); for (let i = 1; i <= 4; i++) await ruth.ask(R('drop'), `${id}-plan${i}`)
+await hana.ask(S('joinClub'), club.id, false); ok('and none of a club one has left', JSON.stringify(await hana.ask(R('mine'))) === '[]'); await hana.ask(S('joinClub'), club.id)
+
 // ---- the list, a page at a time; and what is left
 for (let i = 3; i <= 9; i++) await ruth.ask(R('put'), club.id, `${id}-${i}`, [{ ...day, on: `2026-11-0${i}` }])
 const one = await hana.ask(R('of'), club.id), two = await hana.ask(R('of'), club.id, one.next); ok('the last first, six at a time', one.items.length === 6 && two.items.length === 3 && !two.next && one.items[0].on === on && two.items.at(-1).on === '2026-11-03' && new Set([...one.items, ...two.items].map((x) => x.id)).size === 9)

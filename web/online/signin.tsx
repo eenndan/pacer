@@ -231,7 +231,7 @@ export const enters = async (out = false, path = ''): Promise<boolean | null> =>
 /** What it is for, by what was pressed: "Sign in" and a field for an address stood there after "Join the club", and two of three would have gone (SRV-101). */
 const SENT = 'What you wrote is kept: sign in, and it is sent.'
 const FOR: Record<string, string> = {
-  'social/joinClub': 'To join the club: then its next dates and its news are on its page, and you can say that you come.',
+  'social/joinClub': 'To join the club: then its next dates, its news and any races are on its page, with your place where you drove.',
   'social/follow': 'To follow a driver: then their new laps are on your Home.',
   'social/like': 'A like is from somebody: sign in, and yours is given.', 'social/comment': SENT, 'community/places/commentAt': SENT, 'social/save': 'To save it: then you find it under Me, on any device.',
 }
