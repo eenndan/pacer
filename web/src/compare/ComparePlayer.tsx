@@ -813,7 +813,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
           <Later quiet load={waits} with={{ engine, holding }} />
-          {b ? <div ref={pill} class="cmp-delta"><b /><small /><i /></div> : null}
+          {b ? <div ref={pill} class="cmp-delta"><b /><small />{phone && TEXT >= 1.2 ? null /* no room for it beside large names */ : <i />}</div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
           {phone || bare || lining ? null : pads}
