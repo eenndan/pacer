@@ -14,11 +14,14 @@ const drive = await sampleDrive(), lap = (f) => { const t = structuredClone(driv
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
 
 const plays = async (p) => { const b = p.locator('main.soc').getByRole('button', { name: 'Play', exact: true }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) await b.click({ timeout: 400 }).catch(() => {}) }
+/** As a finger does, where it is to be seen: `click` scrolls to what something lies over, and in Watch that is on to the next lap. Pressed for a second time as the comments were opening, on a slow machine one time in three, all that was typed then stood
+ *  under that one, and was looked for under the first (SRV-99). */
+const touch = async (p, b) => { const at = await b.evaluate((e) => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return !e.closest('.w-item') ? 'any' : e.contains(document.elementFromPoint(x, y)) ? [x, y] : null }, null, { timeout: 1000 }).catch(() => null); if (at === 'any') await b.click({ timeout: 1000 }).catch(() => {}); else if (at) await p.mouse.click(...at) }
 /** The comments are open: on a phone, and in Watch, one presses for them. */
 async function opened(p, field, after = () => 'nothing') {
   for (const until = Date.now() + 30_000; ;) {
     if (await field.isVisible().catch(() => false)) return
-    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await b.click({ timeout: 1000 }).catch(() => {}) }
+    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await touch(p, b) }
     if (Date.now() > until) throw new Error(`no field at ${p.url()} after ${after()}: ${(await p.locator('body').innerText()).slice(0, 300)}`)
     await p.waitForTimeout(250)
   }
