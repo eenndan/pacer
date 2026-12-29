@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { collection, onKept } from '../community/store'
 import type { NoteKind } from '../community/types'
 
-export interface NoteDraft { key: string; kind: NoteKind; atM: number; corner: number | null; text: string; /** Whoever wrote it chose the corner: it is not only the one the page began at. */ said?: true }
+export interface NoteDraft { key: string; kind: NoteKind; atM: number; toM?: number; corner: number | null; text: string; /** Whoever wrote it chose the corner: it is not only the one the page began at. */ said?: true }
 /** `chosen`: the first thing to work on, as pressed. What older drafts hold as `first` may have chosen itself, and is not read (SRV-97.10). */
 export interface Draft { notes: NoteDraft[]; chosen?: number; summary: string; writing?: string; /** An answer by voice waits (talk/keep.ts): it lives as long as this does. */ talk?: true }
 const kept = collection<Draft & { id: string }>('~review-drafts'), NONE: Draft = { notes: [], summary: '' }
@@ -14,11 +14,14 @@ export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(i
 addEventListener('pagehide', () => { for (const { now } of [...timers.values()]) now() })
 /** `drafted`: which requests have one, for the board. */
 export const drafted = async (): Promise<Set<string>> => new Set((await kept.list()).map((d) => d.id))
-export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] {
-  const [d, set] = useState<Draft>(NONE), now = useRef(d)
+/** The draft of a change: of that version alone, or one that was begun before would write over a newer one. */
+export const changing = (v: { id: string; at: number; changed?: number }): string => `change:${v.id}:${v.changed ?? v.at}`
+/** `from`: what it begins with where nothing is kept: a review that was sent, to be put right. */
+export function useDraft(id: string, from?: () => Draft): [Draft, (change: Partial<Draft>) => void] {
+  const [d, set] = useState<Draft>(from ?? NONE), now = useRef(d)
   useEffect(() => { let on = true; void kept.get(id).then((k) => { if (on && k) { now.current = k; set(k) } }); return () => { on = false } }, [id])
   // Written on another device meanwhile (SRV-18); not under the hand of who writes here.
-  if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && !timers.has(id)) void kept.get(id).then((k) => { if (!timers.has(id) && JSON.stringify(k ?? NONE) !== JSON.stringify(now.current)) { now.current = k ?? NONE; set(now.current) } }) }), [id])
+  if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && !timers.has(id)) void kept.get(id).then((k) => { if (!timers.has(id) && JSON.stringify(k ?? from?.() ?? NONE) !== JSON.stringify(now.current)) { now.current = k ?? from?.() ?? NONE; set(now.current) } }) }), [id])
   return [d, (change) => {
     now.current = { ...now.current, ...change }
     set(now.current)
