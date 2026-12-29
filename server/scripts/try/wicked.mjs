@@ -33,6 +33,10 @@ ok('a sending that had arrived is still answered as one that had', !(await help.
 ok('whoever runs the club still does, and lets nobody in to it any more', !(await put(ruth, r1, T('1', 2, 42800))).error && await ruth.fails('forbidden', R('hand'), r1, evilId, true) && !(await ruth.raw(R('hand'), r1, helpId, false)).error)
 await db(`UPDATE races SET at = ${Date.now() - DAY} WHERE id = '${r1}'`); await ruth.ask(R('hand'), r1, helpId, true); ok('a day of long ago that is written down now has its three days too', !(await put(help, r1, T('1', 2, 42850))).error)
 ok('a member who was never let types nothing, takes nobody out, strikes nothing', (await Promise.all([T('1', 1, 39000), { k: 'out', id: '1' }, { k: 'strike', driver: '1', heat: 2, ms: 42900, why: 'x' }].map((o) => put(evil, r1, o)))).every((x) => x.error?.code === 'forbidden'))
+const r3 = `rc-${run}-cccccccccc`, may = async () => !!(await help.ask(R('at'), r3)).may; await put(ruth, r3, day, D('1', 'Jo'), T('1', 1, 43000)); await ruth.ask(R('hand'), r3, helpId, true)
+await put(ruth, r3, { ...day, on: day_(Date.now() + DAY) }); ok('a day put right by one leaves who helps where they are', await may())
+await put(ruth, r3, { ...day, on: day_(Date.now() + 30 * DAY) }); ok('put off for a month it is another day: they are let type again, or not', !(await may()) && (await put(help, r3, T('1', 1, 42000))).error?.code === 'forbidden'); await ruth.ask(R('hand'), r3, helpId, true); ok('and can be', await may())
+await db(`UPDATE races SET on_date = '${day_(Date.now() - 40 * DAY)}', at = ${Date.now() - 40 * DAY} WHERE id = '${r3}'`); await put(ruth, r3, { ...day, on: today }); ok('one long over that is moved to today gives nobody back a right that had ended', !(await may()) && (await put(help, r3, T('1', 1, 42000))).error?.code === 'forbidden')
 ok('two strangers are not told that there is such a day', await out.fails('not-found', R('at'), r1) && await nobody.fails('signed-out', R('at'), r1) && (await out.raw(R('put'), club.id, r1, [T('1', 1, 39000)])).error?.code === 'forbidden')
 
 // ---- "That is me", of somebody else's times
