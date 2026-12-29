@@ -13,19 +13,25 @@ const HELD = 5                             // so many steps of the walk in a row
 
 export interface Outline { lengthM: number; outline: readonly (readonly [number, number])[] }
 interface Line { x: Float64Array; y: Float64Array; hx: Float64Array; hy: Float64Array }
-/** N places evenly along the closed line, about its middle, and which way it goes there. */
+const drawn = new WeakMap<Outline['outline'], Line>()
+/** N places evenly along the closed line, about its middle, and which way it goes there. A lap is held against many: its line is laid out once. */
 function lineOf({ outline: o }: Outline): Line {
-  const n = o.length, m = 8 * Math.max(N, n), at = (k: number, c: 0 | 1) => {
-    const s = (k / m) * n, i = Math.floor(s), u = s - i, [q, r, v, w] = [-1, 0, 1, 2].map((d) => o[(i + d + n) % n]![c]) as [number, number, number, number]
-    return r + 0.5 * u * (v - q + u * (2 * q - 5 * r + 4 * v - w + u * (3 * (r - v) + w - q)))
+  const had = drawn.get(o)
+  if (had) return had
+  const n = o.length, m = 8 * Math.max(N, n), px = new Float64Array(m + 1), py = new Float64Array(m + 1), d = new Float64Array(m + 1)
+  for (let k = 0; k <= m; k++) {
+    const s = ((k % m) / m) * n, i = Math.floor(s), u = s - i, a = o[(i - 1 + n) % n]!, b = o[i % n]!, c = o[(i + 1) % n]!, e = o[(i + 2) % n]!
+    px[k] = b[0] + 0.5 * u * (c[0] - a[0] + u * (2 * a[0] - 5 * b[0] + 4 * c[0] - e[0] + u * (3 * (b[0] - c[0]) + e[0] - a[0])))
+    py[k] = b[1] + 0.5 * u * (c[1] - a[1] + u * (2 * a[1] - 5 * b[1] + 4 * c[1] - e[1] + u * (3 * (b[1] - c[1]) + e[1] - a[1])))
+    if (k) d[k] = d[k - 1]! + Math.hypot(px[k]! - px[k - 1]!, py[k]! - py[k - 1]!)
   }
-  const px = Float64Array.from({ length: m + 1 }, (_, k) => at(k % m, 0)), py = Float64Array.from({ length: m + 1 }, (_, k) => at(k % m, 1)), d = new Float64Array(m + 1)
-  for (let k = 1; k <= m; k++) d[k] = d[k - 1]! + Math.hypot(px[k]! - px[k - 1]!, py[k]! - py[k - 1]!)
   const x = new Float64Array(N), y = new Float64Array(N)
   for (let i = 0, k = 0; i < N; i++) { const s = (i / N) * d[m]!; while (k < m - 1 && d[k + 1]! < s) k++; const u = (s - d[k]!) / (d[k + 1]! - d[k]! || 1); x[i] = px[k]! + u * (px[k + 1]! - px[k]!); y[i] = py[k]! + u * (py[k + 1]! - py[k]!) }
   const mx = x.reduce((a, b) => a + b, 0) / N, my = y.reduce((a, b) => a + b, 0) / N, hx = new Float64Array(N), hy = new Float64Array(N)
   for (let i = 0; i < N; i++) { const p = (i + N - 1) % N, q = (i + 1) % N, dx = x[q]! - x[p]!, dy = y[q]! - y[p]!, l = Math.hypot(dx, dy) || 1; hx[i] = dx / l; hy[i] = dy / l }
-  return { x: x.map((v) => v - mx), y: y.map((v) => v - my), hx, hy }
+  const line = { x: x.map((v) => v - mx), y: y.map((v) => v - my), hx, hy }
+  drawn.set(o, line)
+  return line
 }
 
 export interface Walked {
@@ -41,12 +47,19 @@ export function walk(p: Outline, q: Outline): Walked {
   const ox = new Float64Array(N), oy = new Float64Array(N), pi: number[] = [], pj: number[] = [], cost = new Float64Array((N + 1) * W), from = new Uint8Array((N + 1) * W), off = new Float64Array(N), w = (j: number): number => ((j % N) + N) % N
   for (const reach of REACHES) {
     // The cheapest walk: at each place of the one, a place of the other within the band; from either on by itself, or both.
-    for (let i = 0; i <= N; i++) for (let k = 0; k < W; k++) {
-      const c = i * W + k, j = i + k - band, p = i % N, q = w(j), dx = b.x[q]! - a.x[p]! - ox[p]!, dy = b.y[q]! - a.y[p]! - oy[p]!, here = dx * dx + dy * dy + WAY_COST * (1 - a.hx[p]! * b.hx[q]! - a.hy[p]! * b.hy[q]!)
-      let best = i === 0 && Math.abs(j) <= slack ? 0 : Infinity, by = 0
-      if (i) { const both = cost[c - W]!, own = k < W - 1 ? cost[c - W + 1]! + STEP_COST : Infinity; if (both < best) { best = both; by = 1 } if (own < best) { best = own; by = 2 } }
-      if (k) { const other = cost[c - 1]! + STEP_COST; if (other < best) { best = other; by = 3 } }
-      cost[c] = best + here; from[c] = by
+    // This loop and the one over `near` go over 7,000 and 26,000 pairs of places in each round, for each pair of laps: what stays the same within a row is taken out of it, and no more than that.
+    for (let i = 0; i <= N; i++) {
+      const p = i % N, x = a.x[p]!, y = a.y[p]!, hx = a.hx[p]!, hy = a.hy[p]!, tx = ox[p]!, ty = oy[p]!
+      let c = i * W, q = w(i - band), beside = Infinity
+      for (let k = 0; k < W; k++, c++) {
+        const dx = b.x[q]! - x - tx, dy = b.y[q]! - y - ty, here = dx * dx + dy * dy + WAY_COST * (1 - hx * b.hx[q]! - hy * b.hy[q]!)
+        let best = Infinity, by = 0
+        if (i) { const both = cost[c - W]!, own = k < W - 1 ? cost[c - W + 1]! + STEP_COST : Infinity; if (both < best) { best = both; by = 1 } if (own < best) { best = own; by = 2 } } else if (Math.abs(k - band) <= slack) best = 0
+        if (beside < best) { best = beside; by = 3 }
+        cost[c] = best + here; from[c] = by
+        beside = cost[c]! + STEP_COST
+        if (++q === N) q = 0
+      }
     }
     let k = band - slack
     for (let q = k; q <= band + slack; q++) if (cost[N * W + q]! < cost[N * W + k]!) k = q
@@ -60,7 +73,7 @@ export function walk(p: Outline, q: Outline): Walked {
     const nx = new Float64Array(N), ny = new Float64Array(N), near = Float64Array.from({ length: N }, (_, d) => Math.exp(-(((d * step) / reach) ** 2) / 2))
     for (let i = 0; i < N; i++) {
       let xx = HOLD, xy = 0, yy = HOLD, sx = HOLD * ox[i]!, sy = HOLD * oy[i]!
-      for (let j = 0; j < N; j++) { const g = near[Math.abs(j - i)]!, u = -a.hy[j]!, v = a.hx[j]!; xx += g * u * u; xy += g * u * v; yy += g * v * v; sx += g * u * off[j]!; sy += g * v * off[j]! }
+      for (let j = 0; j < N; j++) { const g = near[j < i ? i - j : j - i]!, u = -a.hy[j]!, v = a.hx[j]!, o = off[j]!, gu = g * u, gv = g * v; xx += gu * u; xy += gu * v; yy += gv * v; sx += gu * o; sy += gv * o }
       const det = xx * yy - xy * xy
       nx[i] = (yy * sx - xy * sy) / det; ny[i] = (xx * sy - xy * sx) / det
     }

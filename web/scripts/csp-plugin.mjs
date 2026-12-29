@@ -22,7 +22,7 @@ const hashes = (html, tag) =>
 
 /** The policy for this index.html, and for the map of files that a script of it writes (map-plugin.mjs). */
 export function contentSecurityPolicy(html) {
-  const map = mapOf(html), scripts = hashes(html + (map ? `<script>${JSON.stringify(map)}</script>` : ''), 'script')
+  const map = mapOf(html), scripts = hashes(html + (map ? `<script>${map}</script>` : ''), 'script')
   return [
     "default-src 'self'",
     "connect-src 'self'",

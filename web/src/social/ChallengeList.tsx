@@ -10,7 +10,7 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { lapTime } from '../app/format'
-import { LANG } from '../kit/lang'
+import { dates } from '../kit/lang'
 import { api } from './api'
 import type { Challenge, ChallengeState, Club, User } from './contracts'
 import type { Thing } from './Moderate'
@@ -52,7 +52,7 @@ export function GroupMore(props: { of: Thing; onHidden: () => void }) {
 export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean; lines?: boolean }) {
   return props.lines ? <Lines list={props.list} /> : <Cards {...props} />
 }
-const DAY = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short' }), FAR = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' }), dayOf = (at: number): string => (Math.abs(at - Date.now()) < 180 * 864e5 ? DAY : FAR).format(at)
+const DAY = dates({ weekday: 'short', day: 'numeric', month: 'short' }), FAR = dates({ day: 'numeric', month: 'short', year: 'numeric' }), dayOf = (at: number): string => (Math.abs(at - Date.now()) < 180 * 864e5 ? DAY : FAR).format(at)
 function Lines(props: { list: Challenge[] }) {
   const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt]))
   return <ul class="ch-lines">{props.list.map((c) => {

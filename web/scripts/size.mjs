@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
-import { mapOf } from './map-plugin.mjs'
+import { filesOf } from './map-plugin.mjs'
 import { WHOLE } from './names-plugin.mjs'
 
 const web = fileURLToPath(new URL('..', import.meta.url)), of = process.argv.includes('--of') ? process.argv[process.argv.indexOf('--of') + 1] : 'dist', free = of !== 'dist', dist = join(web, of), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
@@ -18,7 +18,7 @@ const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).len
 
 /** What each import() of the page brings: the chunk, and all it leads to by the table of chunk-plugin.mjs. */
 const steps = new Map(), html = readFileSync(join(dist, 'index.html'), 'utf8'), entry = text.get(/<script[^>]+src="[^"]*assets\/([^"]+\.js)"/.exec(html)[1])
-const file = new Map(Object.entries(mapOf(html).imports).map(([k, f]) => [k, f.split('/').pop()])), named = [...file.values()]
+const file = new Map(Object.entries(filesOf(html)).map(([k, f]) => [k, f.split('/').pop()])), named = [...file.values()]
 const parts = /["'`]((?:[\da-z,]* ){200,}[\da-z,]*)["'`]/.exec(entry)[1].split(' ')
 const take = (i, all = new Set()) => { if (!all.has(named[i])) { all.add(named[i]); for (const d of parts[i]?.split(',').filter(Boolean) ?? []) take(parseInt(d, 36), all) } return all }
 for (const js of text.values()) for (const [, of] of js.matchAll(/import\("([\w.-]+)"\)/g)) if (file.has(of)) steps.set(file.get(of), take(named.indexOf(file.get(of))))

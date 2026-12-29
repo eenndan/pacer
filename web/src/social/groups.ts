@@ -5,6 +5,7 @@
 // A lap says when it was *shared*, never when it was driven: a challenge goes by the share. It is worked out anew each time and nothing of it is
 // kept, so a lap deleted, hidden or edited has left it at once. When it has ended a lap may still leave it, and none may come in.
 
+import { dates } from '../kit/lang'
 import { rowsBy } from '../boards/lined'
 import { linesOf } from '../compare/apart'
 import { isLevel, placeFor, placeLevel } from '../compare/level'
@@ -34,7 +35,7 @@ const CLUBS: readonly (Omit<KeptClub, 'createdAt'> & { id: string; of: readonly 
  *  the week, from Monday, of a club, and the month of everyone. Both in UTC, the same moment for every reader. */
 const WEEK0 = Date.UTC(2026, 10, 30), MONTH0 = 11   // December 2026
 type Full = Omit<KeptChallenge, 'by'> & { id: string; by?: string; sample?: boolean }
-const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }), MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const DATE = dates({ day: 'numeric', month: 'long', timeZone: 'UTC' }, 'en-GB'), MONTH = dates({ month: 'long', year: 'numeric', timeZone: 'UTC' }, 'en-GB')
 function week(n: number): Full {
   const startsAt = WEEK0 + n * 7 * DAY
   return { id: `x-week-${n}`, title: `Six-Speed weekly, ${DATE.format(startsAt)}`, trackId: 'tinder-hollow', vehicleClass: 'Shifter', clubId: 'c-six-speed', startsAt, endsAt: startsAt + 7 * DAY, sample: true }

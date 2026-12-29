@@ -4,6 +4,7 @@ import type { ClipAsk } from './clip.worker'
 import { Film, type Lap } from './film'
 import type { PosterJob, PosterDone } from './poster'
 import { Stage } from './stage'
+import { LANG } from '../kit/lang'
 
 let stage: Stage | null = null
 const queue: PosterJob[] = []
@@ -32,3 +33,6 @@ onmessage = ({ data }: MessageEvent<PosterJob | ClipAsk>) => {
   if (!('ask' in data)) { queue.push(data); return void next() }
   void (clips ??= import('./clip.worker')).then((m) => m.asked(data), (e) => setTimeout(() => { throw e }))   // out of the promise, or the page is told of no error
 }
+
+// A date, for the page: see kit/art.worker.ts.
+void new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short' })

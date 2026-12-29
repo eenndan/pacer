@@ -1,4 +1,5 @@
 // What Home shows beside laps (WEB-213): every kind of feed/*.feed.ts, asked at once, newest first; and pairs of laps that stand close.
+import { breath } from '../../social/localApi'
 import { clockLevel, isLevel, lapLevel } from '../../compare/level'
 import type { FunctionComponent } from 'preact'
 import type { FeedQuery, LapPost } from '../../social/contracts'
@@ -61,7 +62,11 @@ export async function pairs(n: number, q: FeedQuery = {}): Promise<Pair[]> {
     }
     if (best) found.push(best)
   }
-  for (const x of found.sort((x, y) => y.at - x.at)) if (some.length < n && !isLevel(x.b.lapTimeS - x.a.lapTimeS, lapLevel(x.a, x.b))) some.push(x)
+  for (const x of found.sort((x, y) => y.at - x.at)) {
+    if (some.length >= n) break
+    if (!isLevel(x.b.lapTimeS - x.a.lapTimeS, lapLevel(x.a, x.b))) some.push(x)
+    await breath()   // all in one task held Home up for 0.3 s on a slow phone (SRV-100)
+  }
   const laps = await lapsOf(some.flatMap((x) => [x.a.id, x.b.id]), r)
   return some.flatMap(({ a, b }) => { const p = laps.get(a.id), q = laps.get(b.id); return p && q ? [{ id: `pair ${a.id} ${b.id}`, a: p, b: q }] : [] })
 }

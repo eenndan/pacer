@@ -22,7 +22,7 @@ const needs = (name) => {
   if (!parts) {
     // In the order of the page's map (map-plugin.mjs), which has the names.
     parts = '${TABLE}'.split(' ')
-    all = Object.keys(JSON.parse(document.querySelector('script[type=importmap]').textContent).imports)
+    all = Object.keys(pacerFiles)
     for (const l of document.getElementsByTagName('link')) held[l.href] = 1
   }
   const got = new Set(), take = (i) => {
@@ -31,7 +31,7 @@ const needs = (name) => {
     if (parts[i]) for (const d of parts[i].split(',')) take(parseInt(d, 36))
   }
   take(all.indexOf(name))
-  return [...got].map((i) => import.meta.resolve(all[i]))
+  return [...got].map((i) => new URL(pacerFiles[all[i]], document.baseURI).href)
 }
 const fetched = (href) => held[href] ??= new Promise((ok, no) => {
   const css = href.endsWith('.css'), all = new Set()

@@ -171,11 +171,14 @@ export function mountSocial(el: HTMLElement): void {
     el.textContent = ''
     render(<SocialApp />, el)
     return breath()
-  }).then(() => { day(0); later() })
+  }).then(() => later())
   // Once the page has long been there (WEB-134): counted from when nothing of it loads any more, which on a slow computer is more than 10 s after
   // this (WEB-280). What never comes in holds it up for a minute.
   const from = performance.now(), later = (): void => {
     if (el.querySelector('[aria-busy=true]') && performance.now() - from < 60_000) setTimeout(later, 1000)
-    else setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+    else {
+      day(0)   // the first date costs; by now a worker has had it (kit/art.worker.ts, SRV-100)
+      setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+    }
   }
 }

@@ -11,16 +11,21 @@ import { WHOLE } from './names-plugin.mjs'
 
 const SIGNS = 5, NAMED = /^(.+)-([\w-]{7})\.(js|css)$/, root = join(import.meta.dirname, '..')
 const hash = (s) => createHash('sha256').update(s).digest('base64url'), esc = (s) => s.replace(/[$.*+?^{}()|[\]\\]/g, '\\$&')
-/** The map as it stands in the page: a name and its file's five signs by turns, and a line that makes the browser's own of it. Written out it is 5 KB more of the first load. */
-const START = '<script>!function(p,m,i,s){for(;p[i];i+=2)m[p[i]]="./assets/"+(/css$/.test(p[i])?p[i].slice(0,-4)+"-"+p[i+1]+".css":p[i]+"-"+p[i+1]+".js");s=document.createElement("script");s.type="importmap";s.textContent=JSON.stringify({imports:m});document.currentScript.after(s)}("', END = '".split(" "),{},0)</script>'
+/** The files as they stand in the page: what one is called and its five signs by turns, and a line that makes of it the browser's map of the scripts, and `pacerFiles`, all of them, for who asks for a page's files ahead (chunk-plugin.mjs).
+ *  Written out it is 5 KB more of the first load. Of the style sheets the browser's map says nothing: nobody imports one, and a slow phone is some 15 ms at them. */
+const START = '<script>!function(p,m,i,s,f){self.pacerFiles={};for(;p[i];i+=2)f="./assets/"+(/css$/.test(p[i])?p[i].slice(0,-4)+"-"+p[i+1]+".css":p[i]+"-"+p[i+1]+".js"),pacerFiles[p[i]]=f,/css$/.test(p[i])||(m[p[i]]=f);s=document.createElement("script");s.type="importmap";s.textContent=JSON.stringify({imports:m});document.currentScript.after(s)}("', END = '".split(" "),{},0)</script>'
+/** `of`: what each is called, and the signs of what is in it. */
+export const writeMap = (of) => START + of.map((x) => x.join(' ')).join(' ') + END
 const file = (k, signs) => (k.endsWith('.css') ? `${k.slice(0, -4)}-${signs}.css` : `${k}-${signs}.js`)
-/** What that line makes of a page, or null of one that has none. */
-export function mapOf(html) {
+/** Every file by what it is called, as a page has it; null of one that has none. */
+export function filesOf(html) {
   const from = html.indexOf(START)
   if (from < 0) return null
   const p = html.slice(from + START.length, html.indexOf(END, from)).split(' ')
-  return { imports: Object.fromEntries(p.flatMap((k, i) => (i % 2 ? [] : [[k, `./assets/${file(k, p[i + 1])}`]]))) }
+  return Object.fromEntries(p.flatMap((k, i) => (i % 2 ? [] : [[k, `./assets/${file(k, p[i + 1])}`]])))
 }
+/** The browser's map, to the letter as that line writes it: the policy has its hash (csp-plugin.mjs). */
+export const mapOf = (html) => { const all = filesOf(html); return all && JSON.stringify({ imports: Object.fromEntries(Object.entries(all).filter(([k]) => !k.endsWith('.css'))) }) }
 /** What each is called whatever is in it: its own name where nobody else has that, and two signs more, of where it comes from, where somebody does. Those who have theirs alone come first. */
 export function called(files) {
   const many = new Map(), got = new Map(), taken = new Set(), by = (a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)
@@ -69,7 +74,7 @@ export const mapPlugin = () => ({
     }
     if (new Set([...name.values()].map((f) => f.toLowerCase())).size !== name.size) throw new Error('map-plugin: two files have one name')
     for (const [f, to] of name) { if (text.has(f)) writeFileSync(join(at, f), text.get(f)); renameSync(join(at, f), join(at, to)) }
-    const map = START + order.map(([k, f]) => `${k} ${/-([\w-]{5})\.\w+$/.exec(name.get(f))[1]}`).join(' ') + END
+    const map = writeMap(order.map(([k, f]) => [k, /-([\w-]{5})\.\w+$/.exec(name.get(f))[1]]))
     for (const f of readdirSync(dir)) if (f.endsWith('.html')) {
       // The map has to stand before whatever asks for a script, and is as long as all the rest: so all three stand last, and what the page paints by itself does not wait for them.
       const asks = [], html = readFileSync(join(dir, f), 'utf8').replace(said, (whole, rel = '', stem, js = '') => rel + (name.get(stem.endsWith('.css') ? stem : `${stem}.js`)).replace(/\.js$/, '') + js)

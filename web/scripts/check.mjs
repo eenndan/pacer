@@ -22,6 +22,7 @@ const CHECKS = {
   lang: [tsx, 'src/kit/lang_check.ts'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
+  map: ['node', 'scripts/map_check.mjs'],
   trim: ['node', 'scripts/trim_check.mjs'],   // the film library reads and writes as before without what is left out of it
   what: ['node', 'scripts/what_check.mjs'],   // no job of the workflow is left out that has work
   core: ['node', 'core/check.mjs'],

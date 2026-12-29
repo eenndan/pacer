@@ -24,8 +24,15 @@ export const FAR_S = 2
 type Lap = LapTrace
 const posted = (l: Lap): Lap => ({ ...l, t: few(l.t), speed: few(l.speed), x: few(l.x), y: few(l.y) })
 export interface Apart { walked: Walked; /** Between two places on the lap; and a whole lap later, at the line: m, 1 sigma. */ placeM: number; lineM: number; /** s: under it the two lap times are level by their lines. */ lapS: number }
+/** What a lap is asked for each time it is held against another: a board holds one against dozens, and to lay out its line was half of it (SRV-100). */
+const asOne = new WeakMap<Lap, { shape: ReturnType<typeof shapeOf>; v: number }>()
+function ready(l: Lap) {
+  let is = asOne.get(l)
+  if (!is) { const p = posted(l); asOne.set(l, is = { shape: shapeOf(p), v: speedInPlace(p).speed[0]! }) }
+  return is
+}
 export function apartBy(one: Lap, two: Lap): Apart {
-  const [a, b] = [posted(one), posted(two)], walked = walk(shapeOf(a), shapeOf(b)), off = offBy(walked, !!(a.drift ?? b.drift)), v = speedInPlace(a).speed[0]! + speedInPlace(b).speed[0]!
+  const [a, b] = [ready(one), ready(two)], walked = walk(a.shape, b.shape), off = offBy(walked, !!(one.drift ?? two.drift)), v = a.v + b.v
   return { walked, ...off, lapS: Math.min(FAR_S, Math.round((4000 * off.lineM) / Math.max(8, v)) / 1000) }
 }
 /** s, of two laps that were posted; 0: their lines say nothing, or are of two roads. */
