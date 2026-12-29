@@ -20,20 +20,24 @@ export function held(f: Fixes): Uint8Array | null {
 }
 
 /** How far a fix may lie from the one before, m: what it says it drives, and more, and this. */
-const MORE_MS = 15, BY_M = 15
+const MORE_MS = 15, BY_M = 15, TREMBLES = 5
 /** So long before a leap the place was made up already, s; and a leap that has another so soon before it is the way back of a place that was off for a moment: made up is what lies between, and nothing before. Nor is
  *  one by itself that is no longer than this: what it was out by before is little, and a lone fix that is off looks like it. */
 const MADE_UP_S = 20, FAR_M = 30
 /** Where the place leaps, by the lap's clock: the receiver went on by itself, and was wrong. As the stretches that are not to be believed. `joins`: where one file goes on
  *  from another by the film's clock, and between them one may be missing. */
 export function leaps(f: Fixes, t: ArrayLike<number>, joins: readonly number[] = []): [number, number][] {
-  const at: number[] = [], far: number[] = [], k = Math.cos((f.lat[0]! * Math.PI) / 180)
-  for (let i = 1; i < f.lat.length; i++) {
+  const at: number[] = [], far: number[] = [], k = Math.cos((f.lat[0]! * Math.PI) / 180), more = new Float64Array(f.lat.length)
+  // By how much each fix lies further from the one before than its speed takes it, m; a hole of a second or more is one by itself.
+  for (let i = 1; i < more.length; i++) {
     const dt = t[i]! - t[i - 1]!, m = 111_200 * Math.hypot(f.lat[i]! - f.lat[i - 1]!, (f.lon[i]! - f.lon[i - 1]!) * k)
-    if (dt < 1 && m > BY_M + (Math.max(f.speed3d[i]!, f.speed3d[i - 1]!) + MORE_MS) * Math.max(dt, 0.1) && !joins.some((j) => j > f.naive[i - 1]! - 1 && j < f.naive[i]! + 1)) { at.push(t[i]!); far.push(m) }
+    more[i] = dt < 1 && !joins.some((j) => j > f.naive[i - 1]! - 1 && j < f.naive[i]! + 1) ? m - (Math.max(f.speed3d[i]!, f.speed3d[i - 1]!) + MORE_MS) * Math.max(dt, 0.1) : -Infinity
   }
+  // The poorest receivers tremble by as much at every other fix: a leap is far beyond what this one does.
+  const all = more.filter(Number.isFinite).map((v) => v + MORE_MS / 10).sort(), by = Math.max(BY_M, TREMBLES * (all[Math.floor(0.9 * all.length)] ?? 0))
+  more.forEach((m, i) => { if (m > by) { at.push(t[i]!); far.push(m) } })
   const near = (a: number | undefined, b: number | undefined): boolean => a !== undefined && b !== undefined && b - a < MADE_UP_S
-  return at.flatMap((x, i): [number, number][] => (near(at[i - 1], x) ? [[at[i - 1]! - 0.2, x]] : near(x, at[i + 1]) || far[i]! < FAR_M ? [] : [[x - MADE_UP_S, x]]))
+  return at.flatMap((x, i): [number, number][] => (near(at[i - 1], x) ? [[at[i - 1]! - 0.2, x]] : near(x, at[i + 1]) || far[i]! < Math.max(FAR_M, by) ? [] : [[x - MADE_UP_S, x]]))
 }
 
 /** Places on a lap, the share of them it has to pass again, how near and how far on, m. */
