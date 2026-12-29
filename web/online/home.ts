@@ -85,7 +85,7 @@ export async function elsewhere(): Promise<Set<string> | null> {
 /** Their account is closed: what was theirs on this device goes too. They were told, and asked to save a backup first (leave.tsx). */
 export async function forget(id: string): Promise<void> {
   if (!id) return
-  for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k === `pacer.online.of:${id}` || k === `pacer.online.brought:${id}`) s.removeItem(k)
+  for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k === `pacer.online.of:${id}` || k === `pacer.online.brought:${id}` || k === `pacer.online.lost:${id}`) s.removeItem(k)
   await new Promise<void>((ok) => { const q = indexedDB.deleteDatabase(of(id)); q.onsuccess = q.onerror = q.onblocked = () => ok() })
   await records([[`${id}|`], [`${id}|\uffff`]], [[`~${id}|`], [`~${id}|\uffff`]])
 }
