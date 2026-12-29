@@ -211,6 +211,7 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
     canvas.removeAttribute('aria-keyshortcuts')
     delete canvas.dataset.laid
     slot.classList.remove('held')
+    near.remove()
     all.remove()
     delete v.hand
     for (const k of ['fit', 'marks'] as const) delete (v as Partial<TrackMapView>)[k]

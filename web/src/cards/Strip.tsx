@@ -47,7 +47,7 @@ export function Strip(props: StripProps) {
     </div>
     {/* Half a second a press: the two ends are 24 px wide, and want to be held and let go of at one place (SRV-105). */}
     {cut ? <div class="strip-by">{(['Starts', 'Ends'] as const).map((name, i) => <div key={name} role="group" aria-label={name}>
-      <button type="button" class="k-icon-btn" aria-label={`${name} earlier`} disabled={props.off} onClick={() => cutTo(i as 0, cut[i]! - by)}><Icon name="caret-left" size={20} /></button><span>{name}<b>{props.say(cut[i]!)}</b></span>
-      <button type="button" class="k-icon-btn" aria-label={`${name} later`} disabled={props.off} onClick={() => cutTo(i as 0, cut[i]! + by)}><Icon name="caret-right" size={20} /></button></div>)}</div> : null}
+      <button type="button" class="k-icon-btn" aria-label={`${name} earlier`} disabled={props.off || (i ? cut[1] - cut[0] <= least * 1.001 : cut[0] <= 0)} onClick={() => cutTo(i as 0, cut[i]! - by)}><Icon name="caret-left" size={20} /></button><span>{name}<b>{props.say(cut[i]!)}</b></span>
+      <button type="button" class="k-icon-btn" aria-label={`${name} later`} disabled={props.off || (i ? cut[1] >= 1 : cut[1] - cut[0] <= least * 1.001)} onClick={() => cutTo(i as 0, cut[i]! + by)}><Icon name="caret-right" size={20} /></button></div>)}</div> : null}
   </>)
 }

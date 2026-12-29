@@ -137,7 +137,7 @@ function Notes({ h }: { h: Here }) {
   const got = useLive(async () => (w ? benchOf(h, w) : null), [h, w && id(w)]), b = got.data, [at, pick] = useState<number | null>(null), me = h.r.id
   useSeen(!!b)
   if (!w) return null
-  const write = (from: HTMLElement | null, corner: number) => void asMe(from, () => openSheet({ title: 'Pin a note' }, (close) => <NoteForm h={h} b={b!} corner={corner} close={close} />))
+  const write = (from: HTMLElement | null, corner: number) => void asMe(from, () => openSheet({ title: 'Pin a note', typed: true }, (close) => <NoteForm h={h} b={b!} corner={corner} close={close} />))
   const twice = all.filter((x) => x.track === w.track).length > 1 || new Set(all.map((x) => x.track)).size < all.length, shown = b ? [...b.notes].sort((x, y) => Number(y.corner === at) - Number(x.corner === at)) : []
   return (
     <section aria-labelledby="cl-notes">

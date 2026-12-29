@@ -12,3 +12,4 @@
   background: linear-gradient(var(--p2), var(--p2)) 0 0 / 100% 14px no-repeat, radial-gradient(circle, var(--fg-2, var(--dim)) 0 .7px, transparent 1px) 50% 14px / 4px 4px repeat-y; border-radius: 4px; }
 .map-zoom { position: absolute; right: var(--s2); bottom: 50px; z-index: 2; display: grid; gap: 4px; } .map-zoom button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--sf2) 80%, #0000); color: var(--fg); font: 600 20px/1 var(--font); }
 .slot-map.racing .map-zoom { display: none; } @media (pointer: coarse) { .map-zoom button { width: 44px; height: 44px; } }
+.slot-map.editing .map-zoom { z-index: 0; } /* under the ends of the lines */

@@ -99,46 +99,58 @@ export default {
   'typed-and-slipped': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
     await oneHour(page)
     const seen = new Set(), wrong = new Set(), kept = []
-    const press = (skip) => page.evaluate(([seen, not, only]) => {
-      for (const e of document.querySelectorAll('main button:not(:disabled, [role=radio], [role=tab], [aria-pressed], [aria-expanded])')) {
-        const n = (e.ariaLabel ?? e.textContent).trim(), k = `${e.className} ${n.split(/[\s,:]/)[0].replace(/\d+/g, '#')}`
-        if ((only ? k !== only : seen.includes(k)) || new RegExp(not).test(n) || !e.checkVisibility({ visibilityProperty: true }) || e.closest('[inert]')) continue
+    /** Presses the first of a kind that was not pressed yet, or the first of the kind `only`; in the sheet on top its rows, on the page its buttons. */
+    const press = (inside, only) => page.evaluate(([seen, not, inside, only]) => {
+      const d = [...document.querySelectorAll('dialog[open]')].at(-1)
+      for (const e of inside ? d?.querySelectorAll('button.k-row, [role=menuitem], button.k-btn:not([type=submit])') ?? [] : document.querySelectorAll('main button:not(:disabled, [role=radio], [role=tab], [aria-pressed], [aria-expanded=true])')) {
+        const n = (e.ariaLabel ?? e.textContent).trim(), k = `${inside ? `${d.ariaLabel?.split(/[\s,:]/)[0]} > ` : ''}${e.className} ${n.split(/[\s,:]/).slice(0, inside ? 2 : 1).join(' ').replace(/\d+/g, '#')}`
+        if ((only ? k !== only : seen.includes(k)) || new RegExp(not).test(n) || e.matches(':disabled') || !e.checkVisibility({ visibilityProperty: true }) || e.closest('[inert]')) continue
         e.click()
         return [k, n.slice(0, 40)]
       }
       return null
-    }, [[...seen], NOT.source, skip])
-    const opened = () => page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 700, polling: 'raf' }).then(() => true, () => false)
-    const field = () => page.evaluate(() => { const f = [...document.querySelectorAll('dialog[open] :is(textarea, input:not([type]), input[type=text])')].find((e) => e.checkVisibility() && !e.readOnly && !e.disabled && !e.closest('[role=search]') && !/search|find/i.test(`${e.placeholder} ${e.ariaLabel}`)); if (!f) return null; f.focus(); return f.value })
+    }, [[...seen], `${NOT.source}|^(Block|Leave|Report|Mute|Copy|Share|Send|Hide|Unfollow|Take|Close|Cancel|Post|Reset|Make|Who sees)`, inside, only])
+    const comes = async () => { const is = await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 700, polling: 'raf' }).then(() => true, () => false); if (is) await page.waitForTimeout(400); return is }   // nothing is to come: a sheet that has a field has it by then
+    const field = () => page.evaluate(() => { const f = [...[...document.querySelectorAll('dialog[open]')].at(-1)?.querySelectorAll('textarea, input:not([type]), input[type=text]') ?? []].find((e) => e.checkVisibility() && !e.readOnly && !e.disabled && !e.closest('[role=search]') && !/search|find/i.test(`${e.placeholder} ${e.ariaLabel}`)); if (!f) return null; f.focus(); return f.value })
+    const there = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(textarea, input)')].some((e) => e.value.includes('Zebra'))).catch(() => null)
     for await (const r of addresses(page)) {
-      const fresh = async () => { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {}) }
+      const fresh = async () => { await page.goto('about:blank').catch(() => page.waitForTimeout(500).then(() => page.goto('about:blank'))); await go(`?social-as=apex_otter${r}`); await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {}) }
+      const here = () => page.evaluate((r) => location.hash === r && !document.querySelector('dialog[open]'), r).catch(() => false)
+      /** `way`: the kinds pressed to come to the sheet that is open. */
+      const slip = async (name, way) => {
+        await page.keyboard.type('Zebra')
+        for (let i = 0; i < 2; i++) await page.touchscreen.tap(195, 6)   // a hand that slips may do so twice
+        await page.waitForTimeout(500)   // nothing is to come: a sheet that shuts takes 190 ms
+        const is = await there()
+        if (is) return void kept.push(name)
+        if (is === null || !await here()) await fresh()
+        for (const [i, k] of way.entries()) if (!await press(!!i, k).catch(() => null) || !await comes()) return void wrong.add(`${r}, "${name}": it is gone, and cannot be opened again`)
+        if ((await field())?.includes('Zebra')) kept.push(name); else wrong.add(`${r}, "${name}"`)
+      }
       await fresh()
       for (let turn = 0; turn < 60; turn++) {
         // The one before led on to a page of its own, and that came only now.
         const name = await press().catch(async () => { await fresh(); return press() })
         if (!name) break
         seen.add(name[0])
-        if (await opened()) {
-          await page.waitForTimeout(400)   // nothing is to come: a sheet that has a field has it now
-          const had = await field()
-          if (had !== null) {
-            await page.keyboard.type('Zebra')
-            await page.touchscreen.tap(195, 6)
-            await page.waitForTimeout(500)   // nothing is to come: a sheet that shuts takes 190 ms
-            const still = await page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(textarea, input)')].some((e) => e.value.includes('Zebra'))).catch(() => null)
-            if (still === null) { await fresh(); continue }   // the press led on to another page
-            if (!still && await page.evaluate((r) => location.hash === r, r) && await press(name[0]) && await opened()) {
-              await page.waitForTimeout(400)   // nothing is to come: as above
-              const again = await field()
-              if (!again?.includes('Zebra')) wrong.add(`${r}, "${name[1]}"`); else kept.push(name[1])
-            } else kept.push(`${name[1]}${still ? '' : ' (?)'}`)
+        if (await comes()) {
+          if (await field().catch(() => null) !== null) await slip(name[1], [name[0]])
+          // What a menu leads to.
+          else for (let row = 0; row < 12; row++) {
+            const next = await press(true).catch(() => null)
+            if (!next) break
+            seen.add(next[0])
+            await page.waitForTimeout(300)   // nothing is to come: the menu goes before what it leads to
+            if (await comes() && await field().catch(() => null) !== null) await slip(`${name[1]} > ${next[1]}`, [name[0], next[0]])
+            await fresh()
+            if (!await press(false, name[0]).catch(() => null) || !await comes()) break
           }
         }
-        if (await page.evaluate((r) => location.hash !== r || !!document.querySelector('dialog[open]'), r).catch(() => true)) await fresh()
+        if (!await here()) await fresh()
       }
     }
     expect(!wrong.size, `${wrong.size} lose what was typed: ${[...wrong].join('\n        ')}; kept: ${kept.join(', ')}`)
-    expect(kept.length > 3, `only ${kept.length} with a field: ${kept}`)
+    expect(kept.length > 6, `only ${kept.length} with a field: ${kept}`)
     return `${kept.length} sheets keep what was typed: ${kept.join(', ')}`
   } },
   'every-press-by-a-thumb': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go }) => {

@@ -80,6 +80,7 @@ export function StoryMap(props: {
     return () => s.stop()
   }, [window])
 
+  useEffect(() => { s.first = null; layers.over() }, [tool, notes, on])
   const spot = (e: PointerEvent): [px: number, py: number] => { const r = layers.moving.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
   const metres = ([px, py]: [number, number]): [number, number] => { const { w, h } = layers.size(), v = s.view!, r = (n: number) => Math.round(n * 10) / 10; return [r((px - w / 2) / v.k + v.cx), r(v.cy - (py - h / 2) / v.k)] }
   const down = (e: PointerEvent) => {

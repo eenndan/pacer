@@ -8,5 +8,5 @@
 - What a thumb presses is about 44 px on every page: names, places, comments and chips had less.
 ### Fixed
 - A press on the end of a timing line with a trembling hand moved it, and all laps were timed anew.
-- A press beside "Edit profile", "New collection" or a lap to send no longer throws away what was typed.
+- A press beside "Edit profile", "New collection" or a lap to send keeps what was typed.
 - On a touch screen, what is switched on is not off again when one press lands twice.

@@ -194,7 +194,7 @@ function Named({ t, close }: { t: Thread; close: () => void }) {
     </form>
   )
 }
-const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the group' }, (close) => <Named t={t} close={close} />)
+const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the group', typed: true }, (close) => <Named t={t} close={close} />)
 function More({ t, close }: { t: Thread; close: () => void }) {
   const [picked, pick] = useState<string[]>([]), [busy, hold] = useState(false), there = new Set(t.people.map((u) => u.id))
   const go = () => { hold(true); addToThread(t.id, picked).then(() => { close(); toast(picked.length > 1 ? `${picked.length} drivers added` : 'Added') }, (x) => { hold(false); toast(lineOf(x), { bad: true }) }) }

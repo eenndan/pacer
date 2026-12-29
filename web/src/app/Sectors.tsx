@@ -549,7 +549,7 @@ function Handles(props: { session: Session }) {
         )
       }))}
       {(editing || !hasLap(s) ? [0, 1] : []).map((e) => (
-        <button type="button" key={`s:${e}`} class={`sector-h start${prov || !hasLap(s) ? ' want' : ''}${editing && holds?.[0] === -1 && holds[1] === e ? ' held' : ''}`} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
+        <button type="button" key={`s:${e}`} class={`sector-h start${prov || !hasLap(s) ? ' want' : ''}${(editing || !hasLap(s)) && holds?.[0] === -1 && holds[1] === e ? ' held' : ''}`} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
           aria-label={`Start/finish line, end ${e + 1}`} aria-describedby={prov ? 'start-why' : undefined} data-line="-1" data-end={e}
           title="Drag to move this end of the start/finish line, where a lap begins; arrow keys move it 1 m (Shift: 5 m)"
           onPointerEnter={() => warm(s)} onFocus={() => { warm(s); hold(-1, e) }}
@@ -574,7 +574,7 @@ export default function SectorControls(props: { session: Session }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [s])
-  useEffect(() => () => { editing = false; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
+  useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional

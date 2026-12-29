@@ -58,7 +58,7 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
   }
   const up = () => {
     if (!live.current || !pen || pen.tool === 'text') return
-    const to = live.current[0]!, dragged = shapeOf(pen.tool, live.current, pen.ink), s = dragged ?? (first.current && pen.tool !== 'pen' ? shapeOf(pen.tool, [first.current, to], pen.ink) : null)
+    const to = live.current[0]!, end = live.current[live.current.length - 1]!, r = el.current!.getBoundingClientRect(), far = pen.tool === 'pen' || Math.hypot((end[0] - to[0]) * r.width, (end[1] - to[1]) * r.height) > 10 /* px: no thumb stands still */, dragged = far ? shapeOf(pen.tool, live.current, pen.ink) : null, s = dragged ?? (first.current && pen.tool !== 'pen' ? shapeOf(pen.tool, [first.current, to], pen.ink) : null)
     live.current = null
     first.current = s || pen.tool === 'pen' ? null : to
     if (s) props.onShape?.(s)

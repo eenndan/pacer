@@ -47,8 +47,9 @@ function Opened(props: SheetProps) {
   }
   const wrote = useRef(false)
   /** A hand that slipped, not one that chose. */
-  const stays = (): boolean => {
+  const stays = (key?: boolean): boolean => {
     if (!props.typed || !wrote.current) return false
+    if (key) wrote.current = false   // asked once: Escape again is meant
     toast('It is still open: what you typed is not kept yet', { action: { label: 'Close it', run: close } })
     return true
   }
@@ -73,7 +74,7 @@ function Opened(props: SheetProps) {
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}
-      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} onClick={(e) => { if (e.target === e.currentTarget && !stays()) close() }} onInput={() => { wrote.current = true }}
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); if (!e.isTrusted || !stays(true)) close() } }} onClick={(e) => { if (e.target === e.currentTarget && !stays()) close() }} onInput={() => { wrote.current = true }}
       onKeyDown={(e) => e.stopPropagation()}>
       <div class="k-sheet-in">
         <div class="k-sheet-top">
