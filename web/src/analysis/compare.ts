@@ -142,16 +142,16 @@ export function pairDelta(s: Session, a: number, b: number): LapDelta | null {
   const onGrid = (c: Cols, w: Warp | null) => {
     if (isReal(w)) {
       const d = interp(dist, w!.best, w!.lap)
-      return { e: interp(d, c.dist, c.elapsed), v: interp(d, c.dist, c.speed) }
+      return { e: interp(d, c.dist, c.elapsed), v: interp(d, c.dist, c.speed), d }
     }
     const t = c.dist[c.dist.length - 1], f = new Float64Array(c.dist.length)
     for (let i = 0; i < f.length; i++) f[i] = c.dist[i] / t
-    return { e: interp(g, f, c.elapsed), v: interp(g, f, c.speed) }
+    return { e: interp(g, f, c.elapsed), v: interp(g, f, c.speed), d: g.map((x) => x * t) }
   }
   const A = onGrid(p.lc, p.wa), B = onGrid(p.bc, p.wb)
   const deltaS = new Float64Array(g.length)
   for (let i = 0; i < g.length; i++) deltaS[i] = A.e[i] - B.e[i]
-  return { dist, deltaS, speed: A.v }
+  return { dist, deltaS, speed: A.v, own: A.d }
 }
 
 /** The map ghost: the sample of lap `b` nearest the place lap `a` is at its sample `sampleIdx`

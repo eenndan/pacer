@@ -102,12 +102,12 @@ function Bar(props: { st: Studio; close: () => void }) {
       mic.current = null
       try {
         // No sound came, or none that can be played: what was done is there all the same.
-        const sound = raw && (await import('./sound').then((m) => m.clean(raw)).catch((e) => { console.warn('[talk]', e); return undefined }))
+        const sound = raw && (await import('./sound').then(async (m) => { const s = await m.clean(raw); return { ...s, talk: m.onSound(talk, s.ms, end) } }).catch((e) => { console.warn('[talk]', e); return undefined }))
         if (!alive.current) return
         if (talk.ms < FEW_MS) { toast('Too short to keep. Try again.'); be('ask'); return }
         hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
         const w = attachOf(st), more = w?.kind === 'compare' && w.a === slots[0].key && w.b === slots[1].key ? w : undefined
-        keep({ ...(more?.more ? { more: more.more, ...(more.seat ? { seat: more.seat } : {}) } : {}), talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
+        keep({ ...(more?.more ? { more: more.more, ...(more.seat ? { seat: more.seat } : {}) } : {}), talk: sound ? { ...sound.talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
     }

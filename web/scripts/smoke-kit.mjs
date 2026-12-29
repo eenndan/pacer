@@ -64,10 +64,14 @@ export const dansFiles = async (ctx, url, pairs) => {
 /** The film in `video` moves by itself. */
 export const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
-// there is no room for a sound.
+// there is no room for a sound. __beep(): a tone of 3 kHz in it. __jam: the page hears of its start so many ms late.
 export const voice = (page) => page.addInitScript(() => {
   // On the prototype: WebKit makes `navigator.mediaDevices` anew, and what was put on it is gone.
   if (typeof MediaDevices !== 'undefined') MediaDevices.prototype.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  // A beep in it, a fifth of a second: where it is found in the recording is when it was, by the sound's own clock.
+  window.__beep = () => { const [c, , d] = window.__voice, o = c.createOscillator(); o.frequency.value = 3000; o.connect(d); o.start(); o.stop(c.currentTime + 0.2) }
+  // __jam: for so long nothing is heard on the page as the recording begins (the one whose start is waited for, not those that only try a kind), as on a busy phone; the sound goes on.
+  if (typeof MediaRecorder !== 'undefined') { const { start } = MediaRecorder.prototype; MediaRecorder.prototype.start = function (...a) { start.apply(this, a); if (this.onstart) for (const end = performance.now() + (window.__jam ?? 0); performance.now() < end;); } }
   const { warn } = console
   console.warn = (...a) => { if (a[0] === '[talk] its sound:') window.__why = a[1]; warn(...a) }
   const { put } = IDBObjectStore.prototype

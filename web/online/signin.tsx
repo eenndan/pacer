@@ -1,4 +1,7 @@
 // Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
+import { focusBack } from '../src/kit/back'
+import { handleOf } from '../src/social/handle'
+import { digits } from '../src/kit/digits'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../src/kit/Avatar'
 import { Skeleton } from '../src/kit/controls'
@@ -64,16 +67,17 @@ function Code(props: { email: string; of: string; what: What; local: boolean; ba
   useEffect(() => { if (!left) return; const t = setTimeout(() => count(left - 1), 1000); return () => clearTimeout(t) }, [left])
   const n = lengthOf(of.current)
   const go = (v: string) => run(async () => {
-    try { await props.done(await enterCode(email, v, what, of.current)) } catch (e) { write(''); setTimeout(() => box.current?.focus()); throw e }
+    const from = document.activeElement
+    try { await props.done(await enterCode(email, v, what, of.current)) } catch (e) { write(''); setTimeout(() => focusBack(box.current, from, {})); throw e }
   })
-  const typed = (v: string) => { const c = v.replace(/\D/g, '').slice(0, n); write(c); if (error) say(null); if (c.length === n && c !== code) void go(c) }
+  const typed = (v: string) => { const c = digits(v).replace(/\D/g, '').slice(0, n); write(c); if (error) say(null); if (c.length === n && c !== code) void go(c) }
   const resend = () => run(async () => { of.current = await sendCode(email, what); count(AGAIN); write(''); look(); toast('A new code is on its way') })
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); if (code.length === n) void go(code) }}>
       <h3>Type the code</h3>
       <p class="k-meta">Sent to <b>{email}</b>. It holds for 10 minutes.</p>
       <input ref={box} class={`si-code tnum ${n > 6 ? 'long' : ''}`} inputMode="numeric" autocomplete="one-time-code" aria-label={n > 6 ? 'The twelve digits' : 'The six digits'} aria-invalid={!!error} placeholder={'0'.repeat(n)} value={code} readOnly={busy}
-        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = v.replace(/\D/g, '').slice(0, n); typed(v) }} />
+        onInput={(e) => { const v = e.currentTarget.value; e.currentTarget.value = digits(v).replace(/\D/g, '').slice(0, n); typed(v) }} />
       <Wrong line={error} />
       {shown ? <p class="si-local"><span><b>Test server</b>No mail is sent from here. The code is {shown}</span><button type="button" class="k-btn small" onClick={() => typed(shown)}>Fill in</button></p> : null}
       <div class="si-foot">
@@ -89,7 +93,7 @@ const other = (): number => Math.floor(Math.random() * 0xffffffff)
 function Name(props: { user: User; done: () => void }) {
   const [name, setName] = useState(''), [handle, setHandle] = useState(''), [typed, type] = useState(false), [busy, error, run, say] = useDoing(), first = useFirst<HTMLInputElement>()
   const own = props.user.avatarSeed, [faces, deal] = useState(() => [other(), other(), other(), other()]), [seed, wear] = useState(own)
-  const named = (v: string) => { setName(v); say(null); if (!typed) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
+  const named = (v: string) => { setName(v); say(null); if (!typed) setHandle(handleOf(v, seed)) }
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.signIn({ name, handle, ...(seed === own ? {} : { avatarSeed: seed }) }); props.done() }) }}>
       <Avatar user={{ name: name.trim() || '?', avatarSeed: seed }} size={88} />

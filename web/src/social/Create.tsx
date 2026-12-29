@@ -54,6 +54,7 @@ export function openMore(): void {
       <SheetRow icon={<Icon name="calendar-blank" />} title="Days" line="Track days, and who was there" href="#/days" />
       {/* Whoever runs one looked for it here and went round (SRV-101); on one's own page "Find a club" stood over one's laps. */}
       <SheetRow icon={<Icon name="users" />} title="Clubs" line="Yours, and others to join" href="#/clubs" />
+      <SheetRow icon={<Icon name="chat-circle-dots" />} title="Reviews" line="Asked of you, and your own" href={to.reviews()} />
       <SheetRow icon={<Icon name="flag-checkered" />} title="Duels" href={to.duels()} />
       <SheetRow icon={<Icon name="trophy" />} title="Season" line="Your year in a few pictures" href={to.recap(String(new Date().getFullYear()))} />
       <SheetRow icon={<Icon name="gear-six" />} title="Settings" href="#/me?privacy" />

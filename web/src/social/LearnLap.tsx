@@ -37,7 +37,8 @@ import { Rewrite, Undo, typing, type Gone } from './Rewrite'
 import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Canvas } from './plot'
-import { Edited, Failed, day, failed, follows, plural, useAsync, Words } from './ui'
+import { Edited, Failed, Later, day, failed, follows, plural, useAsync, Words } from './ui'
+const own = () => import('./NoteOfOwn')
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
 const SAME_KMH = 0.5   // m/s, 1.8 km/h: speeds nearer than this are not told apart
@@ -202,7 +203,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
           ) : null}
         </div>
       ))}
-      {props.isMine ? <button type="button" class="k-btn lrn-own" onClick={() => void import('./ownNote').then((m) => m.ownNote(post, row)).catch((e) => say(failed(e)))}><Icon name="steering-wheel" size={20} />Write one only you see</button> : null}
+      {props.isMine ? <Later quiet key={row.n} load={own} with={{ post, row }} /> : null}
       {props.isMine ? (
         <form class="soc-say" onSubmit={send}>
           <MentionInput up label={`A note on C${row.n}, for whoever sees this lap`} placeholder="Add a note for others" max={COMMENT_MAX} value={text} onValue={setText} />

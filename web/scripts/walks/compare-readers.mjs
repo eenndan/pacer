@@ -212,7 +212,7 @@ export default {
   } },
   // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
   'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. GPS is sure of that\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
       step(`from the ranking, ${name}`)
       await page.goto('about:blank')
       await go('?social-as=apex_otter#/track/cinder-point')

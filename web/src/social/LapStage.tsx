@@ -202,7 +202,7 @@ export function LapStage(props: Props) {
       <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} round={looping} onOpen={props.onSaid} foot={near ? 64 : Math.max(166, clear.foot)} class={clear.none && !near ? 'none' : ''} />
       {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
-        <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
+        <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} title={`${playing ? 'Pause' : 'Play'}: Space. A second on or back: arrows. Next corner: Shift and an arrow down`} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
         <div class="ls-scrub">
           {corners.map((c) => <i key={c.n} style={{ left: `${c.apex * 100}%` }} />)}
           {looping ? <em style={{ left: `${looping.enter * 100}%`, width: `${(looping.exit - looping.enter) * 100}%` }} /> : null}

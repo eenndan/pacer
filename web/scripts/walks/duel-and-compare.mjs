@@ -4,6 +4,21 @@ import { expect, PHONE } from '../smoke-kit.mjs'
 const flat = (t) => t.replace(/\s+/g, ' ').trim()
 
 export default {
+  // "Jon leads by 0.175 s" and right below "Jon quicker in 0", beside a 1 for oneself: three of three asked how he leads then (SRV-101, docs/walks/2026-12-29-desk.md).
+  'duel-lead-without-a-corner': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
+    await go('?social-as=ada_afterburn#/duels')
+    await page.getByRole('heading', { name: 'Duels' }).first().waitFor()
+    await page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer-community', 1); r.onupgradeneeded = () => r.result.createObjectStore('records', { keyPath: ['c', 'id'] }); r.onsuccess = () => ok(r.result); r.onerror = no }), now = Date.now(), DAY = 864e5, st = db.transaction('records', 'readwrite').objectStore('records')
+      st.put({ c: 'duels', id: 'du-odd', v: { id: 'du-odd', by: 's-20', to: 's-8', trackId: 'corrie-pass', vehicleClass: 'Senior', format: 'best', days: 7, askedAt: now - 9 * DAY, answer: { at: now - 8 * DAY, yes: true }, result: { from: { id: 's70', at: now - 2 * DAY, s: 48.845 }, to: { id: 's184', at: now - 3 * DAY, s: 48.985 }, scores: [48.845, 48.985], starts: [null, null], winner: 'from' } } })
+      await new Promise((ok, no) => { st.transaction.oncomplete = ok; st.transaction.onerror = no }); db.close()
+    })
+    await page.goto('about:blank')
+    await go('?social-as=ada_afterburn#/duel/du-odd')
+    await page.locator('.du-lead strong').getByText(/^You won by 0\.140\ss$/).waitFor()
+    const says = flat(await page.locator('.du-strip').innerText())
+    expect(/quicker in 2/.test(says) && /You ahead in no one corner/.test(says) && /The lead adds up in the close corners and between them/.test(says) && !/quicker in 0/.test(says), `the corners: ${says}`)
+  } },
   // "You 0, Max Kessler 0" and "=" under every corner stood right under "You lead by 0.209 s"; and the two laps changed sides and colours on the way to Compare.
   'duel-no-single-corner': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go, on, step }) => {
     await go('?social-as=ada_afterburn#/duels')

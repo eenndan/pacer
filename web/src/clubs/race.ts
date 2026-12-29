@@ -1,5 +1,6 @@
 // A race day as who runs the club writes it down (SRV-98): karts and names, times by heat, what is struck out and why. Pure, and one for both sides: the server keeps what these steps make, and the page lays
 // those that were not sent yet over what the server said last. So each step can be done twice, and in the order it was done in: a time is its driver, its heat and itself, and pasted again it is the same.
+import { digits } from '../kit/digits'
 import { CONDITIONS, type Conditions, type User } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { isDay } from './rules'
@@ -17,6 +18,8 @@ export interface Race {
   /** Who keeps it; absent: they left. */ by?: Pick<User, 'id' | 'name' | 'handle'>; /** The reader runs it. */ mine?: true; /** They may type. */ may?: true
 }
 export type RaceHead = Pick<Race, 'id' | 'title' | 'on' | 'final'>
+/** `ahead`: those still to come, the next one first; with the first page alone. */
+export interface RaceHeads { items: RaceHead[]; next: string | null; ahead?: RaceHead[] }
 export type RaceOp =
   | { k: 'day'; title: string; on: string; heats: number }
   | { k: 'heat'; heat: number; is: Conditions }
@@ -88,8 +91,8 @@ export const strays = (r: Race, heat: number): { t: RaceTime; is: RaceDriver; ot
 export const doubles = (r: Race, heat: number): { kart: string; all: RaceDriver[] }[] => { const by = new Map<string, RaceDriver[]>(); for (const d of r.drivers) { const k = kartAt(r, d, heat); by.set(k, [...(by.get(k) ?? []), d]) } return [...by].flatMap(([kart, all]) => (all.length > 1 ? [{ kart, all: all.sort((a, b) => Number(!a.name) - Number(!b.name)) }] : [])) }
 /** It is the other's time after all: here it is struck out, and says whose it was. */
 export const moved = (t: RaceTime, to: RaceDriver): RaceOp[] => [{ k: 'strike', driver: t.driver, heat: t.heat, ms: t.ms, why: `It was ${to.name || `kart ${to.kart}`}’s`.slice(0, RACE.why) }, { k: 'time', driver: to.id, heat: t.heat, ms: t.ms, ...(t.kart ? { kart: t.kart } : {}) }]
-/** A kart that was typed before anybody knew whose it was now is put with its driver. */
-export const joined = (r: Race, bare: RaceDriver, to: RaceDriver): RaceOp[] => [...r.times.filter((t) => t.driver === bare.id && !t.struck).map((t): RaceOp => ({ k: 'time', driver: to.id, heat: t.heat, ms: t.ms, kart: kartAt(r, to, t.heat) })), { k: 'out', id: bare.id }]
+/** A kart that was typed before anybody knew whose it was now is put with its driver, with what was struck out of it and why: nothing goes without a trace. */
+export const joined = (r: Race, bare: RaceDriver, to: RaceDriver): RaceOp[] => [...r.times.filter((t) => t.driver === bare.id).flatMap((t): RaceOp[] => [{ k: 'time', driver: to.id, heat: t.heat, ms: t.ms, kart: kartAt(r, to, t.heat) }, ...(t.struck ? [{ k: 'strike' as const, driver: to.id, heat: t.heat, ms: t.ms, why: t.struck.why }] : [])]), { k: 'out', id: bare.id }]
 /** Times that count beside a quicker one of the same driver: two who typed, or a slip. */
 export const besides = (r: Pick<Race, 'times'>, driver: string, heat: number): RaceTime[] => r.times.filter((t) => t.driver === driver && t.heat === heat && !t.struck).sort((a, b) => a.ms - b.ms).slice(1)
 
@@ -105,7 +108,7 @@ export function heatOf(r: Pick<Race, 'drivers' | 'times'>, heat: number): HeatRo
 }
 export const byKart = (a: Pick<RaceDriver, 'kart' | 'id'>, b: Pick<RaceDriver, 'kart' | 'id'>): number => (parseInt(a.kart, 10) || 0) - (parseInt(b.kart, 10) || 0) || (a.kart < b.kart ? -1 : a.kart > b.kart ? 1 : a.id < b.id ? -1 : 1)
 /** `places`: of each heat that was driven, in order; null: no lap of theirs counts there, and it adds one more than the last place. */
-export interface DayRow { d: RaceDriver; places: (number | null)[]; sum: number; place: number }
+export interface DayRow { d: RaceDriver; places: (number | null)[]; /** What each counts for, also without a lap. */ counts: number[]; sum: number; place: number }
 export const heatsIn = (r: Pick<Race, 'heats' | 'times'>): number[] => r.heats.map((_, i) => i + 1).filter((h) => r.times.some((t) => t.heat === h && !t.struck))
 /** The places added up, the fewest first; level, whoever has the better single place, then the next, then the better last heat. Times are never held against those of another heat: it may have rained. */
 export function dayOf(r: Race): DayRow[] {
@@ -115,7 +118,7 @@ export function dayOf(r: Race): DayRow[] {
   }).filter((x) => x.places.some((p) => p !== null))
   const apart = (a: (typeof rows)[number], b: (typeof rows)[number]): number => a.sum - b.sum || a.sorted.map((p, i) => p - b.sorted[i]!).find((n) => n) || a.all.map((p, i) => p - b.all[i]!).reverse().find((n) => n) || 0
   rows.sort((a, b) => apart(a, b) || byKart(a.d, b.d))
-  return rows.map(({ d, places, sum }, i) => ({ d, places, sum, place: 1 + rows.findIndex((y) => apart(y, rows[i]!) === 0) }))
+  return rows.map(({ d, places, all, sum }, i) => ({ d, places, counts: all, sum, place: 1 + rows.findIndex((y) => apart(y, rows[i]!) === 0) }))
 }
 /** What was put in, struck out or let count again since it was final. */
 export const sinceFinal = (r: Race): RaceTime[] => (r.final ? r.times.filter((t) => changedAt(t) > r.final!) : [])
@@ -126,18 +129,18 @@ export const changedAt = (t: RaceTime): number => Math.max(t.at, t.struck?.at ??
 
 /** "43.512", "43,5", "1:03.250", "1.03.25": in ms. Whole seconds alone are no lap time: "43" may be a kart. */
 export function msOf(s: string): number | null {
-  const m = /^(?:(\d{1,2})[:.,'])?(\d{1,3})[.,](\d{1,3})$/.exec(s.trim())
+  const m = /^(?:(\d{1,2})[:.,'])?(\d{1,3})[.,](\d{1,3})$/.exec(digits(s).trim())
   if (!m || (m[1] !== undefined && Number(m[2]) > 59)) return null
   const ms = (Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000 + Number(m[3]!.padEnd(3, '0'))
   return ms >= 1000 && ms <= 36e5 ? ms : null
 }
-export const kartOf = (s: string): string | null => { const k = s.trim().replace(/^#/, '').toUpperCase().replace(/^0+(?=.)/, ''); return KART.test(k) ? k : null }
+export const kartOf = (s: string): string | null => { const k = digits(s).trim().replace(/^#/, '').toUpperCase().replace(/^0+(?=.)/, ''); return KART.test(k) ? k : null }
 export interface Line { kart: string; name: string; ms?: number }
 const TIME = /(?:^|[\s;,|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/
 /** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. A place in front of the kart is known by its counting 1, 2, 3 down the list; how far behind somebody was, at the end, is left
  *  out. `bad`: what could be read in two ways or in none, as it stood: a time that is taken for another wins a heat. */
 export function linesOf(s: string): { rows: Line[]; bad: string[] } {
-  const all = s.split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
+  const all = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
   const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l)![1]) === i + 1)
   for (const line of all) {
     const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(/[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/, '')

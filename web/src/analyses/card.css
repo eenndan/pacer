@@ -19,3 +19,5 @@
 /* WEB-259: on the films the names stand on the picture itself. The gap so far is not there: under them stands who was quicker (SRV-104.17). */
 .an-live .cmp-stage > .cmp-delta { display: none; } .an-live .cmp-chip { padding: 0; margin: 0; background: none; text-shadow: 0 1px 8px #000c; } .an-live .cmp-pic::after { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 116px; background: radial-gradient(330px 100% at 0 0, #000000d9 0, #0000009e 50%, #0000 100%); pointer-events: none; }
 @media (max-width: 767px) { .fd-post .an-media, .fd-post .an-live { border-radius: 0; } }
+/* A long name takes a second line; it ran under "Comparison" (SRV-105). */
+.an-half-who { max-width: calc(100% - 2 * var(--s3)); } .an-media:not(.still) .an-half-who { max-width: calc(100% - 144px); } .an-half-who b { overflow-wrap: anywhere; }

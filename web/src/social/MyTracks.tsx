@@ -12,7 +12,7 @@ import type { Goal, TrackProgress } from './contracts'
 import './myTracks.css'
 import { given } from './kept'
 import { to } from './routes'
-import { chartOf, climbOf } from './strive'
+import { climbOf } from './strive'
 import { Failed, plural, useAsync } from './ui'
 
 const FIRST = 5
@@ -46,8 +46,9 @@ export default function MyTracks(props: { handle: string }) {
   return (
     <section class="myt" aria-labelledby="myt-h">
       {head}
+      {/* A best time is that lap: it led to Progress, from there to a comparison, and four pressed on to find it (SRV-101). How it came is a tab of this page. */}
       <ul>{(all ? tracks : tracks.slice(0, FIRST)).map((t) => { const c = climbOf(t.laps), goal = left(goals, t, c.best.lapTimeS); return (
-        <li key={`${t.track.id} ${t.vehicleClass}`}><a href={t.laps.length < 2 ? to.lap(c.best.id) : '#/me?progress'} onClick={(e) => { if (t.laps.length > 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey) chartOf.key = `${t.track.id} ${t.vehicleClass}` }}>
+        <li key={`${t.track.id} ${t.vehicleClass}`}><a href={to.lap(c.best.id)}>
           <span><b>{t.track.name}{twice(t) ? `, ${t.vehicleClass}` : ''}</b><small>{said(t, !!sure.data?.has(t))}</small>{goal ? <small class="goal"><Icon name="flag-checkered" size={14} />{goal}</small> : null}</span><LapTime s={c.best.lapTimeS} size="m" /><Icon name="caret-right" size={16} /></a></li>
       ) })}</ul>
       {tracks.length > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => more(true)}>Show all {tracks.length}</button> : null}

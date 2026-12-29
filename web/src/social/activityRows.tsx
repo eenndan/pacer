@@ -1,5 +1,6 @@
 // One thing that happened, as Activity says it (WEB-219): its badge, its words, where it leads and what can be done at once. A new kind is a row
 // here, and its items come from community/news/<name>.news.ts; a kind without a row is left out.
+import { LANG } from '../kit/lang'
 import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
@@ -53,7 +54,7 @@ const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id
 const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you drew your duel', lapsed: 'and you let the duel lapse' }
 
 /** A day somebody is asked about, with its weekday; and whether it is still to come where the reader is. */
-const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'short' })
 const asks = (i: ActivityItem): boolean => !!i.asks && !over(i.on!, i.onAt)
 
 /** A club's day that is another than the reader said yes or no to: from what to what, and whether they are asked anew (SRV-99). */
@@ -84,7 +85,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   'duel-turn': { icon: 'lightning', tone: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
   'duel-ended': { icon: 'trophy', tone: 'win', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
   'review-asked': { icon: 'eye', tone: 'say', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => (i.off ? null : { label: i.done ? 'Answered' : 'Review', href: opened(i), strong: !i.done }) },
-  reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>answered your question{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
+  reviewed: { icon: 'check', tone: 'win', text: ({ items: [i] }) => <>{i!.review?.changed ? 'changed their review' : i!.review?.offered ? 'reviewed your lap' : 'answered your question'}{i!.text ? <>: {said(i!)}</> : null}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
   analysis: { icon: 'square-split-horizontal', tone: 'say', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
   friend: { icon: 'file-arrow-up', tone: 'race', act: (i) => (i.waits ? { label: i.text === 'answered' ? 'See it' : i.text ? 'Compare' : 'Answer', href: opened(i), strong: true } : { label: 'Compare', href: opened(i) }),
     text: ({ items: [i] }) => { const d = i!.wasS === undefined ? 0 : i!.by!.lapTimeS - i!.wasS, at = <>{T(i!.by!.lapTimeS)} at {i!.trackName}</>; return i!.text === 'answered' ? <>answered your lap: {at}</> : i!.text ? <>is back: {at}, {isLevel(d, i!.levelS) ? 'level with' : <><b class="tnum">{Math.abs(d).toFixed(2)} s</b> {d < 0 ? 'quicker than' : 'slower than'}</>} their last lap</> : <>sent you a lap: {at}</> } },
