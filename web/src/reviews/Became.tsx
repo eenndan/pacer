@@ -65,7 +65,7 @@ export async function rowsOf(o: { handle: string | null; me: string; trackId: st
       const others = daysOf(sinceIts(own, began.q.lap.id, began.v.at).filter((l) => l.conditions !== sky && !ids.has(l.id))).slice(-STORY).map((d): Told => ({ at: d.at, on: d.on, href: to.lap(d.best.id), says: `${d.best.conditions}, so not held against a ${sky.toLowerCase()} lap` }))
       return [...of.map((x): Told => ({ at: x.v.at, on: dayOf({ createdAt: x.v.at }).on, href: to.review(x.q.id), says: o.handle === null ? `${x.v.by.name} said` : 'You said', words: saidThere(x.v, corner, x.q.lap.trace.lengthM) })), ...days, ...others].sort((a, b) => a.at - b.at)
     }
-    return { q, v, moved, state, waits: !held.since.length && !held.other, more: [why, more, began.v !== v && !heldTo(own, q.lap, v.at).since.length && held.since.length ? 'Named again, and not driven since.' : ''].filter(Boolean).join(' '), story, fresh: !heldTo(own, q.lap, v.at).since.length, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
+    return { q, v, moved, state, waits: !held.since.length && !held.other, more: [why, more, began.v !== v && !heldTo(own, q.lap, v.at).since.length && held.since.length ? `Named again, and no ${held.since[0]!.conditions.toLowerCase()} lap since.` : ''].filter(Boolean).join(' '), story, fresh: !heldTo(own, q.lap, v.at).since.length, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
       ...(l && l.dMs >= l.levelMs ? { left: { ms: l.dMs, href: `${to.compare(it!.id, now!.id)}?p=c${v.first}` } } : {}) }
   }))
 }

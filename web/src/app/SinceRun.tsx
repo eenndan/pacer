@@ -17,7 +17,7 @@ const LOOKED = 4
 export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' })
 const lead = (s: Session) => firstOf(s, rowsOf(s), U.mph).lead
 const rest = (): Promise<unknown> => new Promise((ok) => setTimeout(ok))
-export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true; /** Much slower than that, and nobody wrote down why. */ rain?: true }
+export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true; /** Much slower than that, and nobody wrote down why. */ rain?: true; /** A coach's word is spoken of. */ told?: true }
 const dayOf = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
@@ -40,8 +40,8 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     // In the words it was kept in: what somebody set out to do is what they look for (SRV-100).
     const own = told || !says.advice || !n || was === undefined ? '' : plan ? plan.words : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
     if (!live()) return null
-    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
-    return { says: own ? { ...saysOf(x, at, false, day), advice: plan?.by ? `You kept for corner ${n} what ${plan.by} said: “${own}”` : `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
+    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, told: true, ...(day ? { day } : {}) }
+    return { says: own ? { ...saysOf(x, at, false, day), advice: plan?.by ? `You kept for corner ${n} what ${plan.by} said: “${own}”` : `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(plan?.by || told ? { told: true as const } : {}), ...(day ? { day } : {}) }
   }
   return null
 }
@@ -56,7 +56,7 @@ export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
       {x.advice ? <p class="db-told"><b>{x.advice}</b> {x.came}</p> : null}
       {x.where ? <p class="db-why">{x.where}</p> : null}
       {of.rain ? <><p class="db-why">That is more than a driver loses. Was the track wet?</p><div class="db-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void import('../store/weather').then((m) => m.weatherWas(s, k)).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></>
-        : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
+        : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.{of.told ? <> <a href="#/me?progress">All you were told, and what came of it</a></> : null}</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
     </section>
   )
 }

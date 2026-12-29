@@ -24,7 +24,7 @@ import { Heading, Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Choose, First, More } from '../reviews/Answer'
 import type { Draft } from '../reviews/drafts'
-import { named } from '../reviews/facts'
+import { ADVICE, named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
 import { readAsked } from '../reviews/mine'
@@ -41,7 +41,7 @@ async function unasked(id: string): Promise<ReviewRequest> {
   const lap = await api.post(id.slice(OF.length))
   if (lap.mine) throw new Error('That is your own lap.')
   // Asked for after all, or written already: that one is meant, and no second beside it.
-  const had = (await readAsked()).filter((q) => q.lap.id === lap.id), one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
+  const had = (await readAsked()).filter((q) => q.lap.id === lap.id && !(q.offered && q.reviews.some((v) => v.id.includes(ADVICE)))) /* a comment that was kept is no whole one */, one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
   if (one) return one
   if (lap.commentsFor) throw new Error("This driver doesn't take reviews from everyone.")
   return { id, lap, ask: '', corners: [], to: {}, at: lap.createdAt, state: 'open', reviews: [], offered: true }

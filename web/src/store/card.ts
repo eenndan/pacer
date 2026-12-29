@@ -79,7 +79,7 @@ export const write = (c: Card, id: string, words: string): Promise<void> => edit
 /** With a corner that was just picked (the driver's own words stay): over the same corner, else in a free place, else in that of a suggestion. Throws FULL. */
 export function joined(was: Corner[], c: Corner, same: (x: Corner) => boolean): Corner[] {
   const old = was.find(same)
-  if (old) return was.map((x) => { const { auto: _, ...rest } = x; return x !== old ? x : { ...rest, ...c, ...(x.words && !x.theirs ? { words: x.words, theirs: undefined } : {}), id: old.id } })
+  if (old) return was.map((x) => { const { auto: _, tip, ...rest } = x; return x !== old ? x : { ...rest, ...(tip && !c.words ? { tip } : {}) /* over a coach's "5 m, not 10" stood what was measured the week before: "brake ~10 m later" */, ...c, ...(x.words && !x.theirs ? { words: x.words, theirs: undefined } : {}), id: old.id } })
   if (was.length < MAX_ITEMS) return [...was, c]
   const free = was.filter((x) => x.auto && !x.words).pop()
   if (!free) throw new Error(FULL)
