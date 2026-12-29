@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import '../boards/board.css'
 import '../boards/puzzle.css'
 import { TEXT } from '../kit/textSize'
-import { gap, kmh, lapTime, U } from '../app/format'
+import { kmh, lapTime, U } from '../app/format'
 import { openSend } from '../community/send'
 import { dayFrom, guess, puzzle, puzzleDays, today } from '../community/api/puzzle'
 import type { Puzzle, PuzzleGuess } from '../community/types'
@@ -133,11 +133,11 @@ function Told(props: { p: Puzzle }) {
   const line = (name: string, x: string, y: string, better: boolean) => <tr key={name}><th scope="row">{name}</th><td>{better ? <b>{x}</b> : x}</td><td>{y}</td></tr>
   return (
     <div class="pz-side">
-      <div class={all ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={all ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{!mine.corner ? `${lap ? 'Right' : 'Not this time'}: lap ${q + 1}` : lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b><p class="k-meta">{mine.corner ? p.guesses!.right : p.guesses!.quicker} of {p.guesses!.of} {mine.corner ? 'got both' : `said lap ${q + 1}`} · <span class="k-tag">Sample drivers</span></p></div></div>
+      <div class={all ? 'pz-verdict right' : 'pz-verdict'} role="status"><Icon name={all ? 'check' : lap || corner ? 'medal' : 'x'} size={24} /><div><b>{!mine.corner ? `${lap ? 'Right' : 'Not this time'}: lap ${q + 1}` : lap && corner ? 'Both right' : lap ? `Right lap, but it is C${a.corner}` : corner ? 'Right corner, wrong lap' : `Lap ${q + 1}, and C${a.corner}`}</b>{p.guesses!.of ? <p class="k-meta">{mine.corner ? p.guesses!.right : p.guesses!.quicker} of {p.guesses!.of} {mine.corner ? 'got both' : `said lap ${q + 1}`} · <span class="k-tag">Sample drivers</span></p> : null}</div></div>
       <section aria-label="The answer">
         <h2>Lap {q + 1} is {(a.totalMs! / 1000).toFixed(3)} s quicker</h2>
         <ul class="pz-gains">
-          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < g.level ? 'Level' : gap(-g.ms / 1000)}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
+          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: Math.abs(g.ms) < g.level ? 0 : `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < g.level ? 'Level' : `${(Math.abs(g.ms) / 1000).toFixed(3)} ${g.ms > 0 ? 'quicker' : 'slower'}`}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
         </ul>
       </section>
       <section aria-label={`Corner ${a.corner} in figures`}>

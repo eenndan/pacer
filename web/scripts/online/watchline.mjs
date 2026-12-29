@@ -18,6 +18,9 @@ try {
   const down = async () => { const was = await id(); await page.keyboard.press('ArrowDown'); if (!(await until(async () => await id() !== was, 8000))) throw new Error('the next lap does not come'); await wait(600) }
   /** What stands there on a good line, a lap further on; and what does when the line went as one came to it. */
   await until(async () => /class record|your best/.test(await says()), 15_000)
+  // A record is held against nothing, and with no film anywhere every other lap may be one (src/social/forYou.ts): to where the next is none.
+  const next = page.locator('.w-item:not([inert]) + .w-item')
+  for (let i = 0; i < 4; i++) { await next.locator('.w-time').waitFor({ state: 'attached' }); if (!(await next.locator('.k-rank.record').count())) break; await down() }
   const first = await id()
   dead = true
   await down()
