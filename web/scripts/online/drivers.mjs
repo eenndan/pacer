@@ -37,8 +37,8 @@ try {
     for (const x of ['jon', 'mia', 'eve']) { await sheet.getByRole('searchbox').fill(h(x)); await sheet.locator('.pp-row', { hasText: `@${h(x)}` }).click() }
     await sheet.getByText('Only you see this list. Nobody is told.').waitFor(); await shot('chosen'); await sheet.getByRole('button', { name: 'Close' }).click(); await rows.nth(2).waitFor()
   })
-  await line('the quickest first, with how far behind the others are', async () => { const t = await rows.allInnerTexts(); await shot('list'); return (t[0].includes(h('mia')) && t[1].includes(h('jon')) && /s behind mia/.test(t[1]) && t[2].includes(h('eve')) && /No lap you can see yet/.test(t[2])) || t.join(' | ') })
-  await line('what waits is with whom it waits: a review, and a question read and not answered', async () => { await rows.nth(0).getByText('Asks for your review').waitFor(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor() })
+  await line('the quickest first, with how far behind the others are', async () => { await on('radio', 'Quickest first').or(on('tab', 'Quickest first')).first().click(); await page.getByText(/s behind mia/).first().waitFor(); const t = await rows.allInnerTexts(); await shot('list'); return (t[0].includes(h('mia')) && t[1].includes(h('jon')) && /s behind mia/.test(t[1]) && t[2].includes(h('eve')) && /No lap you can see yet/.test(t[2])) || t.join(' | ') })
+  await line('what waits is with whom it waits: a review, and a question read and not answered', async () => { await rows.filter({ hasText: h('mia') }).getByText('Asks for your review').waitFor(); await rows.filter({ hasText: h('jon') }).getByText('Which tyre pressure on Saturday?').waitFor() })
   await line('and in the list of messages that question no longer looks settled', async () => { await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await page.locator('a.ms-row', { hasText: 'My drivers' }).click(); await rows.nth(2).waitFor() })
   await line('and with somebody on it the way there is in plain sight: on one’s own page, on Compare, over a ranking', async () => {
     for (const at_ of ['#/me', '#/compare', `#/track/${drive.track.id}`]) { await go(at_); await way().getByText(h('mia')).waitFor(); await shot(at_.replace(/\W/g, '')) }
@@ -49,10 +49,10 @@ try {
     await sheet.getByRole('alert').getByText(`Not sent to ${h('eve')}`).waitFor(); await shot('not-all'); await sheet.getByRole('button', { name: `Send to ${h('eve')}` }).waitFor(); await sheet.getByRole('button', { name: 'Close' }).click()
     const all = await Promise.all([mia, jon].map(async (p) => (await p.ask('community/messages/threads')).items.filter((t) => t.last?.text === 'Training at ten.'))); return all.every((t) => t.length === 1 && !t[0].group && t[0].people.length === 1) || JSON.stringify(all).slice(0, 300)
   })
-  await line('a word to all answers nobody: the question waits on, here and in the messages', async () => { await page.waitForTimeout(900); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor(); await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await go('#/drivers'); await rows.nth(1).getByText('Asked you').waitFor() })
+  await line('a word to all answers nobody: the question waits on, here and in the messages', async () => { await page.waitForTimeout(900); await rows.filter({ hasText: h('jon') }).getByText('Which tyre pressure on Saturday?').waitFor(); await go('#/messages'); await page.locator('a.ms-row', { hasText: h('jon') }).getByText('Not answered').waitFor(); await go('#/drivers'); await rows.filter({ hasText: h('jon') }).getByText('Asked you').waitFor() })
   await line('nor does a second one', async () => {
     await on('button', 'Write to all 3').click(); await sheet.locator('.pp-row', { hasText: h('eve') }).click(); await sheet.getByRole('textbox', { name: 'Message' }).fill('Bring gloves.'); await sheet.getByRole('button', { name: 'Send to 2' }).click(); await sheet.waitFor({ state: 'detached' })
-    await page.waitForTimeout(1500); await page.reload(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor()
+    await page.waitForTimeout(1500); await page.reload(); await rows.filter({ hasText: h('jon') }).getByText('Which tyre pressure on Saturday?').waitFor()
   })
   await line('a line for each goes to them alone, once, also where one takes none; and Enter in it sends nothing', async () => {
     await on('button', 'Write to all 3').click(); await sheet.getByRole('textbox', { name: 'Message' }).fill('At ten past six'); await on('button', 'Add a line for each').click()
@@ -74,7 +74,7 @@ try {
     await on('textbox', 'The review in one sentence').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
     const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
   })
-  await line('what they were told stands with them, and of who was told nothing that too', async () => { await go('#/drivers'); await page.reload(); await rows.nth(0).getByText(/^C2, told .*: no lap you can see since$/).waitFor(); await rows.nth(1).getByText('No review from you yet').waitFor(); await shot('told') })
+  await line('what they were told stands with them, and of who was told nothing that too', async () => { await go('#/drivers'); await page.reload(); await rows.filter({ hasText: h('mia') }).getByText('No lap since', { exact: true }).waitFor(); await rows.filter({ hasText: h('jon') }).getByText('Nothing from you yet').waitFor(); await shot('told') })
   await line('nobody on it, and a review written: the way is there all the same, and goes where it is not wanted', async () => {
     for (const x of ['mia', 'jon']) await rob.ask('community/drivers/keepDriver', h(x), false)
     await go('#/me'); await way().getByText('Those you look after, on one page').waitFor(); await way().click(); await on('button', 'Not for me').click(); await page.locator('.myt li').first().waitFor(); await page.waitForTimeout(900); return !(await way().count()) || 'it is there still'

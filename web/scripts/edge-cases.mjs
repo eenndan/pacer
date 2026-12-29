@@ -16,10 +16,12 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, u
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { firefox, webkit } from './quiet.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 import { guardWaits } from './wait-guard.mjs'
+import { AWAKE, awake, stands } from './awake.mjs'
 
 const args = process.argv.slice(2)
 let only = null
@@ -36,7 +38,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--throttle') throttle = Number(args[++i])
   else if (args[i] === '--browser') browserName = args[++i]
 }
-const web = new URL('..', import.meta.url).pathname
+const web = fileURLToPath(new URL('..', import.meta.url))
 const root = join(web, '..')
 const python = process.env.PACER_PYTHON || 'python3'
 // WEB-130: this file is the parent (no browser, no directory: it hands out the cases) or one of its workers.
@@ -394,7 +396,12 @@ if (browserName !== 'chrome' && throttle > 1) throw new Error('--throttle is Chr
 // Firefox keeps the isolated pages of a site in one process, and there, in Playwright's, a second tab takes the first one's Enter and Space
 // for good: a button has the key and is not pressed (seen on a page of two lines too). A process each, as two sites have.
 const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch({ headless: true })
-  : browserName === 'firefox' ? await firefox.launch({ headless: true, firefoxUserPrefs: { 'dom.ipc.processCount.webCOOP+COEP': 8 } }) : await chromium.launch({ channel: 'chrome', headless: true })
+  : browserName === 'firefox' ? await firefox.launch({ headless: true, firefoxUserPrefs: { 'dom.ipc.processCount.webCOOP+COEP': 8 } }) : await chromium.launch({ channel: 'chrome', headless: true, args: AWAKE })
+/** A Chrome that draws nothing more is woken here as beside the walks (awake.mjs): "Stats" was pressed for 30 s in a page that got no frame. A second time in one case is the page's. */
+let woken = 0
+/** The pages of the case under way, those it opened itself too. */
+const pages = new Set()
+const lookAfter = worker && browserName === 'chrome' ? awake(browser, (p) => { woken++; console.error(`      woken: Chrome drew nothing more at ${p.url()}, and its drawing was begun anew (awake.mjs)`) }, 3, 2000) : null
 const site = worker && { url: worker.url }
 
 /** The same server at a port of its own. */
@@ -428,6 +435,7 @@ async function newPage(base = site.url, ctxOpts = {}) {
   const door = browserName === 'webkit' ? await ownOrigin(base) : null
   base = door?.url ?? base
   const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
+  if (lookAfter) ctx.on('page', (p) => { pages.add(p); p.once('close', () => pages.delete(p)); void lookAfter(p) })
   const page = guardWaits(await ctx.newPage())
   if (door) {
     const close = ctx.close.bind(ctx)
@@ -2083,6 +2091,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
 /** One case on a page of its own; resolves to its line. */
 async function runCase(name) {
   const run = cases[name]
+  woken = 0
   const page = run.length ? await newPage(site.url) : null
   try {
     const said = await run(page)
@@ -2090,10 +2099,12 @@ async function runCase(name) {
     expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
     if (page && !page.isClosed()) await page.waitForTimeout(300)
     expect(!page?.errors.length, page?.errors.join(' | '))
+    expect(woken < 2, `Chrome stopped drawing ${woken} times in this case alone: once is Chrome's, more is what the page asks of it`)
     return said
   } catch (e) {
+    if (lookAfter && /Timeout|not so after|does not come to rest/.test(e.message)) e.beside = await Promise.all([...pages].map(async (p) => `${pages.size > 1 ? `${p.url()}: ` : ''}${await stands(p).catch(() => 'it could not be asked whether it draws')}`))
     // What the page itself complained of is often why a wait never ended.
-    if (page?.errors.length && !e.message.includes(page.errors[0])) e.beside = page.errors.slice(0, 3)
+    if (page?.errors.length && !e.message.includes(page.errors[0])) e.beside = [...e.beside ?? [], ...page.errors.slice(0, 3)]
     throw e
   } finally {
     await page?.context().close()
@@ -2101,5 +2112,5 @@ async function runCase(name) {
 }
 
 if (worker) await serve(runCase, () => browser.close())
-process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only: skip.length ? new Set(Object.keys(cases).filter((n) => !skip.includes(n) && (!only || only.has(n)))) : only, repeat, throttle,
+process.exit(await runAll({ script: fileURLToPath(import.meta.url), names: Object.keys(cases), only: skip.length ? new Set(Object.keys(cases).filter((n) => !skip.includes(n) && (!only || only.has(n)))) : only, repeat, throttle,
   preview: () => preview(dist), env: { PACER_FFMPEG: ffmpeg }, o: options(args) }).catch((e) => (console.error(e.message), 2)))

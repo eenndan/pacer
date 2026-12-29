@@ -8,9 +8,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BESIDE, databaseAt, lastOn, open, servedBy, STATE } from './state.mjs'
 
-const here = new URL('..', import.meta.url).pathname, root = join(here, '..'), args = process.argv.slice(2), USE = 'npm run update [-- [back] [--state <folder>] [--copies <folder>] [--was <commit>] [--even-so]]'
+const here = fileURLToPath(new URL('..', import.meta.url)), root = join(here, '..'), args = process.argv.slice(2), USE = 'npm run update [-- [back] [--state <folder>] [--copies <folder>] [--was <commit>] [--even-so]]'
 const say = (s = '') => console.log(s), stop = (...why) => { for (const w of why) console.error(w); process.exit(1) }
 const named = {}; let back = false
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === 'back') back = true; else if (a === '--even-so') named[a] = true; else if (['--state', '--copies', '--was'].includes(a) && args[i + 1]) named[a] = args[++i]; else stop(USE) }

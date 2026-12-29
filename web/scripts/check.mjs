@@ -5,15 +5,17 @@
 import { spawn } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deal } from './edge-runner.mjs'
 
-const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modules/.bin/tsx')
+const web = fileURLToPath(new URL('..', import.meta.url)), tsx = join(web, 'node_modules/.bin/tsx')
 const CHECKS = {
   changes: ['node', 'scripts/changes_check.mjs'],
   css: ['node', 'scripts/css_check.mjs'],
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
   texts: ['node', 'scripts/texts_check.mjs'],   // the drafts of the privacy text and the rules say what the code does
+  paths: ['node', 'scripts/paths_check.mjs'],
   focus: ['node', 'scripts/focus_check.mjs'],
   said: ['node', 'scripts/said_check.mjs'],
   look: ['node', 'scripts/look_check.mjs'],

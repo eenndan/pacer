@@ -6,9 +6,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const BASE = process.env.PACER_SERVER ?? 'http://localhost:8871', shots = process.argv[2], web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-left-'))
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8871', shots = process.argv[2], web = fileURLToPath(new URL('../..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-left-'))
 const MAKE = `import sys, datetime as dt; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/scripts']
 import make_line_film as ml
 from studio.dev import synth_gopro as sg

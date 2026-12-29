@@ -2,7 +2,7 @@
 // that page gets no frame any more, though its code and its films run on (SRV-94, taped; about once in 450 to 1,000 laps of Watch). That is Chrome's, and nothing in the page ends it, nor
 // a picture taken, another size or scale, a window put away and back, or a call for memory. Its drawing process begun anew does, in half a second, for each page as it stands.
 // Nothing is tried again: the walk goes on in the same page, and the log says that it was so. It takes three to six seconds until that is done, so a wait shorter than that is still red. The
-// name of a corner in Watch stands no longer than five. A second time in one walk is the page's fault: it asks for more than can be painted (smoke.mjs, online-waits.mjs).
+// name of a corner in Watch stands no longer than five. A second time in one walk is the page's fault: it asks for more than can be painted (smoke.mjs, online-waits.mjs, edge-cases.mjs).
 
 /** What a browser is started with for this: otherwise it ends itself at the third time. */
 export const AWAKE = ['--disable-gpu-process-crash-limit']
@@ -18,6 +18,9 @@ async function draws(cdp) {
 
 /** The session of a page and what it says: a frame, none, or null: it went to another page in the middle of it, or is closed, or its code is busy. */
 const looker = (page) => page.context().newCDPSession(page).then((cdp) => () => Promise.race([draws(cdp), wait(8000)]).catch(() => null), () => null)
+
+/** Why nothing went on in a page whose walk ran out of its time, in words: a press waits for two frames, and says no more than that it waits. */
+export const stands = async (page) => { const is = await (await looker(page))?.(); return is ? 'the page draws' : is === false ? 'the page gets no frame, and its own code has time: Chrome draws it no more' : 'the page did not say whether it draws: its own code is busy, or it was going to another page' }
 
 /** Looks after each page it is given, until that is closed. `woke(page)` is told of each time. `most`: how many looks without a frame, of a good second each, are one too many.
  *  `rest`: ms from one look to the next while all is well; looking costs too, where the machine has more to do than it can. */

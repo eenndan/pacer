@@ -2,11 +2,12 @@
 //   npm run try -- <part of a name> …   those alone · --part 1/2   the first of two parts, each file in exactly one (deal.mjs)
 import { readdirSync, readFileSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { as, BASE } from './client.mjs'
 import { deal } from './deal.mjs'
 import { stateOf } from './state.mjs'
 
-const here = new URL('.', import.meta.url).pathname, asked = process.argv.slice(2), at = asked.indexOf('--part'), [part, parts, more] = at < 0 ? [1, 1] : (asked.splice(at, 2)[1] ?? '').split('/').map(Number)
+const here = fileURLToPath(new URL('.', import.meta.url)), asked = process.argv.slice(2), at = asked.indexOf('--part'), [part, parts, more] = at < 0 ? [1, 1] : (asked.splice(at, 2)[1] ?? '').split('/').map(Number)
 if (asked.some((a) => a.startsWith('--')) || more !== undefined || !(Number.isInteger(part) && Number.isInteger(parts) && part >= 1 && part <= parts)) { console.error('names, and --part I/N, 1 ≤ I ≤ N'); process.exit(2) }
 const src = readFileSync(`${here}../src/methods.ts`, 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'), out = {}
 new Function('out', src)(out)

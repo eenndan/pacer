@@ -2,9 +2,10 @@
 // source says; at 32 px every size of text is larger, and no text is left behind in px.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { textCss, textJs } from './text-plugin.mjs'
 
-const web = new URL('..', import.meta.url).pathname, wrong = []
+const web = fileURLToPath(new URL('..', import.meta.url)), wrong = []
 const files = readdirSync(join(web, 'src'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => join('src', f)).concat('index.html')
 /** rem as px at a default of `root`, and a sum of two worked out. */
 const at = (css, root) => css.replace(/(\d*\.?\d+)rem\b/g, (_, n) => `${+(n * root).toFixed(3)}px`).replace(/calc\((-?[\d.]+)px \+ ([\d.]+)px\)/g, (_, a, b) => `${+(+a + +b).toFixed(3)}px`)

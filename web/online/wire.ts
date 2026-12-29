@@ -89,6 +89,8 @@ const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeRe
  *  its way was asked a second time, the lap one opens too (SRV-94). */
 const KEEPS = 'more/kept/put', BY_KEPT = / social\/(activity|unread)\b/
 export const keptChanged = (): void => { for (const k of [...going.keys()]) if (BY_KEPT.test(k)) going.delete(k) }
+/** What is on its way of a conversation was asked before the line stood. */
+export const talkChanged = (): void => { for (const k of [...going.keys()]) if (/ community\/messages\//.test(k)) going.delete(k) }
 const wrote = (path: string): void => (path === KEEPS ? keptChanged() : changed())
 export const changed = (): void => { going.clear(); dispatchEvent(new Event('pacer:changed')) }   // and what was asked ahead for a page to come goes too (social/kept.ts, SRV-96)
 addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back

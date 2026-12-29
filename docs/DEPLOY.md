@@ -12,7 +12,7 @@ Every step in its order, for somebody who never ran a server; the sections after
 typed and answered as it says. What is marked **theirs** needs the account, and nobody has tried it: the commands are those of wrangler 4.177, the program from Cloudflare that comes along in step 1. Where one of them answers something else than it says here, stop and read it; none of them has to be hurried.
 
 What the words mean: the *Worker* is our program on their machines. The *database* (D1) has everything but the films and pictures; those are in the *bucket* (R2). A *migration* is one step in which the database gets its tables, in the order of their numbers. The *terminal* is the window commands are typed into.
-What you need: a Mac or Linux with `git` and Node 22 or later (`node --version` says which), an evening (not counting what others are waited for: the texts, the address, more mails), and for the real thing the three decisions that no program can take: who answers for the data, the terms and privacy text, and the least age (sections 1 and 6).
+What you need: a Mac or Linux with `git` and Node 22.19 or later (`node --version` says which), an evening (not counting what others are waited for: the texts, the address, more mails), and for the real thing the three decisions that no program can take: who answers for the data, the terms and privacy text, and the least age (sections 1 and 6).
 
 ### All that you decide, type and pay
 
@@ -48,13 +48,15 @@ Everything that comes up in steps 1 to 11, in one place, before you begin; the n
 **What becomes public**, and when. Before step 6 the terms and the privacy text, **with the name and address in it**. With step 3 that the domain is taken (Cloudflare keeps your name and address out of the public register where the ending allows it: look at it before you pay). With step 7 the address of each copy, `try.` too, in the public lists of certificates: whoever finds it can open the page and make an account. From then on the `contact` address, and what
 is put in: **a new lap, its film and its place are for everybody unless its driver chooses otherwise** (your own first one too), and a club, with its people and planned days, can be read without an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 3 and 5). Not public: the sheet, the secret, the database, films that are not shared for everybody.
 
-**1. The program on your machine** (here; five minutes). In the terminal, in a folder of your own that is not on the Desktop:
+**1. The program on your machine** (here; five minutes). In the terminal, in a folder of your own that is not on the Desktop, nor in Documents, iCloud Drive, Google Drive or another that a program carries to the cloud: later everybody's messages lie in it, and what such a program does to a database that is open nobody has tried. A space or an umlaut in its name does no harm:
 
 ```
 git clone --branch web/main https://github.com/eenndan/pacer.git pacer-release
 cd pacer-release/web && npm install
 cd ../server && npm install
 ```
+
+`npm install` may say in yellow that install scripts were blocked or are not covered: none is needed. **On a Mac**: macOS 13.5 or later. Where it asks at the first `git` whether to install the command line developer tools: yes, then the line again. Node comes from nodejs.org (the file that ends in `.pkg`, "LTS") or, if you have Homebrew, by `brew install node`: one of the two, not both.
 
 From now on **every command is typed in this folder, `pacer-release/server`**. wrangler may recommend another program, `cf`: it is not needed.
 
@@ -416,11 +418,11 @@ A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99,
 days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. The migrations then due (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
 in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
-**A server of your own that is in use, brought up to date** (SRV-102). **Not tried: a Mac, and your own folder.** Rehearsed on Linux, on made-up folders of batches 58, 60, 63 and 64, there and back, with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
+**A server of your own that is in use, brought up to date** (SRV-102). **Not tried: your own folder.** Rehearsed on made-up folders of batches 58, 60, 63, 64 and 68, there and back, the last and the 60th on a real Mac too (one of GitHub's, macOS 15), and with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
 first. **Who is posting a lap just then** loses nothing: the page says "The server doesn't answer", keeps the words, and "Post" again puts it there, once; a film that is being cut goes up by itself. Only a page that is closed meanwhile has no film for its lap, says so, and how to make it. The server is off for some minutes.
 
-1. Stop the server: Ctrl+C where it runs. Then, in the same folder: `git pull`. It takes what is new on the branch you are on (`git branch --show-current`; `main`, if you never changed it). Where git says that your own changes would be overwritten: `git stash`, and again.
-2. In `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet, so `git switch main`, `git pull`.
+1. Stop the server: Ctrl+C where it runs. Then, in the same folder: `git pull`. It takes what is new on the branch you are on (`git branch --show-current` names it: `web/main` if you began by step 1 above, `main` if you cloned without naming one). Where git says that your own changes would be overwritten: `git stash`, and again.
+2. In `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet: `git switch web/main`, `git pull`.
 3. **UP TO DATE**: go on with 4. **NOT UPDATED**: yours is as it was, and above it stands why; type the line it ends with, start the server, and the old version runs again.
 4. Start the server as you always do (`npm run dev`, with your `--port` if you use one). Then in every browser and on every phone: load the page anew, wait a minute, load it anew once more. The first time still shows the old app, which works meanwhile.
 5. Look for what you know: your laps, a film, your last message. Some things look different or stand elsewhere: `CHANGELOG.md` and `changes/` say what.

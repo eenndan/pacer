@@ -9,11 +9,12 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { asked } from './asked.mjs'
 import { does } from './does.mjs'
 import { own } from './own.mjs'
 
-const args = process.argv.slice(2), has = (a) => args.includes(a), of = (a) => (has(a) ? args[args.indexOf(a) + 1] : undefined), here = new URL('.', import.meta.url).pathname, file = join(here, 'most.json')
+const args = process.argv.slice(2), has = (a) => args.includes(a), of = (a) => (has(a) ? args[args.indexOf(a) + 1] : undefined), here = fileURLToPath(new URL('.', import.meta.url)), file = join(here, 'most.json')
 const SIZE = ['--town', '--laps', '12000', '--people', '3100', '--tracks', '250'], READERS = { most: 'many_7', few: 'many_2900', nobody: undefined }, DOER = 'many_7'
 /* What it does not see: a town has nothing in some tables (words in a day or a duel, highlights, what is laid by, reports, points on a corner), so a question that goes through all of one of those reads nothing here. */
 /** A fifth more, and a few rows: what is counted from "now" is a little other every day. */
