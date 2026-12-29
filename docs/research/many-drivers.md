@@ -534,7 +534,7 @@ What gives way first is still not money: it is the database's 10 GB.
 ## One statement in nearly every page
 
 SRV-99, 2026-12-29. The one that dresses laps to be shown (`lapsBy` in dress.ts) had three questions for "their best here" (one's own, somebody's one follows, a stranger's), twice, each with who has blocked whom in it. The database spent more on *reading* it than on looking: 0.7 of 0.8 ms for one lap. Now there are two, one for who is not signed in, and the index each is to
-take is named, so that thirty others are not weighed. Comments that somebody does not find, for they have blocked who wrote them, are asked for only by who has a block. And whom a reader has a block with is read once for all who ever held a record, where each of them was looked up twice. (The same for the laps themselves was tried and taken out: for who has many blocks it read a quarter more rows, and `npm run most` was red.)
+take is named, so that thirty others are not weighed. Comments that somebody does not find, for they have blocked who wrote them, are asked for only by who has a block, by the ids and counts at hand (read off the laps once more it was 370 rows a leaderboard, and `most` was red once SRV-98's question of who is alone there had come in). And whom a reader has a block with is read once for all who ever held a record, where each of them was looked up twice. (The same for the laps themselves was tried and taken out: for who has many blocks it read a quarter more rows, and `npm run most` was red.)
 
 | median ms (SQLite alone, on the store of 20,000 drivers) | one lap | thirty |
 |---|---|---|
