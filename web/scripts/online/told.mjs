@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
 let bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}`}`) }
 const host = new URL(BASE).hostname, browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] }), errors = []
 /** Somebody signed in. Their page is opened when it is their turn: five on Home at once, films and all, left a small machine no time for a picture of the first. */
 async function person(name, viewport, theme = 'light') {
@@ -36,6 +36,19 @@ try {
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
   await boss.page.waitForTimeout(800)
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
+  // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
+  const old = `rc-told-${salt}-aaaaaa`; let late = 0
+  for (const [what, path] of [['the races', 'more/races/of'], ['the days', 'more/clubs/days'], ['the last race', 'more/races/at']]) {
+    if (path === 'more/races/at') await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: new Date(Date.now() - 864e5).toISOString().slice(0, 10), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
+    late = 0; await boss.go('#/clubs'); await boss.page.route(`**/api/${path}`, async (r) => { late++; await new Promise((ok_) => setTimeout(ok_, 1500)); await r.continue().catch(() => {}) }); await boss.go(`#/club/${club.id}`)
+    const seen = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) seen.push(Math.round(b.y)); await boss.page.waitForTimeout(100) }
+    ok(`${what} come late: it is there, and stays where it is`, late && seen.length > 3 && Math.max(...seen) - Math.min(...seen) < 30, `asked ${late}: ${seen.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
+  }
+  await boss.ask('more/races/drop', old)
+  // One that never comes takes the news with it for a while only.
+  await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
+  ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
+  await boss.go('#/clubs'); await boss.go(`#/club/${club.id}`); await say.waitFor()
   await boss.shot('1-club')
   await say.click()
   await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')
