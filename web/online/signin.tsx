@@ -141,7 +141,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
 }
 
 /** The whole way in. `prove`: to the account that is signed in, once more. */
-export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean; /** Something was pressed and waits for it: nothing more is asked. */ act?: boolean }) {
+export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean; /** Something was pressed and waits for it: nothing more is asked. */ act?: boolean; /** What that is for. */ why?: string }) {
   const { prove } = props
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
   const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
@@ -174,6 +174,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const byMail = !prove ? <><input type="email" name="email" class="si-mail" inputMode="email" autocomplete="email" autocapitalize="none" spellcheck={false} maxLength={254} placeholder="E-mail" aria-label="E-mail" value={email} onInput={(e) => { write(e.currentTarget.value); say(null) }} />{send}</> : prove.email ? send : null
   return (
     <form class="si" onSubmit={mail} noValidate>
+      {props.why ? <p class="si-why">{props.why}</p> : null}
       <p class="k-meta">{prove ? 'You signed in a while ago, and this is about your account.' : props.out ? 'You were signed out. Sign in, and it goes on from here.' : 'No password: a code comes by mail. New here? This makes your account.'}</p>
       {first ? byKey : byMail}
       <Wrong line={error} />
@@ -189,12 +190,20 @@ let open: Promise<boolean | null> | null = null
 /** Opens the way in, unless somebody is signed in and has a name. Whether there is somebody at the end; one sheet, however many ask. */
 export const signInFirst = (): Promise<boolean> => enters().then((there) => there ?? new Promise(() => {}))
 /** The same; null: it is another person than this page was of, and it begins anew. */
-export const enters = async (out = false): Promise<boolean | null> => (AS ? (toast(ONLY), false) : open ??= way(out).finally(() => { open = null }))
-async function way(out: boolean): Promise<boolean | null> {
+export const enters = async (out = false, path = ''): Promise<boolean | null> => (AS ? (toast(ONLY), false) : open ??= way(out, path).finally(() => { open = null }))
+/** What it is for, by what was pressed: "Sign in" and a field for an address stood there after "Join the club", and two of three would have gone (SRV-101). */
+const SENT = 'What you wrote is kept: sign in, and it is sent.'
+const FOR: Record<string, string> = {
+  'social/joinClub': 'To join the club: then its next dates and its news are on its page, and you can say that you come.',
+  'social/follow': 'To follow a driver: then their new laps are on your Home.',
+  'social/like': 'A like is from somebody: sign in, and yours is given.', 'social/comment': SENT, 'community/places/commentAt': SENT, 'social/save': 'To save it: then you find it under Me, on any device.',
+  'community/puzzle/guess': 'Your answer is kept: sign in, and you see how it was.',
+}
+async function way(out: boolean, path: string): Promise<boolean | null> {
   const was = owner(), other = (): boolean => { const is = !!was && !!who() && who() !== was; if (is) turnOver(); return is }, s = await state()
   if (s.me && !s.fresh) return other() ? null : true
   let there = false
-  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} act done={() => { there = true; close() }} />)
+  await openSheet({ title: s.fresh ? 'Your profile' : 'Sign in' }, (close) => <SignIn out={out} why={out ? undefined : FOR[path]} act done={() => { there = true; close() }} />)
   // Also where the sheet was shut before the last step: they are signed in by then.
   return other() ? null : there
 }

@@ -68,7 +68,7 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path) || isLeft()) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     // The one who types a code from a mail may lose this page to it.
-    const there = await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).enters(!!was), was)
+    const there = await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).enters(!!was, path), was)
     // What one person meant to do is not done in the name of another who signed in instead.
     if (there === null) return new Promise(() => {})
     if (was && who() && who() !== was) { turnOver(); return new Promise(() => {}) }

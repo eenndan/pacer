@@ -47,6 +47,8 @@ const input = document.getElementById('file') as HTMLInputElement
 /** WEB-102: an opened recording is at #/analyse, so Back leads to Home and the laps still loading there stop. */
 const toAnalysis = (): void => void (location.hash = '#/analyse')
 const asked = new URLSearchParams(location.search)
+import { hasRecordings } from './social/hasRecordings'
+import { ownLap } from './social/ownLap'
 /** The boot chunk: asked for in one place, so the import is written once. */
 const theApp = () => import('./app/boot')
 /** The last file seen that is no recording: the one to name when nothing else came (WEB-151). */
@@ -245,6 +247,9 @@ addEventListener('drop', (e) => {
 // <input> elsewhere (Safari, Firefox), whose Files carry no handle.
 /** A friend's lap, not a recording: social/dropped.ts opens it. */
 const isLap = (f: { name: string }): boolean => /\.pacerlap$/i.test(f.name), lapsGo = (laps: File[]): void => void dispatchEvent(new CustomEvent('pacer:laps', { detail: laps }))
+/** The files were opened and shut again by somebody who never had a recording here: they have none, and are told what it takes (SRV-101). */
+let told = false   // the files were opened from there
+const none = (): void => { if (!told && !hasRecordings() && document.getElementById('drop') /* no recording is open */) ownLap() }
 async function pick(): Promise<void> {
   if (!window.showOpenFilePicker) return input.click()
   let picked: FileSystemFileHandle[]
@@ -256,17 +261,19 @@ async function pick(): Promise<void> {
   } catch (e) {
     // Cancelled; anything else (a policy block, say) falls back to the plain input.
     if ((e as DOMException)?.name !== 'AbortError') input.click()
+    else none()
     return
   }
   if (picked.every(isLap)) return lapsGo(await Promise.all(picked.map((h) => h.getFile())))
   const out: ChapterFile[] = []
   take(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
 }
-document.getElementById('choose')!.addEventListener('click', () => void pick())
+document.getElementById('choose')!.addEventListener('click', () => { told = false; void pick() })
 // "Add video" of the Create sheet (social/nav.ts), from any page and over an open recording too.
-addEventListener('pacer:add', () => void pick())
+addEventListener('pacer:add', (e) => { told = (e as CustomEvent).detail === 'film'; void pick() })
 // One that is kept here, pressed on Home or in the library before the list below has come (SRV-100): without its files, for those go another way (social/installed.ts dropHandles).
 addEventListener('pacer:kept', (e) => void start(Promise.resolve({ files: [], ...(e as CustomEvent<BootOptions>).detail })))
+input.addEventListener('cancel', none)
 input.addEventListener('change', () => {
   if (!input.files?.length) return
   const all = [...input.files], files = fromFileList(input.files)
