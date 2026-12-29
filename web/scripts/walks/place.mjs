@@ -42,4 +42,17 @@ export default {
     expect(!(await page.locator('.tp-find').count()), 'a stranger is told what to find')
     expect(/Best laps of the middle \d+ of \d+ Senior drivers/.test(await row(page, 'Usual').innerText()), await row(page, 'Usual').innerText())
   } },
+  /** The place kept for the facts is as tall as they are: the tabs slid 47 px as they came, and who pressed "Corners" just then pressed nothing. */
+  'a-tracks-tabs-stay': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go }) => {
+    await page.addInitScript(() => { window.__at = []; const f = () => { const e = document.querySelector('.tp-tabs'); if (e) window.__at.push(Math.round(e.getBoundingClientRect().top + scrollY)); requestAnimationFrame(f) }; f() })
+    for (const who of ['', '?social-as=apex_otter']) {
+      await page.goto('about:blank')
+      await go(`${who}#/track/quillmere`)
+      await row(page, 'Track').filter({ hasText: '8 corners' }).waitFor()
+      if (who) await row(page, 'Quicker').locator('b').waitFor()
+      await page.waitForTimeout(300)
+      const at = await page.evaluate(() => window.__at)
+      expect(Math.max(...at) - Math.min(...at) <= 22, `${who ? 'with a lap there' : 'a stranger'}: the tabs stood at ${[...new Set(at)].join(', ')}`)   // half of their height
+    }
+  } },
 }

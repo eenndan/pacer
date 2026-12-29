@@ -237,7 +237,7 @@ export default function TrackView(props: { id: string; q?: string }) {
       {wide && top ? <Holder key={top.id} r={holds!} post={top} mine={t.data.own.find((p) => p.vehicleClass === cls) ?? null} /> : null}
       </div>
       {t.data.day ? <Later quiet load={aDay} with={{ track: id, first: t.data.day }} /> : null}
-      <Place track={track} cls={cls} me={me} regulars={regulars} />
+      <Place track={track} cls={cls} me={me} regulars={regulars} lap={t.data.own.some((p) => p.vehicleClass === cls)} />
       <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { toTop(); open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
       {tab === 'board' ? (
         <div class={wide ? 'tp-two' : 'tp-one'}><div class="tp-main">

@@ -22,7 +22,7 @@ async function cornersOf({ outline }: Track): Promise<string> {
   return corners.length ? `${plural(corners.length, 'corner')}${left && right ? `, ${left} left and ${right} right` : left ? ', all left' : ', all right'}` : ''
 }
 
-export function Place(props: { track: Track; cls: VehicleClass | null; me: User | null; regulars: Regular[] }) {
+export function Place(props: { track: Track; cls: VehicleClass | null; me: User | null; regulars: Regular[]; /** The reader has a lap there, and with it two rows more. */ lap: boolean }) {
   const { track, cls, me } = props
   const corners = useAsync(() => cornersOf(track), [track.id]), there = useAsync(() => here(track), [track.id], 'still')
   // Of the leaderboard of that class both what is usual and the reader's own lap: their quickest of all may be of another class.
@@ -34,8 +34,8 @@ export function Place(props: { track: Track; cls: VehicleClass | null; me: User 
     return { usual: b.middle ?? (b.next ? null : middleOf(b.items.map((e) => e.post.lapTimeS))), mine: own?.post, place: own && `${nth(own.rank)} of ${b.total}${by ? `, ${secs(s)} ${i ? 'behind' : 'ahead of'} ${by.post.author.name}${near ? ', too close for GPS to be sure' : ''}` : ''}` }
   }, [track.id, cls, me?.id])
   const { usual, mine, place } = board.data ?? {}, find = useAsync(async () => (mine && me ? (await import('./toFind')).toFind(track, mine, me) : 'none'), [track.id, mine?.id, me?.id])
-  // All at once, so that nothing under them moves twice.
-  if ([corners, there, board].some((x) => x.data === null && !x.error)) return <div class="tp-place k-skel" aria-busy="true" />
+  // All at once, so that nothing under them moves twice; and the place that is kept is as tall as they will be, or the tabs slid from under the press (up to 133 px).
+  if ([corners, there, board].some((x) => x.data === null && !x.error)) return <div class="tp-place k-skel" data-lap={props.lap || undefined} aria-busy="true" />
   const got = find.data, clubs = (there.data?.clubs ?? []).map((k) => ({ ...k, next: k.days?.find((d) => !over(d.on, d.at)) })), told = clubs.filter((k) => k.next || k.club.member), closed = clubs.filter((k) => !told.includes(k)), others = there.data?.others ?? [], most = props.regulars.filter((r) => r.laps > 1).slice(0, 3)
   const at = (c: Club) => <a class="soc-link" href={to.club(c.id)}>{c.name}</a>
   return (
