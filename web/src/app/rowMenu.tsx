@@ -82,9 +82,11 @@ const exported = (detail: { lap: number; pass?: { lapN: number; key: number } })
 
 /** SRV-100: a lap out of every figure by the driver's word, or back. */
 export async function count(s: Session, l: Lap, yes: boolean): Promise<void> {
-  const [{ leaveOut }, { toast }] = await Promise.all([import('./Sectors'), import('../kit/toast')])
+  const [{ leaveOut }, { toast }, { focusBack }] = await Promise.all([import('./Sectors'), import('../kit/toast'), import('../kit/back')])
   leaveOut(s, l, !yes, (ok) => {
     if (!ok) return toast(yes ? 'That did not work. Try again.' : `Lap ${l.n} stays: without it there is no lap that counts, or the last change is still being worked out.`, { bad: true })
+    const t = document.querySelector('.laps table')
+    focusBack(t, t)   // its row goes, and with it the button that was pressed
     toast(yes ? `Lap ${l.n} counts again` : `Lap ${l.n} doesn't count any more`, yes ? {} : { ms: 10000, action: { label: 'Undo', run: () => { const now = s.laps.find((x) => x.n === l.n); if (now) void count(s, now, true) } } })
   })
 }

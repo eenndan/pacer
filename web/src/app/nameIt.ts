@@ -3,6 +3,7 @@ import { tokenOf } from '../social/mine'
 import type { SessionRecord } from '../store/sessions'
 import { store } from './store'
 
+/** One whose laps are gone wants its file first, and that is looked for. */
 const WAIT_MS = 180_000
 export async function nameIt(rec: SessionRecord): Promise<void> {
   const [{ openKept }, { toast }, { saveAsTrack }] = await Promise.all([import('../social/Library'), import('../kit/toast'), import('./saveTrack')]), token = tokenOf(rec)
@@ -16,6 +17,6 @@ export async function nameIt(rec: SessionRecord): Promise<void> {
     return true
   }
   await openKept(rec, (line) => { if (line) toast(line, { bad: true }) })
-  const until = Date.now() + WAIT_MS, look = (): void => { if (!ask() && Date.now() < until && (location.hash === '#/analyse' || Date.now() < until - WAIT_MS + 5000)) setTimeout(look, 150) }
+  const until = Date.now() + WAIT_MS, look = (): void => { if (!ask() && Date.now() < until) setTimeout(look, 250) }
   look()
 }

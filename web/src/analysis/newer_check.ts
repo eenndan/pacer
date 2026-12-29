@@ -60,6 +60,8 @@ for (const name of ['nothing wrong', 'an older camera, 18 a second', 'a roof ove
   is([lap(on).hand, on.laps.filter((l) => l.hand).length], [true, 1], 'by another line it is the lap that has its middle')
   is(newer({ ...o }, core).session.laps.filter((l) => l.hand).map((l) => l.n), [lap(o).n], 'read again it is out still')
   is(lapsOf(cut.analysis.recut(line, false, []).session), lapsOf(s), 'and counted again')
+  const kept = newer({ ...o, track: s.track }, core).session
+  is([kept.track.name, kept.track.provisional, lap(kept).hand], [s.track.name, false, true], 'a track that is known stays so')
 }
 const of = (...t: number[]) => ({ laps: t.map((timeS, i) => ({ n: i + 1, timeS, valid: true })), summary: { fastestN: t.length ? t.indexOf(Math.min(...t)) + 1 : null } }) as unknown as Session
 is([changes(of(316.179), of(43.9, 44)), changes(of(), of(43.9)), changes(of(43.9), of()), changes(of(43.9, 44), of(43.92, 44)), changes(of(43.9, 44, 45), of(43.9, 44)), changes(of(), of()), changes(of(43, 44), of(43.5, 44))],

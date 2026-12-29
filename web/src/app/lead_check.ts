@@ -70,8 +70,8 @@ is(firstOf(page(none), [row('carry more apex speed (−1.6 km/h)', '+0.08 s')]).
 // SRV-100: where a usual lap loses, though no corner is weak
 const even = (...c5: number[]) => ({ summary: { fastestN: 1, spreadS: 0.2 }, corners: { list: [{ n: 4 }, { n: 5 }] }, laps: [2, ...c5].map((timeS, i) => ({ n: i + 1, clean: true, corners: [{ timeS: 3 + (i ? 0.02 : 0) }, { timeS }] })) }) as never
 const uoff = 'Your usual lap is 0.20 s off your best, '
-is(['2.06,2.05,2.07,2.06', '2.15,2.14,2.15,2.16', '2.15,2.14,2.05,2.16', '2.02,2.02,2.02,2.02'].map((t) => usually(even(...t.split(',').map(Number)))), [{ says: `${uoff}most of it in corner 5: 0.06 s. One lucky lap makes as much. `, at: [5] },
-  { says: `${uoff}most of it in corner 5: 0.15 s. No other lap came near your best there, so it may have been luck. `, at: [5] }, { says: `${uoff}most of it in corner 5: 0.15 s. On 1 other lap you came near your best there. `, at: [5] }, { says: `${uoff}a little in every corner. `, at: [] }], 'where it goes')
+is(['2.06,2.05,2.07,2.06', '2.15,2.14,2.15,2.16', '2.15,2.14,2.05,2.16', '2.02,2.02,2.02,2.02'].map((t) => { const { says, at } = usually(even(...t.split(',').map(Number)))!; return { says, at } }), [{ says: `${uoff}the most in corner 5: 0.06 s. One lucky lap makes as much. `, at: [5] },
+  { says: `${uoff}the most in corner 5: 0.15 s. No other lap came near your best there, so it may have been luck. `, at: [5] }, { says: `${uoff}the most in corner 5: 0.15 s. On 1 other lap you came near your best there. `, at: [5] }, { says: `${uoff}with no corner to name. `, at: [] }], 'where it goes')
 is([usually(even(2.1)), usually(page(none))], [null, null], 'too few laps, or none')
 is(firstOf(page(none), []), { lead: null, fades: '', none: '' }, 'nothing known of corners, nothing said')
 const note = "Slow exit costing the most: C4. Your usual exit is 7.0 km/h under your best lap's, and the C4 → C5 straight after it takes 0.31 s longer than its best."

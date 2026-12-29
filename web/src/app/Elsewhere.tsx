@@ -31,6 +31,7 @@ async function other(s: Session): Promise<number | null> {
 export default function Elsewhere({ s, best }: { s: Session; best: string }) {
   const [at, set] = useState<string[]>([]), [day, was] = useState<number | null>(null)
   useEffect(() => { let on = true; void other(s).then((d) => { if (!on) return; if (d) was(d); else void mine().then((l) => { if (on) set(l) }, () => {}) }, console.warn); return () => { on = false } }, [s])
-  if (day) return <p class="db-why">Another way round here than on {new Date(day).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}, so the two days can’t be compared: {best} is your best on this one.</p>
+  const then = day ? new Date(day) : null, today = then?.toDateString() === new Date(s.stats?.report?.wall ?? 0).toDateString()
+  if (then) return <p class="db-why">Another way round here than {today ? `at ${then.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' })}` : `on ${then.toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}`}, so the two {today ? 'runs' : 'days'} can’t be compared: {best} is your best on this one.</p>
   return at.length ? <p class="db-weak db-line">A new track to Pacer: nothing here to compare with your laps at {at.length > 2 ? `${at[0]} and ${at.length - 1} others` : at.join(' and ')}.</p> : null
 }
