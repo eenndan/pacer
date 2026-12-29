@@ -1,0 +1,30 @@
+# The desktop's Python as far as Linux can ask it, for a pull request into web/main (SRV-94). ci.yml runs on Macs and only for what goes to `main`: a test that stood in no runner, a document with
+# a wrong word or a line `ruff` refuses came to light a batch later, with everybody waiting. Under a minute, with nothing built; the Mac asks all of it again.
+name: web, python
+on:
+  pull_request:
+    branches: [web/main]
+    # Whatever it changes: the figures and the words that are held here stand in web/ and server/ too, and `ruff` reads the Python of all.
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: web-python-${{ github.head_ref }}
+  cancel-in-progress: true
+jobs:
+  python:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      # ruff as pixi.lock has it (tests/test_unbuilt.py holds the two together).
+      - run: pip install numpy==2.* ruff==0.15.22
+      - run: ruff check .
+      - run: python web/scripts/public_check.py
+        if: ${{ !cancelled() }}
+      - run: python tests/_unbuilt.py
+        if: ${{ !cancelled() }}

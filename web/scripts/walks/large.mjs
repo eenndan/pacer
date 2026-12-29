@@ -60,6 +60,10 @@ export const stands = (page, most = 10_000) => page.evaluate(async (most) => {
  *  run again looks at the same. `LARGE_THIRD=0`, 1 or 2: that one by hand. */
 export const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
 export const FEW = third !== null
+/** Which third a page is of: all that begin with the same word together, for they have the same sheets, and were pressed twice where they were torn apart. The nine with most to press are dealt here by what they
+ *  cost, and any other by its letters, whatever was met before it: by every third page one third had 75 presses and the others 41 and 51, and was called stuck at 180 s where they took 90 (#1844). */
+const DEALT = [['', 'messages', 'watch'], ['compare', 'lap'], ['me', 'club', 'learn', 'analysis']]
+const thirdOf = (r) => { const word = r.slice(2).split(/[/?]/)[0], is = DEALT.findIndex((some) => some.includes(word)); return is >= 0 ? is : ([...word].reduce((n, c) => n + c.charCodeAt(0), 0) + 2) % 3 }
 const every = (how, size, standard) => async ({ page, ctx, go }) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
   await oneHour(page)
@@ -77,10 +81,9 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
     for (const b of bad) wrong.add(`${r} at ${how}, "${name}": ${b}`)
   }
   const calm = () => page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {})
-  let nth = 0
   for await (const r of addresses(page)) {
     // The links of all are read all the same: a page is found by those before it.
-    if (FEW && nth++ % 3 !== Number(third)) { await go(`?social-as=apex_otter${r}`); continue }
+    if (FEW && thirdOf(r) !== Number(third)) { await go(`?social-as=apex_otter${r}`); continue }
     await go(`?social-as=apex_otter${r}`)
     await calm()
     for (let turn = 0; turn < 60; turn++) {
@@ -106,8 +109,8 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
     }
   }
   expect(!wrong.size, `${wrong.size}: ${[...wrong].slice(0, Number(process.env.LARGE_MOST ?? 15)).join('\n        ')}`)
-  expect(opened > (FEW ? 5 : 25), `only ${opened} were opened: is it looked at any more?`)
-  return `${opened} sheets${FEW ? `, of the pages ${Number(third) + 1}, ${Number(third) + 4}, ... of every three` : ''}`
+  expect(opened > (FEW ? 10 : 25), `only ${opened} were opened: is it looked at any more?`)
+  return `${opened} sheets${FEW ? `, of the ${['first', 'second', 'last'][third]} third of the pages` : ''}`
 }
 export default {
   'every-sheet-at-400': { as: {}, walk: every('400 %', { width: 320, height: 256 }, 16) },
