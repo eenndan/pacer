@@ -118,4 +118,46 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
     await page.waitForTimeout(3000)
     await on('region', 'C8 in full').waitFor({ timeout: 3000 }).catch(() => { throw new Error('the link is lost: the page is where it was') })
   },
+  // The same with a link to other laps, longer than the write waits: the ones before them were written over the link (SRV-104.42; `friend-returns` on a busy machine).
+  'compare-link-to-others-while-busy': async ({ page, go, step }) => {
+    await page.addInitScript(() => {
+      const frame = window.requestAnimationFrame.bind(window), late = window.setTimeout.bind(window)
+      window.requestAnimationFrame = (f) => (window.__busy ? late(() => frame(f), 1500) : frame(f))
+      window.setTimeout = (f, ms, ...a) => late(f, window.__busy && ms > 20 && ms < 120 ? 1600 : ms, ...a)
+    })
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    await page.locator('.cs-loss li').first().waitFor()
+    await page.waitForTimeout(500)
+    step('the address stays what was asked for until the page has it')
+    const was = await page.evaluate(() => new Promise((done) => {
+      const seen = [], look = setInterval(() => { const h = location.hash.split('?')[0]; if (h !== seen.at(-1)) seen.push(h) }, 10)
+      window.__busy = true
+      location.hash = '#/compare/s156/s50'
+      setTimeout(() => { window.__busy = false }, 2000)
+      setTimeout(() => { clearInterval(look); done(seen) }, 4500)
+    }))
+    expect(was.join() === '#/compare/s156/s50', `the address was ${was.join(', then ')}`)
+    step('and it goes on to be written')
+    await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s50?'))
+    await page.locator('.cs-loss li').first().waitFor()
+  },
+  // The very link the page was opened by, followed once more after another corner was chosen: to the app it is no other address, and it was written over for good (SRV-104.42).
+  'compare-the-same-link-again': async ({ page, go, on, step }) => {
+    const link = '#/compare/s156/s1?p=c6'
+    await go(`?social-as=apex_otter${link}`)
+    await on('region', 'C6 in full').waitFor()
+    step('after another corner')
+    await on('button', 'C2').first().click()
+    await page.waitForURL(/[?&]p=c2(&|$)/)
+    await page.evaluate((h) => { location.hash = h }, link)
+    await page.waitForURL(/[?&]p=c6&/)
+    await on('region', 'C6 in full').waitFor()
+    step('and the other way of writing the same two')
+    await go('#/compare/s156/s1')
+    await page.waitForURL(/s156\/s1\?/)
+    await on('button', 'C2').first().click()
+    await page.waitForURL(/[?&]p=c2(&|$)/)
+    await page.evaluate(() => { location.hash = '#/lap/s1/vs/s156' })
+    await page.waitForURL((u) => u.hash.startsWith('#/compare/s156/s1?'))
+  },
 }

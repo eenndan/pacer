@@ -85,7 +85,8 @@ await after('the holder blocks them', 'own', () => b.ask(S('block'), a.h, true))
 // The book of everybody does not do for them now.
 const second = await after('then one quicker than theirs, slower than whom they do not see', 'own', () => share(d, 58))
 await after('and that is deleted', 'own', () => d.ask(S('remove'), second.id))
-await after('a slower one there, which moves nothing', 'own', () => share(d, 61), false)
+// Of whoever they do not see nobody is told: they stood there alone (SRV-98).
+await after('a slower one there: they are alone no more', 'own', () => share(d, 61))
 await after('no block any more', 'own', () => b.ask(S('block'), a.h, false))
 await after('the holder is shut out', 'own', () => boss.ask('more/staff/ban', b.h, true, 'Not here'))
 await after('and let in', 'own', letIn)
@@ -115,6 +116,12 @@ const only = await after('the only one of a class there', 'own', () => share(a, 
 ok('own: it is said to be', (await lone()) === true)
 const slower = await after('somebody slower comes', 'own', () => share(b, T + 5, { track: { id: track }, vehicleClass: 'Car' }))
 ok('own: it is not said any more', (await lone()) === undefined)
+await after('who came blocks them', 'own', () => b.ask(S('block'), a.h, true))
+ok('own: of whom they do not see nothing is told', (await lone()) === true)
+const latest = await after('a third one comes, slower too', 'own', () => share(d, T + 6, { track: { id: track }, vehicleClass: 'Car' }))
+ok('own: nor are they alone then', (await lone()) === undefined)
+await after('that one goes', 'own', () => d.ask(S('remove'), latest.id))
+await after('no block', 'own', () => b.ask(S('block'), a.h, false))
 await after('and goes', 'own', () => b.ask(S('remove'), slower.id))
 
 // ---- who they are, and the tracks

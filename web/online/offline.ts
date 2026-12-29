@@ -8,11 +8,11 @@ const heard = new Set<() => void>()
 const missing = new Set<() => void>()
 /** Runs `f` once the server answers again. */
 export function whenBack(f: () => void): void { if (out) heard.add(f); else setTimeout(f, 0) }
-/** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty). A refusal by the server is not. */
+/** What did not load for want of a line is asked for again by itself (instead.mjs: Failed, Empty), also where the line was back before that was given up. A refusal by the server is not. */
 export function useBack(f: (() => void) | undefined): void {
   const now = useRef(f)
   now.current = f
-  useEffect(() => { if (!out || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
+  useEffect(() => { if (!(out || gave) || !f) return; const again = () => now.current?.(); missing.add(again); return () => void missing.delete(again) }, [!f])
 }
 export const isOut = (): boolean => out
 /** A read waits so long for the line, and the page with it; then the page says so, and has it once the line is back. Not where the app was opened
@@ -67,14 +67,15 @@ window.pacerFile = (go) => {
 for (const [go, ok, no] of before) window.pacerFile(go).then(ok, no)
 document.getElementById('fell')?.remove()   // said before this file was here (instead.mjs)
 
-/** Something this page asked for did not come, and the page went on without it. */
+/** Something this page asked for did not come, and the page went on without it. Asked for again as the line comes back; and if that was before it was given up, now, once the other parts have given up too (SRV-94). */
 let gave = false
-export const gaveUp = (): void => { gave = true }
+export const gaveUp = (): void => { gave = true; if (!out) setTimeout(() => { if (gave && !out) fetchAgain() }, 300) }
 addEventListener('hashchange', () => { gave = false })
 /** Whether the page may be made anew: not under somebody's words, a sheet or a film that runs. Nor while something is on its way: it has left its field, and comes back there if nobody answers. One late answer
  *  of before was enough: the conversation was made anew without a line, and stood there without a field and without the words.
  *  Nor under two laps in Watch, which have no address to come back to, and ask again by themselves (watch/askUntil.ts). */
-const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && ![...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
+const free = (): boolean => !sending && !document.querySelector('dialog[open], main.soc [data-going], .w-item.two:not([inert])') && ![...document.querySelectorAll<HTMLInputElement>('main.soc :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=file]))')].some((e) => e.value !== e.defaultValue) && !plays()
+const plays = (): boolean => [...document.querySelectorAll('video')].some((v) => !v.paused && v.isConnected && !!v.closest('main.soc'))
 /** As if it were pulled down (src/social/touch.ts), and stays where it is. */
 function anew(): void {
   const y = scrollY, end = Date.now() + 4000
@@ -88,8 +89,17 @@ function anew(): void {
 /** The page is made anew when a question asked now is answered. What was on its way as the line went may still come, and was taken for its return: a conversation was made anew, did not load, and stood there without
  *  its words and the field for the next ones (SRV-102). */
 async function sure(): Promise<void> {
-  if (!(await there())) { gave = true; return reached(false) }
+  const at = location.hash, is = await there()
+  if (location.hash !== at) return is ? undefined : reached(false)   // gone on meanwhile: that page has what it lacks to itself
+  if (!is) { gave = true; return reached(false) }
   if (!out && free()) anew()
+  else later()   // it still is to be: crossed off here, nobody asked any more, and the page stood there without what it was opened for (SRV-94)
+}
+/** Made anew as soon as it may be: the line back, and nobody in the middle of something. Not after a film: whoever stops one to look at a frame would lose it. */
+let waits = 0
+function later(): void {
+  gave = !plays()
+  if (gave) waits ||= window.setInterval(() => { if (plays()) gave = false; if (gave && (out || !free())) return; clearInterval(waits); waits = 0; if (gave) fetchAgain() }, 2000)
 }
 const there = (): Promise<boolean> => fetch('/api/more/account/state', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) }).then((r) => r.headers.get('content-type')?.startsWith('application/json') ?? false, () => false)
 function draw(): void {
@@ -109,14 +119,15 @@ function fetchAgain(): void {
     next = 0
     if (out) return
     const all = gave && free(), run = all ? [] : [...missing]
-    gave = false
+    // Where a part says itself that it did not load, that part is asked for, and the page left as it is.
+    if (gave && !all && !run.length) later(); else gave = false
     if (!all && !run.length) return
     ran = Date.now()
     pause = Math.min(pause * 2 || 2000, 6e4)
     for (const f of run) f()
     if (all) void sure()
   }
-  if (Date.now() - ran > pause * 2 + 1e4) pause = 0
+  if (Date.now() - ran > pause * 2 + 5e4) pause = 0   // a question may take 40 s to fail
   if (pause) next = window.setTimeout(go, pause); else go()
 }
 /** Told by every question (wire.ts): it was answered, or not. */

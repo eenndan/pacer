@@ -40,7 +40,7 @@ export const trackOf = (r: TrackRow): Track => ({ id: r.id, name: r.name, countr
 interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; open_ms: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
-  clip: string | null; likes: number; comments: number; cuts: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null; others: number | null
+  clip: string | null; likes: number; comments: number; cuts: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null; alone: number | null
   drove_on: string | null; stood: string | null; own_was: string | null; own_best: number | null; record: number | null; steps: string | null; booked: number; ranks: number; trace: string; clip_t?: string | null
   f_small?: string | null; f_key?: string | null; f_keep?: number | null; f_told?: string | null; f_at?: number | null; f_less?: string | null
 }
@@ -98,6 +98,12 @@ export const unseenOn = (c: Ctx, lap: Sql, said: Sql): Sql => {
 }
 const MANY_SAID = 50
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
+/** Whether nobody but `who` is on that leaderboard, as the reader has it: of somebody who blocked them it is not told by a mark that is missing (SRV-98). In what their laps are marked by, too (marked.ts). The first other
+ *  driver they do see is enough, looked for before and after that one in the order of who drove: past all the laps of `who`, of whom there may be thousands. */
+export const aloneAt = (c: Ctx, track: Sql, cls: Sql, who: Sql): Sql => {
+  const there = (side: '<' | '>'): Sql => sql`EXISTS (SELECT 1 FROM laps e INDEXED BY laps_ranked WHERE e.track_id = b.track_id AND e.vehicle_class = b.vehicle_class AND e.author_id ${new Sql(side, [])} ${who} AND ${ranks('e')} AND ${unblocked(c, new Sql('e.author_id', []))})`
+  return sql`(SELECT CASE WHEN b.drivers < 2 OR NOT EXISTS ${cut(c)} THEN b.drivers = 1 ELSE NOT (${there('<')} OR ${there('>')}) END FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
+}
 /** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
 export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
   const all = [...new Set(ids)]
@@ -118,7 +124,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   const few = all.length <= FEW_BOARDS, [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, EXISTS ${cut(c)} AS cuts, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
     ${c.me ? followed(c, new Sql('l.author_id', [])) : new Sql('0', [])} AS follows, ${mark('lap-like')} AS liked, ${mark('lap-save')} AS saved,
     ${c.me ? sql`(SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1)` : new Sql('NULL', [])} AS goal, ${ranks('l')} AS ranks,
-    (SELECT b.drivers FROM boards b WHERE b.track_id = l.track_id AND b.vehicle_class = l.vehicle_class) AS others,
+    ${aloneAt(c, new Sql('l.track_id', []), new Sql('l.vehicle_class', []), new Sql('l.author_id', []))} AS alone,
     ${own(sql`json_array(e.lap_time_s, e.level_s, e.open_ms, e.id)`, before)} AS own_was, ${own(sql`e.lap_time_s`)} AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
   // Comments that this reader does not find are there only for who blocked somebody, or was (or looks at their own page as anybody does, look.ts: signed out, and yet with blocks): nobody else's question carries that along.
@@ -136,7 +142,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
       id: r.id, author, ...(mine ? { mine: true, ...(r.drove_on ? { droveOn: r.drove_on } : {}) } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
       ...(bare ? {} as { trace: LapTrace } : { trace: traceIn(r.trace) }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - (unseen.get(r.id) ?? 0), likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
-      ...keptIn(r), ...offRecord(r), ...(offRecord(r).toRecordS === 0 && r.others === 1 ? { alone: true as const } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
+      ...keptIn(r), ...offRecord(r), ...(offRecord(r).toRecordS === 0 && r.alone ? { alone: true as const } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
   }

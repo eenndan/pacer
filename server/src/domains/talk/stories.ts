@@ -167,7 +167,8 @@ export const stories = {
     need(c)
     const s = await c.one<{ id: string; by_id: string; body: string }>(sql`SELECT id, by_id, body FROM stories s WHERE id = ${idIn(id)} AND ${seen(c)}`)
     if (!s) return
-    if (s.by_id !== c.who) throw mayNot("That isn't yours to delete.")
+    // Of a lap they may not see any more there is no story to them either (SRV-98).
+    if (s.by_id !== c.who) { if ((await stories.some(c, [s.id]) as Story[]).length) throw mayNot("That isn't yours to delete."); return }
     await c.batch([sql`DELETE FROM stories WHERE id = ${s.id} AND by_id = ${c.who}`, sql`DELETE FROM reactions WHERE of_id = ${`story:${s.id}`}`])
     await announce(c, JSON.parse(s.body) as Body)
   },
