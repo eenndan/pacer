@@ -55,7 +55,7 @@ holds('without a part it is all of them', [...whole.alone, ...whole.beside].sort
 holds('the job asks for its own part', job.includes('npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}'), job)
 const lets = (what, jobs) => { const l = yml.split('\n').find((x) => x.includes(`${what}=false; fi`)) ?? ''; holds(`a merge is let off \`${what}\` once all of it was well`, l.trim() === `if ${jobs.map((n) => `grep -qx ${/ /.test(n) ? `'${n}'` : n} <<< "$did"`).join(' && ')}; then ${what}=false; fi`, l) }
 lets('server', on.map((n) => `server (${n})`))
-// Every job that has its work by \`rest\`, whichever they are.
-lets('rest', [...yml.matchAll(/\n  ([\w-]+):\n    needs: what\n    if: \$\{\{ needs\.what\.outputs\.rest == 'true' \}\}/g)].map((m) => m[1]))
+// Every job that has its work by that word, whichever they are.
+for (const what of ['rest', 'contract']) lets(what, [...yml.matchAll(/\n  ([\w-]+):\n    needs: what\n    if: ([^\n]*)/g)].filter((m) => m[2].includes(`needs.what.outputs.${what} `)).map((m) => m[1]))
 if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; the walks that look at a change; ${tries.length} parts of the server on ${on.length} machines`)
 process.exit(bad ? 1 : 0)

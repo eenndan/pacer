@@ -30,6 +30,8 @@ export interface Target {
   othersReact?(): Promise<void>
   /** A lap they beat one of mine with is made up for it, and goes when mine does (reactions.ts). Not of a target whose others are people. */
   answersGo?: true
+  /** One's best is the quickest of all the laps whoever reads may see, also of those for few: one's own of all one has (SRV-102.9). Absent: of public ones alone, as on a machine where nobody else reads. */
+  bestBySight?: true
   /** A file is opened for somebody who is signed in: the copy is kept on the server, and has to be someone's. */
   needsAccount?: true
   /** The names of the files storage holds for a lap. */
@@ -286,6 +288,7 @@ const server = (): Target => {
       return mine
     },
     as: other,
+    bestBySight: true,
     needsAccount: true,
     clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }),
     othersReact: () => peopleReact((as) => (as ? other(as) : mine)),
