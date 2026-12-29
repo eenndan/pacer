@@ -14,7 +14,7 @@ const args = process.argv.slice(2), of = (a) => (args.includes(a) ? args[args.in
 const stop = (why) => { console.error(why); process.exit(1) }
 for (const [x, what] of [[file, 'export'], [from, 'folder of files']]) if (x && !existsSync(x)) stop(`There is no ${what} at ${x}.`)
 if (!file || !state) stop('npm run away -- <export.sql> [--files <folder>] --state <new folder>')
-if ((state.toLowerCase() + '/').startsWith(join(homedir(), 'Desktop').toLowerCase() + '/')) stop('Not under ~/Desktop: that is not for this.')
+if (`${state}/`.normalize('NFC').toLowerCase().startsWith(`${join(homedir(), 'Desktop')}/`.normalize('NFC').toLowerCase())) stop('Not under ~/Desktop: that is not for this.')
 if (existsSync(state) && readdirSync(state).length) stop(`${state} is not empty. Name a new folder.`)
 let bad = 0
 const ok = (line, is, why = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${line}${!is && why ? `\n       ${why}` : ''}`) }
