@@ -2,7 +2,7 @@
 // later recordings at that place are timed. This recording is of that track from then on. Fetched at the press.
 
 import type { Session } from '../contracts'
-import { NAME_MAX, NoTrack, saveCircuit, tidyName } from '../store/tracks'
+import { circuits, NAME_MAX, NoTrack, saveCircuit, tidyName } from '../store/tracks'
 import { homeOf, refsOf, saveEarth, saveTrack } from '../store/sessions'
 import { form } from './dialog'
 import { adopt, placeOf, say } from './Sectors'
@@ -11,10 +11,15 @@ import { store } from './store'
 export async function saveAsTrack(s: Session, from: HTMLElement, /** WEB-289: asked by itself, once the start line is said to be right. */ asked = false): Promise<void> {
   const { files } = store.get(), where = placeOf(s)
   where.catch(() => {})
-  await form(from, asked ? 'What is this track called?' : 'Save as track', `${s.track.provisional ? '<p class="note">This recording\'s start/finish line was auto-fitted, not confirmed by you. Saving it makes it the trusted line for every future recording at this location — check it on the map first if you\'re unsure.</p>' : ''}` +
-    `<label class="full">Track name<input name="name" maxlength="${NAME_MAX}" autocomplete="off" required></label><p class="note">${asked ? 'Next time here Pacer knows the line. ' : ''}Kept in this browser only.</p>`, 'Save', (d) => {
+  await form(from, asked ? 'What is this track called?' : 'Save as track', `${s.track.provisional && !asked ? '<p class="note">This recording\'s start/finish line was auto-fitted, not confirmed by you. Saving it makes it the trusted line for every future recording at this location — check it on the map first if you\'re unsure.</p>' : ''}` +
+    `<label class="full">Track name<input name="name" maxlength="${NAME_MAX}" autocomplete="off" required></label><p class="note" data-note>${asked ? 'Pacer knows it by this name the next time you drive here. ' : ''}Kept in this browser only.</p>`, 'Save', (d) => {
     const i = d.querySelector('input')!
-    i.value = s.track.name ?? ''
+    const { place } = store.get(), here = place?.s === s ? place.name : '', { unlike } = s.track
+    i.value = s.track.name ?? here
+    // The first name again was typed, and refused, by two of two.
+    if (unlike && !s.track.name) void circuits().then((all) => { const m = all.find((c) => c.name === unlike)?.shape?.lengthM, l = s.laps.find((x) => x.n === s.summary.fastestN); if (m && l && i.value === here) { i.value = `${unlike} ${l.distanceM < m ? 'short' : 'long'}`; i.select() } }).catch(console.warn)
+    // In words of the page, not in its markup: a name is what somebody typed.
+    d.querySelector('[data-note]')!.append(here && !s.track.name ? ` The others here say ${here}. Yours is for you alone, and their laps stay beside yours.` : unlike && !s.track.name ? ` It is another layout than ${unlike}, so it needs a name of its own.` : '')
     i.select()
   }, async (d) => {
     const name = tidyName(d.querySelector('input')!.value)
