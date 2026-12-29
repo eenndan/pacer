@@ -54,6 +54,12 @@ export function collection<T extends Kept>(called: string): Collection<T> {
   }
 }
 
+/** On the shelf of whose page this is, by its name; after signing out nothing is written there any more (mine.ts). */
+export function atOnce<T extends Kept>(called: string): own.AtOnce<T> {
+  const on = (): own.AtOnce<T> => own.atOnce<T>(shelfOf(AS[called] ?? called, mine()))
+  return { get: (id) => (missed() ? undefined : on().get(id)), put: (v) => { if (!missed()) on().put(v) }, drop: (id) => { if (!missed()) on().drop(id) } }
+}
+
 export const dump = async (): Promise<Dump> => (await own.dump()).flatMap(({ c, v }) => { const name = nameOf(c); return name === null ? [] : [{ c: name, v }] })
 export async function restore(all: Dump): Promise<Dump> {
   const id = mine(), fresh = (await own.restore(all.map(({ c, v }) => ({ c: shelfOf(c, id), v })), dueWith(id))).map(({ c, v }) => ({ c: nameOf(c, id)!, v }))

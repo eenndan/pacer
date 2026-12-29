@@ -50,6 +50,13 @@ try {
     await m.go(`#/review/${q.id}`); await m.page.getByText('changed just now').waitFor(); await m.page.getByText('Brake earlier, and let go sooner.').first().waitFor(); if (await m.on('button', 'Change it').count()) return 'its driver may change it'
     await m.go('#/activity'); await m.page.getByText('changed their review').first().waitFor(); await m.shot('activity')
   })
+  await line('a note that was just added stays as the page is loaded anew in that moment, and is nobody else’s in this browser', async () => {
+    await r.go(`#/review/lap:${other.id}`); const add = async (t) => { await r.on('textbox', /^Note at C/).fill(t); await r.page.evaluate(() => { [...document.querySelectorAll('.rw button')].find((x) => /^Add note at/.test(x.textContent.trim())).click(); location.reload() }); await r.page.waitForLoadState() }
+    await add('Kept in the moment.'); await r.page.locator('.rn').getByText('Kept in the moment.').waitFor(); await r.page.waitForTimeout(1500)   // nothing is to come: it is taken from beside the store
+    const left = () => r.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pacer.at-once.'))); if ((await left()).length) return `it lies there still: ${await left()}`
+    const e = await (await r.page.context().newPage()); await e.goto(BASE); await e.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h('eve')); await e.goto('about:blank'); await e.goto(`${BASE}/#/review/lap:${other.id}`); await e.getByRole('textbox', { name: /^Note at C/ }).waitFor(); await e.waitForTimeout(1200); const seen = (await e.locator('main').innerText()).includes('Kept in the moment.')   // nothing is to come: it is another's
+    await e.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h('rob')); await e.close(); await r.page.goto('about:blank'); await r.page.goto(`${BASE}/#/review/lap:${other.id}`); await r.page.locator('.rn').getByText('Kept in the moment.').waitFor(); await r.on('button', /^Take the note out/).first().click(); await r.page.waitForTimeout(700); return !seen || 'another one reads it'   // nothing is to come: it is out
+  })
   await line('the button to send lies over no field', async () => {
     await r.go(`#/review/lap:${other.id}`); const f = r.on('textbox', /^Note at C/); await f.click(); await f.fill('Look up'); await r.page.waitForTimeout(400)
     const [a, b] = await Promise.all([f.boundingBox(), r.page.locator('.rw-send').boundingBox()]); return a.y + a.height <= b.y + 1 || a.y >= b.y + b.height || `field ${JSON.stringify(a)}, button ${JSON.stringify(b)}`
