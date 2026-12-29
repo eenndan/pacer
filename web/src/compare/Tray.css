@@ -33,4 +33,5 @@
 .cs-kit { display: none; } .cs-phone > .cs-setup > .cs-kit { display: inline-flex; gap: 6px; color: var(--fg-2); } .cs-phone > .cs-setup:not([data-open]) > .cs-with { display: none; }
 /* The last of the row stood 4 px past the narrowest phone, in a wider font. */
 @media (max-width: 767px) { .cs-share { flex-wrap: wrap; } }   /* nothing off the edge of a phone, however wide its letters */
+@media (max-width: 374px) { .cs-phone .cs-share > .k-btn:not(.primary) > svg { display: none; } }   /* "Ask" beside "Send": all five on one line */
 .cs-review { justify-self: start; align-self: flex-start; margin-top: var(--s2); }

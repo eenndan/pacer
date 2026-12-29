@@ -92,7 +92,7 @@ function useMedia(m: MediaQueryList): boolean {
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
-const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
+const sends = () => import('../compare/SendTop'), tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
@@ -134,7 +134,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
         <Tray st={st} bare />
-        {two ? <First st={st} /> : null}
+        {two ? <div class="cs-top" data-send={!slots.some((x) => x.local) || undefined}><First st={st} /><Later key="send" quiet load={sends} with={{ st }} /></div> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
         {under_ ? <>{under}
         {tip}
