@@ -1,4 +1,5 @@
 // 6 Reviews (community.md §4.6). Collections: `review-asks`, `reviews`, `review-marks`.
+import { ASKED_MOST } from '../../reviews/limits'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapRef } from '../../social/contracts'
 import { ranked } from '../../social/maths'
@@ -12,10 +13,10 @@ import { play } from '../scenes'
 import { asksScene, reviewsScene } from '../scenes/reviews.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import type { Page, Review, ReviewAsk, ReviewBox, ReviewDraft, ReviewNote, ReviewRequest } from '../types'
+import type { Page, Review, ReviewAsk, ReviewBox, ReviewChange, ReviewDraft, ReviewNote, ReviewRequest } from '../types'
 
 interface KeptAsk { id: string; by: string; postId: string; vs?: string; ask: string; corners: number[]; people?: string[]; clubId?: string; anyone?: true; at: number; closed?: true }
-interface KeptReview { id: string; by: string; of: string; at: number; notes: ReviewNote[]; first: number; summary: string; /** The two laps it is spoken over. */ a?: string; b?: string; talk?: Talk }
+interface KeptReview { id: string; by: string; of: string; at: number; notes: ReviewNote[]; first: number; summary: string; changed?: number; /** The two laps it is spoken over. */ a?: string; b?: string; talk?: Talk }
 const asks = collection<KeptAsk>('review-asks'), kept = collection<KeptReview>('reviews'), marks = collection<{ id: string; by: string; of: string; at: number }>('review-marks')
 /** For useLive. */
 export const REVIEWS = ['review-asks', 'reviews', 'review-marks']
@@ -43,7 +44,7 @@ async function dress(r: Reader, k: Row): Promise<ReviewRequest> {
   const laps = await lapsOf([k.postId, ...(k.vs ? [k.vs] : [])], r), lap = laps.get(k.postId), vs = k.vs ? laps.get(k.vs) : undefined, by = new Set((await marks.list()).map((m) => m.of))
   if (!lap) throw lost('That lap')
   const all = [...(await kept.list()).filter((x) => x.of === k.id && visible(r, { by: x.by }, 'page')), ...(await Promise.all((k.made ?? []).filter((m) => visible(r, { by: m.by }, 'page')).map((m) => made(r, lap, k.vs ? { ...m, vs: k.vs } : m)))).flatMap((x) => x ?? [])].sort((a, b) => a.at - b.at)
-  const reviews = all.map((x): Review => ({ id: x.id, by: r.person(x.by)!, at: x.at, notes: x.notes.map((n) => (by.has(n.id) ? { ...n, done: true as const } : n)), first: x.first, summary: x.summary, ...(x.talk ? { spoken: { a: x.a!, b: x.b!, talk: x.talk } } : {}), ...(by.has(x.id) ? { helped: true as const } : {}), ...(r.sample(x.by) ? { sample: true } : {}) }))
+  const reviews = all.map((x): Review => ({ id: x.id, by: r.person(x.by)!, at: x.at, notes: x.notes.map((n) => (by.has(n.id) ? { ...n, done: true as const } : n)), first: x.first, summary: x.summary, ...(x.changed ? { changed: x.changed } : {}), ...(x.talk ? { spoken: { a: x.a!, b: x.b!, talk: x.talk } } : {}), ...(by.has(x.id) ? { helped: true as const } : {}), ...(r.sample(x.by) ? { sample: true } : {}) }))
   const next = reviews[0] && r.posts.filter((p) => p.author.id === k.by && ranked(p) && p.track.id === lap.track.id && p.vehicleClass === lap.vehicleClass && p.conditions === lap.conditions && p.createdAt > reviews[0]!.at && (!p.droveOn || p.droveOn >= new Date(reviews[0]!.at - 432e5).toISOString().slice(0, 10))).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)[0] /* as the server has it */, after: LapRef | undefined = next && { id: next.id, author: next.author, lapTimeS: next.lapTimeS, createdAt: next.createdAt }
   const corners = k.corners.length || !vs ? k.corners : (await factsOf(lap, vs)).lost.slice(0, 2).map((c) => c.n).sort((a, b) => a - b)
   const club = k.clubId ? await api.club(k.clubId).catch(() => null) : null, users = (k.people ?? []).flatMap((id) => r.person(id) ?? [])
@@ -65,7 +66,7 @@ export async function askReview(d: ReviewAsk): Promise<ReviewRequest> {
   if (people.some((id) => byFile({ id }))) throw no('Whoever came in a lap file reads no requests here. Send them a file.')
   if (lap.visibility === 'private') throw no('Only you can see this lap. Let others see it first.')
   if (lap.visibility === 'followers' && (d.to.anyone || d.to.clubId || people.some((id) => !r.follows(id, r.id)))) throw no('Only followers can see this lap: ask one of them.')
-  if ((d.corners?.length ?? 0) > 3 || people.length > 3) throw no('Three corners and three drivers at most.')
+  if ((d.corners?.length ?? 0) > ASKED_MOST || people.length > 3) throw no(`${ASKED_MOST} corners and three drivers at most.`)
   if (!people.length && !d.to.clubId && !d.to.anyone) throw no('Choose whom to ask.')
   const id = newId('rq', d.key), ask = words(d.ask, 200, 'Ask one question.')
   await asks.change(id, (was) => was ?? { id, by: r.id, postId: d.postId, ...(d.vs ? { vs: d.vs } : {}), ask, corners: [...new Set(d.corners ?? [])], ...(people.length ? { people } : {}), ...(d.to.clubId ? { clubId: d.to.clubId } : {}), ...(d.to.anyone ? { anyone: true as const } : {}), at: Date.now() })
@@ -89,6 +90,16 @@ export async function sendReview(requestId: string, d: ReviewDraft): Promise<Rev
   await kept.change(id, (was) => was ?? v).catch(async (e) => { if (d.sound) await dropSounds(id).catch(() => {}); throw e })
   return { id, by: me, at: v.at, notes: v.notes, first: v.first, summary: v.summary, ...(d.spoken ? { spoken: d.spoken } : {}) }
 }
+/** One's own, put right after it was sent. */
+export async function changeReview(id: string, d: ReviewChange): Promise<ReviewRequest> {
+  const r = await reader(), was = await kept.get(id)
+  if (was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
+  if (!d.notes.length && !was.talk) throw no('Write a note, or take the review back.')
+  await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, 280), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM && h.toM === n.toM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
+  return reviewRequest(was.of)
+}
+/** Of a lap whose driver did not ask. Without a server everybody else is invented, or came in a file: nobody would read it. */
+export async function reviewLap(_postId: string, _d: Omit<ReviewDraft, 'spoken' | 'sound'>): Promise<ReviewRequest> { throw no('Send them a file: nobody reads a review here.') }
 /** One's own, with its voice. Answers with how to bring it back, for as long as the page is open. */
 export async function removeReview(id: string): Promise<() => Promise<void>> {
   const r = await reader(), was = await kept.get(id), sound = await soundOf(id)

@@ -68,9 +68,9 @@ export const ANALYSES = col('analyses x JOIN laps a ON a.id = x.a_id JOIN laps b
 export const shownOf = (c: Ctx, x: string, by = 'by_id'): Sql => sql`(${new Sql(`${x}.hidden_at`, [])} IS NULL OR ${new Sql(`${x}.${by}`, [])} = ${c.who})`
 export const seesAnalysis = (c: Ctx): Sql => and(seesLap(c, 'a'), seesLap(c, 'b'), sql`x.author_id = ${c.who} OR (x.hidden_at IS NULL AND 'private' NOT IN (x.visibility, a.visibility, b.visibility) AND a.kept_by IS NULL AND b.kept_by IS NULL
   AND ('followers' NOT IN (x.visibility, a.visibility, b.visibility) OR ${followed(c, col('x.author_id'))}) AND ${unblocked(c, col('x.author_id'))})`, stays(col('x.author_id')))
-/** Requests for a review: one's own, those to oneself, to a club one is in, to anyone; and only with the lap they are about. */
+/** One that was offered (SRV-97.21) is there as long as its review is. Requests for a review: one's own, those to oneself, to a club one is in, to anyone; and only with the lap they are about. */
 export const ASKS = col('review_asks k JOIN laps l ON l.id = k.lap_id')
-export const seesAsk = (c: Ctx): Sql => and(seesLap(c), sql`k.by_id = ${c.who} OR k.anyone = 1 OR EXISTS (SELECT 1 FROM review_people WHERE ask_id = k.id AND user_id = ${c.who})
+export const seesAsk = (c: Ctx): Sql => and(seesLap(c), sql`k.offered = 0 OR EXISTS (SELECT 1 FROM reviews o WHERE o.ask_id = k.id AND o.gone_at IS NULL AND ${shownOf(c, 'o')} AND ${unblocked(c, col('o.by_id'))} AND ${stays(col('o.by_id'))})`, sql`k.by_id = ${c.who} OR k.anyone = 1 OR EXISTS (SELECT 1 FROM review_people WHERE ask_id = k.id AND user_id = ${c.who})
   OR EXISTS (SELECT 1 FROM club_members WHERE club_id = k.club_id AND user_id = ${c.who} AND left_at IS NULL)`, unblocked(c, col('k.by_id')), stays(col('k.by_id')))
 /** `seesLap` for the laps of one driver, where all of theirs are asked about: how the two are tied is asked once and not at each lap. Without copies out of files. `kinds`: the visibilities there are
  *  for this reader, for an index that begins with it. Null: none of them. */

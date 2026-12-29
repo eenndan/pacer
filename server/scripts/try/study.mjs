@@ -47,8 +47,9 @@ ok('gone', await amy.fails('not-found', C('collectionOf'), set.id))
 // ---- reviews
 const ask = { postId: a.id, vs: b.id, ask: `Where? ${run}`, to: { handles: [b.author.handle] } }, q = await amy.ask(R('askReview'), { ...ask, key })
 ok('asked once, of one', q.state === 'open' && q.mine && q.to.users[0].id === b.author.id && q.corners.length <= 2 && (await amy.ask(R('askReview'), { ...ask, key })).id === q.id && (await bob.ask(R('reviews'), 'asked')).items.some((k) => k.id === q.id))
+{ const five = await amy.ask(R('askReview'), { ...ask, ask: `Five? ${run}`, corners: [1, 2, 3, 4, 5], key: crypto.randomUUID() }); ok('SRV-104.35: of a stretch, five corners', five.corners.join() === '1,2,3,4,5'); await amy.ask(R('closeReview'), five.id) }
 ok('nobody else has it', await eve.fails('not-found', R('reviewRequest'), q.id) && await eve.fails('not-found', R('sendReview'), q.id, { notes: [{ atM: 1, kind: 'try', text: 'x' }], first: 1, summary: '' }) && !(await eve.ask(R('reviews'), 'open')).items.some((k) => k.id === q.id))
-ok('refused', (await Promise.all([{ to: {} }, { to: { handles: [a.author.handle] } }, { corners: [0] }, { corners: [1, 2, 3, 4] }, { ask: '' }, { vs: far.id }].map((o) => amy.fails('invalid', R('askReview'), { ...ask, ...o })))).every(Boolean) && await bob.fails('forbidden', R('askReview'), ask) && await amy.fails('not-found', R('askReview'), { ...ask, to: { clubId: 'nope' } }))
+ok('refused', (await Promise.all([{ to: {} }, { to: { handles: [a.author.handle] } }, { corners: [0] }, { corners: [1, 2, 3, 4, 5, 6] }, { ask: '' }, { vs: far.id }].map((o) => amy.fails('invalid', R('askReview'), { ...ask, ...o })))).every(Boolean) && await bob.fails('forbidden', R('askReview'), ask) && await amy.fails('not-found', R('askReview'), { ...ask, to: { clubId: 'nope' } }))
 const over = { a: a.id, b: b.id, talk }, v = await bob.ask(R('sendReview'), q.id, { notes: [{ atM: 40, kind: 'try', text: 'Later' }, { atM: 10, kind: 'keep', text: 'Good' }], first: 2, summary: 'Start there', spoken: over, sound: await bob.put(sound()) })
 ok('answered, by voice too', (await amy.ask(R('reviewRequest'), q.id)).reviews[0].spoken.talk.words === 'Here.' && (await amy.go(`/media/talk/review/${v.id}`)).status === 200 && (await eve.go(`/media/talk/review/${v.id}`)).status === 404)
 ok('not one’s own; no note, no corner', await amy.fails('forbidden', R('sendReview'), q.id, { notes: [], first: 1, summary: '' }) && await bob.fails('invalid', R('sendReview'), q.id, { notes: [], first: 1, summary: '' }) && await bob.fails('invalid', R('sendReview'), q.id, { notes: [{ atM: 1, kind: 'try', text: 'x' }], first: 0, summary: '' }))
@@ -66,6 +67,41 @@ ok('closed: no more answers', await bob.fails('forbidden', R('sendReview'), q.id
 const any = await amy.ask(R('askReview'), { ...ask, to: { anyone: true } })
 ok('anyone: also for who is signed out to read', (await nobody.ask(R('reviews'), 'open')).items.some((k) => k.id === any.id) && await nobody.fails('signed-out', R('sendReview'), any.id, { notes: [], first: 1, summary: '' }))
 await amy.ask(R('closeReview'), any.id)
+
+{ // Put right after it was sent (SRV-97.20).
+  const k = await amy.ask(R('askReview'), { ...ask, key: `right-${run}` }), v = await bob.ask(R('sendReview'), k.id, { key: `right-${run}`, notes: [{ atM: 40, kind: 'try', text: 'Brake later' }, { atM: 200, kind: 'try', text: 'Look up' }], first: 1, summary: 'Two things' }), [n0, n1] = v.notes, change = (d) => ({ notes: [{ atM: 40, kind: 'try', text: 'Brake earlier' }, { atM: 200, kind: 'try', text: 'Look up' }, { atM: 300, kind: 'try', text: 'And C5' }], first: 1, summary: 'Three things', ...d })
+  await amy.ask(R('noteDone'), n0.id); await amy.ask(R('noteDone'), n1.id)
+  ok('nobody else changes it', await amy.fails('forbidden', R('changeReview'), v.id, change()) && await eve.fails('not-found', R('changeReview'), v.id, change()) && await nobody.fails('signed-out', R('changeReview'), v.id, change()))
+  ok('nor to nothing, to no corner, or with more than there is', (await Promise.all([{ notes: [] }, { first: 0 }, { notes: Array(21).fill({ atM: 1, kind: 'try', text: 'x' }) }, { more: 1 }, { notes: [{ atM: 1, kind: 'x', text: 'x' }] }].map((d) => bob.fails('invalid', R('changeReview'), v.id, change(d))))).every(Boolean))
+  await bob.ask(R('changeReview'), v.id, change()); const is = (await amy.ask(R('reviewRequest'), k.id)).reviews[0], news = async () => (await amy.ask('social/activity')).items.find((i) => i.id === `reviewed:${v.id}`)
+  ok('changed, and it says so', is.changed > is.at && is.summary === 'Three things' && is.notes.map((n) => n.text).join() === 'Brake earlier,Look up,And C5' && (await news())?.review?.changed === true, JSON.stringify(is))
+  ok('what stays keeps its mark, and what is said anew has none', !is.notes[0].done && is.notes[1].done === true && is.notes[1].id === n1.id && is.notes[0].id !== n0.id && !is.notes[2].done)
+  await amy.ask(R('noteDone'), is.notes[2].id); ok('a new note can be marked', (await amy.ask(R('reviewRequest'), k.id)).reviews[0].notes[2].done === true)
+  const at = is.changed; await bob.ask(R('changeReview'), v.id, change()); ok('the same again is no change', (await amy.ask(R('reviewRequest'), k.id)).reviews[0].changed === at)
+  // Of two at once one is told that it was not written.
+  const both = await Promise.all(['A', 'B'].map((x) => bob.raw(R('changeReview'), v.id, change({ summary: x })))), last = (await amy.ask(R('reviewRequest'), k.id)).reviews[0].summary
+  ok('of two changes at once none is lost without a word', both.filter((r) => !r.error).length >= 1 && both.every((r) => !r.error || r.error.code === 'invalid') && ['A', 'B'].includes(last), JSON.stringify(both.map((r) => r.error ?? 'ok')))
+  await amy.ask(R('markHelped'), v.id); await bob.ask(R('changeReview'), v.id, change({ summary: 'Still' })); const kept_ = (await amy.ask(R('reviewRequest'), k.id)).reviews[0].helped
+  await bob.ask(R('changeReview'), v.id, change({ notes: [{ atM: 70, kind: 'try', text: 'All else' }] })); ok('that it helped stays with its notes, and goes with them', kept_ === true && !(await amy.ask(R('reviewRequest'), k.id)).reviews[0].helped)
+  await bob.ask('more/undo/removeReview', v.id); ok('taken back, it is not changed', await bob.fails('not-found', R('changeReview'), v.id, change()))
+  await amy.ask(R('closeReview'), k.id)
+}
+{ // Of a lap whose driver did not ask (SRV-97.21).
+  const d = { key: `offer-${run}`, notes: [{ atM: 40, kind: 'try', text: 'Unasked' }], first: 1, summary: '' }, [k, twice] = await Promise.all([1, 2].map(() => bob.ask(R('reviewLap'), a.id, d))), sees = async (w) => (await w.raw(R('reviewRequest'), k.id)).value
+  ok('a lap is reviewed unasked, once', k.id === twice.id && k.offered === true && k.reviews.length === 1 && k.ask === '')
+  ok('its driver has it, and nobody else', (await sees(amy))?.mine === true && (await sees(amy)).reviews[0].by.id === b.author.id && !(await sees(eve)) && !(await sees(nobody)) && !(await nobody.ask(R('reviews'), 'open')).items.some((x) => x.id === k.id) && !(await eve.ask(R('reviews'), 'open')).items.some((x) => x.id === k.id))
+  ok('one that was offered is one review, and its driver never asked', await bob.fails('forbidden', R('sendReview'), k.id, { notes: [{ atM: 1, kind: 'try', text: 'More' }], first: 1, summary: '' }) && !(await amy.ask('more/account/takeOut')).reviewRequests.some((x) => x.id === k.id))
+  ok('they hear of it as that', (await amy.ask('social/activity')).items.some((i) => i.id === `reviewed:${k.reviews[0].id}` && i.review?.offered === true))
+  const two = await amy.ask('community/beside/beside', b.author.handle); ok('between the two there is a review, and no question nobody asked', two.some((x) => x.kind === 'review' && x.of === k.id) && !two.some((x) => x.kind === 'ask' && x.of === k.id))
+  ok('not one\'s own, none without a note, none that is not there, not signed out', await amy.fails('invalid', R('reviewLap'), a.id, d) && await bob.fails('invalid', R('reviewLap'), a.id, { ...d, key: undefined, notes: [] }) && await bob.fails('not-found', R('reviewLap'), 'nope', d) && await nobody.fails('signed-out', R('reviewLap'), a.id, d))
+  { // By who may see the lap alone.
+    const mine = (await amy.ask('social/userLaps', a.author.handle)).items.find((p) => p.id !== a.id && p.visibility === 'public' && !p.demo) ?? null
+    if (mine) { const n_ = { ...d, key: `offer4-${run}` }; await amy.ask('social/setVisibility', mine.id, 'private'); const shut = await bob.fails('not-found', R('reviewLap'), mine.id, n_); await amy.ask('social/setVisibility', mine.id, 'followers'); const strange = await eve.fails('not-found', R('reviewLap'), mine.id, n_); await amy.ask('social/setVisibility', mine.id, 'public'); ok('not of a lap that is shut to one', shut && strange) } else ok('not of a lap that is shut to one: she has a second one', false)
+  }
+  await bob.ask('more/undo/removeReview', k.reviews[0].id); ok('taken back, nothing of it is left to see', !(await sees(amy)) && !(await amy.ask(R('reviews'), 'mine')).items.some((x) => x.id === k.id) && !(await bob.ask(R('reviews'), 'asked')).items.some((x) => x.id === k.id))
+  await bob.ask('more/undo/restoreReview', k.reviews[0].id); ok('and back', (await sees(amy))?.reviews.length === 1); await bob.ask('more/undo/removeReview', k.reviews[0].id)
+  const was = (await amy.ask('social/privacy').catch(() => null))?.comments ?? 'everyone'; await amy.ask('social/setPrivacy', { comments: 'nobody' }); ok('nor of who takes no words from everybody', await bob.fails('forbidden', R('reviewLap'), a.id, { ...d, key: `offer2-${run}` })); await bob.ask('more/undo/restoreReview', k.reviews[0].id); ok('and then it is not changed either', await bob.fails('forbidden', R('changeReview'), k.reviews[0].id, { notes: [{ atM: 1, kind: 'try', text: 'Louder' }], first: 1, summary: '' })); await bob.ask('more/undo/removeReview', k.reviews[0].id); await amy.ask('social/setPrivacy', { comments: was })
+}
 
 // ---- the puzzle
 await unbroken(864e5, 45)   // of one day, and none yet for the next
@@ -90,7 +126,7 @@ await eve.ask('social/block', a.author.handle, true)
 ok('blocked: what they did there is gone, and counted so', more !== was && (await talkOf(nobody)) === was && (await nobody.ask(S('analysisComments'), x.id)).length === 1 && await eve.fails('not-found', S('analysis'), x.id) && await eve.fails('not-found', S('likeAnalysis'), x.id) && (await talkOf(nobody)) === was)
 await eve.ask('social/block', a.author.handle, false)
 await bob.ask('social/block', a.author.handle, true)
-ok('blocked: neither has what is about the other', await bob.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('postAnalysis'), draft) && await bob.fails('not-found', R('reviewRequest'), q.id) && !(await amy.ask(R('reviewRequest'), q.id)).reviews.length)
+ok('blocked: neither has what is about the other', await bob.fails('not-found', R('reviewLap'), a.id, { key: `offer3-${run}`, notes: [{ atM: 40, kind: 'try', text: 'Unasked' }], first: 1, summary: '' }) && await bob.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('analysis'), x.id) && await amy.fails('not-found', S('postAnalysis'), draft) && await bob.fails('not-found', R('reviewRequest'), q.id) && !(await amy.ask(R('reviewRequest'), q.id)).reviews.length)
 await bob.ask('social/block', a.author.handle, false)
 const boss = await as('ties_staff')
 if (await boss.fails('not-found', 'more/staff/reports')) ok('ties_staff is staff (npm run try sees to it; one file by itself: scripts/staff.mjs)', false)

@@ -18,7 +18,7 @@ export const COMMUNITY = {
   drivers: { myPeople: 'reads', myDrivers: 'reads', keepDriver: 'writes' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', threadAt: 'reads', gistAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
   puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
-  reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
+  reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', changeReview: 'writes', reviewLap: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
   stories: { stories: 'reads', rings: 'reads', row: 'reads', some: 'reads', story: 'reads', addStory: 'writes', removeStory: 'writes', seenStory: 'writes', reactToStory: 'writes', vote: 'writes', highlights: 'reads', putHighlight: 'writes', removeHighlight: 'writes' },
 } as const
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
@@ -26,7 +26,7 @@ export const MORE = {
   account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', object: 'writes', close: 'writes', comeBack: 'writes', lockOut: 'writes' },
   boards: { front: 'reads', pinned: 'reads', meet: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
-  challenges: { page: 'reads', few: 'reads', like: 'reads' },
+  challenges: { page: 'reads', few: 'reads', like: 'reads', missed: 'reads' },
   clubs: { page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes', posts: 'reads', who: 'reads', tell: 'writes', change: 'writes', remind: 'writes', answer: 'writes', dropPost: 'writes', setQuiet: 'writes' },
   races: { of: 'reads', at: 'reads', put: 'writes', me: 'writes', hand: 'writes', drop: 'writes' },
   films: { keep: 'writes' },

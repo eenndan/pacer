@@ -63,6 +63,8 @@ export async function limit(c: Ctx, what: string, n: number, windowMs: number, w
   throw new SocialError(over ? 'forbidden' : 'unavailable', line)
 }
 
+/** So much of it there was in this window. */
+export const counted = async (c: Ctx, what: string, windowMs: number, whose: string): Promise<number> => (await c.one<{ n: number }>(sql`SELECT n FROM limits WHERE key = ${`${what}|${whose}|${Math.floor(c.now / windowMs)}`}`))?.n ?? 0
 /** What was asked for came to nothing: it takes no part of what one may have. */
 export const giveBack = (c: Ctx, what: string, windowMs: number): Promise<number> => c.run(sql`UPDATE limits SET n = n - 1 WHERE n > 0 AND key IN (${`${what}|${c.who}|${Math.floor(c.now / windowMs)}`}, ${`${what}-day|${c.who}|${Math.floor(c.now / DAY)}`})`)
 

@@ -14,7 +14,7 @@ const SENT_MS = 2500
 /** Said here after a change, and by online/mine.ts when another device made one. */
 export const HEARD = 'pacer-mine'
 const NAMES: Record<Part, [string, string]> = {
-  race: ['Racing', 'Who went past you, records, goals, duels and days'], talk: ['Talk', 'Comments, replies, mentions and reviews'], laps: ['Likes', 'And reactions along your laps'], who: ['Followers', 'Who follows you'], club: ['Club news', 'Of every club you are in. One alone is muted on its page'],
+  race: ['Racing', 'Who went past you, also in a challenge; records, goals, duels and days'], talk: ['Talk', 'Comments, replies, mentions and reviews'], laps: ['Likes', 'And reactions along your laps'], who: ['Followers', 'Who follows you'], club: ['Club news', 'Of every club you are in. One alone is muted on its page'],
 }
 const all = PARTS.filter((p) => p !== 'club' || import.meta.env.VITE_ONLINE)
 export function Parts() {

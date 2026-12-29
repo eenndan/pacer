@@ -24,7 +24,7 @@ const lap = async (who, f, lose, ago, conditions = 'Dry') => {
 await lap(rob, 1.12, null, 40)
 await lap(mia, 1.24, [0.1, 0.3, 0.09], 25.01); const first = await lap(mia, 1.225, [0.1, 0.3, 0.09], 25); await lap(mia, 1.33, null, 8, 'Wet'); const now = await lap(mia, 1.219, [0.1, 0.3, 0.03], 2)
 await lap(ana, 1.35, null, 25, 'Wet'); await lap(ana, 1.211, null, 14); await lap(ana, 1.2105, null, 2)
-await lap(leo, 1.6, null, 3); await lap(jon, 1.65, null, 3)
+const slow = await lap(leo, 1.6, [0.1, 0.3, 0.05], 3); await lap(jon, 1.65, null, 3)
 const q = await mia.ask('community/reviews/askReview', { postId: first.id, ask: 'Where do I lose it?', corners: [], to: { handles: [h('rob')] }, key: `better-ask-${salt}` })
 await rob.ask('community/reviews/sendReview', q.id, { key: `better-rv-${salt}`, notes: [{ atM: Math.round(0.02 * drive.trace.lengthM), kind: 'try', text: 'Look up at the line.' }, { atM: Math.round(0.165 * drive.trace.lengthM), kind: 'try', text: 'Brake once and later.' }, { atM: Math.round(0.165 * drive.trace.lengthM), kind: 'question', text: 'Which mark do you brake at?' }], first: 1, summary: '' })
 await db(`UPDATE review_asks SET at = ${Date.now() - 24.5 * DAY} WHERE id = '${q.id}'`); await db(`UPDATE reviews SET at = ${Date.now() - 24 * DAY} WHERE ask_id = '${q.id}'`)
@@ -51,7 +51,7 @@ try {
   await line('...a day in the rain is held against no other', async () => (await of.locator('.cm-days').getByText('Wet, so not compared with a dry day').count()) === 1)
   await line('...and all laps are behind a press', async () => { if (await of.locator('canvas').count()) return 'the chart is there'; await of.getByText('All 4 laps').click(); await of.locator('canvas').waitFor() })
   await line('the review says the same of the same two laps', async () => { await m.go(`#/review/${q.id}`); await m.page.locator('.rb').getByText(by).waitFor() })
-  await line('the coach is asked about the lap of now, chosen already, against their own', async () => { await m.page.getByRole('button', { name: /^Ask rob.* what next$/ }).click(); const s = m.page.getByRole('dialog'); await s.locator('.rq-card').getByText(h('rob')).first().waitFor(); await s.getByRole('button', { name: `Leave out ${h('rob')}` }).waitFor(); return !(await s.getByRole('button', { name: 'Ask for a review' }).isEnabled()) || 'it can be sent without a question' })
+  await line('the coach is asked about the lap of now, chosen already, against their own', async () => { await m.page.getByRole('button', { name: /^Ask rob.* what next$/ }).click(); const s = m.page.getByRole('dialog'); await s.locator('.rq-card').getByText(h('rob')).first().waitFor(); await s.getByRole('button', { name: `Leave out ${h('rob')}` }).waitFor(); return !(await s.getByRole('button', { name: `Ask ${h('rob')}`, exact: true }).isEnabled()) || 'it can be sent without a question' })
   await m.page.keyboard.press('Escape')
   await line('a question inside a review can be answered, and is settled by it; before that it waits in Activity', async () => {
     await m.go('#/activity'); const w = m.page.getByRole('region', { name: 'Questions to you' }); await w.getByText('Which mark do you brake at?').waitFor(); await m.shot('waits'); await w.getByRole('button', { name: 'Answer' }).click()
@@ -77,6 +77,11 @@ try {
   await line('and what has not helped yet stands there, with its words, and leads to the review', async () => {
     await rob.ask('community/reviews/sendReview', again.id, { key: `better-rv2-${salt}`, notes: [{ atM: Math.round(0.165 * drive.trace.lengthM), kind: 'try', text: 'Throttle at the kerb.' }], first: 1, summary: '' })
     await m.page.reload(); await m.go('#/me?goals'); const a = m.page.locator('a.fd-open', { hasText: 'Throttle at the kerb.' }); await a.getByText(/^No lap here since\./).waitFor(); await m.shot('advised'); return (await a.getAttribute('href')) === `#/review/${again.id}` || await a.getAttribute('href')
+  })
+  await line('a review says against whom: against its writer, and against the quickest there', async () => {
+    const k = await leo.ask('community/reviews/askReview', { postId: slow.id, ask: 'Is it turn 1?', corners: [], to: { handles: [h('mia')] }, key: `better-ask3-${salt}` }); await m.go(`#/review/${k.id}`); const c1 = m.page.locator('.rl-row').first()
+    await m.page.getByText(new RegExp(`Beside it against .*, the quickest here, as .* own page has it\\.$`)).waitFor(); await c1.locator('.rl-q').waitFor(); await m.shot('against'); if (!/^C1/.test(await c1.innerText())) return `not the corner that was asked about first: ${await c1.innerText()}`
+    const f = m.page.getByRole('textbox', { name: /^Note at C1/ }); await f.click(); await f.pressSequentially('Later.'); await m.page.waitForTimeout(600); return f.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e }).then((is) => is || 'something lies over the field')
   })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

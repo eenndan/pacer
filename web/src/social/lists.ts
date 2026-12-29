@@ -3,6 +3,7 @@ import { cut } from '../boards/cut'
 import { api } from './api'
 import type { Challenge, ChallengePage, ChallengeState, ChallengesPage, Club, ClubsPage, ClubTop, User } from './contracts'
 import { matches } from './maths'
+import type { Missed } from './outOf'
 
 const CARDS = 24
 /** The reader's own first, then by how many are in them. `q`: of those with it in their name. */
@@ -29,5 +30,7 @@ export async function fewChallenges(): Promise<Challenge[]> {
   const all = await api.challenges()
   return ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n))
 }
+/** One's own laps that are quicker than the one in it, and why they are not (outOf.ts). Asked of a server alone. */
+export const missedIn = async (_c: ChallengePage): Promise<Missed[]> => []
 /** The last one like it that had a lap in it, for a time to look at and to beat (WEB-143). */
 export const lastLike = async (c: ChallengePage): Promise<Challenge | undefined> => (await api.challenges(c.club?.id)).find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions)

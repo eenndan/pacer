@@ -1,7 +1,7 @@
 // WEB-223: what the pages of figures are laid out with: a card with its heading and the "i" that explains it, figures as tiles, a table
 // that scrolls in its own box, and a corner's name with its Play.
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 
 const NAMES: Record<string, string> = { 'SPEED · G': 'Speed and g', 'DATA TRUST': 'How far to trust it', 'CORNERS BY LAP': 'Every lap, every corner' }
@@ -45,10 +45,25 @@ export function Tiles(props: { of: { caption: string; value: string }[]; name: s
 
 export interface Row { key: string | number; class?: string | undefined; head: ComponentChildren; cells: ComponentChildren[]; onClick?: (() => void) | undefined; onMenu?: ((e: MouseEvent) => void) | undefined }
 /** `cells` are whole <td>s where a row wants its own, else what is in them. */
-export function Grid(props: { name: string; class: string; hover?: string; by?: string; heads: readonly string[]; tips?: readonly string[]; rows: Row[]; more?: (r: Row, e: MouseEvent) => void }) {
-  const { more } = props
-  return (
-    <div class="stats-scroll" tabIndex={0} role="region" aria-label={`${props.name}, scrolls sideways`} data-hover={props.hover}>
+export function Grid(props: { name: string; class: string; /** Its columns are of one kind, and those out of sight are named, with a way to them. */ rest?: boolean; hover?: string; by?: string; heads: readonly string[]; tips?: readonly string[]; rows: Row[]; more?: (r: Row, e: MouseEvent) => void }) {
+  const { more } = props, box = useRef<HTMLDivElement>(null), [out, set] = useState('')
+  // SRV-100: "Every lap, every corner" ended at C4 of seven, and nothing said that it goes on (two of two).
+  useEffect(() => {
+    const el = box.current!
+    if (!props.rest) return
+    const look = (): void => {
+      const all = [...el.querySelectorAll<HTMLElement>('thead th')], edge = el.getBoundingClientRect().right + 2, gone = all.filter((h) => h.getBoundingClientRect().right > edge)
+      set(gone.length ? [gone[0]!.textContent, gone.length > 1 ? gone.at(-1)!.textContent : ''].filter(Boolean).join(' to ') : '')
+    }
+    const ro = new ResizeObserver(look)
+    ro.observe(el)
+    ro.observe(el.firstElementChild!)
+    el.addEventListener('scroll', look, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', look) }
+  }, [props.rest, props.heads.length])
+  return (<>
+    {out ? <button type="button" class="stats-rest" aria-label={`Show ${out}`} onClick={() => box.current!.scrollBy({ left: box.current!.clientWidth - 150, behavior: 'smooth' })}>{out}<Icon name="caret-right" size={16} /></button> : null}
+    <div ref={box} class="stats-scroll" tabIndex={0} role="region" aria-label={`${props.name}, scrolls sideways`} data-hover={props.hover}>
       <table class={`stats-table ${props.class}`} aria-describedby={props.by}>
         <thead><tr>{props.heads.map((c, k) => <th scope="col" key={c} title={props.tips?.[k]}>{c}</th>)}{more ? <th class="end"><span class="app-sr">More</span></th> : null}</tr></thead>
         <tbody>
@@ -62,7 +77,7 @@ export function Grid(props: { name: string; class: string; hover?: string; by?: 
         </tbody>
       </table>
     </div>
-  )
+  </>)
 }
 /** Where the menu opens: at the pointer for the right button, else at the three dots. */
 export const placeOf = (e: MouseEvent): HTMLElement | readonly [number, number] => (e.type === 'contextmenu' && (e.clientX || e.clientY) ? [e.clientX, e.clientY] : e.currentTarget as HTMLElement)
