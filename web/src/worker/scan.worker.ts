@@ -97,7 +97,7 @@ export type ScanWorkerMessage =
     }
   | { type: 'error'; line: string }
   | { type: 'road'; laps: (OnRoad | null)[] }
-  | { type: 'newer'; session: Session | null; circuit?: Omit<TrackSeed, 'name'> }
+  | { type: 'newer'; session: Session | null }
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
@@ -341,10 +341,10 @@ async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanReq
 
 /** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
 async function again(old: Old, coreUrl: string): Promise<void> {
-  const [{ newer }, core, tracks] = await Promise.all([import('../analysis/newer'), loadCore(coreUrl), savedTracks()]), { session: s, analysis: a, sectorLines: lines } = newer(old, core, tracks)
+  const [{ newer }, core] = await Promise.all([import('../analysis/newer'), loadCore(coreUrl)]), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
   if (lines) s.sectorLines = lines
   if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
-  post({ type: 'newer', session: s, circuit: a.asTrack(s.track.line, lines ?? []) })
+  post({ type: 'newer', session: s })
 }
 
 /** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */

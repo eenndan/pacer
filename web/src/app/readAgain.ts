@@ -44,28 +44,30 @@ export async function look(s: Session, rec: SessionRecord): Promise<void> {
     if (all?.length && open()) store.set({ stale: { id: rec.id, all } })
     else if (all && !all.length) await saveAsked(rec.id, { stale: undefined })
   }
-  if (Math.max(s.rules ?? 0, rec.rules ?? 0) >= RULES || store.get().older) return
+  if (Math.max(s.rules ?? 0, rec.asked ?? 0) >= RULES || store.get().older) return
   await new Promise((ok) => setTimeout(ok, 1000))   // the page first
   if (!open()) return
   const of = stateOf(s), now = await read(s)
   if (!now || !open() || of !== stateOf(s)) return
   const says = changes(s, now)
-  if (!says) return saveAsked(rec.id, { rules: RULES })
+  if (!says) return saveAsked(rec.id, { asked: RULES })
   const posted = (await import('../social/mine').then((m) => m.postsFrom(s))).length
   if (open()) store.set({ older: { rec, says, now, of, posted } })
 }
 
 /** It stays as it is, and is not asked again. */
 export async function leave(o: Older): Promise<void> {
-  await saveAsked(o.rec.id, { rules: RULES })
+  await saveAsked(o.rec.id, { asked: RULES })
   store.set({ older: undefined })
 }
-/** Why not; '': it is done, and open. */
-export async function readAgain(o: Older): Promise<string> {
+/** Why not; '': it is done, and open; null: another is open by now. */
+export async function readAgain(o: Older): Promise<string | null> {
   const { session: was, files } = store.get()
   if (exporting()) return 'Export in progress: read it again when it is done.'
-  if (!was) return ''
-  const now = o.of === stateOf(was) ? o.now : await read(was)   // a line was moved meanwhile
+  if (!was) return null
+  const of = stateOf(was), now = o.of === of ? o.now : await read(was)   // it was named or its lines were moved meanwhile
+  if (store.get().session !== was) return null
+  if (stateOf(was) !== of) return 'Its lines were moved meanwhile. Try again.'
   if (!now) return "It couldn't be read again. It stays as it was."
   for (const k of ['lineMode', 'steadier'] as const) if (was[k] !== undefined) (now as unknown as Record<string, unknown>)[k] = was[k]
   if (was.film && was.film.of === filmOf(now)) now.film = was.film
@@ -74,6 +76,7 @@ export async function readAgain(o: Older): Promise<string> {
   const { name } = was.track
   if (name && name !== now.track.name) await import('../store/pbs').then((m) => m.leavePb(now, name, rec.id, rec.date)).catch((e) => console.warn('[newer] its best stays:', e))
   if (was.corners) await import('./keepNext').then((k) => k.moved(now, was.corners!)).catch((e) => console.warn('[newer] what was kept for the next session has its old place:', e))
+  if (store.get().session !== was) return null
   await openAgain(rec)
   return ''
 }

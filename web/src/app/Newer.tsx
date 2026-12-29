@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { lapTime } from './format'
+import { stays } from '../analysis/newer'
 import { leave, leavePosts, readAgain } from './readAgain'
 import { store, useStore } from './store'
 
@@ -12,12 +13,17 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
   const lost = (e: unknown): void => { console.error(e); set(false); toast("That wasn't kept: this browser's store refused it. Try again.", { bad: true }) }
   const again = (): void => {
     set(true)
-    void readAgain(o!).then((no) => { if (no) { set(false); return toast(no, { bad: true }) } close(); toast('Read again') }, lost)
+    void readAgain(o!).then((no) => { if (no) { set(false); return toast(no, { bad: true }) }
+      close()
+      if (no === null) return
+      toast('Read again')
+      setTimeout(() => document.querySelector<HTMLElement>('main.session h1')?.focus({ preventScroll: true }), 50)   // the button is gone with the page it was on
+    }, lost)
   }
   const best = s?.laps.find((l) => l.n === s.summary.fastestN), post = (): void => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s!, files, lapN: best!.n, named: true, shows: s!.film ? 'film' : view || s!.steadier !== undefined ? 'steady' : false }) }).catch(lost))
   if (o) return (
     <div class={c}>
-      <span>Pacer times laps better than when you kept this recording. {o.says} What you placed, named and wrote stays{o.posted ? `, and what you posted keeps its time until you change that yourself` : ''}.</span>
+      <span>Pacer times laps better than when you kept this recording. {o.says} {stays(o.now)}{o.posted ? `, and what you posted keeps its time until you change that yourself` : ''}.</span>
       <button type="button" class={act} disabled={busy} onClick={again}>{busy ? 'Reading…' : 'Read it again'}</button>
       <button type="button" class={act} disabled={busy} onClick={() => void leave(o).catch(lost)}>Leave it</button>
     </div>

@@ -273,7 +273,7 @@ export default {
       const [r] = await of(tx.objectStore('sessions').getAll()), c = await of(tx.objectStore('cache').get(r.id)), s = c.session, a = s.laps[0], z = s.laps[2]
       if (z) s.laps = [{ ...a, valid: true, endT: z.endT, endIdx: z.endIdx, endMediaT: z.endMediaT, timeS: z.endT - a.startT, distanceM: a.distanceM * 3 }]
       s.summary = { ...s.summary, lapCount: 1, fastestN: 1, fastestS: s.laps[0].timeS }
-      delete s.rules; delete r.rules; delete r.stale
+      delete s.rules; delete r.rules; delete r.asked; delete r.stale
       tx.objectStore('sessions').put({ ...r, title: 'The wet evening', lapCount: 1, lapTimes: [s.laps[0].timeS], fastestS: s.laps[0].timeS, fastestN: 1 }); tx.objectStore('cache').put(c)
       await new Promise((ok) => { tx.oncomplete = ok })
       db.close()
