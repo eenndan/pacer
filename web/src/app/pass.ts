@@ -419,17 +419,17 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   host.className = 'pass'
   // WEB-209: the tools under the seek bar, always there; what is about one pass joins them while one plays.
   const b = (cls: string, icon: IconName, name: string, tip: string, more = ''): string => `<button type="button" class="${cls}" aria-label="${name}" title="${tip}"${more}>${lineIcon(icon)}</button>`
-  host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl" role="toolbar" aria-label="Video tools"><span class="tool-group">' +
-    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + '<small class="t-frame">frame</small>' + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
+  host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl" role="toolbar" aria-label="Video tools"><span class="tool-group tool-step">' +
     b('t-prev', 'back', 'Previous corner', 'Play the corner before (⌥←)') + '<button type="button" class="t-at" title="Play this corner">C–</button>' + b('t-next', 'fwd', 'Next corner', 'Play the next corner (⌥→)') + `</span><small class="t-keys" aria-hidden="true">${/Mac/.test(navigator.platform) ? '⌥' : 'Alt'} ← →</small>` +  // on page three of the keys, and two of two at a desk tried five others first (SRV-103)
     
     b('t-loop', 'loop', 'Loop this corner', 'Loop this corner (L): again from its lead-in each time it ends. A seek, a lap pick or a comparison stops it.') +
     '<button type="button" class="t-slow" aria-label="Slow motion for this pass, 0.25×" hidden title="Slow motion: the corner at 0.25×. Leaving it gives back your speed.">Slow</button>' +
     '<button type="button" class="t-vs" aria-label="Compare with my typical pass" hidden title="Compare with my typical pass">vs typical</button>' +
-    b('t-whole', 'whole', 'Whole lap', 'Show the whole lap and the whole track (Esc)', ' hidden') + '<i class="tool-gap"></i><span class="t-chap" hidden></span>' +
+    b('t-whole', 'whole', 'Whole lap', 'Show the whole lap and the whole track (Esc)', ' hidden') + '<i class="tool-gap"></i><span class="tool-group t-frames">' +
+    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + '<small class="t-frame">frame</small>' + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="t-chap" hidden></span>' +
     `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select>` +
     b('t-mark', 'mark', 'Add a mark here', 'Mark this moment, with a note') + b('t-read', 'readout', 'Live readout', 'Lap clock, gap and speed on the picture (I)') + b('t-dial', 'dial', 'g dial', 'The g dial on the picture (G)') + '</div>'
-  if (phone.matches) host.lastElementChild!.append(host.querySelector('.tool-group')!)   // WEB-254: the row is wider than a phone: what is used least goes last
+  if (phone.matches) host.lastElementChild!.append(host.querySelector('.t-frames')!)   // WEB-254: the row is wider than a phone: what is used least goes last
   const say = host.firstElementChild as HTMLElement, q = (c: string): HTMLButtonElement => host.querySelector(`.t-${c}`)!
   if (matchMedia('(hover: none)').matches) say.onclick = () => say.classList.toggle('all')   // all of it, where no mouse goes over it
   const whole = q('whole'), l = q('loop'), s = q('slow'), vs = q('vs'), rate = host.querySelector('select')!, here = q('at'), chap = q('chap')
@@ -496,7 +496,10 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
       if (pass) endPass()
     }
   }
+  const began = sync.currentT
   const off = sync.onFrame((_i, t) => {
+    // What stops a film at a picture is there once it has been moved, and not in the way of who has just opened it (SRV-82, SRV-103).
+    if (Math.abs(t - began) > 0.2) host.toggleAttribute('data-moved', true)
     // the end is on screen (and no seek is on its way): back to the start, still playing
     if (loop && pass && sync.stopAtT === Infinity && t >= pass.to && sync.aimT >= pass.to) {
       again = true

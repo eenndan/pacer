@@ -51,3 +51,5 @@ Ten faults, all mended, none walked by a person since. The worst: with "Slowest"
 
 ## Not tried
 The desktop app itself, side by side with this; a real recording; a trackpad; Safari and Firefox by hand; a recording of forty laps.
+
+Later the same day: the two buttons for one picture come once the film has been moved, for who has just opened a recording does not need them; and a single press made while a picture is still on its way is done as soon as it is there. On a slow machine it was lost without a word.

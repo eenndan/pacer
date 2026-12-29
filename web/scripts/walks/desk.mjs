@@ -152,14 +152,19 @@ export default {
     await page.evaluate(() => document.activeElement?.blur())
     await page.keyboard.press('Space')
     await film_(true)
-    const at = () => page.evaluate(() => document.querySelector('.slot-video video').currentTime), one = async (key, way) => {
-      const was = await at()
-      await page.keyboard.press(key)
-      await until(page, ([was, way]) => { const by = (document.querySelector('.slot-video video').currentTime - was) * way; return by > 0.001 && by < 0.08 }, `${key} is not one picture`, [was, way])
+    // By the pictures that are drawn: on a slow machine the film's own clock is ahead of them by one or two.
+    await page.evaluate(() => { const v = document.querySelector('.slot-video video'), f = (_, m) => { window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }; v.requestVideoFrameCallback(f) })
+    const go_on = async (key, times, by) => {
+      const was = await page.evaluate(() => window.__drawn)
+      for (let i = 0; i < times; i++) await page.keyboard.press(key)
+      if (was !== undefined) await until(page, ([was, by]) => Math.abs(window.__drawn - was - by) < 0.012, `${times} times ${key} is not ${times} pictures`, [was, by])
+      else await until(page, () => window.__drawn !== undefined, `${key} draws nothing`)
       await film_(true)
     }
-    await one('Alt+Shift+ArrowRight', 1)
-    await one('Alt+Shift+ArrowLeft', -1)
+    await go_on('Alt+Shift+ArrowRight', 1)   // the first that is counted
+    await go_on('Alt+Shift+ArrowRight', 1, 1 / 30)
+    await go_on('Alt+Shift+ArrowLeft', 1, -1 / 30)
+    await go_on('Alt+Shift+ArrowRight', 2, 2 / 30)   // the second while the first is on its way: it was lost without a word
     await on('button', 'One frame on').waitFor()
     step('without the lap that was spoiled')
     await on('tab', 'Corners').click()
