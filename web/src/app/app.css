@@ -29,7 +29,7 @@
 .chip .ic { width: 15px; height: 15px; } .chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
 button.chip { position: relative; } button.chip:hover { background: var(--p3); } @media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -10px 0; } }
 .chip.pb-badge, button.chip.pb-badge:hover { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
-.chip.debrief-btn { height: 28px; min-height: 28px; padding: 0 12px 0 8px; font-size: 13px; font-weight: 650; background: color-mix(in srgb, var(--flame, var(--acc)) 20%, transparent); color: var(--flame-t, var(--acc)); } button.chip.debrief-btn:hover { background: color-mix(in srgb, var(--flame, var(--acc)) 32%, transparent); }
+.chip.debrief-btn { height: 28px; min-height: 28px; padding: 0 12px 0 8px; font-size: 13px; font-weight: 650; background: color-mix(in srgb, var(--flame, var(--acc)) 14%, transparent); color: var(--flame-t, var(--acc)); } button.chip.debrief-btn:hover { background: color-mix(in srgb, var(--flame, var(--acc)) 32%, transparent); }
 .head-best { flex: none; } .head-line, .debrief-btn .head-lap { display: none; } .head-sub:empty { display: none; }
 .head-time { font-size: 40px; line-height: 38px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }

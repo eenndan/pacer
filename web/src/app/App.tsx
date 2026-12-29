@@ -221,13 +221,14 @@ export function App(props: AppProps) {
 
   // WEB-42: when a session view mounts, focus goes to its heading once — only if it was lost (on
   // the page body, or on a drop-screen control that is now hidden), never taken from a control.
+  // With the page, not after it: social/keepPlace.ts sees to what nobody has, and had whoever opened a kept one in the navigation (SRV-105).
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    setPanels({ max: null, picker: false })
+  useEffect(() => setPanels({ max: null, picker: false }), [session])
+  useLayoutEffect(() => {
     const el = heading.current
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !a.isConnected || a.offsetParent === null
-    if (el && lost) el.focus({ preventScroll: true })
+    if (el && lost) (el.getClientRects().length ? el : document.querySelector<HTMLElement>('.session [role=tab][aria-selected=true]'))?.focus({ preventScroll: true })   // a phone shows no heading
   }, [session])
 
   return (
