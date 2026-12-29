@@ -15,6 +15,8 @@ import { hoverPlugin } from './scripts/hover-plugin.mjs'
 import { cutPlugin } from './scripts/cut-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { iconPlugin } from './scripts/icon-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { namesPlugin } from './scripts/names-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -25,6 +27,10 @@ const isolation = {
 
 /** Seven signs of what is in a file and not eight: no zip makes them smaller, and each name is said many times over, 5 KB of the page (SRV-96). With six Rollup has no room for so many files. sw.js and size.mjs go by it. */
 const names = { entryFileNames: 'assets/[name]-[hash:7].js', chunkFileNames: 'assets/[name]-[hash:7].js', assetFileNames: 'assets/[name]-[hash:7][extname]' }
+
+/** A file that several pages share is asked for by none of them by name, and each of 4,300 lines says what it is called: it has the first letter of it alone, 8 KB of the page (SRV-104.39). `npm run size` knows the whole name. But for those that a walk or the size looks for. */
+const WHOLE = /^(iconsMore|fromSession|ownLaps|letters|Sheet|say|walk|drive|mediabunny.*|.*worker.*)$/
+const chunkFileNames = (c: { facadeModuleId: string | null; isDynamicEntry: boolean; name: string }): string => (c.facadeModuleId || c.isDynamicEntry || WHOLE.test(c.name) ? names.chunkFileNames : names.chunkFileNames.replace('[name]', c.name[0]!))
 
 export default defineConfig({
   // Relative asset URLs: the page works from any path (a Pages preview, a sub-folder), and
@@ -39,7 +45,8 @@ export default defineConfig({
   // A :hover only where there is a mouse (SRV-76).
   // The icons the first screen does not name come with what names them (SRV-96).
   // The workers of films are of this build, and share its files (SRV-96).
-  plugins: [workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
+  // What one file lends another has one name in both (SRV-104.39).
+  plugins: [workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), namesPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
@@ -57,7 +64,7 @@ export default defineConfig({
     // With it two small ones that nearly every page brings: as files of their own they cost 0.5 KB of the first load, most of it names (SRV-105).
     // And five more of 170 to 570 bytes, all but one or two of which the first page brings already: Icon alone was named by 155 others. 3 KB less in all, and the first load no larger (SRV-103).
     // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
-    rollupOptions: { output: { ...names, hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\/|\/src\/(kit\/(lang|back|textSize|inWords|scrub|Icon)|friends\/names)\.tsx?$/.test(id) ? 'preact' : id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined), onlyExplicitManualChunks: true } },
+    rollupOptions: { output: { ...names, chunkFileNames, hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\/|\/src\/(kit\/(lang|back|textSize|inWords|scrub|Icon)|friends\/names)\.tsx?$/.test(id) ? 'preact' : id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
   worker: { format: 'es', rollupOptions: { output: names } },

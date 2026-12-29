@@ -23,7 +23,7 @@ const Cells = ({ name, of }: { name: string; of: readonly Cell[] }) => (
 const Points = ({ title, of, none }: { title: string; of: readonly string[]; none: string }) => <section><h2 class="k-head">{title}</h2>{of.length ? <ul class="md-list">{of.map((t) => <li key={t}>{t}</li>)}</ul> : <p class="k-meta">{none}</p>}</section>
 
 export default function MyDayPage({ args: [token = ''], q }: PageProps) {
-  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(false), [told, tell] = useState(''), more = useRef<HTMLButtonElement>(null), pressed = useRef<{ at: string; again: boolean } | null>(null)
+  const [not, leave] = useState<readonly string[]>(() => (new URLSearchParams(q).get('not') ?? '').split('.').filter(Boolean)), [d, set] = useState<Data | string | null | undefined>(undefined), [error, fail] = useState<string | null>(null), [turn, again] = useState(0), [some, choose] = useState(() => new URLSearchParams(q).has('who')), [told, tell] = useState(''), more = useRef<HTMLButtonElement>(null), said = useRef(''), pressed = useRef<{ at: string; again: boolean } | null>(null)
   useEffect(() => {
     let live = true
     fail(null)
@@ -35,8 +35,9 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
   const without = (of: readonly string[]) => { leave(of); history.replaceState(history.state, '', `#/myday/${encodeURIComponent(token)}${of.length ? `?not=${of.join('.')}` : ''}`) }
   // All that the page says is of other runs then: whoever does not see it hears so, once it is. What put a run back is gone with that press, and the next thing to press was the table below.
   useLayoutEffect(() => {
+    if (said.current && d) { tell(said.current); said.current = ''; focusBack(more.current) }
     const p = pressed.current
-    if (!p || !d) return
+    if (!p || !d || typeof d === 'string') return
     pressed.current = null
     tell(`${p.at} ${p.again ? 'put back' : 'left out'}: this page is of ${plural(d.runs.length, 'run')} now`)
     if (p.again) focusBack(more.current)
@@ -47,9 +48,12 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
     tell('')
   }
   const open = (r: Rec) => void import('../social/Library').then((m) => m.openKept(r, (line) => { if (line) toast(line, { bad: true }) })).catch((e) => { console.error(e); toast("That didn't open. Try again", { bad: true }) })
+  /** Whose they were; '': mine. */
+  const say = (of: readonly Rec[], who: string) => void import('../store/pbs').then((m) => m.droveBy(of, who)).then(() => { said.current = who ? `${plural(of.length, 'run')} of ${who}` : 'Yours again'; choose(false); without([]); again((n) => n + 1) }, (e) => { console.error(e); toast("That wasn't kept. Try again", { bad: true }) })
   if (error) return <Failed line={error} retry={() => again((n) => n + 1)} />
   if (d === undefined) return <div class="md" aria-busy="true" aria-label="Reading your day"><Skeleton h={34} w={220} /><Skeleton h={90} radius={18} /><Skeleton h={120} radius={18} /><Skeleton h={260} radius={18} /></div>
   if (!d) return <Empty icon="flag-checkered" title="No day to show" line="Its recording is not in this browser, or has no date." action={{ label: 'Library', href: '#/library' }} />
+  if (typeof d === 'string') return <Empty icon="flag-checkered" title={`${d}’s runs`} line="None of this day is yours. Under a recording’s dots in the library you can change that." action={{ label: 'Library', href: '#/library' }} />
   const { day, says, runs, recs } = d, best = runs[day.best]!, alike = day.alike.map((k) => runs[k]!.at), { next } = day, n = next && ('learned' in next ? next.learned.n : next.n), spot = n ? d.map?.at.get(n) : undefined
   const full = day.corners.some((c) => c.cells.filter((x) => x).length > 1)
   const lapOf = (k: number): string => `${tokenOf(recs[k]!)}.${recs[k]!.fastestN}`
@@ -82,16 +86,28 @@ export default function MyDayPage({ args: [token = ''], q }: PageProps) {
           {runs.map((r, k) => (
             <li key={recs[k]!.id} class={k === day.best ? 'top' : undefined}>
               <button type="button" class="md-run" onClick={() => open(recs[k]!)} aria-label={`Open your run at ${r.at}: best lap ${lapTime(r.best)}${day.usual[k] ? `, usual lap ${lapTime(day.usual[k]!)}` : ''}`}>
-                <b>{r.at}</b><span class="md-t"><LapTime s={r.best} /><small>best lap</small></span><span class="md-t"><span>{day.usual[k] ? lapTime(day.usual[k]!) : '–'}</span><small>usual lap</small></span>
+                <b>{r.at}</b><span class="md-t"><LapTime s={r.best} /><small>best lap</small></span><span class="md-t"><span>{day.usual[k] ? lapTime(day.usual[k]!) : '–'}</span><small>{day.usual[k] ? 'usual lap' : 'too few laps'}{d.part[k] ? ', a part is missing' : ''}</small></span>
               </button>
-              {some ? <button type="button" class="k-btn small" onClick={() => put(recs[k]!, false)} aria-label={`Leave out the run at ${r.at}`}>Leave out</button> : null}
+              {some ? <button type="button" class="k-btn small" onClick={() => put(recs[k]!, false)} aria-label={`Not mine: the run at ${r.at}`}>Not mine</button> : null}
             </li>
           ))}
         </ul>
-        {runs.length > 1 ? <p class="k-meta"><button ref={more} type="button" class="md-back" aria-expanded={some} onClick={() => choose(!some)}>{some ? 'Done' : 'Not all yours? Leave a run out'}</button>{some ? ' It is left out of this page alone, and stays in your library.' : ''}</p> : null}
+        {runs.length > 1 ? <p class="k-meta"><button ref={more} type="button" class="md-back" aria-expanded={some} onClick={() => choose(!some)}>{some ? 'Done' : 'Not all yours? Say who drove'}</button>{some && !d.out.length ? ' Press what somebody else drove; then you can say who.' : ''}</p> : null}
         {d.out.length ? <p class="k-meta">Left out: {d.out.map((r) => <button key={r.id} type="button" class="md-back" onClick={() => put(r, true)}>{clockOf(r.wall)}, put back</button>)}</p> : null}
+        {d.out.length ? <form class="md-who" onSubmit={(e) => { e.preventDefault(); const who = String(new FormData(e.currentTarget).get('who')).trim(); if (who) say(d.out, who) }}>
+          <label>Who drove {d.out.length > 1 ? 'them' : 'it'}?<input name="who" maxLength={40} autocomplete="off" defaultValue={d.others[0]?.driver} /></label><button type="submit" class="k-btn">Keep that</button>
+          <p class="k-meta">Then none of it counts for your days and bests. Without a name it is left out of this page alone.</p>
+        </form> : null}
         {d.other ? <p class="k-meta">{plural(d.other, 'more recording')} of this day left out: of another track or kart, the next file of one of these, or kept without laps (open the file again).</p> : null}
       </section>
+      {[...new Set(d.others.map((r) => r.driver!))].map((who) => {
+        const of = d.others.filter((r) => r.driver === who), top = d.alike.filter((r) => r.driver === who).sort((a, b) => a.fastestS! - b.fastestS!)[0], by = top ? top.fastestS! - best.best : 0
+        return <section key={who} aria-label={`${who}’s runs`}>
+          <h2 class="k-head">{who}</h2>
+          {top ? <p>Best lap {lapTime(top.fastestS)} at {clockOf(top.wall)}: {Math.abs(by).toFixed(2)} s {by < 0 ? 'quicker' : 'slower'} than yours. <a class="soc-link" href={to.mine(`${tokenOf(top)}.${top.fastestN}`, lapOf(day.best))}>See both laps</a></p> : null}
+          <p class="k-meta">{of.map((r) => <button key={r.id} type="button" class="md-back" onClick={() => open(r)}>{clockOf(r.wall)}</button>)}<button type="button" class="md-back" onClick={() => say(of, '')}>{of.length > 1 ? 'These were' : 'This was'} mine</button></p>
+        </section>
+      })}
       {runs.length > 1 && full ? (
         <section>
           <h2 class="k-head">Corner by corner</h2>

@@ -18,7 +18,7 @@ import { to } from './routes'
 import { day, Later, lineOf, plural, useAsync } from './ui'
 
 const logbook = () => import('./Logbook')
-const timed = (k: Kept): boolean => k.rec.fastestN !== null
+const timed = (k: Kept): boolean => k.rec.fastestN !== null && !k.rec.driver
 const newest = (a: Kept, b: Kept): number => drivenAt(b.rec) - drivenAt(a.rec)
 const lapsIn = (all: readonly Kept[]): number => all.reduce((n, k) => n + k.rec.lapCount, 0)
 /** Asked again when a recording opened here has been kept, or a lap of one was shared. */

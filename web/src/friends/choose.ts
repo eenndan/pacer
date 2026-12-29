@@ -34,7 +34,7 @@ async function around(x: Slot): Promise<{ laps: { n: number; timeS: number }[]; 
 }
 
 export async function choicesFor(x: Slot): Promise<Choice[]> {
-  const track = x.post.track.id, [mine, open, library, friends, here] = await Promise.all([track ? api.myLaps(track).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => []), friendLaps(track || undefined).catch(() => []), around(x).catch(() => null)])
+  const track = x.post.track.id, [mine, open, library, friends, here] = await Promise.all([track ? api.myLaps(track).catch(() => []) : [], openSlots().then((o) => o.slots.filter((s) => s.post.mine), () => []), librarySlots().catch(() => []), friendLaps(track || undefined).catch(() => []), around(x).catch(() => null)])
   const out: Choice[] = [], took = new Set([ms(x)])
   const add = (kind: ChoiceKind, slot: Slot | null | undefined, title: string, line: string): void => {
     // A lap shared from a recording is there twice: once is enough.
@@ -64,7 +64,7 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
 /** The reader's lap there is most to say about: of the open recording, else the last one kept, else the last shared. */
 export async function myLatest(): Promise<Slot | null> {
   const open = (await openSlots().catch(() => ({ slots: [] as Slot[] }))).slots[0]
-  if (open) return open
+  if (open?.post.mine) return open
   const last = (await librarySlots().catch(() => [])).sort((a, b) => b.post.createdAt - a.post.createdAt)[0]
   if (last) return last
   const me = await api.me(), laps = me ? (await api.userLaps(me.handle).catch(() => ({ items: [] as LapPost[] }))).items : []

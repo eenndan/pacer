@@ -14,7 +14,7 @@
 .error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
 .error.alone > span { white-space: normal; overflow-wrap: anywhere; }
 .notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
-.notice > span { min-width: 0; overflow-wrap: anywhere; }
+.notice > span { min-width: 0; overflow-wrap: anywhere; } .notice:has(.keep-says) { flex-wrap: wrap; } .notice > .keep-says { flex: 1 0 16em; }
 .notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- the head: where this was, the time, what to do with it ------------------------------ */

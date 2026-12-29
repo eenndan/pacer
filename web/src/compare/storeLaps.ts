@@ -25,7 +25,7 @@ const letters = () => import('../friends/letters')
 /** The open recording's timed laps: its best as its own page has it, the clean ones, quickest first, then those it leaves out of the best. */
 export const openSlots = async (only?: number): Promise<{ slots: Slot[]; trackId: string | null }> => { const { session: s } = app.get(); return s && !s.videoOnly ? (await own()).openSlots(only, s) : { slots: [], trackId: null } }
 /** The best lap of each recording kept here. */
-export const librarySlots = async (): Promise<Slot[]> => (await own()).librarySlots()
+export const librarySlots = async (others = false): Promise<Slot[]> => (await own()).librarySlots(others)
 /** The recording and the lap behind `open-3` or `rec:<recording>.<lap>`. */
 export const sourceOf = async (key: string): Promise<{ s: Session; lap: Lap } | null> => (await own()).sourceOf(key)
 /** My quickest lap that can stand beside this one, shared or not; null also where what looks for it does not come: a page waits for no more than this. */
