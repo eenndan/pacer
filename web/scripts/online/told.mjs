@@ -220,7 +220,7 @@ try {
   now('Dee is not in it')
   await dee.go(`#/club/${club.id}`)
   await dee.button('Join the club').waitFor(); await dee.page.getByText('Join to see its dates, its news and any race days').waitFor()
-  ok('and sees none of it, until she is', !(await dee.news.count()))
+  ok('and sees none of it, until she is', !(await dee.news.locator('.to-one').count()))
   await dee.button('Join the club').click()
   await dee.news.getByText('New colours').waitFor()
   ok('then all of it', (await dee.news.locator('.to-one').count()) === 2)
@@ -231,7 +231,7 @@ try {
   let nth = 0
   await ben.page.route('**/api/more/clubs/answer', async (r) => { const wait = ++nth === 1 ? 300 : 900; await new Promise((f) => setTimeout(f, wait)); await r.continue() })
   const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
-  await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
+  await colours.getByRole('button', { name: 'Answer', exact: true }).click(); await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
   await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
   await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
   ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
@@ -258,7 +258,7 @@ try {
   await ann.button('Show earlier news').waitFor({ state: 'detached' }).catch(() => {})
   ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
   const oldest = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
-  await oldest.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await oldest.getByRole('button', { name: 'Send' }).click()
+  await oldest.getByRole('button', { name: 'Answer', exact: true }).click(); await oldest.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await oldest.getByRole('button', { name: 'Send' }).click()
   await oldest.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)
   ok('and answered like any other', await oldest.locator('.to-lines').getByText('I was there').count() === 1)
 

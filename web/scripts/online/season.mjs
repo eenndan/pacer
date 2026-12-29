@@ -91,7 +91,7 @@ try {
   await go(`#/club/${club.id}`)
   await line('nor does the club’s page ask about the race', async () => {
     const more = news.getByRole('button', { name: 'Show earlier news' }), old = news.locator('.to-one').filter({ hasText: 'Race day' })
-    await news.waitFor(); if (await more.count()) await more.click()
+    await news.locator('.to-one').first().waitFor(); if (await more.count()) await more.click()
     await old.waitFor()
     return !(await old.getByRole('button', { name: "I'm coming" }).count()) || 'it does'
   })
