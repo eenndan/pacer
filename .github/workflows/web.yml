@@ -78,6 +78,55 @@ jobs:
       # Of the public pages, which each stream writes on: a Mac asked it hours later, at the pull request into main.
       - run: python3 web/scripts/public_check.py
 
+  # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
+  # longer ones those that look at what is changed; on a push to web/main and main all of them. A walk's own server and state are its runner's.
+  # On three machines, two walks at a time (SRV-94): on two this was what 27 of 40 pull requests waited for, 14 minutes of work where no other job has more than 7. After a merge it was four machines with
+  # one walk at a time, 70 minutes of them: the same walks go two at a time on every pull request that calls for them. First in this file: over 40 runs, what stood higher in it was on the average given a machine earlier.
+  online:
+    needs: what
+    if: ${{ needs.what.outputs.online == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      ONLINE_PICTURES: ${{ github.workspace }}/pictures
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
+      - run: node online/build.mjs && npm run build
+      # By this the longer ones are chosen (web/scripts/reads.mjs): `together` and `left` were red on web/main alone, after pull requests that were green.
+      - if: github.event_name == 'pull_request'
+        run: git diff --no-renames -U0 HEAD^1 HEAD > "$RUNNER_TEMP/diff"
+      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff"' || '' }} --shard ${{ matrix.part }}/${{ strategy.job-total }}
+        env:
+          PACER_PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: online-pictures-${{ matrix.part }}
+          path: pictures/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
     needs: what
@@ -199,53 +248,6 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
       - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
-
-  # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
-  # longer ones those that look at what is changed, on two machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
-  online:
-    needs: what
-    if: ${{ needs.what.outputs.online == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3, 4]') }}
-    env:
-      WRANGLER_SEND_METRICS: 'false'
-      ONLINE_PICTURES: ${{ github.workspace }}/pictures
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            server/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
-      - run: node online/build.mjs && npm run build
-      # By this the longer ones are chosen (web/scripts/reads.mjs): `together` and `left` were red on web/main alone, after pull requests that were green.
-      - if: github.event_name == 'pull_request'
-        run: git diff --no-renames -U0 HEAD^1 HEAD > "$RUNNER_TEMP/diff"
-      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff" --shard' || '--jobs 1 --shard' }} ${{ matrix.part }}/${{ strategy.job-total }}
-        env:
-          PACER_PYTHON: python
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: online-pictures-${{ matrix.part }}
-          path: pictures/**/*.png
-          if-no-files-found: ignore
-          retention-days: 7
 
   # WEB-227: small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
   # By hand, not here: `npm run lighthouse`.

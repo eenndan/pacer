@@ -2,6 +2,7 @@
 // Where words are sent, the groups one is in stand among them, by their name and by who is in them (SRV-101).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
+import { typedSoFar, useCaret } from '../kit/caret'
 import { Icon } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
 import { withCircle } from '../community/reader'
@@ -45,8 +46,11 @@ async function everyone(): Promise<{ all: Any[]; next: string | null }> {
 }
 
 /** `picked`: handles. `max`: so many at most. `only`: these alone may be picked, with the reason for the others. */
-export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; /** Whoever it is about comes first. */ near?: readonly User[]; class?: string; /** A group was pressed; without it none is shown. */ onGroup?: (t: Thread) => void; /** Those chosen, where they are chosen beside drivers. */ groups?: readonly Thread[]; /** What is to be known of them first; they may be chosen all the same. */ note?: (of: readonly User[]) => string | null }) {
+export function People(props: { picked: readonly string[]; onPick: (handles: string[]) => void; max: number; only?: (u: User) => string | null; /** Whoever it is about comes first. */ near?: readonly User[]; class?: string; /** One came to choose somebody: the search has the caret. */ caret?: boolean; /** A group was pressed; without it none is shown. */ onGroup?: (t: Thread) => void; /** Those chosen, where they are chosen beside drivers. */ groups?: readonly Thread[]; /** What is to be known of them first; they may be chosen all the same. */ note?: (of: readonly User[]) => string | null }) {
   const [all, set] = useState<Any[] | null>(null), [q, ask] = useState(''), [older, look] = useState<string | null>(null)
+  const find = useCaret<HTMLInputElement>(!!props.caret)
+  // Asked for once the field has the caret: between the two a letter was lost.
+  useEffect(() => { const t = props.caret ? typedSoFar() : ''; if (t) ask((q) => t + q) }, [])
   // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
   const add = (more: readonly Any[]) => set((was) => { const got = new Map(more.map((x) => [idOf(x), x])), had = (was ?? []).map((x) => { const y = got.get(idOf(x)); return 't' in x || x.of || !y || 't' in y || !y.of ? x : { ...x, of: y.of } }), ids = new Set(had.map(idOf)); return [...had, ...more.filter((x) => !ids.has(idOf(x)))] })
   useEffect(() => { void Promise.all([everyone().catch(() => ({ all: [], next: null })), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known.all); look(known.next); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })) }, [])
@@ -74,7 +78,7 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
   const group = (t: Thread) => { if (groups && !groups.includes(t)) ask(''); props.onGroup!(t) }
   return (
     <div class={`pp ${props.class ?? ''}`}>
-      <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder={props.onGroup ? 'Search drivers and groups' : 'Search drivers'} aria-label={props.onGroup ? 'Search drivers and groups' : 'Search drivers'} autocomplete="off" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
+      <label class="pp-find"><Icon name="magnifying-glass" size={20} /><input ref={find} type="search" placeholder={props.onGroup ? 'Search drivers and groups' : 'Search drivers'} aria-label={props.onGroup ? 'Search drivers and groups' : 'Search drivers'} autocomplete="off" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
       {/* There from the start: coming with the first name it pushed the list down, and the next press took that name out again (SRV-101). */}
       {max > 1 ? <div class="pp-picked" aria-label="Chosen">{many ? null : <span class="k-meta">Up to {max} {groups ? 'drivers or groups' : 'drivers'}</span>}{groups?.map((t) => <button key={t.id} type="button" class="pp-one" aria-label={`Leave out ${nameOf(t)}`} onClick={() => group(t)}><Faces people={t.people} size={24} />{nameOf(t)}<Icon name="x" size={14} /></button>)}{picked.map((h) => { const x = all?.find((x) => 'user' in x && x.user.handle === h), u = x && 'user' in x ? x.user : null; return u ? <button key={h} type="button" class="pp-one" aria-label={`Leave out ${u.name}`} onClick={() => toggle(h)}><Avatar user={u} size={24} />{u.name.split(' ')[0]}<Icon name="x" size={14} /></button> : null })}</div> : null}
       <div class="pp-list" role="group" aria-label={props.onGroup ? 'Drivers and groups' : 'Drivers'}>
