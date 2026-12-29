@@ -1,4 +1,6 @@
 ### Changed
+- A recording's best lap stands as soon as it is read, before the rest of its first page is there.
+- A recording opened on a first visit no longer waits for the sample and the panels to load.
 - A lap pressed on Home opens with what Home knows of it, and its page is asked for at the press.
 - The first video saved or made on a slow line begins sooner: its files are asked for all at once.
 - Your own page, Compare and the start of the app are there sooner on a slow line.

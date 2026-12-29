@@ -1,5 +1,9 @@
 // What is asked, and when, on the ways people go most (SRV-96): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/sooner.mjs
 // No clock: the answers are held back, and it is looked at what has been asked without them, and what stands there already. How long it takes is waits.mjs's.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { as, sampleDrive } from '../../../server/scripts/client.mjs'
 
@@ -63,5 +67,26 @@ try {
   await card.locator('.k-media-hit').tap()
   await page.locator('main .soc-failed, main [role=alert], main .k-empty').first().waitFor().then(() => {}, () => {})
   ok('a lap that is gone meanwhile does not stand there as if it were', !(await page.locator('.ls-foot').count()), await page.locator('main').innerText().then((t) => t.slice(0, 200)))
+
+  // A recording: its best lap stands before the first page of it is here, and is the one that page has.
+  const dir = mkdtempSync(join(tmpdir(), 'pacer-sooner-'))
+  try {
+    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=6, chapters=2, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
+    const files = [], other = await ctx.newPage()
+    let go
+    const kept = new Promise((is) => (go = is))
+    other.on('pageerror', (e) => ok('nothing is thrown as a recording opens', false, e.message))
+    await other.route(/\/assets\/Debrief-[\w-]+\.js/, async (r) => { files.push(r.request().url()); await kept; await r.continue() })
+    await other.goto(`${BASE}/#/analyse`)
+    await other.locator('input[type=file]').first().setInputFiles(readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).map((f) => join(dir, f)))
+    const best = other.locator('#ack-best b')
+    await best.waitFor({ timeout: 30_000 })
+    const time = await best.innerText()
+    ok(`the best lap stands before its page is there: ${time}`, /^\d:\d\d\.\d{3}$/.test(time) && files.length > 0 && !(await other.locator('.db-lead').count()), `${files.length} files held`)
+    go()
+    const lead = other.locator('dialog.debrief .db-lead')
+    await lead.waitFor()
+    ok('and that page has the same', (await lead.innerText()).replace(/\s/g, '').includes(time), await lead.innerText())
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 } catch (e) { ok('to its end', false, e.message.split('\n').slice(0, 3).join(' ')) } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

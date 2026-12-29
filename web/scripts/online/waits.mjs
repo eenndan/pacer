@@ -2,7 +2,7 @@
 // a line of 1.5 Mbit/s and 150 ms (line.mjs) that speaks HTTP/2 (front.mjs). `new`: a browser that was never here, the way gone from the page before it once that is at rest. `kept`: the app is on the phone already.
 //   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/waits.mjs [--only lap,chat] [--times 5] [--cpu 4] [--mbit 1.5] [--as new,kept] [--json <file>] [--look <folder>] [--detail]
 //   --detail: of the first time also what was asked for on the way, ms from the press: when it went out, when it was all there, KB. The server is one that quick.mjs has filled; what is missing for these ways is put there at the first start.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -87,10 +87,21 @@ function watch() {
   }
   requestAnimationFrame(look)
 }
+/** `--whole`: not the page's thread alone, as Chrome's own slowing has it, but its process with all of its workers, stopped for (cpu - 1) of every `cpu` parts of 20 ms. Of a recording most of the work is a worker's. */
+const whole = has('--whole'), SLOW = `import os, sys, time, signal
+on = .02 / float(sys.argv[1])
+try:
+    while True:
+        for p in sys.argv[2:]: os.kill(int(p), signal.SIGSTOP)
+        time.sleep(.02 - on)
+        for p in sys.argv[2:]: os.kill(int(p), signal.SIGCONT)
+        time.sleep(on)
+except ProcessLookupError: pass`
 async function go(server, name, kind, k) {
   const over = [], h2 = await front(server.url, has('--detail') ? (x) => over.push(x) : undefined), l = await line(server.url, { into: h2.into, down: mbit * 1e6, up: (mbit * 1e6) / 3, ms: 150 }), w = ways(server)[name]
   l.url = l.url.replace('http:', 'https:')
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...h2.flags, '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
+  let brake = null
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
     l.open = true
@@ -107,7 +118,7 @@ async function go(server, name, kind, k) {
     await cdp.send('Network.enable')
     cdp.on('Network.requestWillBeSent', (e) => { if (!e.request.url.startsWith('data:') && !e.request.url.startsWith('blob:')) asked.set(e.requestId, { url: e.request.url.replace(l.url, ''), body: e.request.postData?.slice(0, 60) ?? '', from: e.wallTime * 1000, at: e.timestamp }) })
     cdp.on('Network.loadingFinished', (e) => { const r = asked.get(e.requestId); if (r) { r.ms = (e.timestamp - r.at) * 1000; r.kb = e.encodedDataLength / 1024; all.push(r) } })
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu })
+    if (!whole) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu })
     const want = { there: w.there, seen: w.seen, start: !w.from }
     if (!w.from) await page.addInitScript((x) => { window.__w.want = x }, want)
     await page.goto(`${l.url}${w.from ?? '#/'}`, { waitUntil: 'commit' })
@@ -115,6 +126,10 @@ async function go(server, name, kind, k) {
       await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name === 'pacer:interactive'))
       const files = recording(...w.file)
       await wait(w.pause)   // no look after it: so long somebody is about finding the file
+      if (whole) {
+        const all = (await (await browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.filter((p) => p.type === 'renderer').map((p) => `${p.id}`)
+        brake = spawn(process.env.PACER_PYTHON ?? 'python3', ['-c', SLOW, `${cpu}`, ...all], { stdio: 'ignore' })
+      }
       await page.evaluate((x) => { __w.want = { ...x, start: true }; __w.from = performance.now() }, want); await page.locator('input[type=file]').first().setInputFiles(files)
     } else if (w.press) {
       const on = page.locator(w.press).filter({ visible: true }).first(); await on.waitFor(); await wait(4000); await on.scrollIntoViewIfNeeded()
@@ -136,7 +151,7 @@ async function go(server, name, kind, k) {
     r.over = over.map((x) => ({ ...x, from: x.from - r.zero, to: x.to - r.zero })).filter((x) => x.to > 0 && x.from < r.there)
     r.asked = all.map((x) => ({ url: x.url, body: x.body, from: Math.round(x.from - r.zero), to: Math.round(x.from - r.zero + x.ms), kb: Math.round(x.kb * 10) / 10 })).filter((x) => x.to > 0 && x.from < Math.max(r.there, r.seen)).sort((a, b) => a.from - b.from)
     return r
-  } finally { l.close(); await browser.close() }
+  } finally { brake?.kill(); l.close(); await browser.close() }
 }
 for (const s of servers) await fill(s)
 const rows = [], kept = []

@@ -132,10 +132,13 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
     }
     turn = turn.then(async () => {
       let is = false
+      if (m.type === 'best') {
+        if (worker === w && !mounted && !await hadIt(m.key, m.chapters)) await firstBest().then((x) => x.show(m)).catch((e) => console.warn('[best]', e))
+        return
+      }
       if (m.type === 'session' && worker === w) {
-        is = await hadIt(m)
+        is = await hadIt(m.session.key, m.chapters, m.began)
         if (!is && worker === w) {
-          if (!mounted) await firstBest().then((x) => x.show(m.session)).catch((e) => console.warn('[best]', e))
           // It opens on its debrief: the page under that, a fifth of a second's work, is not shown for a moment first.
           await Promise.race([debrief().catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))])
         }
@@ -147,11 +150,11 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   /** One after the other: the g-meter is for a session that is there. */
   let turn: Promise<unknown> = Promise.resolve()
   // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
-  const hadIt = (m: Extract<ScanWorkerMessage, { type: 'session' }>): Promise<boolean> => {
-    const chapters = m.chapters.map((k) => files[k]!)
-    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters))).catch((e) => { console.warn('[sessions]', e); return true })
+  const hadIt = (key: string, of: number[], began?: string): Promise<boolean> => {
+    const chapters = of.map((k) => files[k]!)
+    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (began ? unmix(key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, key, refsOf(chapters))).catch((e) => { console.warn('[sessions]', e); return true })
   }
-  const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' }>, had: boolean): void => {
+  const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' | 'best' }>, had: boolean): void => {
     if (m.type === 'late') {
       // WEB-36: the g-meter, after the session is shown: onto the SAME Session object (a new one
       // would rebuild the player and the views), then `late` bumped for the panels that read it.
