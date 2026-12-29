@@ -75,6 +75,30 @@ const lap = (width, height) => async ({ page, go, on, step }) => {
 export default {
   'desk-lap': { as: MOUSE, walk: lap(1440, 900) },
   'desk-lap-low': { as: MOUSE, walk: lap(1280, 650) },
+  /** Whoever writes goes on writing, whatever becomes of the window; what one came for from Activity is open; and the pens have room. */
+  'desk-lap-said': { as: { viewport: { width: 1190, height: 700 } }, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s1')
+    const field = page.getByLabel('Add a comment', { exact: true })
+    await field.fill('In second')
+    step('the window grows')
+    await page.setViewportSize({ width: 1250, height: 700 })
+    await page.locator('.lp.desk').waitFor()
+    await until(page, () => document.activeElement?.closest('.cm') && document.activeElement.value === 'In second', 'who was writing has lost the field')
+    step('the pens')
+    await page.locator('.lp-side').getByRole('radio', { name: 'Corners' }).click()
+    await on('button', 'Comment on C5').click()
+    await page.locator('.lp-side .cm-at').getByRole('button', { name: 'Draw' }).click()
+    await page.locator('.ld-tools').getByRole('button', { name: 'Done' }).waitFor()
+    const on_ = await page.locator('.ld-tools').evaluate((t) => { const l = t.closest('.ls').getBoundingClientRect(), b = [...t.querySelectorAll('button')].map((e) => [e.ariaLabel ?? e.textContent, e.getBoundingClientRect()]); return b.flatMap(([n, r], i) => [...(r.right > l.right || r.bottom > innerHeight ? [`${n} is cut`] : []), ...b.slice(i + 1).filter(([, q]) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([m]) => `${n} on ${m}`)]) })
+    expect(!on_.length, on_.join(', '))
+    step('from Activity')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/activity')
+    await page.locator('main a[href*="#/lap/"][href$="?talk"]').first().click()
+    await page.locator('.lp.desk').waitFor()
+    await until(page, () => document.querySelector('.lp-side [aria-checked=true]')?.textContent.includes('comment'), 'what one came for is not open')
+    await page.locator('.lp-side .cm').waitFor()
+  } },
   /** A recording in a low window: two of seven corners were to be seen, each without its way out. */
   'desk-recording-low': { as: MOUSE, walk: async ({ page, go, on, step }) => {
     await page.setViewportSize({ width: 1280, height: 650 })

@@ -91,7 +91,7 @@ function pin(c: CanvasRenderingContext2D, ink: Ink, x: number, y: number): void 
 }
 
 export function LapMap(props: TracesProps) {
-  const { answer, cursor, pins } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = b ? mode : 'speed'
+  const { answer, cursor, pins } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null, two = b && !props.desk /* who is quicker says the other's gap, as the curve did (SRV-103) */, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = two ? mode : 'speed'
   const view = useRef<MapAt | null>(null), was = useRef('')
   const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, outs: b && shown !== 'speed' ? outsOn(answer, 1) : [], mode: shown, window: props.window }), [answer, shown, props.window])
   const layers = useCanvas((c, s, ink) => {
@@ -119,7 +119,7 @@ export function LapMap(props: TracesProps) {
   const hand = scrubs((e) => scrub(e, e.type === 'pointermove' ? 1e4 : 60))
   return (
     <div class="lt-map">
-      {b ? <Segmented label="Colours of the map" options={[{ value: 'speed', label: 'Speed' }, { value: 'quicker', label: 'Who is quicker' }] as const} value={shown as 'speed' | 'quicker'} onChange={setMode} /> : null}
+      {two ? <Segmented label="Colours of the map" options={[{ value: 'speed', label: 'Speed' }, { value: 'quicker', label: 'Who is quicker' }] as const} value={shown as 'speed' | 'quicker'} onChange={setMode} /> : null}
       <div class="lt-map-in" role="img" aria-label={shown === 'speed' ? 'The line, coloured by speed' : 'The line, coloured by who is quicker in each part'}
         {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.currentTarget.hasPointerCapture(e.pointerId)) { if (!props.playing()) scrub(e, 26) } else hand.onPointerMove(e) }}>
         <canvas ref={layers.still} /><canvas ref={layers.moving} />

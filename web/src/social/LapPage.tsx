@@ -65,8 +65,8 @@ const WIDE = matchMedia('(min-width: 1000px)'), ROOM = matchMedia('(min-width: 7
 const DESK = matchMedia(TEXT < 1.2 ? '(min-width: 1200px) and (min-height: 600px) and (pointer: fine)' : 'not all'), TALL = matchMedia('(min-height: 800px)')
 function useWidth(of: MediaQueryList): boolean {
   const [on, set] = useState(of.matches)
-  // A film that has the whole screen is no taller window.
-  useEffect(() => { const f = () => { if (!document.fullscreenElement) set(of.matches) }; of.addEventListener('change', f); return () => of.removeEventListener('change', f) }, [])
+  // A film that has the whole screen is no taller window: a computer's is looked at again once it has left it.
+  useEffect(() => { const f = () => { if (of !== DESK || !document.fullscreenElement) set(of.matches) }; of.addEventListener('change', f); document.addEventListener('fullscreenchange', f); return () => { of.removeEventListener('change', f); document.removeEventListener('fullscreenchange', f) } }, [])
   return on
 }
 
@@ -88,6 +88,9 @@ function useMarks(post: LapPost | undefined) {
   return { like, save }
 }
 
+/** From what somebody said of it (Activity): that is what is come for. */
+const cameToTalk = (): boolean => /\?(.*&)?talk\b/.test(location.hash)
+
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
   const [lone, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
@@ -100,7 +103,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
   const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
-  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(false), [alone, only] = useState(false), marks = useMarks(post)
+  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(cameToTalk), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
@@ -112,7 +115,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(false) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk()) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
@@ -175,6 +178,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   }, [])
   // It stands still where something is read or said.
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
+  // Who was writing as the window grew goes on writing.
+  const wrote = useRef(false), was = useRef(desk)
+  if (desk !== was.current) wrote.current = !!root.current?.querySelector('.cm')?.contains(document.activeElement)
+  useLayoutEffect(() => { if (was.current === desk) return; was.current = desk; if (desk && wrote.current) { talkOf(true); setTimeout(() => root.current?.querySelector<HTMLElement>('.lp-side .cm-form [role=combobox]')?.focus(), 50) } }, [desk])
   /** To what is said of the lap, wherever this window has it. */
   const toTalk = () => { if (desk) talkOf(true); else if (!wide) open('comments') }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); toTalk() }
@@ -200,12 +207,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   const side = <aside class="lp-side"><Skeleton h={56} /><Skeleton h={64} /><Skeleton h={200} /></aside>
-  if (!post) return <div class="lp" aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div>{side}</div>
+  if (!post) return <div class={`lp ${desk ? 'desk mapped' : ''}`} aria-busy="true" aria-label="Loading the lap"><div class="lp-main"><Skeleton class="lp-wait" /></div>{side}</div>
   const name = post.author.name, title = <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
   const stage = (isMine: boolean, ranks: string | null) => <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} judged={judged} rival={rival} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
     still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
   // Where the whole page has them, or the film would begin anew with it.
-  if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
+  if (!d) return <article ref={root} class={`lp ${desk ? `desk ${post.media ? 'mapped' : ''}` : ''}`} aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
   // Of a lap that is not its driver's best: how good they are stood three scrolls further down, and whether this one is good was not to be told (SRV-101).
   const entry = board.data?.rows.find((e) => e.post.id === post.id), best = board.data?.rows.find((e) => e.post.author.id === post.author.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} driver on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : best && !post.demo && post.visibility === 'public' && best.post.lapTimeS < post.lapTimeS ? `best public lap here ${lapTime(best.post.lapTimeS)}${board.data!.total > 1 ? `, ${nth(best.rank)} of ${plural(board.data!.total, 'driver')}` : ''}` : null
@@ -251,7 +258,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const laps_ = desk && !vs && both_ && !alone ? both_.answer : answer
   const traces = laps_ && { answer: laps_, names: [isMine ? 'This lap' : name, laps_ === answer ? vsName ?? undefined : both_!.by] as const, cursor, onAt: scrub, playing, onToggle: toggle, window: window_, onWindow: setWindow, pins }
   /** What may be laid over it. In a computer's window that lap is there already, and any other is behind "Compare". */
-  const laid = desk ? <>{both_ && !vs ? <Chip on={!alone} onClick={() => only(!alone)}>{both_.by === 'you' ? 'Your lap' : `${both_.record ? 'Record, ' : ''}${both_.by}`}</Chip> : null}<span class="lp-keys"><kbd>⇧↓</kbd><kbd>⇧↑</kbd> next corner, back <kbd>Space</kbd> play</span></> : (
+  const laid = desk ? <>{both_ && !vs ? <Chip on={!alone} onClick={() => only(!alone)}>{both_.by === 'you' ? 'Your lap' : `${both_.record ? 'Record, ' : ''}${both_.by}`}</Chip> : null}<span class="lp-keys"><kbd>⇧↓</kbd><kbd>⇧↑</kbd> next corner, back<i> <kbd>Space</kbd> play</i></span></> : (
     <>
       <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
       {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
@@ -267,25 +274,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const cornered = answer && rest && !wait ? <Driven post={post} got={held} narrow={desk} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.enter, c.exit)} /> : null
   // The focus goes with the fold: the button that was pressed is no longer there.
   const turn = (on: boolean) => { unfold(on); queueMicrotask(() => fold.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: on })) }
-  return (
-    <article ref={root} class={`lp ${beside_ ? 'talked' : ''} ${desk ? 'desk' : ''} ${mapped ? 'mapped' : ''}`}>
-      {title}
-      <div class="lp-main">
-        {stage(isMine, ranks)}
-        {mapped ? <div class="lp-map">{ready ? <LapMap {...traces!} /> : null}</div> : null}
-        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
-        {wide ? null : driver}
-        <div class="lp-acts">
-          <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} own={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
-          <div>
-            <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
-            <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
-            <button type="button" class="lp-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-            <button type="button" class="lp-act" aria-label="Save" aria-pressed={!!post.savedByMe} onClick={marks.save}><Icon name="bookmark-simple" fill={!!post.savedByMe} /></button>
-            {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
-          </div>
-        </div>
-        {desk ? <div class="lp-curve" id="telemetry">{unsure}{tele.error ? <Failed line={tele.error} retry={tele.retry} /> : ready ? <LapTraces {...traces!} desk={laid} /> : <Skeleton class="lt-plot" radius="var(--r-m)" />}</div> : null}
+  /** What stands under the window of a computer; elsewhere it goes on under the picture. */
+  const more = (
+    <>
         {/* Folded it still hears the key C. */}
         <div class="lp-more" id="lp-react" hidden={!wide && !reacting}><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
         {wide ? <div class="k-chips lp-chips">
@@ -314,12 +305,35 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         {isMine && board.data && !board.data.rows.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Comparisons with this lap' }} />}
         {board.data && rest ? <LapMore post={post} board={board.data.rows} total={board.data.total} me={d.me} isMine={isMine} /> : null}
+    </>
+  )
+  return (
+    <article ref={root} class={`lp ${beside_ ? 'talked' : ''} ${desk ? 'desk' : ''} ${mapped ? 'mapped' : ''}`}>
+      {title}
+      <div class="lp-main">
+        {stage(isMine, ranks)}
+        {mapped ? <div class="lp-map">{ready ? <LapMap {...traces!} desk /> : null}</div> : null}
+        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
+        {wide ? null : driver}
+        <div class="lp-acts">
+          <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} own={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
+          <div>
+            <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
+            <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
+            <button type="button" class="lp-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
+            <button type="button" class="lp-act" aria-label="Save" aria-pressed={!!post.savedByMe} onClick={marks.save}><Icon name="bookmark-simple" fill={!!post.savedByMe} /></button>
+            {wide && !isMine ? <More about={{ user: post.author, post }} onHidden={onHidden} /> : <button ref={dots} type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open(isMine ? 'own' : 'more')}><Icon name="dots-three" /></button>}
+          </div>
+        </div>
+        {desk ? <div class="lp-curve" id="telemetry"><h2 class="soc-sr">Telemetry</h2>{unsure}{tele.error ? <Failed line={tele.error} retry={tele.retry} /> : ready ? <LapTraces {...traces!} desk={laid} /> : <Skeleton class="lt-plot" radius="var(--r-m)" />}</div> : null}
+        {desk ? null : more}
       </div>
       {desk ? <aside class="lp-side">{driver}{tall ? about : null}
         <Segmented label="Of this lap" look="tabs" options={[{ value: 'corners', label: 'Corners' }, { value: 'talk', label: count ? plural(count, 'comment') : 'Comments' }]} value={talks ? 'talk' : 'corners'} onChange={(v) => talkOf(v === 'talk')} />
-        <div class="lp-tab" id="corners" hidden={talks}>{cornered ?? <Skeleton h={360} radius="var(--r-m)" />}</div>
-        <div class="lp-tab" hidden={!talks}>{tall ? null : about}{comments}</div>
+        <section class="lp-tab" id="corners" aria-label="Corner by corner" hidden={talks}><h2 class="soc-sr">Corner by corner</h2>{tele.error ? <Failed line={tele.error} retry={tele.retry} /> : cornered ?? <Skeleton h={360} radius="var(--r-m)" />}</section>
+        <section class="lp-tab" aria-label="Comments" hidden={!talks}>{tall ? null : about}{comments}</section>
       </aside> : wide ? <aside class="lp-side">{driver}{about}{comments}</aside> : null}
+      {desk ? <div class="lp-main lp-rest">{more}</div> : null}
 
       {beside_ ? <Later quiet key="talk" load={talk_} with={{ ...said_, open: true, onClose: shut }} /> : null}
       <Sheet open={sheet === 'comments' && !wide && !room} title={plural(count, 'comment')} tall={0.72} onClose={shut} class="lp-sheet">{comments}</Sheet>

@@ -151,7 +151,7 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
     applySizes(el)
     // by the room there is, not the window's width: the rail beside the page opens and closes
     // In a low window one of 1280 has them too: under each other the map and the tabs had 216 and 310 px, and of seven corners two were to be seen (SRV-103).
-    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < (innerHeight < 760 ? 1120 : 1230) * TEXT)
+    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < (innerHeight < 760 && matchMedia('(pointer: fine)').matches ? 1120 : 1230) * TEXT)
     const ro = new ResizeObserver(fit)
     fit()
     ro.observe(el)

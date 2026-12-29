@@ -33,7 +33,7 @@ export function Driven(props: {
   if (got.error) return <Failed line={got.error} retry={got.retry} />
   if (!h || !told) return <Skeleton h={560} radius="var(--r-m)" />
   if (!told.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
-  const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
+  const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY || told.rows.slice(SHOWN, -1).some((r) => r.n === props.looping) /* gone to by keys */ ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
   const cond = ` in the ${post.conditions.toLowerCase()}`, cls = `${post.vehicleClass} lap here${post.conditions === 'Dry' ? '' : cond}`
   const timeOf = (r: Corner) => `${(atFraction(a.t, r.exit) - atFraction(a.t, r.enter)).toFixed(2)} s`
   return (
