@@ -115,28 +115,30 @@ ok('nor behind Back', !(await page.locator('body').innerText()).match(new RegExp
 step('a film of a recording is kept here, and somebody else signs in at this browser')
 await fr.ask('social/me').then(async () => { await open(''); await ask('more/account/local', n('fr')); await open(''); await until(() => page.evaluate(() => !!localStorage.getItem('pacer.online.who'))) })
 /** Eight bytes for a film, and the recording it is of, as src/store/ownFilm.ts names it. */
-const put = () => page.evaluate(async () => {
-  const c = { name: 'GX010001.MP4', size: 8, lastModified: 1 }
+const put = (name = 'GX010001.MP4', lined = false) => page.evaluate(async ([name, lined]) => {
+  const c = { name, size: 8, lastModified: 1 }
   let h = 0x811c9dc5
   for (const x of `${c.name}|${c.lastModified}`) h = Math.imul(h ^ x.charCodeAt(0), 0x01000193) >>> 0
   const f = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('films', { create: true })).getFileHandle(`${h.toString(16)}-${c.size}`, { create: true }), w = await f.createWritable()
   await w.write(new Uint8Array(8)); await w.close()
+  // One without GPS, lined up by hand with a lap (SRV-104.44): no recording has it, and whoever signed in next had it swept.
+  if (lined) return localStorage.setItem('pacer.compare.films', JSON.stringify([{ lap: '32.000 900', name, size: 8, turn: 0, marks: [{ id: 'start', at: 0, t: 1, frame: 0.04 }], post: 'x', who: 'Ann', files: [c] }]))
   await new Promise((ok, no) => { const q = indexedDB.open(`pacer@${localStorage.getItem('pacer.online.who')}`); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('sessions', 'readwrite'); t.objectStore('sessions').put({ id: 'taken-rec', name: 'GX010001', date: null, savedAt: 1, laps: [], chapters: [c], cached: false }); t.oncomplete = () => { q.result.close(); ok() } } })
-})
+}, [name, lined])
 const films = () => page.evaluate(async () => { const all = []; try { for await (const k of (await (await navigator.storage.getDirectory()).getDirectoryHandle('films')).keys()) all.push(k) } catch { /* no such folder */ } return all.length })
-await open('#/analyse'); await page.waitForTimeout(1500); await put()   // nothing is to come: her store, made as the page opens
-ok('it is there', await films() === 1)
+await open('#/analyse'); await page.waitForTimeout(1500); await put(); await put('HELM0001.MP4', true)   // nothing is to come: her store, made as the page opens
+ok('it is there, and one that was lined up by hand', await films() === 2)
 await ask('more/account/local', n('guest')); await open(''); await until(() => page.evaluate((h) => document.body.innerText.length > 0 && !!localStorage.getItem('pacer.online.who'), 0))
 await ctx.addInitScript(() => { const now = Date.now, on = Number(sessionStorage.getItem('later') ?? 0); Date.now = () => now() + on })
 for (const ms of [0, 3e5]) { await page.evaluate((x) => sessionStorage.setItem('later', x), String(ms)); await page.reload(); await page.evaluate(() => { location.hash = '#/me?privacy' }); await page.getByText('this browser allows').first().waitFor().catch(() => {}); await page.waitForTimeout(1500) }   // nothing is to come: what must not go
-ok('five minutes on it is still there, though this one has no such recording', await films() === 1, `${await films()} of 1`)
+ok('five minutes on both are still there, though this one has no such recording', await films() === 2, `${await films()} of 2`)
 ok('and is not told of', !(await page.locator('body').innerText()).includes('Films of recordings'))
 
 step('its own driver comes back, and closes the account')
 await page.evaluate(() => sessionStorage.removeItem('later'))
 await ask('more/account/local', n('fr')); await open('#/me?privacy')
 await open(`#/compare/${other.id}/${close.id}`); await until(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith(`pacer.compare.recent:${localStorage.getItem('pacer.online.who')}`)))); await open('#/me?privacy')
-ok('the film is there for them', await films() === 1 && await until(() => page.evaluate(() => localStorage.getItem('pacer.online.open') === localStorage.getItem('pacer.online.who'))))
+ok('both are there for them', await films() === 2 && await until(() => page.evaluate(() => localStorage.getItem('pacer.online.open') === localStorage.getItem('pacer.online.who'))))
 const theirId = await page.evaluate(() => localStorage.getItem('pacer.online.who')), named = async () => (await kept()).filter(([k]) => k.includes(theirId)).map(([k]) => k.slice(0, 90))
 await page.evaluate(() => { location.hash = '#/me?privacy' })
 await page.getByRole('button', { name: 'Close the account', exact: true }).click()

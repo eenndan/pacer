@@ -3,7 +3,7 @@
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { SEED, worldInSteps } from '../social/synthetic'
-import { type PlainMark, type Spot, HAND, frameOf, offSays, paired, refuse, strange, timeAt, times } from './plain'
+import { type PlainMark, type Spot, HAND, frameOf, offSays, paired, refuse, strange, timeAt, times, tookOf, worst } from './plain'
 import { type Told, orderOf } from './plainParts'
 import { compareMany } from './work'
 
@@ -75,5 +75,16 @@ hold(q(off['every corner']!.s, 0.95) < 0.2, 'with every corner marked the place 
   is([f('GX010042.MP4', 50), f('GX010043.MP4', 500)], null, 'two GoPro recordings')
   is([f('HELM9.MP4', 180), f('HELM10.MP4', 180), f('HELM11.MP4', 6)], '012', 'nine comes before ten')
   is([f('a.mp4', 5)], null, 'one file')
+}
+// What is said of the whole lap, and of where it went (SRV-104.44): a hand's error is never hidden, and no more is claimed than it leaves.
+{
+  const lap = Array.from({ length: 401 }, (_, i) => i / 10), m = (id: string, at: number, t: number): PlainMark => ({ id, at, t, frame: 0.04 }), took = tookOf(lap, [m('start', 0, 5), m('finish', 1, 45.7)])
+  hold(!!took && Math.abs(took.d - 0.7) < 1e-9 && took.off === 0.14 && took.mine === 40, `the whole lap by hand: ${JSON.stringify(took)}`)
+  hold(tookOf(lap, [m('start', 0, 5), m('c3', 0.5, 25)]) === null, 'no lap time without the finish')
+  const w = (c: number) => worst(times(lap, [m('start', 0, 5), m('c3', 0.5, c), m('finish', 1, 45.7)]).parts)
+  hold(w(25.6)?.at.to === 'c3' && w(25.6)!.sure, 'lost by more than the hand may miss')
+  hold(w(25.2)?.at.from === 'c3' && w(25.2)!.sure, 'lost after it')
+  hold(w(25.45)?.at.from === 'start' && w(25.35)?.sure === true && worst(times(lap, [m('start', 0, 5), m('c3', 0.5, 25.1), m('finish', 1, 45.2)]).parts)?.sure === false, 'less than the hand may miss is not sure')
+  hold(worst(times(lap, [m('start', 0, 5), m('finish', 1, 45.7)]).parts) === null, 'two marks say nothing of where')
 }
 process.exit(failed ? 1 : 0)
