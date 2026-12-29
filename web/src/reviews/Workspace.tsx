@@ -31,7 +31,7 @@ export default function Workspace(props: WorkspaceProps) {
   useEffect(() => props.onDraft(d), [d])
   // The corner one coaches stands there, however little it costs today: on the one evening it was asked after, in the rain, it lay behind "All corners" (SRV-97.26).
   const [named, know] = useState<readonly number[]>([])
-  useEffect(() => { let on = true; void Promise.all([readAsked(), whoReads()]).then(([all, me]) => { if (on) know([...new Set(all.filter((x) => x.lap.author.id === q.lap.author.id && x.lap.track.id === q.lap.track.id && x.id !== q.id).flatMap((x) => x.reviews.filter((v) => v.by.id === me.id).map((v) => ({ at: v.at, first: v.first }))).sort((a, b) => b.at - a.at).map((v) => v.first))].slice(0, 2)) }, () => {}); return () => { on = false } }, [q.id])
+  useEffect(() => { let on = true; void Promise.all([readAsked(), whoReads()]).then(([all, me]) => { if (on) know([...new Set(all.filter((x) => x.lap.author.id === q.lap.author.id && x.lap.track.id === q.lap.track.id && x.lap.vehicleClass === q.lap.vehicleClass && x.id !== q.id).flatMap((x) => x.reviews.filter((v) => v.by.id === me.id).map((v) => ({ at: v.at, first: v.first }))).sort((a, b) => b.at - a.at).map((v) => v.first))].slice(0, 2)) }, () => {}); return () => { on = false } }, [q.id])
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
   // The answerer's own quickest lap there that others may see, of the class asked about first.

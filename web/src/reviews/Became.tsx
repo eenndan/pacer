@@ -18,14 +18,14 @@ import { comparedOf } from '../social/learn'
 import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
 import { readMine } from './mine'
-import { across, becameSaid, heldTo, saidThere, type State, turned } from './since'
+import { becameSaid, gapSaid, heldTo, saidThere, sinceIts, type State, turned, verdictOf } from './since'
 import { apart } from '../social/setupSays'
 
 /** Corners, not tips: of three tips for C4 and one each for two others the one that had helped most was the first to go (SRV-97.23). */
 const MOST = 6
 /** Days in the story of a corner. */
 const STORY = 8
-export interface Row { q: ReviewRequest; v: Review; state: State; /** What is to be known of it: from how much on it is sure, or why it is another than the last time. */ more: string; /** What was said of that corner and what each day since had, to be read with its date. */ story: () => Promise<Told[]>; /** Nothing was driven since it was said last: it is still to be tried, whatever was said of that corner before has brought. */ fresh: boolean; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
+export interface Row { q: ReviewRequest; v: Review; state: State; /** Nothing at all was driven since it was named first. */ waits: boolean; /** What is to be known of it: from how much on it is sure, or why it is another than the last time. */ more: string; /** What was said of that corner and what each day since had, to be read with its date. */ story: () => Promise<Told[]>; /** Nothing was driven since it was said last: it is still to be tried, whatever was said of that corner before has brought. */ fresh: boolean; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
 /** `gain`: sure. */
 export interface Told { at: number; on: string; says: string; gain?: boolean; words?: string; href: string }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
@@ -49,29 +49,28 @@ export async function rowsOf(o: { handle: string | null; me: string; trackId: st
   /** The writer's quickest lap there in the same class and weather. */
   const bestOf = (handle: string, lap: ReviewRequest['lap']) => { const k = `${handle} ${lap.conditions}`, had = bests.get(k) ?? api.userLaps(handle, null, 100, { trackId: o.trackId }).then((p) => p.items.filter((l) => l.vehicleClass === lap.vehicleClass && l.conditions === lap.conditions && l.visibility !== 'private').sort((a, b) => a.lapTimeS - b.lapTimeS)[0]?.id); bests.set(k, had); return had }
   return Promise.all(corners.map(async ({ q, v, began, of }): Promise<Row> => {
-    // One day more than the verdict is of: whether it is another than before.
-    const held = heldTo(own, began.q.lap, began.v.at, 3), laps = await lapsOf([q.lap.id, held.was, ...held.since.map((l) => l.id)]), was = laps.get(held.was), then = held.since.flatMap((l) => laps.get(l.id) ?? [])
+    const held = heldTo(own, began.q.lap, began.v.at), laps = await lapsOf([q.lap.id, held.was, ...held.since.map((l) => l.id)]), was = laps.get(held.was), then = held.since.flatMap((l) => laps.get(l.id) ?? [])
     // The driver's quickest of these days, beside the writer's best in that weather.
     const is = [...then].sort((a, b) => a.lapTimeS - b.lapTimeS)[0], now = is ?? laps.get(q.lap.id), their = now && await bestOf(v.by.handle, now).catch(() => undefined), it = their ? (await lapsOf([their])).get(their) : undefined
     const at = async (a: typeof was, b: typeof was) => (a && b && a.id !== b.id ? (await factsOf(a, b)).compared.rows.find((r) => r.n === v.first) : undefined)
     const dayRow = async (x: ReviewRequest['lap'] | undefined) => { const r = await at(x, was); return x && r ? [{ on: dayOf(x).on, dMs: r.dMs, levelMs: r.levelMs, id: x.id }] : [] }
-    const [rows, l] = await Promise.all([Promise.all(then.map(dayRow)).then((all) => all.flat()), at(now, it)]), { says, more, moved, state } = becameSaid({ own: o.handle === null, since: !!held.since.length, n: held.n, weather: held.since[0]?.conditions, other: held.other, row: across(rows.slice(-2)) })
-    const [y, z] = then.slice(-2), why = turned(rows, z && y ? apart(z.setup, y.setup) : [])
+    const [rows, l] = await Promise.all([Promise.all(then.map(dayRow)).then((all) => all.flat()), at(now, it)]), { says, more, moved, state } = becameSaid({ own: o.handle === null, since: !!held.since.length, n: rows.length, weather: held.since[0]?.conditions, other: held.other, row: verdictOf(rows) })
+    const [y, z] = rows.slice(-2).map((r) => laps.get(r.id)), why = turned(rows, z && y ? apart(z.setup, y.setup) : [])
     // Where the corner is, on the lap the notes are of, by itself as its review has it: there may be no other to hold it against.
     const corner = await Promise.all([api.telemetry(q.lap.id), outlineOf(q.lap.track.id)]).then(([t, outline]) => askCompare({ laps: [t], ref: 0, outline })).then((x) => comparedOf(x, 0).compared.rows.find((c) => c.n === v.first), () => undefined)
     const story = async (): Promise<Told[]> => {
-      const { since } = heldTo(own, began.q.lap, began.v.at, STORY), full = await lapsOf([held.was, ...since.map((l) => l.id)]), base = full.get(held.was), ids = new Set(since.map((l) => l.id)), sky = since[0]?.conditions
-      const days = await Promise.all(since.map(async (l): Promise<Told> => { const x = full.get(l.id), r = x && base ? await at(x, base) : undefined, sure = r && Math.abs(r.dMs) >= r.levelMs; return { at: l.createdAt, on: dayOf(l).on, href: `${to.compare(held.was, l.id)}?p=c${v.first}`, ...(sure && r.dMs < 0 ? { gain: true } : {}), says: !r ? 'No telling: GPS was not good enough there' : `${s2(r.dMs)} ${r.dMs < 0 ? 'quicker' : 'slower'}${sure ? '' : `, not sure: GPS can tell from ${s2(Math.ceil(r.levelMs / 10) * 10)}`}` } }))
+      const { since } = heldTo(own, began.q.lap, began.v.at, STORY), full = await lapsOf([held.was, ...since.map((l) => l.id)]), base = full.get(held.was), ids = new Set(since.map((l) => l.id)), sky = since[0]?.conditions ?? began.q.lap.conditions
+      const days = await Promise.all(since.map(async (l): Promise<Told> => { const x = full.get(l.id), r = x && base ? await at(x, base) : undefined; return { at: dayOf(l).at, on: dayOf(l).on, href: `${to.compare(held.was, l.id)}?p=c${v.first}`, ...(r && r.dMs <= -r.levelMs ? { gain: true } : {}), says: r ? gapSaid(r) : 'No telling: GPS was not good enough there' } }))
       // A day in other weather is there, and is held against nothing.
-      const others = daysOf(own.filter((l) => l.createdAt > began.v.at && sky && l.conditions !== sky && !ids.has(l.id))).slice(-STORY).map((d): Told => ({ at: d.at, on: d.on, href: to.lap(d.best.id), says: `${d.best.conditions}, so not held against a ${sky!.toLowerCase()} lap` }))
+      const others = daysOf(sinceIts(own, began.q.lap.id, began.v.at).filter((l) => l.conditions !== sky && !ids.has(l.id))).slice(-STORY).map((d): Told => ({ at: d.at, on: d.on, href: to.lap(d.best.id), says: `${d.best.conditions}, so not held against a ${sky.toLowerCase()} lap` }))
       return [...of.map((x): Told => ({ at: x.v.at, on: dayOf({ createdAt: x.v.at }).on, href: to.review(x.q.id), says: o.handle === null ? `${x.v.by.name} said` : 'You said', words: saidThere(x.v, corner, x.q.lap.trace.lengthM) })), ...days, ...others].sort((a, b) => a.at - b.at)
     }
-    return { q, v, moved, state, more: [why, more].filter(Boolean).join(' '), story, fresh: !heldTo(own, q.lap, v.at).since.length, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
+    return { q, v, moved, state, waits: !held.since.length && !held.other, more: [why, more, began.v !== v && !heldTo(own, q.lap, v.at).since.length && held.since.length ? 'Named again, and not driven since.' : ''].filter(Boolean).join(' '), story, fresh: !heldTo(own, q.lap, v.at).since.length, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
       ...(l && l.dMs >= l.levelMs ? { left: { ms: l.dMs, href: `${to.compare(it!.id, now!.id)}?p=c${v.first}` } } : {}) }
   }))
 }
 /** What helped and what did not, each under its name: the second was said nowhere, for four of four (SRV-97.26). */
-const GROUPS: readonly (readonly [string, (r: Row) => boolean])[] = [['Not driven yet', (r) => r.fresh], ['Helped', (r) => !r.fresh && r.state === 'moved'], ['No gain', (r) => !r.fresh && (r.state === 'none' || r.state === 'worse')], ['Not known yet', (r) => !r.fresh && (r.state === 'unsure' || r.state === 'unknown')]]
+const GROUPS: readonly (readonly [string, (r: Row) => boolean])[] = [['Not driven yet', (r) => r.waits], ['Helped', (r) => r.state === 'moved'], ['No gain', (r) => r.state === 'none' || r.state === 'worse'], ['Not known yet', (r) => !r.waits && (r.state === 'unsure' || r.state === 'unknown')]]
 function Line({ r: { q, v, first, says, more, moved, words, left, story }, own }: { r: Row; own: boolean }) {
   const [on, open] = useState(false)
   return (

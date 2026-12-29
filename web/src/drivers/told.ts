@@ -3,7 +3,7 @@
 import { factsOf } from '../community/facts'
 import { lapsOf } from '../community/reader'
 import type { MyDriver, MyTold } from '../community/types'
-import { across, becameSaid, heldOf } from '../reviews/since'
+import { becameSaid, heldOf, verdictOf } from '../reviews/since'
 
 export interface Told { id: string; at: number; n: number; says: string; moved: boolean }
 async function one(t: MyTold, bests: MyDriver['bests']): Promise<Told> {
@@ -13,7 +13,7 @@ async function one(t: MyTold, bests: MyDriver['bests']): Promise<Told> {
     const laps = await lapsOf([held.was, ...held.since]), was = laps.get(held.was), then = held.since.flatMap((id) => laps.get(id) ?? [])
     // What did not come is no fault of anybody's GPS.
     if (!was || !then.length) throw new Error('gone')
-    const { says, moved } = becameSaid({ since: true, n: held.n, weather: then[0]!.conditions, row: across((await Promise.all(then.map((x) => factsOf(x, was)))).flatMap((f) => f.compared.rows.find((r) => r.n === t.first) ?? [])) })
+    const rows = (await Promise.all(then.map((x) => factsOf(x, was)))).flatMap((f) => f.compared.rows.find((r) => r.n === t.first) ?? []), { says, moved } = becameSaid({ since: true, n: rows.length, weather: then[0]!.conditions, row: verdictOf(rows) })
     return { ...base, says: says.replace(' there', ''), moved }
   } catch { return { ...base, says: 'could not be compared just now', moved: false } }
 }
