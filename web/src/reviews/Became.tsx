@@ -19,7 +19,7 @@ import { across, becameSaid, heldTo, saidThere } from './since'
 
 /** Corners, not tips: of three tips for C4 and one each for two others the one that had helped most was the first to go (SRV-97.23). */
 const MOST = 4
-export interface Row { q: ReviewRequest; v: Review; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
+export interface Row { q: ReviewRequest; v: Review; /** Nothing was driven since it was said last: it is still to be tried, whatever was said of that corner before has brought. */ fresh: boolean; /** When that corner was named first, if this was not the first time: against the lap of then it is held. */ first?: number; says: string; moved: boolean; /** Of that corner; '' where nothing was. */ words: string; left?: { ms: number; href: string } }
 const s2 = (ms: number): string => `${hundredths(Math.abs(ms))}\u00a0s`
 /** One's own requests, once for all the tracks of a page. */
 let mine: { me: string; at: number; all: Promise<ReviewRequest[]> } | null = null
@@ -48,7 +48,7 @@ export async function rowsOf(o: { handle: string | null; me: string; trackId: st
     const [r, l] = await Promise.all([Promise.all(then.map((x) => at(x, was))).then((all) => across(all.flatMap((x) => x ?? []))), at(now, it)]), { says, moved } = becameSaid({ own: o.handle === null, since: !!held.since.length, other: held.other, row: r })
     // Where the corner is, on the lap the notes are of, by itself as its review has it: there may be no other to hold it against.
     const corner = await Promise.all([api.telemetry(q.lap.id), outlineOf(q.lap.track.id)]).then(([t, outline]) => askCompare({ laps: [t], ref: 0, outline })).then((x) => comparedOf(x, 0).compared.rows.find((c) => c.n === v.first), () => undefined)
-    return { q, v, moved, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
+    return { q, v, moved, fresh: !heldTo(own, q.lap, v.at).since.length, ...(began.v !== v ? { first: began.v.at } : {}), words: saidThere(v, corner, q.lap.trace.lengthM), says: says[0]!.toUpperCase() + says.slice(1),
       ...(l && l.dMs >= l.levelMs ? { left: { ms: l.dMs, href: `${to.compare(it!.id, now!.id)}?p=c${v.first}` } } : {}) }
   }))
 }
