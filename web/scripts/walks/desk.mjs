@@ -33,8 +33,51 @@ const walk = (width, height) => async ({ page, go, step }) => {
   step('and what else is told of the laps is under it')
   expect(await page.locator('.cs-below .cs-corners').count() === 1 && await page.locator('.cs-below .cs-head').count() === 1, 'the cards or the words are gone')
 }
+const same = (page, what) => until(page, () => { const n = document.querySelector('.cs-now header b')?.textContent, t = document.querySelector('.ti')?.ariaLabel ?? ''; return !!n && new RegExp(`${n}(?!\\d)`).test(t) }, `${what}: the figures are of another corner than what to try`)
 const MOUSE = { viewport: { width: 1440, height: 900 } }
 export default {
   'desk-in-one-window': { as: MOUSE, walk: walk(1440, 900) },
   'desk-in-a-low-window': { as: MOUSE, walk: walk(1280, 720) },
+  /** What to try, the figures and "next corner" have one answer (compare/lit.ts); each had its own. */
+  'desk-of-one-corner': { as: { ...MOUSE, reducedMotion: 'reduce' }, walk: async ({ page, go, step }) => {
+    await go('?social-as=apex_otter#/compare/s156/s1')
+    const now = page.locator('.cs-now'), name = () => now.locator('header b').innerText()
+    await now.locator('table').waitFor()
+    step('nothing plays by itself: the next one is the one after the one that is shown')
+    await same(page, 'as it opens')
+    await now.locator('header span').click()
+    await page.keyboard.press('Shift+ArrowDown')
+    await until(page, () => document.querySelector('.cs-now header b').textContent === 'C3', 'the next one after C2 is not C3')
+    step('from loss to loss, with the ways out of the corners')
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); await same(page, `after ${i + 1} times down`) }
+    const at = await name()
+    await page.keyboard.press('Escape')
+    await same(page, `the whole lap again, after ${at}`)
+  } },
+  /** Three laps, and all their films at once: the curves keep their room, and nothing lies on anything. */
+  'desk-of-three': { as: MOUSE, walk: async ({ page, go, step }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await go('?social-as=apex_otter#/compare/s156/s1/s50?p=c3')
+    await page.locator('.cs-now table').waitFor()
+    for (const what of ['three laps', 'all three films']) {
+      step(what)
+      if (what !== 'three laps') { await page.locator('.cs-fold .cmp-all').click(); await page.locator('.cmp-stage[data-grid]').waitFor(); await page.waitForTimeout(400) }
+      const [c, o, h] = [await cut(page), await over(page), await page.locator('.cs-chart').evaluate((e) => e.clientHeight)]
+      expect(!c.length && !o.length && h > 190, `${what}: ${c.join(', ')} ${o.join(', ')}; the curves have ${h} px`)
+    }
+  } },
+  /** A window that grew under a film in full screen made the page anew, and took the film out of it. */
+  'desk-comes-and-goes': { as: { viewport: { width: 1366, height: 620 } }, walk: async ({ page, go, step }) => {
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c3')
+    await page.locator('.cs-corners').waitFor()
+    expect(!await page.locator('.cs-desk').count(), 'a low window has the desk')
+    step('full screen, in which the window is taller')
+    await page.evaluate(() => { window.__was = document.querySelector('.cmp'); Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => window.__full ? window.__was : null }); window.__full = true })
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.waitForTimeout(700)
+    expect(await page.evaluate(() => window.__was.isConnected), 'the film was taken out of full screen')
+    step('and back, the window taller for good: the desk, at the same corner')
+    await page.evaluate(() => { window.__full = false; document.dispatchEvent(new Event('fullscreenchange')) })
+    await page.locator('.cs-desk .cs-now', { hasText: 'C3' }).waitFor()
+  } },
 }

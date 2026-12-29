@@ -110,7 +110,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     if (looks < LOOKS) setTimeout(() => { if (o.news!()) toast(text, { ...o, looks }) }, AGAIN_MS)
   }
   // Scrolled, the page brings a button under it: then it goes. It does not jump elsewhere under a finger, and one that has the focus stays (SRV-105).
-  let asked = 0, since = 0, down = false
+  let asked = 0, since = 0, down = false, gone = false
   /** It has to go. Gone before it could be read it comes once more, not each time somebody passes a gap. */
   const goes = () => { if (performance.now() - since < READ_MS && !o.second) { o = { ...o, second: true }; again() } else end() }
   function moved(): void {
@@ -149,7 +149,12 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
   // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
   const over = top()
   if (over?.classList.contains('going')) over.addEventListener('close', show, { once: true })
-  else if (apart) settled(show)
+  // Meanwhile another line may have come, and then it waits for that one's end; or the page it leads to was opened, and it has nothing to say any more.
+  else if (apart) settled(() => {
+    if (mine === turn) return o.news!() ? show() : end()
+    if (!gone && up && !held) held = { once: o.once, say: () => { if (!gone && o.news!()) toast(text, o) } }
+    else if (!gone && !up && o.news!()) toast(text, o)
+  })
   else show()
-  return () => { if (mine === turn) turn++; end() }
+  return () => { gone = true; if (mine === turn) turn++; end() }
 }

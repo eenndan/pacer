@@ -86,17 +86,29 @@ const Waiting = () => (
 
 const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead'), aim = () => import('../compare/TryIt')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
-const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), desk = matchMedia('(min-width: 1200px) and (min-height: 640px)'), upright = matchMedia('(max-width: 959px)')
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), desk = matchMedia('(min-width: 1200px) and (min-height: 700px) and (pointer: fine)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
 const corner = () => import('../compare/Desk')
+/** Not while a film has the whole screen: that is taller than the window, and the page made anew for it took the film out of it (SRV-103). */
+function useDesk(): boolean {
+  const [on, set] = useState(desk.matches)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>
+    const f = () => { clearTimeout(t); t = setTimeout(() => { if (!document.fullscreenElement) set(desk.matches) }, 250) }
+    f()
+    desk.addEventListener('change', f); document.addEventListener('fullscreenchange', f)
+    return () => { clearTimeout(t); desk.removeEventListener('change', f); document.removeEventListener('fullscreenchange', f) }
+  }, [])
+  return on
+}
 const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), isDesk = useMedia(desk) && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), isDesk = useDesk() && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -222,8 +234,8 @@ function useKeys(st: Studio): void {
     const on = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
-      const loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
-      const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
+      const corner = (by: 1 | -1) => void import('../compare/lit').then((m) => m.nextCorner(st, by), console.error), loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
+      const run = ({ ArrowDown: () => (e.shiftKey ? corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void keys().then((m) => m.openKeys(), console.error) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return
       e.preventDefault()
