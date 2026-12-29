@@ -82,20 +82,25 @@ async function rankedAt(api: SocialApi, { track: { id }, vehicleClass, condition
     'a filtered leaderboard': ids((await api.leaderboard(id, { vehicleClass, conditions, since: 1 })).map((r) => r.post)), lapClocks: ids(await api.lapClocks(id, vehicleClass)), versus: (await api.versus(a, b)).tracks.flatMap((t) => [t.a.id, t.b.id]),
     'explore(): records': x.records.map((r) => r.lap.id), 'explore(): near': ids(x.near), 'explore(): studied': x.studied.map((s) => s.post.id) }
 }
+/** Whose rule it is by which a lap is somebody's best (targets.ts `bestBySight`): said once a case, before it runs. */
+let bySight = false
+export const bestIs = (v: boolean): void => { bySight = v }
+/** The laps a best is told among, of those a reader was given: a copy out of a file is nobody's best. */
+const counted = (laps: readonly LapPost[]): LapPost[] => (bySight ? laps.filter((p) => !p.source && !p.demo) : open(laps))
 /** The class records and the honours, from the laps alone. */
 function told(laps: readonly LapPost[]): { honour: Map<string, Honour>; steps: Map<string, { id: string; byS: number | null; until: number | null }[]> } {
   const honour = new Map<string, Honour>(), steps = new Map<string, { id: string; byS: number | null; until: number | null }[]>()
-  const order = open(laps).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
+  const order = counted(laps).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
   order.forEach((p, i) => {
     const there = (q: LapPost) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass
-    const before = order.slice(0, i).filter(there), after = order.slice(i + 1).filter(there), own = before.filter((q) => q.author.id === p.author.id)
+    const told_ = order.slice(0, i).filter(there), later = order.slice(i + 1).filter(there), before = open(told_), after = open(later), own = told_.filter((q) => q.author.id === p.author.id)
     const quickest = (l: LapPost[]) => Math.min(...l.map((q) => q.lapTimeS)), key = `${p.track.id}|${p.vehicleClass}`
-    if (before.every((q) => q.lapTimeS > p.lapTimeS)) {
+    if (open([p]).length && before.every((q) => q.lapTimeS > p.lapTimeS)) {
       const byS = before.length ? secs(quickest(before) - p.lapTimeS) : null, next = after.find((q) => q.lapTimeS < p.lapTimeS)
       honour.set(p.id, { kind: 'record', byS, stands: !next })
       steps.set(key, [{ id: p.id, byS, until: next?.createdAt ?? null }, ...(steps.get(key) ?? [])])
     } else if (own.length && own.every((q) => q.lapTimeS > p.lapTimeS)) {
-      honour.set(p.id, { kind: 'best', byS: secs(quickest(own) - p.lapTimeS), stands: !after.some((q) => q.author.id === p.author.id && q.lapTimeS < p.lapTimeS) })
+      honour.set(p.id, { kind: 'best', byS: secs(quickest(own) - p.lapTimeS), stands: !later.some((q) => q.author.id === p.author.id && q.lapTimeS < p.lapTimeS) })
     }
   })
   return { honour, steps }
@@ -480,7 +485,8 @@ const suite: Record<string, Run> = {
       // Each quicker than anything there: only the one for everyone may take the record.
       const p = byWho[visibility] = await sharing(api, like, secs(like.lapTimeS / 2 - VISIBILITIES.indexOf(visibility)), { visibility })
       for (const q of [p, await api.post(p.id), (await api.feed()).items.find((x) => x.id === p.id), (await target.open().myLaps(like.track.id)).find((x) => x.id === p.id)]) same(q?.visibility, visibility, `a lap for ${visibility}, to its author`)
-      same(p.honour?.kind, visibility === 'public' ? 'record' : undefined, `what a lap for ${visibility} is congratulated on`)
+      // It takes no record. Of one's own it is the quickest all the same, and on a server its driver is told so: one's page called a slower lap the best (SRV-102.9). `agree` holds who else is told what.
+      same(p.honour?.kind, visibility === 'public' ? 'record' : target.bestBySight ? 'best' : undefined, `what a lap for ${visibility} is congratulated on`)
     }
     same((await agree(api, 'with one of each')).length, before.length + VISIBILITIES.length, 'laps, to their author')
     same((await api.track(like.track.id)).record?.id, byWho.public!.id, 'the record, with two quicker laps that not everyone sees')
@@ -557,9 +563,9 @@ const suite: Record<string, Run> = {
     await shut(a.api, fans, 'a stranger')
     await shut(a.api, mineOnly, 'a stranger')
     same([(await a.api.user(me.handle)).stats.laps, (await a.api.user(me.handle)).homeTrack, (await a.api.search(me.handle)).drivers.map((d) => d.user.id)], [1, null, [me.id]], 'my page, to a stranger: one lap, and no home track they may not know')
-    // The quickest there by far, and private: it takes no place, no record and no part of the best lap, for me neither.
+    // The quickest there by far, and private: it takes no place and no record, for me neither. Head to head it is my best to me, where a best goes by sight, and to nobody else (SRV-102.9).
     const sly = await sharing(api, like, secs(like.lapTimeS / 3), { visibility: 'private' }), unranked = async (r: SocialApi, who: string) => {
-      for (const [where, l] of Object.entries(await rankedAt(r, sly, me.handle, like.author.handle))) ok(!l.includes(sly.id), `${where} has a lap that is not public, to ${who}`)
+      for (const [where, l] of Object.entries(await rankedAt(r, sly, me.handle, like.author.handle))) { const mine_ = where === 'versus' && !!target.bestBySight && r === api; ok(l.includes(sly.id) === mine_, `${where} ${mine_ ? 'has not' : 'has'} a lap that is not public, to ${who}`) }
       ok(!(await r.regulars(sly.track.id)).some((g) => g.user.id === me.id), `regulars() counts a lap that is not public, to ${who}`)
     }
     await unranked(api, 'its author')

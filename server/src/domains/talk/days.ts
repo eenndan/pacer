@@ -6,6 +6,7 @@ import { forHome, forTrack } from '../../../../web/src/days/when'
 import { type Ctx, lost, mayNot, need, newId, no } from '../../ctx'
 import { laps, peopleOf } from '../../dress'
 import { limit } from '../../limit'
+import { whoSee } from '../../hears'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
 import { seesLap, shownOf, stays, unblocked, unmuted } from '../../see'
@@ -276,7 +277,8 @@ export const days = {
     const n = await c.run(sql`INSERT INTO day_laps (day_id, lap_id, within) SELECT ${d.id}, l.id, ${is} FROM laps l WHERE l.id = ${idIn(lap)} AND l.author_id = ${c.who} AND l.track_id = ${d.track_id} AND ${fit(d)} AND ${driven} AND ${isIn(sql`${d.id}`, sql`${c.who}`)}
       ON CONFLICT (day_id, lap_id) DO UPDATE SET within = excluded.within`)
     if (!n) throw lost('That lap')
-    await told(c, d.id)
+    const there = (await c.all<{ user_id: string }>(sql`SELECT user_id FROM day_people WHERE day_id = ${d.id} AND in_at IS NOT NULL`)).map((r) => r.user_id)
+    tell(c, [c.who, ...await whoSee(c, idIn(lap), there)], { names: ['days'] })
     return made(c, d.id)
   },
   /** The last few hundred words, the oldest first; for who is in it. */

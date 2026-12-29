@@ -50,6 +50,8 @@ export class Ctx {
   shut: Ctx | null = null
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()
+  /** The same, where it is of a moment before this one, by which it could not be found again (hears.ts `toldNow`). */
+  readonly surely = new Set<string>()
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null, private readonly laid: (q: Sql) => Sql = (q) => q) {}
   /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it, but to one who looks at their own page as others see it: `laid` is what each statement is made into then (look.ts). */
   as(me: Me | null, laid?: (q: Sql) => Sql): Ctx { return new Ctx(this.env, me, this.req, this.exec, null, laid) }
