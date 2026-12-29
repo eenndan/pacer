@@ -162,7 +162,7 @@ export default function Chat(props: { id: string }) {
                 m.id === news ? <li key="new" class="ms-new">New</li> : null,
                 <Bubble key={m.id} m={m} to={t?.people ?? []} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
                   onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onTalk={() => { const at = m.attach && !m.attach.gone && m.attach.ref; if (at && at.kind === 'compare') location.hash = talkHref([at.b, at.a], { to: 'thread', id, re: m.id }, at.at?.atM) }}
-                  onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Message deleted', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
+                  onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Deleted for everybody here', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
               ]
             })}
             {/* As under every messenger's last one: a bubble that was still on its way looked like one that had gone (SRV-101). */}

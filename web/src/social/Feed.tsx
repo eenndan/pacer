@@ -26,7 +26,7 @@ import { who as askWho, type Who } from './who'
 import './feed.css'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), lastSaid = () => import('../reviews/LastSaid'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
+const aside = () => import('./Aside'), lastSaid = () => import('../reviews/LastSaid'), dueLine = () => import('../drivers/DueLine'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** A friend's lap that waits. Without a letter of theirs none does, and most have none: what it takes to say so is not fetched then (SRV-38). */
 const CARDS = 'session-cards'   // store/card.ts, which the first screen does not fetch for its name
@@ -86,6 +86,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <Heading title="" class="soc-sr">Home</Heading>
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
+        {import.meta.env.VITE_ONLINE && who?.me ? <Later quiet load={dueLine} with={{ after: undefined }} /> : null}
         <Waits />
         {who ? <Kept me={who.me ?? 'me'} /> : null}
         {who?.me ? <Later quiet load={aDay} with={{ home: true }} /> : null}
