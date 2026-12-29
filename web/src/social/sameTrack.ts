@@ -34,11 +34,14 @@ const APART = { shape: 6, said: 9, one: 18 } as const
 export type Known = keyof typeof APART
 /** No receiver roams further, m: of the real recording's 1326 pairs none by over 11, by 16 m of drift made up none by over 18; and of that so much counts for the road. */
 const ROAM_M = 24, COUNTS_M = 17
+/** And what is left between them over the whole lap, m (SRV-100): a corner may be driven otherwise, not every one of them. Of 64 620 pairs of made-up circuits, all begun alike,
+ *  270 passed for one without it and 52 do with it; of 1784 pairs of one road 3 are lost, all by a drift of 12 to 16 m. Within one recording it is not asked. */
+const LEFT_M = { shape: 6, said: 7, one: Infinity } as const
 /** Where a lap begins is a place on the track within so many metres, and what the receiver roamed. */
 const LINE_M = 26
 /** No two laps of one road are further from each other than this in length, or at equal shares of it: 7 % and 27 m, of 1326 real pairs. */
 const near = (a: Shape, b: Shape): boolean => Math.abs(a.lengthM / b.lengthM - 1) < 0.12 && apart(a, b) < 40 + 0.01 * a.lengthM
-export const parts = (w: Walked, known: Known): boolean => w.roamM > ROAM_M || w.roadM > APART[known] + Math.min(COUNTS_M, w.roamM)
+export const parts = (w: Walked, known: Known): boolean => w.roamM > ROAM_M || w.leftM > LEFT_M[known] || w.roadM > APART[known] + Math.min(COUNTS_M, w.roamM)
 /** The two walked together, where they are of one road from one line; null: they are not. */
 export function together(a: Shape, b: Shape, known: Known = 'shape'): Walked | null {
   if (!near(a, b)) return null

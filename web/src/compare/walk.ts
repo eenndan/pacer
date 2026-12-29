@@ -55,7 +55,7 @@ export function leadOf(a: CompareAnswer, focus: number, way: 1 | -1): Item | nul
 }
 /** Such a third, and no row of the list. */
 export const isThird = (x: Pick<Item, 'name'>): boolean => /^The .* third$/.test(x.name)
-/** The one corner in what is played by itself on arrival; null: none, several, or a third of the lap, which is no corner whatever parts it is said with (SRV-95). */
+/** The one corner in what the ranking puts first; null: none, several, or a third of the lap, which is no corner whatever parts it is said with (SRV-95). */
 export const heldCorner = (a: CompareAnswer, h: { name: string; from: number; to: number }): number | null => { const v = /^The /.test(h.name) ? [] : a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
 /** The corner put first of what the lap in slot 0 loses to the one in `focus`, with its way out: by its number. */
 export function firstCorner(a: CompareAnswer, focus = 1): number | undefined { const top = rowsOf(a, focus).gain[0], part = top ? heldCorner(a, top) : null; return a.corners.find((c) => c.part === part)?.n }

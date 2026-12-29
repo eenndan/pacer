@@ -60,7 +60,8 @@ jobs:
             did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
             if grep -qx build <<< "$did"; then web=false; fi
             if grep -qx core <<< "$did"; then core=false; fi
-            if grep -qx server-rest <<< "$did"; then rest=false; fi
+            if grep -qx server-rest <<< "$did" && grep -qx server-trouble <<< "$did"; then rest=false; fi
+            if grep -qx server-contract <<< "$did"; then contract=false; fi
             if grep -qx 'server (1)' <<< "$did" && grep -qx 'server (2)' <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
@@ -155,6 +156,47 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
+
+  # What the pages are promised, asked of the real server: a server and a browser for each case (SRV-102). No job did, and three cases were red on web/main for a day before somebody ran it by hand.
+  server-contract:
+    needs: what
+    if: ${{ needs.what.outputs.server == 'true' || needs.what.outputs.contract == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: npm run contract --prefix web -- --target server
+
+  # What `server-rest` had no more minutes for.
+  server-trouble:
+    needs: what
+    if: ${{ needs.what.outputs.rest == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: node online/build.mjs
+        working-directory: web
       # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
       - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
 

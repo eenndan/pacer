@@ -143,7 +143,8 @@ KINDS.circuit = (r, _id, what) => {
   const c = obj(r.circuit)
   const called = name(what, 60)
   const circuit: Circuit = { name: c.name === what ? called : no(), centroid: at(c.centroid), start: across(c.start), savedAt: when(c.savedAt), ...maybe('sectors', c.sectors, (l) => list(l, 50, across)),
-    ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }) }
+    ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }),
+    ...maybe('shape', c.shape, (v) => { const o = obj(v); return { lengthM: num(o.lengthM, 1, 1e5), outline: list(o.outline, 64, (p) => { const [x, y] = list(p, 2, (n) => num(n, -1e5, 1e5)); return [x!, y ?? no()] as [number, number] }) } }) }
   return { id: `circuit:${called}`, circuit }
 }
 // WEB-227: the corners a driver works on at a track, each with what it measured the day it was picked (store/focus.ts, WEB-210).
@@ -178,7 +179,7 @@ export const FIELDS: Record<string, string> = {
   from: 'from id lapN',
   at: 'at id',
   focus: 'best cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
-  circuit: 'bbox centroid circuit id name savedAt sectors start',
+  circuit: 'bbox centroid circuit id lengthM name outline savedAt sectors shape start',
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) FIELDS[k] = 'at id on'
 /** Whether a record has a field, at any depth, that this build knows nothing of. */

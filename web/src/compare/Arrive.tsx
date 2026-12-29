@@ -1,19 +1,19 @@
-// What the comparison does when it is come to (WEB-329): both films play the part where the most is lost, muted, over and over, and one line over them says which.
-// The lap is not narrowed to it. It can be stopped, stepped, slowed and dragged through and still goes round (SRV-69: a pause to look let go of the corner); a place outside
-// it, another part or "Whole lap" ends the hold, and the films go on through the lap. An address that names a place has none of this.
+// What the comparison does when it is come to (WEB-329): both films play the lap, muted, from the line to the line (SRV-104.33), and one line over them says where the most is lost, with the way there.
+// They played that corner, over and over: who had come for two laps never saw them start, nor who was first (six of six). An address that names a place has none of this; a place gone to by hand,
+// a part, or another lap ends it.
 import { render } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { hundredths } from '../app/format'
 import { reducedMotion } from '../kit/theme'
 import { Icon } from '../kit/Icon'
-import type { Holds, Studio } from './store'
+import type { Studio } from './store'
 import { nameIn, nameOf } from './names'
 import { elsewhere, gapOf } from './say'
 import { partLevel } from './types'
-import { first, isThird, shown, spanOf } from './walk'
+import { type Item, first, goTo, isThird, shown } from './walk'
 import './Arrive.css'
 
-interface Most extends Holds { most: string; says: string }
+interface Most { name: string; most: string; says: string; it: Item }
 /** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
  *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
@@ -23,7 +23,7 @@ function mostOf(st: Studio): Most | null {
   const me = usual ? nameOf(st.s.slots[focus]!.post) : nameIn(st.s.slots, st.s.slots[focus]!)   // what is usual is the driver's: "Lap 5 usually loses most in C4" (SRV-104.29). Else not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
   const ps = answer.parts.slice(x.from, x.to + 1), own = ps.reduce((s, p) => s + p.ms[focus]! - p.ms[0]!, 0), told = !usual || (own > 0 === x.ms > 0 && Math.abs(own) >= Math.max(...ps.map((p) => partLevel(p, 0, focus))))
-  return { name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !isThird(x) && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s, ${own * x.ms > 0 ? 'too close to tell' : 'but not'} on this lap`, span: spanOf(st, x), from: x.from, to: x.to }
+  return { it: x, name: x.name.replace(' to ', x.run ? ' to ' : ' \u2013 '), most: `${me} ${usual ? 'usually ' : ''}${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'} most in`, says: told ? `${hundredths(usual ? own : x.ms)} s${usual ? ' on this lap' : ''}${x.ms > 0 && !isThird(x) && own > Math.max(0, gapOf(answer, focus)) + 5 ? elsewhere(own, gapOf(answer, focus), me === 'You') : ''}` : `${hundredths(x.ms)} s, ${own * x.ms > 0 ? 'too close to tell' : 'but not'} on this lap` }
 }
 /** ms the films wait for what is usual; begun without it, the list stays the one it was (Usual.tsx). */
 const RANKING = 2500
@@ -34,23 +34,18 @@ export default function Arrive({ st }: { st: Studio }) {
     if (reducedMotion() || saves()) return
     const off = new AbortController(), on = { capture: true, signal: off.signal }, line = document.createElement('div'), leave: (() => void)[] = []
     line.className = 'cs-most'
-    let most: Most | null = null, mine: unknown = null, begun = false, ran = false, slept = false, timer = 0, was = st.s, stood = st.at, since = 0, at = Infinity
+    let most: Most | null = null, begun = false, ran = false, slept = false, timer = 0, was = st.s, stood = st.at, since = 0, at = Infinity, itsOwn = 0
     /** `on`: the films go on, through the lap. */
     const end = () => {
       if (off.signal.aborted) return
       off.abort()
       st.held = false
-      st.set({ holds: null })
+      st.set({ names: false })
       clearInterval(timer)
       for (const f of leave) f()
       render(null, line)
       line.remove()
-      // Another stretch was chosen: the player keeps to that one.
-      if (begun && st.s.stretch === was.stretch) st.engine?.keep(st.s.loop ? [0, 1] : null)
     }
-    const whole = () => { const e = st.engine; end(); st.seek(0); if (e && !e.playing) e.toggle() }
-    /** The engine is made anew as each film comes. */
-    const hold = () => { const e = st.engine; if (e && e !== mine) { mine = e; if (most) e.keep(most.span) } }
     const start = () => {
       const { answer, slots, pair } = st.s, stage = document.querySelector('.cmp-stage'), films = stage?.querySelectorAll('video') ?? []
       if (begun || !answer || !st.engine || !stage || document.hidden) return
@@ -59,9 +54,10 @@ export default function Arrive({ st }: { st: Studio }) {
       if (!most && (most = mostOf(st))) {
         const m = most
         was = st.s
-        st.set({ holds: m })
+        st.set({ names: true })
         stage.append(line)
-        render(<><span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span><button type="button" aria-label="Whole lap" title="Whole lap" onClick={whole}><Icon name="path" size={16} /><span>Whole lap</span></button></>, line)
+        // All of it is the way there: pressed beside its sign, the films only stopped (two of two).
+        render(<button type="button" aria-label={`${m.most} ${m.name}, ${m.says}. Watch it`} onClick={() => { end(); goTo(st, m.it) }}><span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span><i><Icon name="play" size={16} fill /><span>Watch it</span></i></button>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
@@ -69,14 +65,12 @@ export default function Arrive({ st }: { st: Studio }) {
       at = performance.now()
       clearInterval(timer)
       was = st.s
-      hold()
-      st.seek(most ? most.span[0] : 0)
+      st.seek(0)
       if (!st.engine.playing) st.engine.toggle()
     }
     leave.push(st.on(() => {
       // `end` tells the store, and is heard here once more: that took a corner chosen while they went round for one nobody chose, and its place was in no link, message or note (SRV-104).
       if (off.signal.aborted) return
-      hold()
       // Another stretch was chosen, or the race, while the films were still on their way (SRV-95): they came, and played the first one under the other's name.
       if (!begun && (st.s.stretch !== was.stretch || st.s.race)) return end()
       // Stopped by hand it stands at a place, which the address names. Not let play, or still on its way there, it stands at one nobody chose.
@@ -88,13 +82,12 @@ export default function Arrive({ st }: { st: Studio }) {
       // Another place was gone to while the films were on their way still.
       if (!begun) { if (Math.abs(st.at - stood) > 1e-6) end(); return }
       const e = st.engine, itself = !!e?.ran && e.place === st.at
+      if (itself) itsOwn = st.at
       ran ||= itself
       // Stopped before they had run, and then sent somewhere by hand: a place was chosen all the same (its own way to the beginning is not one), and the post and the message begin there.
-      if (!ran && !st.s.playing && Math.abs(st.at - (most?.span[0] ?? 0)) > 0.002) { ran = true; st.held = false }
-      if (!most) return
-      // Sent there, that is. A film that ran past the end is on a slow machine, which shows few of its pictures: it goes back by itself (SRV-74).
-      if (!itself && (st.at < most.span[0] - 0.02 || st.at > most.span[1] + 0.02)) end()
-      else e?.keep(most.span)   // said again: a new player sets its own stretch a moment after it is there
+      if (!ran && !st.s.playing && st.at > 0.002) { ran = true; st.held = false }
+      // Sent there by a hand, that is; at rest it moves by a frame, also at the line.
+      if (!itself && Math.abs(st.at - itsOwn) > 0.02) end()
     }))
     // Whoever pressed "Play" as they began by themselves wanted them to play, not to stop (SRV-74).
     // What the button said as it was pressed: a press on "Pause" just then was taken for that one, the films ran on, and the place gone to next was in no post (SRV-104).

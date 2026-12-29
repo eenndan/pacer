@@ -24,17 +24,25 @@ export function noneAt(a: CompareAnswer, c: CornerCard, me: number, them: number
   const back = ms > 0 ? backAt(a, c, me, them) : 0
   if (back) return `A trade: ${signed(ms).slice(1)} s lost here, ${signed(-back).slice(1)} s won back on the way out.`
   if (ms <= -partLevel(p, me, them)) return `You are ${signed(-ms).slice(1)} s quicker here.`
-  // "Level here" stood under "Exit −7 km/h", and six of six asked whether there was something to do or not: what the slower exit cost is in the part after it.
-  const next = a.parts[c.part + 1], after = next && !next.corner ? lossAt(a, c.part + 1, me, them) : 0
-  if (!next || after < partLevel(next, me, them) || holed(a, next, me, them)) return 'Level here, as far as GPS can tell.'
-  const more = differsAt(a, c, them, me).exit > 0 ? by(c.laps[them]!.exit, c.laps[me]!.exit) : 0, lost = `you lose ${signed(after).slice(1)} s right after it`
-  return more ? `Leave it with ${more} ${U.speed} more: level in C${c.n} itself, but ${lost}.` : `Level in C${c.n} itself, as far as GPS can tell, but ${lost}.`
+  const after = afterAt(a, c, me, them)
+  if (!after) return 'Level here, as far as GPS can tell.'
+  return after.tip ? `${after.tip} Level in C${c.n} itself, but you lose ${signed(after.ms).slice(1)} s right after it.` : `Level in C${c.n} itself, as far as GPS can tell, but you lose ${signed(after.ms).slice(1)} s right after it.`
+}
+/** A corner that is level, with what is lost right after it. "Level here" stood under "Exit −7 km/h", and six of six asked whether there was something to do or not; "Leave it with 7 km/h more" did not say how (two of
+ *  two). `tip`: what the other did otherwise in it, where they left it quicker, said as of a corner that is lost; ''. null: nothing is lost there. */
+export function afterAt(a: CompareAnswer, c: CornerCard, me: number, them: number): { ms: number; tip: string } | null {
+  const next = a.parts[c.part + 1], ms = next && !next.corner ? lossAt(a, c.part + 1, me, them) : 0
+  if (!next || ms < partLevel(next, me, them) || holed(a, next, me, them) || blind(a, c, me, them) || Math.abs(lossAt(a, c.part, me, them)) >= partLevel(a.parts[c.part]!, me, them)) return null
+  return { ms, tip: differsAt(a, c, them, me).exit > 0 ? asThey(a, c, me, them) : '' }
 }
 /** The same of all of them, where none is lost. */
 export const noneIn = (a: CompareAnswer, me: number, them: number): string => (a.corners.every((c) => blind(a, c, me, them)) ? 'GPS says nothing certain of these two.' : 'No corner stands out, as far as GPS can tell.')
 /** '': no one difference stands out. */
 export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
-  if (lostAt(a, c, me, them) === null) return ''
+  return lostAt(a, c, me, them) === null ? '' : asThey(a, c, me, them)
+}
+/** What `them` did otherwise there, as something to do. */
+function asThey(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   const d = differsAt(a, c, them, me), r = c.laps[them]!, f = c.laps[me]!, { onset } = speedsAt(a, c, them)
   const slowest = d.min > 0 ? `${by(r.min, f.min)} ${U.speed} more at the slowest point` : '', out = d.exit > 0 ? `${by(r.exit, f.exit)} ${U.speed} more at the exit` : ''
   const at = r.brakeM === null ? '' : `~${shownM(r.brakeM)} ${U.dist} before the apex`

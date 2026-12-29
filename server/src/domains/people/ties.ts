@@ -23,7 +23,7 @@ const profile = async (c: Ctx, u: User): Promise<UserProfile> => { const p = (aw
 const has = async (c: Ctx, kind: Kind, to: string): Promise<boolean> => !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = ${kind} AND by_id = ${c.who} AND to_id = ${to}`))
 const free = (a: Sql, b: Sql): Sql => sql`(NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${a} AND x.to_id = ${b}) AND NOT EXISTS (SELECT 1 FROM ties x WHERE x.kind = 'block' AND x.by_id = ${b} AND x.to_id = ${a}))`
 /** The last laps of theirs that others may have on the page. */
-const lapsOfTheirs = async (c: Ctx, by: string, only: Sql = sql`l.visibility <> 'private'`): Promise<string[]> => (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${by} AND l.kept_by IS NULL AND ${only} ORDER BY l.created_at DESC LIMIT 1000`)).map((l) => l.id)
+const lapsOfTheirs = async (c: Ctx, by: string, follows: boolean, only: Sql = follows ? sql`l.visibility <> 'private'` : sql`l.visibility = 'public'`): Promise<string[]> => (await c.all<{ id: string }>(sql`SELECT l.id FROM laps l WHERE l.author_id = ${by} AND l.kept_by IS NULL AND l.hidden_at IS NULL AND ${only} ORDER BY l.created_at DESC LIMIT 1000`)).map((l) => l.id)
 
 /** What `a` and `b` did about each other's things goes, with what it told; their counts are counted anew. Pieces of a batch. */
 function apart(a: string, b: string): Sql[] {
@@ -55,6 +55,8 @@ async function set(c: Ctx, kind: Kind, handle: unknown, on: unknown, line: strin
   const was = await has(c, kind, u.id)
   if (was === yes) return profile(c, u)
   await limit(c, 'tie', 300, 36e5)
+  // Asked before a block takes the following away: of laps for followers only a follower hears that they are gone (hears.ts).
+  const [i, they] = kind === 'block' || kind === 'mute' ? await Promise.all([has(c, 'follow', u.id), c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${u.id} AND to_id = ${me}`).then(Boolean)]) : [true, true]
   const key = `follow:${me}`, mine = sql`${me}`, theirs = sql`${u.id}`, few = kind === 'rival' ? sql`(SELECT COUNT(*) FROM ties t JOIN users r ON r.id = t.to_id WHERE t.kind = 'rival' AND t.by_id = ${me} AND r.banned_at IS NULL) < ${RIVALS_MAX}` : kind === 'bell' ? sql`EXISTS (SELECT 1 FROM ties f WHERE f.kind = 'follow' AND f.by_id = ${me} AND f.to_id = ${u.id})` : sql`1`
   const put = sql`INSERT INTO ties (kind, by_id, to_id, at) SELECT ${kind}, ${me}, ${u.id}, ${c.now} WHERE ${kind === 'follow' || kind === 'rival' || kind === 'bell' ? free(mine, theirs) : sql`1`} AND ${few} ON CONFLICT DO NOTHING`
   const drop = sql`DELETE FROM ties WHERE kind = ${kind} AND by_id = ${me} AND to_id = ${u.id}`
@@ -64,11 +66,11 @@ async function set(c: Ctx, kind: Kind, handle: unknown, on: unknown, line: strin
   if (kind === 'rival' && yes && !(await has(c, 'rival', u.id))) throw no(`You have ${RIVALS_MAX} rivals: unpin one first.`)
   if (kind === 'bell' && yes && !(await has(c, 'bell', u.id))) throw no(`Follow ${u.name} first.`)
 
-  if (kind === 'follow') { tell(c, [u.id], { names: ['activity', 'people'] }); if (!yes) tell(c, [me], { gone: { all: await lapsOfTheirs(c, u.id, sql`l.visibility = 'followers'`), following: await lapsOfTheirs(c, u.id) } }) }
-  if (kind === 'mute' && yes) tell(c, [me], { gone: { feed: await lapsOfTheirs(c, u.id) } })
+  if (kind === 'follow') { tell(c, [u.id], { names: ['activity', 'people'] }); if (!yes) tell(c, [me], { gone: { all: await lapsOfTheirs(c, u.id, true, sql`l.visibility = 'followers'`), following: await lapsOfTheirs(c, u.id, true) } }) }
+  if (kind === 'mute' && yes) tell(c, [me], { gone: { feed: await lapsOfTheirs(c, u.id, i) } })
   if (kind === 'block' && yes) {
     // Each hears which laps are gone, and neither whose doing it was.
-    const names = ['activity', 'comments', 'messages', 'stories', 'duels', 'analyses', 'analysis-talk', 'review-asks', 'reviews', 'sets'], [his, my] = await Promise.all([lapsOfTheirs(c, u.id), lapsOfTheirs(c, me)])
+    const names = ['activity', 'comments', 'messages', 'stories', 'duels', 'analyses', 'analysis-talk', 'review-asks', 'reviews', 'sets'], [his, my] = await Promise.all([lapsOfTheirs(c, u.id, i), lapsOfTheirs(c, me, they)])
     tell(c, [me], { names, gone: { all: his } })
     tell(c, [u.id], { names, gone: { all: my } })
   }

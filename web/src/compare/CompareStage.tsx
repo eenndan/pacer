@@ -15,7 +15,6 @@ import { attachOf, post } from './attachOf'
 import { type Studio, useStudio } from './store'
 import { sampleLap } from './storeLaps'
 import { nameIn } from './names'
-import { heldCorner } from './walk'
 import { noBrakeSays } from './say'
 import { stopsOf } from './stops'
 import { hasOwn, showOwn } from './ownBrake'
@@ -37,7 +36,7 @@ const why = () => import('./Why')
 const drive = () => import('./DriveStage')
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
 export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /** All of them at once from the start, where there are more than two. */ all?: boolean; /** To the corners, from the line on the one that is shown. */ onCorners?: () => void }) {
-  const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part), holds = useStudio(st, (s) => s.holds), corner = answer && holds ? answer.corners.find((c) => c.part === heldCorner(answer, holds)) : undefined
+  const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
   const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
   const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
@@ -58,7 +57,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
   const onWindow = (w: Span) => {
     const c = answer?.corners.find((x) => { const s = st.stretchOf(x.part); return s[0] === w[0] && s[1] === w[1] })
     if (c) st.select(c.part)
-    else st.whole()
+    else st.fromLine()
   }
   const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
   const own = useMemo(() => (talk ? undefined : { at: answer?.corners.filter((c) => hasOwn(answer, c, slots)).map((c) => `C${c.n}`) ?? [], open: (m: string) => showOwn(st, answer!.corners.find((c) => `C${c.n}` === m)!) }), [answer, slots, !talk])
@@ -78,7 +77,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={bare ? 0 : 1}>
       <ComparePlayer compact={props.compact} pinned={!!props.onCorners} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} shoot={st.shoot} at={st.at}
         more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? ownLevel : lapLevel)(slots[0]?.post, slots[i]?.post)} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
-        window={stretch} onWindow={onWindow} names marks={marks} round={corner && `C${corner.n}`} lock={lock} onLock={(sync) => (sync === 'moment' && chosen === null && stretch[0] <= 0 && stretch[1] >= 1 ? st.runRace(true) : st.s.race ? st.runRace(false) : st.set({ sync }))} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
+        window={stretch} onWindow={onWindow} names marks={marks} finish={!talk} lock={lock} onLock={(sync) => (sync === 'moment' && chosen === null && stretch[0] <= 0 && stretch[1] >= 1 ? st.runRace(true) : st.s.race ? st.runRace(false) : st.set({ sync }))} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={(bothMine(st) ? ownLevel : lapLevel)(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
         part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} own={own} sameCamera={bothMine(st)} why={props.onCorners && !alone && pair[0] === 0 && pair[1] ? <div class="cs-why"><Later quiet load={why} with={{ st, lap: pair[1], open: props.onCorners }} /></div> : undefined} pencil={pencil} onPen={talk?.pen} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
