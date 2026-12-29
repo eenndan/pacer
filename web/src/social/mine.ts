@@ -36,9 +36,9 @@ export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> 
   gets<From>('social', ids.map((id) => `from:${id}`)).catch(() => []).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
 
 /** SRV-100: the posts there are of a recording, by whichever of its laps. */
-export const postsFrom = (s: Session): Promise<string[]> => { const from = tokenOf(s); return getAll<From>('social', IDBKeyRange.bound('from:', 'from;', false, true)).then((all) => all.filter((r) => r.from === from).map((r) => r.id.slice(5)), () => []) }
+export const postsFrom = (s: Session, n?: number): Promise<string[]> => { const from = tokenOf(s); return getAll<From>('social', IDBKeyRange.bound('from:', 'from;', false, true)).then((all) => all.filter((r) => r.from === from && (n === undefined || r.lapN === n)).map((r) => r.id.slice(5)), () => []) }
 /** SRV-100: the posts there are of a recording's lap `n`, the ids alone: a post that was deleted took its record along. */
-export const postsOf = (s: Session, n: number): Promise<string[]> => { const from = tokenOf(s); return getAll<From>('social', IDBKeyRange.bound('from:', 'from;', false, true)).then((all) => all.filter((r) => r.from === from && r.lapN === n).map((r) => r.id.slice(5)), () => []) }
+export const postsOf = (s: Session, n: number): Promise<string[]> => postsFrom(s, n)
 
 const ms = (s: number): number => Math.round(s * 1000)
 /** The lap a post was made from, when its recording is `s`. By its time too: a start line moved since cuts other laps under the same

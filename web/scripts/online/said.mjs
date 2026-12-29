@@ -22,6 +22,8 @@ await Promise.all([[390, 844, 'dark'], [390, 844, 'light'], [1440, 900, 'dark'],
   for (const [kind, hash] of Object.entries(at)) try {
     await p.goto(`${BASE}/${hash}`); await p.reload(); await p.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
     const where = kind === 'review' ? p.locator('.ra-by') : p.locator('li', { hasText: said[kind] }).last(), dots = where.getByRole('button', { name: /^Mute, block or report/ })
+    // A review's words stand there before its laps, and at a desk once more, in another place, as these come: what was there then is not what is pressed (SRV-104).
+    if (kind === 'review') { await where.waitFor(); await p.waitForFunction(() => ![...document.querySelectorAll('main .k-skel')].some((e) => e.checkVisibility())) }
     await dots.waitFor(); await dots.scrollIntoViewIfNeeded()
     if (kind === 'day-word') ok(`${n} ${kind}: none beside one's own`, await p.locator('li', { hasText: 'My own' }).last().getByRole('button', { name: /^Mute/ }).count() === 0)
     ok(`${n} ${kind}: in the page, not over its edge`, await dots.evaluate((e) => { const r = e.getBoundingClientRect(); return r.right <= innerWidth && r.width >= 32 && document.documentElement.scrollWidth <= innerWidth }))

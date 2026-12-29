@@ -162,7 +162,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
-      if (another.length) void import('./keepOthers').then((k) => k.look(files, m.others!.map(([name], i) => ({ name, chapters: another[i]! })))).catch(console.warn)
+      if (another.length) void import('./Newer').then((k) => k.lookBeside(files, m.others!.map(([name], i) => ({ name, chapters: another[i]! })))).catch(console.warn)
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
       void Promise.all([debrief(), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
@@ -250,7 +250,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   await boot(files, root!, opts, want)
 }
 /** SRV-100: the others of the drop, into the library. */
-export const keepOthers = async (): Promise<void> => (await import('./keepOthers')).keepOthers(bootOpts.dir)
+export const keepOthers = async (): Promise<void> => (await import('./Newer')).keepOthers(bootOpts.dir)
 /** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
 export function openOther(k: number): void {
   if (exporting()) return say('Export in progress: open the other recording when it is done.')

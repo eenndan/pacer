@@ -12,7 +12,7 @@ import type { OnRoad } from '../compare/motion'
 import type { Aside } from './refusals'
 import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
-import type { Old } from '../analysis/newer'
+import { newer, type Old } from '../analysis/newer'
 import type { TrackSeed } from '../analysis/track'
 import { summarize } from '../analysis/stats'
 import { loadCore, type Line } from '../core/index'
@@ -344,7 +344,7 @@ async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanReq
 
 /** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
 async function again(old: Old, coreUrl: string): Promise<void> {
-  const [{ newer }, core] = await Promise.all([import('../analysis/newer'), loadCore(coreUrl)]), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
+  const core = await loadCore(coreUrl), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
   if (lines) s.sectorLines = lines
   if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
   post({ type: 'newer', session: s })

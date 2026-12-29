@@ -46,7 +46,7 @@ async function driven(trackId: string | undefined): Promise<Mine[]> {
   const rec = (token: string | null) => recs.find((k) => k.token === token)?.rec, all: Mine[] = [
     ...lib.map((x) => { const token = tokenIn(x.key); return { x, at: x.post.createdAt, token, wet: rec(token)?.diary?.conditions ?? null } }),
     ...posts.map((p) => { const token = from.get(p.id) ?? null, r = rec(token); return { x: fromPost(p), at: r ? drivenAt(r) : p.createdAt, token, wet: p.conditions.toLowerCase() } })]
-  return all.sort((a, b) => b.at - a.at || a.x.post.lapTimeS - b.x.post.lapTimeS)
+  return all.filter((m) => !rec(m.token)?.driver).sort((a, b) => b.at - a.at || a.x.post.lapTimeS - b.x.post.lapTimeS)
 }
 const UNMATCHED = "The two laps don't lie on one another, so no corner of them can be compared."
 const cornerOf = (a: CompareAnswer, c: Corner) => a.corners.find((k) => k.left === c.left && c.pair!.apex >= k.enter && c.pair!.apex <= k.exit)
@@ -82,7 +82,7 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
 async function ownSince(card: Card): Promise<Pick<Measured, 'own' | 'dry'>> {
   const cs = card.corners.filter((c) => c.base), own = new Map<string, Own>(), none = { own, dry: null }
   if (!cs.length || card.id.startsWith('demo|')) return none
-  const recs = await listSessions(), rec = recs.filter((r) => r.track === card.name && r.cached).sort((a, b) => drivenAt(b) - drivenAt(a))[0], s = rec && cs.some((c) => c.base!.fp !== rec.id) ? (await loadCached(rec.id))?.session : null
+  const recs = await listSessions(), rec = recs.filter((r) => r.track === card.name && r.cached && !r.driver).sort((a, b) => drivenAt(b) - drivenAt(a))[0], s = rec && cs.some((c) => c.base!.fp !== rec.id) ? (await loadCached(rec.id))?.session : null
   if (!rec || !s) return none
   const items = cs.map((c) => c.base!), r = await judged(s, contextOf(s, rec.id), items, Object.fromEntries(recs.map((x) => [x.id, x.diary])), isoDay(Date.now())!), ask = dryPrompt(r)
   r.outcomes.forEach((o, i) => { if (o.kind !== 'set_here' && o.block !== 'older') own.set(cs[i]!.id, { at: drivenAt(rec), o, why: o.block === 'no_record' ? `Nothing is noted of the conditions for ${o.detail}.` : sentence(o).replace(/^.*? — (?=.)/, '').replace(/^can't say[:.] /, '').replace(/^./, (x) => x.toUpperCase()) }) })
