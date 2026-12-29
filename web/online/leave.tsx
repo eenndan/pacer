@@ -55,18 +55,18 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
       over({ until })
     } catch (err) { say(lineOf(err)); set(false) }
   }
-  if (closed) return <div class="si"><h3>{closed.until === null ? 'Your account is deleted' : 'Your account is closed'}</h3><p class="k-meta">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. You can have it all back until ${lastDay(closed.until)}: sign in.`}</p><button ref={land} type="button" class="k-btn primary big wide" onClick={props.shut}>Done</button></div>
+  if (closed) return <div class="si"><h3>{closed.until === null ? 'Your account is deleted' : 'Your account is closed'}</h3><p class="k-meta" id="si-what">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. You can have it all back until ${lastDay(closed.until)}: sign in.`}</p><button ref={land} type="button" class="k-btn primary big wide" aria-describedby="si-what" onClick={props.shut}>Done</button></div>
   const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5)
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
-      {now ? <p>Take everything out first if you want to keep any of it. Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. A club or challenge you made goes on for the others, without your name. Nobody can bring anything back.</p> : <>
-        <p>From this moment nobody sees you or anything you shared: page, laps, films, comments, messages. You are gone from your clubs, duels and leaderboards too. A club or challenge you made goes on for the others, without your name.</p>
-        <p><b>Until {until} you can have it all back.</b> Sign in {props.email ? `with ${props.email}` : 'with your passkey'} and press "Bring my account back". After that it is deleted for good.</p>
+      {now ? <p id="si-w1">Take everything out first if you want to keep any of it. Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. A club or challenge you made goes on for the others, without your name. Nobody can bring anything back.</p> : <>
+        <p id="si-w1">From this moment nobody sees you or anything you shared: page, laps, films, comments, messages. You are gone from your clubs, duels and leaderboards too. A club or challenge you made goes on for the others, without your name.</p>
+        <p id="si-w2"><b>Until {until} you can have it all back.</b> Sign in {props.email ? `with ${props.email}` : 'with your passkey'} and press "Bring my account back". After that it is deleted for good.</p>
       </>}
       <p class="k-meta">Safety copies of the server keep what is deleted up to {COPIES_DAYS} days longer.</p>
       {props.banned ? <p class="k-meta">Your e-mail address opens no new account for 180 days. To know it again we keep a code made from it, not the address, and nothing else of you.</p> : null}
-      {props.now && !props.banned ? null : <p class="k-meta">Not part of the account: recordings you opened in this browser, with your marks and notes. That list goes now and does not come back; to keep it, first make a backup in Settings. The video files stay where they are.</p>}
-      <label>Type @{handle} to go on<input autofocus autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
+      {props.now && !props.banned ? null : <p class="k-meta" id="si-w3">Not part of the account: recordings you opened in this browser, with your marks and notes. That list goes now and does not come back; to keep it, first make a backup in Settings. The video files stay where they are.</p>}
+      <label>Type @{handle} to go on<input autofocus aria-describedby="si-w1 si-w2 si-w3" autocomplete="off" autocapitalize="none" spellcheck={false} value={typed} onInput={(e) => { write(e.currentTarget.value); say(null) }} /></label>
       {error ? <p class="si-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn big wide danger" disabled={busy || typed.trim().replace(/^@/, '').toLowerCase() !== handle}>{now ? 'Delete it for good' : 'Close the account'}</button>
       {props.now ? null : <button type="button" class="k-btn wide" disabled={busy} onClick={() => atOnce(!now)}>{now ? `Keep ${LEAVES_DAYS} days to change my mind` : 'I need no days: delete it at once…'}</button>}
