@@ -1,4 +1,5 @@
 // One conversation (WEB-220): newest at the foot, older ones as the page is scrolled up. What is sent is there at once.
+import { focusBack } from '../kit/back'
 import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
@@ -121,11 +122,18 @@ export default function Chat(props: { id: string }) {
   const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: gently() }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
-  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
+  // What comes, and not all that was said before: opened, the whole conversation was read out.
+  const [heard, hear] = useState(false), here_ = !!data, called = data ? nameOf(data.t) : '', head = useRef<HTMLHeadingElement>(null)
+  // Back to it from another conversation the focus was on nothing.
+  useLayoutEffect(() => { if (live.error) document.title = 'Messages — Pacer' }, [live.error])
+  useLayoutEffect(() => { if (called) { document.title = `${called} — Pacer`; focusBack(head.current) } }, [called])
+  useEffect(() => { if (!here_) return; const t = setTimeout(() => hear(true), 1000); return () => clearTimeout(t) }, [here_])
+
+  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><h1 class="k-head" tabIndex={-1}>{live.error}</h1><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
   const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', since = data?.more ? all[0]?.at ?? 0 : 0, put = (from: number, to: number) => beside.filter((x) => x.at >= Math.max(from, since) && x.at < to).map((x) => <Beside key={x.id} x={x} />), by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
-      {t ? <h1 class="soc-sr" tabIndex={-1} key={t.id}>{name}</h1> : null}
+      <h1 ref={head} class="soc-sr" tabIndex={-1} key={t?.id ?? 'wait'}>{name || 'Conversation'}</h1>{t?.people.length && !t.request && !t.people.every(byFile) ? <button type="button" class="k-btn small ms-skip" onClick={() => box.current?.closest('.ms-chat')?.querySelector<HTMLElement>('.ms-say textarea')?.focus()}>Write a message</button> : null}
       <header class="ms-top">
         <Back />
         {t ? <>
@@ -141,7 +149,7 @@ export default function Chat(props: { id: string }) {
             <div class="ms-intro"><Faces people={t.people} size={88} /><b class="k-head">{name}</b>{one?.bio ? <span class="k-meta">{one.bio}</span> : null}{t.sample ? <span class="ms-note">Sample drivers answer by themselves. It all stays in this browser.</span> : null}</div>
           ) : null}
           {data ? null : <div class="ms-wait"><Skeleton w="60%" h={150} radius={18} /><Skeleton w="44%" h={40} radius={18} /><Skeleton w="52%" h={40} radius={18} class="r" /></div>}
-          <ol class="ms-all" aria-live="polite" aria-relevant="additions">
+          <ol class="ms-all" aria-live={heard ? 'polite' : 'off'} aria-relevant="additions">
             {all.flatMap((m, i) => {
               const p = all[i - 1], n = all[i + 1], still = !p || m.at - p.at > SILENCE, together = (a?: Message, b?: Message) => !!a && !!b && a.from.id === b.from.id && b.at - a.at < GROUP
               return [

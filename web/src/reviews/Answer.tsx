@@ -39,7 +39,7 @@ function Tick({ n, q, v: by, laps, own }: { n: ReviewNote; q: ReviewRequest; v: 
   // Where a question stood there was nothing to answer it with: pressed, it did nothing. Its words go along, and what was asked is settled by the answer.
   const answer = () => void import('./tell').then((m) => m.tellThem(n, by.by)).catch(oops)
   return <>{asks && !n.done && !by.sample && !byFile(by.by) ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void asMe(e.currentTarget, answer)}>Answer</button> : null}
-    <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={tick}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>{asks ? (n.done ? 'Answered' : 'Answered already') : n.done ? 'Tried it' : 'I have tried it'}</button></>
+    <button type="button" class="rn-tick" aria-pressed={!!n.done} aria-label={((c) => `${asks ? 'Answered already' : 'I have tried it'}${c ? `: C${c.n}` : ''}`)(cornerOf(n, laps))} onClick={tick}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>{asks ? (n.done ? 'Answered' : 'Answered already') : n.done ? 'Tried it' : 'I have tried it'}</button></>
 }
 const became = (q: ReviewRequest, v: Review): string => { const who = q.lap.author.name, tried = v.notes.filter((n) => n.kind === 'try' && n.done).length, all = v.notes.filter((n) => n.kind === 'try').length; return [...(v.helped ? [`${who} says it helped.`] : []), ...(tried ? [`${who} has tried ${tried === all ? 'it' : `${tried} of ${all}`}.`] : all && !v.helped ? [`${who} has not said whether it was tried.`] : [])].join(' ') }
 export function First(props: AnswerProps) {
