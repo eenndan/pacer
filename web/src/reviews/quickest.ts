@@ -4,14 +4,19 @@ import { useEffect, useState } from 'preact/hooks'
 import { boardNear } from '../boards/places'
 import { factsOf } from '../community/facts'
 import type { LapPost } from '../social/contracts'
+import { topOf } from './facts'
 import type { CornerRow } from '../social/learn'
 
-export interface Quickest { lap: LapPost; rows: readonly CornerRow[] }
-/** Null: there is no other, or the lap beside it is theirs; or it could not be had, which takes nothing else with it. */
+export interface Quickest { lap: LapPost; rows: readonly CornerRow[]; /** Nobody is quicker there, its driver neither. */ first: boolean }
+/** Null also where it could not be had, or goes another way round, so that its corners say nothing of these. */
 async function quickest(lap: LapPost, vs: LapPost | null): Promise<Quickest | null> {
-  const board = await boardNear(lap.track.id, { vehicleClass: lap.vehicleClass, conditions: lap.conditions }, { first: 2 }), top = board.rows.find((r) => r.post.author.id !== lap.author.id)?.post
-  return !top || top.id === vs?.id || top.lapTimeS >= lap.lapTimeS ? null : { lap: top, rows: (await factsOf(lap, top)).compared.rows }
+  const board = await boardNear(lap.track.id, { vehicleClass: lap.vehicleClass, conditions: lap.conditions }, { first: 2 }), top = topOf(board.rows.map((r) => r.post), lap, vs)
+  if (!top) return null
+  const f = await factsOf(lap, top.lap)
+  return f.laps[1]?.real ? { ...top, rows: f.compared.rows } : null
 }
+/** "Hana Weiss, the quickest here"; of the reader's own lap "you, ...". */
+export const whomSaid = (q: Pick<Quickest, 'lap' | 'first'>): string => `${q.lap.mine ? 'you' : q.lap.author.name}, the quickest ${q.first ? '' : 'other driver '}here`
 export function useQuickest(lap: LapPost, vs: LapPost | null): Quickest | null {
   const [got, set] = useState<Quickest | null>(null)
   useEffect(() => { let on = true; set(null); void quickest(lap, vs).then((q) => { if (on) set(q) }, () => {}); return () => { on = false } }, [lap.id, vs?.id])

@@ -13,6 +13,7 @@ import { withOwn } from '../community/reader'
 import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
+import { cornersAt } from './facts'
 import type { Club, Visibility } from '../social/contracts'
 import { dayOf } from '../social/dayOf'
 import { requestKey } from '../social/kept'
@@ -48,7 +49,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
       if (!on) return
       setVs(other)
       setCard(c)
-      if (!c.gone) { const s = await spotsOf(c.laps).catch(() => []); if (on) { setSpots(s); /* The place that was looked at, or the first three corners of a stretch: it is laid on the other lap, a hair off this one. */ const { atM, toM = atM } = props.at ?? { atM: NaN }, there = s.filter((x) => x.toM >= atM - 5 && x.fromM <= toM + 5).slice(0, 3); if (there.length) setCorners((was) => (was.length ? was : there.map((x) => x.n))) } }
+      if (!c.gone) { const s = await spotsOf(c.laps).catch(() => []); if (on) { setSpots(s); /* The place that was looked at, or the first three corners of a stretch: in the metres of the other lap, as a comparison tells it. */ const there = props.at ? cornersAt(await spotsOf(c.laps, true).catch(() => []), props.at) : []; if (on && there.length) setCorners((was) => (was.length ? was : there)) } }
     })()
     return () => { on = false }
   }, [lap])

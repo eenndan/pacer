@@ -15,7 +15,7 @@ import { to } from '../social/routes'
 import { Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Facts, Kind, placed } from './Notes'
-import { useQuickest } from './quickest'
+import { useQuickest, whomSaid } from './quickest'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true }), keep = () => import('./Keep'), voice = () => import('../talk/Voice').then((m) => ({ default: m.Voice }))
@@ -56,7 +56,7 @@ export function First(props: AnswerProps) {
         <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
-        <Facts row={quick?.rows.find((r) => r.n === v.first)} who={quick ? `${q.mine ? 'You' : q.lap.author.name}, against ${quick.lap.author.name}, the quickest here` : ''} />
+        <Facts row={quick?.rows.find((r) => r.n === v.first)} who={quick ? `${q.mine ? 'You' : q.lap.author.name}, against ${whomSaid(quick)}` : ''} />
         {q.mine && laps.vs && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
       </div>
       {q.mine ? <div class="ra-end">

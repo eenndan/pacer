@@ -1,5 +1,8 @@
 // What was measured in a corner, in words (WEB-220). Filled in by itself beside a note, and never typed: the lap reviewed against the other.
 import { U, kmh } from '../app/format'
+import type { Place } from '../community/types'
+import type { Spot } from '../messages/places'
+import type { LapPost } from '../social/contracts'
 import { type CornerRow, differsIn } from '../social/learn'
 
 export interface Fact { text: string; tone: 'loss' | 'gain' | 'even' }
@@ -30,3 +33,10 @@ export function beginsAt(o: { chosen?: number; summary: string; tips: readonly {
   if (line.length) return line.length === 1 && tips.includes(line[0]!) ? line[0]! : null
   return tips.length === 1 && o.tips.some((t) => t.said) ? tips[0]! : null
 }
+/** Of a board, the quickest first: the first lap of another driver, if it is quicker than this one and not the one that lies beside it already. Pure. */
+export function topOf(board: readonly LapPost[], lap: LapPost, vs: Pick<LapPost, 'id'> | null): { lap: LapPost; first: boolean } | null {
+  const top = board.find((p) => p.author.id !== lap.author.id)
+  return !top || top.id === vs?.id || top.lapTimeS >= lap.lapTimeS ? null : { lap: top, first: board[0] === top }
+}
+/** The corners of a stretch, three at most: those it lies over, or else the one it is a hair beside. */
+export const cornersAt = (all: readonly Spot[], { atM, toM = atM }: Place): number[] => { const over = (by: number) => all.filter((s) => s.toM > atM - by && s.fromM < toM + by), hit = over(0); return (hit.length ? hit : over(5).slice(0, 1)).slice(0, 3).map((s) => s.n) }

@@ -17,7 +17,7 @@ import { forget, useDraft, type Draft } from './drafts'
 import { beginsAt, namedAll, starters } from './facts'
 import { Facts, KINDS, Kind, Losses, placed } from './Notes'
 import type { StageHandle } from './Stage'
-import { useQuickest } from './quickest'
+import { useQuickest, whomSaid } from './quickest'
 import { cornerAt, myBest, nearest, whoOf, type Laps } from './useLaps'
 
 /** Only where something is recorded: most write. */
@@ -25,7 +25,7 @@ const recorded = () => import('../talk/Kept')
 export interface WorkspaceProps { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; /** The corner that is lit was chosen, here or under the films, and is not the one the page began at. */ chosen: boolean; onLit: (n: number | null, itself?: boolean) => void; onDraft: (d: Draft) => void; onSent: () => void }
 export default function Workspace(props: WorkspaceProps) {
   const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [put, setHere] = useState<{ f: number; lit: number | null } | null>(null), here = put && put.lit === lit ? put.f : null /* until another corner is chosen, here or under the films */, [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null), [told, tell] = useState('')
-  const quick = useQuickest(laps.lap, laps.vs), top = quick && quick.lap.author.name, askedOf = [...new Set([...q.corners, ...namedAll(q.ask, laps.rows)])], theirs = quick?.rows.find((r) => r.n === lit)
+  const quick = useQuickest(laps.lap, laps.vs), top = quick && whomSaid(quick), askedOf = [...new Set([...q.corners, ...namedAll(q.ask, laps.rows)])], theirs = quick?.rows.find((r) => r.n === lit)
   useEffect(() => props.onDraft(d), [d])
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
@@ -72,7 +72,7 @@ export default function Workspace(props: WorkspaceProps) {
         : <button type="button" class="k-btn wide" onClick={talk}><Icon name="microphone" size={20} />Answer by voice</button>}
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
-        {laps.vs ? <p class="k-meta rw-of">{whoOf(laps)}: + is time lost in that corner alone, − is time won.{top ? ` Beside it against ${top}, the quickest here, as ${q.lap.author.name.split(' ')[0]}’s own page has it.` : ''}</p> : top ? <p class="k-meta rw-of">Against {top}, the quickest here: + is time lost in that corner alone, − is time won.</p> : null}
+        {laps.vs ? <p class="k-meta rw-of">{whoOf(laps)}: + is time lost in that corner alone, − is time won.{top ? ` Beside it against ${top}, as ${q.lap.author.name.split(' ')[0]}’s own page has it.` : ''}</p> : top ? <p class="k-meta rw-of">Against {top}: + is time lost in that corner alone, − is time won.</p> : null}
         <Losses rows={laps.rows} lit={lit} asked={askedOf} alone={!laps.vs} all={all} onPick={pick} quick={quick} />
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
@@ -81,7 +81,7 @@ export default function Workspace(props: WorkspaceProps) {
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
         <div class="rw-place"><label class="rw-chip"><Icon name="map-pin" size={16} fill /><select aria-label="Where this note stands" value={here !== null ? '' : corner ?? ''} onChange={(e) => pick(Number(e.currentTarget.value))}>{here !== null || corner === null ? <option value="">{said}</option> : null}{laps.rows.map((r) => <option key={r.n} value={r.n}>C{r.n}</option>)}</select><Icon name="caret-down" size={16} /></label><button type="button" class="k-chip rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; const n = cornerAt(laps, f)?.n ?? null; setHere({ f, lit: n }); props.onLit(n) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
         <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
-        <Facts row={corner === lit ? theirs : undefined} who={`${q.lap.author.name}, against ${top}, the quickest here`} />
+        <Facts row={corner === lit ? theirs : undefined} who={`${q.lap.author.name}, against ${top}`} />
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {other ? <button type="button" class="k-chip rw-other" onClick={() => { setHere(null); props.onLit(other) }}>You write of C{other}: put it there</button> : null}
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}

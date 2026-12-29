@@ -38,7 +38,7 @@ import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf 
 import { to } from './routes'
 import { Canvas } from './plot'
 import { Edited, Failed, Later, day, failed, follows, plural, useAsync, Words } from './ui'
-const own = () => import('./OwnNote')
+const own = () => import('./NoteOfOwn')
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
 const SAME_KMH = 0.5   // m/s, 1.8 km/h: speeds nearer than this are not told apart

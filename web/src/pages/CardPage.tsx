@@ -144,7 +144,7 @@ export default function CardPage({ args, q }: PageProps) {
         <button type="button" class="k-btn" onClick={() => print()}>Print</button></header>
       {d.all.length > 1 ? <nav class="k-chips nc-tracks" aria-label="Tracks">{d.all.map((c) => <a key={c.id} class={`k-chip ${c === card ? 'on' : ''}`} aria-current={c === card ? 'page' : undefined} href={to.card(c.name)}>{c.name}</a>)}</nav> : null}
       <ol class="nc-list" data-n={n} ref={list} onScroll={(e) => { const l = e.currentTarget; turn(Math.min(n - 1, Math.round(l.scrollLeft / Math.max(1, l.clientWidth)))) }}>{shown.map((x) => <One key={x.c.id} card={card} x={x} of={d.of!} />)}</ol>
-      {d.more ? <p><a class="k-btn" href={d.more}><Icon name="plus" size={20} />Another corner</a></p> : null}
+      {d.more ? <p class="nc-more"><a class="k-btn" href={d.more}><Icon name="plus" size={20} />Another corner</a></p> : null}
       {dry ? <p class="nc-dry"><span>{dry.ask}</span><button type="button" class="k-btn small" onClick={() => void import('../store/focus').then((m) => m.markDry(dry.ids)).then(live.retry).catch(oops)}>{dry.does}</button></p> : null}
       {n > 1 ? <nav class="nc-turn" aria-label="Corners">
         <button type="button" class="k-icon-btn" aria-label="Corner before" disabled={!at} onClick={() => go(at - 1)}><Icon name="caret-left" size={24} /></button>
