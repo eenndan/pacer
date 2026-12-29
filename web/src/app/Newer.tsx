@@ -18,7 +18,7 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
       close()
       if (no === null) return
       toast('Read again')
-      requestAnimationFrame(() => requestAnimationFrame(() => focusUnder(document.querySelector<HTMLElement>('main.session h1'))))   // the button is gone with the page it was on
+      requestAnimationFrame(() => requestAnimationFrame(() => focusUnder([...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length))))   // the button is gone with the page it was on; a phone shows no heading
     }, lost)
   }
   const best = s?.laps.find((l) => l.n === s.summary.fastestN), post = (): void => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s!, files, lapN: best!.n, named: true, shows: s!.film ? 'film' : view || s!.steadier !== undefined ? 'steady' : false }) }).catch(lost))
