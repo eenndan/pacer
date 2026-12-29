@@ -4,18 +4,18 @@
 // A copy is made first. The update is done to a second copy, which is opened by the new server and looked at: every row and every value held against what it was, and those who use it most asked for their laps,
 // films, messages, clubs and race days. Only then is the folder itself touched. Until everything is installed nothing is loaded here but what Node has.
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { databaseAt, lastOn, open, servedBy, STATE } from './state.mjs'
+import { BESIDE, databaseAt, lastOn, open, servedBy, STATE } from './state.mjs'
 
 const here = new URL('..', import.meta.url).pathname, root = join(here, '..'), args = process.argv.slice(2), USE = 'npm run update [-- [back] [--state <folder>] [--copies <folder>] [--was <commit>] [--even-so]]'
 const say = (s = '') => console.log(s), stop = (...why) => { for (const w of why) console.error(w); process.exit(1) }
 const named = {}; let back = false
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === 'back') back = true; else if (a === '--even-so') named[a] = true; else if (['--state', '--copies', '--was'].includes(a) && args[i + 1]) named[a] = args[++i]; else stop(USE) }
-/** The real place of a path, links followed as far as it exists: as keep.mjs has it. */
-const real = (p) => { p = resolve(p); return existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)) }
+/** The real place of a path, links followed as far as it exists, and written as the disk has it: a Mac takes `Data` for `data`. */
+const real = (p) => { p = resolve(p); return existsSync(p) ? realpathSync.native(p) : join(real(dirname(p)), basename(p)) }
 const state = real(named['--state'] ?? STATE), copies = real(named['--copies'] ?? join(homedir(), 'pacer-copies')), sh = (p) => (/^[\w./~+:@-]+$/.test(p) ? p : `'${p.replaceAll("'", `'\\''`)}'`), more = named['--state'] ? ` --state ${sh(state)}` : '', undo = `npm run update -- back${more}`, start = `npm run dev${more ? ` --${more}` : ''}`
 const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null }
 const keep = (...a) => { const r = spawnSync(process.execPath, [join(here, 'scripts/keep.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } }); if (r.status !== 0) throw new Error(r.stderr.trim() || 'It broke off.'); return r.stdout.trim() }
@@ -44,7 +44,7 @@ const when = (r) => new Date(r.when).toLocaleString('en-GB')
 const free = (p) => { while (!existsSync(p)) p = dirname(p); const f = statfsSync(p); return { bytes: f.bavail * f.bsize, disk: statSync(p).dev } }, GB = (n) => `${(n / 1e9).toFixed(1)} GB`
 /** Room for `beside` next to the folder and for `there` among the copies: the same disk or two. */
 function room(there, beside) {
-  const a = free(copies), b = free(state), one = a.disk === b.disk
+  const a = free(copies), b = free(state), one = a.disk === b.disk || a.bytes === b.bytes   // two volumes of a Mac's one disk share what is free
   if (a.bytes < there + (one ? beside : 0) + 5e8) stop(`${GB(a.bytes)} are free where the copies go (${copies}), and it takes ${GB(there + (one ? beside : 0) + 5e8)}.${one ? ' Another disk for the copies: --copies <folder>.' : ''} Nothing was touched.`)
   if (!one && b.bytes < beside + 5e8) stop(`${GB(b.bytes)} are free on the disk of ${state}, and it takes ${GB(beside + 5e8)}, for the way back too. Nothing was touched.`)
 }
@@ -56,10 +56,10 @@ if (!back && !readable) stop(`There is nothing in ${state} to bring up to date.$
 served()
 await (back ? goBack() : update())
 
-/** The version that ran, taken out of git beside the copy, its server on `at`, asked what `look` asks. */
+/** The version that ran, taken out of git into a temporary folder (a disk for copies may know no links, as exFAT), its server on `at`, asked what `look` asks. */
 async function older(was, at, busy, on) {
-  const { look } = await import('./updated.mjs'), dir = `${at}-of`, port = await new Promise((yes) => { const x = createServer().listen(0, '127.0.0.1', () => { const { port: p } = x.address(); x.close(() => yes(p)) }) })
-  const off = () => { spawnSync('git', ['-C', root, 'worktree', 'remove', '--force', dir]); rmSync(dir, { recursive: true, force: true }); git('worktree', 'prune') }
+  const { look } = await import('./updated.mjs'), dir = join(mkdtempSync(join(tmpdir(), 'pacer-was-')), 'pacer'), port = await new Promise((yes) => { const x = createServer().listen(0, '127.0.0.1', () => { const { port: p } = x.address(); x.close(() => yes(p)) }) })
+  const off = () => { spawnSync('git', ['-C', root, 'worktree', 'remove', '--force', dir]); rmSync(dirname(dir), { recursive: true, force: true }); git('worktree', 'prune') }
   let p = null, log = ''
   on({ end: async () => { if (p && p.exitCode === null && !p.signalCode) await new Promise((yes) => { p.once('exit', yes); p.kill('SIGTERM') }); off() } })
   if (git('worktree', 'add', '-q', '--detach', dir, was) === null) throw new Error('git could not take it out')
@@ -70,6 +70,12 @@ async function older(was, at, busy, on) {
   const get = (path) => fetch(`http://127.0.0.1:${port}${path}`)
   for (let i = 0; !(/Ready on/.test(log) && await get('/').then((r) => r.ok, () => false)); i++) { if (i > 480 || p.exitCode !== null) throw new Error(`its server did not start. ${log.trim().split('\n').at(-1) ?? ''}`); await new Promise((r) => setTimeout(r, 250)) }
   return look({ port, ask: get }, databaseAt(at), busy)
+}
+
+/** What was changed in the checkout. npm may have written its own order into the two lock files; anything else was changed by hand, and is not ours to throw away. */
+function changedHere() {
+  const touched = (git('status', '--porcelain', '--untracked-files=no') ?? '').split('\n').filter(Boolean).map((l) => l.trim().split(/\s+/).slice(1).join(' ')), locks = touched.filter((f) => /^(web|server)\/package-lock\.json$/.test(f))
+  return { locks, others: touched.filter((f) => !locks.includes(f)) }
 }
 
 // ---- the way back
@@ -83,8 +89,7 @@ function goBack() {
   if (!r) stop(`No update of ${state} is written down, here or in ${copies}. Where the copy went to another folder: --copies <folder>.`)
   if (r.step === 'back') stop(`This was taken back already: the copy of ${when(r)} is there, and the version is ${short(r.was)}.`)
   if (head !== r.now && head !== r.was && !named['--even-so']) stop(`The last update, of ${when(r)}, was to ${short(r.now)}, and this checkout is at ${short(head)}.`, `Back means: to ${short(r.was)}, with the folder as it was on that day. If that is meant: ${undo} --even-so`)
-  // npm may have written its own order into these two; anything else changed by hand is not ours to throw away.
-  const touched = (git('status', '--porcelain', '--untracked-files=no') ?? '').split('\n').filter(Boolean).map((l) => l.trim().split(/\s+/).slice(1).join(' ')), locks = touched.filter((f) => /^(web|server)\/package-lock\.json$/.test(f)), others = touched.filter((f) => !locks.includes(f))
+  const { locks, others } = changedHere()
   if (others.length) stop(`Files of the checkout were changed by hand: ${others.slice(0, 5).join(', ')}. Put them back (git stash), then again. Nothing was done.`)
   if (!git('cat-file', '-t', r.was)) stop(`The version ${r.was} is not in this checkout any more. Nothing was done.`)
   const copy = join(r.at, 'copy'), before = r.before && json(join(r.before, LIST)), same = r.step === 'copied' && (() => { try { return alike(applied(state), r.had) } catch { return false } })()   // refused by the look at the copy, and never opened by the newer one since: as it was
@@ -122,6 +127,10 @@ async function update() {
   if (newer.length) stop(`This folder was opened by a newer version than this one (${newer.join(', ')}). Is git pull still to be done? Nothing was touched.`)
   if (before?.step === 'touched') stop(`The update of ${when(before)} broke off in the middle of this folder. First back, then again: ${undo}`)
   if (before?.step === 'done' && before.now === now) stop(`It is up to date: brought to ${short(now)} on ${when(before)}. The way back is still there: ${undo}`)
+  // Before anything: a checkout from which there would be no way back.
+  const branch = git('branch', '--show-current') || null, { others } = changedHere()
+  if (others.length && !named['--even-so']) stop(`Files of this checkout were changed by hand: ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more` : ''}.`, 'The way back would have to throw that away, so nothing was begun and nothing was touched.', 'Put it aside with git stash (git stash pop brings it back), then again.')
+  if (!branch && !named['--even-so']) stop('This checkout is on no branch, as after a way back: git pull brings nothing new here. Nothing was begun, nothing was touched.', `Then: git switch ${before?.branch || 'main'}, git pull, and again.`)
   // The version that ran: as its server wrote it down (since SRV-102), or as an update that was refused or taken back knew it. Before that, the one this checkout was at with just the changes to the store that are in
   // this folder: by what git remembers of this checkout, then by its history. One that was only pulled and never ran may be taken for it, so it is said.
   const listAt = (c) => (git('ls-tree', '--name-only', c, 'server/migrations/') ?? '').split('\n').filter((f) => f.endsWith('.sql')).map((f) => basename(f)).sort(), fits = (c) => alike(listAt(c), had)
@@ -132,11 +141,11 @@ async function update() {
   if (!was || !fits(was)) stop(was ? `${named['--was']} is not the version that ran here: it has other changes to the store than this folder.` : 'Which version ran here could not be found, and without it there is no way back. Name it: npm run update -- --was <commit>')
   mkdirSync(copies, { recursive: true, mode: 0o700 })
   // What a try that was cut short left: it holds everybody's messages.
-  if (before?.step === 'copied') for (const x of ['trial', 'trial.next', 'trial-of', ...(existsSync(join(before.at, 'copy/kept.json')) ? [] : ['copy'])]) rmSync(join(before.at, x), { recursive: true, force: true })
+  if (before?.step === 'copied') for (const x of ['trial', 'trial.next', ...(existsSync(join(before.at, 'copy/kept.json')) ? [] : ['copy'])]) rmSync(join(before.at, x), { recursive: true, force: true })
   git('worktree', 'prune')
   const size = bytes(join(state, 'v3'))
   room(size * 2.2, size * 1.2)
-  const at = join(copies, `update-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}`), copy = join(at, 'copy'), trial = join(at, 'trial'), r = { state, at, was, now, branch: git('branch', '--show-current') || null, had, when: Date.now(), step: 'copied', before: (before?.step === 'done' ? before.at : before?.before) ?? null }
+  const at = join(copies, `update-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}`), copy = join(at, 'copy'), trial = join(at, 'trial'), r = { state, at, was, now, branch, had, when: Date.now(), step: 'copied', before: (before?.step === 'done' ? before.at : before?.before) ?? null }
   let server = null, touching = false, whole = false
   const away = () => { for (const x of [trial, `${trial}.next`, ...(whole ? [] : [copy])]) rmSync(x, { recursive: true, force: true }) }
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { await server?.end().catch(() => {}); away(); stop('\nBroken off.', touching ? `The folder may be half way. Back: ${undo}` : `${state} was not touched.`) })
@@ -146,12 +155,12 @@ async function update() {
     say(`\n${touching ? `THE UPDATE BROKE OFF. Everything from before is in the copy: ${undo}` : `NOT UPDATED. ${state} was not touched: everything is there as it was.\nBack to the version that ran: ${undo}`}`)
     process.exit(1)
   }
-  say(`From ${short(was)} to ${short(now)}: ${wait.length ? `${many(wait.length, 'change')} to the database` : 'nothing to change in the database'}.${named['--was'] || sure ? '' : '\n(The first is what this checkout was at before, by its history. There is nothing to do here, unless you had put in another one by hand and that one ran: then --was <commit>.)'}`)
+  say(`From ${short(was)} to ${short(now)}${branch ? ` (branch ${branch})` : ''}: ${wait.length ? `${many(wait.length, 'change')} to the database` : 'nothing to change in the database'}.${named['--was'] || sure ? '' : '\n(The first is what this checkout was at before, by its history. There is nothing to do here, unless you had put in another one by hand and that one ran: then --was <commit>.)'}`)
   try {
     say('\n1  A copy first.')
     mkdirSync(at, { mode: 0o700 }); chmodSync(at, 0o700); write(r)
     say(`   ${keep('save', copy, '--state', state)}`); whole = true
-    const stands = () => JSON.stringify(readdirSync(join(state, 'v3'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const s = statSync(join(f.parentPath, f.name)); return [f.parentPath, f.name, s.size, s.mtimeMs] }).sort()), stood = stands()
+    const stands = () => JSON.stringify(readdirSync(join(state, 'v3'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !BESIDE.test(f.name)).map((f) => { const s = statSync(join(f.parentPath, f.name)); return [f.parentPath, f.name, s.size, s.mtimeMs] }).sort()), stood = stands()
 
     say('\n2  What the new version needs.')
     install()

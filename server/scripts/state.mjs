@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path'
 
 const server = new URL('..', import.meta.url).pathname, spot = (port) => join(server, `.wrangler/state-at-${port}`)
 export const STATE = join(server, '.state')
+/** What a Mac lays into a folder that somebody looked at, or on a disk that is not its own: it is nobody's. */
+export const BESIDE = /^(\.DS_Store|\._.*)$/
 /** dev.mjs says where it is: in the state itself, and by its port, so that `npm run try` finds the state of the server it asks. */
 export function serving(state, port) {
   mkdirSync(join(server, '.wrangler'), { recursive: true })

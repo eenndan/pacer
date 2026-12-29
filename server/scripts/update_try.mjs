@@ -45,6 +45,11 @@ try {
   ok('the older version has no such command yet, or it refuses while its server runs', refused.code !== 0, refused.said)
   git('reset', '-q', '--hard', now)   // as git pull leaves it; a batch in main is not always in the line of this checkout
 
+  writeFileSync(join(theirs, 'web/index.html'), `${readFileSync(join(theirs, 'web/index.html'), 'utf8')}\n`)
+  ok('with a file changed by hand it stops in words, before anything', (() => { const x = run(); return x.code === 1 && /changed by hand: web\/index\.html/.test(x.said) && /nothing was touched/.test(x.said) && !existsSync(copies) && held() === was })())
+  git('checkout', '-q', '--', 'web/index.html'); git('checkout', '-q', '--detach')
+  ok('on no branch as well', (() => { const x = run(); return x.code === 1 && /on no branch/.test(x.said) && !existsSync(copies) && held() === was })()); git('switch', '-q', 'mine')
+
   // ---- a newer version that is no good
   const wrong = (name, sql) => { writeFileSync(join(at, 'migrations', name), sql); git('add', '-A', 'server/migrations'); git('commit', '-q', '-m', name) }, good = git('rev-parse', 'HEAD')
   const refuse = (what, says, code) => { const r = run(); ok(`${what}: it stops and says so`, r.code === 1 && says.test(r.said) && /NOT UPDATED/.test(r.said), r.said); ok('  the folder was not touched, and no second copy lies about', held() === was && !left()); if (code) console.log(r.said.trimEnd().split('\n').filter((l) => says.test(l)).slice(0, 3).map((l) => `     | ${l.trim()}`).join('\n')) }
@@ -72,6 +77,8 @@ try {
   writeFileSync(join(theirs, 'web/index.html'), `${readFileSync(join(theirs, 'web/index.html'), 'utf8')}\n`)
   ok('with a file changed by hand the way back asks first, and does nothing', (() => { const x = run('back'); return x.code === 1 && /changed by hand/.test(x.said) && git('rev-parse', 'HEAD') === good })())
   git('checkout', '-q', '--', 'web/index.html'); writeFileSync(join(at, 'package-lock.json'), `${readFileSync(join(at, 'package-lock.json'), 'utf8')}\n`)
+  // Somebody looked at the copy with a Mac's Finder.
+  for (const d of readdirSync(copies)) for (const f of ['copy/.DS_Store', 'copy/v3/._r2']) if (existsSync(join(copies, d, 'copy/v3'))) writeFileSync(join(copies, d, f), 'x')
   const b = run('back')
   ok('back: every row and file as it was, and the version that ran before', b.code === 0 && held() === was && git('rev-parse', 'HEAD') === git('rev-parse', commit), b.said)
   console.log(b.said.trimEnd().replace(/^/gm, '     | '))
