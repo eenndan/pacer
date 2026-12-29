@@ -37,7 +37,7 @@ export default {
     const top = flat(await page.locator('.du-lead').innerText())
     expect(top.includes(`Most of it: ${way}`), `at the top: ${top}, below: ${way}`)
     // At the start both dots lie on one place: each is to be seen, so they are told apart by what the map says of its colours too.
-    await page.getByText('A piece in colour: that one was quicker there, though some tell only together. Grey: too close for GPS to tell.').waitFor()
+    await page.getByText(/^A piece in colour: that one was quicker there, though some tell only together\. Dashed: .+\. Thin and grey: too close for GPS to tell\.$/).waitFor()
     const sides = async (box) => page.locator(box).evaluateAll((all) => all.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
     // The other one of the two, who was asked: the same way round for whoever reads.
     step('for the other one')

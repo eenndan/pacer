@@ -29,3 +29,5 @@
 .k-sheet-body > .k-row, .k-sheet-body > * > .k-row { width: calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); }
 @media (hover: hover) { .k-row:hover { background: var(--sf2); } .k-row:hover .k-row-icon { background: var(--sf3); } } .k-row-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sf2); }
 .k-row-what { flex: 1; min-width: 0; } .k-row-what b { display: block; font-weight: 650; } .k-row-what .k-meta { display: block; }
+/* In a sheet nothing is wider than it: one with more words than a line has room for takes two (SRV-105). In a wide font "Nearest the record first" pushed all of the sheet sideways. */
+.k-sheet-body :is(.k-chip, .cm-pick > button) { max-width: 100%; white-space: normal; text-align: start; }

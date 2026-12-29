@@ -42,3 +42,6 @@
 .slot-map.editing .line-key { display: none; }
 .slot-map .map-scale { bottom: 56px; }
 @media (max-width: 700px) { .slot-map .line-key { right: 176px; } }
+/* As the line on the map: wide where it is lost. */
+.line-key i[data-way] { height: 10px; border-radius: 0; clip-path: polygon(0 0, 100% 35%, 100% 65%, 0 100%); }
+.slot-map .line-key i[data-way] { height: 10px; border-radius: 0; }

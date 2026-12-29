@@ -301,3 +301,5 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
     .lap-foot > .diary),
   .session:not([data-tools]) .laps:not(:has(.on-chart :checked)) .on-chart, .session:not([data-tools]) .laps thead .dots, .session:not([data-tools]) .laps .vs { display: none !important; }
 }
+/* The same in a window of 400 % (SRV-105): 60 px were left between the film, the tabs and the navigation. */
+@media (max-width: 700px) and (max-height: 340px) { .pane-video.pane-video { position: relative; top: 0; } .side-head.side-head { top: var(--bar-t); } }
