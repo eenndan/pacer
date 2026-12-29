@@ -60,9 +60,9 @@ export async function openSlots(only?: number, s = app.get().session): Promise<{
   const [me, id, films] = await Promise.all([api.me(), trackOf(s), filmsOf()])
   // SRV-59: a lap of it was shared there: that track's name, or the recording was "My track" from the day it was shared.
   const track = { id: id ?? '', name: s.track.name ?? (id ? (await api.tracks()).find((t) => t.id === id)?.name : null) ?? 'My track', country: '', lengthM: 0 }
+  const lib = await import('../social/libraryWork'), rec = (await lib.kept().catch(() => [])).find((k) => k.token === tokenOf(s))?.rec, at = s.stats?.report?.wall || (rec ? lib.drivenAt(rec) : Date.now())
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
-  const rec = (await (await import('../social/libraryWork')).kept().catch(() => [])).find((k) => k.token === tokenOf(s))?.rec
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, at, filmOf(s, l, films)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots: rec ? slots.map((x) => whose(x, rec)) : slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */

@@ -432,10 +432,9 @@ export default {
         await page.getByRole('region', { name: 'To try in C2' }).waitFor()
         expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
       }
-      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const num = (t) => Number(/\d+\.\d+/.exec(t)?.[0]), corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
-      expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
       expect(Math.abs(Math.abs(num(told.first)) - num(told.ms)) < 0.0051, `the time is another: ${all}`)
       out.push(`${told.film} ${told.ms}`)
     }

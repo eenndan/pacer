@@ -33,3 +33,4 @@
 @container month (max-width: 250px) { .to-days > span > span { display: none; } .to-days > span > span + span { display: inline; } }
 /* The page is read more than it is written on: what one may do about old news waits for a press. */
 .to-reply { align-self: flex-start; }
+.to-later { display: flex; gap: var(--s2); margin: 0; padding: var(--s3); border-radius: var(--r-m); background: var(--sf2); font-size: 15px; line-height: 20px; } .to-later svg { flex: none; } .to-later a { text-decoration: underline; }

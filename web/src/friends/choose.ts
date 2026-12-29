@@ -43,7 +43,7 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
     out.push({ kind, slot, title, line })
   }
   for (const p of bestOfEach(friends).slice(0, 4)) add('friend', fromPost(p), p.author.name, 'From a file')
-  // The open recording's laps have the hour it was opened; when they were driven, its GPS says.
+  // When they were driven, its GPS says.
   const at = here?.wall || x.post.createdAt
   const own = [...mine.map(fromPost), ...library, ...open.slice(0, 1)].filter((s) => fits(x, s) === null).sort((a, b) => ms(a) - ms(b))
   if (own[0] && ms(own[0]) < ms(x)) add('best', own[0], 'My best', own[0].local ? 'From my recordings' : 'Shared')

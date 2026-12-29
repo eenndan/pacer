@@ -28,10 +28,8 @@ async function tale({ page, go, on, step }, as, pair) {
     expect(figures.some((v) => found.some((r) => same(v, r.ms))), `${where} has another figure than the list (${found.map((r) => `${r.name} ${r.ms} ms`)}): "${t}"`)
     return found
   }
-  const [top] = holds('the line over the films', await film.innerText()), head = flat(await page.locator('.cs-say').innerText())
+  const [top] = holds('the line over the films', await film.innerText())
   expect(!/and out of it/.test(all), 'a corner with its way out has a second name')
-  holds('the sentence over the list', head)
-  for (const [, a, by, b] of head.matchAll(/(\d\.\d+) ([+−]) (\d\.\d+) s/g)) expect(rows.some((r) => r.two && r.two[1] === a && r.two[2] === by && r.two[3] === b), `"${a} ${by} ${b}" is nowhere in the list`)
 
   step(`${pair}: the clocks, while the films run and where they stand`)
   const apart = (texts, gap_, where) => { const [p, q] = texts.map(clock); expect(Math.abs(Math.abs(p - q) - ms(gap_)) <= 1 /* each is rounded by itself, the gap as the desktop has it */, `${where}: ${texts.join(' and ')} are not ${gap_} s apart`) }

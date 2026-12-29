@@ -165,10 +165,11 @@ function Was({ was, d, yes }: { was: ClubWas; d: NonNullable<ClubPost['day']>; y
   const then = was.on !== d.on ? `on ${long.format(new Date(`${was.on}T12:00:00`))}${was.at ? `, ${was.at}` : ''}` : was.at !== d.at ? was.at ? `at ${was.at}` : 'at no time yet' : was.track ? `at ${was.track}` : was.track === null ? 'without a track' : 'elsewhere', said = was.yes ? 'you\'d come' : 'you can\'t'
   return <p class="to-was"><b>Changed.</b> It was {then} when you said {said}. {yes === undefined ? was.yes ? 'Do you still come?' : 'Can you now?' : 'Does that still hold?'}</p>
 }
+const RESULT = /#\/race\/(rc-[0-9a-z-]{10,40})/
 /** `put`: shows it as it was answered, before all are asked for again. */
 function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void; /** The day or race it is about, where there is one. */ its?: Its }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false), opened = useRef(false)
-  const d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no - (p.mine && p.me?.yes === undefined ? 1 : 0) : 0, had = (d?.before ?? 0) - (p.mine && p.me?.yes === undefined && p.me?.was?.yes ? 1 : 0)   // who asks waits for nobody's answer but the others'
+  const result = RESULT.exec(p.text)?.[1], d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no - (p.mine && p.me?.yes === undefined ? 1 : 0) : 0, had = (d?.before ?? 0) - (p.mine && p.me?.yes === undefined && p.me?.was?.yes ? 1 : 0)   // who asks waits for nobody's answer but the others'
   // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
   const answer = async (what: { yes?: boolean | null; text?: string; on?: string; at?: string | null }) => { const r = await ask<ClubPost>('more/clubs/answer', [p.id, what]); touch(LIST); return r }
   const come = (v: boolean) => { if (yes !== undefined) return; const next = now === v && !p.me?.was ? null : v; press(next); answer({ yes: next, ...(next === null ? {} : { on: d!.on, at: d!.at ?? null }) }).then(put, (e) => { oops(e); touch(LIST) }).finally(() => press(undefined)) }
@@ -183,6 +184,7 @@ function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: strin
         {p.mine && !sure ? <button type="button" class="k-btn small" onClick={() => void openSheet({ title: 'Change it' }, (close) => <Say club={club} close={close} of={p} />)}><Icon name="pencil-simple" size={16} />Change</button> : null}
         {p.mine ? <button type="button" class={sure ? 'k-btn small danger' : 'k-icon-btn'} aria-label={sure ? undefined : 'Take it back'} title="Take it back" onClick={drop} onBlur={() => ask_(false)}>{sure ? off ? 'Call it off?' : 'Take it back for everybody?' : <Icon name="trash" size={18} />}</button> : <Dots user={p.by} thing={{ kind: 'club-post', id: p.id }} />}</header>
       {p.text ? <Words text={p.text} bare={!!p.attach} /> : null}
+      {p.old && result ? <p class="to-later"><Icon name="info" size={18} /><span>These results were changed after this was written. <a href={`#/race/${encodeURIComponent(result)}`}>As they are now</a></span></p> : null}
       {p.attach ? <CompareCard of={p.attach} look="row" class="to-card" /> : null}
       {d ? (
         <div class="to-day">
