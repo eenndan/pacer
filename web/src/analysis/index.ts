@@ -45,6 +45,7 @@ import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
 import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
 import { idealSection } from './statsIdeal'
+import { better, dark, held, leaps, open } from './sky'
 import { type Shape, offBy, shapeOf } from '../social/layouts'
 import { detectTrack, fitStartLine, latLonLines, placeUnknownStartLine, seedLine, tracksAt, withSaved, type TrackSeed } from './track'
 
@@ -206,6 +207,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   { session: Session; analysis: Analysis } {
   raw = bare(raw)   // SRV-41: a film beside another logger's file changes none of its laps
   if (raw.gps === 'none' || raw.lat.length === 0) throw noGps(raw)
+  // SRV-100: a place that is told on while the kart drives on is no fix (sky.ts).
+  const stuck = raw.logger ? null : held(fixesOf(raw))
+  if (stuck) raw = { ...raw, fix: stuck }
   const fr = fixesOf(raw)
   // WEB-68: the gate's census of the moving raw fixes, before it drops them (load_recording's)
   const census = censusOf(fr)
@@ -228,6 +232,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   let lag: LagMeasure | null = null
   let rotIn: RotationInputs | null = null   // WEB-73: kept for the rotation cross-check (late)
   const keptNaive = f.naive, asFiled = f
+  const made = raw.logger ? [] : leaps(f, times, [...raw.chapterMediaStartS]), roof = dark(times, made)   // before the filter, which draws a leap out
   f = smoothTrack(f, times)
 
   // The IMU columns stay in the worker: the Session carries the raw GPS only.
@@ -240,7 +245,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       groundSpeed: f.speed2d })
     const origin = laps.centreOrigin()
     laps.setOrigin(origin)
-    let seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home?.name ? { name: opts.home.name } : null, unlike: string | undefined
+    let seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home?.name ? { name: opts.home.name } : null, unlike: string | undefined, unpassed: string | undefined
     /** The outlines of the quickest laps by the lines as they are now, of those that GPS followed all the way: over a gap the lap went straight on, and is of another shape. */
     const outlines = (most = 3): Shape[] => {
       const all: Shape[] = []
@@ -253,18 +258,26 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     /** How far this drive is from a saved track: any of its laps will do. null: it has none whole by the lines there are, and that says nothing. */
     const off = (t: TrackSeed): number | null => { const all = outlines(); return all.length ? Math.min(...all.map((o) => offBy(t.shape!, o))) : null }
+    const steps = missingFixSteps(times)
+    /** The hole lies at one of its crossings, or what the receiver made up does. */
+    const unsure = (t: Float64Array): boolean => lapDropoutKinds(t, steps)[0] || [...made, ...roof].some(([a, b]) => [t[0]!, t[t.length - 1]!].some((x) => x > a && x < b))
     let line: Line
     try {
       if (opts.home) laps.setLines(line = opts.home.line)
       else {
         // SRV-100: a saved track by its lap's shape, not by its place alone. One without a shape is known as ever.
-        const guess = (): Line => { const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt); return placeUnknownStartLine(laps, x, y, f.speed3d) }
+        const guess = (): Line => { const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt); return placeUnknownStartLine(laps, x, y, open(f.speed3d, times, roof)) }
         const fitted = (t: TrackSeed): Line => fitStartLine(laps, seedLine(core, origin, t)), { shaped, bare } = tracksAt(origin.lat, origin.lon, withSaved(opts.tracks ?? []))
         let by = shaped.map((t) => { fitted(t); return { t, m: off(t) } })
         // Not once round by a track's own line: by any line then. And where there is no whole lap at all, the place is all that is known of it.
         if (by.some((x) => x.m === null)) { guess(); by = by.map((x) => ({ ...x, m: x.m ?? off(x.t) })) }
         const is = by.length && by.every((x) => x.m === null) ? detectTrack(origin.lat, origin.lon, [...shaped, ...(bare ? [bare] : [])]) : by.filter((x) => x.m !== Infinity).sort((a, b) => (a.m ?? 1e9) - (b.m ?? 1e9))[0]?.t ?? bare
-        if (is) { seed = is; line = fitted(is) } else { unlike = shaped[0]?.name; line = guess() }
+        if (is) {
+          seed = is; line = fitted(is)
+          // A line that GPS never caught, or that is another layout's: another counts the laps, and none of them is of that track's times.
+          const sure = (): number[] => classifyLaps(laps).valid.filter((i) => !unsure(laps.lapColumns(i).t)), had = sure(), now = had.length
+          if (had.reduce((s, i) => s + laps.lap(i).timeS, 0) < (times[times.length - 1]! - times[0]!) / 2) { const own = guess(); if (better(sure().length, now)) { unpassed = is.name; seed = null; line = own } else line = fitted(is) }
+        } else { unlike = shaped[0]?.name; line = guess() }
       }
     } catch (e) {
       // Fixes that differ only in the last bits (a kart parked with the camera on): the line
@@ -305,12 +318,11 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // axis through the STAMP map (the fitted clock, no GPS lag).
     const joins = (raw.missingChapters ?? []).map((g) => toTelemetry(fitted, raw.chapterMediaStartS[g.k] ?? NaN))
     const gapLaps = new Set(valid.filter((i) => joins.some((tj) => info[i].startT < tj && tj < info[i].endT)))
-    const steps = missingFixSteps(cols.t)
     // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners — over
     // the laps a chapter gap leaves, so the reference lap is never one timed across a gap.
     const sc = sessionCorners(valid.filter((i) => !gapLaps.has(i)), (i) => laps.lapColumns(i), (i) => info[i].timeS,
-      (t) => lapHasDropout(t, steps), hasGap,
-      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i))
+      (t) => lapHasDropout(t, steps) || unsure(t) || made.some(([, b]) => b > t[0]! && b < t[t.length - 1]!), hasGap,
+      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i), unsure)
     // WEB-61: the laps a reader could expect counted (Session.valid_lap_ids ∪ excluded_lap_ids, the
     // excluded ones closed), which Quickest passes reports "not counted" when no grid row has them.
     const expectedLaps = [...new Set([...valid, ...[...reasons.keys()].filter((i) => i + 1 < info.length)])]
@@ -338,6 +350,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // off-line sentence over the dropout one.
       if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
       if (off) lap.offLine = true
+      if (drop && unsure(lc.t)) lap.unsure = true
       const cs = sc.corners?.stats.get(i)
       if (cs) lap.corners = cs
       const wp = sc.corners?.warps.get(i)
@@ -356,7 +369,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       key: meta.key, name: meta.name, bytes: meta.bytes,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out,
-      track: { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), line: [line[0], line[1], line[2], line[3]],
+      track: { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), ...(unpassed ? { unpassed } : {}), line: [line[0], line[1], line[2], line[3]],
         ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
         ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) },
       summary: summarize(out),

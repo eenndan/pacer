@@ -82,6 +82,8 @@ export interface Lap {
   /** True when the lap left the line, even if a dropout also holds (an off-line lap may never be
    *  the best, not even when every lap is flagged); absent when it did not. */
   offLine?: boolean
+  /** SRV-100: GPS was gone where it begins or ends, or had been made up until then; only on a lap that is not clean. */
+  unsure?: true
   /** Per corner, in Session.corners.list order (valid laps only). */
   corners?: LapCorner[]
   /** The corner-anchored warp onto the best lap (studio CornerModel.lap_alignment): knots of a
@@ -174,6 +176,8 @@ export interface Session {
     fitted?: [number, number, number, number]; confirmed?: boolean; due?: true
     /** SRV-100: a saved track is at this place, and these laps are of another layout. */
     unlike?: string
+    /** SRV-100: the saved track that lies here, whose line this recording hardly crossed: its laps begin elsewhere, and are none of that track's. */
+    unpassed?: string
     /** WEB-172: the sector lines saved with the track, in the same metres; for the opening alone. */
     sectors?: [number, number, number, number][] }
   summary: Summary
