@@ -107,7 +107,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(() => cameToTalk(props.id)), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
-  const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
+  const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<import('./Comments').CommentsProps['show']>(null), place = useCallback(() => cursor.at, [cursor])
   // Drawn on the paused picture (WEB-238): the glass is out; what is to go with the next comment; what was pressed; whether there is a picture.
   const [pen, takePen] = useState(false), [drawing, setDrawing] = useState<Drawing | null>(null), [drawn, showDrawn] = useState<Drawing | null>(null), [film, setFilm] = useState(false)
   const talk = useThread(props.id), drawings = useMemo(() => drawingsOf(talk.data), [talk.data])
@@ -116,7 +116,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk(props.id)) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk(props.id)); const said = /[?&]talk=([^&]+)/.exec(location.hash)?.[1]; setShow(said ? { id: said, keys: desk || wide } : null) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())

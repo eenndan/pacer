@@ -77,3 +77,4 @@ body:is(.social, .home) > #social { display: block; }
 /* Beside its word there is room at the row's end: "99+" would lie on it. */
 @media (min-width: 1264px) { body:not([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages], [data-page=lap]) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }
 .nav-skip { position: fixed; z-index: 60; left: var(--s3); top: var(--s3); min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--fg); color: var(--bg); font: 700 15px/1 var(--font); } .nav-skip:not(:focus-visible) { width: 1px; min-height: 0; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+[data-mine] .fd .nav-skip { display: none; }   /* "Hide this" was pressed: there is nothing to lead to */

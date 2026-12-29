@@ -95,7 +95,7 @@ app.after(social)
 // Past all of it with one press (SRV-105): fourteen stops lay before every page.
 const skip = document.createElement('button')
 Object.assign(skip, { type: 'button', className: 'nav-skip', textContent: 'To the page', onclick: () => {
-  const to = [...document.querySelectorAll<HTMLElement>('main h1, main h2, main')].find((e) => e.getClientRects().length)
+  const to = [...document.querySelectorAll<HTMLElement>('main :is(h1, h2)')].find((e) => e.getClientRects().length) ?? document.querySelector('main')
   if (to) { to.tabIndex = -1; to.focus() }
 } })
 document.body.prepend(skip, top, nav)   // a phone: from the bar at the top on

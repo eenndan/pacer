@@ -213,7 +213,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
   }
-  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 60)) })
+  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, document.querySelector('main.session') ?? from) }, 60)) })
   return (
     <>
       <header class="db-top">

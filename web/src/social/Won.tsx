@@ -24,6 +24,7 @@ const LANDS = 800, OVER = 1150
 
 /** Said as it is posted (SRV-105): it stood in the lap's own menu alone, and one of two went through twelve presses for it. */
 const SEEN = { public: 'Everybody can see it', followers: 'Only your followers can see it', private: 'Only you can see it' }
+const seen = (p: LapPost) => (import.meta.env.VITE_ONLINE && !p.demo ? `. ${SEEN[p.visibility]}` : '')
 export interface Win { post: LapPost; told: Told; /** The browser may delete what it keeps. Of a lap that won something it is said a tap away. */ unsafe: boolean; more: { label: string; run: () => void } }
 
 function Says({ post, told, unsafe, more }: Win) {
@@ -38,7 +39,7 @@ function Says({ post, told, unsafe, more }: Win) {
   }
   return (
     <>
-      <p role="status">{said ? <>{post.demo ? null : <span class="soc-sr">Posted. </span>}{told.text}. {SEEN[post.visibility]}</> : null}</p>
+      <p role="status">{said ? <>{post.demo || told.text === 'Posted' ? null : <span class="soc-sr">Posted. </span>}{told.text}{seen(post)}</> : null}</p>
       {unsafe && !told.won ? <p class="k-meta">This browser may delete it: save a copy as a file</p> : null}
       {post.demo ? null : <Later quiet load={aDay} with={{ lap: post.id, posted: true }} />}
       <div>
@@ -68,7 +69,7 @@ export async function celebrate(ghost: Ghost | null, win: Win): Promise<void> {
   if (location.hash !== '#/') location.hash = '#/'
   scrollTo(0, 0)
   const card = await cardOf(post.id, 1800), media = card?.querySelector<HTMLElement>('.fd-media'), time = media?.querySelector<HTMLElement>('.k-time')
-  if (!card || !media || !time) { ghost?.el.remove(); return void toast(told.text, { ms: 7000, action: win.more }) }
+  if (!card || !media || !time) { ghost?.el.remove(); return void toast(told.text + seen(post), { ms: 7000, action: win.more }) }
   const bar = document.createElement('div')
   bar.className = 'won-bar'
   bar.setAttribute('role', 'group')

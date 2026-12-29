@@ -48,7 +48,7 @@ export interface CommentsProps {
   /** A place the page asks to comment on ("Comment here", a stretch of the chart), 0..1. Each new object takes the composer there. */
   ask?: { from: number; to?: number } | null
   /** Which comment to show first: a pin was pressed. Each new object scrolls to it. */
-  show?: { id: string } | null
+  show?: { id: string; /** The keys go on there, once: it is what one came for from Activity, and the top of the lap is 21 stops before its "Reply" (SRV-105). */ keys?: boolean } | null
   /** Drawn, and to be sent with the next comment. */
   drawing?: Drawing | null
   /** Takes the page to draw on the picture at that place (WEB-238); null: the drawing is taken away. Without it nothing can be drawn. */
@@ -150,16 +150,14 @@ export default function Comments(props: CommentsProps) {
     li.classList.add('lit')
   })
   const here_ = !!props.show && all.some((c) => c.id === props.show!.id)
-  useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data, here_])
-
-  // From Activity to what somebody said: there the keys go on, and not at the top of the lap, 21 stops before "Reply" (SRV-105).
-  const cameFor = useRef(/[?&]talk=([^&]+)/.exec(location.hash)?.[1])
   useEffect(() => {
-    if (!cameFor.current || !thread.data) return
-    const who = decodeURIComponent(cameFor.current), said = all.filter((c) => c.author.handle === who).sort((a, b) => b.createdAt - a.createdAt)[0]
-    cameFor.current = undefined
-    if (said) reach(said.id, true)
-  }, [!!thread.data])
+    const { show } = props
+    if (!show || !thread.data) return
+    const top = all.find((c) => c.id === show.id)?.replyTo
+    if (top) unfold((was) => new Set(was).add(top))   // an answer may be one of those not shown
+    reach(show.id, here_ && show.keys && !document.activeElement?.matches('input, textarea'))   // whoever writes by then goes on writing
+    if (here_) show.keys = false
+  }, [props.show, !!thread.data, here_])
 
   // ---- what is done ----
   /** The words Enter was pressed on, and whom they answer, while the one before was still on its way. */

@@ -6,5 +6,5 @@ import { to } from './routes'
 
 export function Left({ t }: { t: TrackProgress }) {
   const best = t.laps.reduce((a, b) => (b.lapTimeS < a.lapTimeS ? b : a))
-  return <a class="fd-open" href={to.lap(best.id)}><Icon name="flag-checkered" size={20} /><span><b>What is left at {t.track.name}</b><span class="k-meta">Corner by corner, under your best lap, {lapTime(best.lapTimeS)}</span></span><Icon name="caret-right" size={16} /></a>
+  return <a class="fd-open" href={to.lap(best.id)}><Icon name="flag-checkered" size={20} /><span><b>What is left at {t.track.name}</b><span class="k-meta">Corner by corner, under your best {t.vehicleClass} lap, {lapTime(best.lapTimeS)}</span></span><Icon name="caret-right" size={16} /></a>
 }

@@ -1,5 +1,5 @@
 ### Added
-- A first Tab leads past the menu, to the page; on Home the next one to "See one" and "Add your video".
+- A first Tab leads past the menu; on Home the next leads to "See one" and "Add your video".
 - "What is left at …" under Goals and Progress leads to the corners under your best lap there.
 ### Changed
 - The puzzle asks in its first words which of two laps is quicker, and where.

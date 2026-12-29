@@ -13,7 +13,7 @@ export default {
   'every-ring-is-seen': { as: { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, walk: async ({ page, go, on }) => {
     if (engine !== 'chrome') return 'asked of Chrome alone'
     await oneHour(page)
-    const seen = new Set(), again = new Set(), wrong = []
+    const seen = new Set(), again = new Set(), wrong = [], none = []
     let n = 0
     const all = async (where) => {
       await page.keyboard.press('Shift')   // from here on a focus is by keys
@@ -37,7 +37,7 @@ export default {
         seen.add(box.k)
         if (box.clip.width < 4 || box.clip.height < 4) continue
         const shot = async () => (await page.screenshot({ clip: box.clip, scale: 'css' })).toString('base64'), a = await shot()
-        if (!await page.evaluate(() => { window.__ring.focus({ preventScroll: true }); return document.activeElement === window.__ring && window.__ring.matches(':focus-visible') })) continue
+        if (!await page.evaluate(() => { window.__ring.focus({ preventScroll: true }); return document.activeElement === window.__ring && window.__ring.matches(':focus-visible') })) { none.push(`${where} ${box.k}`); continue }
         await page.waitForTimeout(40)
         const s = await page.evaluate(sides, [a, await shot()])
         n++
@@ -57,7 +57,8 @@ export default {
     await page.locator('.crt-tile').first().waitFor()
     await all('Create')
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, 25).join('\n        ')}`)
-    return `${n} kinds`
+    expect(n > 200 && none.length < 10, `${n} kinds were looked at, and ${none.length} took no focus: ${none.join(', ')}`)
+    return `${n} kinds, ${none.length} that took no focus`
   } },
   'first-visit-by-keys': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, step }) => {
     const at = () => page.evaluate(() => document.activeElement?.textContent.trim())

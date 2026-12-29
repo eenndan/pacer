@@ -23,7 +23,7 @@ try {
   const first = page.locator('dialog.debrief[open]'); await first.waitFor({ timeout: 60_000 })
   ok('the page of a new recording says its best lap as it opens', /^Best lap 0:45\.\d{3}, lap 3 of 3$/.test(await first.getAttribute('aria-description') ?? ''), await first.getAttribute('aria-description'))
   await first.getByRole('button', { name: 'Open analysis' }).focus(); await key('Enter'); await first.waitFor({ state: 'detached' })
-  ok('and gives the keys to the recording, not to the menu the file came from', await page.evaluate(() => !!document.activeElement?.closest('main.session')), await at())
+  ok('and gives the keys to the recording, not to the menu the file came from', await page.waitForFunction(() => document.activeElement?.closest('main.session'), null, { timeout: 3000 }).then(() => true, () => false), await at())   // the dialog's own `close` comes a moment after it has shut
   await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().focus(); await key('Enter')
   await on('menuitem', /^Post lap/).focus(); await key('Enter')
   const words = `First of ${run}`; await page.getByRole('combobox', { name: 'Caption' }).fill(words)
@@ -32,7 +32,7 @@ try {
   await name.or(mail).first().waitFor()
   if (await name.isVisible()) { await name.fill(`Track ${run}`); await key('Enter'); await mail.waitFor() }
   // As somebody types who has just typed: at once.
-  await page.waitForTimeout(250)   // nothing is to come: the sheet before has gone by then, and took the focus with it
+  await page.waitForFunction(() => document.activeElement?.matches('input'), null, { timeout: 3000 }).catch(() => {})
   await page.keyboard.type(`kim_${run}@example.test`)
   ok('the address goes into its field as the sheet comes', await mail.inputValue() === `kim_${run}@example.test`, `"${await mail.inputValue()}", the focus on ${await at()}`)
   if (!await mail.inputValue()) await mail.fill(`kim_${run}@example.test`)
@@ -51,6 +51,12 @@ try {
   ok('"Reply" is a few presses on', n < 8, `${n}: ${await at()}`)
   await key('Enter'); await page.waitForFunction(() => document.activeElement?.matches('textarea, input')); await page.keyboard.type('After the kerb, then.'); await key('Enter')
   await page.getByText('After the kerb, then.').first().waitFor()
-  ok('and it is answered', (await rob.ask('social/comments', id)).items?.some?.((c) => /After the kerb/.test(c.text)) ?? true)
+  ok('and it is answered', (await rob.ask('social/comments', id)).some((c) => /After the kerb/.test(c.text)))
+  // One of many answers, and more than are shown: it is led to all the same.
+  const top = (await rob.ask('social/comments', id)).find((c) => /Brake later/.test(c.text)).id
+  for (const n of [1, 2, 3, 4]) await rob.ask('social/comment', id, `Answer ${n} of mine`, undefined, undefined, top)
+  await page.locator('#nav .activity').focus(); await key('Enter')
+  const late = page.locator('main a[href*="?talk="]').filter({ hasText: 'Answer 4' }).first(); await late.waitFor(); await late.focus(); await key('Enter')
+  ok('and at an answer folded away', await page.waitForFunction(() => document.activeElement?.matches('li[data-id]') && /Answer 4/.test(document.activeElement.textContent), null, { timeout: 15_000 }).then(() => true, () => false), await at())
 } catch (e) { ok(`the walk went on: ${e.message.split('\n').slice(0, 3).join(' ')}`, false) } finally { await browser.close() }
 process.exit(bad ? 1 : 0)
