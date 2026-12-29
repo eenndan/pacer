@@ -70,3 +70,11 @@ export function factsOf(r: CornerRow, timeS: number, me: string | null): Fact[] 
   return [{ what: 'Brakes', text: brakes() }, { what: 'Entry', text: speed('entry') }, { what: 'Slowest', text: speed('min') }, { what: 'Exit', text: speed('exit') },
     { what: 'Time', text: me ? `${time}; ${me} ${(timeS - r.dMs / 1000).toFixed(3)} s` : time }]
 }
+/** A speed the quicker lap was measured at, where the two are apart. Never a braking point, never a cause (refused, section 16). */
+export function aim(row: CornerRow, name: string): string | null {
+  if (row.dMs > -row.levelMs) return null
+  const is = differsIn(row), by = (['min', 'exit', 'entry'] as const).map((k) => ({ k, d: is[k] })).filter((x) => x.d > 0).sort((p, q) => q.d - p.d)[0]
+  if (!by) return null
+  const v = `${kmh(row.a[by.k])} ${U.speed}`
+  return by.k === 'min' ? `${name} never drops under ${v} here. See how near you get.` : by.k === 'exit' ? `${name} leaves at ${v}. See how near you get.` : `${name} arrives at ${v}. See how near you get.`
+}

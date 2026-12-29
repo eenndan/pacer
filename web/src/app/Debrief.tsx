@@ -29,7 +29,7 @@ import { clockOf, SinceRun, useBefore } from './SinceRun'
 import { LazyNewer, LazyPutIn } from './lazySlots'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
-import { gapTo, lapTime, U } from './format'
+import { gapTo, hundredths, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
@@ -275,7 +275,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
           {/* What somebody has just brought a film for (SRV-101): six of six looked for it here. */}
           {demo ? null : <button type="button" class="go" onClick={post}>Post this lap</button>}
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
-            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
+            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${hundredths(Math.round(1000 * next.rival.at.byS))} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
             : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : posted ? <button type="button" onClick={send}>{sends}</button> : <button type="button" onClick={pair}>Compare this lap</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>

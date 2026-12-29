@@ -8,8 +8,8 @@ import { type CompareAnswer, partLevel, sumLevel } from '../compare/types'
 /** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
 export interface Corner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
 /** One lap's way through a corner: m/s, and metres before the apex where it began to brake (null: it didn't). */
-export interface Pass { entry: number; min: number; exit: number; brakeM: number | null }
-export interface CornerRow extends Corner { /** This lap minus the other through the corner. */ dMs: number; /** Under this the two are level there (compare/types.ts partLevel). */ levelMs: number; a: Pass; b: Pass; /** How this lap differs from the other, what GPS cannot tell left at 0 (compare/spread.ts differsAt, SRV-63). */ is?: Differs; /** How much longer it is on the brakes, where both begin at about one place, m (longerM). */ longer?: number }
+export interface Pass { entry: number; min: number; exit: number; brakeM: number | null; /** And where it was done with it. */ offM: number | null }
+export interface CornerRow extends Corner { /** This lap minus the other through the corner. */ dMs: number; /** Under this the two are level there (compare/types.ts partLevel). */ levelMs: number; a: Pass; b: Pass; /** How this lap differs from the other, what GPS cannot tell left at 0 (compare/spread.ts differsAt, SRV-63). */ is?: Differs; /** Above 0 it is longer on the brakes, where both begin at about one place, under 0 shorter (longerM): by how much is worked out where it is shown. */ longer?: number }
 const NONE: Differs = { brakeM: 0, entry: 0, min: 0, exit: 0 }
 /** How the lap in `of` differs from the other there: above 0 it brakes earlier, is quicker. A row without it tells nothing. */
 export const differsIn = ({ is = NONE }: Pick<CornerRow, 'is'>, of: 'a' | 'b' = 'a'): Differs => (of === 'a' ? is : { brakeM: -is.brakeM, entry: -is.entry, min: -is.min, exit: -is.exit })

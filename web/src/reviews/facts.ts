@@ -1,6 +1,6 @@
 // What was measured in a corner, in words (WEB-220). Filled in by itself beside a note, and never typed: the lap reviewed against the other.
 import { ASKED_MOST } from './limits'
-import { U, apartM, hundredths, kmh, shownM } from '../app/format'
+import { U, apartM, hundredths, kmh } from '../app/format'
 import type { Place } from '../community/types'
 import type { Spot } from '../messages/places'
 import type { LapPost } from '../social/contracts'
@@ -11,7 +11,7 @@ export function factsIn(r: CornerRow): Fact[] {
   const out: Fact[] = [{ text: Math.abs(r.dMs) < r.levelMs ? 'Too close for GPS to tell' : `${hundredths(r.dMs)} s ${r.dMs > 0 ? 'slower' : 'quicker'}`, tone: Math.abs(r.dMs) < r.levelMs ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
   const { a, b } = r, is = differsIn(r)
   if (is.brakeM) out.push({ text: `Brakes ~${apartM(a.brakeM, b.brakeM)} ${U.dist} ${is.brakeM > 0 ? 'earlier' : 'later'}`, tone: 'even' })
-  else if (r.longer) out.push({ text: `On the brakes ~${shownM(r.longer)} ${U.dist} ${r.longer > 0 ? 'longer' : 'shorter'}`, tone: 'even' })
+  else if (r.longer) out.push({ text: `On the brakes ~${apartM(a.offM, b.offM)} ${U.dist} ${r.longer > 0 ? 'longer' : 'shorter'}`, tone: 'even' })
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out'], ...(is.min * is.entry > 0 || is.exit * is.entry > 0 /* what came of it says it */ ? [] : [['entry', 'on the way in'] as const])] as const) {
     const d = Number(kmh(a[k])) - Number(kmh(b[k]))
     if (is[k]) out.push({ text: `${Math.abs(d)} ${U.speed} ${d < 0 ? 'slower' : 'quicker'} ${where}`, tone: 'even' })

@@ -10,7 +10,7 @@ nobody new walked for it.
 2. **The words.** Every function that makes such words, asked for five laps on the edges where rounding turns (345 ms; brake points of 31.81 and 39.36 m; 57.4 and 60.6 km/h), and for five laps on each of the sample's tracks: each pair, both
    orders, km/h and mph; 3,600 corners. This is now the check `npm run check -- corner`.
 
-The pages alone would not have been enough: of C4 all agreed on 0.24 s. The first five rows were found by the second way, or by reading the source for it.
+The pages alone would not have been enough: of C4 all agreed on 0.24 s. Most rows were found by the second way, or by reading the source for it; the ninth by a second reader.
 
 ## Where two places differed, the dearest first
 
@@ -24,7 +24,8 @@ The pages alone would not have been enough: of C4 all agreed on 0.24 s. The firs
 | 6 | "early" or "earlier" | the cell over the corners: "Brakes early 7 m" | everywhere else "earlier" | "Brakes earlier" |
 | 7 | A speed is "faster" or "quicker" | what is read aloud in Compare, "every lap through this corner", a recording's overview: "5 km/h faster" | everywhere else "5 km/h quicker" | "quicker" |
 | 8 | Whether the metres are rough | Compare: "~9 m" | Learn, the lap's page, what is read aloud in Compare: "9 m" | "~9 m" |
-| 9 | The way out | Compare: "4 km/h slower on the way out" | a card, the line under the table: "leaves 4 km/h slower" | "on the way out" |
+| 9 | The figure at the end of a corner on a duel's page, and "quicker there than your best lap" after a recording | 0.35 in Compare | 0.34 | 0.35 |
+| 10 | The way out | Compare: "4 km/h slower on the way out" | a card, the line under the table: "leaves 4 km/h slower" | "on the way out" |
 
 ## What still differs, and why
 
@@ -41,7 +42,10 @@ The pages alone would not have been enough: of C4 all agreed on 0.24 s. The firs
 
 ## What holds it
 
-`npm run check -- corner`, 4 s. It asks eleven places for the 3,600 corners and holds each figure, its direction, the "~", the limit and the reason against the truth, worked out there by itself. Then it reads the sources: whoever rounds milliseconds by
-hand, says "faster", or has a corner's differences and a unit in one file without being asked or having a reason written down, turns it red. Tried with four faults put in one after another: all four were found.
+`npm run check -- corner`, 5 s. It asks twelve places for the 3,600 corners and holds each figure, whose loss it is, earlier and later, longer and shorter, the "~", the limit and the reason against the truth, worked out there by itself. Then it
+reads the sources: whoever rounds a corner's milliseconds by hand, says "faster", or has a corner's differences and words for them in one file without being asked or having a reason written down, turns it red.
 
-It asks the functions and not the pages: a page that puts a right figure beside a wrong name is not seen by it. What the pages show was read by the program of point 1, three times, and is not part of a check.
+A second reader put nine faults into it that its first form did not see (the wrong driver loses, "longer" for "shorter", Learn off by 3 km/h, ...). It sees them now: of sixteen faults put in one after another, all are found.
+
+It asks the functions and not the pages: a page that puts a right figure beside a wrong name is not seen by it, nor a new place that gets its figure as a plain number of seconds under another name. What the pages show was read by the program of
+point 1 and is not part of a check.

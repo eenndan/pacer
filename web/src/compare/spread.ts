@@ -1,5 +1,5 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
-import { U, apartM, hundredths, kmh, shownM } from '../app/format'
+import { U, apartM, hundredths, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { slotLevel } from './level'
 import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, type Through, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
@@ -173,10 +173,11 @@ export function longerM(a: Pick<CompareAnswer, 'laps' | 'unsteady' | 'spans'>, c
 /** How far apart two speeds are, of the figures as they are shown (SRV-55): one difference is one number wherever it stands on the page. */
 export const slower = (f: number, r: number): number => Math.abs(Number(kmh(f)) - Number(kmh(r)))
 /** The first difference that goes with a loss, of the lap that is slower there (`f`) against the other, a few words: "brakes ~9 m earlier"; '': none can be told. One place for it: Compare, a card, a message and the lap's page give the same one (SRV-97.37). */
-export function reasonOf(d: Differs, longer: number, f: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM'>, r: typeof f): string {
+/* Of `longer` only whether and which way: a page keeps it, and the unit may be another by then. */
+export function reasonOf(d: Differs, longer: number, f: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM' | 'offM'>, r: typeof f): string {
   if (d.brakeM > 0) return `brakes ~${apartM(f.brakeM, r.brakeM)} ${U.dist} earlier`
   // What was done comes before what came of it (SRV-104): "12 km/h slower" stood first, and the 12 m longer on the brake far below.
-  if (longer > 0) return `on the brakes ~${shownM(longer)} ${U.dist} longer`
+  if (longer > 0) return `on the brakes ~${apartM(f.offM, r.offM)} ${U.dist} longer`
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out'], ['entry', 'on the way in']] as const) if (d[k] < 0) return `${slower(f[k], r[k])} ${U.speed} slower ${where}`
   return ''
 }
@@ -184,13 +185,13 @@ export const isYou = (name: string) => name.toLowerCase() === 'you'
 export const is = (name: string) => (isYou(name) ? 'are' : 'is')
 export const does = (name: string, verb: string) => (isYou(name) ? verb : `${verb}s`)
 /** One corner of two laps, the quicker one first: how that differs from the other, and how long the slower one is on the brakes after it (`longerM`). */
-interface Two { d: Differs; longer: number; q: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM'>; s: Two['q'] }
+interface Two { d: Differs; longer: number; q: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM' | 'offM'>; s: Two['q'] }
 /** What is true of the quicker lap in every one of the corners, at most two things: of Compare's sentences and of the one line under the pages' table. */
 export function sharedOf(cs: readonly Two[], name: string): string[] {
   const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }, by = (k: 'entry' | 'min' | 'exit') => span(cs.map(({ q, s }) => slower(q[k], s[k]))), all = (k: keyof Differs) => cs.every(({ d }) => d[k] > 0), said: string[] = []
   if (!cs.length) return said
   for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (cs.every(({ d }) => sign * d.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(cs.map(({ q, s }) => apartM(q.brakeM, s.brakeM)))} ${U.dist} ${word}`)
-  if (!said.length && cs.every((c) => c.longer > 0)) said.push(`${is(name)} done with the brakes ~${span(cs.map((c) => shownM(c.longer)))} ${U.dist} sooner`)
+  if (!said.length && cs.every((c) => c.longer > 0)) said.push(`${is(name)} done with the brakes ~${span(cs.map(({ q, s }) => apartM(q.offM, s.offM)))} ${U.dist} sooner`)
   const min = all('min')
   if (min) said.push(`${is(name)} ${by('min')} ${U.speed} quicker at the slowest point`)
   if (said.length < 2 && all('exit')) said.push(min ? `${by('exit')} on the way out` : `${is(name)} ${by('exit')} ${U.speed} quicker on the way out`)
