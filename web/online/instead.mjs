@@ -64,6 +64,7 @@ export const WORDS = [
   ['social/Moderate.tsx', 'Kept on your page, in this browser.', 'Goes to us, not to them.', 2],
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
   ['social/Clubs.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it and join</p>'],
+  ['social/Library.tsx', "'Every video you add, lap by lap.'", "'Every video you add, lap by lap. Recordings stay on the device they were opened on: those of another one come from the camera’s card, or from a backup made there.'"],
   ['social/OwnRecordings.tsx', 'In this browser alone: nobody sees them until you share a lap', 'On this device alone: nobody sees them until you share a lap'],
   ['app/Marks.tsx', `Yours stay in ${HERE}: a shared lap never carries them.`, 'Yours stay on this device: a shared lap never carries them.'],
   // ---- what a list asks once and not a card each (gather.ts)

@@ -9,8 +9,10 @@ import { toast } from '../src/kit/toast'
 import Own from '../src/social/Privacy'
 import { Group, Line } from '../src/social/settingsParts'
 import { Failed, lineOf, useAsync } from '../src/social/ui'
-import { KeyLine, addPasskey, canPasskey, endSession, lockOut, passkeys, removePasskey, sessions, state } from './account'
+import { type Device, KeyLine, addPasskey, canPasskey, endSession, lockOut, passkeys, removePasskey, sessions, state } from './account'
+import { openLately } from './lately'
 import { Close, Take } from './leave'
+import './since.css'
 import { changeEmail, prove } from './signin'
 
 export default function Privacy(props: { onGone: () => void }) {
@@ -23,7 +25,7 @@ function Account() {
   const page = useAsync(load, [], 'still'), [busy, set] = useState('')
   if (page.error) return <Group id="st-acc" title="Account"><Failed line={page.error} retry={page.retry} /></Group>
   if (!page.data) return <Group id="st-acc" title="Account">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="st-line" aria-busy="true"><Skeleton w={22} h={22} radius={6} /><span><Skeleton w={`${40 + 7 * (i % 4)}%`} h={14} /></span></div>)}</Group>
-  const { s, keys, on } = page.data
+  const { s, keys, on } = page.data, was = s.email && s.me ? lockedOut(s.me.id) : null
   /** Does it, says so, and reads the rows again in place. */
   const run = (name: string, f: () => Promise<string | null>) => async () => {
     if (busy) return
@@ -39,7 +41,9 @@ function Account() {
       {keys.map((k) => <Line key={k.id} icon="lock-simple" title={`Passkey: ${k.name}`} line={k.usedAt ? `Used ${said(k.usedAt)}` : `Added ${said(k.madeAt)}`}>{button('Remove', `Remove the passkey ${k.name}`, 'key', async () => { if (!(await prove())) return null; await removePasskey(k.id); return 'It no longer opens your account, though your device may still list it' })}</Line>)}
       {canPasskey() ? <Line icon="plus" title={keys.length ? 'Another passkey' : 'Passkey'} line={keys.length ? undefined : 'Sign in with your fingerprint, face or device lock'}>{button('Add', 'Add a passkey', 'add', async () => { if (!(await prove())) return null; await addPasskey(); return 'Passkey added' })}</Line> : null}
       {busy === 'add' ? <p class="note" role="status">Your device asks for your fingerprint, face or lock now.</p> : null}
-      {s.email && (keys.length || on.length > 1 || s.others) ? <Line icon="lock-simple" title="Lost a phone or computer?" line="Locks out every device but this one, and removes your passkeys">{button('Lock out…', 'Lock out every other device', 'lost', async () => { let done = false; if (await prove()) await openSheet({ title: 'Lost a device?' }, (shut) => <Lost email={s.email!} keys={keys.map((k) => k.id)} shut={() => { done = true; shut() }} />); return done ? 'Every other device is locked out. From now on a code to your e-mail gets you in' : null })}</Line> : null}
+      {s.email && (keys.length || on.length > 1 || s.others) ? <Line icon="lock-simple" title="Lost a phone or computer?" line="Locks out every device but this one, and removes your passkeys">{button('Lock out…', 'Lock out every other device', 'lost', async () => { if (await prove()) await openSheet({ title: 'Lost a device?' }, (shut) => <Lost me={s.me!.id} email={s.email!} keys={keys.map((k) => k.id)} on={on.filter((d) => !d.here)} shut={shut} />); return null })}</Line>
+        : was ? <Line icon="lock-simple" title="Lost a phone or computer?" line={`${was.who}: locked out ${when(was.at)}`}>{button('Read…', 'What is still on the lost one', 'lost', async () => { await openSheet({ title: 'Lost a device?' }, (shut) => <Locked email={s.email!} who={was.who} shut={shut} />); return null })}</Line> : null}
+      <Line icon="list" title="Done in your name" line="Messages, comments, laps, follows and clubs of the last seven days, from any device">{button('Look', 'Done in your name', 'lately', async () => { await openLately(); return null })}</Line>
       <details class="st-fold"><summary><Icon name="users" size={22} /><span>Signed in on</span><em class="tnum">{on.length === 1 ? 'This device' : `${on.length} devices`}</em><Icon name="caret-right" size={18} class="st-go" /></summary>
         <div class="st-in st-hidden"><ul class="soc-people">{on.map((d) => <li key={d.id}><p><b>{d.device}</b><br /><span class="note" title={when(d.madeAt)}>{d.here ? 'This one' : `Last here ${said(d.usedAt)}`}</span></p>
           {d.here ? null : button('Sign out', `Sign out ${d.device}`, 'out', async () => { await endSession(d.id); return 'Signed out there' })}</li>)}</ul>
@@ -53,11 +57,27 @@ function Account() {
     </Group>
   )
 }
+/** What was locked out last, and when: "Done" pressed, both who tried it looked for it again and the whole row was gone (SRV-101). */
+const LOST = (id: string): string => `pacer.online.lost:${id}`
+const lockedOut = (id: string): { who: string; at: number } | null => { try { return JSON.parse(localStorage.getItem(LOST(id)) ?? 'null') } catch { return null } }
 /** Whoever has it is shut out in one go: signed out, and its passkey worth nothing. Which passkey is whose a server cannot know, so all of them go. */
-function Lost(props: { email: string; keys: readonly string[]; shut: () => void }) {
-  const [busy, set] = useState(false), [error, say] = useState<string | null>(null)
-  const go = async () => { set(true); say(null); try { await lockOut(); props.shut() } catch (e) { say(lineOf(e)); set(false) } }
-  return <div class="si"><p>Every other device is signed out at once, and {props.keys.length > 1 ? `all ${props.keys.length} of your passkeys are` : props.keys.length ? 'your passkey is' : 'no passkey is'} {props.keys.length ? 'removed. Whoever has the lost one cannot get in with it' : 'there to remove'}.</p>
-    <p class="k-meta">You stay signed in here. Elsewhere a code to {props.email} gets you in, so keep that mailbox safe. Then add a passkey on this device, if you like.</p>
+function Lost(props: { me: string; email: string; keys: readonly string[]; on: readonly Device[]; shut: () => void }) {
+  const [busy, set] = useState(false), [error, say] = useState<string | null>(null), [out, did] = useState(false), who = [...new Set(props.on.map((d) => d.device))].join(', ') || 'Every other device'
+  const go = async () => { set(true); say(null); try { await lockOut(); try { localStorage.setItem(LOST(props.me), JSON.stringify({ who, at: Date.now() })) } catch { /* said now, and not again */ } did(true) } catch (e) { say(lineOf(e)) } finally { set(false) } }
+  if (out) return <Locked email={props.email} who={who} shut={props.shut} />
+  return <div class="si"><p>Every other device is signed out at once, and {props.keys.length > 1 ? `all ${props.keys.length} of your passkeys are` : props.keys.length ? 'your passkey is' : 'no passkey is'} {props.keys.length ? 'removed: signing in with the face or finger of the lost one works no more' : 'there to remove'}.</p>
+    <p>Is your mail open on it? Then change the password of {props.email} too: a code sent there gets in.</p>
+    <p class="k-meta">You stay signed in here. Elsewhere a code to {props.email} gets you in.{canPasskey() ? ' Then add a passkey on this device, if you like.' : ''}</p>
     {error ? <p class="si-err" role="alert">{error}</p> : null}<button type="button" class="k-btn primary big wide" disabled={busy} onClick={() => void go()}>Lock them out</button></div>
+}
+/** It stays there to be read: in a line over the page it was gone in a few seconds, and what is still on the lost one was said nowhere (SRV-101). */
+function Locked(props: { email: string; who: string; shut: () => void }) {
+  return <div class="lost si" role="status"><h3>{`${props.who}: locked out`}</h3>
+    <ul>
+      <li><Icon name="warning-circle" size={22} /><span><b>Is your mail open on it?</b> Then change the password of {props.email} too. A code sent there gets in.</span></li>
+      <li><Icon name="video-camera" size={22} /><span><b>Still on it:</b> recordings that were opened there, with their file names and tracks. They were never sent anywhere. To have them on another device, open them again from the camera’s card or from a backup.</span></li>
+      <li><Icon name="lock-simple" size={22} /><span><b>No more on it:</b> your page, your messages and your laps, as soon as Pacer is open on it and has a line. Until then it can show what was open or looked at in the last week.</span></li>
+    </ul>
+    <button type="button" class="k-btn primary big wide" onClick={() => { props.shut(); setTimeout(() => void openLately(), 250) }}>See what was done in your name</button>
+    <button type="button" class="k-btn big wide" onClick={props.shut}>Done</button></div>
 }
