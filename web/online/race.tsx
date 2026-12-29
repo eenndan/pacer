@@ -175,7 +175,7 @@ function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
     if (!k) { say('Which kart?'); return a.current?.focus() }
     if (!time.trim()) return b.current?.focus()
     const ms = msOf(time)
-    if (ms === null) { say('A time looks like 43.512 or 1:03.250'); return over() }
+    if (ms === null) { say('Not added: a time looks like 43.512 or 1:03.250'); return over() }
     const old = d && r.times.find((t) => t.driver === d.id && t.heat === heat && t.ms === ms)
     if (old) { say(old.struck ? `Kart ${k}: that time is struck out` : `Kart ${k} has that time already`); return over() }
     const id = d?.id ?? driverId(r, k)
@@ -195,7 +195,7 @@ function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
           <label>Time<input ref={b} value={time} inputMode="decimal" enterkeyhint="done" maxLength={10} placeholder="43.512" onPaste={pasted} onInput={(e) => { setTime(e.currentTarget.value); say('') }} /></label>
           <button type="submit" class="k-btn primary">Add</button>
         </form>
-        <p class="rd-said">{wrong ? <span class="bd-err">{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : says) : last && there && (l || out) ? <><span>{says}</span>{out ? null : <button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); passed(false); a.current?.focus() }}>Typed wrong</button>}</> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
+        <p class="rd-said">{wrong ? <span class="bd-err"><Icon name="warning-circle" size={18} />{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : says) : last && there && (l || out) ? <><span>{says}</span>{out ? null : <button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); passed(false); a.current?.focus() }}>Typed wrong</button>}</> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
         <Said text={wrong || (k || !past ? says : '')} n={again} wait={k && !wrong ? 700 : 0} />
         <div class="bd-acts"><button type="button" class="k-btn small" onClick={() => { paste(''); passed(true) }}><Icon name="list" size={18} />Paste a list</button><button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: `A kart was changed for heat ${heat}` }, (close) => <Changed id={r.id} heat={heat} act={act} close={close} />)}><Icon name="swap" size={18} />A kart was changed</button></div>
       </>}

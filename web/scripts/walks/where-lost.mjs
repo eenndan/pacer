@@ -1,9 +1,31 @@
 // "Where do I lose it?" (SRV-104.26): eight of twelve asked it of Compare, and read "Nothing for you to try. No corner stands out". Loaded by ../smoke.mjs, which says how to run them.
-import { expect, PHONE } from '../smoke-kit.mjs'
+import { expect, PHONE, until } from '../smoke-kit.mjs'
 
 const flat = (t) => t.replace(/\s+/g, ' ').trim()
 
 export default {
+  /** Lost and won, sure and unsure are told to who sees no red, no green or no colours (SRV-105): on the maps by how wide the line is, in the figures by their sign and by a sign of doubt. */
+  'told-without-colours': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { const was = CanvasRenderingContext2D.prototype.stroke; window.__drawn = {}; CanvasRenderingContext2D.prototype.stroke = function (...a) { if (this.lineWidth > 2.1 && this.canvas.closest('.cs-map-box')) window.__drawn[String(this.strokeStyle).toLowerCase()] = this.lineWidth /* nor the charts' lines */; return was.apply(this, a) } })
+    await go('?social-as=velvet_vole#/compare/s44/s159?t=corners')
+    const cells = page.locator('.cs-all td[data-is]:not([colspan])')
+    await cells.first().waitFor()
+    const all = await cells.evaluateAll((l) => l.map((e) => [e.dataset.is, e.textContent, getComputedStyle(e, '::before').content.includes('\u2248')]))
+    expect(all.some(([is]) => is === 'level') && all.some(([is]) => is !== 'level'), `all alike: ${JSON.stringify(all)}`)
+    for (const [is, text, doubt] of all) expect((is === 'level') === doubt && /^[+−]/.test(text), `"${text}" is ${is}, and ${doubt ? 'has' : 'has no'} sign of doubt`)
+    step('the map of what is lost and won')
+    await go('#/compare/s44/s159?t=map')
+    await on('button', 'Map view').first().click()
+    await page.getByRole('button', { name: /^Time lost and won/ }).click()
+    await page.locator('.cs-map-line').getByText(/^Red and wide: .* Green and thin: /).waitFor()
+    // By what each colour is more of: red or green. What lies under the line has none.
+    const widths = () => page.evaluate(() => { const out = { lost: [], won: [] }; for (const [c, w] of Object.entries(window.__drawn)) { const [r, g] = c[0] === '#' ? [1, 3].map((i) => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\d.]+/g).map((x) => Number(x) * (c.startsWith('color(') ? 255 : 1)); if (r - g > 25) out.lost.push(w); else if (g - r > 25) out.won.push(w) } return out })
+    // Every canvas is drawn anew in the other theme: what was drawn before the press is forgotten.
+    await page.evaluate(() => { window.__drawn = {}; document.documentElement.dataset.theme = 'light' })
+    let lost = [], won = []
+    for (let i = 0; i < 100 && !(lost.length > 1 && won.length > 1); i++) { ({ lost, won } = await widths()); await page.waitForTimeout(100) }
+    expect(lost.length > 1 && won.length > 1 && Math.min(...lost) > Math.max(...won) + 1, `lost is ${lost} wide, won ${won}`)
+  } },
   // Two laps of one's own, by where the time is: in several corners together, in a third, in one place too small to be sure of; and which of the two is meant.
   'where-it-is-lost': { as: PHONE, walk: async ({ page, go, step }) => {
     const seen = []
@@ -33,10 +55,10 @@ export default {
     await list.getByRole('button', { name: /^8 more, too close to tell/ }).click()
     await list.getByText('+ is time you lose there against your other lap, − is time you win.').first().waitFor()
     await on('radio', 'Map').or(on('tab', 'Map')).first().click()
-    await page.locator('.cs-map-line').getByText('Grey: too close to tell', { exact: true }).waitFor()
+    await page.locator('.cs-map-line').getByText('Thin and grey: too close to tell. Dashed: 2', { exact: true }).waitFor()
     await on('button', 'Map view').first().click()
     await on('button', /^Time lost and won/).click()
-    await page.locator('.cs-map-line').getByText('Red: you lose time to your other lap there. Green: you win it.').waitFor()
+    await page.locator('.cs-map-line').getByText('Red and wide: you lose time to your other lap there. Green and thin: you win it.').waitFor()
   } },
   // The figure on the map is that of the same place in the list; it says in words where one is slower; and the whole lap is in one list, in the order it is driven, which comes to the gap (SRV-104.29).
   'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
@@ -49,7 +71,7 @@ export default {
     step('in one list')
     await on('radio', 'Corners').or(on('tab', 'Corners')).first().click()
     const list = page.locator('.cs-all')
-    await list.getByText('+ is time you lose against Hopper Hex, − is time you win. Grey: too close for GPS to tell.').waitFor()
+    await list.getByText('+ is time you lose against Hopper Hex, − is time you win. ≈, in grey: too close for GPS to tell.').waitFor()
     const [rows, sum] = await list.evaluate((e) => [[...e.querySelectorAll('tbody tr')].map((r) => [r.querySelector('th').textContent, Number(r.lastElementChild.textContent.replace('−', '-'))]), Number(e.querySelector('tfoot tr').lastElementChild.textContent)])
     expect(rows.length === 13 && rows[0][0] === 'Line – C1' && rows[12][0] === 'C6 – line', `the parts: ${rows.map((r) => r[0]).join(', ')}`)
     expect(sum === 0.468 && Math.abs(rows.reduce((s, r) => s + r[1], 0) - sum) < 0.0005, `${rows.map((r) => r[1]).join(' ')} come to ${sum}`)

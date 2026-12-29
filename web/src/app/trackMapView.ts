@@ -333,7 +333,7 @@ export class TrackMapView {
       const p = this.painted(s, l)
       // A dark bed under the lap's line, and its soft light.
       ctx.strokeStyle = ink.bg
-      ctx.lineWidth = 7
+      ctx.lineWidth = p.colour?.kind === 'painted' && !this.heat ? 10 : 7
       if (p.line) trace(p.line.x, p.line.y, 0, p.line.x.length - 1)
       else trace(s.x, s.y, l.startIdx, l.endIdx)
       ctx.lineWidth = 4.5
@@ -350,7 +350,8 @@ export class TrackMapView {
           q.lineTo(ox + k * x[i + 1]!, oy - k * y[i + 1]!)
         }
         if (ink.dark) { ctx.lineWidth = 16; ramp.forEach((c, b) => { ctx.strokeStyle = c; faint(ctx, 0.05, () => ctx.stroke(paths[b]!)) }); ctx.lineWidth = 4.5 }
-        ramp.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
+        // What has a better end is wide at the other one: losing and gaining were one tan to who sees no green (SRV-105).
+        ramp.forEach((c, b) => { ctx.strokeStyle = c; if (!this.heat) ctx.lineWidth = 7.5 - (4.5 * b) / (ramp.length - 1); ctx.stroke(paths[b]!) })
       } else {
         // The plain line (map_view.CURRENT_COLOR, the accent): "off", a hint, or nothing to colour.
         ctx.strokeStyle = ink.slots[0]!
