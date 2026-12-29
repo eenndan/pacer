@@ -65,3 +65,13 @@ export async function collect(id: string, postId: string, on = true, note?: stri
   }
   return collectionOf(id)
 }
+/** Its laps in this order; those it does not name follow as they were. */
+export async function orderLaps(id: string, laps: readonly string[]): Promise<Collection> {
+  await own(id)
+  const had = (await items.list()).filter((i) => i.set === id).sort((a, b) => a.at - b.at), at = new Map(laps.map((x, i) => [x, i])), first = had[0]?.at ?? Date.now()
+  const now = [...had.filter((x) => at.has(x.post)).sort((a, b) => at.get(a.post)! - at.get(b.post)!), ...had.filter((x) => !at.has(x.post))]
+  for (const [i, x] of now.entries()) if (x.at !== first + i) await items.change(x.id, (was) => ({ ...(was ?? x), at: first + i }))
+  return collectionOf(id)
+}
+/** That one looked at it is said to somebody else, which takes a server. */
+export const looked = async (id: string, _on = true): Promise<Collection> => collectionOf(id)
