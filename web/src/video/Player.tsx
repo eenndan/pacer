@@ -287,7 +287,7 @@ export function Player(props: PlayerProps) {
     const sync = syncRef.current, bar = barRef.current
     if (!sync || !bar) return
     e.preventDefault()
-    sync.stepFrame(e.key === 'ArrowRight' ? 1 : -1, props.fps, ...bar.range)
+    sync.stepFrame(e.key === 'ArrowRight' ? 1 : -1, props.fps, ...bar.range, e.repeat ? 0 : 250 /* times 40 ms */)
   }
 
   // The <video> stays mounted after a failure (hidden) so a new session can try again.

@@ -68,3 +68,4 @@
 .cs-mid :is(.cs-card-top, .cs-then) { min-height: 44px; }
 /* A window enlarged to 400 % is 256 high, and the pictures that stay in sight were 320: nothing under them was ever seen (SRV-105). */
 @media (max-height: 340px) { .cs .cs-pin.cs-pin { position: static; } }
+.cs-film { grid-column: 1 / -1; justify-self: start; align-self: flex-start; gap: 8px; max-width: 100%; height: auto; min-height: 36px; white-space: normal; text-align: left; } .cs-film > svg { flex: none; }   /* a long name goes on in a second line: in Safari's letters it was wider than a phone */
