@@ -3,6 +3,7 @@
 // list, so Back finds the same cards at the same places in its first frame. The ARIA feed pattern: articles in reading
 // order that say which they are, Page Down and Page Up from one to the next.
 
+import { focusBack } from '../kit/back'
 import type { ComponentChildren, FunctionComponent, VNode } from 'preact'
 import type { Ref } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -352,7 +353,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       focus.current = null
       again()
       void ask2()
-      if (inside) queueMicrotask(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
+      if (inside) queueMicrotask(() => focusBack(list.current?.querySelector('.fd-card'), list.current))
     } catch (e) {
       if (live.current) { say(lineOf(e)); tell(lineOf(e)) }
     } finally {
