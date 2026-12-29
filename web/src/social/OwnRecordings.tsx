@@ -85,6 +85,7 @@ export default function OwnProgress(props: { /** Nothing is shared: what to say 
 }
 function OnTrack(props: { track: string; recs: SessionRecord[]; all: Kept[]; way?: number }) {
   // Each way round is a track of its own, and only a lap whose time can be trusted is a best: the library's own rules.
+  const [whole, setWhole] = useState(false)
   const { track } = props, pbs = props.recs.map(pbOf), way = props.way ?? 0
   if (!way && bothWays(pbs, track)) return <>{[1, -1].map((w) => <OnTrack key={w} {...props} way={w} recs={props.recs.filter((_, i) => pbs[i]!.way === w)} />)}</>
   const recs = props.recs, top = bestOne(pbs)?.id, best = recs.find((r) => r.id === top), key = (r: SessionRecord) => { const k = props.all.find((x) => x.rec === r)!; return `${k.token}.${r.fastestN}` }
@@ -92,10 +93,11 @@ function OnTrack(props: { track: string; recs: SessionRecord[]; all: Kept[]; way
     <div class="own-track">
       {recs.length > 1 ? null : <h3>{track}{way ? `, ${wayWord(way)}` : ''}</h3>}{/* the chart says it */}
       {recs.length > 1 ? <Later key={recs.length} load={logbook} with={{ what: 'chart' as const, recs, track, onDone: () => {} }} /> : null}
-      <ul class="own-rows">{recs.slice(0, 12).map((r) => (
+      <ul class="own-rows">{recs.slice(0, whole ? undefined : 12).map((r) => (
         <li key={r.id}><span><b>{day(drivenAt(r))}</b><small>{plural(r.lapCount, 'lap')}</small></span><LapTime s={r.fastestS} />
-          {recs.length < 2 ? null : !best || r === best ? <span class="own-best">{best ? 'Best' : ''}</span> : <a class="k-btn small" href={to.mine(key(best), key(r))} aria-label={`Compare ${day(drivenAt(r))} with your best`}>Compare</a>}</li>
+          {recs.length < 2 ? null : !best || r === best ? <span class="own-best">{best ? 'Best' : ''}</span> : !r.cached || !best.cached ? null : <a class="k-btn small" href={to.mine(key(best), key(r))} aria-label={`Compare ${day(drivenAt(r))} with your best`}>Compare</a>}</li>
       ))}</ul>
+      {recs.length > 12 && !whole ? <button type="button" class="k-btn small" onClick={() => setWhole(true)}>All {recs.length} runs</button> : null}
       {recs.length > 1 ? null : <p class="k-meta">Drive here again and this shows what changed.</p>}
     </div>
   )

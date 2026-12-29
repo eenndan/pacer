@@ -95,7 +95,7 @@ export async function reopen(rec: SessionRecord, say: (line: string) => void, op
       if (own) return open(own, { cachedId: rec.cached ? rec.id : undefined })
       if (await without()) return
       const n = rec.chapters.length   // one chapter of three opens as another recording (WEB-233)
-      say(`Its laps are no longer kept here. Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} to read them again.`)
+      say(`Only its times are kept here, not its laps. Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} to read them again.`)
       document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
       return
     }
