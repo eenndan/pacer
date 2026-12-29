@@ -46,6 +46,7 @@ await lap(c, 55, { vc: 'Junior' }); await lap(c, 55, { cond: 'Wet' }); await lap
 const all = [[1, 0, mine], [1, 0, level], [3, 0.05, near]]
 same('of the track, the class, the weather and the time, public ones', await rows(d, x.id), all)
 same("a club's: its people's", await rows(d, y.id), all.slice(0, 2))
+same('which quicker lap of mine is not in it, and why; nobody else is told of them', [(await c.ask('more/challenges/missed', x.id)).map((m) => m.why.join()).sort(), await d.ask('more/challenges/missed', x.id)], [['class', 'conditions', 'seen'], []])
 same('in the list: drivers, level ones, my place', (({ drivers, level: l, leader, me }) => [drivers, l, leader.id, me])((await c.ask('social/challenges')).find((q) => q.id === x.id)), [3, 2, mine, { rank: 3, gapS: 0.05, postId: near, level: true }])
 // SRV-34: what its page says of a lap (open_ms) makes others level with the first, and only the first's own does.
 {
@@ -66,23 +67,33 @@ await db(`DELETE FROM ties WHERE by_id = '${b.me.id}'`)
 ok('others are in it: only its name may change, and it stays', await a.fails('forbidden', 'social/editChallenge', x.id, { conditions: null }) && await a.fails('forbidden', 'social/dropChallenge', x.id) && await b.fails('forbidden', 'social/editChallenge', x.id, { title: 'B' }) && (await a.ask('social/editChallenge', x.id, { title: 'Cup' })).title === 'Cup')
 
 // ---- the end: nothing comes in, what goes, goes
-const priv = await lap(b, 58, { vis: 'private' }), kind = await lap(c, 58, { vc: 'Junior' })
+const priv = await lap(b, 58, { vis: 'private' }), kind = await lap(c, 58, { vc: 'Junior' }), kindOfA = await lap(a, 58, { vc: 'Junior' })
 await a.ask('social/closeChallenge', x.id).then((q) => same('closed: its result stays', [q.state, q.drivers, q.standings[0].post.id], ['finished', 3, mine]))
 await a.ask('social/closeChallenge', y.id)
 await new Promise((r) => setTimeout(r, 30))
-await b.ask('social/setVisibility', priv, 'public'); await c.ask('social/editPost', kind, { vehicleClass: cls }); await lap(d, 40)
+await b.ask('social/setVisibility', priv, 'public'); await c.ask('social/editPost', kind, { vehicleClass: cls }); await a.ask('social/editPost', kindOfA, { vehicleClass: cls }); await lap(d, 40)
 same('opened, put into the class, or shared after the end', await rows(d, x.id), all)
+const whys = async (p, x) => (await p.ask('more/challenges/missed', x)).map((m) => m.why.join())
+same('each hears why theirs is not', [await whys(b, x.id), await whys(a, x.id)], [['late'], ['changed']])
 await a.ask('social/setVisibility', mine, 'followers'); same('hidden after the end: out', (await rows(d, x.id))[0], [1, 0, level])
 await a.ask('social/setVisibility', mine, 'public'); same('and back, as it was public before', await rows(d, x.id), all)
 await c.ask('social/editPost', near, { conditions: 'Wet' }); const out = await rows(d, x.id); await c.ask('social/editPost', near, { conditions: 'Dry' })
 same('edited out, and back', [out.length, await rows(d, x.id)], [2, all])
 await b.ask('social/joinClub', id, false); await c.ask('social/joinClub', id)
 same('of a club: who was in it when it ended', await rows(d, y.id), all.slice(0, 2))
+same('who came into the club after it is given no reason but that', await whys(c, y.id), [])
 await b.ask('social/joinClub', id)
 same('also after coming back', await rows(d, y.id), all.slice(0, 2))
 ok('ended: nothing of it changes', await a.fails('forbidden', 'social/editChallenge', x.id, { title: 'X' }) && await a.fails('forbidden', 'social/dropChallenge', x.id))
 const news = async (p) => (await db(`SELECT kind, data FROM news WHERE user_id = '${p.me.id}' AND kind IN ('ending', 'ended')`)).filter((r) => [x.id, y.id].includes(JSON.parse(r[1]).challenge)).map((r) => r[0])
 same('told of the end, not of a last day it never had', [await news(a), await news(c), await news(d)], [['ended', 'ended'], ['ended'], []])
+
+// ---- its maker is behind, and blocks who leads (SRV-98.24)
+const behind = await make(a, { title: 'Behind' }); await lap(b, 57)
+await db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ('block', '${a.me.id}', '${b.me.id}', 1)`)
+ok('they are in it all the same: neither its end nor itself is moved', await a.fails('forbidden', 'social/editChallenge', behind.id, { endsAt: Date.now() + 2 * DAY }) && await a.fails('forbidden', 'social/dropChallenge', behind.id))
+await db(`DELETE FROM ties WHERE by_id = '${a.me.id}'`)
+await a.ask('social/closeChallenge', behind.id); ok('ended before its day: everybody reads that', (await d.ask('social/challenge', behind.id)).closed === true)
 
 // ---- its last day, by the clock
 const z = await make(d, { title: 'Clock' })

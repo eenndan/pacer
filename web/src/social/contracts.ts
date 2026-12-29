@@ -652,6 +652,8 @@ export interface Challenge {
   club?: { id: string; name: string; member: boolean }
   startsAt: number
   endsAt: number
+  /** Whoever made it ended it before its day. */
+  closed?: true
   state: ChallengeState
   /** How many have a lap in it. */
   drivers: number

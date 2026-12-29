@@ -88,6 +88,7 @@
   "more/boards/where \"\",[],null, the next page": {"most":2860,"few":1692,"nobody":1567},
   "more/challenges/few": {"most":559,"few":556,"nobody":554},
   "more/challenges/like \"many-250\"": {"most":213,"few":212,"nobody":210},
+  "more/challenges/missed \"many-250\"": {"most":16,"few":13,"nobody":7},
   "more/challenges/page \"finished\",null": {"most":1638,"few":1637,"nobody":1635},
   "more/challenges/page \"finished\",null, the next page": {"most":596,"few":595,"nobody":593},
   "more/challenges/page null,null": {"most":1931,"few":1929,"nobody":1927},
