@@ -81,7 +81,7 @@ export interface ComparePlayerProps {
   a: PlayerSide; b: PlayerSide | null; fallback?: ComponentChildren
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
-  window?: Span; onWindow?: (w: Span) => void
+  window?: Span; onWindow?: (w: Span) => void; /** Where it begins in a new one; not said: at its start. */ begins?: (w: Span) => number
   /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (spread.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
@@ -355,7 +355,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!e) return
     e.loops = loop && !ends
     e.keep(partOf(span))
-    if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(span[0])
+    if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(props.begins?.(span) ?? span[0])
     if (e.standing && !(loop && ends)) e.toggle()   // it is not to go round any more
     paint()
   }, [span[0], span[1], loop, ends])
@@ -549,11 +549,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- full screen ----
   const enter = async () => {
+    const el = root.current!
     try {
-      await root.current!.requestFullscreen({ navigationUI: 'hide' })
+      el.dataset.going = ''
+      await el.requestFullscreen({ navigationUI: 'hide' }).finally(() => { delete el.dataset.going })
       setFull('native')
       if (phone) await (screen.orientation as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('landscape').catch(() => {})
-    } catch { setFull('fixed') }   // iPhone: only a <video> alone may
+    } catch { delete el.dataset.going; setFull('fixed') }   // iPhone: only a <video> alone may
   }
   const leave = () => { if (document.fullscreenElement === root.current && root.current) void document.exitFullscreen(); setFull(false) }
   useEffect(() => {

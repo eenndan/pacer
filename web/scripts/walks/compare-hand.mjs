@@ -121,6 +121,8 @@ export default {
     expect(new Set(seen).size === 4 && seen[4] === seen[0], `it stood at ${seen.join(' ')}`)
     // The name is the corner; the line over it is the place (SRV-102).
     step('a corner by its name')
+    // The bar with its names is not there in a wide window, where the curves have them (SRV-103): one a little narrower.
+    if (!as) await page.setViewportSize({ width: 1190, height: 900 })
     await page.goto('about:blank')
     await go('#/compare/s156/s1')
     await page.locator('.cs-loss li').first().waitFor()
@@ -128,6 +130,7 @@ export default {
     await page.mouse.click(n.x + n.width / 2, n.y + n.height / 2)
     await page.waitForFunction(() => /[?&]p=c2/.test(location.hash) && document.querySelectorAll('.cmp-tick').length === 1)
     step('the seam')
+    if (!as) await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('about:blank')
     await go('#/compare/s156/s1?p=c2&v=wipe')
     const seam = on('slider', /^Seam: /), is = async (n, what) => { const [v, r, s] = [await seam.getAttribute('aria-valuenow'), await seam.boundingBox(), await page.locator('.cmp-stage').boundingBox()], x = Math.round((100 * (r.x + r.width / 2 - s.x)) / s.width), y = Math.round((100 * (r.y + r.height / 2 - s.y)) / s.height); expect(Number(v) === n && [x, y].includes(n), `${what}: told at ${v}, it stands at ${x}, ${y}`) }
