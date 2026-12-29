@@ -104,6 +104,8 @@ export class Studio {
   /** SRV-62: the post this was opened from, and how its author had two of the laps on one another by their films. */
   of = ''
   posted: Laid | null = null
+  /** The address whose laps are on the table, as the page was given it (ComparePage.tsx). */
+  read = ''
   /** The lap on whose places the post it was opened from has the two, where that is the second here (analyses/turned.ts, SRV-104.31): an answer turned for its reader keeps its corners. '': the first, as always. */
   base = ''
   private get baseAt(): 0 | 1 { return this.base && this.s.slots.length === 2 && this.s.slots[1]!.key === this.base ? 1 : 0 }
