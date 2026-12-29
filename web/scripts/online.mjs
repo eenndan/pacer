@@ -70,6 +70,7 @@ const WALKS = {
   newcomer: { s: 75 },
   'newcomer-wide': { s: 75, of: 'newcomer', args: ['--wide'] },
   nextdrive: { s: 70 },
+  cameof: { s: 70 },
   notices: { s: 44 },
   organiser: { s: 35 },
   outlasts: { s: 82 },
