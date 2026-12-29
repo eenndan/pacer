@@ -78,8 +78,16 @@ try {
   await go(`#/club/${club.id}`)
   const news = page.locator('main.soc')
   await news.waitFor()
+  // On a slow machine the days of the club come after its news: all of it is shown in one step, and what is read or about to be pressed does not move for it.
+  await page.route('**/api/more/races/of', async (r) => { await new Promise((f) => setTimeout(f, 2500)); await r.continue().catch(() => {}) }); await page.reload()
+  await line('what comes late moves nothing that is shown', async () => {
+    const last = news.getByText('Thank you all'), y = async () => (await last.isVisible() ? Math.round((await last.boundingBox())?.y ?? -1) : null), seen = []
+    for (let i = 0; i < 50; i++) { const at = await y(); if (at !== null) seen.push(at); await page.waitForTimeout(100) }
+    return seen.length > 5 && Math.max(...seen) - Math.min(...seen) < 3 || `it stood at ${[...new Set(seen)].join(', ') || 'nowhere'}`
+  })
+  await page.unroute('**/api/more/races/of')
   await line('the day to come stands over what was said since', async () => /Next one/.test(await news.locator('.to-one').first().innerText()) || await news.locator('.to-one').first().innerText())
-  await line('and does not put the last two that were said out of sight', async () => await news.getByText('Thank you all').isVisible() && await news.getByText('Results:').isVisible() || 'one of them is')
+  await line('and does not put the last two that were said out of sight', async () => { for (const x of ['Thank you all', 'Results:']) await news.getByText(x).first().waitFor(); return true })
   await line('an address in it is seen to be a link', async () => /underline/.test(await news.getByRole('link', { name: 'See the comparison' }).first().evaluate((e) => getComputedStyle(e).textDecorationLine)) || 'it looks like the rest')
   await shot('club')
   await line('the address in it leads there', async () => {

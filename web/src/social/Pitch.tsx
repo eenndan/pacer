@@ -5,6 +5,7 @@ import { factsOf } from '../community/facts'
 import './pitch.css'
 import { to } from './routes'
 import { start, two } from './taste'
+import { ownLap } from './ownLap'
 
 /** Whether this browser has a recording, or the card was waved away (index.html). */
 export const begun = (): boolean => document.documentElement.dataset.mine !== undefined
@@ -51,7 +52,7 @@ export function Pitch(props: { /** Among the laps: lower. */ slim?: boolean; lea
       <div class="pitch-in">
         <h2>See where the time goes</h2>
         <p>Add your GoPro video or your lap timer’s file, then put any two laps side by side.</p>
-        <div class="pitch-do"><button type="button" class="k-btn primary" onClick={() => dispatchEvent(new Event('pacer:add'))}>Add your video</button>{props.slim ? null : <a class="k-btn" href={see}>See one</a>}</div>
+        <div class="pitch-do">{/* Whoever has a recording does not see this. It opened the files without a word, and five of five had none to choose (SRV-101). */}<button type="button" class="k-btn primary" aria-haspopup="dialog" onClick={ownLap}>Add your video</button>{props.slim ? null : <a class="k-btn" href={see}>See one</a>}</div>
       </div>
       <button type="button" class="k-icon-btn pitch-x" aria-label="Hide this" onClick={hide}>×</button>
     </section>

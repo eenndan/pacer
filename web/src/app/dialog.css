@@ -22,3 +22,4 @@
 /* One of a few as chips (WEB-218). */
 .form-dialog .chip-picks { flex-wrap: wrap; } .form-dialog .chip-pick { position: relative; display: block; } .form-dialog .chip-pick input { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; opacity: 0; cursor: pointer; }
 .chip-pick span { display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--sf2); color: var(--fg); font-weight: 600; } .chip-pick input:checked + span { background: var(--fg); color: var(--bg); } .chip-pick input:focus-visible + span { outline: 2px solid var(--flame); outline-offset: 2px; }
+@media (max-height: 340px) { .form-acts { position: static; } }
