@@ -7,8 +7,8 @@ let bad = 0
 const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
 const until = async (f, ms = 30_000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await f()) return true; return false }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(BASE).hostname}`, '--autoplay-policy=no-user-gesture-required'] }), errors = [], PHONE = { width: 390, height: 844 }, phone = { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-/** A slow machine: here it stands still for 0.15 s as the page begins, whatever machine this is; a quick one: the browser says nothing of long tasks. */
-const SLOW = () => { const end = performance.now() + 150; setTimeout(() => { const e = performance.now() + 150; while (performance.now() < e); }, 300); while (performance.now() < end); }, QUICK = () => { const P = PerformanceObserver, was = P.prototype.observe; P.prototype.observe = function (o) { if (o?.type !== 'longtask') return was.call(this, o) } }
+/** A slow machine: here it stands still three times as the page begins, whatever machine this is; a quick one: the browser says nothing of long tasks. */
+const SLOW = () => { for (const t of [300, 700, 1100]) setTimeout(() => { const end = performance.now() + 150; while (performance.now() < end); }, t) }, QUICK = () => { const P = PerformanceObserver, was = P.prototype.observe; P.prototype.observe = function (o) { if (o?.type !== 'longtask') return was.call(this, o) } }
 async function visitor(more, init, arg) {
   const ctx = await browser.newContext({ ...phone, serviceWorkers: 'block', ...more }), page = await ctx.newPage(), asked = []
   page.setDefaultTimeout(30_000)
@@ -59,7 +59,8 @@ try {
   const ONCE = ['social/me', 'community/places/gistAt', 'community/places/placeReactions', 'social/telemetry', 'social/post'], twice = () => ONCE.flatMap((p) => { const all = v.asked.filter((q) => q.startsWith(`${p} `)); return all.length > new Set(all).size ? [p] : [] })
   ok(`the parts of a lap's page ask a thing once${twice().length ? `: not ${twice().join(', ')}` : ` (${v.n(/^(social|community|more)\//)} questions)`}`, v.n(/gistAt/) > 0 && !twice().length)
   const BELL = /^(social\/(unread|activity)|community\/messages\/unreadThreads|more\/requests\/fresh) /
-  await open(b)
+  // By the clock it asks after twenty seconds, which a slow machine may take for the two laps: then once more, from an answer that is new.
+  for (let n = 0; n < 3; n++) { const from = Date.now(); await open(b); if (!v.n(BELL) || Date.now() - from > 60_000) break; await open(a) }
   ok(`and from lap to lap the bell is not asked for anew (${v.n(/^(social|community|more)\//)} questions)`, !v.n(BELL))
   // Within the moment an answer is good for: there and back, with a press on Like between. (On a machine too slow for that it is asked again anyway.)
   const gist = new RegExp(`gistAt .*${a}`), like = v.page.getByRole('main').getByRole('button', { name: /^Like, / })
@@ -67,12 +68,14 @@ try {
   await Promise.all([v.page.waitForResponse((r) => r.url().endsWith('social/like')), like.click()])
   await v.go('#/tracks'); v.asked.length = 0; await v.go(`#/lap/${a}`)
   ok('what was written meanwhile is asked for, not remembered', await until(() => v.n(gist), 10_000))
-  await quiet(); v.asked.length = 0
+  /** The bell has just been answered: what asks now, in five seconds, is not the clock. */
+  const fresh = async () => { await v.go('#/me'); await quiet(); await wait(4000) /* its last question comes a while after the others */; const answer = v.page.waitForResponse((r) => r.url().endsWith('/social/unread')); await v.go('#/tracks'); await answer; await wait(2500); v.asked.length = 0 }
+  await fresh()
   await other.ask('social/follow', v.me?.handle ?? (await v.ask('social/me')).handle, true)
-  ok('somebody follows them: the bell is asked at once, by the server\'s word', await until(() => v.n(/^social\/unread /)) && await until(() => v.page.evaluate(() => !!document.querySelector('#nav .activity.new, #topbar .activity.new'))))
-  await v.go('#/activity'); await until(() => v.n(/^social\/seen /)); await quiet(); v.asked.length = 0
+  ok('somebody follows them: the bell is asked at once, by the server\'s word', await until(() => v.n(/^social\/unread /), 5000) && await until(() => v.page.evaluate(() => !!document.querySelector('#nav .activity.new, #topbar .activity.new'))))
+  await fresh(); await v.go('#/activity'); await until(() => v.n(/^social\/activity /)); await quiet(); await wait(4000); v.asked.length = 0
   await v.go('#/tracks')
-  ok('and after Activity it is asked again', await until(() => v.n(/^social\/unread /)))
+  ok('and after Activity it is asked again', await until(() => v.n(/^social\/unread /), 5000))
   await v.ctx.close()
 
   // The comments' files are there before the press on them.
@@ -84,7 +87,7 @@ try {
   const pair = feed.flatMap((p) => { const q = feed.find((o) => o.id !== p.id && o.track.id === p.track.id); return q ? [`#/compare/${p.id}/${q.id}`] : [] })[0]
   for (const [name, make] of [['slow', SLOW], ['quick', QUICK]]) {
     const whole = name === 'quick', c = await visitor({}, noted, { first: '.cs-pin > *', then: 'main [aria-label=Show]' })
-    await c.page.addInitScript(make); await c.page.goto(`${BASE}/#/tracks`); await wait(1500); await c.go(pair)
+    await c.page.addInitScript(make); await c.page.goto(`${BASE}/#/tracks`); await wait(2500); await c.go(pair)
     await until(() => c.page.evaluate(() => window.__first !== null && !!document.querySelector('main [aria-label=Show]')))
     const under = await c.page.evaluate(() => [window.__first, document.querySelectorAll('main [aria-label=Show]').length])
     ok(`Compare on a ${name} phone: ${whole ? 'all of it at once' : 'the laps first, what is under them after'} (${under.join(', ')})`, under[0] === (whole ? 1 : 0) && under[1] === 1)
@@ -96,7 +99,7 @@ try {
     const was = CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage = function (i, ...r) { if (this.canvas.closest?.('.k-art')) i instanceof ImageBitmap ? window.__got++ : window.__own++; return was.call(this, i, ...r) }
   })
-  await art.page.addInitScript(SLOW); await art.page.goto(`${BASE}/#/activity`); await wait(1500); await art.page.evaluate(() => { window.__own = window.__got = 0; location.hash = '#/' })
+  await art.page.addInitScript(SLOW); await art.page.goto(`${BASE}/#/activity`); await wait(2500); await art.page.evaluate(() => { window.__own = window.__got = 0; location.hash = '#/' })
   await until(() => art.page.evaluate(() => window.__got + window.__own > 0)); const [drew, got] = await art.page.evaluate(() => [window.__own, window.__got])
   ok(`Home on a slow machine: its first track is drawn beside the page, not by it (${got} from there, ${drew} here)`, got > 0 && !drew)
   await art.ctx.close()

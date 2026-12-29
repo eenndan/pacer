@@ -12,7 +12,8 @@ const old = (): void => { at = -Infinity }
 const reader = (): string => `${line()} ${who()}`
 onAsked((path) => { if (path === 'social/unread') { at = performance.now(); of = reader() } else if (!isRead(path) && path !== 'social/seen') old() })
 document.addEventListener('visibilitychange', old)
-addEventListener('hashchange', (e) => { if (/#\/(activity|messages|me)\b/.test(e.oldURL)) old() })
+// The clock stops with the page: on Activity, and where a recording is opened, nothing is asked by it.
+addEventListener('hashchange', (e) => { clearTimeout(due); if (/#\/(activity|messages|me)\b/.test(e.oldURL)) old() })
 export function askAfterPage(): void {
   clearTimeout(due)
   const left = at + WHILE_MS - performance.now()

@@ -58,7 +58,7 @@ Two builds in turn, one machine six times slower from the first moment, the midd
 - **Compare**: on a slow phone the laps and their films are one task, what is under them the next.
 - **Home as it opens**: the first track in sight was drawn by the page, as nobody knew yet what one takes: 90 ms. On a slow machine it is the worker's, as all after it were.
 - **Home as it scrolls**: whether two laps are level is worked out ahead, one card at a time, while nothing else is to do.
-- "Slow" is a machine that has stood still for 0.1 s once since the page was opened (`src/kit/slow.ts`). Nowhere else is anything in pieces, so a quick phone shows what it showed. Safari and Firefox do not say, and are taken for quick ones: there the first two do nothing.
+- "Slow" is a machine that has stood still for 0.1 s twice since the page was opened (`src/kit/slow.ts`). Nowhere else is anything in pieces, so a quick phone shows what it showed. Safari and Firefox do not say, and are taken for quick ones: there the first two do nothing.
 - Tried, measured and left out: Activity in two pieces (240 and 229, 232 and 228: nothing), one card a frame on Home (176 to 263: worse), the heading and the tabs as above. **Activity still stands still as long as before**: its helmets are a document each, and that wants another way of drawing them.
 
 ## The third mend: what goes over the line
