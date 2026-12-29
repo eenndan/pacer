@@ -32,3 +32,5 @@
 /* Of a weekday its letter where the letters are large for the month, which is as wide in any window: one name lay over the next. */
 .to-month { container: month / inline-size; } .to-days > span > span + span { display: none; }
 @container month (max-width: 250px) { .to-days > span > span { display: none; } .to-days > span > span + span { display: inline; } }
+/* The page is read more than it is written on: what one may do about old news waits for a press. */
+.to-reply { align-self: flex-start; }
