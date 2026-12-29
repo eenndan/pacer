@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { FLAGS, front } from './front.mjs'
+import { front } from './front.mjs'
 import { line } from './line.mjs'
 
 const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), web = new URL('../..', import.meta.url).pathname
@@ -68,6 +68,7 @@ const only = of('--only', ''), names = Object.keys(ways({ film: {}, club: {} }))
 function watch() {
   if (window.__w) return
   const w = (window.__w = { from: 0, there: 0, seen: 0, want: null })
+  w.busy = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.busy.push([e.startTime, e.duration]) }).observe({ type: 'longtask', buffered: true })
   const on = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth }
   const drawn = (e) => (e instanceof HTMLVideoElement ? e.readyState >= 2 && !e.seeking : e instanceof HTMLImageElement ? e.complete && e.naturalWidth > 0 : e.width > 0)
   addEventListener('pointerup', (e) => { if (w.armed && !w.from) w.from = e.timeStamp }, true)
@@ -82,13 +83,13 @@ function watch() {
   requestAnimationFrame(look)
 }
 async function go(server, name, kind, k) {
-  const h2 = await front(server.url), l = await line(server.url, { into: h2.into, down: mbit * 1e6, up: (mbit * 1e6) / 3, ms: 150 }), w = ways(server)[name]
+  const over = [], h2 = await front(server.url, has('--detail') ? (x) => over.push(x) : undefined), l = await line(server.url, { into: h2.into, down: mbit * 1e6, up: (mbit * 1e6) / 3, ms: 150 }), w = ways(server)[name]
   l.url = l.url.replace('http:', 'https:')
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...FLAGS, '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...h2.flags, '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
   try {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB' })
     l.open = true
-    await ctx.request.post(`${l.url}api/more/account/local`, { data: { 0: 'waits_mia' }, headers: { Origin: l.url.slice(0, -1) } })
+    await ctx.request.post(`${l.url}api/more/account/local`, { data: { 0: 'waits_mia' }, headers: { Origin: l.url.slice(0, -1) }, ignoreHTTPSErrors: true })
     if (kind === 'kept') {
       // Here before, as quick as may be: the app is on the phone, and so is what this way showed the last time but one.
       const p = await ctx.newPage(); await p.goto(`${l.url}#/`); await p.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((ok) => { const a = r.active; a.state === 'activated' ? ok() : a.addEventListener('statechange', ok) }))); await wait(3000); await p.close()
@@ -115,9 +116,11 @@ async function go(server, name, kind, k) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p }); await wait(50); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     const end = await page.waitForFunction((s) => __w.there && (!s || __w.seen), !!w.seen, { polling: 50, timeout: 45_000 }).then(() => true, () => false)
-    const r = await page.evaluate(() => ({ there: Math.round(__w.there), seen: Math.round(__w.seen), zero: performance.timeOrigin + __w.from, at: location.hash }))
+    const r = await page.evaluate(() => ({ there: Math.round(__w.there), seen: Math.round(__w.seen), zero: performance.timeOrigin + __w.from, at: location.hash,
+      busy: __w.busy.map(([a, n]) => [Math.round(a - __w.from), Math.round(n)]).filter(([a, n]) => a + n > 0), marks: performance.getEntriesByType('mark').filter((m) => m.startTime > __w.from).map((m) => [Math.round(m.startTime - __w.from), m.name]) }))
     if (look) { mkdirSync(look, { recursive: true }); await page.screenshot({ path: join(look, `${name}-${kind}-${server.name}-${k + 1}.png`) }) }
     if (!end) console.log(`FAIL ${name} ${kind} ${server.name}: ${r.there ? 'its picture' : 'what was wanted'} is not there after 45 s, at ${r.at}`)
+    r.over = over.map((x) => ({ ...x, from: x.from - r.zero, to: x.to - r.zero })).filter((x) => x.to > 0 && x.from < r.there)
     r.asked = all.map((x) => ({ url: x.url, body: x.body, from: Math.round(x.from - r.zero), to: Math.round(x.from - r.zero + x.ms), kb: Math.round(x.kb * 10) / 10 })).filter((x) => x.to > 0 && x.from < Math.max(r.there, r.seen)).sort((a, b) => a.from - b.from)
     return r
   } finally { l.close(); await browser.close() }
@@ -133,6 +136,8 @@ for (const name of names) for (const kind of kinds) {
     const cell = (k) => { const x = all.map((r) => r[k]).filter(Boolean); return x.length ? `${middle(x)} (${Math.min(...x)}–${Math.max(...x)})` : '' }
     rows.push(`| ${name}, ${kind}${servers.length > 1 ? `, ${s.name}` : ''} | ${cell('there')} | ${cell('seen')} | ${middle(all.map((r) => r.asked.length))} | ${middle(all.map((r) => Math.round(r.asked.reduce((n, x) => n + x.kb, 0))))} |`)
     console.error(rows.at(-1)); kept.push({ name, kind, server: s.name, all })
+    if (has('--detail')) console.log(`   busy ${all[0].busy.map((x) => x.join('+')).join(' ')}\n   ${all[0].marks.map((x) => x.join(' ')).join(' · ')}`)
+    if (has('--detail')) for (const x of all[0].over) if (!all[0].asked.some((y) => y.url === x.url)) console.log(`   ${String(Math.round(x.from)).padStart(6)} ${String(Math.round(x.to)).padStart(6)} ${x.kb.toFixed(1).padStart(7)}  ${x.url.slice(0, 70)} (not the page's)`)
     if (has('--detail')) for (const x of all[0].asked) console.log(`   ${String(x.from).padStart(6)} ${String(x.to).padStart(6)} ${String(x.kb).padStart(7)}  ${x.url.slice(0, 70)} ${x.url.includes('api/') ? x.body : ''}`)
   }
 }
