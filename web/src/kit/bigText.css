@@ -157,5 +157,5 @@
 /* By the width in letters: from half as large again on, or who has them a little larger got smaller ones than anybody. */
 @media (max-width: 17rem) { :root[data-big] :is(.cs-all table, .cs-card, .cs-panel table, .laps) { zoom: .72; } }
 :root[data-big] .cb-dates { display: flex; flex-direction: column; }
-:root[data-big] .cmp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } :root[data-big] .k-sheet-row > h2 { hyphens: auto; }
+:root[data-big] .cmp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 17rem) { :root[data-big] .cc.row { grid-template-columns: 72px minmax(0, 1fr); } }
