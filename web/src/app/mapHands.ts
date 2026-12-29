@@ -32,7 +32,11 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
   const all = document.createElement('button')
   Object.assign(all, { type: 'button', className: 'map-all', textContent: 'Whole track', title: 'Fit the whole track back into view (or double-click the map; with the map focused, 0 or Esc)', hidden: true })
   all.onclick = () => { set(null); canvas.focus({ preventScroll: true }) }
-  slot.append(all)
+  // Nearer and wider by single presses: two fingers in gloves, or one thumb, cannot pinch (SRV-105).
+  const near = document.createElement('div')
+  near.className = 'map-zoom'
+  for (const [sign, name, f] of [['+', 'Zoom in', STEP], ['−', 'Zoom out', 1 / STEP]] as const) near.append(Object.assign(document.createElement('button'), { type: 'button', textContent: sign, ariaLabel: `${name} on the map`, onclick: () => about(f) }))
+  slot.append(near, all)
 
   const side = (): number => Math.max(1, Math.min(v.size.w, v.size.h))
   const hand = (): void => {
@@ -139,15 +143,16 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
     if (e.type === 'gesturechange' && !two) zoom(g.scale / grown, ...place(g))
     grown = e.type === 'gesturestart' ? 1 : g.scale
   }
+  /** About the video's place where it is in sight, else about the middle, as the chart's keys are about its cursor. */
+  const about = (f: number): void => {
+    const { w, h } = v.size, i = markerIdx(), p = i === null ? null : v.toPx(s.x[i]!, s.y[i]!), seen = p && p[0] >= 0 && p[0] <= w && p[1] >= 0 && p[1] <= h
+    zoom(f, ...(seen ? p : [w / 2, h / 2]) as [number, number])
+  }
   const key = (e: KeyboardEvent): void => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
     const { w, h } = v.size, k = e.key, far = e.shiftKey ? 3 * MOVE : MOVE
     const dx = k === 'ArrowLeft' ? 1 : k === 'ArrowRight' ? -1 : 0, dy = k === 'ArrowUp' ? 1 : k === 'ArrowDown' ? -1 : 0
-    if (k === '+' || k === '=' || at && (k === '-' || k === '_')) {
-      // about the video's place where it is in sight, else about the middle, as the chart's keys are about its cursor
-      const i = markerIdx(), p = i === null ? null : v.toPx(s.x[i]!, s.y[i]!), seen = p && p[0] >= 0 && p[0] <= w && p[1] >= 0 && p[1] <= h
-      zoom(k === '+' || k === '=' ? STEP : 1 / STEP, ...(seen ? p : [w / 2, h / 2]) as [number, number])
-    }
+    if (k === '+' || k === '=' || at && (k === '-' || k === '_')) about(k === '+' || k === '=' ? STEP : 1 / STEP)
     else if (at && (k === '0' || k === 'Escape')) set(null)
     else if (at && (dx || dy)) move(dx * far * w, dy * far * h)
     else return // the page's own

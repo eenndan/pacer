@@ -4,3 +4,4 @@
 .w-facts .w-begun { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; text-shadow: none; }
 .w-begun button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: #0b0b0dc7; color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .w-begun button::after { content: ""; position: absolute; inset: -8px -4px; } @media (hover: hover) { .w-begun button:hover { background: #2a2a2f; } }
+@media (pointer: coarse) { .w-facts .w-begun { gap: 16px; margin-bottom: 22px; } .w-begun button::after { inset: -8px; } }

@@ -12,3 +12,4 @@
 .soc-two { display: flex; flex-wrap: wrap; gap: var(--s2); }
 /* Under the bar and the page's parts, which stay (SRV-103): the name of the track that was pressed for lay behind them. */
 .soc-progress { scroll-margin-top: calc(var(--bar-t) + 64px); }
+@media (pointer: coarse) { .soc-progress h2 > a { display: inline-block; padding-block: 11px; margin-block: -11px; } }

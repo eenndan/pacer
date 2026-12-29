@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { dragDown } from './drag'
 import { Icon } from './Icon'
 import { keyboard } from './modal'
+import { toast } from './toast'
 import './Sheet.css'
 
 export interface SheetProps {
@@ -20,6 +21,8 @@ export interface SheetProps {
   /** Beside the title: one button. */
   end?: ComponentChildren
   class?: string
+  /** Something is typed in it that nothing keeps: a press beside it, or the finger that throws it, does not take that along; its x does (SRV-105). */
+  typed?: boolean
   children: ComponentChildren
 }
 
@@ -42,6 +45,13 @@ function Opened(props: SheetProps) {
     d?.classList.add('going')
     setTimeout(end, EXIT)
   }
+  const wrote = useRef(false)
+  /** A hand that slipped, not one that chose. */
+  const stays = (): boolean => {
+    if (!props.typed || !wrote.current) return false
+    toast('It is still open: what you typed is not kept yet', { action: { label: 'Close it', run: close } })
+    return true
+  }
   useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
@@ -53,6 +63,7 @@ function Opened(props: SheetProps) {
     const flat = keyboard(d)
     // Thrown: on from where the finger left it.
     const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
+      if (stays()) { d.style.transform = ''; return }
       going.current = true
       d.classList.add('going', 'thrown')
       d.style.transform = 'translateY(105%)'
@@ -62,7 +73,7 @@ function Opened(props: SheetProps) {
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}
-      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} onClick={(e) => { if (e.target === e.currentTarget) close() }}
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} onClick={(e) => { if (e.target === e.currentTarget && !stays()) close() }} onInput={() => { wrote.current = true }}
       onKeyDown={(e) => e.stopPropagation()}>
       <div class="k-sheet-in">
         <div class="k-sheet-top">
