@@ -72,7 +72,7 @@ export default {
       Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get() { return this.__was ?? was.get.call(this) }, set(v) { if (window.__slow) { this.__was ??= was.get.call(this); clearTimeout(this.__t); this.__t = setTimeout(() => { delete this.__was }, 2500) } was.set.call(this, v) } })
     })
     await go('?social-as=ada_afterburn#/compare/s178/s162')
-    await page.locator('.cs-most').getByText(/^You lose most in C8 and out of it\s*0\.\d\d\ss, but win more elsewhere$/).waitFor()
+    await page.locator('.cs-most').getByText(/^You lose most in C8 with the way out\s*0\.\d\d\ss, and win about as much elsewhere$/).waitFor()
     // The films play on arrival, and the place goes on with them: here they stand.
     await on('button', /^Pause/).first().click({ timeout: 6000 }).catch(() => {})
     const gap = page.locator('.cmp-stage > .cmp-delta'), bar = page.locator('.cmp-scrub input')

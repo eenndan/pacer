@@ -42,6 +42,12 @@ try {
 
   await start({ ...SET, TEXTS_VERSION: 'v2' })
   ok('who is signed in stays so with another version', (await b.ask('social/me')).id === kept.id)
+  const A_ = 'more/account/', says = async (w) => (await w.go('/api/social/me', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })).headers.get('x-texts')
+  ok('and hears with each answer that there is another wording, nobody else does', await says(b) === '1' && await says(await as()) === null && (await b.ask(`${A_}texts`)).version === 'v2' && await (await as()).ask(`${A_}texts`) === null)
+  ok('it is not accepted with another version or age, nor by nobody', await b.fails('invalid', `${A_}agree`, 'v1', 16) && await b.fails('invalid', `${A_}agree`, 'v2', 15) && await (await as()).fails('signed-out', `${A_}agree`, 'v2', 16) && one('SELECT texts_version AS v FROM users WHERE id = ?', kept.id).v === 'v1')
+  await b.ask(`${A_}agree`, 'v2', 16)
+  ok('accepted: when and which is kept, and nothing is said of it any more', one('SELECT texts_version AS v FROM users WHERE id = ?', kept.id).v === 'v2' && one('SELECT texts_at AS at FROM users WHERE id = ?', kept.id).at > kept.texts_at && await says(b) === null && await b.ask(`${A_}texts`) === null && !(await enter(await as(), mail('amy2'))).texts)
+  db.prepare("UPDATE users SET texts_version = 'v1' WHERE id = ?").run(kept.id)
   const d = await as(), again = await enter(d, mail('amy2'))
   ok('another version is asked for as one signs in', again.texts?.version === 'v2' && (await d.ask('social/me')) === null)
   await d.ask('more/account/accept', again.ticket, 'v2', 16)
@@ -134,9 +140,36 @@ async function walker(to) {
     await page.getByText('Passkey: ').first().waitFor()
   }
   const second = async () => {
+    // The server was away between: only the part behind the # is new, so nothing was loaded by that. The page was open all the while: it is not asked in the middle of what it is at.
+    const dialog = page.getByRole('dialog'), other = await as()
+    await other.ask('more/account/local', 'walk_other'); const thread = await page.evaluate(async () => (await (await fetch('/api/community/messages/startThread', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"0":["walk_other"]}' })).json()).value.id)
+    await page.goto(`http://localhost:${port}/#/messages/${thread}`)
+    const box = page.getByRole('main').getByRole('textbox').first(); await box.fill('Half of it')
+    await page.waitForTimeout(6000)   // nothing is to come: no question while the page is open
+    ok('walk: with the page open nobody is asked about another wording', !(await dialog.count()))
+    // An app on a phone: not opened, come back to after six minutes.
+    const comeBack = () => page.evaluate(() => { const now = Date.now, show = (is) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => is }); document.dispatchEvent(new Event('visibilitychange')) }; show(true); Date.now = () => now() + 36e4; show(false); Date.now = now })
+    const v = () => one('SELECT texts_version AS v FROM users WHERE email = ?', mail('walk')).v, at = (hash) => page.evaluate((x) => { location.hash = x }, hash), notNow = async () => { await button('Not now').click(); await dialog.waitFor({ state: 'detached' }) }
+    await box.fill(''); await at('#/me'); await comeBack(); await at('#/explore'); await dialog.waitFor()
+    ok('walk: come back to after a while it asks, and goes on with the tick alone', await button('Continue').isDisabled())
+    await both('new-wording'); await notNow(); await comeBack(); await at('#/me'); await page.waitForTimeout(6000)   // nothing is to come: they said "Not now"
+    ok('walk: "Not now" is not asked again at the next coming back', !(await dialog.count()) && v() === 'v1')
+    await page.goto(`http://localhost:${port}/#/search`); await page.reload()
+    const search = page.locator('input[type=search]').filter({ visible: true }).first(); await search.fill('Half')
+    await page.waitForTimeout(6000)   // nothing is to come: no question while somebody types
+    ok('walk: opened again it waits while one types', !(await dialog.count()) && await search.inputValue() === 'Half')
+    await search.fill(''); await search.blur(); await dialog.waitFor(); await notNow()
+    ok('walk: and asks when they are done', v() === 'v1')
+    await page.goto(`http://localhost:${port}/#/messages/${thread}`); await page.reload(); await box.waitFor(); await box.fill('Half of it'); await box.blur()
+    await page.waitForTimeout(36_000)   // nothing is to come: where one works it gives up after half a minute
+    ok('walk: on a page where one writes it does not come at all, and what is half written stays', !(await dialog.count()) && await box.inputValue() === 'Half of it')
+    let broke = 0; await page.route('**/api/**', (r) => (broke++ ? r.continue() : r.fulfill({ status: 500, body: '{"error":{"code":"unavailable","message":"Try again"}}' })))
+    await page.goto(`http://localhost:${port}/#/me`); await page.reload(); await dialog.waitFor(); await page.unroute('**/api/**'); await tick.check(); await button('Continue').click(); await dialog.waitFor({ state: 'detached' })
+    ok('walk: asked at the next opening, though its first answer was an error, and accepted', broke > 0 && v() === 'v2')
+    await page.reload(); await page.waitForTimeout(5000)   // nothing is to come: it was accepted
+    ok('walk: and then no more', !(await dialog.count()))
+    db.prepare("UPDATE users SET texts_version = 'v1' WHERE email = ?").run(mail('walk'))
     await page.goto(`http://localhost:${port}/#/me?privacy`)
-    // The server was away between: only the part behind the # is new, so nothing was loaded by that.
-    await page.reload()
     await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
     await button('Use a passkey').click()
     await tick.waitFor()
@@ -146,7 +179,7 @@ async function walker(to) {
     await button('Take everything out').waitFor()
     ok('walk: not now leaves two things to do, and a way back', await button('Close the account…').isVisible() && await button('Sign in again').isVisible() && !(await page.locator('.nav-face').count()))
     await both('refused')
-    const [file] = await Promise.all([page.waitForEvent('download'), button('Take everything out').click()])
+    await button('Take everything out').click(); const [file] = await Promise.all([page.waitForEvent('download'), button('Save the file').click()]); if (await button('Done').isVisible().catch(() => false)) await button('Done').click()
     ok('walk: everything as a file', file.suggestedFilename().startsWith('pacer-walker-'))
     await button('Sign in again').click()
     await button('Use a passkey').waitFor()

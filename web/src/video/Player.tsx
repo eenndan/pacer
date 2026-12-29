@@ -301,8 +301,8 @@ export function Player(props: PlayerProps) {
   return (
     <div class="player" onKeyDown={onKey}>
       {line !== null && (
-        <div class="player-fail" role="status" title={failed ?? undefined}>
-          {line}
+        <div class="player-fail" role="status">
+          <span title={failed ?? undefined}>{line}</span>
         </div>
       )}
       <video ref={videoRef} class="player-pic" hidden={hidden} playsInline muted onClick={toggle} />

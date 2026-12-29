@@ -62,7 +62,7 @@ const logbook = () => import('./Logbook'), friends = () => import('../friends/Sh
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
 /** A day is looked for by its best lap: one's own, and of one track. */
-const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => driven(k) && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && own.every((k) => trackAt(k.rec) === trackAt(own[0]!.rec)) ? <small class="k-meta">{plural(of.length, 'run')}, {of.length > own.length ? 'your ' : ''}best {lapTime(Math.min(...t))}</small> : null }
+const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => driven(k) && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && new Set(own.flatMap((k) => trackAt(k.rec) ?? [])).size < 2 ? <small class="k-meta">{plural(of.length, 'run')}, {of.length > own.length ? 'your ' : ''}best {lapTime(Math.min(...t))}</small> : null }
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files, demo } = store.get(), refs = refsOf(files), r = s && !demo && refs[0] ? homeOf(all, s.key, refs) : undefined

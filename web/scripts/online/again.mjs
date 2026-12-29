@@ -181,7 +181,7 @@ try {
     ['a word in a duel', 'community/duels/sayInDuel', `#/duel/${d.id}`, word, () => ask('community/duels/duelTalk', d.id)],
     ['a word on a day', 'community/days/sayInDay', `#/day/${day.id}`, word, () => ask('community/days/dayTalk', day.id)],
     ['a comment on a comparison', 'community/analyses/commentAnalysis', `#/analysis/${x.id}`, about, () => ask('community/analyses/analysisComments', x.id)],
-    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}`, below, () => ask('community/places/commentsAt', his.id)],
+    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}?talk`, below, () => ask('community/places/commentsAt', his.id)],
   ]) {
     const name = `left on its way, ${what}`, words = `Left ${salt}`
     if (process.argv[2] && !name.includes(process.argv[2])) continue
@@ -201,6 +201,13 @@ try {
       if (back === words) { const heard = page.waitForResponse((r) => r.url().endsWith(path)); await f.press('Enter'); await heard; await page.waitForTimeout(300) }
       const n = (await said()).filter((c) => c.text === words).length
       ok(`${name}: the words are there, and it is said once`, cut > was && back === words && n === 1 && !(await f.inputValue()), `("${back}", ${n} times, cut ${cut - was})`)
+      // On a lap it is in the menu of the comment (words.ts): not here.
+      if (f !== below) {
+        const li = page.locator('main li', { hasText: words })
+        if (process.env.TALK) await page.screenshot({ path: `${process.env.TALK}/${path.split('/').at(-1)}.png` })
+        await li.getByRole('button', { name: 'Take this back' }).click(); await li.waitFor({ state: 'detached' })
+        ok(`${what}: taken back by who said it, and gone`, !(await said()).some((c) => c.text === words))
+      }
     } catch (e) { ok(name, false, e.message.split('\n').slice(0, 3).join(' ')); await page.unrouteAll() }
   }
   // The page itself is loaded again between the two: its draft is kept, and so is what it was asked under.

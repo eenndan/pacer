@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { otherKart } from '../../src/demux/otherKart.ts'
 import { addresses, oneHour } from '../addresses.mjs'
-import { engine, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
+import { demo, engine, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 /** Watch and an open lap are a film with words on it, one screen and nothing under it: `readable` and scripts/phone/access.mjs have those. */
 const FILMS = /^#\/(watch|stories|learn)/
@@ -243,12 +243,99 @@ export const aDay = async (page, go, on) => {
   }
   return page.getByRole('link', { name: 'Your day so far' }).getAttribute('href', { timeout: 20_000 })
 }
+
+/** What a canvas over a film writes: no text of the page, so each `fillText` is kept, where it stood and in what ink; and what stands still
+ *  is written once on a canvas of its own, and put on the other for each picture. Before the page is opened. */
+const drawnWords = () => {
+  const P = CanvasRenderingContext2D.prototype, draw = P.fillText, put = P.drawImage
+  P.drawImage = function (of, ...at) {
+    if (of.__words && this.canvas.isConnected) for (const [k, w] of of.__words) (this.canvas.__words ??= new Map()).set(`under ${k}`, { ...w, at: performance.now() })
+    return put.call(this, of, ...at)
+  }
+  P.fillText = function (text, x, y, ...most) {
+    const c = this.canvas, m = this.getTransform(), is = this.measureText(text), a = m.transformPoint({ x: x - is.actualBoundingBoxLeft, y: y - is.actualBoundingBoxAscent }), b = m.transformPoint({ x: x + is.actualBoundingBoxRight, y: y + is.actualBoundingBoxDescent })
+    if (typeof this.fillStyle === 'string') (c.__words ??= new Map()).set(`${Math.round(a.x / 9)} ${Math.round(a.y / 9)}`, { text, box: [a.x, a.y, b.x - a.x, b.y - a.y], ink: this.fillStyle, alpha: this.globalAlpha, px: parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) * m.d, bold: /[789]\d\d|bold/.test(this.font), at: performance.now() })
+    return draw.call(this, text, x, y, ...most)
+  }
+}
+/** In the page: those of the last picture that stand over the film. */
+const inCanvases = (sel) => [...document.querySelectorAll(sel)].filter((c) => c.__words && c.checkVisibility({ visibilityProperty: true, opacityProperty: true })).flatMap((c) => {
+  const r = c.getBoundingClientRect(), k = c.width / r.width, all = [...c.__words.values()].map((w) => ({ ...w, px: w.px / k, box: w.box.map((x) => x / k) })), last = Math.max(...all.map((w) => w.at)), o = new OffscreenCanvas(1, 1).getContext('2d')
+  return all.filter((w) => w.at > last - 60 && w.box[2] > 2 && w.box[3] > 2).map((w) => {
+    o.clearRect(0, 0, 1, 1); o.fillStyle = w.ink; o.fillRect(0, 0, 1, 1)
+    const [R, G, B, A] = o.getImageData(0, 0, 1, 1).data
+    return { said: w.text, what: `canvas.${c.className}`, box: [r.x + w.box[0] - 2, r.y + w.box[1] - 2, w.box[2] + 4, w.box[3] + 4].map(Math.round), ink: [R, G, B, (A / 255) * w.alpha], need: w.px >= 24 || (w.px >= 18.66 && w.bold) ? 3 : 4.5 }
+  })
+})
+/** In the page: as `faint`, of a picture with the words on it. Their own ink is in their box: the ground is what is furthest from it, and of a figure two fifths of the box are that. */
+const faintDrawn = async ({ shot, all }) => {
+  const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
+  c.drawImage(im, 0, 0)
+  const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
+  return all.flatMap(({ said, what, box, ink: [r, g, b, a], need }) => {
+    if (box[0] < 0 || box[1] < 0 || box[0] + box[2] > im.width || box[1] + box[3] > im.height) return []
+    const d = c.getImageData(...box).data, at = []
+    for (let i = 0; i < d.length; i += 4) { const p = light(d[i], d[i + 1], d[i + 2]), q = light(d[i] * (1 - a) + r * a, d[i + 1] * (1 - a) + g * a, d[i + 2] * (1 - a) + b * a); at.push(Math.max(p, q) / Math.min(p, q)) }
+    const has = at.sort((p, q) => p - q)[Math.floor(at.length * 0.62)]
+    return has < need ? [`"${said}" ${has.toFixed(1)} to 1: ${what}`] : []
+  })
+}
+/** Every picture of a film is white, whatever is written on it. */
+const SNOW = `main :is(video, img, .k-art, .w-blur):not(.k-av *, .k-av, .fs-ui *) { filter: brightness(0) invert(1) !important; background: #fff !important } main * { transition: none !important }
+  [data-wordless] :is(*, *::before, *::after) { color: transparent !important; -webkit-text-fill-color: transparent !important }`
 const still = { ...PHONE, deviceScaleFactor: 1, reducedMotion: 'reduce' }
 
 export default {
   /** Whole pages, both themes: every word stands out from what is behind it as WCAG 2.2 AA asks (4.5 to 1, large ones 3), over a white picture too; none lies on another; and
    *  of a name that is cut at least half is there: "L.." on a leaderboard is nobody. */
   'every-page-in-the-sun': { as: still, walk: (w) => everyPage(w, 16, [['light', 390], ['dark', 390], ['light', 1440]]) },
+  /** What is read at a glance, over the film and not over the page: a yard in full sun is white, and the g-meter's figure had 1.5 to 1 there (SRV-105). All that lies on a film, in the page's words or a canvas's. */
+  'films-in-the-sun': { as: still, walk: async (w) => {
+    const { page, go, on, step } = w
+    if (engine !== 'chrome') return NOT_HERE
+    await page.addInitScript(drawnWords)
+    await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s] }), SNOW)
+    const wrong = []
+    let n = 0
+    /** `box`: the film with all that is on it; `figures`: the canvases on it that write. */
+    const look = async (what, box, figures) => {
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+        await drawn(page)
+        const { all, wrong: laid } = await page.evaluate(words), at = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom] }, box), down = await page.evaluate(() => scrollY), figured = figures ? await page.evaluate(inCanvases, figures) : []
+        const shot = (await page.screenshot({ scale: 'css' })).toString('base64')
+        await page.evaluate(() => document.documentElement.toggleAttribute('data-wordless', true))
+        const bare = (await page.screenshot({ scale: 'css' })).toString('base64')
+        await page.evaluate(() => document.documentElement.removeAttribute('data-wordless'))
+        const on = all.map((x) => ({ ...x, box: [x.box[0], x.box[1] - down, x.box[2], x.box[3]] })).filter(({ box: b }) => b[0] >= at[0] && b[1] >= at[1] && b[0] + b[2] <= at[2] && b[1] + b[3] <= at[3])
+        expect(on.length + figured.length && (!figures || figured.length), `${what}: nothing is written on the film`)
+        n += on.length + figured.length
+        for (const x of new Set([...laid.filter((l) => /lie on each other/.test(l)), ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: figured })])) wrong.push(`${what}, ${theme}: ${x}`)
+      }
+    }
+    for (const [width, height] of [[390, 844], [320, 640], [844, 390], [1024, 768], [1440, 900]]) {
+      step(`${width} wide`)
+      await page.setViewportSize({ width, height })
+      await page.goto('about:blank')
+      await go('?social-as=apex_otter#/watch')
+      await until(page, () => document.querySelector('.w-hud')?.__words?.size > 8 && document.querySelector('.w-name'), 'nothing is driven in Watch')
+      await look(`Watch, ${width} wide`, '.w-stage', '.w-hud')
+      for (let i = 0; i < 9 && !(await page.evaluate(() => !!document.querySelector('.w-item:not([inert]) .w-duo')?.__words?.size)); i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(900) }
+      await until(page, () => document.querySelector('.w-item:not([inert]) .w-duo')?.__words?.size > 8, 'no two laps in Watch')
+      expect(await page.locator('.w-item:not([inert]) .w-stage.films').count() || await page.locator('.w-item:not([inert]).films, .w-item:not([inert]) .films').count(), 'the two laps are drawn without their films')
+      await look(`two laps in Watch, ${width} wide`, '.w-item:not([inert])', '.w-item:not([inert]) .w-duo')
+      await go('?social-as=apex_otter#/lap/s1')
+      await page.locator('.ls-foot .k-time').waitFor()
+      await look(`a lap, ${width} wide`, '.ls')
+    }
+    step('the g-meter')
+    await page.goto('about:blank')
+    await demo(w)
+    await until(page, () => document.querySelector('.fs-dial')?.__words?.size && document.querySelector('.fs-read')?.checkVisibility(), 'no g-meter over the film')
+    await look('a recording', '.player-pic', '.fs-dial')
+    expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, 12).join('\n        ')}`)
+    return `${n} words`
+  } },
   /** As one who has laps: their own row on a board. */
   'every-page-320': { as: { ...still, viewport: { width: 320, height: 640 } }, walk: (w) => everyPage(w, 16, [['light', 320]], '?social-as=apex_otter') },
   /** What came in with SRV-101, 103 and 104, and is behind no link of the sample. */
@@ -260,6 +347,8 @@ export default {
       // One of the two comes a moment after the words: asked at once, a slow machine had neither, and nothing was pressed.
       ['...kept, and asked', async () => { await short(); await on('button', /^Keep C2/).or(on('link', /^C2 is kept/)).waitFor(); if (await on('button', /^Keep C2/).count()) await on('button', /^Keep C2/).click(); await on('link', /^C2 is kept/).waitFor(); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
+      ['the library', async () => { await go('#/library'); await page.locator('.lib-grid .lib-under b').nth(1).waitFor() }],
+      ['what was open last', async () => { await go('#/analyse'); await page.locator('.recent-open .r-best').nth(1).waitFor() }],
       ['...with one left out', async () => { await go(day); await on('button', /Say who drove/).click(); await on('button', /^Not mine: the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],

@@ -1,11 +1,12 @@
 // What is said under a comparison (WEB-222), at a place of it or about all of it.
 import { useState } from 'preact/hooks'
-import { ANALYSES, analysisComments, commentAnalysis, type AnalysisComment } from '../community/api/analyses'
+import { ANALYSES, analysisComments, commentAnalysis, unsayAnalysis, type AnalysisComment } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { CompareAnswer } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import { toast } from '../kit/toast'
 import { Dots } from '../social/Dots'
 import { going, useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
@@ -26,6 +27,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
     try { await going(`analysis ${props.id}`, commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at]))); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
+  const unsay = async (id: string) => { say(null); try { await unsayAnalysis(id); toast('Taken back') } catch (err) { say(failed(err)) } }
   return (
     <section class="an-talk" aria-labelledby="an-talk">
       <h2 class="k-head" id="an-talk">{all.length ? plural(all.length, 'comment') : 'Comments'}</h2>
@@ -35,7 +37,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
           <div><p class="an-by"><a href={to.user(c.author.handle)}>{c.author.name}</a><span class="k-meta" title={day(c.at)}>{ago(c.at)}</span></p>
             <p class="k-body">{c.text}</p>
             {c.atM === undefined ? null : <Chip icon="play" onClick={() => props.onGo(spanOf(cmp, { atM: c.atM! })[0])}>{placeName(cmp, { atM: c.atM })}</Chip>}</div>
-          {c.mine ? null : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
+          {c.mine ? <button type="button" class="k-icon-btn" aria-label="Take this back" title="Take this back" onClick={() => void unsay(c.id)}><Icon name="trash" size={18} /></button> : <Dots user={c.author} thing={{ kind: 'analysis-comment', id: c.id }} />}
         </li>
       ))}</ul> : got.data ? <p class="k-meta">Nobody has said anything yet.</p> : null}
       {/* Only under the comments: they came, moved the row down, and a press that was under way was lost (SRV-104). */}

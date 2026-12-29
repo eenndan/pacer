@@ -11,7 +11,7 @@ export const filmOf = (name: string): string => ofName(name, 'film')
 /** Whose figures follow, and against whom: "Dan, against you" (WEB-306). */
 export const againstOf = (lap: LapPost, ref: LapPost): string => `${nameOf(lap)}, against ${lap.author.id === ref.author.id ? (lap.mine ? 'your other lap' : 'their other lap') : ref.mine ? 'you' : ref.author.name}`
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
-export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? numbered(slots, x)
+export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && !x.post.mine ? byDriver(slots, x) : x.local && slots.some((o) => o !== x && o.post.mine) ? numbered(slots, x)
   : x.post.mine && !x.local && slots.some((o) => o.local && o.post.mine) ? `Your posted lap${((d) => (d ? ` (${d})` : ''))(mineBy(slots, x))}` /* beside "Lap 3" it was "You", and Lap 3 is one's own as well (SRV-104.30) */
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : x.post.mine ? 'You' : ofOne(slots, x))
 
@@ -31,16 +31,21 @@ function ofOne(slots: readonly Slot[], x: Slot): string {
   const theirs = slots.filter((o) => !o.local && !o.post.mine && o.post.author.id === x.post.author.id)
   return x.local || theirs.length < 2 ? nameOf(x.post) : `${nameOf(x.post)} (${told(theirs)?.(x) ?? `lap ${slots.indexOf(x) + 1}`})`
 }
+/** A lap of a recording that somebody else drove (SRV-100.27): by who it was, and with more of theirs on the table by its number, or by when it was. It was "Lap 3" beside one's own Lap 8. */
+function byDriver(slots: readonly Slot[], x: Slot): string {
+  const theirs = slots.filter((o) => !o.post.mine && nameOf(o.post) === nameOf(x.post)) /* a lap they posted has another id */, same = theirs.filter((o) => o.local && o.post.caption === x.post.caption)
+  return theirs.length < 2 ? nameOf(x.post) : `${nameOf(x.post)} (${same.length < 2 ? x.post.caption : told(same)?.(x) ?? slots.indexOf(x) + 1})`
+}
 /** One's own by its number; the same number out of two recordings by when it was, too (WEB-295). */
 function numbered(slots: readonly Slot[], x: Slot): string {
-  const same = slots.filter((o) => o.local && o.post.caption === x.post.caption)
+  const same = slots.filter((o) => o.local && o.post.mine && o.post.caption === x.post.caption)
   return same.length < 2 ? x.post.caption : `${x.post.caption} (${told(same)?.(x) ?? slots.indexOf(x) + 1})`
 }
 /** What two laps are called on a picture that leaves here (WEB-266), where "You" and "Your other lap" tell nobody which is which: by the driver, and
  *  of one driver by the lap's number, else by the day, else by the hour. */
 export function namesOf(slots: readonly [Slot, Slot]): [string, string] {
   const [a, b] = slots, of = (f: (x: Slot) => string): [string, string] | null => { const p = f(a), q = f(b); return p !== q ? [p, q] : null }
-  if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
+  if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local && !x.post.mine ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
   const num = (x: Slot) => (x.local ? x.post.caption : dayOf(x)), when = dayOf
   return of(num) ?? of((x) => `${num(x)}${x.local ? `, ${when(x)}` : ''}`) ?? of((x) => finer(x)) ?? [`${when(a)}, 1`, `${when(b)}, 2`]
 }

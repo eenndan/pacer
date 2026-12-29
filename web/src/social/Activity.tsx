@@ -164,7 +164,7 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
       {week.some(props.made) ? <span class="k-chip tag">{week.some((i) => byFile(i.who)) ? 'Partly sample' : 'Sample'}</span> : null}
       <div class="ac-facts">{facts.map(([n, what]) => <p key={what}><b class="tnum">{n}</b><span>{n === 1 ? what.replace(/s(?= |$)/, '') : what}</span></p>)}</div>
       {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `was ${(chase.corner!.ms / 1000).toFixed(2)} s quicker than you in C${chase.corner!.n}` : `was ${secs(chase.lap!.lapTimeS - chase.by!.lapTimeS)} quicker than you`} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
-      {open.length ? <a class="ac-open" href={to.lap(open[0]!.lap!.id)}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} under your laps without an answer</span><Icon name="caret-right" size={16} /></a> : null}
+      {open.length ? <a class="ac-open" href={`${to.lap(open[0]!.lap!.id)}?talk`}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} under your laps without an answer</span><Icon name="caret-right" size={16} /></a> : null}
     </section>
   )
 }

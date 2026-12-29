@@ -1,6 +1,6 @@
 // The terms, the privacy text and the least age (SRV-22): the owner's, by address, version and number (ready.ts). Asked of who has just shown who they are, by a code
 // or a passkey, before anything is made or opened: a new account always, a known one when the version is another than it accepted. Nothing set: never.
-import { no, type Ctx } from '../../ctx'
+import { need, no, type Ctx } from '../../ctx'
 import { textsOf, type Texts } from '../../ready'
 import { RECENT, hashOf, secret } from '../../session'
 import { sql, type Sql } from '../../sql'
@@ -18,6 +18,15 @@ export async function lacking(c: Ctx, id: string | null, email = ''): Promise<As
   const ticket = secret()
   await c.run(sql`INSERT INTO codes (id, email, hash, made_at, ends_at, purpose, user_id) VALUES (${crypto.randomUUID()}, ${id ? '' : email}, ${await hashOf(ticket)}, ${c.now}, ${c.now + LASTS}, 'texts', ${id})`)
   return { texts, ticket, known: !!id }
+}
+/** Who is signed in while the texts change is asked as they open Pacer the next time (SRV-102), not in the middle of something: each answer says that there is another wording, and the page looks at the first it gets (web/online/wire.ts).
+ *  "Not now" holds until the next opening; signing in anew, which comes after 90 days at the latest, does not go on without. */
+export const anotherWording = (c: Ctx): boolean => { const t = c.me && textsOf(c.env); return !!t && c.me!.texts !== t.version }
+/** By who is signed in: which wording and which age, as they were shown. */
+export async function agree(c: Ctx, version: unknown, age: unknown): Promise<void> {
+  const { id } = need(c), texts = textsOf(c.env)
+  if (!texts || version !== texts.version || age !== texts.age) throw no('Accept the terms and say your age to go on.')
+  await keepAccepted(c, id)
 }
 interface Whose { id: string | null; email: string; /** When they showed who they are. */ at: number }
 /** Uses the ticket up. Whose it was: an account, or an address that has none yet. */

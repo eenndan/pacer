@@ -64,7 +64,7 @@ export default {
   'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await page.addInitScript(() => { window.__drawn = ''; const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn += t; return was.call(this, t, ...at) } })
     await go('?social-as=velvet_vole#/compare/s88/s127?t=map')
-    await page.locator('.cs-map-line').getByText(/ quicker: between C1 and C2, C4, C6 and out of it/).waitFor()
+    await page.locator('.cs-map-line').getByText(/ quicker: between C1 and C2, C4, C6 with the way out/).waitFor()
     await page.locator('.cs-map-line').getByText(/you are quicker: C1$/).waitFor()
     await page.waitForFunction(() => /C6 and out\+0\.48/.test(window.__drawn) && /C1−0\.41/.test(window.__drawn)   /* digit by digit (ink.ts figures) */)
     expect(!(await page.evaluate(() => window.__drawn.includes('+0.29'))), 'the map has the corner alone as well')
@@ -80,7 +80,7 @@ export default {
   } },
   // What to try is said of the corner that costs most, how much there is to win, and why it is not the stretch the film names; and nowhere is said where one is quicker nowhere (SRV-104.30).
   'try-where-most-is-lost': { as: PHONE, walk: async ({ page, go, step, on }) => {
-    for (const [pair, film, head, why] of [['s75/s199', 'C1 and out of it', 'Try in C1', ''], ['s116/s199', 'C3 to C5', 'Try in C8', 'You lose more from C3 to C5, but not in one place. Of single corners this one costs most: 0.42 s with the way out.'], ['s197/s199', 'C1 to C3', 'Try in C1', '0.30 of the 0.53 s is in C1 with the way out.']]) {
+    for (const [pair, film, head, why] of [['s75/s199', 'C1 with the way out', 'Try in C1', ''], ['s116/s199', 'C3 to C5', 'Try in C8', 'You lose more from C3 to C5, but not in one place. Of single corners this one costs most: 0.42 s with the way out.'], ['s197/s199', 'C1 to C3', 'Try in C1', '0.30 of the 0.53 s is in C1 with the way out.']]) {
       step(pair)
       await page.goto('about:blank')
       await go(`?social-as=velvet_vole#/compare/${pair}`)
@@ -219,7 +219,8 @@ export default {
     await word.getByText('Pit Lane Pixel on C6:').waitFor()
     expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
     const level = flat(await page.locator('.ti p').first().innerText())
-    expect(/^Brake ~\d+ m later: at \d+ km\/h, ~\d+ m before the apex\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    // Which of the two comes first is near a limit, and Firefox, whose sines differ in the last figure, has the other.
+    expect(/^Carry \d+ km\/h more at the (?:slowest point|exit): \d+ km\/h\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
     await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
     await page.locator('.ti h2').getByText(/C1$/).waitFor()
     await page.waitForTimeout(600)
