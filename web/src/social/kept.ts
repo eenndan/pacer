@@ -164,15 +164,20 @@ export function given<T>(name: string, f: () => Promise<T>): Promise<T> {
 export const askEarly = (id: string): void => { if (!/^open|:/.test(id)) sooner(`post ${id}`, () => api.post(id), 30_000) }
 export const postOf = (id: string): Promise<LapPost> => given(`post ${id}`, () => api.post(id))
 
-/** The lap as a list has it that was looked at before: its page begins with that, and has the newest of it a moment later (SRV-96). */
+/** The lap as a list has it that was looked at before: its page begins with that, and has the newest of it a moment later (SRV-96). Not one's own whose film is not there: the list was read before it was
+ *  begun, and "Save a video", pressed on that, never heard of it. */
 export function knownLap(id: string): LapPost | undefined {
+  const p = inLists(id)
+  return p && (p.media?.state === 'ready' || (mine !== undefined && p.author.handle !== mine)) ? p : undefined
+}
+function inLists(id: string): LapPost | undefined {
   for (const l of [...home.values(), ...(watched ? [watched] : [])]) { const p = l.items.find((x) => x.id === id); if (p) return p }
   return seenLap?.id === id ? seenLap : undefined
 }
 let seenLap: LapPost | null = null
 export const sawLap = (p: LapPost): void => void (seenLap = p)
-/** Whose this app is, once it was told: one's own page asks for all of its parts at once then. */
-let mine: string | null = null
+/** Whose this app is, once it was told (null: nobody's): one's own page asks for all of its parts at once then. */
+let mine: string | null | undefined
 export const mineIs = (handle: string | undefined): void => void (mine = handle ?? null)
 export function askMine(): void {
   if (!mine) return
