@@ -15,7 +15,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure } from '../store/sessions'
+import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure, bests } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
@@ -23,7 +23,7 @@ import { afterExport } from '../exporting'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
 import { Poster, artOf } from './LibraryCard'
-import { type Files, type Kept, type Removed, TITLE_MAX, clear, drivenAt, figures, filesOf, kept, known, look, pbOf, putAllBack, putBack, remove, rename } from './libraryWork'
+import { type Files, type Kept, type Removed, TITLE_MAX, clear, drivenAt, figures, filesOf, finds, kept, known, look, pbOf, putAllBack, putBack, remove, removeAll, rename } from './libraryWork'
 import { to } from './routes'
 import { Failed, Heading, Later, day, plural, useAsync } from './ui'
 
@@ -58,11 +58,18 @@ type Tab = 'recordings' | 'tracks' | 'friends'
 const view: { text: string; track: string; sky: string; order: Order; rows: number; tab: Tab } = { text: '', track: '', sky: '', order: 'newest', rows: ROWS, tab: 'recordings' }
 /** WEB-172: the conditions filter's last (library_dialog._NO_RECORD). */
 const NO_RECORD = 'none'
+/** SRV-100: the library as it is then opened: with the runs of that day. */
+export const seek = (r: SessionRecord): void => { Object.assign(view, { text: day(drivenAt(r)), track: '', sky: '', order: 'newest', rows: ROWS, tab: 'recordings' }); location.hash = '#/library' }
+/** What a browser writes of a byte of laps, by its own count: less than they are when they are read. */
+let share = 1
+/** The room it gives back: only one whose laps are still here takes any. */
+const roomOf = (r: SessionRecord): number => (r.cached && known(r) ? r.lib!.bytes * share : 0)
+const long = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'long' })
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
 /** A day is looked for by its best lap: one's own, and of one track. */
-const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => driven(k) && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && new Set(own.flatMap((k) => trackAt(k.rec) ?? [])).size < 2 ? <small class="k-meta">{plural(of.length, 'run')}, {of.length > own.length ? 'your ' : ''}best {lapTime(Math.min(...t))}</small> : null }
+const bestToday = (of: readonly Kept[]) => { const own = of.filter((k) => k.rec.fastestS !== null && !k.rec.driver), t = own.map((k) => k.rec.fastestS!); return t.length && new Set(own.flatMap((k) => trackAt(k.rec) ?? [])).size < 2 ? <small class="k-meta">{plural(of.length, 'run')}, {of.length > own.length ? 'your ' : ''}best {lapTime(Math.min(...t))}</small> : null }
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files, demo } = store.get(), refs = refsOf(files), r = s && !demo && refs[0] ? homeOf(all, s.key, refs) : undefined
@@ -114,7 +121,7 @@ function Sheet(props: SheetOf) {
   )
   if (doing === 'remove') return (
     <div class="lib-form" role="group" aria-label={`Remove ${name}?`}>
-      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.marks?.length ? 'your marks, ' : ''}{rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
+      <p><b>Goes</b><br />Its laps and telemetry in this browser{roomOf(rec) ? ` (${size(roomOf(rec))})` : ''}, its name and sector lines, {rec.marks?.length ? 'your marks, ' : ''}{rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
       <p><b>Stays</b><br />The video files themselves{shared.length ? `, what you shared from it (${shared.length})` : ''}{rec.track ? `, and your best time at ${rec.track}` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); remove(rec).then((r) => { close(); props.onGone(r) }, failed) }}>Remove it</button><button type="button" class="k-btn" onClick={() => set(null)}>Keep it</button>
     </div>
@@ -127,7 +134,7 @@ function Sheet(props: SheetOf) {
         <div><dt>Laps</dt><dd>{rec.lapCount}</dd></div>
         <div title={more}><dt>Files</dt><dd class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : ''} data-files={props.files}><small>{said.replace('Files ', '')}</small></dd></div>
       </dl>
-      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}{props.files === 'none' || props.files === 'gone' ? rec.cached ? ' Its laps open all the same; the film once you choose the file.' : ' Choose the file again to open it.' : ''}</p> : null}
+      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}{props.files === 'none' || props.files === 'gone' ? rec.cached ? ' Its laps open all the same; the film once you choose the file.' : ' Its laps made way for newer ones, its times stay. Choose the file again to open it.' : ''}</p> : null}
       {props.like ? <p class="k-meta">{props.like}</p> : null}
       <SheetRow icon={<Icon name="play" />} title="Open" onClick={() => { props.onOpen(); close() }} />
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" onClick={() => { close(); setTimeout(() => void import('./PostSource').then((m) => m.postKept(props.k)), 220) }} /> : null}
@@ -147,18 +154,34 @@ function Sheet(props: SheetOf) {
 
 /** A browser that keeps no links says so on every card's sheet, not on every card. */
 const ALERT: Partial<Record<Files, string>> = { gone: 'Files not found', changed: 'Files changed' }
-function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where the heading does not say it. */ on: string; behind: string; picking: boolean; picked: number; onPick: () => void; onOpen: () => void; onMore: () => void }) {
-  const { k: { rec, shared }, files, picking, picked } = props, name = nameOf(rec), bad = files && ALERT[files], can = rec.cached && rec.fastestN !== null, wet = rec.diary?.conditions
+function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where the heading does not say it. */ on: string; behind: string; picking: '' | 'compare' | 'remove'; picked: number; onPick: () => void; onOpen: () => void; onMore: () => void }) {
+  const { k: { rec, shared }, files, picking, picked } = props, name = nameOf(rec), bad = files && ALERT[files], can = picking === 'remove' || (rec.cached && rec.fastestN !== null), wet = rec.diary?.conditions
   return (
     <li data-id={rec.id} class={picked ? 'picked' : ''}>
-      <button type="button" class="lib-poster" aria-pressed={picking ? !!picked : undefined} disabled={picking && !can} aria-label={`${picking ? 'Pick' : 'Open'} ${name}, best lap ${lapTime(rec.fastestS)}`} onClick={picking ? props.onPick : props.onOpen}>
+      <button type="button" class="lib-poster" aria-pressed={picking ? !!picked : undefined} disabled={!!picking && !can} aria-label={`${picking ? 'Pick' : 'Open'} ${name}, best lap ${lapTime(rec.fastestS)}`} onClick={picking ? props.onPick : props.onOpen}>
         <Poster rec={rec} titled />
-        {picking && can ? <span class="lib-pick">{picked || null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
+        {picking && can ? <span class="lib-pick">{picked ? picking === 'remove' ? <Icon name="check" size={18} /> : picked : null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
         {bad ? <span class="lib-bad" title={FILES[files][1]}><Icon name="warning-circle" size={16} />{bad}</span> : null}
       </button>
       <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, rec.driver, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
         <button type="button" class="k-icon-btn lib-dots" aria-label={`More for ${name}`} onClick={props.onMore}><Icon name="dots-three" /></button></div>
     </li>
+  )
+}
+
+/** SRV-100: several at once. The lap that is one's best at a track is not among them unless that is said again. */
+function Several({ of, top, close, onGone }: { of: Kept[]; top: Set<string>; close: () => void; onGone: (gone: Removed[]) => void }) {
+  const [busy, setBusy] = useState(false), best = of.filter((k) => top.has(k.rec.id)), rest = of.filter((k) => !top.has(k.rec.id)), room = of.reduce((n, k) => n + roomOf(k.rec), 0), notes = of.filter((k) => k.rec.diary).length
+  const go = (them: Kept[]) => () => { setBusy(true); removeAll(them.map((k) => k.rec)).then((l) => { close(); onGone(l) }, (e) => { console.error(e); setBusy(false); toast("Nothing was removed: this browser's store refused it. Try again", { bad: true }) }) }
+  return (
+    <div class="lib-form">
+      <p><b>Goes</b><br />{plural(of.length, 'recording')} with laps and times{room ? ` (${size(room)})` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''}.</p>
+      <p><b>Stays</b><br />The video files themselves, and what you shared.</p>
+      {best.length ? <p><b>Your best {best.map((k) => `at ${k.rec.track}, ${lapTime(k.rec.fastestS)}`).join('; ')}</b><br />Removed, that lap is seen no more; only its time is kept, to judge new ones by.</p> : null}
+      {rest.length ? <button type="button" class="k-btn primary big" disabled={busy} onClick={go(rest)}>Remove {rest.length}{best.length ? `, keep the best` : ''}</button> : null}
+      {best.length ? <button type="button" class={`k-btn ${rest.length ? '' : 'primary big'}`} disabled={busy} onClick={go(of)}>Remove {rest.length ? `all ${of.length}` : best.length}</button> : null}
+      <button type="button" class="k-btn" onClick={close}>Keep them</button>
+    </div>
   )
 }
 
@@ -193,11 +216,11 @@ function KeepSheet({ close, all, bytes, onDone, rows }: { close: () => void; all
     : <>{rows}{all.length ? <SheetRow icon={<Icon name="trash" />} title="Clear library" line="Every recording out of this browser" onClick={() => set(true)} /> : null}</>
 }
 function openKeep(all: Kept[], bytes: number, used: number, onDone: () => void): void {
-  const last = lastBackup(), press = (what: 'openBackup' | 'openRestore', close: () => void) => () => void import('./BackupSheets').then((m) => { if (what === 'openRestore') m.openRestore(from(), onDone); close(); if (what === 'openBackup') setTimeout(() => m.openBackup(from(), onDone), 220) }).catch((e) => { console.error(e); toast("That didn't load. Try again", { bad: true }) })
+  const last = lastBackup(), gave = all.filter((k) => !k.rec.cached).length, press = (what: 'openBackup' | 'openRestore', close: () => void) => () => void import('./BackupSheets').then((m) => { if (what === 'openRestore') m.openRestore(from(), onDone); close(); if (what === 'openBackup') setTimeout(() => m.openBackup(from(), onDone), 220) }).catch((e) => { console.error(e); toast("That didn't load. Try again", { bad: true }) })
   void openSheet({ title: 'Your data' }, (close) => <KeepSheet close={close} all={all} bytes={bytes} onDone={onDone} rows={
     <>
-      <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}</p>
-      <SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. A browser may clear what it keeps' : 'One file, on your disk'} onClick={press('openBackup', close)} />
+      <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}{gave ? `. ${gave} of them have their times alone: when room runs short the oldest give up their laps, your best at each track last. Their files bring them back` : ''}</p>
+      <SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. All of it is in this browser alone' : 'One file, on your disk'} onClick={press('openBackup', close)} />
       <SheetRow icon={<Icon name="upload-simple" />} title="Restore" line="From a .pacerbackup file" onClick={press('openRestore', close)} />
       <SheetRow icon={<Icon name="info" />} title="About Pacer and your data" href="#/about" />
     </>
@@ -209,7 +232,7 @@ const choose = <T extends string>(title: string, of: readonly (readonly [T, stri
   void openSheet({ title }, (close) => <>{of.map(([v, said]) => <button key={v} type="button" class="k-row" aria-pressed={v === now} onClick={() => { pick(v); close() }}><span class="k-row-what"><b>{said}</b></span>{v === now ? <Icon name="check" size={20} /> : null}</button>)}</>)
 
 /** The page's storage as the browser counts it: the app and the shared videos with it. */
-const usage = () => navigator.storage?.estimate?.().then((e) => e.usage ?? 0, () => 0) ?? Promise.resolve(0)
+const usage = (): Promise<[all: number, laps: number]> => navigator.storage?.estimate?.().then((e: StorageEstimate & { usageDetails?: { indexedDB?: number } }) => [e.usage ?? 0, e.usageDetails?.indexedDB ?? e.usage ?? 0] as [number, number], () => [0, 0] as [number, number]) ?? Promise.resolve([0, 0])
 
 export default function Library() {
   const page = useAsync(async () => {
@@ -220,7 +243,7 @@ export default function Library() {
   }, [], 'still')
   const all = page.data
   const [files, setFiles] = useState<Record<string, Files>>({}), [used, setUsed] = useState(0), [, draw] = useState(0)
-  const [picks, setPicks] = useState<string[] | null>(null)
+  const [picks, setPicks] = useState<string[] | null>(null), [mode, setMode] = useState<'compare' | 'remove'>('compare')
   const [v, setView] = useState({ ...view })
   const pick = (p: Partial<typeof view>) => { Object.assign(view, { rows: ROWS }, p); setView({ ...view }) }
 
@@ -229,8 +252,8 @@ export default function Library() {
     let live = true
     void (async () => {
       for (const { rec } of all) { if (!live) return; await look(rec) }
-      const n = await usage()
-      if (live) { setUsed(n); draw((x) => x + 1) }
+      const [n, laps] = await usage(), read = all.reduce((n, { rec: r }) => n + (r.cached && known(r) ? r.lib!.bytes : 0), 0)
+      if (live) { share = laps && read ? Math.min(1, laps / read) : 1; setUsed(n); draw((x) => x + 1) }
     })()
     return () => void (live = false)
   }, [all])
@@ -246,8 +269,8 @@ export default function Library() {
 
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
-  const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
+  const found = finds(v.text)
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), long(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' '); return found(t, r.lapCount) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -273,7 +296,8 @@ export default function Library() {
   }, [asked, all])
   if (page.error) return <Failed line={page.error} retry={page.retry} />
   const openId = openOne((all ?? []).map((k) => k.rec))
-  const bytes = (all ?? []).reduce((n, { rec: r }) => n + (r.cached && known(r) ? r.lib!.bytes : 0), 0)
+  const bytes = (all ?? []).reduce((n, { rec }) => n + roomOf(rec), 0)
+  const onDay = (r: SessionRecord) => { seek(r); setView({ ...view }) }
   const again = () => void kept().then(page.set, page.retry)
   const open = (rec: SessionRecord) => openKept(rec, (line) => { if (line) toast(line, { bad: true }) }).catch((e) => { console.error(e); toast(`Couldn't reopen ${nameOf(rec)}. Try again`, { bad: true }) })
   const removed = (r: Removed) => {
@@ -283,10 +307,18 @@ export default function Library() {
   const more = (k: Kept) => void openSheet({ title: nameOf(k.rec) }, (close) => (
     <Sheet k={k} files={files[k.rec.id]} behind={behind(k)} like={like(k)} many={(all ?? []).length > 1} day={driven(k) && !!all?.some((o) => o !== k && driven(o) && day(o.rec.wall!) === day(k.rec.wall!))} close={close} onOpen={() => void open(k.rec)} onGone={removed} onNamed={again} />
   ))
-  // Two of them, the first picked against the second.
-  const pick2 = (k: Kept) => setPicks((p) => { const was = p ?? []; return was.includes(k.rec.id) ? was.filter((x) => x !== k.rec.id) : [...was.slice(-1), k.rec.id] })
+  // Two of them, the first picked against the second; or as many as go.
+  const pick2 = (k: Kept) => setPicks((p) => { const was = p ?? []; return was.includes(k.rec.id) ? was.filter((x) => x !== k.rec.id) : [...(mode === 'remove' ? was : was.slice(-1)), k.rec.id] })
+  const some = mode === 'remove' && picks ? (all ?? []).filter((k) => picks.includes(k.rec.id)) : [], whole = rows.every((k) => picks?.includes(k.rec.id))
+  const throwOut = () => void openSheet({ title: `Remove ${plural(some.length, 'recording')}?` }, (close) => <Several of={some} top={bests(all!.map((k) => k.rec))} close={close} onGone={(gone) => {
+    const room = gone.reduce((n, g) => n + (g.cache ? roomOf(g.rec) : 0), 0)
+    setPicks(null); again()
+    toast(`Removed ${plural(gone.length, 'recording')}${room ? `, ${size(room)}` : ''}. The video files are untouched`, { ms: 15000, action: { label: 'Undo', run: () => void putAllBack(gone).catch((e) => { console.error(e); toast("They couldn't be put back: open their files again", { bad: true }) }).then(again) } })
+  }} />)
+  const mark = (as: typeof mode) => { setMode(as); setPicks(picks && as === mode ? null : []) }
   const two = (picks ?? []).map((id) => all?.find((k) => k.rec.id === id)).filter((k): k is Kept => !!k), at = (k: Kept) => `${k.token}.${k.rec.fastestN}`
   const skies = [...TAGS.filter((t) => all?.some((k) => k.rec.diary?.conditions === t)), ...(all?.some((k) => k.rec.diary) && all.some((k) => !k.rec.diary) ? [NO_RECORD] : [])]
+  const ofDay = (d: string): number => all!.filter((k) => day(drivenAt(k.rec)) === d).length   // what a filter hides of it
   const byDays = v.order === 'newest', months = byDays && rows.length > MANY, groups: [string, Kept[]][] = []
   for (const k of drawn) { const at = drivenAt(k.rec), d = months ? month(at) : byDays ? day(at) : '', last = groups[groups.length - 1]; if (last && last[0] === d) last[1].push(k); else groups.push([d, [k]]) }
   if (!all) return <div class="soc-library" aria-busy="true" aria-label="Loading your recordings"><Skeleton h={28} w={160} /><Skeleton class="lib-wait" h={230} /><div class="lib-grid">{[1, 2, 3, 4].map((i) => <Skeleton key={i} ratio="4 / 5" />)}</div></div>
@@ -298,15 +330,15 @@ export default function Library() {
         <button type="button" class="k-icon-btn lib-more" aria-label="Back up, restore and your data" onClick={() => openKeep(all, bytes, used, again)}><Icon name="sliders-horizontal" />{bare(all) ? <i /> : null}</button>
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
-      {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
+      {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again, onDay }} /> : !all.length ? (
         <First title="Your track days" line={off ? 'This browser keeps nothing: its storage is off or full. A video you add still opens.' : 'Every video you add, lap by lap.'} />
       ) : (
         <>
-          {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => trackOf(k.rec) === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}
+          {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => trackOf(k.rec) === shown).map((k) => k.rec), track: shown, onDone: again, onDay }} /></div> : null}
           <div class="lib-find">
             <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, day, name" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
             <div class="k-chips" role="group" aria-label="Filters">
-              {all.length > 1 ? <Chip icon="square-split-horizontal" on={!!picks} onClick={() => setPicks(picks ? null : [])}>{picks ? 'Cancel' : 'Compare'}</Chip> : null}
+              {all.length > 1 ? <><Chip icon="square-split-horizontal" on={!!picks && mode === 'compare'} onClick={() => mark('compare')}>{picks && mode === 'compare' ? 'Cancel' : 'Compare'}</Chip><Chip icon="trash" on={!!picks && mode === 'remove'} onClick={() => mark('remove')}>{picks && mode === 'remove' ? 'Cancel' : 'Remove'}</Chip></> : null}
               {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, called(t)] as const)], track, (t) => pick({ track: t }))}>{called(track) || 'All tracks'}</Chip> : null}
               {skies.map((t) => <Chip key={t} on={v.sky === t} onClick={() => pick({ sky: v.sky === t ? '' : t })}>{TAG_LABELS[t] ?? 'No record'}</Chip>)}
               <Chip icon="sliders-horizontal" label={`Order: ${ORDERS[v.order][0]}`} onClick={() => choose('Order', Object.entries(ORDERS).map(([k, [t]]) => [k as Order, t] as const), v.order, (order) => pick({ order }))}>{ORDERS[v.order][0]}</Chip>
@@ -315,15 +347,21 @@ export default function Library() {
           <p class="soc-sr" role="status">{rows.length < all.length ? `${rows.length} of ${plural(all.length, 'recording')}` : plural(all.length, 'recording')}</p>
           {groups.map(([d, of]) => (
             <section key={d || 'all'} aria-label={d || 'Recordings'}>
-              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.filter(driven).length > 1 ? <><a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a>{bestToday(of)}</> : null}</h2> : null}
+              {d ? <h2 class="k-head lib-day">{d}{byDays && !months && of.length > 1 ? <>{of.filter(driven).length > 1 ? <a href={`#/myday/${of.find(driven)!.token}`}>What the day brought</a> : null}{bestToday(of)}</> : null}{byDays && !months && ofDay(d) > of.length ? <button type="button" class="k-btn small" onClick={() => onDay(of[0]!.rec)}>All {ofDay(d)} of the day</button> : null}</h2> : null}
               <ul class="lib-grid">
-                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={!byDays || months ? short(drivenAt(k.rec)) : driven(k) ? new Date(k.rec.wall!).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : ''} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
+                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={!byDays || months ? short(drivenAt(k.rec)) : driven(k) ? new Date(k.rec.wall!).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : ''} behind={behind(k)} picking={picks ? mode : ''} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
               </ul>
             </section>
           ))}
           {rows.length ? null : <Empty title="Nothing matches" icon="magnifying-glass" action={{ label: 'Show all', onClick: () => pick({ text: '', track: '', sky: '' }) }} />}
           {drawn.length < rows.length ? <More more={() => pick({ rows: v.rows + ROWS })} /> : null}
-          {picks ? (
+          {some.length || (picks && mode === 'remove') ? (
+            <div class="lib-bar" role="region" aria-label="Remove">
+              <span class="lib-side"><b>{some.length ? `${some.length} picked` : 'Pick what goes'}</b>{some.length ? <span class="k-meta">{size(some.reduce((n, k) => n + roomOf(k.rec), 0))}</span> : null}</span>
+              {rows.length ? <button type="button" class="k-btn" onClick={() => { const ids = rows.map((k) => k.rec.id); setPicks(whole ? picks!.filter((id) => !ids.includes(id)) : [...new Set([...picks!, ...ids])]) }}>{whole ? 'None' : `All ${rows.length}`}</button> : null}
+              <button type="button" class="k-btn primary" disabled={!some.length} onClick={throwOut}>Remove</button>
+            </div>
+          ) : picks ? (
             <div class="lib-bar" role="region" aria-label="Compare">
               {[0, 1].map((i) => { const k = two[i], art = k && artOf(k.rec); return <span key={i} class={`lib-side ${i ? 'b' : 'a'}`}>{k ? <><LapTime s={k.rec.fastestS} /><span class="k-meta">{k.rec.track ?? nameOf(k.rec)}{art ? '' : ' · no line'}</span></> : <span class="k-meta">{i ? 'and another' : 'Pick a recording'}</span>}</span> })}
               <a class="k-btn primary" aria-disabled={two.length < 2} href={two.length < 2 ? undefined : to.mine(at(two[0]!), at(two[1]!))}>Compare</a>

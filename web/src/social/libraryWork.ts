@@ -60,6 +60,13 @@ export const pbOf = (r: SessionRecord): PbSession => {
   return { id: r.id, track: trackAt(r), date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) || r.driver ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
 }
 
+const WORD = /[^\p{L}\p{N}]+/u
+/** SRV-100: a season is asked for as it is spoken of: "9 August", "aug 9", "2 laps". A number of a day is that number, and no part of another. */
+export function finds(text: string): (t: string, laps: number) => boolean {
+  let n = 0
+  const words = text.toLowerCase().replace(/(?<!\S)(\d+) ?laps?(?!\S)/, (_, k) => { n = +k; return '' }).replace(/[,.](?=\s|$)/g, '').split(/\s+/).filter(Boolean)
+  return (t, laps) => { const of = t.toLowerCase(), all = new Set(of.split(WORD)); return (!n || laps === n) && words.every((w) => (/^\d{1,2}$/.test(w) ? all.has(w) : of.includes(w))) }
+}
 export interface Shared { href: string; label: string }
 /** What was shared from each recording and is still there, by its token. */
 async function shares(): Promise<Map<string, Shared[]>> {
@@ -105,17 +112,18 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
 export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** SRV-100: the films kept here go with their recordings, some minutes later: a removal can be taken back. With the page closed by then, the next visit does it (later.ts). */
 const films = (): void => { for (const s of [1, 180]) setTimeout(() => void sweepFilms().catch(() => {}), s * 1000) }
-/** Out of the store, and what is needed to put it back. */
-export async function remove(rec: SessionRecord): Promise<Removed> {
-  let out: Removed = { rec }
-  await change(['sessions', 'cache', 'social'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
-    out = { rec: now ?? rec, cache }
-    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
+/** Out of the store in one step, all of them or none, and what is needed to put them back. */
+export async function removeAll(recs: readonly SessionRecord[]): Promise<Removed[]> {
+  let out: Removed[] = []
+  await change(['sessions', 'cache', 'social'], recs.flatMap((r) => [['sessions', r.id], ['cache', r.id]] as ['sessions' | 'cache', string][]), (...was: unknown[]) => {
+    out = recs.map((rec, i) => ({ rec: (was[2 * i] as SessionRecord | undefined) ?? rec, cache: was[2 * i + 1] as CachedSession | undefined }))
+    return recs.flatMap(({ id }) => [{ store: 'sessions' as const, del: id }, { store: 'cache' as const, del: id }, { store: 'social' as const, del: `~lib:${id}` }])   // its best lap, noted by compare/storeLaps.ts
   })
   films()
   dispatchEvent(new Event('pacer-kept'))
   return out
 }
+export const remove = (rec: SessionRecord): Promise<Removed> => removeAll([rec]).then((l) => l[0]!)
 /** `add`: opened again meanwhile, the newer one stands. */
 export const putBack = ({ rec, cache }: Removed): Promise<void> => write([{ store: 'sessions', add: rec }, ...(cache ? [{ store: 'cache' as const, add: cache }] : [])])
 /** WEB-263: "Clear library" (LibraryController._clear_library): every recording out in one step, all of them or none; what the desktop keeps apart

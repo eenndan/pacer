@@ -107,7 +107,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
   if (!d.a) {
     return (
       <article class="mine">{top(null)}
-        {props.a ? <Empty title="Not in this library" line="Open that recording once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} />
+        {props.a ? <Empty title={all.some((k) => k.token === ta) ? 'Its laps are not here now' : 'Not in this library'} line="Open that recording from its file once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} />
         : <Empty title="Pick two laps" line="Choose two of your own laps, or one of yours and a friend's." icon="square-split-horizontal" action={{ label: 'Compare laps', href: '#/compare' }} />}</article>
     )
   }

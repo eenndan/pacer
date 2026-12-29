@@ -2,7 +2,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { demo, expect, PHONE, plays, RECORDING, savedFile, web } from '../smoke-kit.mjs'
+import { demo, expect, PHONE, plays, RECORDING, savedFile, until, web } from '../smoke-kit.mjs'
 
 export default {
   'analysis-play': async ({ page, go, on }) => {
@@ -325,6 +325,47 @@ export default {
     await asked.setFiles(RECORDING)
     await on('grid', 'Laps').waitFor()
   },
+  // A season: a day is found as it is spoken of, several go at once, one's best at the track stays unless that is said again, and Undo brings them back (SRV-100).
+  'library-season': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await page.locator('dialog.debrief').getByRole('button', { name: /^Post this lap/ }).waitFor({ timeout: 40_000 })
+    // Fourteen of it on two days: the first day's laps are there no more but for those of the best, as it is once newer ones took their room.
+    await page.evaluate(async () => {
+      const db = await new Promise((ok) => { const q = indexedDB.open('pacer'); q.onsuccess = () => ok(q.result) }), of = (q) => new Promise((ok) => { q.onsuccess = () => ok(q.result) })
+      let rec
+      while (([rec] = await of(db.transaction('sessions').objectStore('sessions').getAll()), !rec)) await new Promise((ok) => setTimeout(ok, 50))
+      const c = await of(db.transaction('cache').objectStore('cache').get(rec.id)), tx = db.transaction(['sessions', 'cache'], 'readwrite')
+      tx.objectStore('sessions').clear(); tx.objectStore('cache').clear()
+      for (let i = 0; i < 14; i++) {
+        const at = new Date(2026, 7, i < 7 ? 9 : 30, 10, 10 * i).getTime(), id = `S${i}`, best = i === 3, cached = i > 6 || best
+        tx.objectStore('sessions').put({ ...rec, id, key: `GX0101${10 + i}`, name: `GX0101${10 + i}`, title: undefined, lib: undefined, wall: at, date: at, savedAt: at, cached, track: 'Made Up', provisional: false, sum: { idealS: null, trust: '', way: 1 }, lapCount: i === 9 ? 2 : 12, lapTimes: [best ? 40 : 41 + i / 10], fastestS: best ? 40 : 41 + i / 10, ...(i === 5 ? { driver: 'Tom', fastestS: 39 } : {}) })
+        if (cached) tx.objectStore('cache').put({ ...c, id })
+      }
+      await new Promise((ok) => { tx.oncomplete = ok })
+      db.close()
+    })
+    await go('#/library')
+    await page.reload()
+    const cards = page.locator('.lib-grid > li'), find = on('searchbox', 'Search recordings'), n = async (k, what) => until(page, (k) => document.querySelectorAll('.lib-grid > li').length === k, what, k)
+    step('found as it is spoken of')
+    for (const [typed, k] of [['9 august', 7], ['Aug 9', 7], ['30 aug.', 7], ['August', 14], ['2 laps', 1], ['tom 9 aug', 1]]) { await find.fill(typed); await n(k, `${typed}: not ${k} of them`) }
+    step('one of a day, and then all of it')
+    await on('button', 'All 7 of the day').click()
+    await n(7, 'not the whole day')
+    await page.getByText('7 runs, your best 0:40.000').waitFor()
+    step('several go at once, the best stays')
+    await on('button', 'Remove').click()
+    await on('button', 'All 7').click()
+    await page.getByRole('region', { name: 'Remove' }).getByText('7 picked').waitFor()
+    await page.getByRole('region', { name: 'Remove' }).getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('dialog').getByText('Your best at Made Up, 0:40.000').waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove 6, keep the best' }).click()
+    await n(1, 'not the best alone')
+    await cards.getByRole('button', { name: /best lap 0:40\.000/ }).waitFor()
+    await page.locator('.k-toast').filter({ hasText: /^Removed 6 recordings/ }).getByRole('button', { name: 'Undo' }).click()
+    await n(7, 'they are not back')
+  } },
   // Clear library takes the recordings and nothing else, and Undo brings all of them back (WEB-263).
   'library-clear': async ({ page, go, on, step }) => {
     await go('#/u/apex_otter')

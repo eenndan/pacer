@@ -2,28 +2,28 @@
 // analysis/pbChart.ts's rules and words), and the tracks the user saved (studio/track_dialog.py).
 
 import { focusBack } from '../kit/back'
-import { LANG } from '../kit/lang'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './logbook.css'
 import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
-import { bothWays, byDay, dayTicks, oneWay, pbChart, wayWord, type PbChart, type PbSession } from '../analysis/pbChart'
+import { bestOne, bothWays, byDay, dayTicks, oneWay, pbChart, wayWord, type PbChart, type PbSession } from '../analysis/pbChart'
 import { type Circuit, NAME_MAX, NoTrack, builtIn, circuits, putCircuit, removeCircuit, renameCircuit } from '../store/tracks'
 import { type SessionRecord, nameOf } from '../store/sessions'
-import { pbOf } from './libraryWork'
+import { drivenAt, pbOf } from './libraryWork'
 import { Empty } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Poster } from './LibraryCard'
 import { day, plural } from './ui'
 
-interface Props { what: 'chart' | 'tracks'; recs: SessionRecord[]; track: string; onDone: () => void }
+interface Props { what: 'chart' | 'tracks'; recs: SessionRecord[]; track: string; onDone: () => void; /** To the runs of a point's day. */ onDay?: (r: SessionRecord) => void }
 export default function Logbook(p: Props) {
   return p.what === 'chart' ? <Charts {...p} /> : <Tracks {...p} />
 }
 
-function Charts({ recs, track }: Props) {
+function Charts({ recs, track, onDay }: Props) {
   const all = recs.map(pbOf), ways = bothWays(all, track) ? [1, -1] : [0], name = new Map(recs.map((r) => [r.id, nameOf(r)]))
-  return <>{ways.map((w) => <Chart key={w} all={all} track={track} way={w} name={name} />)}</>
+  const them = recs.filter((r) => r.driver), who = new Set(them.map((r) => r.driver))
+  return <>{ways.map((w) => <Chart key={w} all={all} track={track} way={w} name={name} others={them.length ? `without ${who.size > 1 ? 'your friends’' : `${them[0]!.driver}’s`} ${them.length}` : ''} onPoint={(id) => { const r = recs.find((x) => x.id === id); if (r) if (onDay) onDay(r); else void import('./Library').then((m) => m.seek(r)) }} />)}</>
 }
 
 const H = 190, LEFT = 62, RIGHT = 10, TOP = 12, FOOT = 26, DAY_S = 86400
@@ -44,7 +44,8 @@ function monthTicks([a, b]: [number, number], w: number, label: number): [x: num
   const every = Math.max(1, Math.ceil(label / Math.max(1, (w * 30.4 * DAY_S) / (b - a)))), step = [1, 2, 3, 6, 12, 24, 60, 120].find((s) => s >= every) ?? 120
   return all.filter(([, t]) => ((Number(t.slice(0, 4)) * 12 + Number(t.slice(5)) - 1) % step) === 0)
 }
-function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way: number; name: Map<string, string> }) {
+const dated = (d: string): string => day(Date.parse(`${d}T12:00`))
+function Chart({ all, track, way, name, others, onPoint }: { all: PbSession[]; track: string; way: number; name: Map<string, string>; others: string; onPoint: (id: string) => void }) {
   const [rows, called] = oneWay(all, track, way), c: PbChart = pbChart(rows, called), box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, label: 80 })
   useLayoutEffect(() => {
     const el = box.current
@@ -58,8 +59,10 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
   const w = Math.max(0, size.w - LEFT - RIGHT), h = H - TOP - FOOT, x = (v: number) => LEFT + ((v - c.x[0]) / (c.x[1] - c.x[0])) * w, y = (v: number) => TOP + (1 - (v - c.y[0]) / (c.y[1] - c.y[0])) * h
   const days: [number, string][] = byDay(c) ? dayTicks(c, w, size.label).map((d) => [(d + 0.5) * DAY_S, new Date(d * DAY_S * 1000).toISOString().slice(0, 10)]) : monthTicks(c.x, w, size.label)
   const best = Math.min(...c.points.map((p) => p.y)), title = c.title.split(' — ')
+  // SRV-100: whether one got quicker, over all of it: the first day's best and the best.
+  const day1 = c.points.filter((p) => p.date === c.points[0]!.date), won = c.empty ? 0 : Math.min(...day1.map((p) => p.y)) - best, came = won >= 0.07 ? `${won.toFixed(2)} s under the first day's, ${dated(day1[0]!.date)}` : ''
   // Of the desktop's summary, which stands elsewhere there, only what the title does not say already.
-  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, (d) => new Date(`${d}T12:00`).toLocaleDateString(LANG, { day: 'numeric', month: 'short', year: 'numeric' })), /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0]].filter(Boolean).join('  ·  ')
+  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, dated), came, /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0], others].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
       <figcaption>{called.startsWith(track) || title[1]?.startsWith(track) ? <><b class="k-head">{track}</b><span class="k-meta">{title[0]}: {title.slice(1).join(' — ').slice(track.length).trim().replace(/^\((.*?)\)/, '$1')}</span></> : <><b>{title[0]} — </b>{title.slice(1).join(' — ')}</>}{more ? <span class="k-meta" title={c.summary}>best on {more}</span> : null}</figcaption>
@@ -73,7 +76,7 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
               {c.points.map((p) => {
                 const said = `${p.date}: ${lapTime(p.y)}${p.y === best ? ', the best here' : `, ${gap(p.y - best)} s`}${p.pb ? ', a PB' : ''}${p.wet ? ', wet' : ''} — ${name.get(p.id)}`
                 return (
-                  <a key={p.id} href="#/library" aria-label={said} data-point={p.id} onClick={(e) => { e.preventDefault(); const li = document.querySelector<HTMLElement>(`.lib-grid > [data-id="${CSS.escape(p.id)}"]`); li?.scrollIntoView({ block: 'center' }); li?.querySelector<HTMLElement>('.lib-open')?.focus({ preventScroll: true }) }}>
+                  <a key={p.id} href="#/library" aria-label={said} data-point={p.id} onClick={(e) => { e.preventDefault(); const li = document.querySelector<HTMLElement>(`.lib-grid > [data-id="${CSS.escape(p.id)}"]`); if (!li) return onPoint(p.id); li.scrollIntoView({ block: 'center' }); li.querySelector<HTMLElement>('.lib-poster')?.focus({ preventScroll: true }) }}>
                     <title>{said}</title>
                     <circle class="hit" cx={x(p.x)} cy={y(p.y)} r="12" />
                     {p.pb ? <circle class="ring" cx={x(p.x)} cy={y(p.y)} r="8" /> : null}
@@ -89,7 +92,7 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
   )
 }
 
-function Tracks({ recs, onDone }: Props) {
+function Tracks({ recs, onDone, onDay }: Props) {
   const [all, set] = useState<Circuit[] | null>(null), [naming, name] = useState(''), [gone, setGone] = useState<Circuit | null>(null), [said, say] = useState(''), box = useRef<HTMLElement>(null)
   const load = () => circuits().then(set, () => { set([]); say("Your tracks couldn't be read.") })
   useEffect(() => { void load(); const on = () => { if (!document.hidden && !document.querySelector('.your-tracks form')) void load() }; document.addEventListener('visibilitychange', on); addEventListener('pacer-restored', on); return () => { document.removeEventListener('visibilitychange', on); removeEventListener('pacer-restored', on) } }, [])
@@ -119,7 +122,7 @@ function Tracks({ recs, onDone }: Props) {
       {all && !all.length && !gone ? <Empty icon="map-trifold" title="No track saved yet" line="Save one from the map of an open recording: Pacer then times the next ones by it." /> : null}
       {all?.length ? (
         <ul>
-          {all.map((c) => (
+          {all.map((c) => { const top = bestOne(recs.filter((x) => x.track === c.name).map(pbOf))?.id, r = recs.find((x) => x.id === top); return (
             <li key={c.name} data-track={c.name}>
               {naming === c.name ? (
                 <form class="lib-name" onSubmit={rename(c.name)} onKeyDown={(e) => { if (e.key === 'Escape') { name(''); back(`[data-track="${CSS.escape(c.name)}"] button`) } }}>
@@ -129,8 +132,8 @@ function Tracks({ recs, onDone }: Props) {
                 </form>
               ) : (
                 <>
-                  {(() => { const r = recs.filter((x) => x.track === c.name && x.fastestS !== null).sort((x, y) => x.fastestS! - y.fastestS!)[0]; return r ? <span class="track-art"><Poster rec={r} foot={0} /></span> : <span class="track-art none"><Icon name="map-pin" /></span> })()}
-                  <p><b>{c.name}</b><span class="k-meta">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
+                  {r ? <span class="track-art"><Poster rec={r} foot={0} /></span> : <span class="track-art none"><Icon name="map-pin" /></span>}
+                  <p><b>{c.name}</b>{r?.fastestS ? <a href="#/library" onClick={(e) => { e.preventDefault(); onDay?.(r) }}>Best {lapTime(r.fastestS)}, {day(drivenAt(r))}</a> : null}<span class="k-meta">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
                   <span class="track-acts">
                     {builtIn(c.name) ? null : <button type="button" class="k-icon-btn" aria-label={`Rename ${c.name}`} onClick={() => { say(''); name(c.name) }}><Icon name="pencil-simple" size={20} /></button>}
                     <button type="button" class="k-icon-btn" aria-label={`Delete ${c.name}`} title="Recordings you make there are no longer known by it. Your recordings keep their lap times and their best under this name." onClick={() => drop(c)}><Icon name="trash" size={20} /></button>
@@ -138,7 +141,7 @@ function Tracks({ recs, onDone }: Props) {
                 </>
               )}
             </li>
-          ))}
+          ) })}
         </ul>
       ) : null}
     </section>

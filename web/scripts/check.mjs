@@ -71,6 +71,7 @@ const CHECKS = {
   scrub: [tsx, 'src/video/scrub_check.ts'],
   asfilmed: [tsx, 'src/analysis/as_filmed_check.ts'],
   newer: [tsx, 'src/analysis/newer_check.ts'],
+  season: [tsx, 'src/social/season_check.ts'],
   chartplace: [tsx, 'src/app/chart_place_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
   code: [tsx, 'online/qr_check.ts'],
