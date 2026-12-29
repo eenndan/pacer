@@ -111,7 +111,7 @@ each lap of a collection; "I looked"; race days; what a coach's word came to; th
 | half a message, after signing out | open to whoever reads the browser's store by hand, not on any page. **Mended** |
 | the second person at one browser | no page shows them anything of the first. But **a film the first had kept there was deleted** after two minutes, for it belonged to no recording of the second. **Mended**; and it goes now with its driver's account |
 | a day of recordings that is being read as somebody else signs in | the rest of it went into the library of the second. **Mended**; read, not walked |
-| advice kept from a comment (#1819, not in yet) | read: it is a review as any other, and no question of the server is new |
+| advice kept from a comment (#1819) | read: it is a review as any other, and no question of the server is new |
 
 *Left as it is*: a browser that was not on line since, or where nobody opened that lap since, shows without a line what was read last, for a week at most ([OWNER-CHOICES.md](OWNER-CHOICES.md), 26). One's own recordings, with the places they were made, stay in the browser after signing out; no page
 shows them to anybody else, but whoever knows how to read a browser's store finds them (25). On a race day the name that was typed stays with its times, also where the two have blocked each other: the results are the club's. Who says "That is me" where somebody stands already whom they may not see is told that somebody does, not who: else two would stand in one place. How many liked a lap and how

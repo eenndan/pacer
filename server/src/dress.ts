@@ -97,8 +97,8 @@ export const unseenOn = (c: Ctx, lap: Sql, said: Sql): Sql => {
 const MANY_SAID = 50
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
 /** Whether only one driver is on that leaderboard, as the reader has it: of somebody who blocked them it is not told by a mark that is missing (SRV-98). In what their laps are marked by, too (marked.ts). Those they do not
- *  see are few, and each is looked for there; to look for anybody else went past all that one driver had there. */
-export const aloneAt = (c: Ctx, track: Sql, cls: Sql): Sql => sql`(SELECT b.drivers - CASE WHEN b.drivers < 2 THEN 0 ELSE (SELECT COUNT(*) FROM drove d WHERE d.track_id = b.track_id AND d.author_id IN ${cut(c)} AND d.vehicle_class = b.vehicle_class) END = 1 FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
+ *  see are few, and are looked for only where no more drivers than those and one are; to look for anybody else went past all that one driver had there. */
+export const aloneAt = (c: Ctx, track: Sql, cls: Sql): Sql => sql`(SELECT b.drivers - CASE WHEN b.drivers < 2 OR b.drivers > 1 + (SELECT COUNT(*) FROM ${cut(c)}) THEN 0 ELSE (SELECT COUNT(*) FROM drove d WHERE d.track_id = b.track_id AND d.author_id IN ${cut(c)} AND d.vehicle_class = b.vehicle_class) END = 1 FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
 /** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
 export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
   const all = [...new Set(ids)]
