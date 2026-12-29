@@ -2,11 +2,12 @@
 // Chromium without a head gets no address from its maker, so one of this machine stands for it; the message is then laid into the worker as the browser would. On a real phone it was not tried.
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { own } from '../../../server/scripts/own.mjs'
 
 const shots = process.argv[2], { port, start, end } = await own(), BASE = `http://localhost:${port}`, run = Date.now().toString(36).slice(-5), h = (x) => `ph_${x}_${run}`, rang = []
-const PUSH_KEY = spawnSync(process.execPath, [new URL('../../../server/scripts/push_key.mjs', import.meta.url).pathname], { encoding: 'utf8' }).stdout.trim()
+const PUSH_KEY = spawnSync(process.execPath, [fileURLToPath(new URL('../../../server/scripts/push_key.mjs', import.meta.url))], { encoding: 'utf8' }).stdout.trim()
 const maker = createServer((q, r) => { rang.push(q.url); q.resume(); r.writeHead(201).end() })
 await new Promise((yes) => maker.listen(0, '127.0.0.1', yes))
 let bad = 0
@@ -81,7 +82,7 @@ try {
   await ring()
   const [n] = await until(async () => { const all = await shown(); return all.length ? all : null }) ?? [[]]
   ok('it shows which club and which day, and not what was written', n?.[0]?.startsWith(`Phone ${run}: do you come on `) && n[1] === '' && !JSON.stringify(n).includes('lies about'), n)
-  await ring(); await p.waitForTimeout(800)
+  await ring(); await p.waitForTimeout(800)   // nothing is to come: a second notice beside the first
   ok('rung twice, one notice lies there', (await shown()).length === 1)
   const click = async () => { const [w] = c.serviceWorkers(); await w.evaluate(async () => { const [n] = await self.registration.getNotifications(); self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n })) }) }
   await click()
@@ -94,7 +95,7 @@ try {
   await ann.ask('social/seen', Date.now()); await ring()
   ok('with nothing new it says no more than that', await until(async () => (await shown())[0]?.[0] === 'Something new in Pacer'), await shown())
 
-  await p.evaluate(() => localStorage.setItem('test.sub', JSON.stringify([4, ...Array(64).fill(7)]))); await p.goto(driver); await p.reload(); await sw.waitFor(); await p.waitForTimeout(1500)
+  await p.evaluate(() => localStorage.setItem('test.sub', JSON.stringify([4, ...Array(64).fill(7)]))); await p.goto(driver); await p.reload(); await sw.waitFor()
   ok('with another key than the host has now the switch is off, and on again it works', !(await sw.isChecked())); await sw.click(); await p.getByText('This device tells you, also while Pacer is closed').waitFor()
 
   // ---- in Activity's own settings, and off

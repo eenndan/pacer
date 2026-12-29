@@ -2,11 +2,12 @@
 // It has never been held against a real one. What a browser does with it: web/scripts/online/phone.mjs.
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import { own } from './own.mjs'
 
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !more ? '' : `: ${JSON.stringify(more)}`}`) }, rest = (ms) => new Promise((r) => setTimeout(r, ms))
-const PUSH_KEY = spawnSync(process.execPath, [new URL('push_key.mjs', import.meta.url).pathname], { encoding: 'utf8' }).stdout.trim(), got = []
+const PUSH_KEY = spawnSync(process.execPath, [fileURLToPath(new URL('push_key.mjs', import.meta.url))], { encoding: 'utf8' }).stdout.trim(), got = []
 let says = 201
 const maker = createServer((q, r) => { let n = 0; q.on('data', (b) => (n += b.length)).on('end', () => { got.push({ at: q.url, bytes: n, auth: q.headers.authorization, ttl: q.headers.ttl, all: JSON.stringify(q.headers) }); r.writeHead(says).end() }) })
 await new Promise((yes) => maker.listen(0, '127.0.0.1', yes))
@@ -14,7 +15,7 @@ const M = `http://127.0.0.1:${maker.address().port}`, heard = async (n) => { for
 const server = await own()
 try {
   // The sample's laps, to share one from.
-  const here = new URL('..', import.meta.url).pathname, seed = `${server.state}.sql`, run_ = (cmd, ...a) => { const r = spawnSync(`${here}${cmd}`, a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
+  const here = fileURLToPath(new URL('..', import.meta.url)), seed = `${server.state}.sql`, run_ = (cmd, ...a) => { const r = spawnSync(`${here}${cmd}`, a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
   run_('../web/node_modules/.bin/tsx', 'scripts/seed.ts', seed); run_('node_modules/.bin/wrangler', 'd1', 'execute', 'pacer', '--local', '--config', server.config, '--persist-to', server.state, '--file', seed)
 
   // ---- without a key

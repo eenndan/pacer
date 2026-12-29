@@ -58,7 +58,7 @@ try {
   {
     const asked = []; pat.page.on('request', (r) => { if (/\/api\/more\/circle\/badges$/.test(r.url())) asked.push(r.url()) })
     await pat.go('#/activity'); await pat.page.reload(); await until(async () => asked.length > 0, 12_000); await pat.page.waitForTimeout(3000)
-    const first = asked.length; await pat.page.reload(); await main.waitFor(); await pat.page.waitForTimeout(12_000)
+    const first = asked.length; await pat.page.reload(); await main.waitFor(); await pat.page.waitForTimeout(12_000)   // nothing is to come: a question about badges
     ok(`opened again, nothing is asked about badges (${first}, then ${asked.length - first})`, asked.length === first)
   }
 

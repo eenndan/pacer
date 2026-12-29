@@ -46,7 +46,7 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 
 **Your account.** Your e-mail address, the username and name you choose, and what you add to your page: a few words about you, your home track, class and kart. Your picture is drawn by the program; we ask for no photograph. That you accepted these texts, when, which wording, and that you said you are at least [[AGE]]. Your settings: who may see new laps, comment, publish comparisons with yours, and write to you.
 
-**How you sign in.** There is no password. We send a code to your e-mail address, or you use a passkey; of a passkey we have the public half and its name, never your fingerprint or face. For each device you are signed in on: when you signed in, when it was last used, and what your browser says of itself (its name and version, and the kind of device). Whoever asks for a code leaves an e-mail address with us, also without an account.
+**How you sign in.** There is no password. We send a code to your e-mail address, or you use a passkey; of a passkey we have the public half and its name, never your fingerprint or face. For each device you are signed in on: when you signed in, when it was last used, and what your browser says of itself (its name and version, and the kind of device). Whoever asks for a code leaves an e-mail address with us, also without an account. ◇ Where you switched on notices on a device: the address its browser's maker gave for them, and when it was called and looked at last.
 
 **Your laps.** For each lap you share: its times, its line, speed and g-forces, how sure GPS is of it, the track's name and shape, the class, the weather, your words, and kart settings and weight if you type them in. If you post a whole session, the times of all its laps. The weight is seen by you alone unless you choose otherwise. **Your recording stays in your browser, and we do not send GPS coordinates**: the line is in metres from its own beginning. But the name and shape of the track, the film, and the day can tell people where you were and when. The day you drove is sent only if you switch it on; it is not shown on the lap, but whoever drove there that day finds the lap under that day.
 
@@ -101,6 +101,7 @@ Nobody else gets it from us. Apart from Cloudflare, the page loads nothing from 
 | A link to a track day | <!--DAY_LINK-->30 days |
 | News for you | <!--NEWS-->180 days |
 | Being signed in | <!--SESSION-->90 days after you signed in; then you sign in again. What we keep of it goes <!--SESSION-->90 days after your last visit |
+| ◇ That a device is told of news while Pacer is closed on it: the address its browser's maker gave for that, since when, and when it was called and looked at last | until you switch it off or sign out there, or that session ends |
 | That a browser was once signed in to your account, so that a new one can be told to you | <!--KNOWN-->400 days |
 | A code sent to an e-mail address | good for <!--CODE-->10 minutes, deleted <!--CODE_ROW-->1 day later |
 | Counts by network address | a day at the most |

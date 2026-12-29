@@ -40,6 +40,7 @@
   "objections": "id user_id at text done_at done_by back answer",
   "outbox": "id to_email subject text at",
   "passkeys": "id user_id public_key counter transports name made_at used_at",
+  "pushes": "id user_id session_id endpoint at sent_at looked_at",
   "race_drivers": "race_id id kart name user_id looked",
   "race_hands": "race_id user_id off",
   "race_karts": "race_id driver_id heat kart",
