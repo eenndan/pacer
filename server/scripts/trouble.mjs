@@ -162,4 +162,5 @@ try {
   const open_ = release('look', from)
   ok('one that lets anybody in by a name is told of', open_.status === 1 && good(open_, 'FAIL nobody can sign in by a name alone'), open_.stdout + open_.stderr)
 } catch (e) { ok(`broke off: ${e.stack}`, false, server?.log().slice(-2500)) } finally { await server?.end(); rmSync(dir, { recursive: true, force: true }); for (const f of [SHEET, MADE]) rmSync(f, { force: true }) }
+console.log(bad ? `\n${bad} not as it should be.` : '\nThat was all of it, and all is as it should be.')
 process.exit(bad ? 1 : 0)

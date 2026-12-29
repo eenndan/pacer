@@ -13,7 +13,7 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
   middle of an upload, a deletion and a migration, and a database and files of two different days.
 - `npm run older -- <commit>` proves that a folder of an older version goes through every migration since with nothing lost (a minute and a half): run it with the commit the running server is at.
 - `npm run update` after a `git pull`: a folder in use brought to this version. A copy first, the update on a second copy, which is held against the first and opened, and only then the folder itself; `npm run update -- back` undoes it, version
-  and all ([DEPLOY.md](../docs/DEPLOY.md), section 7). `node scripts/update_try.mjs <older commit>` proves both, with updates that go wrong (six minutes); `node ../web/scripts/online/updates.mjs <older commit>` with a browser that had the old app open.
+  and all ([DEPLOY.md](../docs/DEPLOY.md), section 7). `node scripts/update_try.mjs <older commit>` proves both, with updates that go wrong (six minutes); `node ../web/scripts/online/updates.mjs <older commit>` with a browser that had the old app open, `updates-lap.mjs` with four drivers in the middle of posting a lap.
 - `npm run release -- new <name> | check <name> | look <https://address>`: the settings of a release out of a sheet in `.release/`, tried here as they would be sent; and a server that is out there, looked at as a stranger would. It deploys nothing.
 - `npm run away -- <export.sql> [--files <folder>] --state <new folder>`: a backup taken off Cloudflare, read back here and held against itself.
 - `npm run trouble` (four minutes): what goes wrong after opening, made to happen: a backup read back with what people did since, no clean-up for three days, a store nearly full and full, half of the migrations.
@@ -28,3 +28,4 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - What a full store costs: `node scripts/many.mjs` (20,000 laps in `.many`), then the server on it and `node scripts/many.mjs --time`.
   `--town` makes 5,000 people and 50,000 laps (700 MB); `PACER_SERVER=... node scripts/cost.mjs` says what each question reads, `crowd.mjs 250` asks many at once. Not on a state you want to keep.
   `--city` makes 20,000 people and 200,000 laps (1.5 GB); `writes.mjs` says what each change costs, `cost.mjs --sweep` what the clean-up reads, and with `--plans` either one names the tables gone through whole.
+  `sunday.mjs` lets 200 people have the evenings that browsers had (`web/scripts/online/spent.mjs`), `raceday.mjs` has sixty at a track and two who type, `month.mjs` says what a month comes to at Cloudflare's prices.

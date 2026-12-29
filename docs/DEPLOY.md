@@ -12,7 +12,41 @@ Every step in its order, for somebody who never ran a server; the sections after
 typed and answered as it says. What is marked **theirs** needs the account, and nobody has tried it: the commands are those of wrangler 4.177, the program from Cloudflare that comes along in step 1. Where one of them answers something else than it says here, stop and read it; none of them has to be hurried.
 
 What the words mean: the *Worker* is our program on their machines. The *database* (D1) has everything but the films and pictures; those are in the *bucket* (R2). A *migration* is one step in which the database gets its tables, in the order of their numbers. The *terminal* is the window commands are typed into.
-What you need: a Mac or Linux with `git` and Node 22 or later (`node --version` says which), an evening, and for the real thing the three decisions that no program can take: who answers for the data, the terms and privacy text, and the least age (sections 1 and 6).
+What you need: a Mac or Linux with `git` and Node 22 or later (`node --version` says which), an evening (not counting what others are waited for: the texts, the address, more mails), and for the real thing the three decisions that no program can take: who answers for the data, the terms and privacy text, and the least age (sections 1 and 6).
+
+### All that you decide, type and pay
+
+Everything that comes up in steps 1 to 11, in one place, before you begin; the number is the step where it comes. Steps 1 and 2 cost nothing and need no account (the program and its parts are fetched from GitHub and npm): they can be done today, and so can step 6 as an exercise (it says how). **With step 3 the paying begins, with step 7 the page is out.** Times are ours, waiting for others not counted.
+
+| what | when | what it takes | what it costs |
+|---|---|---|---|
+| **Decide who answers for the data**: a person or a company. **Name and address stand in the privacy text, where everybody can read them** | before 3 | yours alone; hard to change later | nothing |
+| **Decide the least age**, 13 to 21 ([OWNER-CHOICES.md](OWNER-CHOICES.md), 1, where 16 is recommended; nothing is decided) | before 6 | a number in the sheet | nothing |
+| **Have terms and a privacy text**, each on a web page of its own that anybody can open. Pacer brings none, and the server stays shut without them. Any site of yours will do; without one, a page of a service that lets you publish a text (it need not be on your domain). For the copy for trying alone, two pages that say "This is a trial for two people" | before 6 | days, with somebody qualified (section 6) | what that person asks |
+| **Choose the address**: a domain of yours, and what stands before it (`pacer.` for the real one, `try.` for trying). Passkeys belong to it: on another address all of them are void | 3 | half an hour, and up to a day until a new one works | about $10 to $15 a year for a `.com` (*estimate*: read it before you pay) |
+| **Decide whether the data stays in the EU**: `eu` or nothing. Cannot be changed later | 5 | one word | nothing |
+| **The account at Cloudflare**: a mail address and a password; two-factor sign-in; a card; the plan Workers Paid; a second person who can get in | 3 | half an hour | **$5 a month**, for both copies together |
+| **An alert on what is spent** ([OWNER-CHOICES.md](OWNER-CHOICES.md), 8, recommends one at $30 and one at $100). It tells you, and stops nothing | 3 | five minutes | nothing |
+| Let `wrangler` act for you (a page in the browser asks) | 3 | a minute | nothing |
+| The database's id, which step 5 prints, into the sheet | 6 | a minute | nothing |
+| A short name for this wording of the texts (`textsVersion`), as `2027-01` | 6 | a minute | nothing |
+| **More mails a day**: ask Cloudflare, for a new account may send few | 5, before you invite people | five minutes, then days until they answer | nothing |
+| **An address strangers can write to** (`contact`). It is shown on the page: not your private one | 6 | one that you have, or a new one | nothing |
+| The address the codes come from (`mailFrom`), of your domain. It need not be a mailbox | 6 | a word before `@your.domain` | 3,000 mails a month are in the plan, then $0.35 a thousand |
+| **The secret** `CODE_KEY`, once for each copy, and a safe place for it | 7 | five minutes | nothing |
+| Your own account in Pacer, and the line that makes you staff | 8 | ten minutes | nothing |
+| **A backup, every day**: an encrypted disk; the program *rclone* with a key of its own that may read the films (another that may write, only to bring them back) | 9, for `pacer` from the first guest on; for `pacer-try` once, to have done it | an hour the first time, then **ten minutes a day, for good** | the disk |
+| A copy of the sheet, kept where the backups are | 6 | a minute | nothing |
+| **Who reads the reports**, two people by name ([OWNER-CHOICES.md](OWNER-CHOICES.md), 6) | before 11 | yours | their time |
+| Whether old films shrink or go to a cheaper store ([OWNER-CHOICES.md](OWNER-CHOICES.md), 12 and 14) | before 11: easy to say in the terms then, hard later | yours | of what films cost with 10,000 drivers after a year: shrinking them saves up to three quarters, if nobody watches the old ones; the cheaper store a quarter to two fifths |
+| **Turnstile**, the small window that asks whether a person is there ([OWNER-CHOICES.md](OWNER-CHOICES.md), 9, recommends it before strangers come): a key for the sheet, a second secret, a second address `check.` (section 8) | before 11 | half an hour | nothing |
+| Whom to call when a report is about a crime against somebody's life or safety, or a child; and what happens at the second alert ([OWNER-CHOICES.md](OWNER-CHOICES.md)) | before 11 | yours, with somebody qualified | nothing |
+| Somebody to try it with: two mail addresses, two phones, one an iPhone | 10 | an evening | nothing |
+
+**A month in all**: $5 for the two copies and some friends; about $12 with 1,000 drivers in the first month and $95 after a year, nearly all of it films (section 5). VAT and the domain come on top, and the ten minutes a day. **Nothing caps this**: one person who means harm can cost $2 to $6 a day from one connection ([OWNER-CHOICES.md](OWNER-CHOICES.md), 8), and what logs cost has not been read. **An evening** for steps 1 to 9 with `pacer-try`, half of one for `pacer`.
+
+**What becomes public**, and when. Before step 6 the terms and the privacy text, **with the name and address in it**. With step 3 that the domain is taken (Cloudflare keeps your name and address out of the public register where the ending allows it: look at it before you pay). With step 7 the address of each copy, `try.` too, in the public lists of certificates: whoever finds it can open the page and make an account. From then on the `contact` address, and what
+is put in: **a new lap, its film and its place are for everybody unless its driver chooses otherwise** (your own first one too), and a club, with its people and planned days, can be read without an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 3 and 5). Not public: the sheet, the secret, the database, films that are not shared for everybody.
 
 **1. The program on your machine** (here; five minutes). In the terminal, in a folder of your own that is not on the Desktop:
 
@@ -25,9 +59,9 @@ cd ../server && npm install
 From now on **every command is typed in this folder, `pacer-release/server`**. wrangler may recommend another program, `cf`: it is not needed.
 
 **2. See it run** (here; two minutes, free): `npm run dev`. For a minute and a half there is nothing or yellow warnings, which do no harm, here and later; when it says "Ready on" open http://localhost:8787. Invented drivers, nobody else can reach it. Ctrl+C ends it. Then what may go wrong later, made to happen: `npm run trouble`, four minutes. Its own lines begin with `ok`.
-If one begins with `FAIL`, here or in a later step, go no further with this version: show that line to whoever makes the versions, which is Claude in this repository.
+The last one says that it was all of it. If one begins with `FAIL` here, or in step 8, go no further with this version (in step 6 it is only a line of the sheet that wants another answer): show that line to whoever makes the versions, which is Claude in this repository.
 
-**3. The account** (theirs). At dash.cloudflare.com: an account that belongs to whoever answers for the data, two-factor sign-in, a second person who can get in; the plan **Workers Paid, $5 a month**; a **domain** (Domains, Register; what it costs depends on its ending, a year at a time; one you have already is moved there by "Add a domain").
+**3. The account** (theirs). At dash.cloudflare.com: an account that belongs to whoever answers for the data, two-factor sign-in, a second person who can get in; the plan **Workers Paid, $5 a month**; a **domain** (Domains, Register; what it costs depends on its ending, a year at a time; one you have already is moved there by "Add a domain", **with the website and the mail that are on it**: they go on only if every entry of the old place is taken along. A new domain, used for nothing else, spares you that). It asks for a card.
 Under Notifications one for what is spent, to your own mail. Then `npx wrangler login`, which opens the browser and asks whether this program may act for you; `npx wrangler whoami` says who you are to it, and your **account id**, which section 7 wants.
 
 **4. The one for trying first, then the real one.** Steps 5 to 9 are done **twice**: once with the name `pacer-try` and an address of its own (`try.` before yours), and when all of it was good there, with `pacer`. The second one costs nothing more than what is asked of it. Below it says `pacer`: type `pacer-try` the first time, in every place, so that the bucket is `pacer-try-media` and the sheet `.release/pacer-try.json`. Mail alone is taken up once, for the domain; both send from it.
@@ -40,10 +74,11 @@ npx wrangler r2 bucket create pacer-media --jurisdiction eu
 npx wrangler email sending enable your.domain
 ```
 
-If the first two ask whether to write into `wrangler.jsonc`: no. The first prints a `database_id`: the next step wants it. The third takes the domain up for mail and puts what is needed for it into the domain; `npx wrangler email sending dns get your.domain` shows it. 3,000 mails a month are in the plan, then $0.35 a thousand.
+If the second says that R2 is not enabled: in the dashboard, R2, enable it (it may ask for the card once more), then again. If the first two ask whether to write into `wrangler.jsonc`: no. The first prints a `database_id`: the next step wants it. The third takes the domain up for mail and puts what is needed for it into the domain; `npx wrangler email sending dns get your.domain` shows it. 3,000 mails a month are in the plan, then $0.35 a thousand.
 A new account may send few a day: ask Cloudflare for more before you invite people (in the dashboard, under Email or by a support ticket), for without its code nobody gets in.
 
-**6. The sheet** (here; two minutes). `npm run release -- new pacer` makes `.release/pacer.json`, with a line that explains each thing. Fill it in with a text editor (between the quotation marks; the age without any), then `npm run release -- check pacer`.
+**6. The sheet** (here; two minutes). `npm run release -- new pacer` makes `.release/pacer.json`, with a line that explains each thing. Fill it in with a text editor (between the quotation marks, which must stay straight ones; the age without any). The folder's name begins with a dot, so the Finder hides it: on a Mac `open -e .release/pacer.json` opens it, then `npm run release -- check pacer`.
+**As an exercise, before there is an account**: `npm run release -- new exercise`, and in it any address you might take, any two pages of yours for the texts, and a `databaseId` that `node -p "crypto.randomUUID()"` makes up; delete `.release/exercise.*` afterwards.
 It names each line that will not do. Where all will, it makes the settings for Cloudflare, builds the page, packs both as they would be sent, starts them **on your machine** with an empty database, looks at them as a stranger would, and prints the commands of step 7. It sends nothing, and there is no secret in either file. The folder `.release` is not
 in git: keep a copy of the sheet.
 
@@ -55,7 +90,7 @@ npx wrangler deploy --config .release/pacer.wrangler.json
 npx wrangler secret put CODE_KEY --config .release/pacer.wrangler.json
 ```
 
-The first makes the tables, more than fifty steps. If one fails, that one is undone and those before it stay: see "What goes wrong". The second sends the program; until everything it needs is there it answers "Pacer is not open yet." to everybody. The third asks for a secret: make one with `openssl rand -hex 32` in a second terminal, paste it, and **keep it where your passwords are**:
+The first makes the tables, more than fifty steps; it lists them and asks whether to go on: yes. If one fails, that one is undone and those before it stay: see "What goes wrong". The second sends the program; until everything it needs is there it answers "Pacer is not open yet." to everybody. The third asks for a secret: make one with `openssl rand -hex 32` in a second terminal, paste it (it shows as stars, or not at all), and **keep it where your passwords are**:
 it is typed once, and never again with later versions.
 
 **8. Look** (theirs). `npm run release -- look https://your.address`: every line has to begin with `ok`. A new address takes some minutes. Where it says that something is missing, `npx wrangler tail --config .release/pacer.wrangler.json` in a second terminal, open the page once more, and read what stands after "missing".
@@ -77,6 +112,8 @@ Reload, open Settings, Reports, Server: "The clean-up has never run" goes within
 - [ ] One sets a lap to private: the other cannot open its address any more. One deletes one.
 - [ ] One closes the account: the other finds nothing of them. They sign in again and have it all back. Then for good.
 - [ ] All of it once on an iPhone, with the page put on its Home Screen.
+
+**The one for trying stays open to whoever finds it.** Where you do not want that between two versions: `npx wrangler delete --config .release/pacer-try.wrangler.json` takes the program and its address away, and the database and the films stay. To have it back: the last two commands of step 7, with a new secret (not tried).
 
 **11. Open it.** Steps 5 to 9 with `pacer`. Whoever has the address can make an account: there is no way yet to let in only who is invited ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2). For friends that will do; before you give it to strangers, sections 6 and 8. In the first week look at `#/staff?health` once a day.
 
@@ -118,7 +155,7 @@ and sees it refuse, then with all and sees it answer (in CI too).
 
 **There is no way yet to let only invited people in**: whoever has the address can make an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2).
 
-**What it starts without**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
+**What it starts without**: Turnstile, the rate limits and an address to write to (`CONTACT_MAIL`; the sheet of step 6 asks for one all the same). The server is open without them; its log says once what is missing for strangers, and `#/staff?health` goes on saying it.
 
 A new account is made only after one tick for the terms, the privacy text and the age; a known one is asked again as it signs in, once, when the version is another. When, which
 version and which age is kept with the account and is in "take everything out". Who is signed in already is not interrupted: a session lasts 90 days from its last use. Whoever does
@@ -177,7 +214,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
 | `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by step 8; backups as in section 7 |
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it. A Worker made by `release.mjs` knows the names of its own (`NEEDS`), and answers 503 until all are there |
-| `server/src/limit.ts` | every tenth question writes a row in D1 | something in front of it (sections 5 and 8) |
+| `server/src/limit.ts` | every twentieth question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; when it has stopped or a step of it failed, staff is told by mail, also by whoever asks something next ("What goes wrong") |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
@@ -205,6 +242,9 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | clips and their small ones, with their sound, first month (0.4 TB / 4 TB) | about $7 | about $75 |
 | the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
 | **in all, first month → after a year** | **about $12 → $95** | **about $110 → $915** |
+
+**For 100, 1,000 and 20,000 drivers** (SRV-99, 2026-12-29, measured anew, *an estimate* all the same): **$5.5, $13 and $244 in the first month; $13, $92 and $1,838 in the twelfth**, as clips are kept: from 1,000 drivers on they are half of it in the first month and nearly all in the twelfth. Line by line, with what is supposed:
+[many-drivers.md](research/many-drivers.md), "A Sunday evening, a race day, and what a month costs"; to suppose something else: `node server/scripts/month.mjs`.
 
 **A day of 20,000 drivers** (SRV-99, 2026-12-28): each spends one long evening (`web/scripts/online/spent.mjs`: 18 pages, some 380 questions and 390 files, on a store of 20,000 drivers), by D1's prices without what the plan has of it. *Estimate*: such a day is
 more than a race day would be, and at 20 visits a month of 150 questions or files each of them does a tenth to a fifth of it.
@@ -375,7 +415,7 @@ days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mj
 in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
 **A server of your own that is in use, brought up to date** (SRV-102). **Not tried: a Mac, and your own folder.** Rehearsed on Linux, on made-up folders of batches 58, 60, 63 and 64, there and back, with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
-first. The server is off for some minutes.
+first. **Who is posting a lap just then** loses nothing: the page says "The server doesn't answer", keeps the words, and "Post" again puts it there, once; a film that is being cut goes up by itself. Only a page that is closed meanwhile has no film for its lap, says so, and how to make it. The server is off for some minutes.
 
 1. Stop the server: Ctrl+C where it runs. Then, in the same folder: `git pull`. It takes what is new on the branch you are on (`git branch --show-current`; `main`, if you never changed it). Where git says that your own changes would be overwritten: `git stash`, and again.
 2. In `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet, so `git switch main`, `git pull`.

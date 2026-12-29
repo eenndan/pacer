@@ -8,7 +8,8 @@ import { page } from './page.mjs'
 import { databaseAt, open, serving } from './state.mjs'
 
 const here = new URL('..', import.meta.url).pathname, args = process.argv.slice(2), has = (a) => args.includes(a), of = (a, d) => (has(a) ? args[args.indexOf(a) + 1] : d)
-const state = resolve(of('--state', join(here, '.state'))), port = of('--port', '8787'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', DO_NOT_TRACK: '1', CI: '1' }
+// By itself wrangler asks Cloudflare where in the world this machine is, for `req.cf`, and npm whether there is a newer wrangler: a server of one's own tells nobody that it runs.
+const state = resolve(of('--state', join(here, '.state'))), port = of('--port', '8787'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false', WRANGLER_HIDE_BANNER: 'true', DO_NOT_TRACK: '1', CI: '1' }
 const run = (cmd, a, cwd = here) => { const r = spawnSync(cmd, a, { cwd, env, stdio: ['ignore', 'ignore', 'inherit'] }); if (r.status) process.exit(r.status) }
 const wrangler = join(here, 'node_modules/.bin/wrangler'), web = join(here, '../web')
 if (has('--fresh') && state === join(here, '.state')) rmSync(state, { recursive: true, force: true })
