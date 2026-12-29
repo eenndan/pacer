@@ -21,7 +21,8 @@ import { ChallengeList, GroupMore, STATE, span, stateAt, useNow } from './Challe
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass } from './contracts'
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
-import { challengesPage, lastLike, myClubs } from './lists'
+import { challengesPage, lastLike, missedIn, myClubs } from './lists'
+import { whyText } from './outOf'
 import { Rest, usePages } from './pages'
 import { LONG } from '../days/when'
 import { to } from './routes'
@@ -35,6 +36,12 @@ const ZONED = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', 
 
 /** Who stands at the front as far as GPS can tell: the first, and those level with them. */
 const front = (c: ChallengePage) => c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0] ?? 0)))
+/** "0.210 s ahead of Milo Hart": of the next one behind the front. */
+function byText(c: ChallengePage): string {
+  const won = front(c), next = c.standings.find((r) => !won.includes(r))
+  return won.length === 1 && next ? `${secs(next.gapS)} ahead of ${next.post.author.name}` : ''
+}
+const wonText = (c: ChallengePage): string => { const won = front(c), by = byText(c); return `${c.title} is over. ${won.map((r) => r.post.author.name).join(' and ')} ${won.length > 1 ? 'share the first place: too close for GPS to tell' : 'won'}, ${lapTime(won[0]!.post.lapTimeS)}${by ? `, ${by}` : ''}.` }
 function standing(c: ChallengePage, state: string, me: User | null): string {
   const mine = c.me && c.standings.find((r) => r.post.author.id === me?.id)
   if (!mine) return state === 'finished' ? '' : c.club && !c.club.member ? `Only laps of ${c.club.name}'s members count: join the club to take part.` : state === 'upcoming' ? 'Laps shared before it starts do not count.' : 'No lap of yours counts yet.'
@@ -49,8 +56,8 @@ function OneChallenge(props: { id: string }) {
   const d = useAsync(async () => {
     const [c, me] = await Promise.all([api.challenge(props.id), api.me()])
     // With no lap in it yet: the last one like it that had any, for a time to look at and to beat (WEB-143).
-    const [last, tells] = await Promise.all([c.drivers ? undefined : lastLike(c).catch(() => undefined), import.meta.env.VITE_ONLINE && c.club && c.mine ? myClubs().then((all) => !!all.find((k) => k.id === c.club!.id)?.mine, () => false) : false])
-    return { c, me, last, tells }
+    const [last, not, tells] = await Promise.all([c.drivers ? undefined : lastLike(c).catch(() => undefined), me && c.state !== 'upcoming' ? missedIn(c).catch(() => []) : [], import.meta.env.VITE_ONLINE && c.club && c.mine ? myClubs().then((all) => !!all.find((k) => k.id === c.club!.id)?.mine, () => false) : false])
+    return { c, me, last, not, tells }
   }, [props.id])
   const c = d.data?.c, art = useArt([c?.track.id]), now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [editing, edit] = useState(false)
   const again = () => { if (d.data) settled(() => api.challenge(props.id)).then((x) => d.set((was) => ({ ...was, c: x })), (e) => say(lineOf(e))) }
@@ -58,7 +65,7 @@ function OneChallenge(props: { id: string }) {
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!c || !state) return <div aria-busy="true" aria-label="Loading the challenge"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { me, last, tells } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? front(c) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
+  const { me, last, not, tells } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), line = art?.get(c.track.id), won = state === 'finished' ? front(c) : [], done = (100 * (Math.min(now, c.endsAt) - c.startsAt)) / (c.endsAt - c.startsAt)
   // What can still be undone for everyone is deleted; what others drove in ends, and its result stays (WEB-173).
   const end = async () => {
     if (!sure) return setSure(true)
@@ -82,10 +89,11 @@ function OneChallenge(props: { id: string }) {
           {state === 'running' ? <span class="bd-progress" role="progressbar" aria-label="Time gone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done)}><i style={{ width: `${done}%` }} /></span> : null}
           <p class="k-meta" title={ZONED.format(c.endsAt)}>{day(c.startsAt)} to {lastOf(c.endsAt)}</p>
           {standing(c, state, me) ? <p class="gr-say" role="status">{standing(c, state, me)}</p> : null}
+          {not.map((m) => <p key={m.id} class="k-meta">Your <a class="bd-by tnum" href={to.lap(m.id)}>{lapTime(m.lapTimeS)}</a> is not in it: {whyText(m, state === 'running')}</p>)}
         </div>
         <div class="bd-acts">
           {c.club && !c.club.member && state !== 'finished' ? <button type="button" class="k-btn primary" onClick={() => api.joinClub(c.club!.id).then(again, (e) => say(failed(e)))}>Join {c.club.name}</button> : state === 'running' ? <button type="button" class="k-btn primary" onClick={shareALap}>Post a lap</button> : null}
-          {c.club && c.mine && state !== 'finished' && mayTell({ mine: tells, member: c.club.member }) ? <button type="button" class="k-btn" onClick={() => void tellClub(c.club!.id, `${c.title}: the best lap at ${c.track.name}, ${c.vehicleClass}. ${state === 'upcoming' ? `From ${LONG.format(c.startsAt)} to` : 'Until'} ${lastOf(c.endsAt)}`, new URL(to.challenge(c.id), location.href).href).catch((e) => say(failed(e)))}><Icon name="paper-plane-tilt" size={18} />Tell the club</button> : null}
+          {c.club && mayTell({ mine: tells, member: c.club.member }) && (state !== 'finished' || won.length) ? <button type="button" class="k-btn" onClick={() => void tellClub(c.club!.id, state === 'finished' ? wonText(c) : `${c.title}: the best lap at ${c.track.name}, ${c.vehicleClass}. ${state === 'upcoming' ? `From ${LONG.format(c.startsAt)} to` : 'Until'} ${lastOf(c.endsAt)}`, new URL(to.challenge(c.id), location.href).href).catch((e) => say(failed(e)))}><Icon name="paper-plane-tilt" size={18} />{state === 'finished' ? 'Tell the club who won' : 'Tell the club'}</button> : null}
           {!c.mine ? <GroupMore of={{ kind: 'challenge', id: c.id, name: c.title, hidden: c.hidden }} onHidden={again} /> : state === 'finished' ? null : (
             <>
               <button type="button" class="k-btn" onClick={() => { say(null); edit(true) }}>Edit</button>
@@ -96,13 +104,21 @@ function OneChallenge(props: { id: string }) {
         </div>
       </header>
       {won.length ? (
-        <div class="gr-won"><Avatar user={won[0]!.post.author} size={56} ring="record" /><div><span class="k-meta"><Icon name="trophy" fill size={16} /> {won.length > 1 ? 'Shared by' : 'Won by'}</span><b>{won.map((r) => (r.post.author.id === me?.id ? 'You' : r.post.author.name)).join(' and ')}</b></div><LapTime s={won[0]!.post.lapTimeS} size="l" /></div>
+        <div class="gr-won"><Avatar user={won[0]!.post.author} size={56} ring="record" /><div><span class="k-meta"><Icon name="trophy" fill size={16} /> {won.length > 1 ? 'Shared by' : 'Won by'}</span><b>{won.map((r) => (r.post.author.id === me?.id ? 'You' : r.post.author.name)).join(' and ')}</b>{byText(c) ? <span class="k-meta">{byText(c)}</span> : null}</div><LapTime s={won[0]!.post.lapTimeS} size="l" /></div>
       ) : null}
       <section aria-labelledby="ch-all">
         <div class="bd-top"><h2 id="ch-all">{state === 'finished' ? 'Result' : state === 'running' ? 'Live standings' : 'Standings'}</h2>{c.drivers ? <span class="k-meta">{plural(c.drivers, 'driver')}</span> : null}</div>
         {c.standings.length ? <Board rows={c.standings} me={me} label={`${STATE[state]}: ${c.title}`} /> : <Empty art={line} title={state === 'finished' ? 'It ended with no lap in it' : state === 'upcoming' ? 'Not started yet' : 'No lap in it yet'} line={state === 'running' ? 'The first one leads.' : undefined} />}
         {last?.leader && !c.standings.length ? <p>Last time, <a class="bd-by" href={to.challenge(last.id)}>{last.title}</a>: {last.leader.author.name}, <a class="bd-by tnum" href={to.lap(last.leader.id)}>{lapTime(last.leader.lapTimeS)}</a></p> : null}
-        <details class="soc-over"><summary>What counts</summary><p class="k-meta">Each driver's best public {c.vehicleClass} lap{c.conditions ? `, ${c.conditions.toLowerCase()},` : ''} at {c.track.name}, if it was shared in this time. When it was driven is not known. A lap opened from a file never counts; one that is deleted, hidden or put in another class is out at once, also after the end.</p></details>
+      </section>
+      <section aria-labelledby="ch-how">
+        <h2 id="ch-how">How it works</h2>
+        <dl class="gr-how">
+          <dt>Who</dt><dd>{c.club ? `Everybody in ${c.club.name}` : 'Everybody'}. Nobody signs up: whoever posts a lap is in it.</dd>
+          <dt>What counts</dt><dd>Your best {c.vehicleClass} lap{c.conditions ? `, ${c.conditions.toLowerCase()},` : ''} at {c.track.name} that everybody can see, if you post it from {state === 'upcoming' ? AT.format(c.startsAt) : LONG.format(c.startsAt)} to {lastOf(c.endsAt)}. The day you drove it does not matter.</dd>
+          <dt>What does not</dt><dd>A lap of another layout, which is a track of its own; one out of somebody’s file; and one that is deleted, hidden or put in another class, also after the end.</dd>
+          {import.meta.env.VITE_ONLINE ? <><dt>Who is told</dt><dd>Whoever has a lap in it, in Activity: a day before the end, at the end, and when somebody gets ahead of them.{c.club ? ` The rest of the club is told nothing by itself${tells && (state !== 'finished' || won.length) ? `: “${state === 'finished' ? 'Tell the club who won' : 'Tell the club'}” does that` : ''}.` : ''}</dd></> : null}
+        </dl>
       </section>
     </div>
   )
@@ -126,7 +142,8 @@ function Editing(props: { c: ChallengePage; others: boolean; me: User | null; on
   const d = useAsync(() => trackNames(), []), { c } = props
   return (
     <div class="bd soc-group">
-      <header class="k-top"><Heading title={`Edit ${c.title}`} />{props.others ? <p class="note">Somebody else has a lap in it, so what counts and when it ends stay as they are.</p> : null}</header>
+      <header class="k-top"><Heading title={`Edit ${c.title}`} /></header>
+      {props.others ? <p class="k-meta">Somebody else has a lap in it, so what counts and when it ends stay as they are: they drove for that. You can end it now, and make another.</p> : null}
       {d.error ? <Failed line={d.error} retry={d.retry} /> : d.data ? <Form tracks={d.data} clubs={[]} me={props.me} club="" track={null} edit={c} locked={props.others} onDone={props.onDone} /> : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>
   )
@@ -143,6 +160,7 @@ function spanOf(when: When, from: string, until: string): { start?: number; end:
   if (when === 'next') return { start: monthOf(1).getTime(), end: monthOf(2).getTime() }
   return { ...(from > today ? { start: midnightOf(from) } : {}), end: until ? midnightOf(until, 1) : NaN }
 }
+const dayed = (at: string): boolean => at.endsWith('T00:00')
 /** The last day it runs, for one that ends as a day does: "Mon, Feb 1, 12:00 AM" was read as a Monday to drive on. */
 const lastOf = (ends: number): string => (local(ends).endsWith('T00:00') ? `the end of ${LONG.format(ends - 1)}` : AT.format(ends))
 let unmade: { asked: string; title: string; club: string; track: string; cls: VehicleClass; cond: Conditions | ''; later: boolean; from: string; until: string; when?: When } | null = null
@@ -187,10 +205,12 @@ function Form(props: { tracks: Named[]; clubs: Club[]; me: User | null; club: st
         {import.meta.env.VITE_ONLINE && club ? <p class="k-meta full">It stands on the club’s page. Nobody is told of it by itself{clubs.find((c) => c.id === club)?.mine ? ': you can do that once it is made' : ''}.</p> : null}
       </> : <>
       <Pick label="Starts" value={later ? 'later' : ''} onChange={(v) => setLater(!!v)} options={[['', edit && edit.startsAt <= Date.now() ? 'It has started' : 'Now'], ['later', 'Later']]} />
-      {later ? <label>Start, by your clock<input type="datetime-local" value={from} required onInput={(e) => setFrom(e.currentTarget.value)} /></label> : null}
-      <label>End, by your clock<input type="datetime-local" value={until} required onInput={(e) => setUntil(e.currentTarget.value)} /></label>
+      {later && dayed(from) ? <label>First day<input type="date" value={from.slice(0, 10)} required onInput={(e) => setFrom(`${e.currentTarget.value}T00:00`)} /></label> : later ? <label>Start, by your clock<input type="datetime-local" value={from} required onInput={(e) => setFrom(e.currentTarget.value)} /></label> : null}
+      {/* One that ends as a day does is asked for its last day: "1 February, 12:00 AM" was no last day of January. */}
+      {edit && dayed(was!.until) ? <label>Last day<input type="date" value={dayed(until) ? local(new Date(until).getTime() - 1).slice(0, 10) : ''} required onInput={(e) => setUntil(e.currentTarget.value ? local(midnightOf(e.currentTarget.value, 1)) : '')} /></label>
+        : <label>End, by your clock<input type="datetime-local" value={until} required onInput={(e) => setUntil(e.currentTarget.value)} /></label>}
       </>}
-      <p class="k-meta full">Each driver's best public lap that is shared in this time counts, whenever it was driven.</p>
+      <p class="k-meta full">Each driver's best public lap that is shared in this time counts, whenever it was driven. Once somebody else has a lap in it, its days and what counts stay as they are.</p>
       </>}
       {error ? <p class="soc-err full" role="alert">{error}</p> : null}
       <div class="bd-acts full"><button type="submit" class="k-btn primary" disabled={busy}>{edit ? 'Save' : 'Make the challenge'}</button>{edit ? <button type="button" class="k-btn" onClick={() => onDone!(false)}>Cancel</button> : <a class="k-btn" href={club ? to.club(club) : '#/challenges'}>Cancel</a>}</div>
