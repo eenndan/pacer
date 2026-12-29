@@ -21,7 +21,7 @@ export const beside = {
     const me = need(c), them = handle === undefined || handle === null ? null : await personAt(c, idIn(handle))
     if ((handle !== undefined && handle !== null && !them) || them?.id === me.id) return []
     const with_ = (who: Sql): Sql => and(them ? sql`${who} = ${them.id}` : sql`${who} <> ${me.id}`, unmuted(c, who)), answered = (by: Sql): Sql => sql`EXISTS (SELECT 1 FROM reviews v WHERE v.ask_id = k.id AND v.by_id = ${by} AND v.gone_at IS NULL)`
-    const asked = (who: Sql, by: Sql, where: Sql): Promise<Asked[]> => c.all<Asked>(sql`SELECT k.id, k.at, ${who} AS who, k.ask, k.closed_at IS NULL AND NOT ${answered(by)} AS waits FROM ${ASKS} JOIN review_people p ON p.ask_id = k.id WHERE ${and(where, with_(who), seesAsk(c))} ORDER BY waits DESC, k.at DESC, k.id LIMIT ${MOST}`)
+    const asked = (who: Sql, by: Sql, where: Sql): Promise<Asked[]> => c.all<Asked>(sql`SELECT k.id, k.at, ${who} AS who, k.ask, k.closed_at IS NULL AND NOT ${answered(by)} AS waits FROM ${ASKS} JOIN review_people p ON p.ask_id = k.id WHERE ${and(sql`k.offered = 0`, where, with_(who), seesAsk(c))} ORDER BY waits DESC, k.at DESC, k.id LIMIT ${MOST}`)
     const given = (who: Sql, where: Sql): Promise<Given[]> => c.all<Given>(sql`SELECT v.id, v.ask_id, v.at, ${who} AS who, k.lap_id, v.summary, v.notes FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE ${and(where, with_(who), sql`v.gone_at IS NULL`, shownOf(c, 'v'), seesAsk(c))} ORDER BY v.at DESC, v.id LIMIT ${MOST}`)
     const [theirs, mine, gave, got, duels] = await Promise.all([
       asked(col('k.by_id'), sql`${me.id}`, sql`p.user_id = ${me.id}`), asked(col('p.user_id'), col('p.user_id'), sql`k.by_id = ${me.id}`),
