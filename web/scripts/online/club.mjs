@@ -59,7 +59,7 @@ try {
     await boss.dialog.waitFor({ state: 'detached' })
     await boss.page.getByRole('link', { name: 'See the day' }).first().click()
     await boss.page.waitForURL(/#\/clubday\//)
-    await boss.page.waitForTimeout(500)
+    await boss.page.waitForFunction(() => document.querySelector('.cd-head h1')?.getBoundingClientRect().width > 250).catch(() => {})   // told of below
     const wide = await boss.page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().width)
     return /1\. one_\w+ \d:\d\d\.\d{3}\n2\. two_\w+ \+0\.0\d\d\n3\. three_\w+ \S+\nToo close for GPS to tell: one_/.test(words) && !/http/.test(words) && wide > 250 || `${words}, ${wide}`
   })
@@ -87,12 +87,16 @@ try {
   await line('who runs it is said to whoever is in it', async () => { await sam.on('radio', 'Drivers').click(); const first = sam.page.locator('.gr-people li').first(); await first.waitFor(); return new RegExp(`pia_${salt}[^]*Runs the club`).test(await first.innerText()) || await first.innerText() })
   await line('and all of its drivers are to be had there', async () => { await sam.on('button', 'Show all 16').click(); await sam.page.locator('.gr-people li').nth(15).waitFor(); return await sam.page.locator('.gr-people li').count() === 16 || `${await sam.page.locator('.gr-people li').count()}` })
   await line('a name in the news leads to the person', async () => { await sam.go(`#/club/${club.id}`); await sam.page.getByRole('region', { name: 'Club news' }).getByRole('link', { name: `pia_${salt}` }).first().click(); await sam.page.waitForURL(new RegExp(`#/u/pia_${salt}`)) })
-  await line('a lap for followers alone is not offered to the club', async () => { await sam.go(`#/lap/${own.id}`); await sam.on('button', 'Send').click(); await sam.dialog.getByRole('button', { name: 'Copy link' }).waitFor(); await sam.page.waitForTimeout(500); return !(await sam.dialog.getByRole('button', { name: /^Tell / }).count()) || 'it is' })
+  await line('a lap for followers alone is not offered to the club', async () => { await sam.go(`#/lap/${own.id}`); await sam.on('button', 'Send').click(); await sam.dialog.getByRole('button', { name: 'Copy link' }).waitFor(); await sam.page.waitForTimeout(500); return !(await sam.dialog.getByRole('button', { name: /^Tell / }).count()) || 'it is' })   // nothing is to come: its clubs, once they have answered
 
   await out.go(`#/club/${club.id}`)
   await line('whoever is not in it is told that plans are for its drivers, and sees none', async () => { await out.page.getByText('Join to see its dates, its news and any race days').waitFor(); const all = await out.page.getByRole('main').innerText(); return !all.includes('Drive on') && !/Runs the club/.test(all) || all })
   const top = await out.page.evaluate(async (id) => (await (await fetch('/api/more/clubs/top', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: id }) })).json()).value, club.id)
   ok('nor does the server say who runs it', top.id === club.id && !('by' in top))
+  // SRV-103: the club at its track, and its next day there for whoever is in it.
+  const here = async (p) => { await p.go(`#/track/${drive.track.id}`); const row = p.page.locator('.tp-place > div', { hasText: `Kerb ${salt}` }); await row.waitFor(); return (await row.innerText()).replace(/\s+/g, ' ') }
+  await line('the track’s page has the next day of one’s club', async () => { const t = await here(sam); return new RegExp(`^Here [A-Z][^,]*,? .*with your club, Kerb ${salt}`).test(t) && !/Clubs?: Kerb/.test(t) || t })
+  await line('and to anybody else the club, and no day', async () => { const t = await here(out); return /Members see (its|their) days/.test(t) && !t.includes('your club') && !/, with/.test(t) || t })
   await out.shot('out')
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

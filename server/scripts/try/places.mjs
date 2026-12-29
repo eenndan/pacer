@@ -21,6 +21,10 @@ ok('a short one is whole', senior.pages === 1 && senior.next === null && str(sen
 const mid = laps[70], want = await whole(nobody), near = await nobody.ask('more/boards/near', track, {}, { first: 1, timeS: mid.lapTimeS, userId: all.length && laps[20].author.id })
 const same = (l) => JSON.stringify(l) === JSON.stringify(want.filter((e) => l.some((x) => x.post.id === e.post.id)))
 ok('around a lap: the first, twenty ahead, ten behind, and around a driver, with their lines and in order', near.total === N && same(near.rows) && [0, 16, 24, 50, 70, 80].every((i) => near.rows.some((e) => e.post.id === want[i].post.id)) && !near.rows.some((e) => [1, 15, 25, 49, 81].some((i) => e.post.id === want[i].post.id)))
+{ // SRV-103: of a leaderboard longer than a page, where the middle of it is; it goes with the first page alone.
+  const b = await nobody.ask('more/boards/board', track, {}, null), t = want.map((e) => e.post.lapTimeS), off = Math.floor(t.length / 4)
+  ok('between which times the middle half of all drivers are', JSON.stringify(b.middle) === JSON.stringify({ from: t[off], to: t[t.length - 1 - off], n: t.length - 2 * off, of: t.length }) && !('middle' in await nobody.ask('more/boards/board', track, {}, b.next)))
+}
 const own = await all[40].ask('more/boards/near', track, {}, { first: 2 })
 ok('the first two and one\'s own', own.rows.length === 3 && own.rows[2].post.mine && own.rows[2].rank === 41)
 const named = await nobody.ask('more/boards/near', track, {}, { first: 0, q: `places_90x${run}` })

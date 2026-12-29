@@ -23,7 +23,7 @@ import { hasRecordings } from './hasRecordings'
 import { Follow } from './Follow'
 import { byFile } from '../friends/names'
 import { standing } from './gone'
-import { driver, refreshFeed } from './kept'
+import { driver, given, mineIs, refreshFeed } from './kept'
 import { Rest, usePages } from './pages'
 import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
@@ -133,7 +133,7 @@ function Sets(props: { handle: string; name: string }) {
 /** `tab`: what stands under the head in place of the laps. */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab | UserTab }) {
   const { handle, tab } = props, own = !!props.onMe
-  const p = useAsync(() => driver(handle), [handle]), front = useAsync(() => api.userFront(handle), [handle]), [turn, turned] = useState(0)
+  const p = useAsync(() => given(`user ${handle}`, () => driver(handle)), [handle]), front = useAsync(() => given(`front ${handle}`, () => api.userFront(handle)), [handle]), [turn, turned] = useState(0)
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = import.meta.env.VITE_ONLINE ? null : await reader(); return { sample: !!r?.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
   const rings = useLive(async () => (await allRings()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
@@ -193,7 +193,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
 }
 
 export function Me(props: { tab?: MeTab }) {
-  const me = useAsync(async () => ({ is: await api.me() }), [], 'still')
+  const me = useAsync(async () => { const is = await api.me(); mineIs(is?.handle); return { is } }, [], 'still')
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
   if (!me.data && props.tab === 'privacy') return <div class="set-wait" aria-busy="true" aria-label="Loading the settings"><Skeleton w={140} h={30} /><Skeleton h={88} radius={18} /><Skeleton w={120} h={24} /><Skeleton h={290} radius={18} /><Skeleton w={90} h={24} /><Skeleton h={420} radius={18} /></div>

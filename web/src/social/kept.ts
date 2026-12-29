@@ -47,7 +47,7 @@ export interface Watching { items: LapPost[]; next: string | null; done: boolean
 let watched: Watching | null = null
 export const watching = (): Watching | null => watched
 export const keepWatching = (w: Watching): void => void (watched = w)
-export const refreshFeed = (): void => { home.clear(); beside.clear(); watched = null }
+export const refreshFeed = (): void => { home.clear(); beside.clear(); watched = null; early.clear(); seenLap = null }
 let asked: Promise<unknown> = Promise.resolve()
 /** Follows someone, or no longer. The lists that change start over; one opened before the answer waits for it (WEB-165). That it is done is said, with the way back: the button
  *  it was goes from most places (SRV-82). `undone`: the way back was taken. */
@@ -98,6 +98,7 @@ onGone((gone) => {
   if (watched) { without(watched, gone, whereOf(watched.home)); void restood(watched) }
 })
 export function patchFeed(id: string, p: Partial<LapPost>): void {
+  early.delete(`post ${id}`)
   for (const k of [...home.values(), ...(watched ? [watched] : [])]) {
     const q = k.items.find((i) => i.id === id)
     if (q) Object.assign(q, p)
@@ -145,18 +146,46 @@ export function sentKeys(): { take: (what: unknown) => string; back: (what: unkn
   }
 }
 
-/** The laps the address names, asked for beside the files of their page and not after them (SRV-92): on a slow line those take more than a second. */
-const early = new Map<string, Promise<LapPost>>()
-export function askEarly(id: string): void {
-  if (/^open|:/.test(id) || early.has(id)) return
-  const p = api.post(id)
+// What a page will ask, asked for beside its files and not after them (SRV-92): as the address is read, or at the press that leads there (SocialApp.tsx `ahead`, SRV-96). On a slow line each round is a third of a second.
+const early = new Map<string, Promise<unknown>>()
+// Something was written, or the server says that something is another way now (online/wire.ts): what was asked before that is not handed to a page that opens after it.
+addEventListener('pacer:changed', () => early.clear())
+/** `f` now, for whoever asks `given` by that name. */
+export function sooner(name: string, f: () => Promise<unknown>, forMs = 10_000): void {
+  if (early.has(name)) return
+  const p = f()
   p.catch(() => {})   // whoever wants it asks again, and says what is wrong
-  early.set(id, p)
-  setTimeout(() => { if (early.get(id) === p) early.delete(id) }, 30_000)   // nobody came for it: by then it may be another lap's page, or another reader
+  early.set(name, p)
+  setTimeout(() => { if (early.get(name) === p) early.delete(name) }, forMs)   // nobody came for it: by then it may be another way, or another reader
 }
 /** What was asked early is given once; from then on it is asked for as ever. */
-export function postOf(id: string): Promise<LapPost> {
-  const p = early.get(id) ?? Promise.reject()
-  early.delete(id)
-  return p.catch(() => api.post(id))
+export function given<T>(name: string, f: () => Promise<T>): Promise<T> {
+  const p = early.get(name) as Promise<T> | undefined
+  early.delete(name)
+  return p ? p.catch(f) : f()
+}
+export const askEarly = (id: string): void => { if (!/^open|:/.test(id)) sooner(`post ${id}`, () => api.post(id), 30_000) }
+export const postOf = (id: string): Promise<LapPost> => given(`post ${id}`, () => api.post(id))
+
+/** The lap as a list has it that was looked at before: its page begins with that, and has the newest of it a moment later (SRV-96). Not one's own whose film is not there: the list was read before it was
+ *  begun, and "Save a video", pressed on that, never heard of it. */
+export function knownLap(id: string): LapPost | undefined {
+  const p = inLists(id)
+  return p && (p.media?.state === 'ready' || (mine !== undefined && p.author.handle !== mine)) ? p : undefined
+}
+function inLists(id: string): LapPost | undefined {
+  for (const l of [...home.values(), ...(watched ? [watched] : [])]) { const p = l.items.find((x) => x.id === id); if (p) return p }
+  return seenLap?.id === id ? seenLap : undefined
+}
+let seenLap: LapPost | null = null
+export const sawLap = (p: LapPost): void => void (seenLap = p)
+/** Whose this app is, once it was told (null: nobody's): one's own page asks for all of its parts at once then. */
+let mine: string | null | undefined
+export const mineIs = (handle: string | undefined): void => void (mine = handle ?? null)
+export function askMine(): void {
+  if (!mine) return
+  const h = mine
+  sooner(`user ${h}`, () => driver(h))
+  sooner(`front ${h}`, () => api.userFront(h))
+  sooner(`progress ${h}`, () => Promise.all([api.progress(h), api.goals()]))
 }

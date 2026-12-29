@@ -2,6 +2,7 @@
 // A page further down is left for a lap; on the way back its answers are held for as long as a slow line, or a slow machine, holds them. A hand on the page ends it: nobody is thrown about.
 import { chromium } from 'playwright'
 import { sampleDrive } from '../../../server/scripts/client.mjs'
+import { stands } from '../wait-guard.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7)
 let bad = 0
@@ -27,7 +28,7 @@ try {
     late = 0
     await page.goto(`${BASE}/?${Math.random()}${at}`)
     await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 390 && !document.querySelector('main [aria-busy=true]'))
-    await page.waitForTimeout(400)
+    await stands(page, () => document.documentElement.scrollHeight, undefined, { ms: 400 })
     const was = await page.evaluate(async ([h, once]) => { scrollTo(0, 390); const y = scrollY; if (!once) await new Promise((k) => setTimeout(k, 500)); location.hash = h; return y }, [`#/lap/${lap.id}`, once])
     await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
     await page.waitForTimeout(500)
@@ -40,7 +41,7 @@ try {
       else await page.evaluate(() => { const room = document.createElement('div'); room.style.height = '3000px'; document.querySelector('main').append(room); scrollTo(0, 60) })
       await page.waitForFunction(() => !document.querySelector('main [aria-busy=true]'))   // its answers are there, and it could go
     } else await page.waitForFunction((y) => Math.abs(scrollY - y) < 3 && !document.querySelector('main [aria-busy=true]'), was).catch(() => {})
-    await page.waitForTimeout(600)   // and stays
+    await page.waitForTimeout(600)   // nothing is to come: it stays there
     const now = await page.evaluate(() => scrollY)
     if (hand) ok(`${at.split('/')[1] || 'home'}, ${says}: it is let go`, now < was - 50, `${was} became ${now}`)
     else ok(`${at.split('/')[1] || 'home'}, ${says}`, was > 300 && Math.abs(now - was) < 3, `${was} became ${now}`)
