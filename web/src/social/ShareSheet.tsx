@@ -130,6 +130,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const [mine, setMine] = useState<Mine | null>(null), [diary, setDiary] = useState<Diary | undefined>(undefined)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [ownSetup, setSetup] = useState<LapSetup | null>(null)
   const key = useRef(requestKey()).current   // a retry makes no second lap
+  // Before anything is filled in; and again at the press, if it was said only then.
+  const drove = useRef(''), [his, theirs] = useState(!demo), yours = async () => { const who = await asYours(session, drove.current); if (who !== null) { drove.current = who; theirs(!!who) } return who }   // `his`: no best of mine, nor anything said of it as one
+  useEffect(() => { if (!demo) void yours().then((who) => { if (who === null) close() }) }, [])
 
   // ---- the cover
   const [cover, setCover] = useState<Cover>(files.length ? 'video' : 'art'), [frame, setFrame] = useState(0.35), [photo, setPhoto] = useState<HTMLCanvasElement | null>(null)
@@ -218,8 +221,8 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   useEffect(() => { if (step === 2 && !panel) stood.current = JSON.stringify(offered) })
 
   // ---- the words
-  const offer = useMemo(() => (trace && mine?.track === track && tracks
-    ? captionOf({ ...v, lapTimeS: lap.timeS, maxSpeed: trace.maxSpeed, laps: whole ? laps.length : 0 }, mine.laps, mine.from, tokenOf(session)) : ''), [trace, mine, track, tracks, whole, v.vehicleClass, v.conditions, v.visibility])
+  const offer = useMemo(() => (trace && !his && mine?.track === track && tracks
+    ? captionOf({ ...v, lapTimeS: lap.timeS, maxSpeed: trace.maxSpeed, laps: whole ? laps.length : 0 }, mine.laps, mine.from, tokenOf(session)) : ''), [trace, mine, track, tracks, whole, v.vehicleClass, v.conditions, v.visibility, his])
   // Taken, it was true of what the sheet said then: when that changes it goes, and what is true now is offered.
   const used = useRef('')
   useEffect(() => {
@@ -231,7 +234,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // WEB-172: the tyres and the note are the driver's own: they go with a lap only by his press, into the caption, where they can be read.
   const wrote = [summaryLine(diary && { ...diary, conditions: undefined }), diary?.notes?.replace(/\s+/g, ' ')].filter(Boolean).join(' · ').replace(/\s+/g, ' ')
   const add = (more: string) => [caption.trim(), more].filter(Boolean).join(' ')
-  const pb = !demo && mine?.track === track && !!mine.laps.length && mine.laps.every((p) => p.vehicleClass !== v.vehicleClass || p.lapTimeS > lap.timeS) && mine.laps.some((p) => p.vehicleClass === v.vehicleClass)
+  const pb = !demo && !his && mine?.track === track && !!mine.laps.length && mine.laps.every((p) => p.vehicleClass !== v.vehicleClass || p.lapTimeS > lap.timeS) && mine.laps.some((p) => p.vehicleClass === v.vehicleClass)
 
   // Post was pressed, and only then a name was asked for (SRV-101): it says why, and once there is one the lap goes up by itself.
   const [due, owe] = useState(false), [ready, once] = useState(0)
@@ -242,7 +245,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     setBusy(true)
     held.current = true
     say(null)
-    if (!demo && !(await asYours(session))) return setBusy(false)
+    if (!demo && (await yours()) === null) return setBusy(false)
     // Safari deletes what a site kept once it has not been opened for a week, others when the disk is short (WEB-123).
     const lasting = navigator.storage?.persist?.().catch(() => false)
     try {

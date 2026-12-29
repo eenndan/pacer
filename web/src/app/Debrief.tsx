@@ -92,6 +92,7 @@ function Strip({ session: s, pick }: { session: Session; pick: (n: number) => vo
 function Page({ session: s, close, line: asked }: { session: Session; close: (then?: () => void) => void; /** Come to say where laps begin. */ line?: boolean }) {
   const late = useStore((x) => x.late)
   const pb = useStore((x) => x.pb), demo = useStore((x) => !!x.demo)
+  const driver = useStore((x) => x.driver)   // not me: nothing here is a best of mine, or beside a run of mine
   const [stood, setStood] = useState<Standing | null>(null), [prev, setPrev] = useState<SessionRecord | null>(null)
   useEffect(() => {
     let live = true
@@ -122,7 +123,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     return () => { live = false }
   }, [s, demo])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
-  const before = useBefore(s, !demo), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
+  const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
@@ -167,7 +168,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing ? weakly(s.timing, roof) : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), ran = useStore((x) => x.others?.length) && s.stats?.report?.wall ? ` of the run at ${clockOf(s.stats.report.wall)}` : ''
   const left = useStore((x) => x.left)
@@ -223,7 +224,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       <div class="db-lead">
         <LazyPutIn close={close} />
         {left ? <p class="db-weak">{left}</p> : null}
-        {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}</p>}
+        {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}{driver ? `, driven by ${driver}` : ''}</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
         {before ? <SinceRun of={before} s={s} /> : null}

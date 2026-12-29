@@ -27,6 +27,8 @@ export interface AppState {
   /** SRV-100: the drop's recordings, all of them (app/keepOthers.ts); and what of it was no use at all. */
   beside?: import('./keepOthers').Beside | undefined
   left?: string | undefined
+  /** SRV-100: who drove the open recording, where that was somebody else. */
+  driver?: string | undefined
   /** SRV-103: this browser had no room for the open recording's laps, or keeps nothing of it at all. */
   unkept?: 'laps' | 'all' | undefined
   /** SRV-100: what the rules of today would make of the open recording, which was kept before them; and the laps posted from it that it has no more (app/readAgain.ts). */
