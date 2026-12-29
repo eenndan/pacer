@@ -76,6 +76,7 @@
   "more/boards/meet": {"most":1762,"few":604,"nobody":616},
   "more/boards/mine": {"most":22,"few":7,"nobody":4},
   "more/boards/names": {"most":523,"few":515,"nobody":513},
+  "more/boards/near \"many-1\",{\"vehicleClass\":\"Car\"},{\"first\":1,\"timeS\":43.569,\"userId\":\"many-925\",\"b": {"most":881,"few":657,"nobody":654},
   "more/boards/near \"many-1\",{\"vehicleClass\":\"Car\"},{\"first\":1,\"timeS\":43.569,\"userId\":\"many-925\"}": {"most":794,"few":658,"nobody":656},
   "more/boards/near \"many-1\",{},{\"first\":2}": {"most":191,"few":51,"nobody":48},
   "more/boards/pages": {"most":8896,"few":5894,"nobody":5783},
