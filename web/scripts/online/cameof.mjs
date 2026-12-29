@@ -42,8 +42,8 @@ try {
   const c4 = await page.evaluate(() => document.querySelector('.db-find')?.textContent ?? '')
   const say = async (first_, text, ago, key) => { const v = await rob.ask('community/reviews/reviewLap', one.id, { key: `cameof-${key}-${salt}`, notes: [{ atM, kind: 'try', text }], first: first_, summary: text }); await db(`UPDATE reviews SET at = ${Date.now() - ago * DAY} WHERE by_id = (SELECT id FROM users WHERE handle = '${h('rob')}') AND at > ${Date.now() - DAY}`); return v }
   await say(4, `@${h('kim')} In C4 brake 5 m later at a fixed mark, then let it roll to the apex and only then go. Leave the others for now, one thing at a time is enough for a Tuesday.`, 14, 'a')
-  await home(); await add(second); await came.locator('.cn-is').waitFor()
-  const says = await came.locator('.cn-is').innerText(), all = await came.innerText()
+  await home(); await add(second); await came.locator('.cmn-is').waitFor()
+  const says = await came.locator('.cmn-is').innerText(), all = await came.innerText()
   await shot('second')
   ok(`the page after the next recording says what came of it (${c4.slice(0, 20)})`, /^C4 0\.\d\d\ss quicker there since$/.test(says), says)
   ok('against which lap, and whose advice', /On (\d+ \w+|\w+ \d+) against your lap of (\d+ \w+|\w+ \d+), which rob\S* began with\./.test(all), all)
@@ -55,15 +55,15 @@ try {
     await page.evaluate(() => { document.documentElement.style.fontSize = '' }); await page.setViewportSize({ width: 390, height: 844 }) })
   await line('Home says the same', async () => { await home(); const l = page.getByRole('link', { name: /What rob\S* said for C4/ }); await l.waitFor(); await shot('home'); const t = await l.innerText(); return (t.includes(says.slice(3)) && /On (\d+ \w+|\w+ \d+) against your lap of/.test(t)) || t })
   await line('and leads on to the list, which has the same figure once the lap is posted', async () => {
-    await page.evaluate(() => { location.hash = '#/analyse' }); await page.locator('input[type=file]').first().setInputFiles(second); await page.locator('.debrief-btn').click({ timeout: 60_000 }); await came.locator('.cn-is').waitFor(); two = await post(8); await page.evaluate(() => { location.hash = '#/me?progress' }); const s = page.locator('.soc-progress .cm-said'); await s.getByText('Helped', { exact: true }).waitFor(); await shot('list'); const t = await s.locator('.cm-what').first().innerText(); return t.includes(says.slice(3)) || `${t} | ${says}`
+    await page.evaluate(() => { location.hash = '#/analyse' }); await page.locator('input[type=file]').first().setInputFiles(second); await page.locator('.debrief-btn').click({ timeout: 60_000 }); await came.locator('.cmn-is').waitFor(); two = await post(8); await page.evaluate(() => { location.hash = '#/me?progress' }); const s = page.locator('.soc-progress .cm-said'); await s.getByText('Helped', { exact: true }).waitFor(); await shot('list'); const t = await s.locator('.cm-what').first().innerText(); return t.includes(says.slice(3)) || `${t} | ${says}`
   })
   await line('a day in the rain is asked about first, and then says nothing of it', async () => {
     await home(); await add(rain); await page.getByText('Was the track wet?').waitFor(); await page.waitForTimeout(1500);   // nothing is to come: what came of it, before it is said whether it rained
-    if (await came.locator('.cn-is').count()) return 'it says what came of it before it knows'
+    if (await came.locator('.cmn-is').count()) return 'it says what came of it before it knows'
     await page.getByRole('button', { name: 'Wet', exact: true }).click(); await came.getByText(/Nothing new: it was wet on /).waitFor(); await shot('rain'); const t = await came.innerText(); return (/C4 Nothing new: it was wet on /.test(t) && t.includes(`: ${says.slice(3)}.`)) || t
   })
   await line('an older recording that is opened again is judged by its own day', async () => {
-    await home(); await page.evaluate(() => { location.hash = '#/analyse' }); await page.locator('input[type=file]').first().setInputFiles(second); await page.locator('.debrief-btn').click({ timeout: 60_000 }); await came.locator('.cn-is').waitFor(); await page.waitForTimeout(800);   // nothing is to come: another answer after the first
+    await home(); await page.evaluate(() => { location.hash = '#/analyse' }); await page.locator('input[type=file]').first().setInputFiles(second); await page.locator('.debrief-btn').click({ timeout: 60_000 }); await came.locator('.cmn-is').waitFor(); await page.waitForTimeout(800);   // nothing is to come: another answer after the first
     const t = await came.innerText(); return (t.includes(says) && !/wet/i.test(t)) || t
   })
   await line('a quicker run of that day is what counts for it, and it is said', async () => {

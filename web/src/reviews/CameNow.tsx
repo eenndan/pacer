@@ -37,30 +37,30 @@ const tone = (c: Came): string => (c.state === 'moved' ? 'gain' : c.state === 'w
 /** `children`: what follows from it. */
 export function CameNow({ s, of, close, children }: { s: Session; of: Came[] | 'wait'; close: (then?: () => void) => void; children?: ComponentChildren }) {
   const c = of === 'wait' ? undefined : of[0]
-  if (of === 'wait') return <section class="cn wait" aria-busy="true" aria-label="Did it work?" />
+  if (of === 'wait') return <section class="cmn wait" aria-busy="true" aria-label="Did it work?" />
   if (!c) return null
   const go = (href: string) => (e: MouseEvent) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); close(() => { location.hash = href }) }, words = c.own ?? c.words, others = of.slice(1).filter((x) => x.days.length)
   // Judged as dry it was "1.2 s slower there since".
-  if (c.ask) return <section class="cn" aria-label="Did it work?"><h3>Did it work? <span>What {c.by} said for C{c.here}</span></h3><p>This is {c.ask.toFixed(1)} s off your best dry lap here. Was the track wet?</p><div class="cn-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void weatherWas(s, k).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></section>
+  if (c.ask) return <section class="cmn" aria-label="Did it work?"><h3>Did it work? <span>What {c.by} said for C{c.here}</span></h3><p>This is {c.ask.toFixed(1)} s off your best dry lap here. Was the track wet?</p><div class="cmn-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void weatherWas(s, k).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></section>
   return (
-    <section class={`cn ${tone(c)}`} aria-label="Did it work?">
+    <section class={`cmn ${tone(c)}`} aria-label="Did it work?">
       <h3>Did it work? <span>{c.own ? 'What you wanted to try' : `What ${c.by} said`} for C{c.here}</span></h3>
-      {words ? <p class="cn-two">“{words}”</p> : null}
-      <p class="cn-is"><b>C{c.here}</b> <strong>{c.says}</strong></p>
+      {words ? <p class="cmn-two">“{words}”</p> : null}
+      <p class="cmn-is"><b>C{c.here}</b> <strong>{c.says}</strong></p>
       {c.against ? <p>{c.against}</p> : null}
       {c.did ? <p>{c.did}</p> : null}
       {c.more ? <p>{c.more}</p> : null}
       {c.here !== c.n ? <p>It is C{c.n} on the track’s own map, and in what {c.by} wrote.</p> : null}
       {c.later && !c.own ? <p>{c.by} changed these words after you had driven.</p> : null}
       {children}
-      <details class="cn-more"><summary>More on C{c.here}<Icon name="caret-down" size={16} /></summary>
+      <details class="cmn-more"><summary>More on C{c.here}<Icon name="caret-down" size={16} /></summary>
         {words.length > SHORT ? <q>{words}</q> : null}
         {c.days.length > 1 ? <><h4>Each day against that lap</h4><ul>{c.days.map((d) => <li key={d.on}><b>{d.on}</b><span class={d.gain ? 'gain' : undefined}>{d.says}</span></li>)}</ul></> : null}
         {c.left ? <a href={c.left.href} onClick={go(c.left.href)}>{c.left.says}<Icon name="caret-right" size={16} /></a> : null}
         <a href={to.review(c.review)} onClick={go(to.review(c.review))}>All that {c.by} said<Icon name="caret-right" size={16} /></a>
       </details>
       {others.length ? <details><summary>{others.map((x) => `C${x.here}`).join(' and ')} from before<Icon name="caret-down" size={16} /></summary><ul>{others.map((x) => <li key={x.n}><b>C{x.here}</b><span class={x.state === 'moved' ? 'gain' : undefined}>{x.says}{x.against ? <small>{x.against}</small> : null}</span></li>)}</ul></details> : null}
-      <a class="cn-all" href="#/me?progress" onClick={go('#/me?progress')}>All you were told, and what came of it<Icon name="caret-right" size={16} /></a>
+      <a class="cmn-all" href="#/me?progress" onClick={go('#/me?progress')}>All you were told, and what came of it<Icon name="caret-right" size={16} /></a>
     </section>
   )
 }

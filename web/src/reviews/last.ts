@@ -3,4 +3,4 @@ import { collection, type Kept } from '../community/store'
 export const LAST = '~last-came'
 /** `last`: what came of it. `said`: what was advised since, as Home saw it last: it stands there at once, and nothing moves. */
 export interface Last extends Kept { /** When it was driven. */ at: number; n: number; by: string; says: string; tone: string; against: string; track: string; /** Of what was advised. */ review: string }
-export const lasts = collection<Last>(LAST)
+export const lasts = collection<Last>('~last-came')
