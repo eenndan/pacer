@@ -122,7 +122,7 @@ export default function Usual({ st }: { st: Studio }) {
       {first ? <p><b>C{first.n}</b> {told(here!.odd, first)}.</p> : null}
       {reads ? <p class="k-meta">Your other laps’ films are being read, for one that was quicker in a corner.</p> : null}
       {/* To the tenth: with that lap on the table the corner is measured anew, and comes out a few hundredths off. */}
-      {x && own ? 'lap' in x ? <button type="button" class="k-btn small" onClick={() => void show(st, x.lap)}><Icon name="play" fill size={16} />Lap {x.lap.key.slice(5)} was {(x.lap.by[1]! / 1000).toFixed(1)}{'\u00a0'}s quicker in C{x.lap.n} than {nameIn(slots, own)}</button>
+      {/* In tenths: here all laps lie on one line, and the comparison it opens lays the two on each other (0.36 s, and 0.38 there; SRV-97.37). */}{x && own ? 'lap' in x ? <button type="button" class="k-btn small" onClick={() => void show(st, x.lap)}><Icon name="play" fill size={16} />Lap {x.lap.key.slice(5)} was {(x.lap.by[1]! / 1000).toFixed(1)}{'\u00a0'}s quicker in C{x.lap.n} than {nameIn(slots, own)}</button>
         : <a class="k-btn small" href={x.rival.href}><Icon name="square-split-horizontal" size={18} />{x.rival.name} is {s2(1000 * x.rival.at!.byS)} quicker in C{x.rival.at!.n}</a> : null}
       {c && here && here.most > 1 ? <button type="button" class="k-btn small us-all" {...sheet.near} onClick={() => void sheet().then((m) => m.openSheet({ title: `Every lap through C${c.n}`, tall: 0.9 }, (close) => <Always st={st} corner={c} bare close={close} />), console.error)}><Icon name="chart-line" size={18} />Every lap through C{c.n}</button> : null}
     </div>
