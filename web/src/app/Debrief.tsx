@@ -170,6 +170,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
+  const left = useStore((x) => x.left)
   const steady = rough(good) && !!s.steady
   const level = good && goodSays(good), missed = joinedSays(joinedOf(s.laps), best.timeS, lapTime)
   const speeds = (() => { let lo = Infinity, hi = 0; for (let i = best.startIdx; i <= best.endIdx; i++) { lo = Math.min(lo, s.speed[i]!); hi = Math.max(hi, s.speed[i]!) } return [lo, hi].map((v) => Math.round(v * U.kmh)) })()
@@ -230,6 +231,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         <div role="status"><LazyNewer class="db-weak db-line" close={close} /></div>
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
+        {left ? <p class="db-weak">{left}</p> : null}
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
         {s.track.unlike && !s.track.name ? <p class="db-weak db-line">Not the layout of {s.track.unlike}, though it is there: its best times stay apart from these.</p> : null}

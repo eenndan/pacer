@@ -24,6 +24,10 @@ export interface AppState {
   aside?: string
   /** SRV-103: the recordings of that drop that can be opened as well, by their names; app/boot.ts openOther. */
   others?: string[]
+  /** SRV-100: which of them are in the library already; that they are being put there, and those that could not be (app/keepOthers.ts); and what of the drop was no use at all. */
+  othersKept?: boolean[] | undefined
+  keeping?: { at: number; of: number; lost: string[] } | undefined
+  left?: string | undefined
   /** SRV-103: this browser had no room for the open recording's laps, or keeps nothing of it at all. */
   unkept?: 'laps' | 'all' | undefined
   /** SRV-100: what the rules of today would make of the open recording, which was kept before them; and the laps posted from it that it has no more (app/readAgain.ts). */

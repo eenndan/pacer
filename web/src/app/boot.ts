@@ -80,6 +80,8 @@ export function onSessionReady(session: Session): void {
 
 let worker: Worker | null = null
 /** SRV-103: everything that was handed over with the open recording, and one file of each other in it: that is opened by it. */
+/** SRV-100: put into the library without being opened (app/keepOthers.ts): opened, they begin on the first page as any new one. */
+export const unopened = new Set<string>()
 let dropped: ChapterFile[] = [], another: ChapterFile[] = []
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
@@ -152,12 +154,13 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
       const chapters = m.chapters.map((k) => files[k]!)
       dropped = files
       another = (m.others ?? []).map(([, of]) => files[of[0]!]!)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), began: m.began, plain: m.plain?.map((k) => files[k]!) })
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), left: m.left, began: m.began, plain: m.plain?.map((k) => files[k]!) })
       // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
-      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
+      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (m.began ? unmix(m.session.key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => { const r = homeOf(all, m.session.key, refsOf(chapters)); return !!r && !unopened.delete(r.id) })
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
+      if (another.length) void import('./keepOthers').then((k) => k.look(dropped, another)).catch(console.warn)
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
       void Promise.all([debrief(), had, toFriend(m.session, !!demo)]).then(([d, is, friend]) => { d.place(m.session); if (friend === true) return; if (!is) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
@@ -240,10 +243,12 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, others: undefined, began: undefined, unkept: undefined, older: undefined, stale: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, othersKept: undefined, keeping: undefined, left: undefined, began: undefined, unkept: undefined, older: undefined, stale: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts, want)
 }
+/** SRV-100: the others of the drop, into the library. */
+export const keepOthers = async (): Promise<void> => (await import('./keepOthers')).keepOthers(dropped, another, bootOpts.dir)
 /** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
 export function openOther(k: number): void {
   if (exporting()) return say('Export in progress: open the other recording when it is done.')

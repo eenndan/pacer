@@ -263,6 +263,33 @@ export default {
     await page.waitForTimeout(1500)
     expect(await since.count() === 0, 'a run is held against one that came after it')
   } },
+  // A day of six files, of two cameras by the same names and two drivers, one of them cut off in the copy: one opened, and the three other good ones were gone with the page (SRV-100).
+  'day-of-six-files': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
+    const made = (n, chapter, lateS, by = 0, part = 1) => { const b = otherKart(new Uint8Array(readFileSync(RECORDING[chapter - 1])), lateS, by); return { name: `GX0${chapter}${n}.MP4`, mimeType: 'video/mp4', buffer: Buffer.from(b.subarray(0, Math.floor(b.length * part))) } }
+    const day = [made('0101', 1, 0), made('0101', 2, 0), made('0102', 1, 5400), made('0103', 1, 7200, 2e-5), made('0105', 1, 1800, 2e-5), made('0104', 1, 9000, 2e-5, 0.6)], sheet = page.locator('dialog.debrief')
+    const rows = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache']), r = t.objectStore('sessions').getAll(), c = t.objectStore('cache').getAll(); t.oncomplete = () => { o.result.close(); ok(r.result.map((x) => ({ key: x.key, files: x.chapters.length, laps: x.lapTimes, g: !!c.result.find((y) => y.id === x.id)?.session.g })).sort((x, y) => (x.key < y.key ? -1 : 1))) } } }))
+    step('what is of no use is named, and what to do')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(day)
+    await sheet.getByText('Left out: GX010104.MP4 (incomplete copy). Copy it from the card again.').waitFor({ timeout: 40_000 })
+    step('the others are kept by a press')
+    const best = await sheet.locator('.db-time').innerText()
+    await sheet.getByRole('button', { name: 'Keep all 3 in the library' }).click()
+    await sheet.getByText('They are in your library too.').waitFor({ timeout: 60_000 })
+    const kept = await rows()
+    expect(`${kept.map((k) => `${k.key}:${k.files}:${k.laps.length > 0}:${k.g}`)}` === 'GX0101:2:true:true,GX0102:1:true:true,GX0103:1:true:true,GX0105:1:true:true', `kept: ${JSON.stringify(kept)}`)
+    expect(await sheet.locator('.db-time').innerText() === best, 'the open one is another now')
+    step('as if each had been opened')
+    await sheet.getByRole('button', { name: /^Open recording 0101/ }).click()
+    await sheet.getByText(/^These laps are of GX010101\.MP4 \+1/).waitFor({ timeout: 40_000 })
+    await sheet.getByText('They are in your library too.').waitFor()
+    const after = await rows()
+    expect(JSON.stringify(after) === JSON.stringify(kept), `opened, it is ${JSON.stringify(after)}; it was kept as ${JSON.stringify(kept)}`)
+    await page.goto('about:blank')
+    await go('#/library')
+    await page.getByText('4 recordings').waitFor()
+  } },
   // Kept by an older build, whose best lap was several in one: what the rules of today would change is said, once, and a press does it. What the driver set and wrote stays, and what was posted keeps its time (SRV-100).
   'kept-laps-read-again': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
