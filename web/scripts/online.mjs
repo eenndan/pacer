@@ -79,7 +79,7 @@ const WALKS = {
   cameof: { s: 57 },
   coach: { s: 45 },
   notices: { s: 44 },
-  organiser: { s: 17 }, weekend: { s: 35 },
+  organiser: { s: 17 }, weekend: { s: 35 }, keeper: { s: 30 },
   outlasts: { s: 108 },
   outside: { s: 31 }, firstvisit: { s: 30 }, race: { s: 50 }, clubdays: { s: 40 }, contests: { s: 15 }, 'laid-out': { s: 20 }, person: { s: 45, own: true },
   pictures: { s: 93 },

@@ -46,6 +46,8 @@ type Tip = typeof import('./qualityTip')
 let tipP: Promise<Tip> | null = null
 type Ruler = import('./lapRuler').LapRuler
 let rulerP: Promise<typeof import('./lapRuler')> | null = null
+/** A press by itself waits for the picture that is on its way, or for the file: so often, times 40 ms (videoSync.ts stepFrame). With the keys on the bar it was lost (SRV-94). */
+const OWED = 250
 const HEAD_W = 14 // app.css .seek-head: the handle the ruler's bracket must clear
 
 declare global {
@@ -168,7 +170,7 @@ export function Player(props: PlayerProps) {
       release: () => {
         if (resume) sync.play()
       },
-      frame: (n) => void sync.stepFrame(n, propsRef.current.fps, ...bar.range),
+      frame: (n, held) => void sync.stepFrame(n, propsRef.current.fps, ...bar.range, held ? 0 : OWED),
     })
     barRef.current = bar
     let ruler: Ruler | null = null
@@ -287,7 +289,7 @@ export function Player(props: PlayerProps) {
     const sync = syncRef.current, bar = barRef.current
     if (!sync || !bar) return
     e.preventDefault()
-    sync.stepFrame(e.key === 'ArrowRight' ? 1 : -1, props.fps, ...bar.range, e.repeat ? 0 : 250 /* times 40 ms */)
+    sync.stepFrame(e.key === 'ArrowRight' ? 1 : -1, props.fps, ...bar.range, e.repeat ? 0 : OWED)
   }
 
   // The <video> stays mounted after a failure (hidden) so a new session can try again.

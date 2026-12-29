@@ -45,7 +45,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git fetch -q --depth 1 origin "$from" || true; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; else from=$BEFORE; git cat-file -e "$from^{commit}" 2> /dev/null || git fetch -q --depth 1 origin "$from" || true; fi   # fetched so though it is there, the history ends at it, and no merge before it was found
           git diff --no-renames --name-only "$from" HEAD > "$RUNNER_TEMP/files" || echo .github/workflows/web.yml > "$RUNNER_TEMP/files"
           # By what each job reads (web/scripts/what.mjs, SRV-94): web, core, rest, server and online, each true or false. `online` is not left out after a merge, as the
           # others are below: all of the longer of these walks go on a push alone.
