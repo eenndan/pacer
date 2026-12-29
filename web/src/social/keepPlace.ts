@@ -76,6 +76,9 @@ function settle(): void {
   const waited = now - spot.since
   if (el.isConnected && el.matches(':disabled') && waited < OFF_MS) return later()
   if (waited < LOAD_MS && root.querySelector('[aria-busy=true]')) return later()
+  // What is about the same thing, drawn anew: a driver whose time was put right in the sheet over the list stood in another row, and Enter opened whoever had come into theirs (SRV-105).
+  const same = el.dataset.spot && [...root.querySelectorAll<HTMLElement>('[data-spot]')].find((e) => e.dataset.spot === el.dataset.spot && able(e))
+  if (same) return goTo(same)
   const last = spot.before.find(able), box = spot.boxes.find((b) => b.isConnected), from = last && (!box || box.contains(last)) ? last : box ?? last, w = from && walk(root, from)
   let next: HTMLElement | null = null
   while (w && (next = w.nextNode() as HTMLElement | null) && !able(next));
@@ -112,10 +115,22 @@ addEventListener('focusin', (e) => {
   const at = place(el)
   if (!el.matches(':focus-visible')) { drop(); pressed = { ...at, quiet: true }; return }
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
-  if (going) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  if (going) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); clear(el) }
   going = false
   take(hand ? { ...at, quiet: true } : at)   // a field shows its focus to a finger too
 }, true)
+/** Out from under what stands still over the page: a note was taken out of a review whose words and button both lay under the panel at its foot (WCAG 2.4.11). */
+function clear(el: HTMLElement): void {
+  const r = el.getBoundingClientRect(), hit = r.height && r.height < innerHeight / 2 ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null
+  if (!hit || hit.contains(el) || el.contains(hit)) return
+  let over: Element | null = hit
+  while (over && !/sticky|fixed/.test(getComputedStyle(over).position)) over = over.parentElement
+  if (!over || over.contains(el) || over.matches('dialog')) return
+  const o = over.getBoundingClientRect(), by = o.top + o.height / 2 > r.top + r.height / 2 || o.bottom >= innerHeight - 1 ? r.bottom - o.top + 12 : r.top - o.bottom - 12
+  let box = el.parentElement
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
+  ;(box ?? document.scrollingElement!).scrollBy({ top: by, behavior: 'instant' })
+}
 function take(at: Spot): void {
   if (!spot) watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] })
   spot = at

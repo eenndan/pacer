@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { modal } from '../kit/modal'
 import { LEVEL_S } from '../analysis/quickest'
 import { toSecond } from '../analysis/typical'
-import { degraded, lowGps } from '../analysis/timing'
+import { degraded } from '../analysis/timing'
 import type { Session } from '../contracts'
 import { recordingOf, standing, unsure, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
@@ -18,7 +18,7 @@ import { joinedOf, joinedSays } from '../analysis/joined'
 import { cornersOver } from '../analysis/focus'
 import { Icon } from '../kit/Icon'
 import { prefill } from '../store/focus'
-import { stops, unseen } from '../analysis/unseen'
+import { roofed, stops, unalike, unseen, weakly } from '../analysis/unseen'
 import { asGood, goodSays, rough } from './asGood'
 import './debrief.css'
 import { lapArt } from './debriefArt'
@@ -165,8 +165,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const bar = first && phasesOf(s, first[0])
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
-  const weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing && degraded(s.timing) ? (lowGps(s.timing) ? 'GPS was weak here: times are less certain' : 'Estimated timing') : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps), ...stops(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing ? weakly(s.timing, roof) : ''
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), began = useStore((x) => x.began) ?? '', n = useStore((x) => x.others?.length), others = n && `These laps are of ${s.name}${began}. You chose ${n > 1 ? 'others' : 'another recording'} with it.`
   const steady = rough(good) && !!s.steady
@@ -231,7 +231,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
         {s.track.unlike && !s.track.name ? <p class="db-weak db-line">Not the layout of {s.track.unlike}, though it is there: its best times stay apart from these.</p> : null}
-        {s.track.provisional && !demo && !before && !s.track.unlike ? <Elsewhere /> : null}
+        {s.track.unpassed && !s.track.name ? <p class="db-weak db-line">GPS hardly ever caught the start line of {s.track.unpassed}, or this is another layout of it. Laps begin elsewhere here, and its best times stay apart from these.</p> : null}
+        {s.track.provisional && !demo && !before && !s.track.unlike && !s.track.unpassed ? <Elsewhere /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (

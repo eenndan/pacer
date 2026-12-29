@@ -41,14 +41,33 @@ ok('a lap with a note, which stays', full.items[0].note === 'the line' && (await
 ok('private is nobody else’s', await bob.fails('not-found', C('collectionOf'), set.id) && await bob.fails('not-found', C('collect'), set.id, a.id) && !(await bob.ask(C('collections'), a.author.handle)).some((s) => s.id === set.id))
 await amy.ask(C('putCollection'), { id: set.id, title: 'All', visibility: 'public' })
 ok('public is everybody’s to see, not to change', (await nobody.ask(C('collectionOf'), set.id)).items.length === 1 && (await nobody.ask(C('collections'))).some((s) => s.id === set.id) && await bob.fails('forbidden', C('removeCollection'), set.id) && await bob.fails('forbidden', C('putCollection'), { id: set.id, title: 'x', visibility: 'public' }))
+{
+  await amy.ask(C('collect'), set.id, a.id); const [p1, p2] = [b.id, a.id], ids = (s) => s.items.map((i) => i.post.id).join()
+  ok('put in another order; what is not named stays in its place', ids(await amy.ask(C('orderLaps'), set.id, [p2, 'no-such', p1])) === [p2, p1].join() && ids(await nobody.ask(C('collectionOf'), set.id)) === [p2, p1].join() && ids(await amy.ask(C('orderLaps'), set.id, [p1])) === [p2, p1].join())
+  ok('by whose it is alone, and of nothing else', await bob.fails('forbidden', C('orderLaps'), set.id, [p1]) && await amy.fails('invalid', C('orderLaps'), set.id, 'x') && await amy.fails('invalid', C('orderLaps'), set.id, [{ a: 1 }]))
+  const said = await bob.ask(C('looked'), set.id), hers = await amy.ask(C('collectionOf'), set.id)
+  ok('who says that they looked: told to whose it is, and to nobody else', said.looked === true && !said.lookers && hers.lookers.length === 1 && hers.lookers[0].user.id === b.author.id && !JSON.stringify([await eve.ask(C('collectionOf'), set.id), await nobody.ask(C('collectionOf'), set.id), await eve.ask(C('collections'), a.author.handle)]).match(/looked|lookers/))
+  ok('opened is not looked; nor by whose it is, nor signed out', await amy.fails('forbidden', C('looked'), set.id) && await nobody.fails('signed-out', C('looked'), set.id) && (await amy.ask(C('collectionOf'), set.id)).lookers.length === 1)
+  const eveIs = await eve.ask('social/me'); await eve.ask(C('looked'), set.id); const eves = async () => (await amy.ask(C('collectionOf'), set.id)).lookers.some((w) => w.user.id === eveIs.id), is = [await eves()]
+  await amy.ask('social/block', eveIs.handle, true); is.push(await eves()); await amy.ask('social/block', eveIs.handle, false); await eve.ask('social/block', a.author.handle, true); is.push(await eves()); await eve.ask('social/block', a.author.handle, false); is.push(await eves())
+  await amy.ask(C('putCollection'), { id: set.id, title: 'All', visibility: 'followers' }); is.push(await eves()); await amy.ask(C('putCollection'), { id: set.id, title: 'All', visibility: 'public' })
+  ok('blocked either way, or not to see it any more: not named', is.join() === 'true,false,false,true,false', is.join())
+  await eve.ask('social/removeAll'); ok('all of hers taken back: that word too', !(await eves()))
+  await amy.ask(C('orderLaps'), set.id, [p1, p2]); const t = await amy.ask('community/messages/startThread', [eveIs.handle]), first = async () => (await amy.ask('community/messages/messages', t.id)).items.find((m) => m.attach?.ref.id === set.id).attach.laps.map((l) => l.id).join()
+  await amy.ask('community/messages/send', t.id, { text: 'Look', attach: { kind: 'collection', id: set.id } }); const was = await first(); await amy.ask(C('orderLaps'), set.id, [p2, p1])
+  ok('its card in a message goes by its order', was === [p1, p2].join() && await first() === [p2, p1].join())
+  await amy.ask(C('putCollection'), { id: set.id, title: 'All', visibility: 'private' })
+  ok('no more to be seen: said it cannot be, taken back it can', await eve.fails('not-found', C('looked'), set.id) && await bob.fails('not-found', C('looked'), set.id, false) && !(await amy.ask(C('collectionOf'), set.id)).lookers.length)
+}
 await amy.ask(C('removeCollection'), set.id)
 ok('gone', await amy.fails('not-found', C('collectionOf'), set.id))
 
 // ---- reviews
 const ask = { postId: a.id, vs: b.id, ask: `Where? ${run}`, to: { handles: [b.author.handle] } }, q = await amy.ask(R('askReview'), { ...ask, key })
 ok('asked once, of one', q.state === 'open' && q.mine && q.to.users[0].id === b.author.id && q.corners.length <= 2 && (await amy.ask(R('askReview'), { ...ask, key })).id === q.id && (await bob.ask(R('reviews'), 'asked')).items.some((k) => k.id === q.id))
+{ const five = await amy.ask(R('askReview'), { ...ask, ask: `Five? ${run}`, corners: [1, 2, 3, 4, 5], key: crypto.randomUUID() }); ok('SRV-104.35: of a stretch, five corners', five.corners.join() === '1,2,3,4,5'); await amy.ask(R('closeReview'), five.id) }
 ok('nobody else has it', await eve.fails('not-found', R('reviewRequest'), q.id) && await eve.fails('not-found', R('sendReview'), q.id, { notes: [{ atM: 1, kind: 'try', text: 'x' }], first: 1, summary: '' }) && !(await eve.ask(R('reviews'), 'open')).items.some((k) => k.id === q.id))
-ok('refused', (await Promise.all([{ to: {} }, { to: { handles: [a.author.handle] } }, { corners: [0] }, { corners: [1, 2, 3, 4] }, { ask: '' }, { vs: far.id }].map((o) => amy.fails('invalid', R('askReview'), { ...ask, ...o })))).every(Boolean) && await bob.fails('forbidden', R('askReview'), ask) && await amy.fails('not-found', R('askReview'), { ...ask, to: { clubId: 'nope' } }))
+ok('refused', (await Promise.all([{ to: {} }, { to: { handles: [a.author.handle] } }, { corners: [0] }, { corners: [1, 2, 3, 4, 5, 6] }, { ask: '' }, { vs: far.id }].map((o) => amy.fails('invalid', R('askReview'), { ...ask, ...o })))).every(Boolean) && await bob.fails('forbidden', R('askReview'), ask) && await amy.fails('not-found', R('askReview'), { ...ask, to: { clubId: 'nope' } }))
 const over = { a: a.id, b: b.id, talk }, v = await bob.ask(R('sendReview'), q.id, { notes: [{ atM: 40, kind: 'try', text: 'Later' }, { atM: 10, kind: 'keep', text: 'Good' }], first: 2, summary: 'Start there', spoken: over, sound: await bob.put(sound()) })
 ok('answered, by voice too', (await amy.ask(R('reviewRequest'), q.id)).reviews[0].spoken.talk.words === 'Here.' && (await amy.go(`/media/talk/review/${v.id}`)).status === 200 && (await eve.go(`/media/talk/review/${v.id}`)).status === 404)
 ok('not one’s own; no note, no corner', await amy.fails('forbidden', R('sendReview'), q.id, { notes: [], first: 1, summary: '' }) && await bob.fails('invalid', R('sendReview'), q.id, { notes: [], first: 1, summary: '' }) && await bob.fails('invalid', R('sendReview'), q.id, { notes: [{ atM: 1, kind: 'try', text: 'x' }], first: 0, summary: '' }))

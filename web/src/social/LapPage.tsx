@@ -16,6 +16,7 @@ import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { posted } from '../kit/time'
+import { soon } from '../kit/soon'
 import { toast } from '../kit/toast'
 import { savedSays } from './savedSays'
 import type { Drawing } from '../compare/drawing'
@@ -51,9 +52,11 @@ import { FromFile, OfLogger, Remove, mayShow } from './OwnPost'
 import { type Ref, type Refs, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { SetupLine } from './SetupLine'
+import { atFraction, fractionAt } from './maths'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), talk_ = () => import('./Comments').then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
+// The comments' files once the page has settled: on a slow line the app is not put by for later any more (later.ts), and a press on them waited two seconds (SRV-99).
+const thread = soon(() => import('./Comments')), talk_ = () => thread().then((m) => ({ default: m.CommentsSheet })), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices'), aDay = () => import('../days/Line')
 /** The comments beside the lap for good; and only while they are open, as on a tablet and a phone held across: a sheet lay over the film they are about. */
 const WIDE = matchMedia('(min-width: 1000px)'), ROOM = matchMedia('(min-width: 768px)')
 function useWidth(of: MediaQueryList): boolean {
@@ -82,10 +85,10 @@ function useMarks(post: LapPost | undefined) {
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
-  const [soon, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
+  const [lone, come] = useState<LapPost | null>(null), [most, mostly] = useState<Refs | null>(null)
   const page = useAsync(() => { come((was) => (was?.id === props.id ? was : null)); mostly((was) => (was?.post.id === props.id ? was : null)); return loadRefs(props.id, come, mostly) }, [props.id]), whole = page.data
   // All of it but the lap that holds the record, a round of questions sooner, is the page (SRV-99): what is pressed under the picture came more than a second after the lap on an old phone, behind the film. What is held to the record waits for `whole`, and so does an address with a lap to lay over it.
-  const d = whole ?? (most?.post.id === props.id && !props.vs ? most : null), post = d?.post ?? (soon?.id === props.id ? soon : undefined)
+  const d = whole ?? (most?.post.id === props.id && !props.vs ? most : null), post = d?.post ?? (lone?.id === props.id ? lone : undefined)
   const { other, wait } = useOther(whole, props.vs), pick = chosen(whole, props.vs, other)
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
@@ -142,6 +145,27 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     if (!s.playing) s.toggle()
     show()
   }
+  // The keys of Compare, on the lap somebody was sent: Space scrolled the page away, and the arrows did nothing (SRV-101). Only while the picture is in sight: further down Space is the page's own.
+  const byKey = useRef<(e: KeyboardEvent) => void>(() => {}), byHand = useRef(false)
+  byKey.current = (e) => {
+    const el = e.target as HTMLElement, box = root.current?.querySelector('.ls')?.getBoundingClientRect(), s = clip.current
+    if (pen || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !s || !box || box.bottom < 120 || el.closest?.('dialog, input:not(.ls-scrub input), textarea, select, [contenteditable], [role=slider], [role=radiogroup], [role=tablist]') || document.querySelector('dialog[open]')) return
+    const step = (by: number) => { const t = post?.trace.t; if (t) scrub(Math.min(1, Math.max(0, fractionAt(t, Math.min(t.at(-1)!, Math.max(0, atFraction(t, cursor.at) + by)))))) }, i = loop ? corners.findIndex((c) => c.n === loop.n) : -1, digit = /^Digit(\d)$/.exec(e.code)?.[1]
+    const near = (d: 1 | -1) => (i >= 0 ? corners[i + d] : d > 0 ? corners.find((c) => c.enter > cursor.at) : [...corners].reverse().find((c) => c.exit < cursor.at)), to_ = (c?: Corner) => { if (c && c.n !== loop?.n) loopOn(c) }
+    const act = e.key === ' ' ? (!byHand.current && el.closest?.('button, a, [role=button]') ? undefined : toggle) : e.key === 'ArrowRight' && !e.shiftKey ? () => step(1) : e.key === 'ArrowLeft' && !e.shiftKey ? () => step(-1)
+      : e.shiftKey && e.key === 'ArrowDown' ? () => to_(near(1)) : e.shiftKey && e.key === 'ArrowUp' ? () => to_(near(-1)) : digit && !e.shiftKey && corners.length ? () => (digit === '0' ? loop && loopOn(null) : to_(corners.find((c) => c.n === Number(digit)))) : undefined
+    if (!act) return
+    e.preventDefault()
+    if (!e.repeat || e.key.startsWith('Arrow')) act()
+  }
+  useEffect(() => {
+    const off = new AbortController(), on = { signal: off.signal, capture: true }
+    document.getElementById('social')! /* no key leaves it (nav.ts) */.addEventListener('keydown', (e) => byKey.current(e), { signal: off.signal })
+    // What was pressed with the mouse keeps the focus, and Space pressed it once more: then it is the film's, and the button's again after Tab, as in Compare.
+    addEventListener('pointerdown', () => { byHand.current = true }, on)
+    addEventListener('keydown', (e) => { if (e.key === 'Tab') byHand.current = false }, on)
+    return () => off.abort()
+  }, [])
   // It stands still where something is read or said.
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
@@ -172,7 +196,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Where the whole page has them, or the film would begin anew with it.
   if (!d) return <article ref={root} class="lp" aria-busy="true">{title}<div class="lp-main">{stage(false, null)}</div>{side}</article>
   const { mine, open: rec, isMine, record } = d, own = [...mine, ...rec.laps], vsName = !vs ? null : pick.picked ? (isMine ? 'My other lap' : 'My lap') : vs.post?.author.name ?? vs.label
-  const entry = board.data?.rows.find((e) => e.post.id === post.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} driver on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : null
+  // Of a lap that is not its driver's best: how good they are stood three scrolls further down, and whether this one is good was not to be told (SRV-101).
+  const entry = board.data?.rows.find((e) => e.post.id === post.id), best = board.data?.rows.find((e) => e.post.author.id === post.author.id), ranks = entry && !post.demo && post.visibility === 'public' ? board.data!.total === 1 ? `the only ${post.vehicleClass} driver on the leaderboard so far` : `${nth(entry.rank)} of ${plural(board.data!.total, 'driver')}` : best && !post.demo && post.visibility === 'public' && best.post.lapTimeS < post.lapTimeS ? `best public lap here ${lapTime(best.post.lapTimeS)}${board.data!.total > 1 ? `, ${nth(best.rank)} of ${plural(board.data!.total, 'driver')}` : ''}` : null
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   // Two laps are Compare's, a page of its own: gone to, and not put in this one's place, or Back from it left the app where the lap was the first page (SRV-101). Where the analysis has one laid
   // over it that is a step too; from one to another it is the same step.

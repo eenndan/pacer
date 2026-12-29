@@ -25,10 +25,8 @@ if (!Number.isInteger(jobs) || jobs < 1) throw new Error('--jobs takes a whole n
 const root = new URL('..', import.meta.url).pathname, tmp = mkdtempSync(join(tmpdir(), 'pacer-contract-')), outDir = join(tmp, 'page'), code = join(tmp, 'server')
 const TIMEOUT_MS = 120_000
 
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)) })
-  s.on('error', rej)
-})
+/** Below those that the system gives to whatever goes out: one of these was taken before the server had it (as ../server/scripts/own.mjs has it). */
+const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.random() * 20_000); if (await new Promise((ok) => { const s = createServer(); s.once('error', () => ok(false)); s.listen(port, '127.0.0.1', () => s.close(() => ok(true))) })) return port } }
 const late = (ms) => new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms).unref())
 
 let failed = 0, server = null, browser = null
@@ -73,7 +71,7 @@ try {
       const one = async (c) => {
         let own = null
         try {
-          own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : t === 'server' ? await startServer({ seeded, site: outDir, tmp, port: await freePort() }) : null
+          own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : t === 'server' ? await startServer({ seeded, site: outDir, tmp, port: freePort }) : null
           const r = await onPage((p) => p.evaluate(([a, b]) => contract.run(a, b), [t, c]), own?.url)
           for (const m of r.called) called.add(m)
           return `ok    ${t} · ${c}: ${r.said}`

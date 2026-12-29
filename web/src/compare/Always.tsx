@@ -1,6 +1,7 @@
 // Under a corner in full (WEB-284, WEB-306), and in a sheet of its own: how both drivers go through it on every lap there is of them here, and how the
 // quicker drivers do, one lap each.
 // In the chunk of Usual.tsx; the figures: passes.ts, habit.ts.
+import { ofName } from './names'
 import { useState } from 'preact/hooks'
 import { U, hundredths, kmh, lapTime } from '../app/format'
 import { useLive } from '../community/use'
@@ -102,7 +103,7 @@ function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base
   const post = t.slots[them]!.post, name = nameOf(post), passes = [on, ...d.at(c, t.answer.parts[c.part]!)], n = passes.length, than = base === null ? '' : nameOf(t.slots[base]!.post), says = own && tally(passes, own), s = spreadOf(passes), odd = unusual(on, passes.slice(1))
   const play = (p: Pass) => { props.close?.(); void playPass(props.st, c, p.key) }
   return (
-    <section class="hb-part" aria-label={`${name}'s laps in C${c.n}`}>
+    <section class="hb-part" aria-label={ofName(name, `laps in C${c.n}`)}>
       <header><Avatar user={post.author} size={28} /><h3>{name}</h3><span class="k-meta">{n === 1 ? '1 lap here' : d.there > LAPS_MOST ? `${n} laps, evenly from ${d.there}` : `${n} laps here`}</span></header>
       {n === 1 ? <p class="hb-one">One pass: no telling whether it is a habit.</p> : <>
         {odd ? <p class="hb-odd">{unusualSays(name, odd, d.there)}.</p> : null}

@@ -1,4 +1,5 @@
 // What was measured in a corner, in words (WEB-220). Filled in by itself beside a note, and never typed: the lap reviewed against the other.
+import { ASKED_MOST } from './limits'
 import { U, kmh } from '../app/format'
 import type { Place } from '../community/types'
 import type { Spot } from '../messages/places'
@@ -39,5 +40,5 @@ export function topOf(board: readonly LapPost[], lap: LapPost, vs: Pick<LapPost,
   const top = board.find((p) => p.author.id !== lap.author.id)
   return !top || top.id === vs?.id || top.lapTimeS >= lap.lapTimeS ? null : { lap: top, first: board[0] === top }
 }
-/** The corners of a stretch, three at most: those it lies over, or else the one it is a hair beside. */
-export const cornersAt = (all: readonly Spot[], { atM, toM = atM }: Place): number[] => { const over = (by: number) => all.filter((s) => s.toM > atM - by && s.fromM < toM + by), hit = over(0); return (hit.length ? hit : over(5).slice(0, 1)).slice(0, 3).map((s) => s.n) }
+/** The corners of a stretch, so many at most as a request may name: those it lies over, or else the one it is a hair beside. */
+export const cornersAt = (all: readonly Spot[], { atM, toM = atM }: Place): number[] => { const over = (by: number) => all.filter((s) => s.toM > atM - by && s.fromM < toM + by), hit = over(0); return (hit.length ? hit : over(5).slice(0, 1)).slice(0, ASKED_MOST).map((s) => s.n) }

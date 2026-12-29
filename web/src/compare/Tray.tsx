@@ -2,6 +2,7 @@
 // a recording here (SRV-73); dragged onto the first it is the reference.
 import { clockLevel, isLevel, lapLevel, slotLevel } from './level'
 import { gap } from '../app/format'
+import { asMe } from '../community/asMe'
 import { openSend } from '../community/send'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -50,7 +51,7 @@ export function Tray(props: { st: Studio; /** A phone's: the setups stand elsewh
             <span class="who"><b>{/* A phone has no second line: the day, or of one day the hour, stands beside the name. */}{props.bare && mine ? `${name}, ${mine.split(', ').pop()}` : name}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? (name === 'You' ? post.caption : 'Your lap') : [mine, odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : ''].filter(Boolean).join(', ') || 'Lap') : x.local && name === 'You' ? `${post.caption}, reference` : ['Reference', mine].filter(Boolean).join(', ')}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i && slots.length > 2 ? <small data-is={isLevel(d, answer ? Math.max(clockLevel(post, slots[0]!.post), slotLevel(answer, 0, i)) : lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
             </button>
-            {i ? <button type="button" class="cs-ref" aria-label={`Make ${name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
+            {i ? <button type="button" class="cs-ref" aria-label={`Make ${name === 'You' ? 'your lap' : name} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
           </div>
         )
       })}
@@ -89,6 +90,9 @@ export function Share(props: { st: Studio; phone?: boolean }) {
       {talk}{photo}{clip}
     </div>
   }
+  // Of one's own lap, whichever is looked at (SRV-97.19).
+  const asks = slots.some((x) => x.post.mine && !x.local && !x.post.source)
+  const ask = (e: MouseEvent) => void asMe(e.currentTarget as HTMLElement, () => void import('./askOf').then((m) => m.askOf(st)).catch(failed))
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
   const back = file && !slots.some((x) => x.post.mine), best = Math.min(...slots.map((x) => x.post.lapTimeS))
   // Of another's lap that is behind here: to who is ahead there is nothing to teach.
@@ -97,9 +101,11 @@ export function Share(props: { st: Studio; phone?: boolean }) {
     <><div class="cs-share">
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
+      {/* With its word where Send is at the top as well: the bubble alone was guessed at by two of two (SRV-104.35). */}
+      {asks && props.phone ? <button type="button" class="k-btn" aria-label="Ask for a review" onClick={ask}><Icon name="chat-circle-dots" size={20} />Ask</button> : null}
       {talk}
       {photo}{clip}
-      {slots.some((x) => x.post.mine && !x.local && !x.post.source) ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
+      {asks && !props.phone ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={ask}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
     {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
     {import.meta.env.VITE_ONLINE && pupil ? <a class="k-btn cs-review" href={to.review(`lap:${pupil.key}`)}><Icon name="eye" size={20} />Review {pupil.post.author.name.split(' ')[0]}’s lap</a> : null}

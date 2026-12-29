@@ -142,7 +142,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <div class="du-main">
           {lost ? <p class="du-gone k-meta">One of the laps is gone. The result stays.</p> : got ? (
             <>
-              <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} lead={d.format === 'best' && won !== null} way={way} />
+              <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} lead={d.format === 'best' ? won : null} way={way} />
               <GoesBy laps={got.face.answer.laps} />
               <RaceMap face={got.face} users={[d[left].user, d[right].user]} names={names} part={part} window={cut ? [Math.max(0, cut.from - 0.01), Math.min(1, cut.to + 0.015)] : null} end={cut ? endOf(cut) : { s: got.laps[0].lapTimeS - got.laps[1].lapTimeS, level: d.format === 'best' && lead ? (lead.who ? 0.0005 : Infinity) : lapLevel(...got.laps) }} auto />
               {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Too close for GPS to tell' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> <span class="tnum">{(Math.abs(cut.ms) / 1000).toFixed(2)} s</span> quicker</>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}

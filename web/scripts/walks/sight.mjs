@@ -75,10 +75,16 @@ const look = async (page, r, theme, width, wrong, large) => {
   for (const w of bad) wrong.set(`${r}: ${w}`, [...wrong.get(`${r}: ${w}`) ?? [], `${theme} ${width}${large > 16 ? ' large' : ''}`])
   return n
 }
+/** Drawn as it is to be: two frames on, and what moves has come to its end, but for what never does. Not longer than so many ms: a page that is drawn no more is somebody else's to say (../awake.mjs). For a change of theme:
+ *  a fixed tenth of a second for each look was a quarter of the time that these walks took (SRV-94). */
+const drawn = (page) => page.evaluate((most) => Promise.race([new Promise((ok) => setTimeout(ok, most)), (async () => {
+  for (let i = 0; i < 2; i++) await new Promise((ok) => requestAnimationFrame(ok))
+  await Promise.all(document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {})))
+})()]), 600)
 const once = async (page, theme, width) => {
-  if (page.viewportSize().width !== width) { await page.setViewportSize({ width, height: width < 768 ? 844 : 900 }); await page.waitForTimeout(150) }
+  if (page.viewportSize().width !== width) { await page.setViewportSize({ width, height: width < 768 ? 844 : 900 }); await page.waitForTimeout(150) }   // what is painted for a new width comes from a worker, or when the page has nothing to do: no frame tells of it
   await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
-  await page.waitForTimeout(120)
+  await drawn(page)
   // A phone draws a page that is too wide smaller: nothing on it is then where it is measured, and this alone is said. Not innerWidth, which grows with the page.
   const wide = await page.evaluate((w) => { const body = document.querySelector('dialog[open] .k-sheet-body'), out = body ? body.scrollWidth - body.clientWidth : 0; if (out > 1) return `what is in the sheet is ${out} px wider than it`; const over = document.documentElement.scrollWidth - w, e = over > 1 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1 && e.checkVisibility()).at(-1); return over > 1 ? `the page is ${over} px wider than its window${e ? `: ${e.tagName.toLowerCase()}.${e.getAttribute('class')} "${e.textContent.trim().slice(0, 30)}"` : ''}` : '' }, width)
   if (wide) return { n: 0, bad: [wide] }
@@ -271,7 +277,7 @@ export default {
         await on('group', /compared$/).waitFor()
         const { width, height } = page.viewportSize()
         if (width > height) await on('button', 'Leave full screen').click()   // on its side the films fill a phone
-        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', 'Take the note out')
+        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', /^Take the note out/)
         // What was kept from the look before comes a moment after the page, and in place of what is written by then.
         for (let i = 0; i < 9 && !await note.inputValue(); i++) { await note.fill('Brake later'); await page.waitForTimeout(400) }
         const had = await notes.count()

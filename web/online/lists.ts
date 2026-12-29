@@ -11,4 +11,5 @@ export const clubPeople: Own['clubPeople'] = (id) => ask('more/clubs/people', [i
 export const clubIds: Own['clubIds'] = (id) => ask('more/clubs/ids', [id])
 export const challengesPage: Own['challengesPage'] = (state, cursor) => ask('more/challenges/page', [state, cursor])
 export const fewChallenges: Own['fewChallenges'] = () => ask('more/challenges/few')
+export const missedIn: Own['missedIn'] = (c) => ask('more/challenges/missed', [c.id])
 export const lastLike: Own['lastLike'] = async (c) => (await ask<Awaited<ReturnType<Own['lastLike']>> | null>('more/challenges/like', [c.id])) ?? undefined

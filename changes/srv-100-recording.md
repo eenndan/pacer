@@ -49,3 +49,7 @@
   in a corner where it lost time.
 - Web: "Every lap, every corner" shows eight corners at once and names those out of sight, and no
   small print lies over a table any more.
+- Web: under a bridge or in a hall, several laps are no longer one lap, nobody is said to have
+  stopped who drove on, and there are laps where GPS never sees the saved start line.
+- Web: a recording's first page says which laps are left out for rain or another way round, and what
+  holds where GPS drops out at one place in every lap.

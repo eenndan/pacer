@@ -47,7 +47,8 @@ try {
       const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
       ok(`${what} late: it is there, and stays where it is`, held && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${held}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
     }
-    const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
+    // The club is left once its button is gone: there and back at once, a slow machine never drew the list, and the club asked for nothing ("asked 0", SRV-94).
+    const leave = async () => { await boss.go('#/clubs'); await say.waitFor({ state: 'detached' }) }, fresh = async () => { await leave(); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
     await still('the races', 'more/races/of', fresh)
     await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
     await still('the days', 'more/clubs/days', fresh)
@@ -57,11 +58,11 @@ try {
     await still('something of a race is new, and its places', 'more/races/at', () => boss.page.evaluate(() => new BroadcastChannel('pacer.community').postMessage(['races'])))
     await boss.ask('more/races/drop', old); for (const d of await boss.ask('more/clubs/days', club.id)) await boss.ask('more/clubs/drop', d.id)
     // One that never comes takes the news with it for a while only.
-    await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
+    await leave(); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
     ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
 
     now('two laps go with it')
-    await boss.go('#/clubs'); await boss.go(here); await cid.go(here)
+    await fresh(); await cid.go(here)
     const { sampleDrive } = await import('../../../server/scripts/client.mjs'), g = await sampleDrive(); delete g.trace.openMs
     for (const k of [1, 1.01]) await boss.ask('social/share', { track: { name: `Two ${salt}` }, lapTimeS: g.lapTimeS * k, trace: { ...g.trace, t: g.trace.t.map((x) => x * k) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
     await boss.button('Tell everybody').click()
@@ -82,6 +83,8 @@ try {
     const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
     await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
     await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
+    // The sheet comes up on a spring, and stands still for two frames where that turns: a click was sent to where the button was, and nothing was left out (SRV-94).
+    await boss.page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.closest?.('dialog') && Number.isFinite(a.effect.getComputedTiming().endTime)) && document.querySelector('.to-with .cc-line')?.textContent.trim())   // and the card has its line, which may take two
     await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
     ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
     await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' })
