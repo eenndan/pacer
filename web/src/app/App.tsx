@@ -82,7 +82,7 @@ function Splitter({ k, flow, label }: { k: keyof Sizes; flow: 'x' | 'y'; label: 
   }
   const key = (e: KeyboardEvent): void => {
     const way = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
-    if (!way && e.key !== 'Home') return
+    if (e.altKey || (!way && e.key !== 'Home')) return
     e.preventDefault()
     e.stopPropagation()
     if (!way) put()

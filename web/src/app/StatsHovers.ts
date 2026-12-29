@@ -34,6 +34,11 @@ const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable
 type More = typeof import('../analysis/statsHoverMore')
 let more: More | null = null
 let moreP: Promise<void> | null = null
+/** The desktop's columns by their number there: "Slowest" is one more here (SRV-103). */
+const column = (cell: HTMLTableCellElement): number => {
+  const t = cell.closest('table.corners.wide'), i = cell.cellIndex
+  return !t || i < 2 ? i : i === 2 ? -1 : i - 1
+}
 const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights', 'quickest'])
 
 /** The body cell of a cell-hover table that `e` is over, or null. */
@@ -48,7 +53,7 @@ function cellText(cell: HTMLTableCellElement, s: Session): string | null | undef
   const key = (cell.closest('[data-hover]') as HTMLElement).dataset.hover!
   const m = MORE_TABLES.has(key) ? more : cells
   if (!m) return undefined
-  return m.cellHover(key, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, cell.cellIndex, s)
+  return m.cellHover(key, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, column(cell), s)
 }
 
 /** A hover key's text off the page's current session (null: no hover there; undefined: its chunk
@@ -120,6 +125,13 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     // viewport (DATA TRUST's card at 360 px is ~1.8 screens) is pinned to the page instead, from the
     // viewport's top, so scrolling the page reads the rest; fixed, its end was off-screen for good.
     tip.style.position = 'fixed'
+    // At a desk beside the table, over the map: under its row it lay on the ones that are pressed next (SRV-103).
+    const side = el.closest('.stats-scroll') ? el.closest('.pane-side')?.getBoundingClientRect().left ?? 0 : 0
+    tip.style.maxWidth = side > 640 ? '300px' : 'min(36rem,92vw)'
+    if (side > 640) {
+      tip.style.left = `${side - tip.offsetWidth - 8}px`
+      return void (tip.style.top = `${Math.max(4, Math.min(el.getBoundingClientRect().top, innerHeight - tip.offsetHeight - 4))}px`)
+    }
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
     const tall = h + 8 > vh
