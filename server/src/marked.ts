@@ -3,6 +3,7 @@
 // it is another the part is worked out, and if that is the same after all only the new mark goes out. What the key is of is either read here each time or has a figure that the
 // database itself draws anew with every change (migrations/0086_marked.sql). Whatever is added to an answer is added here too; scripts/try/marked.mjs changes each thing there is.
 import type { Ctx } from './ctx'
+import { aloneAt } from './dress'
 import { goneFor, stepsHere } from './held'
 import { away, unblocked } from './see'
 import { list, sql, Sql } from './sql'
@@ -31,7 +32,7 @@ async function ownKey(c: Ctx): Promise<unknown> {
     home && c.one(sql`SELECT 1 AS "is" FROM tracks t WHERE t.id = ${home} AND ${seesTrack(c)}`),
     c.all(sql`SELECT DISTINCT u.id, u.handle, u.name FROM laps l INDEXED BY laps_naming CROSS JOIN json_each(l.mentions) m CROSS JOIN users u ON u.id = m.value ->> '$.user.id' WHERE l.author_id = ${c.who} AND l.mentions IS NOT NULL AND u.banned_at IS NULL AND ${unblocked(c, new Sql('u.id', []))} ORDER BY 1`),
     // Those that rank are counted by driver, the others have an index of their own (its very words, or it is not used).
-    c.all<{ t: string; k: string; steps: string | null; booked: number; alone: number | null }>(sql`SELECT b.t, b.k, (SELECT o.drivers = 1 FROM boards o WHERE o.track_id = b.t AND o.vehicle_class = b.k) AS alone, ${stepsHere(c)} AS steps, h.track_id IS NOT NULL AS booked FROM (SELECT track_id AS t, vehicle_class AS k FROM drove WHERE author_id = ${c.who}
+    c.all<{ t: string; k: string; steps: string | null; booked: number; alone: number | null }>(sql`SELECT b.t, b.k, ${aloneAt(c, new Sql('b.t', []), new Sql('b.k', []))} AS alone, ${stepsHere(c)} AS steps, h.track_id IS NOT NULL AS booked FROM (SELECT track_id AS t, vehicle_class AS k FROM drove WHERE author_id = ${c.who}
       UNION SELECT l.track_id, l.vehicle_class FROM laps l INDEXED BY laps_apart_by WHERE l.author_id = ${c.who} AND (l.visibility <> 'public' OR l.kept_by IS NOT NULL OR l.demo <> 0 OR l.hidden_at IS NOT NULL)) b LEFT JOIN held h ON h.track_id = b.t AND h.vehicle_class = b.k`)])
   // Where the book as it is kept does not do for this reader every lap that ranks there may matter to them, and which of the drivers there they do not see.
   const open = boards.filter((b) => b.booked && !b.steps), at = new Set(open)
