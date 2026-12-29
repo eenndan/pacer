@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { as } from './client.mjs'
 import { databaseAt, open } from './state.mjs'
 
@@ -23,7 +24,7 @@ if (args.includes('--time')) {
   }
   process.exit()
 }
-const here = new URL('..', import.meta.url).pathname, state = resolve(of('--state', join(here, '.many'))), city = args.includes('--city'), town = city || args.includes('--town'), laps = +of('--laps', city ? 200000 : town ? 50000 : 20000), people = +of('--people', city ? 20000 : town ? 5000 : 1000), tracks = +of('--tracks', city ? 1500 : town ? 500 : 60), S = city ? 4 : 1, now = Date.now()
+const here = fileURLToPath(new URL('..', import.meta.url)), state = resolve(of('--state', join(here, '.many'))), city = args.includes('--city'), town = city || args.includes('--town'), laps = +of('--laps', city ? 200000 : town ? 50000 : 20000), people = +of('--people', city ? 20000 : town ? 5000 : 1000), tracks = +of('--tracks', city ? 1500 : town ? 500 : 60), S = city ? 4 : 1, now = Date.now()
 if (existsSync(state)) { console.error(`${state} is there already.`); process.exit(1) }
 if (city && statfsSync(here).bavail * statfsSync(here).bsize < 8e9) { console.error('That takes 3 GB, and twice as much for a while: the disk has less than 8 free.'); process.exit(1) }
 mkdirSync(state, { recursive: true })

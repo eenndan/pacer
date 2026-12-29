@@ -1,9 +1,10 @@
 // The page's own records on their way to the server, and what comes in between (SRV-87): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/due.mjs
 // online/store.ts itself in a page with nothing else, and a real server behind it. What was written here has to be there in the end, and nothing older over it.
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 
-const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), web = new URL('../..', import.meta.url).pathname, C = 'cut-notes'
+const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', salt = Math.random().toString(36).slice(2, 7), web = fileURLToPath(new URL('../..', import.meta.url)), C = 'cut-notes'
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
 /** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */

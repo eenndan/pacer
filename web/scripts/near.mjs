@@ -3,6 +3,7 @@
 // Read off the runs' own logs through `gh`; the limits are those of this checkout (smoke.mjs `most`).
 import { execFile, execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const hours = Number(process.argv[2] ?? 24), repo = process.env.GITHUB_REPOSITORY ?? 'eenndan/pacer', since = new Date(Date.now() - hours * 36e5).toISOString()
 let unread = 0
@@ -22,7 +23,7 @@ const reasons = () => [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([sai
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
 /** By what the run was for: a pull request asks some walks for a third of what they ask after a merge (smoke.mjs FEW), and gives them less. Held against the one limit of the machine this runs on, 239 of 450 s were "133 %". */
-const limits = (event) => Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, GITHUB_EVENT_NAME: event } }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
+const limits = (event) => Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, GITHUB_EVENT_NAME: event } }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
 const limit = { pull_request: limits('pull_request'), push: limits('push') }, of = (event) => limit[event === 'pull_request' ? 'pull_request' : 'push']
 
 const runs = []

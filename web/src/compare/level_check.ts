@@ -4,6 +4,7 @@
 //    `placeLevel` and `placeFor` are not asked without the two lines the types see to.
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { NONE } from '../boards/lined'
 import { loadCore } from '../core'
 import { type DayPage } from '../community/types'
@@ -100,7 +101,7 @@ const LET: Record<string, string> = {
   'clubs/Result.tsx': 'an order, and figures; which are too near is said under it (clubs/order.ts)', 'pages/ClubDayPage.tsx': 'an order, and figures; how near they are is said under it (clubs/order.ts)', 'recap/work.ts': 'the best of a month', 'social/LapPage.tsx': 'which lap goes first, and whether a goal is offered', 'social/OwnRecordings.tsx': 'which lap goes first', 'social/Progress.tsx': 'where a figure is drawn', 'social/localApi.ts': 'the distance to the record, a figure',
   'social/reactions.ts': 'the sample’s drivers', 'social/standing.ts': 'an order, and figures', 'social/taste.ts': 'a pair to show', 'social/SideBySide.tsx': 'which lap goes first', 'watch/around.ts': 'who is next',
 }
-const src = new URL('..', import.meta.url).pathname, files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/check|hostile|Truth\.ts$/i.test(f)), TWO = /lapTimeS\W{0,4}\s*[-<>]=?\s*[^;\n]{0,24}?lapTimeS/, ASKS = /\b(isLevel|lapLevel|placeLevel|placeFor|levelFor|gainLevel|slotLevel|ownLevel)\(/
+const src = fileURLToPath(new URL('..', import.meta.url)), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/check|hostile|Truth\.ts$/i.test(f)), TWO = /lapTimeS\W{0,4}\s*[-<>]=?\s*[^;\n]{0,24}?lapTimeS/, ASKS = /\b(isLevel|lapLevel|placeLevel|placeFor|levelFor|gainLevel|slotLevel|ownLevel)\(/
 /** Without what puts laps in order: a list says nothing by that. */
 const text = (f: string): string => readFileSync(src + f, 'utf8').split('\n').map((l) => { const i = l.indexOf('.sort('); return i < 0 ? l : l.slice(0, i) }).join('\n')
 const two = files.filter((f) => TWO.test(text(f))), quiet = two.filter((f) => !ASKS.test(readFileSync(src + f, 'utf8')))

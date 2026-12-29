@@ -107,6 +107,7 @@ export default {
   // Beside a lap that has no film the track is drawn, and on it the first kart alone: the second one's place between two marks is nobody's to know, and stood there with a gap at each corner (SRV-104.44).
   'old-film-beside-a-lap-without-one': async ({ page, ctx, go, on, step, url }) => {
     const sheet = on('dialog', 'Line up a video'), [file] = await dansFiles(ctx, url, [[1, 2]])
+    await page.addInitScript(() => { window.__at = { 1: new Set(), 2: new Set() }; for (const { prototype: P } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) { const draw = P.fillText; P.fillText = function (t, x, y, ...a) { if (document.querySelector('.duo-film')?.currentTime > 1) window.__at[t]?.add(`${Math.round(x)} ${Math.round(y)}`); return draw.call(this, t, x, y, ...a) } } })
     await go('#/compare')
     await take(page, file, 'one.pacerlap')
     await page.waitForURL(/#\/compare\/f-/)
@@ -125,10 +126,11 @@ export default {
     const clip = on('dialog', 'A film of both')
     await clip.locator('.card-go').waitFor({ timeout: 40_000 })
     await until(page, () => { const c = document.querySelector('dialog .card-view canvas'), v = document.querySelector('.duo-film'); return c && v && v.currentTime > 5.5 }, 'the clip does not play')
-    const seen = await clip.locator('canvas').first().evaluate((c) => { const k = c.width / 1080, d = c.getContext('2d').getImageData(Math.round(170 * k), Math.round(215 * k), c.width - Math.round(170 * k), Math.round(560 * k)).data /* beside his face: a helmet may be of any colour */; let one = 0, two = 0; for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (r > 200 && g > 90 && g < 170 && b < 90) one++; if (b > 200 && g > 150 && r < 100) two++ } return { one, two } })
-    expect(seen.one > 200, `the first kart is not driven on the track: ${JSON.stringify(seen)}`)
-    // A kart is as large as the other; a pixel or three are the edge of a helmet of a colour by chance.
-    expect(seen.two < seen.one / 10, `the second kart is, with a place that nobody knows: ${JSON.stringify(seen)}`)
+    // The drawing is asked, not the picture: pixels of a kart's colour were 222 and 3 on one machine and 190 on another. A kart has its number on it and moves; the numbers beside the names stand still.
+    const seen = await page.evaluate(() => Object.fromEntries(Object.entries(window.__at).map(([n, at]) => [n, at.size])))
+    expect(seen[1] > 2, `the first kart is not driven on the track: ${JSON.stringify(seen)}`)
+    expect(seen[2] <= 1, `the second kart is, with a place that nobody knows: ${JSON.stringify(seen)}`)
+    return `the first at ${seen[1]} places, the second at none`
   },
   // WEB-313: what a phone and a helmet camera write (scripts/make_plain_films.py): each picture says its number, so the one on the screen is held to the one
   // that was due at that time, by picture. FILMS=DIR: other such films, all their pictures (HEVC, HDR and more, which no CI machine need play).
