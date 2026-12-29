@@ -30,11 +30,12 @@ export async function setOut(then: Session, now: Session, n: number, from: numbe
   const k = at(then, n), { had } = await cardOf(now), x = k && had?.corners.find((c) => k.is(c) && !c.auto && c.at < from && (c.words || c.tip))
   return x ? (x.words && !x.theirs ? x.words : x.tip ?? '') : ''
 }
-/** What the driver set out to do last, between the two recordings, in whichever corner: that is what they look for the next time, and not the corner the app had named (four of four, SRV-97.25). By its number on `then`. */
-export async function planned(then: Session, now: Session, after: number, before: number): Promise<{ n: number; words: string; /** The app's own advice, kept as it stood. */ app: boolean } | null> {
-  const { had } = await cardOf(now), c = then.corners
-  if (!c?.list.length) return null
-  for (const x of (had?.corners ?? []).filter((x) => !x.auto && x.at > after && x.at < before && ((x.words && !x.theirs) || x.tip)).sort((a, b) => b.at - a.at)) {
+/** What the driver set out to do last, between the two recordings, in whichever corner: that is what they look for the next time, and not the corner the app had named (four of four, SRV-97.25). By its number on `then`.
+ *  `name`: the track's, as the recording before has it: this one's is found a moment after it opens, and the note was looked for under "My track". */
+export async function planned(then: Session, now: Session, name: string | null, after: number, before: number): Promise<{ n: number; words: string; /** The app's own advice, kept as it stood. */ app: boolean } | null> {
+  const names = new Set([nameOf(now), name ?? nameOf(now)].map((n) => n.trim().toLowerCase())), all = (await allCards((await whoReads()).id)).filter((k) => !k.id.startsWith('demo|') && names.has(k.name.trim().toLowerCase())), c = then.corners
+  if (!c?.list.length || store.get().demo) return null
+  for (const x of all.flatMap((k) => k.corners).filter((x) => !x.auto && x.at > after && x.at < before && ((x.words && !x.theirs) || x.tip)).sort((a, b) => b.at - a.at)) {
     const k = c.list.find((k) => at(then, k.n)?.is(x))
     if (k) return { n: k.n, words: (!x.theirs && x.words) || x.tip!, app: !x.words }
   }
