@@ -346,6 +346,8 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
   }
   box.addEventListener('close', shut)
   box.addEventListener('cancel', (e) => { if (e.target === box) { e.preventDefault(); shut() } })
+  // Nor does the browser give them back to that menu: where the recording itself is not drawn yet, it takes them as it comes (App.tsx).
+  if (!from) document.activeElement?.closest<HTMLElement>('#nav *, #topbar *')?.blur()
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { shut(); then?.() }} />, box)
   modal(box)

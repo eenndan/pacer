@@ -23,7 +23,9 @@ try {
   const first = page.locator('dialog.debrief[open]'); await first.waitFor({ timeout: 60_000 })
   ok('the page of a new recording says its best lap as it opens', /^Best lap 0:45\.\d{3}, lap 3 of 3$/.test(await first.getAttribute('aria-description') ?? ''), await first.getAttribute('aria-description'))
   await first.getByRole('button', { name: 'Open analysis' }).focus(); await key('Enter'); await first.waitFor({ state: 'detached' })
-  ok('and gives the keys to the recording, not to the menu the file came from', await page.evaluate(() => !!document.activeElement?.closest('main.session')), await at())   // at once: not after the dialog's own `close`, which comes late
+  // At once: the dialog's own `close` comes late. The recording may be drawn later still, and takes them then.
+  ok('and leaves the menu the file came from', await page.evaluate(() => !document.activeElement?.closest('#nav, #topbar')), await at())
+  ok('for the recording', await page.waitForFunction(() => document.activeElement?.closest('main.session'), null, { timeout: 15_000 }).then(() => true, () => false), await at())
   await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().focus(); await key('Enter')
   await on('menuitem', /^Post lap/).focus(); await key('Enter')
   const words = `First of ${run}`; await page.getByRole('combobox', { name: 'Caption' }).fill(words)
