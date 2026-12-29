@@ -29,3 +29,8 @@
   .plain { gap: var(--s2); } .plain-stage { grid-template-columns: 1fr; } .plain-pic { max-height: 25dvh; }
   .plain-row { grid-template-columns: auto 1fr; } .plain-row > .plain-keys { grid-column: 1 / -1; grid-row: 1; justify-content: space-between; } .plain-do > .k-btn { flex: 1; padding: 0 var(--s2); }
 }
+.plain-ask > small { display: block; color: var(--fg-2); font-size: 14px; line-height: 20px; font-weight: 500; }
+.plain-sure { max-width: 720px; margin: 0; } .plain-took { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; } .plain-took b { margin-right: 6px; font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
+.plain-times .near { color: var(--fg-2); }
+.plain-name { display: grid; gap: var(--s3); } .plain-name > p { margin: 0; } .plain-name > input { height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 17px; }
+@media (max-width: 767px) { .plain-do { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; padding: var(--s2) 0; background: var(--sf-sheet, var(--sf1)); } .plain-do > .k-btn { flex: 1 1 40%; } }

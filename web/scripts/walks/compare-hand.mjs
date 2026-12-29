@@ -225,7 +225,7 @@ export default {
     await page.waitForTimeout(400)
     const was = Math.round((await row.boundingBox()).y), all = () => sheet.locator('.cp-row').evaluateAll((l) => l.filter((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight }).map((e) => `${e.dataset.key} ${Math.round(e.getBoundingClientRect().top / 4)}`).join()), were = await all()
     await row.tap()
-    await sheet.getByText('A video without telemetry').waitFor({ state: 'attached' })
+    await sheet.getByText('Your film, from any camera').waitFor({ state: 'attached' })
     await page.waitForTimeout(1200)
     const now = await sheet.locator('.cp-row[aria-pressed=true]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
     expect(now.some((y) => Math.abs(y - was) <= 4), `the lap that was pressed at ${was} is at ${now}`)
