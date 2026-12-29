@@ -60,6 +60,7 @@ function Gear({ close }: { close: () => void }) {
   return <div>
     <h2>Settings</h2>
     {phone.matches && store.get().session?.summary.fastestN != null ? <button type="button" class="menu-act" onClick={() => { close(); void import('./Debrief').then((m) => m.openDebrief(document.querySelector<HTMLElement>('.head-acts button:last-of-type')!)).catch(failed) }}><Icon n="whole" /><span>Session debrief</span></button> : null}
+    {phone.matches && !store.get().demo && store.get().session?.summary.fastestN != null && !store.get().session!.track.name ? <button type="button" class="menu-act" onClick={() => { close(); setTimeout(() => void import('./saveTrack').then((m) => m.saveAsTrack(store.get().session!, document.querySelector<HTMLElement>('.head-acts button:last-of-type')!, true)).catch(console.error), 60) }}><Icon n="mark" /><span>Name the track</span></button> : null}
     {phone.matches ? <button type="button" class="menu-act" onClick={() => { close(); dispatchEvent(new Event('pacer:commands')) }}><Icon n="search" /><span>Find a command</span></button> : null}
     <div class="menu-row"><span>Units</span><div class="seg" role="group" aria-label="Units">
       <button type="button" aria-pressed={!U.mph} onClick={did(() => pickUnits(false))}>km/h</button>

@@ -97,6 +97,7 @@ export function LapTable(props: { session: Session }) {
     return <>
       <p>{plainSlow(note[2], (n) => downTo(s, l, n))}</p>
       {cid && note[4] ? <button type="button" onClick={() => void import('./pass').then((m) => m.playCue(s, l.n, cid, note[4]!)).catch(failed)}>Play C{cid}</button> : null}
+      {store.get().demo ? null : <button type="button" onClick={() => void import('./rowMenu').then((m) => m.count(s, l, false)).catch(failed)}>Leave it out</button>}
       {cid ? <button type="button" onClick={() => void import('./atPass').then((m) => m.compareTypical(s, l.n, cid)).catch(failed)}>Against my typical C{cid}</button> : null}
     </>
   }
