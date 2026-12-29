@@ -178,9 +178,13 @@ export default {
     }
     step('written before what was kept has been read')
     const slow = () => { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { const r = get.call(this, k); if (!/review/.test(String(k?.[0]))) return r; const like = { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } }; return like } }
-    const p = await open(slow); await p.getByRole('textbox', { name: /^Note at/ }).fill('Word too early'); await p.evaluate(ADD); await p.waitForTimeout(3500); await p.close()   // nothing is to come: the kept ones were read after 2.5 s
-    const q = await open(); if (!(await has(q, 'Word too early'))) lost.push('written too early'); if (!(await has(q, 'Word loaded anew'))) lost.push('those from before, by one that was written too early')
-    expect(!lost.length, `the words of a review are lost: ${lost.join(', ')}`); await q.close()
+    // Closed before that, loaded anew before that, and stayed on until all of it stands there: the new words alone were written over the kept ones, which came back only with the read (red in WebKit first, where it was slow by itself).
+    const early = { 'and the tab closed': (p) => p.close(), 'and loaded anew': async (p) => { await p.reload(); await p.close() }, 'and another lap opened': async (p) => { await p.evaluate("location.hash = '#/lap/s3'"); await p.waitForTimeout(3000); await p.close() } /* nothing is to come: the kept ones are read after 2.5 s, and nobody is there any more */, 'and stayed on': async (p) => { if (!(await has(p, 'Word loaded anew'))) lost.push('those from before, on the page itself'); await p.close() } }
+    for (const [name, go] of Object.entries(early)) {
+      const p = await open(slow); await p.getByRole('textbox', { name: /^Note at/ }).fill(`Early ${name}`); await p.evaluate(ADD); await go(p)
+      const q = await open(); if (!(await has(q, `Early ${name}`))) lost.push(`written too early, ${name}`); if (!(await has(q, 'Word loaded anew'))) lost.push(`those from before, by one written too early, ${name}`); await q.close()
+    }
+    expect(!lost.length, `the words of a review are lost: ${lost.join(', ')}`)
     return engine === 'chrome' ? 'at an eighth of the speed' : 'at full speed: only Chrome lets a walk slow the page'
   } },
   review: async ({ page, go, on }) => {
