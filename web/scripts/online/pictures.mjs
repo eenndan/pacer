@@ -12,14 +12,15 @@ const ask = (path, ...args) => page.evaluate(async ([p, a]) => (await (await fet
 /** With no page of the app open: one that hears of another account begins itself anew, and what this walk asked in it was cut off; or it ended on the page of the driver before, who has laps and
  *  needs no such picture (SRV-105). */
 const signIn = async (handle) => {
+  const was = await page.evaluate(() => localStorage.getItem('pacer.online.who'))
   await page.goto('about:blank')
   const a = await page.context().request.post(`${BASE}/api/more/account/local`, { headers: { Origin: BASE }, data: { 0: handle } })
   if (!a.ok()) throw new Error(`${handle} is not signed in: ${a.status()} ${(await a.text()).slice(0, 200)}`)
-  // The browser still named the driver before. Where the first page was reloaded before it had heard who it is now, the next heard it late and began itself anew at the following address, while the walk reloaded
-  // it too: "frame was detached", four times on the 29th of December (SRV-104). So it is told here, on a page with nothing on it.
-  await page.route('**/nothing', (r) => r.fulfill({ contentType: 'text/html', body: '' }), { times: 1 })
-  await page.goto(`${BASE}/nothing`)
-  await page.evaluate(() => { localStorage.removeItem('pacer.online.who'); sessionStorage.clear() })
+  // The first page that opens takes itself for the last person's, hears who it is, and begins anew at the next change of page (seen.ts `begins`): beside this walk's own reload that was two at once, and red three
+  // times on GitHub (SRV-94). So it is heard on a page of its own, and the next one knows from the start.
+  await page.goto(`${BASE}/#/`)
+  await page.waitForFunction((was) => { const is = localStorage.getItem('pacer.online.who'); return is && is !== was }, was, { timeout: 20_000 })
+  await page.goto('about:blank')
 }
 await page.goto(`${BASE}/#/`)
 const who = 'lift_n_coast', lap = (await ask('social/userLaps', who)).items[0], month = new Date().toISOString().slice(0, 7)

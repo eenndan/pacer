@@ -2,7 +2,7 @@
 // by corner", whose notes are for whoever sees the lap. Loaded by the press.
 import { whoReads } from '../community/reader'
 import { toast } from '../kit/toast'
-import { allCards, cardId, edit, FULL, joined, newCorner, type Corner } from '../store/card'
+import { allCards, cardId, edit, FULL, joined, newCorner, short, type Corner } from '../store/card'
 import type { LapPost } from './contracts'
 import { to } from './routes'
 
@@ -24,4 +24,9 @@ export async function ownNote({ track }: LapPost, k: { n: number; left: boolean;
     const full = (e as Error).message === FULL
     toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true, ...(full ? { action: { label: 'See them', run: () => { location.hash = to.card(name) } } } : {}) })
   }
+}
+/** What a coach said of a corner, onto the card, where no other lap lies beside it. */
+export async function keepSaid({ track }: LapPost, k: { n: number; left: boolean; apex: number }, words: string): Promise<void> {
+  const by = (await whoReads()).id, had = (await allCards(by)).find((c) => c.trackId === track.id && !c.id.startsWith('demo|')), name = had?.name ?? track.name
+  await edit({ id: cardId(by, name), by, name, trackId: track.id }, (was) => joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex, ...(words ? { words: short(words), theirs: true } : {}) }), same(k.left, k.apex)))
 }

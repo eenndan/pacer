@@ -13,7 +13,7 @@ import { play } from '../scenes'
 import { asksScene, reviewsScene } from '../scenes/reviews.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import type { Page, Review, ReviewAsk, ReviewBox, ReviewChange, ReviewDraft, ReviewNote, ReviewRequest } from '../types'
+import { NOTE_MAX, type Page, type Review, type ReviewAsk, type ReviewBox, type ReviewChange, type ReviewDraft, type ReviewNote, type ReviewRequest } from '../types'
 
 interface KeptAsk { id: string; by: string; postId: string; vs?: string; ask: string; corners: number[]; people?: string[]; clubId?: string; anyone?: true; at: number; closed?: true }
 interface KeptReview { id: string; by: string; of: string; at: number; notes: ReviewNote[]; first: number; summary: string; changed?: number; /** The two laps it is spoken over. */ a?: string; b?: string; talk?: Talk }
@@ -77,7 +77,7 @@ export async function sendReview(requestId: string, d: ReviewDraft): Promise<Rev
   const r = await reader(), me = signedIn(r), k = await one(r, requestId), id = newId('rv', d.key)
   if (k.by === r.id || k.closed) throw new SocialError('forbidden', "That can't be reviewed.")
   if (!(d.first > 0)) throw no('Say which corner to work on first.')
-  const v: KeptReview = { id, by: r.id, of: k.id, at: Date.now(), first: d.first, summary: words(d.summary, 500), notes: d.notes.slice(0, 20).map((n, i) => ({ ...n, id: `${id}-${i}`, text: words(n.text, 280) })) }
+  const v: KeptReview = { id, by: r.id, of: k.id, at: Date.now(), first: d.first, summary: words(d.summary, 500), notes: d.notes.slice(0, 20).map((n, i) => ({ ...n, id: `${id}-${i}`, text: words(n.text, NOTE_MAX) })) }
   if (!v.notes.length && !d.spoken) throw no('Write a note, or answer by voice.')
   if (d.spoken) {
     const { a, b } = d.spoken, laps = [r.lap(a), r.lap(b)], talk = readTalk(d.spoken.talk, (p) => p === a || p === b)
@@ -95,7 +95,7 @@ export async function changeReview(id: string, d: ReviewChange): Promise<ReviewR
   const r = await reader(), was = await kept.get(id)
   if (was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
   if (!d.notes.length && !was.talk) throw no('Write a note, or take the review back.')
-  await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, 280), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM && h.toM === n.toM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
+  await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, NOTE_MAX), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM && h.toM === n.toM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
   return reviewRequest(was.of)
 }
 /** Of a lap whose driver did not ask. Without a server everybody else is invented, or came in a file: nobody would read it. */

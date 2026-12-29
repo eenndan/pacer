@@ -20,11 +20,13 @@ import { useQuickest, whomSaid } from './quickest'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true }), keep = () => import('./Keep'), voice = () => import('../talk/Voice').then((m) => ({ default: m.Voice }))
-export interface AnswerProps { q: ReviewRequest; v: Review; laps: Laps; lit: number | null; /** A corner on the films, or a place on the lap that is in none. */ onPlay: (at: { corner: number } | { f: number; id: string }) => void; /** One's own: it can be taken back. */ own?: boolean; /** To put it right. */ onChange?: () => void }
+export interface AnswerProps { q: ReviewRequest; v: Review; laps: Laps; /** The laps are not there yet: the words do not wait for them. */ late?: boolean; lit: number | null; /** A corner on the films, or a place on the lap that is in none. */ onPlay: (at: { corner: number } | { f: number; id: string }) => void; /** One's own: it can be taken back. */ own?: boolean; /** To put it right. */ onChange?: () => void }
 const cornerOf = (n: ReviewNote, laps: Laps) => cornerAt(laps, n.atM / laps.lengthM)
 /** What to do at the corner to begin with stands with it; a question asked there, or a word of praise, does not. */
 const isFirst = (n: ReviewNote, v: Review, laps: Laps): boolean => n.kind === 'try' && cornerOf(n, laps)?.n === v.first
 
+/** Before the corners are known the only tip is the one to begin with. */
+const firstOf = ({ v, laps, late }: Pick<AnswerProps, 'v' | 'laps' | 'late'>): ReviewNote[] => { const tips = v.notes.filter((n) => n.kind === 'try'); return late ? (tips.length === 1 ? tips : []) : v.notes.filter((n) => isFirst(n, v, laps)) }
 /** Whether it was done is the asker's to say; whoever wrote it reads it in words. */
 function Tick({ n, q, v: by, laps, own }: { n: ReviewNote; q: ReviewRequest; v: Review; laps: Laps; own?: boolean }) {
   if (n.kind === 'keep') return null
@@ -43,22 +45,22 @@ function Tick({ n, q, v: by, laps, own }: { n: ReviewNote; q: ReviewRequest; v: 
 }
 const became = (q: ReviewRequest, v: Review): string => { const who = q.lap.author.name, tried = v.notes.filter((n) => n.kind === 'try' && n.done).length, all = v.notes.filter((n) => n.kind === 'try').length; return [...(v.helped ? [`${who} says it helped.`] : []), ...(tried ? [`${who} has tried ${tried === all ? 'it' : `${tried} of ${all}`}.`] : all && !v.helped ? [`${who} has not said whether it was tried.`] : [])].join(' ') }
 export function First(props: AnswerProps) {
-  const { q, v, laps } = props, [best, setBest] = useState<number | null>(null), row = laps.rows.find((r) => r.n === v.first), said = v.notes.filter((n) => isFirst(n, v, laps)), quick = useQuickest(laps.lap, laps.vs)
+  const { q, v, laps } = props, [best, setBest] = useState<number | null>(null), row = laps.rows.find((r) => r.n === v.first), said = firstOf(props), quick = useQuickest(laps.lap, laps.vs, props.late)
   // Who reviews may be the slower one: said by their best there, not hidden.
   useEffect(() => { void (import.meta.env.VITE_ONLINE ? reader({ author: v.by.id, track: q.lap.track.id, vehicleClass: q.lap.vehicleClass }) : reader()).then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
   return (
     <article class="ra">
-      <header class="ra-by"><a href={to.user(v.by.handle)} aria-label={v.by.name}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time>{v.changed ? <> · <time title={full(v.changed)}>changed {ago(v.changed) === 'now' ? 'just now' : ago(v.changed)}</time></> : null}</span></span>{props.own ? <button type="button" class="k-btn small" onClick={props.onChange}>Change it</button> : null}{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => (void forget(changing(v)), toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } })), oops)}><Icon name="trash" size={20} /></button> : <Dots user={v.by} thing={{ kind: 'review', id: v.id }} />}</header>
+      <header class="ra-by"><a href={to.user(v.by.handle)} aria-label={v.by.name}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time>{v.changed ? <> · <time title={full(v.changed)}>changed {ago(v.changed) === 'now' ? 'just now' : ago(v.changed)}</time></> : null}</span></span>{props.own && props.onChange ? <button type="button" class="k-btn small" onClick={props.onChange}>Change it</button> : null}{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => (void forget(changing(v)), toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } })), oops)}><Icon name="trash" size={20} /></button> : <Dots user={v.by} thing={{ kind: 'review', id: v.id }} />}</header>
       {/* What became of it, for whoever wrote it: looked for right here, and found at the very end or nowhere. */}
       {props.own && became(q, v) ? <p class="k-meta ra-became">{became(q, v)}</p> : v.helped && !q.mine ? <p class="ra-helped"><Icon name="heart" size={16} fill />{q.lap.author.name} says it helped</p> : null}
       {v.summary ? <p class="ra-sum">{v.summary}</p> : null}
       {v.spoken ? <Later load={voice} with={{ id: v.id, ...v.spoken }} /> : null}
       <div class="ra-first">
-        <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
+        <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} disabled={props.late} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
         <Facts row={quick?.rows.find((r) => r.n === v.first)} who={quick ? `${q.mine ? 'You' : q.lap.author.name}, against ${whomSaid(quick)}` : ''} />
-        {q.mine && laps.vs && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
+        {q.mine && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, at: v.changed ?? v.at, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
       </div>
       {q.mine ? <div class="ra-end">
         <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast(v.sample || byFile(v.by) ? 'Marked as helpful' : `${v.by.name} sees that it helped`) }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>
@@ -69,7 +71,7 @@ export function First(props: AnswerProps) {
 }
 /** The rest of it. */
 export function More(props: AnswerProps) {
-  const { q, v, laps } = props, rest = v.notes.filter((n) => !isFirst(n, v, laps))
+  const { q, v, laps } = props, firsts = firstOf(props), rest = v.notes.filter((n) => !firsts.includes(n))
   const play = (n: ReviewNote) => { const c = cornerOf(n, laps); props.onPlay(c ? { corner: c.n } : { f: n.atM / laps.lengthM, id: n.id }) }
   if (!rest.length) return null
   return (
