@@ -9,7 +9,8 @@ import { filmClockIn, traceIn } from '../../short'
 import { KNOWN } from '../../session'
 import { unblocked } from '../../see'
 import { isMoved, list, only, sql, Sql } from '../../sql'
-import { without } from '../laps/remove'
+import { shown } from '../../hears'
+import { nearLaps, without } from '../laps/remove'
 import { firsts, told } from '../laps/told'
 import { listed } from '../talk/messages'
 import { outOf } from './codes'
@@ -238,8 +239,8 @@ export async function leftAgain(c: Ctx): Promise<void> {
 export async function close(c: Ctx, typed: unknown): Promise<void> { handleIs(c, typed); const { id } = need(c); await erase(c, id); c.later(note(c, id, 0)) }
 /** The account and all it did, in one go: either everything is gone, or nothing is. Of one that staff has shut the hash of its address stays, and no more. */
 async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
-  const own = (await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`)).map((r) => r.id), boards = await firsts(c, id)
-  const near = (await c.all<{ id: string }>(sql`SELECT DISTINCT id FROM (SELECT by_id AS id FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) LIMIT 200`)).map((r) => r.id).filter((x) => x !== id)
+  const all_ = await c.all<{ id: string; visibility: string; kept_by: string | null; hidden_at: number | null }>(sql`SELECT id, visibility, kept_by, hidden_at FROM laps WHERE author_id = ${id} OR kept_by = ${id} ORDER BY created_at DESC`), own = all_.map((r) => r.id), boards = await firsts(c, id)
+  const near = (await c.all<{ id: string; follows: number }>(sql`SELECT id, MAX(follows) AS follows FROM (SELECT by_id AS id, 1 AS follows FROM ties WHERE kind = 'follow' AND to_id = ${id} UNION ALL SELECT p.user_id, 0 FROM thread_people p WHERE p.thread_id IN (SELECT thread_id FROM thread_people WHERE user_id = ${id}) UNION ALL SELECT p.user_id, 0 FROM day_people p WHERE p.in_at IS NOT NULL AND p.day_id IN (SELECT day_id FROM day_people WHERE user_id = ${id})) x WHERE id <> ${id} AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = x.id AND to_id = ${id}) AND NOT EXISTS (SELECT 1 FROM ties WHERE kind = 'block' AND by_id = ${id} AND to_id = x.id) GROUP BY id ORDER BY follows DESC, id LIMIT 200`)).concat((await nearLaps(c, all_.filter((l) => shown(l, false)).map((l) => l.id), id)).map((x) => ({ id: x, follows: 0 })))
   const theirs = (await c.all<{ r: string; id: string; name: string; own: string }>(sql`SELECT d.race_id AS r, d.id, d.name, u.name AS own FROM race_drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ${id}`)).filter((d) => alike(d.name, d.own)).map((d) => [d.r, d.id])
   const email = (await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`))?.email, hash = email ? await outOf(c, email) : ''
   const laps = list(own), comments = sql`(SELECT id FROM comments WHERE author_id = ${id})`, analyses = sql`(SELECT id FROM analyses WHERE author_id = ${id})`,
@@ -291,6 +292,10 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<void> {
     sql`DELETE FROM outbox WHERE to_email = (SELECT email FROM users WHERE id = ${id})`,
     sql`DELETE FROM users WHERE id = ${id}`,
   ])
-  tell(c, near, { names: ['messages', 'stories', 'activity', 'duels', 'days', 'reviews', 'analyses'], ...(own.length ? { gone: { all: own.slice(0, 2000) } } : {}) })
+  // Each hears of the laps they could see: how many there were beside is nobody's to know.
+  for (const follows of [1, 0]) {
+    const seen = all_.filter((l) => shown(l, !!follows)).map((l) => l.id)
+    tell(c, near.filter((n) => n.follows === follows).map((n) => n.id), { names: ['messages', 'stories', 'activity', 'duels', 'days', 'reviews', 'analyses'], ...(seen.length ? { gone: { all: seen.slice(0, 2000) } } : {}) })
+  }
   c.later(c.env.LIVE.get(c.env.LIVE.idFromName(id)).end())
 }

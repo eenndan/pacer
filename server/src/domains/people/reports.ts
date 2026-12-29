@@ -184,7 +184,7 @@ export async function outOfSight(c: Ctx, id: string, on: boolean, first: Sql[] =
     ? sql`UPDATE ${new Sql(table, [])} SET hidden_at = (SELECT banned_at FROM users WHERE id = ${id}) WHERE ${new Sql(by, [])} = ${id} AND hidden_at IS NULL`
     : sql`UPDATE ${new Sql(table, [])} SET hidden_at = NULL WHERE ${new Sql(by, [])} = ${id} AND hidden_at = ${was}`))
   const liked = on ? await c.all<{ what: string; of_id: string }>(sql`SELECT what, of_id FROM marks WHERE what IN ('lap-like', 'comment-like', 'analysis-like') AND by_id = ${id}`) : [], of = (what: string) => list(liked.filter((m) => m.what === what).map((m) => m.of_id))
-  const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
+  const on_ = await c.all<{ lap_id: string }>(sql`SELECT DISTINCT lap_id FROM comments WHERE author_id = ${id}`), laps = on ? await c.all<{ id: string }>(sql`SELECT id FROM laps WHERE author_id = ${id} AND visibility <> 'private' AND kept_by IS NULL AND hidden_at IS NULL ORDER BY created_at DESC LIMIT 1000`) : []
   const near = await c.all<{ by_id: string }>(sql`SELECT by_id FROM ties WHERE kind = 'follow' AND to_id = ${id} LIMIT 200`)
   const boards = await firsts(c, id)
   await c.batch([...first, sql`UPDATE users SET banned_at = ${on ? sql`COALESCE(banned_at, ${c.now})` : null} WHERE id = ${id}`, ...made, recountComments(sql`id IN ${list(on_.map((l) => l.lap_id))}`), recountAnalyses(sql`id IN (SELECT analysis_id FROM analysis_comments WHERE author_id = ${id})`), ...(on ? [
