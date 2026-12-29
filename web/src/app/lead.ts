@@ -105,7 +105,7 @@ export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners'>): { say
   const says = `Your usual lap is ${usual.toFixed(2)} s off your best, `, [most] = lost
   if (!most || most.s < LITTLE_S) return { says: `${says}a little in every corner. `, at: [] }
   const at = lost.filter((x) => most.s - x.s < 0.01).slice(0, 3).map((x) => x.n).sort((a, b) => a - b), many = at.length > 1
-  return { at, says: `${says}most of it in corner${many ? 's' : ''} ${many ? `${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : at[0]}: ${most.s.toFixed(2)} s${many ? ' each' : ''}. ${most.s < FLOOR_S ? 'One lucky lap makes as much. ' : most.near ? `On ${most.near} other ${most.near === 1 ? 'lap' : 'laps'} you came near your best there. ` : 'No other lap came near your best there, so it may have been luck. '}` }
+  return { says: `${says}most of it in corner${many ? 's' : ''} ${many ? `${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : at[0]}: ${most.s.toFixed(2)} s${many ? ' each' : ''}. ${most.s < FLOOR_S ? 'One lucky lap makes as much. ' : most.near ? `On ${most.near} other ${most.near === 1 ? 'lap' : 'laps'} you came near your best there. ` : 'No other lap came near your best there, so it may have been luck. '}`, at }
 }
 export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const tip = (n: number): number | null => s.stats?.cellTip?.crn?.[s.stats.corners.findIndex((r) => r.n === n)]?.[2] ?? null

@@ -84,7 +84,10 @@ function Shared({ session: s }: { session: Session }) {
     </button></li>
   )
   if (!list?.length && !friends.length) return <div class="picker-none"><p>No lap shared at this track yet. Post yours, or pick any two laps in Compare.</p><a class="act" href="#/compare">Open Compare</a></div>
+  // SRV-100: with a slow lap open everybody seemed quicker than who was the quickest there (two of two).
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)
   return <>
+    {best && lapA && best !== lapA ? <p class="picker-none">Beside lap {a}. Your best, lap {best.n}, is {lapTime(best.timeS)}.</p> : null}
     {friends.length ? <><h3 class="picker-of">From friends</h3><ul class="picker-list">{friends.map((p) => row(p, p.author.name, 'From a file'))}</ul></> : null}
     {list?.length ? <>{friends.length ? <h3 class="picker-of">Leaderboard</h3> : null}<ul class="picker-list">{list.map(({ post, rank }) => row(post, `${rank}. ${post.author.name}`, `@${post.author.handle}`))}</ul></> : null}
   </>
