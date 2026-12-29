@@ -72,7 +72,7 @@ function pairOf(w: Week, me: string): string | null {
 function OneRow({ r, w, me }: { r: Row; w: Week; me: string }) {
   return (
     <li class={r.who === me ? 'me' : undefined}>
-      <span class="bd-pos">{r.rank}</span><a href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
+      <span class="bd-pos">{r.rank}</span><a class="cb-face" href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
       <span class="bd-who"><b>{called(r.post.author, me)}</b><span class={`k-meta ${r.fresh ? 'cb-new' : ''}`}>{r.fresh ? (r.gainMs && r.gainMs >= r.level ? `This week, ${secs(r.gainMs)} quicker` : 'This week') : ago(r.at)}</span></span>
       <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? (w.best.length > 1 ? '' : 'Quickest') : `+${(r.gapMs / 1000).toFixed(2)}`}</span></span>
     </li>
