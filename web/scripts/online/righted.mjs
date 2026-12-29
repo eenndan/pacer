@@ -21,8 +21,9 @@ await rob.ask('community/reviews/sendReview', q.id, { key: `righted-rv-${salt}`,
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
 try {
+  // No service worker: on the first visit it fetched every file of the app from the same small server while the review was opening, and on GitHub 8 s went by (SRV-104).
   const desk = async (who) => {
-    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })).newPage()
     page.setDefaultTimeout(8_000); page.on('pageerror', (e) => errors.push(e.message)); await page.goto(BASE)
     await page.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h(who)); await page.reload()
     return { page, on: (role, name) => page.getByRole(role, { name }), go: (x) => page.evaluate((y) => { location.hash = y }, x), shot: async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${++n}-${what}.png` }) } } }
