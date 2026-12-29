@@ -311,14 +311,17 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
 /** A recording this browser did not have opens on it (LibraryController.landing), whatever there is to say of it: the switch on it says that new ones do,
  *  and one at a known track with no corner to name, of an estimated clock or with a part missing did not (WEB-307; unlike the desktop's). The page says
  *  what is weak. Elsewhere than on the recording, or where the driver chose the analysis, a new best is one line. */
-export function land(s: Session): void {
-  if (store.get().session !== s || s.summary.fastestN === null) return
+/** True: it opens. */
+export function land(s: Session): boolean {
+  if (store.get().session !== s || s.summary.fastestN === null) return false
   const social = document.body.classList.contains('social')
-  if (!social && landsHere()) openDebrief()
+  const opens = !social && landsHere()
+  if (opens) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return opens
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
+  return opens
 }
 
 /** An unnamed track is looked for among those here (WEB-308); asked from here, for boot.ts has this one already. */

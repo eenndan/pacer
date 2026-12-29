@@ -62,9 +62,10 @@ function mount(): void {
   view.show(root)
 }
 
+const opened = (session: Session): void => store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
 /** A session has arrived, and the view is there: show it and select the fastest lap. */
 export function onSessionReady(session: Session): void {
-  store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
+  opened(session)
   hideAck()
   mount()   // it asks for its own panels; what else there is comes once the first page stands (`settled`)
   // Preact renders synchronously here; mark once that frame has actually been painted, so
@@ -85,6 +86,8 @@ let chosen = false
 let dropped: ChapterFile[] = [], another: ChapterFile[][] = []
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
+/** The first page is seen and has come in. What it lies over is built after that and not before (SRV-96): it is a fifth of a second's work for a slow phone, and the style sheets of its panels held back that page's first frame until they had come. */
+const under = (): Promise<void> => new Promise((ok) => setTimeout(ok, 350))
 /** What was opened is up: the line is free for what may come later (later.ts). */
 const settled = (): void => { performance.mark('pacer:settled'); prefetchPanels() }
 /** SRV-96: the best lap on the page that waits, as soon as it is read (firstBest.ts). */
@@ -187,13 +190,18 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
       dropped = files
       another = (m.others ?? []).map(([, of]) => of.map((k) => files[k]!))
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), /** A film beside another logger's laps is no use lost. */ left: m.session.raw.logger ? undefined : m.left, began: m.began, plain: m.plain?.map((k) => files[k]!) })
-      onSessionReady(m.session)
+      if (had) onSessionReady(m.session); else opened(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
       if (another.length) void import('./Newer').then((k) => k.lookBeside(files, m.others!.map(([name], i) => ({ name, chapters: another[i]! })), m.session)).catch(console.warn)
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
-      void Promise.all([debrief(), toFriend(m.session, !!demo)]).then(([d, friend]) => { d.place(m.session); if (friend === true) return; if (!had) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
+      void Promise.all([debrief(), toFriend(m.session, !!demo)]).then(async ([d, friend]) => {
+        d.place(m.session)
+        if (friend !== true && !had && d.land(m.session)) await under()
+        if (!had && store.get().session === m.session) onSessionReady(m.session)
+        if (friend !== true && friend) friend()
+      }).catch((e) => { console.warn('[debrief]', e); if (!had && !mounted && store.get().session === m.session) onSessionReady(m.session) }).finally(settled)
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor

@@ -122,6 +122,8 @@ try {
     const kept = new Promise((is) => (go = is))
     other.on('pageerror', (e) => ok('nothing is thrown as a recording opens', false, e.message))
     await other.route(/\/assets\/Debrief-[\w-]+\.js/, async (r) => { files.push(r.request().url()); await kept; await r.continue() })
+    // What is there of the page it lies over as the first page opens: the waiting page still, and not the analysis with its panels, whose style sheets held it back.
+    await other.addInitScript(() => new MutationObserver((l, o) => { if (document.querySelector('dialog.debrief')) { o.disconnect(); window.__under = document.getElementById('ack') ? 'waits' : 'built' } }).observe(document, { childList: true, subtree: true }))
     await other.goto(`${BASE}/#/analyse`)
     await other.locator('input[type=file]').first().setInputFiles(readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).map((f) => join(dir, f)))
     const best = other.locator('#ack-best b')
@@ -132,6 +134,10 @@ try {
     const lead = other.locator('dialog.debrief .db-lead')
     await lead.waitFor()
     ok('and that page has the same', (await lead.innerText()).replace(/\s/g, '').includes(time), await lead.innerText())
+
+    ok('it is there before what it lies over is built', (await other.evaluate(() => window.__under)) === 'waits', await other.evaluate(() => window.__under))
+    await other.waitForFunction(() => !document.getElementById('ack'))
+    ok('and that is built then', true)
 
     // A second recording beside it is read by the same worker, and by another who listens (reference.tsx): the best lap that is said ahead is not the end of the reading.
     execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=5, chapters=1, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, more, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })

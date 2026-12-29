@@ -1,4 +1,5 @@
 ### Changed
+- A recording's first page is there sooner on a phone: what it lies over is built after it.
 - A recording's best lap stands as soon as it is read, before the rest of its first page is there.
 - A recording opened on a first visit no longer waits for the sample and the panels to load.
 - A lap pressed on Home opens with what Home knows of it, and its page is asked for at the press.
