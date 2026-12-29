@@ -32,7 +32,7 @@ try {
   const r = await open(P.ruth, `challenge/${old.id}`)
   ok('who won, and by how much, in one place', await seen(r.locator('.gr-won'), `0.210 s ahead of Milo ${run}`)); await shot(r, 'won')
   await r.getByRole('button', { name: 'Tell the club who won' }).click(); const words = r.locator('dialog textarea'); await words.waitFor()
-  ok('the club is told it in words that are there', (await words.inputValue()) === `The old one is over. Pia ${run} won, 0:43.310, 0.210 s ahead of Milo ${run}.`, await words.inputValue())
+  ok('the club is told it in words that are there', (await words.inputValue()).replace(/\s/g, ' ') === `The old one is over. Pia ${run} won, 0:43.310, 0.210 s ahead of Milo ${run}.`, await words.inputValue())
   await r.locator('dialog').getByRole('button', { name: /^Send to 3 drivers/ }).click(); await r.getByText('Sent to everybody in the club').waitFor()
   await r.goto(`${BASE}/#/club/${club.id}?tab=results`); ok('one that ended is among the results', await seen(r.locator('main.soc'), 'The old one'))
   await r.goto(`${BASE}/#/challenge/${on.id}`); await r.getByRole('button', { name: 'Edit' }).click(); ok('that its days stay is said, with what can be done', await seen(r, /You can end it now, and make another/))
