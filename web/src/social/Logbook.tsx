@@ -119,7 +119,7 @@ function Tracks({ recs, onDone, onDay }: Props) {
         {gone ? <p>{builtIn(gone.name) ? `Put Pacer's own line for ${gone.name} back.` : `Deleted ${gone.name}. Your recordings keep their lap times and their best under this name.`} <button type="button" class="k-btn small track-undo" onClick={() => { const c = gone; setGone(null); putCircuit(c).then(load, () => { say(`${c.name} couldn't be put back: a track of that name was saved meanwhile.`); void load() }) }}>Undo</button></p> : null}
       </div>
       {said ? <p class="soc-err" role="alert">{said}</p> : null}
-      {all && !all.length && !gone ? <Empty icon="map-trifold" title="No track saved yet" line="Save one from the map of an open recording: Pacer then times the next ones by it." /> : null}
+      {all && !all.length && !gone ? <Empty icon="map-trifold" title="No track saved yet" line="Open a recording and press Name the track at its head: Pacer then knows the next ones there." /> : null}
       {all?.length ? (
         <ul>
           {all.map((c) => { const top = bestOne(recs.filter((x) => x.track === c.name).map(pbOf))?.id, r = recs.find((x) => x.id === top); return (

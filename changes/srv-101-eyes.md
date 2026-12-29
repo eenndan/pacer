@@ -111,3 +111,7 @@
 - Explore says whose each lap is, and "Video" says so when nobody has put up a film yet.
 - The puzzle shows its answer without an account, and says "quicker" and "slower" for each corner.
 - A lap's page keeps the picture it was opened by.
+- Back after weeks, Home says first what waits for you: who wrote, what they said, and when.
+- Signing in with an address that has no name here says so, and leads back to your other one.
+- In a conversation the line "New" stays where you began to read, also when an answer comes.
+- A lap posted over a week ago says the day it was driven, where you said it.

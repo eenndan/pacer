@@ -5,7 +5,7 @@
 // before the worker's late message brings them.
 import { readFileSync } from 'node:fs'
 import type { Session } from '../contracts'
-import { firstOf, type Row, startsOf, straightsSays, whyOf, MORE, NONE } from './lead'
+import { firstOf, usually, type Row, startsOf, straightsSays, whyOf, MORE, NONE } from './lead'
 
 let failed = 0, held = 0
 const is = (got: unknown, want: unknown, what: string) => { held++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(`lead: ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) } }
@@ -67,6 +67,12 @@ is([whyOf(carry, [0.17, 0.05, 0.02], 0.1, [9.4, 0.6, 0]), whyOf(row(`${carry[3]}
 is([whyOf(carry, null, 0.1, [9.4, 0.6, 0]), whyOf(row(`${carry[3]}, and it carries to exit`), null, 0.1, [9.4, 0.6, 0]).slice(0, 27)], [only, 'You are still on the brakes'], 'before the thirds are there nothing is told that they turn round')
 is(whyOf(row('carry more apex speed (−5.0 km/h)', '+0.49 s'), [0.1, 0.3, 0.2], 0.73).slice(0, 88), 'Your passes here differ a lot: the middle half of them are spread over 0.73 s. Get the g', 'an uneven corner')
 is(firstOf(page(none), [row('carry more apex speed (−1.6 km/h)', '+0.08 s')]).none, `${NONE} The most you lose is 0.08 s, in corner 5: one lucky lap makes as much. ${MORE}`, 'too small to start with, and said')
+// SRV-100: where a usual lap loses, though no corner is weak
+const even = (...c5: number[]) => ({ summary: { fastestN: 1, spreadS: 0.2 }, corners: { list: [{ n: 4 }, { n: 5 }] }, laps: [2, ...c5].map((timeS, i) => ({ n: i + 1, clean: true, corners: [{ timeS: 3 + (i ? 0.02 : 0) }, { timeS }] })) }) as never
+const uoff = 'Your usual lap is 0.20 s off your best, '
+is(['2.06,2.05,2.07,2.06', '2.15,2.14,2.15,2.16', '2.15,2.14,2.05,2.16', '2.02,2.02,2.02,2.02'].map((t) => { const { says, at } = usually(even(...t.split(',').map(Number)))!; return { says, at } }), [{ says: `${uoff}the most in corner 5: 0.06 s. One lucky lap makes as much. `, at: [5] },
+  { says: `${uoff}the most in corner 5: 0.15 s. No other lap came near your best there, so it may have been luck. `, at: [5] }, { says: `${uoff}the most in corner 5: 0.15 s. On 1 other lap you came near your best there. `, at: [5] }, { says: `${uoff}with no corner to name. `, at: [] }], 'where it goes')
+is([usually(even(2.1)), usually(page(none))], [null, null], 'too few laps, or none')
 is(firstOf(page(none), []), { lead: null, fades: '', none: '' }, 'nothing known of corners, nothing said')
 const note = "Slow exit costing the most: C4. Your usual exit is 7.0 km/h under your best lap's, and the C4 → C5 straight after it takes 0.31 s longer than its best."
 is([firstOf(page({ ...none, exit: note }), [row('x')]).lead?.n, firstOf(page({ ...none, exit: note }), [row('x', '+0.40 s')]).lead?.n], [4, 5], 'a slow way out leads where it costs more, and not where it does not')

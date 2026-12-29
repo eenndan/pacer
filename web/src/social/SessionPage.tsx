@@ -10,7 +10,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
-import { posted } from '../kit/time'
+import { drivenOr } from './dayOf'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import type { SessionLap } from './contracts'
@@ -56,7 +56,7 @@ export default function SessionPage(props: { id: string }) {
   return (
     <article class="ses">
       <header class="ses-head">
-        <div class="lp-driver"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{post.author.name}</b><Handle of={post} /></span></a><time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{posted(post.createdAt)}</time></div>
+        <div class="lp-driver"><a href={to.user(post.author.handle)}><Avatar user={post.author} size={44} /><span><b>{post.author.name}</b><Handle of={post} /></span></a><time class="k-meta" dateTime={new Date(post.createdAt).toISOString()} title={day(post.createdAt)}>{drivenOr(post)}</time></div>
         <h1 tabIndex={-1}>{plural(n, 'lap')} at <a href={to.track(post.track.id)}>{post.track.name}</a></h1>
         <p class="k-meta">{post.vehicleClass} · {post.conditions}{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null} <FromFile post={post} /></p>
         {post.caption ? <p class="k-body"><Words text={post.caption} mentions={post.mentions} /></p> : null}
