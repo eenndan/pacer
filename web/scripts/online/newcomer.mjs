@@ -109,7 +109,7 @@ try {
     // Both, and at rest: they have their picture, and are sent to their place once more a moment later, so one look found them on their way, or just before it (SRV-94). For a whole second they stand.
     let now = await films()
     for (let i = 0, rests = 0; i < 100 && rests < 5; i++) { await page.waitForTimeout(200); now = await films(); rests = /^still(,still)*$/.test(now.films) ? rests + 1 : 0; if (i === 99) now.films += ', and never for a second' }
-    const seen = (await told.innerText()).replace(/\s+/g, ' ')
+    const seen = (await Promise.all(['b', 'small'].map((x) => told.locator(x).innerText()))).join(' ')
     ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && /^still(,still)*$/.test(now.films) && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
     // Each waited for, and which one is missing is said: at one look it was red once on GitHub, and nobody knew of what (SRV-99).

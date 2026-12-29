@@ -13,7 +13,6 @@ import type { Card } from '../store/card'
 import { LAST, lasts } from '../reviews/last'
 import { api } from './api'
 import type { FeedScope } from './contracts'
-import './feed.css'
 import { WHEN, onlyCompared, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
 import { followed, given, homeList } from './kept'
@@ -23,6 +22,8 @@ import { onGone } from './gone'
 import { to } from './routes'
 import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
+// After those of the parts it is made of: a rule here that is as strong as theirs has to come later.
+import './feed.css'
 
 const wide = matchMedia('(min-width: 1264px)')
 const aside = () => import('./Aside'), lastSaid = () => import('../reviews/LastSaid'), dueLine = () => import('../drivers/DueLine'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')

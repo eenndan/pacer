@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { WHOLE } from './names-plugin.mjs'
 
 const web = fileURLToPath(new URL('..', import.meta.url)), of = process.argv.includes('--of') ? process.argv[process.argv.indexOf('--of') + 1] : 'dist', free = of !== 'dist', dist = join(web, of), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`, whole = existsSync(join(WHOLE, `${of}.json`)) ? JSON.parse(readFileSync(join(WHOLE, `${of}.json`), 'utf8')) : {}, plain = (f) => (whole[f] ? `${whole[f]}.js` : f.replace(/-[\w-]{7}(\.\w+)$/, '$1'))   // boot-DvKoCDM.css → boot.css
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`, whole = existsSync(join(WHOLE, `${of}.json`)) ? JSON.parse(readFileSync(join(WHOLE, `${of}.json`), 'utf8')) : {}, plain = (f) => (whole[f] ? `${whole[f]}.js` : f.replace(/-[\w-]{5,7}(\.\w+)$/, '$1'))   // boot-DvKoCDM.css → boot.css
 const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)), text = new Map(assets.map((f) => [f, readFileSync(join(dist, 'assets', f), 'utf8')]))
 const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
 

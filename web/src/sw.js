@@ -44,7 +44,7 @@ const stray = (res, url) => !/(\/|\.html)$/.test(url) && /^text\/html/i.test(res
 /** Fetch one manifest entry and store it. Unhashed names (index.html, core.wasm) skip the HTTP cache. */
 async function put(cache, entry) {
   const url = abs(entry.url)
-  const hashedName = /assets\/.*-[\w-]{7}\.\w+$/.test(entry.url)
+  const hashedName = entry.url.startsWith('assets/')   // all of them, whatever the build makes of the hash
   const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload', priority: 'low' }))
   if (!res.ok || res.redirected || stray(res, url)) throw new Error(`precache ${url}: HTTP ${res.status}`)
   await cache.put(url, isolated(res))

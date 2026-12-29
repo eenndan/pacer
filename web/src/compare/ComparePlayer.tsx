@@ -18,7 +18,7 @@
 //   level        Under this many seconds the gap is grey and nobody is ahead: compare/level.ts lapLevel between people, ownLevel within one recording.
 //   chrome       'full', or 'bare': pictures, names and gap alone, for a story or a card. A tap still plays.
 //   hotkeys      True: the keys work anywhere on the page (one player to a page), else with the focus in the player.
-//   finish       True: at the line of the whole lap both stand for a moment, with who was first, before they go round.
+//   finish       True: at the line of the whole lap both stand, with who was first, until somebody presses.
 //   sameCamera   False: Wipe and Ghost offer to line the pictures up; on a phone the button under them does.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
@@ -34,6 +34,7 @@
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
 import { focusBack } from '../kit/back'
+import { TEXT } from '../kit/textSize'
 import { ofName } from './names'
 import { inWords } from '../kit/inWords'
 import { dragDown, thrown } from '../kit/drag'
@@ -86,7 +87,7 @@ export interface ComparePlayerProps {
   /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (spread.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
-  /** At the line of the whole lap it stands for a moment and says who was first. */ finish?: boolean
+  /** At the line of the whole lap it stands and says who was first. */ finish?: boolean
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -126,7 +127,7 @@ const KEPT = 'pacer.compare.view'
 /** So far from where it is to be a film is on its way there. */
 /** Where the second lap is told of: at the first one's place, whose gap it is, also while its own is a picture or two behind: of one that is far behind it is told of the place that was asked for. By each film's own picture the clocks were 0.247 s apart over "0.229 s", also in the picture that is saved (SRV-104.37). */
 const beside = (e: ElementEngine | null, b: PlayerSide | null, fa: number, fb: number): number => (b && e?.lock !== 'moment' ? fa : fb)
-const AWAY_S = 0.4, LINE_S = 0.12 /* so near to the line it is over */, FINISH_MS = 2000
+const AWAY_S = 0.4, LINE_S = 0.12 /* so near to the line it is over */
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
 const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)', LYING = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'
 
@@ -240,13 +241,14 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!b) return
     const { d, is, text, first } = gapTold(a.t, b.t, fa, focus, level), p = pill.current, { part } = now.props
     if (p) {
-      // Before the part that was chosen, and not played yet: what it comes to. The gap there is nothing so far, and was read as "no difference" (SRV-82).
-      const all = part && !now.playing && Math.abs(aim - span[0]) < 1e-3 ? (focus ? part.d : -part.d) : null, even = all !== null && 1000 * Math.abs(all) < (now.props.levelHere ?? 150)
+      // With a part chosen, what that comes to, however far it has played: the gap over the lap so far was read as the corner's by twelve of fourteen, and stands under it, smaller (SRV-82, SRV-104.45).
+      const all = part ? (focus ? part.d : -part.d) : null, even = all !== null && 1000 * Math.abs(all) < (now.props.levelHere ?? 150)
       p.toggleAttribute('data-part', all !== null)
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       // A name and no sign (SRV-97.6): "−0.693" over "Ivo ahead" was read twice, and "+0.317" over "You ahead" as a loss.
       say(p.querySelector('b'), `${(all === null ? text : gap(all)).replace(/^[+−]/, '')} s`)
-      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${isWay(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
+      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${isWay(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)
+      say(p.querySelector('i'), all === null ? '' : first === null ? 'The lap so far: level' : `The lap so far: ${first ? b.name : a.name}, ${text.replace(/^[+−]/, '')} s`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     const on = now.props.marks?.find((m) => aim >= m.from && aim <= m.to)
@@ -274,15 +276,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const placed = useMemo(() => drawings.map((d) => ({ d, at: placeOf(d) })).sort((x, y) => x.at - y.at), [drawings, a.clip, b?.clip])
   const [shownDrawing, showDrawing] = useState<Drawing | null>(null)
   const holding = useRef<{ timer: ReturnType<typeof setTimeout>; at: number } | null>(null)
-  // ---- the finish (SRV-104.33): the whole lap jumped from the line to its start again, and who was first was gone in a blink ----
+  // ---- the finish (SRV-104.33): the whole lap jumped from the line to its start again, and who was first was gone in a blink; after two seconds it was missed by two of two (.43) ----
   const [finish, setFinish] = useState(false), ends = !!props.finish && !!b && !talking && !grid && span[0] <= 0 && span[1] >= 1
-  /** It came to the line by itself: it says who was first, and goes round after a moment, where it does. */
-  const atLine = (e: ElementEngine): boolean => {
-    if (!ends || e.byHand || ((1 - now.aim) * lapS > LINE_S && !e.over)) return false
-    setFinish(true)
-    if (loop) e.stand(FINISH_MS)
-    return loop
-  }
+  /** It came to the line by itself: it says who was first, and stays, whatever goes round else. */
+  const atLine = (e: ElementEngine): void => { if (ends && !e.byHand && ((1 - now.aim) * lapS <= LINE_S || e.over)) setFinish(true) }
   const release = () => { if (holding.current) { clearTimeout(holding.current.timer); holding.current = null; setHeld(false) } }
   const lapS = a.t[a.t.length - 1] ?? 1
   const passing = useRef((_was: number, _f: number) => {})
@@ -319,7 +316,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       moved: (f) => { const was = now.aim; now.aim = f; left(f); painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
       aimed: (f) => { now.aim = f; left(f); painter.current(); rest.current() },
       shown: (i, f) => { now.seen[i] = f; painter.current() },
-      playing: (on) => { if (!on && !holding.current && line.current(e)) return; setPlaying(on); now.props.onPlaying?.(on); if (on) return; if (holding.current) e.seek(holding.current.at); else rest.current() },
+      playing: (on) => { if (!on && !holding.current) line.current(e); setPlaying(on); now.props.onPlaying?.(on); if (on) return; if (holding.current) e.seek(holding.current.at); else rest.current() },
     })
     engine.current = e
     if (props.sync) props.sync.current = e
@@ -359,7 +356,6 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     e.loops = loop && !ends
     e.keep(partOf(span))
     if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(props.begins?.(span) ?? span[0])
-    if (e.standing && !(loop && ends)) e.toggle()   // it is not to go round any more
     paint()
   }, [span[0], span[1], loop, ends])
   useEffect(() => { const e = engine.current; if (e && props.at !== undefined && !e.playing && !holding.current && Math.abs(e.place - props.at) > 1e-9) e.seek(props.at) }, [props.at])
@@ -821,7 +817,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {two && films && view === 'wipe' && !lining ? <Later quiet load={seam} with={{ axis, at: () => look.wipe, onAt: (wipe: number) => put({ wipe }), names }} /> : null}
           {grid ? props.more!.panes : null}
           <Later quiet load={waits} with={{ engine, holding }} />
-          {b ? <div ref={pill} class="cmp-delta"><b /><small /></div> : null}
+          {b ? <div ref={pill} class="cmp-delta"><b /><small />{phone && TEXT >= 1.2 ? null /* no room for it beside large names */ : <i />}</div> : null}
           {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && !bare && !phone && LAID.includes(view) && isPlain(look.align) ? <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Line the pictures up</button> : null}
           {phone || bare || lining ? null : pads}

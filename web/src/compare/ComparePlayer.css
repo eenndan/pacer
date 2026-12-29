@@ -87,6 +87,7 @@
 .cmp-delta[data-is=level] { --is: #c9c9d1; }   /* a name beside it, and no colour (SRV-97.7): red over "You ahead" in an answer, and over a green "Won here" */
 .cmp-delta b { color: var(--is); font-size: 22px; line-height: 24px; font-weight: 800; letter-spacing: -.035em; }
 .cmp-delta small { max-width: 160px; overflow: hidden; text-wrap: balance; font-size: 11px; line-height: 14px; font-weight: 600; color: #d0d0d8; }
+.cmp-delta i { max-width: 170px; margin-top: 2px; font-size: 11px; line-height: 14px; font-style: normal; font-weight: 500; color: #b4b4bd; text-wrap: balance; } .cmp-delta i:empty { display: none; }
 .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { top: 50%; translate: -50% -50%; }
 /* On a phone its words are as wide as the name under it: "Chicane Moth quicker in C8" lay on "Chicane Moth". */
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: 11px; translate: 0 -50%; }

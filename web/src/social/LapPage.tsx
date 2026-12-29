@@ -10,6 +10,7 @@ import { openSend } from '../community/send'
 import { askCompare } from '../compare/ask'
 import { CompareButton } from '../compare/href'
 import { WHOLE } from '../compare/axis'
+import { sawLap } from '../compare/lastSeen'
 import type { Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
@@ -138,7 +139,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const went = useRef(false)
   // Moved by hand, not by the film that runs: that place is what a word is about then (SRV-101).
   useEffect(() => { const f = (e: Event) => { if ((e.target as HTMLInputElement).type === 'range' && root.current?.contains(e.target as Node)) went.current = true }; addEventListener('input', f, true); return () => removeEventListener('input', f, true) }, [])
-  useEffect(() => { went.current = false }, [props.id])
+  useEffect(() => { went.current = false; sawLap(props.id) }, [props.id])
   const scrub = useCallback((f: number) => { went.current = true; cursor.set(f); clip.current?.seek(f) }, [cursor])
   const playing = useCallback(() => clip.current?.playing ?? false, [])
   const toggle = useCallback(() => clip.current?.toggle(), [])
