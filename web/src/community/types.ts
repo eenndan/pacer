@@ -141,9 +141,9 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 /** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
 /** `laps`: the quickest of every quarter of an hour and weather, so that whoever reads them can make days of them by their own calendar (social/came.ts). */
 export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; laps: Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs'>[] }
-/** What the reader told one of them last, two of every track and class, the newest first. `first`: the corner to begin with. `since`: their quickest lap driven after it, in the same weather, that the reader may see;
+/** What the reader told one of them last, two of every track and class, the newest first, a corner once. `first`: the corner to begin with. `lap`: the one it was about when they were told of that corner first, at `from`. `since`: their quickest lap driven after it, in the same weather, that the reader may see;
  *  `other`: there is none, but one in this weather. */
-export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; since?: string; other?: Conditions }
+export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; from: number; /** Of `lap`. */ weather: Conditions; since?: string; other?: Conditions }
 /** `reviewed`: whether the reader ever reviewed a lap of theirs, be it among `told` or out of their sight now. The server alone says either: without one everybody else is invented. */
 export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean }
 export const MINE_MAX = 30

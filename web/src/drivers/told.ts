@@ -3,21 +3,21 @@
 import { factsOf } from '../community/facts'
 import { lapsOf } from '../community/reader'
 import type { MyDriver, MyTold } from '../community/types'
-import { becameSaid } from '../reviews/since'
+import { across, becameSaid, heldOf } from '../reviews/since'
 
 export interface Told { id: string; at: number; n: number; says: string; moved: boolean }
-async function one(t: MyTold): Promise<Told> {
-  const base = { id: t.id, at: t.at, n: t.first }
-  if (!t.since) return { ...base, moved: false, says: becameSaid({ since: false, other: t.other }).says.replace(' here', '') }
+async function one(t: MyTold, bests: MyDriver['bests']): Promise<Told> {
+  const base = { id: t.id, at: t.at, n: t.first }, held = heldOf(t, bests)
+  if (!held.since.length) return { ...base, moved: false, says: becameSaid({ since: false, other: t.other }).says.replace(' here', '') }
   try {
-    const laps = await lapsOf([t.lap, t.since]), was = laps.get(t.lap), is = laps.get(t.since)
+    const laps = await lapsOf([held.was, ...held.since]), was = laps.get(held.was), then = held.since.flatMap((id) => laps.get(id) ?? [])
     // What did not come is no fault of anybody's GPS.
-    if (!was || !is) throw new Error('gone')
-    const { says, moved } = becameSaid({ since: true, row: (await factsOf(is, was)).compared.rows.find((r) => r.n === t.first) })
+    if (!was || !then.length) throw new Error('gone')
+    const { says, moved } = becameSaid({ since: true, row: across((await Promise.all(then.map((x) => factsOf(x, was)))).flatMap((f) => f.compared.rows.find((r) => r.n === t.first) ?? [])) })
     return { ...base, says: says.replace(' there', ''), moved }
   } catch { return { ...base, says: 'could not be compared just now', moved: false } }
 }
 /** By driver, at this place alone, as words.ts names it. */
 export async function toldAt(all: readonly MyDriver[], key: string): Promise<Map<string, Told[]>> {
-  return new Map(await Promise.all(all.map(async (d) => [d.user.id, await Promise.all((d.told ?? []).filter((t) => `${t.track} ${t.vehicleClass}` === key).map(one))] as const)))
+  return new Map(await Promise.all(all.map(async (d) => [d.user.id, await Promise.all((d.told ?? []).filter((t) => `${t.track} ${t.vehicleClass}` === key).map((t) => one(t, d.bests)))] as const)))
 }
