@@ -22,12 +22,12 @@ function calm(fn: () => void): void {
 interface Line extends EventTarget { saveData?: boolean; effectiveType?: string; downlink?: number }
 /** Mbit/s: of less the pages and their films need all. */
 const NARROW = 2
-/** Whether the line is a slow one, by what this page got over it. 100 KB in a row that came in the time of a good line say no, whatever else they waited for, and so do 20 in that of a far better one (a server at work at each of a hundred small files made a slow line of a quick one); 100 KB that took longer say yes if something was
+/** Whether the line is a slow one, by what this page got over it. 100 KB in a row that came in the time of a good line say no, whatever else they waited for, and so do 20 in that of a far better one, twice (a server at work at each of a hundred small files made a slow line of a quick one); 100 KB that took longer say yes if something was
  *  coming nearly all that while: with gaps it was the server's work, or a reader who reads. Undefined: neither. No films: a player takes them as it needs them. Not by the browser's own figure: a Chrome that has
  *  measured nothing yet says 1.3 to 1.6 on any line. */
 function slowLine(): boolean | undefined {
   const all = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((x) => x.transferSize > 0 && !/video|audio/.test(x.initiatorType)).sort((x, y) => x.responseStart - y.responseStart)
-  let is: boolean | undefined
+  let is: boolean | undefined, burst = Infinity
   for (let i = 0; i < all.length; i++) {
     const from = all[i]!.responseStart, quick = (mbit: number) => (bytes * 8) / (end - from) / 1000 >= mbit
     let bytes = 0, ms = 0, end = from
@@ -36,7 +36,8 @@ function slowLine(): boolean | undefined {
       bytes += x.transferSize
       ms += Math.max(0, x.responseEnd - Math.max(end, x.responseStart))
       end = Math.max(end, x.responseEnd)
-      if (bytes >= 20_000 && quick(4 * NARROW)) return false
+      // Twice, apart: what waited behind one lost packet comes at once on any line.
+      if (bytes >= 20_000 && quick(4 * NARROW)) { if (from > burst) return false; burst = Math.min(burst, end) }
     }
     if (bytes < 100_000) continue
     if (quick(NARROW)) return false
@@ -51,18 +52,19 @@ function wide(fn: () => void): void {
   // One that has it already has nothing more to get.
   if (matchMedia('(display-mode: standalone)').matches || navigator.serviceWorker?.controller) return fn()
   performance.setResourceTimingBufferSize?.(3000)   // it keeps 250, two pages of them
-  let done = false, looks = 0
+  let done = false, looks = 0, next = 0
   const go = () => { if (!done) { done = true; c?.removeEventListener('change', on); fn() } }
   const says = () => !!c?.saveData || /2g|3g/.test(c?.effectiveType ?? '')
   // Another line, which nothing has come over yet: there it is the browser's word.
-  const on = () => { if (!says() && (c!.downlink ?? 9) >= NARROW) { keep(false); calm(go) } }
+  const on = () => { if (says()) return; if ((c!.downlink ?? 9) >= NARROW) { keep(false); calm(go) } else look() }
   // Too little to tell by: somebody was here before and has most of it, or it is only on its way. Then it is what it was the last time, until there is enough; of a line nobody knows for so many seconds the best is thought. And a slow one is looked at again: it may have been the server that was slow, or be another by now.
   const look = () => {
     if (done) return
+    clearTimeout(next)
     const is = slowLine(), slow = is ?? kept()
     if (is !== undefined) keep(slow)
     if (says()) return   // `on` hears when that changes
-    if (slow || (is === undefined && looks < 3)) setTimeout(look, looks++ < 3 ? 4000 : 30_000)
+    if (slow || (is === undefined && looks < 3)) next = window.setTimeout(look, looks++ < 3 ? 4000 : 30_000)
     else if (looks) calm(go)
     else go()
   }
