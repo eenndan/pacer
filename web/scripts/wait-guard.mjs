@@ -19,6 +19,27 @@ export function guardWaits(page) {
   return page
 }
 
+/** Why a press or a wait ran out of its time stands at the end of Playwright's message, many lines on, and most walks print its first three: "waiting for locator('.cm-send')" was said of a button that
+ *  was there and could not be pressed (SRV-94). What was met on the way is put into the third line, each thing once, with how often. Resolves to `page`. */
+export function tellsWhy(page) {
+  const proto = Object.getPrototypeOf(page.locator('html'))
+  if (guarded.has(proto)) return page
+  guarded.add(proto)
+  for (const name of ['check', 'click', 'dblclick', 'dragTo', 'fill', 'focus', 'getAttribute', 'hover', 'innerText', 'inputValue', 'press', 'pressSequentially', 'scrollIntoViewIfNeeded', 'selectOption', 'setChecked', 'setInputFiles', 'tap', 'textContent', 'uncheck', 'waitFor']) {
+    const does = proto[name]
+    proto[name] = async function (...a) { try { return await does.apply(this, a) } catch (e) { const was = e.message, why = whyOf(was), at = e.stack; e.message = why; e.stack = at?.replace(was, () => why); throw e } }
+  }
+  return page
+}
+/** The message with its log on one line. */
+export function whyOf(message) {
+  const [head, log] = message.replace(/\x1b\[\d+m/g, '').split(/\n?Call log:\n/)
+  if (!log) return message
+  const met = new Map()
+  for (const l of log.split('\n')) { const [, n, what] = /^\s*(?:-\s*)?(?:(\d+) × )?(.*)$/.exec(l); if (what && !/^(retrying|waiting \d+ms|scrolling into view|done scrolling|attempting)/.test(what)) met.set(what, (met.get(what) ?? 0) + Number(n ?? 1)) }
+  return `${head}\nCall log:\n  - ${[...met].map(([what, n]) => (n > 1 ? `${what} (${n} times)` : what)).join(' · ').slice(0, 900)}`
+}
+
 /** Waits until `f(arg)`, which may be async, comes to something true in the page; resolves to it. */
 export async function answers(page, f, arg, { timeout = 30000, what = String(f).slice(0, 120) } = {}) {
   for (const until = Date.now() + timeout; ;) {

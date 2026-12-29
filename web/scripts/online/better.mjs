@@ -60,7 +60,7 @@ try {
     const s = m.page.getByRole('dialog'); await s.getByRole('textbox', { name: 'Your answer' }).fill('The board.'); await s.getByRole('button', { name: 'Send', exact: true }).click()
     await w.getByText('Which mark do you brake at?').waitFor({ state: 'detached' }); await w.getByText('Are you coming on Saturday?').waitFor(); await m.page.waitForTimeout(900); if (!(await w.getByText('Are you coming on Saturday?').count())) return 'what else was asked is gone with it'
     { const t = (await mia.ask('community/messages/threads')).items.find((x) => x.people[0].handle === h('rob')); await mia.ask('community/messages/send', t.id, { key: `better-yes-${salt}`, text: 'Yes, I am.' }) }
-    await w.getByText('Nothing in your messages, reviews and duels waits for your answer.').waitFor(); return !!(await rob.ask('community/reviews/reviewRequest', q.id)).reviews[0].notes.find((n) => n.kind === 'question').done || 'the coach is not told'
+    await w.getByText('Nobody is waiting for an answer from you.').waitFor(); return !!(await rob.ask('community/reviews/reviewRequest', q.id)).reviews[0].notes.find((n) => n.kind === 'question').done || 'the coach is not told'
   })
   await line('what was advised stands where one looks for what to work on, until it has helped', async () => { await m.go('#/me?goals'); await m.page.getByRole('region', { name: 'Next session' }).waitFor(); await m.page.waitForTimeout(1500); return !(await m.page.getByText('Brake once and later.').count()) || 'C1 has helped, and stands there' })
   const said = (await rob.ask('community/messages/messages', (await rob.ask('community/messages/threads')).items.find((t) => t.people[0].handle === h('mia')).id)).items.map((x) => x.text)

@@ -13,6 +13,16 @@ const handle = `account_${salt}`, me = await amy.ask('social/signIn', { handle: 
 ok('name and handle as the page keeps them', me.handle === handle && !me.name.includes('\u202e') && !(await amy.ask('more/account/state')).fresh)
 ok('a known address comes back as itself', await (async () => { const b = await as(); const r = await enter(b, to); return !r.fresh && (await b.ask('social/me')).id === me.id })())
 
+// The other one of two addresses (SRV-101): the empty account goes at once, and nothing that is anybody's does by the same press.
+const ian = await as(), ja = mail('ian'), there = async (id) => (await as()).raw('social/user', id), unmade = async (who) => { await who.ask('more/account/unmake'); return who.fails('signed-out', 'more/account/unmake') }
+await enter(ian, ja); const bareIan = (await ian.ask('more/account/state')).me.handle
+ok('an account without a name and with nothing in it is taken away by a press', await unmade(ian) && !!(await there(bareIan)).error)
+await enter(ian, ja); const boldIan = (await ian.ask('more/account/state')).me, ownLap = await sampleDrive()
+await ian.ask('social/share', { track: { name: `Unmade ${salt}` }, lapTimeS: ownLap.lapTimeS, trace: ownLap.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+ok('one without a name that has a lap is not: it is signed out of alone', await unmade(ian) && !(await there(boldIan.handle)).error && (await enter(ian, ja)).fresh && (await ian.ask('social/me')).id === boldIan.id)
+const amyToo = await as(); await enter(amyToo, to)
+ok('nor one with a name, whatever it has', await unmade(amyToo) && (await there(handle)).value.user.id === me.id)
+
 const eve = await as(), at = mail('eve')
 const of = await eve.ask('more/account/sendCode', at)
 const right = await codeFor(eve, at)

@@ -38,7 +38,7 @@ export default function Chat(props: { id: string }) {
   const from = useMemo(() => document.activeElement, [id])
   const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
   const [mine, setMine] = useState<Message[]>([]), [arrived, setArrived] = useState<ReadonlySet<string>>(new Set()), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
-  const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null)
+  const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), keys = useRef(sentKeys()).current, unread = useRef<number | null>(null), begins = useRef('')
   useEffect(() => { if (pages > 1) live.retry() }, [pages])
   const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
   if (data && unread.current === null) unread.current = data.t.unread
@@ -131,7 +131,10 @@ export default function Chat(props: { id: string }) {
   useEffect(() => { if (!here_) return; const t = setTimeout(() => hear(true), 1000); return () => clearTimeout(t) }, [here_])
 
   if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><h1 class="k-head" tabIndex={-1}>{live.error}</h1><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
-  const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', since = data?.more ? all[0]?.at ?? 0 : 0, put = (from: number, to: number) => beside.filter((x) => x.at >= Math.max(from, since) && x.at < to).map((x) => <Beside key={x.id} x={x} />), by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
+  const t = data?.t, one = t && !t.group ? t.people[0] ?? null : null, name = t ? nameOf(t) : '', since = data?.more ? all[0]?.at ?? 0 : 0, put = (from: number, to: number) => beside.filter((x) => x.at >= Math.max(from, since) && x.at < to).map((x) => <Beside key={x.id} x={x} />), by = new Map(all.map((m) => [m.id, m])), theirs = all.filter((m) => !m.mine)
+  // Where the new begins as it was opened: with an answer that came the line went between two read ones, seen by two of two (SRV-101).
+  if (unread.current && !begins.current && (theirs.length >= unread.current || !data?.more)) begins.current = theirs.at(-unread.current)?.id ?? theirs[0]?.id ?? ''
+  const news = begins.current || (unread.current ? theirs[0]?.id : null)
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
       <h1 ref={head} class="soc-sr" tabIndex={-1} key={t?.id ?? 'wait'}>{name || 'Conversation'}</h1>{t?.people.length && !t.request && !t.people.every(byFile) ? <button type="button" class="k-btn small ms-skip" onClick={() => box.current?.closest('.ms-chat')?.querySelector<HTMLElement>('.ms-say textarea')?.focus()}>Write a message</button> : null}
