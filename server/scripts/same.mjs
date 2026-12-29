@@ -33,6 +33,7 @@ const same = async (who, two, path, a, more) => {
   if (plain(at[0].text) !== plain(at[1].text)) { bad++; let i = 0; while (at[0].text[i] === at[1].text[i]) i++; if (bad < 20) console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}\n   ${at[0].text.slice(Math.max(0, i - 80), i + 120)}\n   ${at[1].text.slice(Math.max(0, i - 80), i + 120)}`) }
   if (at[0].r.status === 503) { dear++; console.log(`     ${who} ${path}: ${at[0].text.slice(0, 160)}`) }
   if (at[0].r.ok) valued++
+  if (at.some((x) => x.r.status === 500)) { bad++; console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}: it broke, ${at.map((x) => x.r.status).join(' and ')}`) }
   return at[0].r.ok ? JSON.parse(at[0].text).value : null
 }
 const step = Math.max(1, Math.floor((await db(old, 'SELECT COUNT(*) FROM laps'))[0][0] / +many)), ids = (await db(old, `SELECT id FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY rowid) AS n FROM laps) WHERE n % ${step} = 0
