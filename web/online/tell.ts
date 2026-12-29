@@ -2,7 +2,7 @@
 import type { Attach } from '../src/community/types'
 import type { Club } from '../src/social/contracts'
 export const mayTell = (club: Pick<Club, 'mine' | 'member'>): boolean => !!club.mine && club.member
-export const tellClub = async (club: string, words: string, goes: string | Attach): Promise<void> => {
+export const tellClub = async (club: string, words: string, goes: string | Attach, day?: { on: string; trackId?: string }): Promise<void> => {
   const [{ clubTop }, { openSay }] = await Promise.all([import('../src/social/lists'), import('./told')])
-  openSay(await clubTop(club), [], words, goes)
+  openSay(await clubTop(club), [], words, goes, day)
 }

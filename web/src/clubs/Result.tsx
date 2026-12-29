@@ -1,4 +1,5 @@
 // The last day a club drove, as whoever was there asks for it (SRV-101): who was quickest, by how much, and where one was oneself. It stood behind a picture of the track, two screens down, among twenty graphs.
+import { useLayoutEffect } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
 import { dayText } from '../days/when'
 import { Avatar } from '../kit/Avatar'
@@ -47,9 +48,11 @@ export function Row({ p, rank, me, lead }: { p: LapPost; rank: number; me: strin
   )
 }
 const placeIn = (d: Day, id: string): number => d.laps.findIndex((l) => l.id === id)
-export function Result({ h, days }: { h: Here; days: readonly Day[] }) {
+/** `there`: the line that comes later than the rest is there, or will not come. */
+export function Result({ h, days, there }: { h: Here; days: readonly Day[]; there?: () => void }) {
   const day = days.find((d) => d.laps.length > 1)
-  const shown = day ? day.laps.map((l) => l.post).filter((p, i, all) => i < 3 || p.author.id === h.r.id || all[i + 1]?.author.id === h.r.id) : [], lines = useAsync(() => whole(h, shown), [shown.map((p) => p.id).join(' ')], 'still').data
+  const shown = day ? day.laps.map((l) => l.post).filter((p, i, all) => i < 3 || p.author.id === h.r.id || all[i + 1]?.author.id === h.r.id) : [], asked = useAsync(() => whole(h, shown), [shown.map((p) => p.id).join(' ')], 'still'), lines = asked.data
+  useLayoutEffect(() => { if (asked.data || asked.error) there?.() }, [asked.data, asked.error])
   if (!day) return null
   const near = nearPairs(lines ?? []).filter(([a, b]) => placeIn(day, b.id) - placeIn(day, a.id) === 1)
   const laps = day.laps.map((l) => l.post), me = h.r.id, own = laps.findIndex((p) => p.author.id === me), top = laps.slice(0, 3), at = placesOf(laps)
