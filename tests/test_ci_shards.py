@@ -62,6 +62,7 @@ import unittest.mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import _ask_again as ag  # noqa: E402
 import _ci_shards as cs  # noqa: E402
 
 #: The ruleset requires the aggregate by this exact name (a repository setting, not code).
@@ -1192,6 +1193,99 @@ def test_the_real_suite_is_partitioned():
           f"partition at N = 1, 3, {n}, {n + 2}")
 
 
+# ------------------------------------------------------------------------------ once more for a Mac
+#: A run GitHub gave one Mac of two, as its API told it (52535014044, 2026-12-29).
+_HOME = {"full_name": "eenndan/pacer"}
+_RUN = {"id": 7, "workflow_id": 3, "path": ag.CI, "event": "pull_request",
+        "head_branch": "a/b&c", "status": "completed", "conclusion": "failure", "run_attempt": 1, "repository": _HOME, "head_repository": _HOME}
+_STEP = {"name": "Test", "conclusion": "success"}
+
+
+def _job(name, conclusion, steps=1, runner=11):
+    return {"name": name, "conclusion": conclusion, "steps": [_STEP] * steps, "runner_id": runner}
+
+
+_LOST = _job("test shard 1", "cancelled", 0, 0)
+_JOBS = [_LOST, _job("test shard 2", "success"), _job("soak + slow tiers", "skipped", 0, None),
+         _job(ag.VERDICT, "failure")]
+
+
+def test_a_mac_is_asked_for_again_only_where_github_gave_none():
+    assert ag.why_not(_RUN, _JOBS, 7) == ""
+    assert ag.why_not({**_RUN, "run_attempt": ag.MOST - 1}, _JOBS, 7) == ""
+    ran = [_job("test shard 1", c) for c in ("failure", "cancelled", "timed_out")]
+    for what, run, jobs, newest in (
+            ("a fork's run", {"head_repository": {"full_name": "who/pacer"}}, _JOBS, 7),
+            ("a fork that is gone", {"head_repository": None}, _JOBS, 7),
+            ("another workflow of that name", {"path": ".github/workflows/mine.yml"}, _JOBS, 7),
+            ("one that is running", {"status": "in_progress", "conclusion": None}, _JOBS, 7),
+            ("one a newer push replaced", {"conclusion": "cancelled"}, _JOBS, 7),
+            ("a green one", {"conclusion": "success"}, _JOBS, 7),
+            ("an older one, which would cancel the newer", {}, _JOBS, 8),
+            ("one whose like is not known", {}, _JOBS, None),
+            ("one started often enough", {"run_attempt": ag.MOST}, _JOBS, 7),
+            *((f"a shard that ran and is {j['conclusion']}", {}, [j, *_JOBS[1:]], 7) for j in ran),
+            *((f"a lost shard beside one that is {j['conclusion']}", {}, [_LOST, j, *_JOBS[2:]], 7) for j in ran),
+            ("the verdict alone", {}, _JOBS[1:], 7)):
+        assert ag.why_not({**_RUN, **run}, jobs, newest), f"asked again for {what}"
+    print("ok a Mac is asked for again where none was given, and for nothing that ran")
+
+
+def test_the_run_is_asked_about_as_it_is_now_and_started_once():
+    def github(run, jobs, total=None):
+        asked = []
+
+        def ask(*args):
+            asked.append(args)
+            path = args[-1]
+            if "/workflows/" in path:
+                return {"workflow_runs": [{"id": 7}]}
+            if "/jobs?" in path:
+                return {"jobs": jobs, "total_count": len(jobs) if total is None else total}
+            return run
+        return ask, asked
+
+    with tempfile.TemporaryDirectory() as d:
+        event = os.path.join(d, "event.json")
+        with open(event, "w", encoding="utf-8") as f:
+            json.dump({"workflow_run": {**_RUN, "head_branch": "$(false)"}}, f)
+        had = {k: os.environ.get(k) for k in ("GITHUB_EVENT_PATH", "GITHUB_REPOSITORY", "GITHUB_STEP_SUMMARY")}
+        os.environ.update(GITHUB_EVENT_PATH=event, GITHUB_REPOSITORY="eenndan/pacer")
+        os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        try:
+            for what, run, jobs, total, starts in (
+                    ("a lost Mac", _RUN, _JOBS, None, 1),
+                    ("somebody was quicker", {**_RUN, "status": "queued", "conclusion": None}, _JOBS, None, 0),
+                    ("more jobs than were told", _RUN, _JOBS, 101, 0)):
+                ask, asked = github(run, jobs, total)
+                assert ag.main([], ask) == 0
+                posts = [a for a in asked if "POST" in a]
+                assert len(posts) == starts, (what, posts)
+                assert all(a[-1] == "repos/eenndan/pacer/actions/runs/7/rerun-failed-jobs" for a in posts)
+                assert any("branch=a%2Fb%26c" in a[-1] for a in asked), "a branch's name goes in as a name"
+            ask, asked = github(_RUN, _JOBS)
+            assert ag.main(["--look", "7"], ask) == 0 and not [a for a in asked if "POST" in a]
+        finally:
+            for k, v in had.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    print("ok the run is read anew, started once, and by --look not at all")
+
+
+def test_the_workflow_that_asks_again_may_do_no_more():
+    with open(os.path.join(os.path.dirname(cs.CI_YML), "ci-again.yml"), encoding="utf-8") as f:
+        text = "\n".join(line for line in f.read().splitlines() if not line.lstrip().startswith("#"))
+    assert "permissions:\n  actions: write\n  contents: read\njobs:" in text, "its token's rights, all of them"
+    assert text.count("permissions:") == 1 and text.count("write") == 1
+    assert re.search(r"^on:\n  workflow_run:\n    workflows: \[CI\]\n    types: \[completed\]\n(?=\S)", text, re.M)
+    with open(cs.CI_YML, encoding="utf-8") as f:
+        assert f.readline() == "name: CI\n", "it waits for a workflow of this name"
+    assert text.count("uses:") == 1 and "ref: ${{ github.event.repository.default_branch }}" in text
+    assert "persist-credentials: false" in text
+    assert re.findall(r"- run: (.*)", text) == ["python3 tests/_ask_again.py"], "nothing of the event in a command"
+    assert ag.VERDICT == cs.ci_jobs(cs.ci_text())["ci"]["keys"]["name"]
+    print("ok the workflow that asks again: from main, one right to write, one command")
+
+
 if __name__ == "__main__":
     test_the_plan_is_a_partition_for_every_n()
     test_a_registration_without_a_cost_still_lands()
@@ -1214,4 +1308,7 @@ if __name__ == "__main__":
     test_background_steps_are_joined_before_anything_reads_them()
     test_a_background_command_fails_its_join_as_it_would_its_own_step()
     test_the_real_suite_is_partitioned()
+    test_a_mac_is_asked_for_again_only_where_github_gave_none()
+    test_the_run_is_asked_about_as_it_is_now_and_started_once()
+    test_the_workflow_that_asks_again_may_do_no_more()
     print("\nOK: the shards are a partition of the suite, and the one required status needs them all")

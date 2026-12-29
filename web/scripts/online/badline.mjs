@@ -98,8 +98,10 @@ try {
         await page.locator('input[type=file]').first().setInputFiles(recording())
         const open = button('Open analysis'), share = main.getByRole('button', { name: 'Share', exact: true })
         // The first page lies down over the analysis whenever it is ready, on a slow machine more than three seconds after it: it is put away then, and not only at once (SRV-94).
-        await page.addLocatorHandler(open, () => open.click()); await share.waitFor({ timeout: 90_000 }); await share.click({ timeout: 30_000 })
-        await page.getByRole('menuitem', { name: /^Post lap/ }).first().click(); await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
+        let away = 0; await page.addLocatorHandler(open, async () => { away++; await open.click() }); await share.waitFor({ timeout: 90_000 })
+        // Put away with the menu of Share open, it takes that with it: then, and only then, Share is pressed once more.
+        for (let was = -1; was !== away;) { was = away; await share.click({ timeout: 30_000 }); if (await page.getByRole('menuitem', { name: /^Post lap/ }).first().click({ timeout: 8000 }).then(() => true, (e) => { if (was === away) throw e; return false })) break }
+        await page.getByRole('combobox', { name: 'Caption' }).fill('Bad lap'); await wait(1200) },
         // Where nobody has been it asks what the track is called.
         press: async () => { await button(/^(Next|Post)$/).click(); const called = page.getByLabel("Track's name"); if (await called.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await called.fill(`Lap ${way} ${salt}`); await called.press('Enter') } }, there: async () => (await ask('social/userLaps', ann.handle)).items.filter((p) => p.caption === 'Bad lap').length,
         sent: async () => !(await page.getByRole('combobox', { name: 'Caption' }).isVisible()), kept: async () => (await page.getByRole('combobox', { name: 'Caption' }).inputValue()) === 'Bad lap', again: () => button(/^(Next|Post)$/).click(),
