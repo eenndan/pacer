@@ -38,9 +38,10 @@ const KEY = 'pacer.thanked'
 const thanked = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 const quicker = ({ next: n }: Tried): boolean => n.s !== null && n.s <= -n.level
 
-function Thank({ of }: { of: Tried }) {
+export const thanks = (t: Tried): boolean => { const p = t.x.vs?.post; return !!p && !p.mine && !p.source && !isSample(p) }
+export function Thank({ of, s }: { of: Tried; /** What is said to have come of it. */ s: number }) {
   const vs = of.x.vs!, { author, track } = vs.post, name = author.name.split(' ')[0]!, id = `${of.c.id}-${of.next.token}`, [is, set] = useState<'' | 'busy' | 'done'>(() => (thanked().includes(id) ? 'done' : ''))
-  const words = `Thanks for your lap. I tried your C${of.x.n} at ${track.name}: ${Math.abs(of.next.s!).toFixed(2)} s quicker there.`
+  const words = `Thanks for your lap. I tried your C${of.x.n} at ${track.name}: ${Math.abs(s).toFixed(2)} s quicker there.`
   const send = async (): Promise<void> => {
     set('busy')
     try {
@@ -57,7 +58,7 @@ function Thank({ of }: { of: Tried }) {
 
 export function Worked({ all, close }: { all: Tried[]; close: (then?: () => void) => void }) {
   // Whoever is no person here is not written to: a sample driver, or one out of a lap file.
-  const thanks = all.filter((t) => { const p = t.x.vs?.post; return p && !p.mine && !p.source && !isSample(p) && quicker(t) }).sort((a, b) => a.next.s! - b.next.s!)[0]
+  const one = all.filter((t) => thanks(t) && quicker(t)).sort((a, b) => a.next.s! - b.next.s!)[0]
   return (
     <section class="wk" aria-label="Did it work?">
       <h3>Did it work?</h3>
@@ -72,7 +73,7 @@ export function Worked({ all, close }: { all: Tried[]; close: (then?: () => void
           </li>
         )
       })}</ul>
-      {thanks ? <Thank of={thanks} /> : null}
+      {one ? <Thank of={one} s={one.next.s!} /> : null}
       <p class="wk-foot">Your best lap here against the lap you picked it from. The track and the weather may have changed too.</p>
     </section>
   )

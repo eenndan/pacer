@@ -10,7 +10,7 @@ export const unread = () => {
   const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }), box = d.getBoundingClientRect(), css = (e) => getComputedStyle(e)
   if (box.left < -1 || box.right > innerWidth + 1 || box.top < -1) out.push(`the sheet lies outside the window: ${[box.left, box.top, box.right, box.bottom].map(Math.round)}`)
   // Two ways to scroll: not where a row of choices goes sideways by itself.
-  for (const e of [d, ...d.querySelectorAll('*')]) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(css(e).overflowY) && /auto|scroll/.test(css(e).overflowX) && seen(e) && !e.matches('textarea, select, pre')) out.push(`scrolls sideways too, by ${e.scrollWidth - e.clientWidth} px: ${say(e)}`)
+  for (const e of [d, ...d.querySelectorAll('*')]) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(css(e).overflowY) && /auto|scroll/.test(css(e).overflowX) && seen(e) && !e.matches('textarea, select, pre')) out.push(`scrolls sideways too, by ${e.scrollWidth - e.clientWidth} px: ${say(e)}, for ${((w) => w ? say(w) : 'what nobody sees')([...e.querySelectorAll('*')].find((w) => !w.parentElement.closest('.k-chips, .k-tabs') && w.getBoundingClientRect().right > e.getBoundingClientRect().left + e.clientLeft + e.clientWidth + 1 && seen(w)))}`)
   const walk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), range = document.createRange()
   for (let n; (n = walk.nextNode());) {
     const p = n.parentElement
@@ -40,6 +40,22 @@ export const unread = () => {
   if (still > innerHeight * 0.6) out.push(`${Math.round(still)} of ${innerHeight} px stand still over it`)
   return [...new Set(out)]
 }
+/** The sheet on top has come: nothing in it is on its way or still loading, and it and its last button stay where they are for a few pictures. Two seconds from the press were not enough on a slow machine, and a sheet that was
+ *  still coming up had its last button under the window. Not longer than so many ms: one that never stands still is looked at as it is. False: there is none any more. */
+export const stands = (page, most = 10_000) => page.evaluate(async (most) => {
+  const to = performance.now() + most, top = () => [...document.querySelectorAll('dialog[open]')].at(-1)
+  let was = '', same = 0
+  while (performance.now() < to && same < 6) {
+    await new Promise((ok) => requestAnimationFrame(ok))
+    const d = top()
+    if (!d) { same = 0; if (performance.now() > to - most + 2000) return false; continue }
+    const comes = d.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)) || [...d.querySelectorAll('[aria-busy=true], .k-skel')].some((e) => e.checkVisibility())
+    const at = [d, [...d.querySelectorAll('button, a[href], input, select, textarea')].at(-1)].map((e) => { const q = e?.getBoundingClientRect(); return q && [q.x, q.y, q.width, q.height].map(Math.round) }), is = JSON.stringify([at, d.querySelectorAll('*').length])
+    same = !comes && is === was ? same + 1 : 0
+    was = is
+  }
+  return !!top()
+}, most)
 /** On a pull request a third of the pages, another third with the next one: all of them took 225 and 188 s on GitHub, and everybody waited for that. After a merge, and by hand, all. By the number of the run, so one that is
  *  run again looks at the same. `LARGE_THIRD=0`, 1 or 2: that one by hand. */
 const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
@@ -51,7 +67,10 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
   await page.setViewportSize(size)
   const seen = new Set(), wrong = new Set()
   let opened = 0
-  const look = async (r, name) => {
+  /** By its kind: one that went before it was looked at is pressed once more, on the page anew. */
+  const gone = new Set()
+  const look = async (r, name, kind) => {
+    if (!await stands(page) && !gone.has(kind)) { gone.add(kind); seen.delete(kind); return void await page.goto('about:blank') }
     opened++
     let bad = []
     for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); bad = await page.evaluate(unread).catch((e) => [e.message.split('\n')[0]]) ?? ['it was gone before it was looked at']; if (!bad.length && i) break }
@@ -77,12 +96,12 @@ const every = (how, size, standard) => async ({ page, ctx, go }) => {
       if (!name) break
       seen.add(name[0])
       if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: name[2] ? 2000 : 450, polling: 'raf' }).then(() => true, () => false)) {
-        await look(r, name[1])
+        await look(r, name[1], name[0])
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 1500 }).catch(() => {})
       }
       // One that took longer to come, on a slow machine: it is not passed over.
-      else if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 100 }).then(() => true, () => false)) await look(r, name[1])
+      else if (await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 100 }).then(() => true, () => false)) await look(r, name[1], name[0])
       if (await page.evaluate((r) => location.hash !== r || !!document.querySelector('dialog[open]'), r).catch(() => true)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`); await calm() }
     }
   }
