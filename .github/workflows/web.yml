@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'push' && 200 || 2 }}   # back to the last batch, over all that was merged since
       - id: what
         env:
           BEFORE: ${{ github.event.before }}
@@ -53,17 +53,13 @@ jobs:
           . "$RUNNER_TEMP/what"
           # Of merges close on each other only the last has a run: what an earlier one changed is walked with it, whatever that last one was about.
           if [ "$GITHUB_EVENT_NAME" = push ] && grep -qE '^(server|web)/' "$RUNNER_TEMP/files"; then online=true; fi
-          # SRV-94: a merge whose files are, to the byte, those of its pull request has been checked with them: of 45 merges 41 were, and these second runs were
-          # 38 % of all machine time, while pull requests waited for a machine. Left out is only what the newest run of that head did, all of it, and well.
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ] && head=$(git rev-parse -q --verify HEAD^2) && git diff --quiet HEAD^2 HEAD; then
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web.yml/runs?head_sha=$head&event=pull_request&per_page=1" --jq '.workflow_runs[0] | select(.conclusion == "success") | .id' || true)
-            did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
-            if grep -qx build <<< "$did"; then web=false; fi
-            if grep -qx core <<< "$did"; then core=false; fi
-            if grep -qx server-rest <<< "$did" && grep -qx server-trouble <<< "$did"; then rest=false; fi
-            if grep -qx server-contract <<< "$did"; then contract=false; fi
-            if grep -qx 'server (1)' <<< "$did" && grep -qx 'server (2)' <<< "$did"; then server=false; fi
-            echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
+          # What each pull request since the last batch had well is not asked again after its merge: the batch into main asks all of it, on this very commit (web/scripts/merged.mjs, SRV-94.10).
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = web/main ]; then
+            git fetch -q --depth 200 origin main && batch=$(git merge-base HEAD FETCH_HEAD) || batch=
+            node web/scripts/merged.mjs "$batch" > "$RUNNER_TEMP/spared" 2> "$RUNNER_TEMP/why" || true
+            grep -xE '(web|core|rest|contract|server)=false' "$RUNNER_TEMP/spared" > "$RUNNER_TEMP/left-out" || true
+            . "$RUNNER_TEMP/left-out"
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/why"
           fi
           printf 'web=%s\ncore=%s\nrest=%s\ncontract=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$contract" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
 
@@ -74,7 +70,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - run: for c in changes css quiet plain text look texts paths; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
+      - run: for c in changes css quiet plain text look texts paths new; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
       # Of the public pages, which each stream writes on: a Mac asked it hours later, at the pull request into main.
       - run: python3 web/scripts/public_check.py
 
@@ -94,7 +90,7 @@ jobs:
         part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3]' || '[1, 2, 3, 4]') }}
     env:
       WRANGLER_SEND_METRICS: 'false'
-      ONLINE_PICTURES: ${{ github.workspace }}/pictures
+      ONLINE_RED: ${{ github.workspace }}/pictures   # of what was open as a walk said FAIL, and of nothing else
     defaults:
       run:
         working-directory: web
@@ -113,11 +109,16 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci && npm ci --prefix ../server && pip install numpy==2.* imageio-ffmpeg==0.6.0
-      - run: node online/build.mjs && npm run build
       # By this the longer ones are chosen (web/scripts/reads.mjs): `together` and `left` were red on web/main alone, after pull requests that were green.
       - if: github.event_name == 'pull_request'
         run: git diff --no-renames -U0 HEAD^1 HEAD > "$RUNNER_TEMP/diff"
-      - run: npm run online -- ${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff"' || '--jobs 1' }} --shard ${{ matrix.part }}/${{ strategy.job-total }}
+      # The app that stays on the machine is opened by `keep` alone: it is built where that is.
+      - run: |
+          asked=(${{ github.event_name == 'pull_request' && '--quick --for "$RUNNER_TEMP/diff"' || '--jobs 1' }} --shard ${{ matrix.part }}/${{ strategy.job-total }})
+          node online/build.mjs
+          node scripts/online.mjs "${asked[@]}" --list > "$RUNNER_TEMP/walks"
+          if grep -q '^keep ' "$RUNNER_TEMP/walks"; then npm run build; fi
+          exec node scripts/online.mjs "${asked[@]}"
         env:
           PACER_PYTHON: python
       - uses: actions/upload-artifact@v4

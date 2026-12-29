@@ -8,6 +8,7 @@ import { laid } from './laid'
 import { type Laid, type Placed, isOne, unpack } from './lay'
 import type { OnRoad } from './motion'
 import { posted, sureIn } from './onRoad'
+import { NotStarted, started } from './started'
 import type { Aligned, CompareAnswer, CompareAsk } from './types'
 
 const KEPT = 16, IDLE_MS = 20_000
@@ -113,7 +114,6 @@ export const plainAnswer = (q: CompareAsk): Promise<CompareAnswer> => run(q)
 /** One more pair is known by its films: what was answered without it is asked for again. */
 export const forget = (): void => answers.clear()
 
-class NotStarted extends Error {}
 let worker: Worker | null = null, last = 0, idle: ReturnType<typeof setTimeout> | undefined
 const waiting = new Map<number, { ok: (a: CompareAnswer) => void; no: (e: Error) => void }>()
 
@@ -123,7 +123,7 @@ function drop(e: Error): void {
   for (const w of waiting.values()) w.no(e)
   waiting.clear()
 }
-function started(): Worker {
+function begun(): Worker {
   const w = new Worker(new URL('./compare.worker.ts', import.meta.url), { type: 'module' })
   w.onmessage = ({ data: { id, answer, error } }: MessageEvent<Said>) => {
     const one = waiting.get(id)
@@ -138,9 +138,8 @@ function started(): Worker {
 }
 const once = (q: CompareAsk) => new Promise<CompareAnswer>((ok, no) => {
   const id = ++last
-  worker ??= started()
+  worker ??= begun()
   waiting.set(id, { ok, no })
   worker.postMessage({ id, q } satisfies Asked)
 })
-/** One that did not even start is asked for again, a little later, like a chunk that did not come (chunk-plugin.mjs). */
-const run = (q: CompareAsk) => once(q).catch((e) => (e instanceof NotStarted ? new Promise((ok) => setTimeout(ok, 500)).then(() => once(q)) : Promise.reject(e)))
+const run = (q: CompareAsk) => started(() => once(q))

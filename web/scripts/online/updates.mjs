@@ -1,6 +1,7 @@
 // The server on somebody's own machine is brought up to date while a browser has the old app open (SRV-102): node scripts/online/updates.mjs <the commit that ran before> [--keep]
 // A checkout at that commit runs its own server; Ann has a recording kept here, half a comment, half a message, choices, a film half way up and a comment nobody answered. Then as docs/DEPLOY.md, section 7 says: stopped,
 // the newer version taken, `npm run update`, started, the tab still open, then loaded anew twice; and all the way back. In a temporary folder, with a browser and a port of its own; of this checkout only what is committed.
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { mp4 } from '../../../server/scripts/files.mjs'
@@ -35,7 +36,12 @@ try {
   const files = films('films')
   await go('#/analyse'); await page.locator('input[type=file]').first().setInputFiles(files)
   await page.getByRole('button', { name: 'Open analysis', exact: true }).click({ timeout: 90_000 }); await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).waitFor()
-  const kept = () => rows(`pacer@${ann}`, 'sessions')
+  // Until 2026-12-25 (batch 37) one store was everybody's in a browser; its first page of a newer version makes it hers.
+  const own = existsSync(join(theirs, 'web/online/home.ts')), kept = async () => { const hers = await rows(`pacer@${ann}`, 'sessions'); return hers.length ? hers : rows('pacer', 'sessions') }
+  // A mark on it, as one writes it down.
+  const note = page.locator('.mark-dialog input[name=note]')
+  await until(async () => { if (!await note.count()) await page.locator('body').press('b'); await note.fill('Late here', { timeout: 1500 }); await note.press('Enter'); return true })
+  ok('with a mark on it', await until(async () => JSON.stringify((await kept())[0]?.marks ?? '').includes('Late here')))
   ok('a recording is kept in this browser', await until(async () => (await kept()).length === 1))
   const mine = await share('Hers', 'private'), film = [...mp4({ w: 640, h: 360, s: lapTimeS + 0.5 })], figures = { bytes: film.length, width: 640, height: 360, durationS: lapTimeS + 0.5, fps: 30, t: trace.t }
   const thread = await ask('community/messages/startThread', [`ben_${salt}`])
@@ -43,7 +49,7 @@ try {
   await go('#/me?privacy'); await page.getByRole('radio', { name: 'Light', exact: true }).click(); await wait(500)
   await go(`#/lap/${his.id}`); await word().fill('half a comment, of the old one')
   await go(`#/messages/${thread.id}`); await box().fill('half a message, of the old one'); await until(() => page.evaluate((id) => sessionStorage.getItem(`pacer.typed.${id}`)?.includes('of the old one'), thread.id))
-  const looks = () => page.evaluate(() => ({ theme: localStorage.getItem('pacer.theme') })), was = await looks(), id0 = JSON.stringify((await kept()).map((x) => [x.id, x.laps]))
+  const looks = () => page.evaluate(() => ({ theme: localStorage.getItem('pacer.theme') })), was = await looks(), told = async () => JSON.stringify((await kept()).map((x) => [x.id, x.lapCount, x.fastestS, x.marks])), id0 = await told()
 
   // ---- stopped, with things under way
   await stop()
@@ -87,9 +93,11 @@ try {
     await page.reload(); await page.getByRole('main').waitFor(); await until(async () => !!await shown())
     ok(`loaded anew once it is still the other one; ${s} s later, loaded anew again, it is the ${name}`, here && were !== to && await shown() === to, [were, await shown(), to])
   }
-  const holds = async (when) => {
-    ok(`${when}: the recording kept here is as it was`, JSON.stringify((await kept()).map((x) => [x.id, x.laps])) === id0)
-    await go('#/library'); ok(`${when}: and stands in the library`, await until(async () => (await page.locator('.lib-dots').count()) > 0))
+  const holds = async (when, was_ = false) => {
+    ok(`${when}: the recording kept here is as it was`, await told() === id0, await told())
+    await go('#/library'); const dots = () => page.locator('.lib-dots').count()
+    if (was_ && !own) ok(`${when}: that version does not show it, and the way back said so`, await until(() => page.getByRole('button', { name: 'Add your video' }).isVisible()) && !await dots() && /do not show in the library of that version/.test(npm.said))
+    else ok(`${when}: and stands in the library`, await until(async () => await dots() > 0))
     ok(`${when}: her choices are hers`, JSON.stringify(await looks()) === JSON.stringify(was), await looks())
     ok(`${when}: she is signed in`, (await ask('social/me'))?.id === ann)
   }
@@ -114,7 +122,7 @@ try {
   await go('#/'); await wait(1500)
   console.log(`     the tab of the newer app says: ${(await page.getByRole('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
   await anew(first, 'old app')
-  await holds('back in the old one')
+  await holds('back in the old one', true)
   ok('what was said before is there, and what was said since is gone', await until(async () => JSON.stringify(await said()) === JSON.stringify(['sent in the old one'])), await said())
   await go(`#/messages/${thread.id}`); ok('half a message of the newer one is still in the tab', await until(async () => await box().inputValue() === 'half a message, of the new one'))
 

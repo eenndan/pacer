@@ -145,7 +145,7 @@ export async function loadCore(source: CoreSource = defaultUrl()): Promise<Core>
   if (source instanceof WebAssembly.Module) {
     mod = source
   } else if (typeof source === 'string' || source instanceof URL) {
-    const res = await fetch(source)
+    const res = await fetch(source, { cache: 'force-cache' })   // its address has its version (app/boot.ts coreUrl): the one kept is the one, and the server need not be asked (SRV-96)
     if (!res.ok) throw new Error(`core.wasm: HTTP ${res.status} for ${String(source)}`)
     mod = await WebAssembly.compile(await res.arrayBuffer())
   } else {

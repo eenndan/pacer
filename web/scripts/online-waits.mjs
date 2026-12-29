@@ -1,5 +1,7 @@
 // Before each online walk (scripts/online.mjs): a wait that waits for nothing is an error there too (wait-guard.mjs). `another` waited so for who was signed in, and ran into the page's own fresh start (#1695).
 // And a Chrome that draws nothing more is woken (not one with a folder of its own, as `homescreen` has), as beside the walks of the app alone (awake.mjs).
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { AWAKE, awake } from './awake.mjs'
 import { guardWaits, tellsWhy } from './wait-guard.mjs'
@@ -19,11 +21,21 @@ const keepsake = (page) => {
   const take = page.screenshot.bind(page)
   page.screenshot = (o = {}) => take(o).catch((e) => { if (!o.path || !(e.name === 'TimeoutError' || /Unable to capture screenshot/.test(e.message))) throw e; console.log(`told: no picture ${o.path.split('/').slice(-2).join('/')}: ${e.message.split('\n')[0]}`) })
 }
+/** What was open about when the walk said FAIL, for whoever looks at a red run on GitHub: $ONLINE_RED. Every walk had taken all its pictures there, a tenth of its time, and they were kept only where one was red. */
+const red = process.env.ONLINE_RED, open = new Set(), taken = []
+let reds = 0
+const picture = () => {
+  if (!red || ++reds > 6) return
+  mkdirSync(red, { recursive: true })
+  for (const [i, p] of [...open].slice(0, 6).entries()) taken.push(p.screenshot({ path: join(red, `red-${reds}-${i + 1}.png`), timeout: 5000 }).catch(() => {}))
+}
+if (red) { const say = console.log; console.log = (...a) => { say(...a); if (/^\s*FAIL/.test(String(a[0]))) picture() } }
 /** `npm run online -- --throttle 8`: each page has an eighth of a processor, as beside the walks of the app alone. */
 const slow = Number(process.env.PACER_THROTTLE ?? 1), slowed = async (p) => { if (slow > 1) await p.context().newCDPSession(p).then((c) => c.send('Emulation.setCPUThrottlingRate', { rate: slow })).catch(() => {}) }
 chromium.launch = async (o = {}) => {
-  const b = await launch({ ...o, args: [...(o.args ?? []), ...AWAKE] }), look = awake(b, woke, 3, 2000), open = b.newContext.bind(b)
-  b.newContext = async (...a) => { const c = await open(...a); c.on('page', (p) => { keepsake(p); void look(p); void slowed(p) }); return c }
+  const b = await launch({ ...o, args: [...(o.args ?? []), ...AWAKE] }), look = awake(b, woke, 3, 2000), make = b.newContext.bind(b), close = b.close.bind(b)
+  b.close = async (...a) => { await Promise.all(taken); return close(...a) }
+  b.newContext = async (...a) => { const c = await make(...a); c.on('page', (p) => { open.add(p); p.once('close', () => open.delete(p)); keepsake(p); void look(p); void slowed(p) }); return c }
   const p = await b.newPage()
   tellsWhy(guardWaits(p))
   await p.close()

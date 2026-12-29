@@ -10,7 +10,7 @@
 //
 // Vite also writes into every chunk the files that each of its import()s needs, by their names: 120 lists of nearly the same files, 73 KB of the
 // page gzipped (SRV-71). Here an import() says its own name alone, and one table beside the helper says what each file asks for by itself; the rest is
-// found by going on from there. The build fails where that way does not give Vite's list, in its order: a style sheet's place among the others counts.
+// found by going on from there. The build fails where that way does not give Vite's list, its style sheets in their order: a sheet's place among the others counts.
 const ID = '\0vite/preload-helper.js'
 
 const TABLE = '__PACER_PARTS__'
@@ -92,7 +92,14 @@ function share(bundle) {
   // What index.html names is there before any import() is asked, and is in no list (SRV-96); of the style sheets below it that is not said, and they stand in its place.
   const booted = boot(bundle)
   for (const [f, all] of few) few.set(f, [...new Set(all.flatMap((d) => (booted.has(d) ? [...leads.get(d)].filter((x) => x.endsWith('.css')) : d)))])
-  const asked = new Set()
+  // Nor one that a file named after it brings (SRV-96), where the style sheets still come in Vite's order: of the scripts' nothing hangs on it, they are asked for all at once.
+  const sheets = (all) => [...all].filter((f) => f.endsWith('.css')).join(), brings = new Map([...few.keys()].map((f) => [f, walk(f, few)]))
+  for (const [f, all] of few) {
+    const less = all.filter((d) => !all.some((b) => b !== d && brings.get(b)?.has(d) && !brings.get(b).has(f) && !brings.get(d)?.has(b))), was = sheets(walk(f, few))
+    few.set(f, less)
+    if (sheets(walk(f, few)) !== was) few.set(f, all)
+  }
+  const asked = new Set(), alike = (a, b) => sheets(a) === sheets(b) && [...a].sort().join() === [...b].sort().join()
   for (const c of files) {
     const list = /^const __vite__mapDeps=.*?m\.f=(\[[^\]]*\]).*?;\n/.exec(c.code), named = JSON.parse(list?.[1] ?? '[]').map((f) => f.replace('./', 'assets/'))
     let to = ''
@@ -101,7 +108,7 @@ function share(bundle) {
       if (!to && !deps.includes(',')) to = named[deps]   // a style sheet alone: Vite leaves no chunk of it
       const there = (f) => booted.has(f) || leads.get(c.fileName).has(f)   // and what the chunk that asks came with
       const want = deps.split(',').map((i) => named[i]).filter((f) => !there(f)), got = [...walk(to, few)].filter((f) => !there(f))
-      if (want.join() !== got.join()) throw new Error(`chunk-plugin: ${c.fileName} asks for ${to} with\n${want.join('\n')}\nand the table says\n${got.join('\n')}`)
+      if (!alike(want, got)) throw new Error(`chunk-plugin: ${c.fileName} asks for ${to} with\n${want.join('\n')}\nand the table says\n${got.join('\n')}`)
       asked.add(to)
       return `,"${bare(to)}"`
     })

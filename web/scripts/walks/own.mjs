@@ -116,14 +116,22 @@ export default {
   } },
   // On a slow line the sample recording and the app's other files came before what reads the driver's own.
   'own-recording-first': { as: PHONE, walk: async (w) => {
-    const { page, go, on, step } = w, asked = [], at = (re) => asked.findIndex((u) => re.test(u))
+    const { page, go, on, step } = w; let stood = -1; const asked = [], at = (re) => asked.findIndex((u) => re.test(u))
     page.on('request', (r) => asked.push(new URL(r.url()).pathname.split('/').pop()))
     // Chosen at once: nothing of it is here yet. What starts the reading is held back a while, as a slow line does.
     await page.route(/\/assets\/boot-[\w-]+\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue() })
+    // How many files were asked for as the first page came to stand (its first frame): told by the page itself, not by when this looks.
+    await page.exposeFunction('__stands', () => { stood = asked.length })
+    await page.addInitScript(() => new MutationObserver((_, o) => { if (document.querySelector('dialog.debrief')) { o.disconnect(); requestAnimationFrame(() => window.__stands()) } }).observe(document, { childList: true, subtree: true }))
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
     step('the first page is there')
+    // The page under it is built after it (SRV-96): its files are asked for once the first page stands, and none before.
+    await until(page, () => document.querySelector('.debrief') && !document.querySelector('#ack'), 'the page under the first one is not built')
+    const early = asked.slice(0, stood).filter((u) => /^(LapPlus|VideoPanel|TracePanel|MapPanel)-/.test(u))
+    expect(stood > 0 && !early.length, `asked for before the first page stood: ${early.join(', ') || 'it is not known when it stood'}`)
+    for (const end = Date.now() + 10_000; at(/^LapPlus-.*\.js$/) < 0 && Date.now() < end;) await page.waitForTimeout(100)
     const worker = at(/^scan\.worker-/), page1 = at(/^Debrief-.*\.js$/), view = at(/^VideoPanel-/)
     expect(worker >= 0 && worker < at(/^View-.*\.js$/), `what reads the recording is asked for as number ${worker}, after the page that shows it`)
     expect(page1 >= 0 && page1 < at(/^LapPlus-.*\.js$/), `the first page's files are asked for after those of the page under it (${page1}, ${view})`)
