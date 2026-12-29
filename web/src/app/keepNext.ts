@@ -30,6 +30,17 @@ export async function setOut(then: Session, now: Session, n: number, from: numbe
   const k = at(then, n), { had } = await cardOf(now), x = k && had?.corners.find((c) => k.is(c) && !c.auto && c.at < from && (c.words || c.tip))
   return x ? (x.words && !x.theirs ? x.words : x.tip ?? '') : ''
 }
+/** What the driver set out to do last, between the two recordings, in whichever corner: that is what they look for the next time, and not the corner the app had named (four of four, SRV-97.25). By its number on `then`.
+ *  `name`: the track's, as the recording before has it: this one's is found a moment after it opens, and the note was looked for under "My track". */
+export async function planned(then: Session, now: Session, name: string | null, after: number, before: number): Promise<{ n: number; words: string; /** The app's own advice, kept as it stood. */ app: boolean; /** Of a coach's words that were kept: whose. */ by?: string } | null> {
+  const names = new Set([nameOf(now), name ?? nameOf(now)].map((n) => n.trim().toLowerCase())), all = (await allCards((await whoReads()).id)).filter((k) => !k.id.startsWith('demo|') && names.has(k.name.trim().toLowerCase())), c = then.corners
+  if (!c?.list.length || store.get().demo) return null
+  for (const x of all.flatMap((k) => k.corners).filter((x) => !x.auto && x.at > after && x.at < before && (x.words || x.tip)).sort((a, b) => b.at - a.at)) {
+    const k = c.list.find((k) => at(then, k.n)?.is(x))
+    if (k) return { n: k.n, words: (x.theirs ? x.words?.replace(/^[^\s:]+: /, '') : x.words) || x.tip!, app: !x.words, ...(x.theirs && x.words ? { by: /^([^\s:]+): /.exec(x.words)?.[1] ?? 'They' } : {}) }
+  }
+  return null
+}
 /** The track was given a name, `was` until then: what was kept of this recording's corners goes along. Others' may lie on the same nameless card. */
 export async function renamed(s: Session, was: string, name = s.track.name): Promise<void> {
   const by = (await whoReads()).id, own = (s.corners?.list ?? []).map((c) => at(s, c.n)!), old = (await allCards(by)).find((c) => !c.id.startsWith('demo|') && c.name === was)
@@ -47,10 +58,10 @@ export async function moved(s: Session, had: NonNullable<Session['corners']>): P
   const { of, had: card } = await cardOf(s), to = card && s.corners && follow(had, s.corners)
   if (to) await edit(of, (all) => all.map((x) => { const k = x.spot === undefined || x.base || x.pair ? null : to(x.spot, x.left); return k ? { ...x, ...k } : x }))
 }
-/** What the driver has written of this recording's corners already, by their numbers here: a note opens with it. */
-export async function noted(s: Session): Promise<Map<number, string>> {
+/** What the driver has written of this recording's corners already, by their numbers here: a note opens with it, but for one that has been driven. */
+export async function noted(s: Session): Promise<Map<number, { words: string; /** Written before this was driven: it was for this one. */ old: boolean }>> {
   const { had } = await cardOf(s)
-  return new Map((s.corners?.list ?? []).flatMap((c) => { const k = at(s, c.n), x = k && had?.corners.find(k.is); return x?.words && !x.theirs ? [[c.n, x.words] as const] : [] }))
+  return new Map((s.corners?.list ?? []).flatMap((c) => { const k = at(s, c.n), x = k && had?.corners.find(k.is); return x?.words && !x.theirs ? [[c.n, { words: x.words, old: x.at < (s.stats?.report?.wall ?? 0) }] as const] : [] }))
 }
 /** What the driver writes of corner `n` to do there; answers with the card's name. Throws `FULL` as well. */
 export async function noteNext(s: Session, n: number, words: string): Promise<string> {

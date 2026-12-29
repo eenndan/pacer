@@ -3,7 +3,8 @@
 // the server; what another device says comes down that way, and is laid where the pages look for it.
 import { VER, fits } from '../../server/src/follows'
 import { OUT, isClearing, isHere, missed, onWho, who } from './seen'
-import { collection, onDown, onKept } from './store'
+import { collection, look, onDown, onKept } from './store'
+import { wentAs } from './due'
 
 interface Field { id: string; ver: number; v: string | null }
 const PRE = 'pacer.', KINDS = ['my-look', 'my-marks', 'my-drafts'] as const
@@ -53,6 +54,23 @@ async function show(ids: readonly string[]): Promise<void> {
   for (const id of ids) if (id.startsWith('typed.')) dispatchEvent(new CustomEvent('pacer-typed', { detail: id.slice(6) }))
   dispatchEvent(new Event('pacer-mine'))
 }
+const oops = (e: unknown): void => console.warn('[mine]', e)
+/** Whether this is just what was sent now for the page before this one. Other words, typed since or on another device, are nobody's to take. */
+function isSent(id: string, v: string | null): boolean {
+  const m = v === null ? undefined : wentAs.get(id), d = m && JSON.parse(v!) as { text: string; ref?: unknown }
+  return !!d && d.text.trim() === m!.text && JSON.stringify(d.ref) === JSON.stringify(m!.attach)
+}
+/** It is no draft any more. Asked once the server has said all it has since then: what another device made of it meanwhile is newer, and stays. */
+async function settle(id: string): Promise<void> {
+  for (const f of [...wentAs.keys()]) {
+    const is = await shelf('my-drafts').get(f), here = sessionStorage.getItem(PRE + f)
+    if (!isHere(id)) return
+    // Typed in since: then that is the draft, and is written down already.
+    if (is && isSent(f, is.v) && !writing.has(`my-drafts ${f}`) && (here === null || here === is.v)) { const put = keep('my-drafts', f, null); if (here) { drop.call(sessionStorage, PRE + f); await show([f]) } await put }
+    wentAs.delete(f)
+  }
+}
+addEventListener('pacer:went', look)
 async function take(names: readonly Kind[] = KINDS): Promise<void> {
   const id = who(), news: string[] = []
   if (!isHere(id)) return
@@ -60,6 +78,7 @@ async function take(names: readonly Kind[] = KINDS): Promise<void> {
     if (!isHere(id)) return
     const key = `${c} ${f.id}`
     if (writing.has(key) || (known.has(key) && known.get(key) === f.v) || !fits(c, f)) continue
+    if (c === 'my-drafts' && isSent(f.id, f.v)) continue   // `settle` sees to it
     const s = storeOf(c), k = PRE + f.id, had = known.has(key)
     known.set(key, f.v)
     // Another tab of this browser has laid it there already: this page has still to show it.
@@ -82,8 +101,7 @@ async function give(id: string): Promise<void> {
   }
 }
 let given = ''
-const oops = (e: unknown): void => console.warn('[mine]', e)
-onDown((id) => { if (given !== id) { given = id; void give(id).catch(oops) } })
+onDown((id) => { const first = given !== id; given = id; void settle(id).then(() => (first ? give(id) : undefined)).catch(oops) })
 onKept((names) => { const some = KINDS.filter((k) => names.includes(k)); if (some.length) void take(some).catch(oops) })
-onWho((id) => { known.clear(); given = ''; if (id) void take().catch(oops) })
+onWho((id) => { known.clear(); wentAs.clear(); given = ''; if (id) void take().catch(oops) })
 void take().catch(oops)

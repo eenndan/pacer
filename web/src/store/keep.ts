@@ -3,6 +3,7 @@
 // path: it runs after the view has mounted, and a failure only means nothing is kept.
 
 import type { Session } from '../contracts'
+import { RULES } from '../analysis/rules'
 import { store } from '../app/store'
 import { isOld } from './db'
 import { loadCached, opened, remember, uncut, type CachedSession, type SessionRecord } from './sessions'
@@ -32,6 +33,7 @@ function save(session: Session, opts: BootOptions): void {
   void (opts.without ? opened(opts.without.rec.id) : remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings, short: () => (short = true) }))
     .then(async (rec) => {
       tell(!rec && (s.files.length || opts.without) ? 'all' : short ? 'laps' : undefined)
+      if (rec && !uncut(session, rec) && (rec.stale || Math.max(session.rules ?? 0, rec.asked ?? 0) < RULES)) void import('../app/readAgain').then((m) => m.look(session, rec)).catch((e) => console.warn('[newer]', e))
       if (!rec || uncut(session, rec)) return   // the best comes with the laps of its own line (Sectors.tsx)
       const pb = await import('./pbs').then((m) => m.updatePb(session, rec.id, rec.date)).catch((e) => (console.warn('[recent] no best:', e), undefined))
       if (pb !== undefined && store.get().session === session) store.set({ pb })

@@ -1,6 +1,7 @@
 // Compare in the hand (SRV-95): a phone's first screen, by one thumb. Loaded by ../smoke.mjs, which says how to run them.
 
 import { engine, expect, PHONE, until } from '../smoke-kit.mjs'
+import { stands } from '../wait-guard.mjs'
 
 export default {
   // What to try and its button are seen without a scroll once all has come in, also where a browser's bars leave 667 px; from corner to corner what is under them stands
@@ -38,7 +39,7 @@ export default {
     await page.touchscreen.tap(x, y)
     const keep = page.getByRole('region', { name: 'To try in C2' }).getByRole('button', { name: 'Keep for next session' })
     await keep.waitFor()
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(700)   // nothing is to come: what the second tap would do
     expect(await keep.count(), 'the second tap put the corner on the card')
     await keep.tap()
     await page.getByRole('region', { name: 'To try in C2' }).getByRole('link', { name: 'Kept for next session' }).waitFor()
@@ -121,6 +122,8 @@ export default {
     expect(new Set(seen).size === 4 && seen[4] === seen[0], `it stood at ${seen.join(' ')}`)
     // The name is the corner; the line over it is the place (SRV-102).
     step('a corner by its name')
+    // The bar with its names is not there in a wide window, where the curves have them (SRV-103): one a little narrower.
+    if (!as) await page.setViewportSize({ width: 1190, height: 900 })
     await page.goto('about:blank')
     await go('#/compare/s156/s1')
     await page.locator('.cs-loss li').first().waitFor()
@@ -128,6 +131,7 @@ export default {
     await page.mouse.click(n.x + n.width / 2, n.y + n.height / 2)
     await page.waitForFunction(() => /[?&]p=c2/.test(location.hash) && document.querySelectorAll('.cmp-tick').length === 1)
     step('the seam')
+    if (!as) await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('about:blank')
     await go('#/compare/s156/s1?p=c2&v=wipe')
     const seam = on('slider', /^Seam: /), is = async (n, what) => { const [v, r, s] = [await seam.getAttribute('aria-valuenow'), await seam.boundingBox(), await page.locator('.cmp-stage').boundingBox()], x = Math.round((100 * (r.x + r.width / 2 - s.x)) / s.width), y = Math.round((100 * (r.y + r.height / 2 - s.y)) / s.height); expect(Number(v) === n && [x, y].includes(n), `${what}: told at ${v}, it stands at ${x}, ${y}`) }
@@ -168,7 +172,7 @@ export default {
     await page.locator('.cs-loss li').first().waitFor()
     for (let i = 0; i < 3; i++) {
     if (i) { await on('button', /^View and options/).tap(); await on('button', 'Move the small picture').tap() }
-    await page.waitForTimeout(600)
+    await stands(page, () => [...document.querySelectorAll('.cmp-stage .cmp-pic, .cmp-stage .cmp-v, .cmp-delta')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }))
     const wrong = await page.evaluate(() => {
       const out = [], large = document.querySelector('.cmp-stage .cmp-pic.a .cmp-v'), box = (e) => e.getBoundingClientRect(), text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, gap = box(document.querySelector('.cmp-delta'))
       for (const p of document.querySelectorAll('.cmp-stage .cmp-pic')) {

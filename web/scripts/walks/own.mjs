@@ -263,6 +263,73 @@ export default {
     await page.waitForTimeout(1500)
     expect(await since.count() === 0, 'a run is held against one that came after it')
   } },
+  // Kept by an older build, whose best lap was several in one: what the rules of today would change is said, once, and a press does it. What the driver set and wrote stays, and what was posted keeps its time (SRV-100).
+  'kept-laps-read-again': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
+    const grid = page.getByRole('grid', { name: 'Laps' }), laps = async () => (await grid.locator('tbody tr').allInnerTexts()).map((x) => /\d:\d\d\.\d{3}/.exec(x)?.[0]), asks = page.getByText(/^Pacer times laps better than when you kept this recording/)
+    /** As the older build kept it: the first laps in one, no word of the rules, and what the driver wrote. */
+    const old = () => page.evaluate(async () => {
+      const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) }), of = (q) => new Promise((ok) => { q.onsuccess = () => ok(q.result) }), tx = db.transaction(['sessions', 'cache'], 'readwrite')
+      const [r] = await of(tx.objectStore('sessions').getAll()), c = await of(tx.objectStore('cache').get(r.id)), s = c.session, a = s.laps[0], z = s.laps[2]
+      if (z) s.laps = [{ ...a, valid: true, endT: z.endT, endIdx: z.endIdx, endMediaT: z.endMediaT, timeS: z.endT - a.startT, distanceM: a.distanceM * 3 }]
+      s.summary = { ...s.summary, lapCount: 1, fastestN: 1, fastestS: s.laps[0].timeS }
+      delete s.rules; delete r.rules; delete r.asked; delete r.stale
+      tx.objectStore('sessions').put({ ...r, title: 'The wet evening', lapCount: 1, lapTimes: [s.laps[0].timeS], fastestS: s.laps[0].timeS, fastestN: 1 }); tx.objectStore('cache').put(c)
+      await new Promise((ok) => { tx.oncomplete = ok })
+      db.close()
+    })
+    const row = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result.map(({ title, rules, stale, lapCount }) => ({ title, rules, stale, lapCount }))[0]) } } }))
+    const again = async () => { await page.goto('about:blank'); await go('#/analyse'); await page.locator('#recent .recent-open').click(); await on('tab', 'Laps').click({ timeout: 15_000 }) }
+    step('a recording of today is asked nothing')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('tab', 'Laps').click()
+    const right = await laps()
+    await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
+    await again()
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
+    expect(await asks.count() === 0 && (await row()).rules === 1, 'a recording of today is asked about')
+    step('one of an older build is told what would change')
+    await old()
+    await again()
+    await asks.waitFor()
+    const wrong = await laps(), says = await asks.innerText(), best = [...right].sort()[0]
+    expect(says.includes(`Your best lap, ${wrong[0]}, would be ${best}`) && wrong.length === 1, `it says "${says}"; its laps are ${wrong}, they were ${right}`)
+    step('its lap is posted, and it is left as it is')
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+    await on('menuitem', /^Post lap/).click()
+    await page.getByRole('dialog').filter({ hasText: 'Post a lap' }).getByRole('button', { name: 'Post', exact: true }).click()
+    await on('group', 'Your new post').waitFor({ timeout: 20_000 })
+    await page.evaluate(() => { location.hash = '#/analyse' })
+    await on('button', 'Leave it').click()
+    await asks.waitFor({ state: 'detached' })
+    await again()
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
+    expect(await asks.count() === 0 && (await laps())[0] === wrong[0], 'left as it is, it is asked about again, or is another')
+    step('and read again')
+    await old()
+    await again()
+    await on('button', 'Read it again').focus()
+    await page.keyboard.press('Enter')
+    await until(page, () => !!document.activeElement?.closest('main.session'), 'the focus is nowhere on the page that was read again')
+    const stands = page.getByText(new RegExp(`^You posted ${wrong[0].replace('.', '\\.')} from this recording, and it still stands there with that time`))
+    await stands.waitFor({ timeout: 20_000 })
+    await on('tab', 'Laps').click()
+    const now = await laps(), kept = await row()
+    expect(`${now}` === `${right}` && kept.title === 'The wet evening' && kept.lapCount === right.length, `its laps are ${now}, they were ${right}; kept: ${JSON.stringify(kept)}`)
+    expect(await asks.count() === 0 && await on('button', `Post ${best}`).count() === 1, 'the lap that is right cannot be posted from there')
+    step('the post has its old time')
+    await on('link', 'See the post').click()
+    await page.getByRole('main').getByText(wrong[0]).first().waitFor()
+    await again()
+    await stands.waitFor()
+    await on('button', 'Leave it').click()
+    await stands.waitFor({ state: 'detached' })
+    await again()
+    await page.waitForTimeout(2000)   // nothing is to come: a line that must stay away
+    expect(await stands.count() === 0 && await asks.count() === 0, 'what was answered is said again')
+  } },
   // The next day the app had the recording by name, all its laps with it, and asked for the film before it showed one of them: a phone's browser keeps no link to a file (SRV-100).
   'own-next-day': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })

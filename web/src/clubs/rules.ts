@@ -24,6 +24,8 @@ export function meetOf(key: string): Meet | null {
   const [track, vehicleClass, conditions, from, to, more] = key.split('~')
   return track && vehicleClass && conditions && more === undefined && isDay(from) && isDay(to) && from <= to ? { track, vehicleClass, conditions, from, to } : null
 }
+/** Of days planned (`keyOf`) those at one track that are not over since yesterday, the first first, and both ends of one that is longer: yesterday, for where it is still that day. */
+export const daysOf = (track: string, all: readonly { day: string }[], now = Date.now()): string[] => { const from = new Date(now - DAY).toISOString().slice(0, 10); return [...new Set(all.flatMap((d) => { const m = meetOf(d.day); return m?.track === track && m.to >= from ? [m.from, m.to] : [] }))].sort() }
 /** Each driver's quickest that counts, the quickest first. */
 export function bestIn<T extends DayLap>(laps: readonly T[], m: Meet): T[] {
   const best = new Map<string, T>(), g = groundOf(m)

@@ -99,8 +99,10 @@ try {
   await page.waitForFunction((was) => localStorage.getItem('pacer.online.who') !== was, before)
   hold.free()
   await came
-  await page.waitForTimeout(3000)
-  const marks = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
+  const brought = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('pacer.online.brought:'))))
+  for (let i = 0; i < 100 && !Object.keys(await brought()).length; i++) await page.waitForTimeout(150)
+  await page.waitForTimeout(3000)   // nothing is to come: one more of them, as theirs
+  const marks = await brought()
   if (!oneWent || Object.values(marks).join() !== '["old1"]') console.log(`     ${shared.length} asked, ${JSON.stringify(marks)}, ${await sheet.textContent().catch(() => '')}`)
   ok('somebody else signs in while laps are brought: none goes up as theirs', oneWent && shared.length === 1 && (await notMine()) === 0 && Object.values(marks).join() === '["old1"]')
   await page.unroute('**/api/social/tracks')
@@ -110,8 +112,7 @@ try {
   await page.goto(`${BASE}/#/me?privacy`)
   await page.getByRole('button', { name: /^Sign out Your laps/ }).click()
   await page.waitForFunction(() => !localStorage.getItem('pacer.online.who'))
-  await page.waitForTimeout(1500)
-  ok('signed out, nothing typed is left in any tab', (await Promise.all([page, tab].map((p) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('pacer.typed.')).length)))).join() === '0,0')
+  ok('signed out, nothing typed is left in any tab', await Promise.all([page, tab].map((p) => p.waitForFunction(() => !Object.keys(sessionStorage).some((k) => k.startsWith('pacer.typed.'))))).then(() => true, () => false))
   // A tab that was elsewhere meanwhile, and one that was still loading, were not told of it: they find it out as they open.
   for (const how of ['elsewhere', 'still loading']) {
     const b = await into('b')

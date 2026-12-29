@@ -23,6 +23,7 @@ export default function Before({ q, me }: { q: ReviewRequest; me: string }) {
         {was ? <a class="cm-left" href={to.compare(was.best.id, w.last.best.id)}><Icon name="square-split-horizontal" size={18} />{w.since ? `Their last ${w.top.best.conditions.toLowerCase()} day` : 'Their last day'} beside {was.on}<Icon name="caret-right" size={16} /></a> : null}
         {sharedNote(w) ? <p class="cm-why">{sharedNote(w)}</p> : null}
         <Became handle={q.lap.author.handle} me={me} trackId={q.lap.track.id} vehicleClass={q.lap.vehicleClass} but={q.id} rows={got.data!.rows} />
+        <a class="cm-left" href={`${to.user(q.lap.author.handle)}?progress`}><Icon name="chart-line" size={18} />All of {q.lap.author.name.split(' ')[0]}’s days, and all you told them<Icon name="caret-right" size={16} /></a>
       </> : null}
     </details>
   )

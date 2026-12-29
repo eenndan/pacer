@@ -90,7 +90,7 @@ function Corner({ h, weeks }: { h: Here; weeks: { now: Week | null; last: Week |
           <div class="cd-left">
             {w.best.length > 6 ? <p class="k-meta">Nobody has it yet: the first {w.best.length} are too close for GPS to tell.</p> : <ol class="cb-rows">{w.rows.slice(0, 6).map((r) => <OneRow key={r.id} r={r} w={w} me={me} />)}</ol>}
             {w.best.length > 1 && w.best.length < 7 ? <p class="k-meta">The first {w.best.length} are too close for GPS to tell which was quicker.</p> : null}
-            <div class="bd-acts">{href ? <a class="k-btn" href={href}><Icon name="play" size={18} fill />{own ? 'Watch yours beside the quickest' : 'Watch the first two'}</a> : null}{h.club.member ? <button type="button" class="k-btn" onClick={shareALap}><Icon name="plus" size={18} />Add my lap</button> : null}</div>
+            <div class="bd-acts">{href ? <a class="k-btn" href={href}><Icon name="play" size={18} fill />{own ? 'Watch yours beside the quickest' : 'Watch the first two'}</a> : null}</div>
           </div>
         </div>
       ) : <Empty icon="steering-wheel" title="No corner this week" line={h.club.mine ? undefined : 'It takes two drivers at one track.'} action={h.club.mine && groundsOf(h).length ? { label: 'Choose the corner', onClick: choose } : undefined} />}
@@ -146,7 +146,7 @@ function Notes({ h }: { h: Here }) {
         <div class="cb-bench">
           <BenchMap b={b} at={at} pick={(n) => { pick(at === n ? null : n); if (h.club.member && at !== n && !b.notes.some((x) => x.corner === n)) write(null, n) }} />
           {shown.length ? <ol class="cb-notes">{shown.map((n) => <OneNote key={n.id} n={n} b={b} me={me} on={n.corner === at} tap={() => pick(at === n.corner ? null : n.corner)} />)}</ol>
-            : <Empty icon="push-pin" title="No note here yet" action={h.club.member ? { label: 'Pin the first', onClick: (e) => write(e.currentTarget as HTMLElement, at ?? b.corners[0]!.n) } : undefined} />}
+            : <p class="k-meta">No note here yet.{h.club.member ? ' Press a corner to pin one.' : ''}</p>}
         </div>
       )}
     </section>

@@ -8,9 +8,10 @@ import { breath, type LocalApi } from './localApi'
 import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { sayWhenFull } from './fullField'
-import { askEarly } from './kept'
+import { askEarly, askMine, knownLap, mineIs, sooner } from './kept'
 import { onLapLink, stayed, turnPage } from './openLap'
-import { parseRoute, type Route } from './routes'
+import { parseRoute, to, type Route } from './routes'
+import { queryOf, readFilters } from './filters'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
 import { firstLap, warmPosters } from '../world/poster'
@@ -129,9 +130,7 @@ function SocialApp() {
 /** Before the navigation asks for the page: what Home's first screen will want, in one go; of any other page its own files, which on a slow line came more than a second later (SRV-92). */
 export function warm(home: boolean): void {
   if (!home) {
-    const r = parseRoute(location.hash)
-    void (page(r) as { props: { load?: () => Promise<unknown> } } | null)?.props.load?.().catch(() => {})
-    for (const id of r.page === 'lap' || r.page === 'watch' ? [r.id] : r.page === 'more' && r.path === 'compare' ? r.args : []) if (id && !/^open|:/.test(id)) askEarly(id)
+    ahead(location.hash)
     return
   }
   void import('../stories/StoryRow').catch(() => {})
@@ -140,8 +139,28 @@ export function warm(home: boolean): void {
   // The laps are read and made while the navigation is still coming in, and the first picture with them (WEB-267).
   warmPosters()
   if (!import.meta.env.VITE_ONLINE) (api as LocalApi).first = firstLap
-  void api.me().catch(() => {})
+  void api.me().then((u) => mineIs(u?.handle), () => {})
+  if (/^(#\/)?$/.test(location.hash)) sooner('feed', () => api.feed(null, { ...queryOf(readFilters(''), Date.now()), scope: 'everyone' }))   // Home asks the very same
 }
+/** The page of an address: its files, and what it will ask. */
+function ahead(hash: string): void {
+  const r = parseRoute(hash), laps = r.page === 'lap' || r.page === 'watch' ? [r.id] : r.page === 'more' && r.path === 'compare' ? r.args : []
+  void (page(r) as { props: { load?: () => Promise<unknown> } } | null)?.props.load?.().catch(() => {})
+  for (const id of laps) if (id) askEarly(id)
+  // Two laps of a track one stands at: its outline is not a round of its own.
+  const at = r.page === 'more' && laps.flatMap((id) => (id && knownLap(id)) || []).at(0)?.track.id
+  if (at) sooner(`track ${at}`, () => api.track(at))
+  if (r.page === 'me') { askMine(); if (!r.tab) void tracksOfMine().catch(() => {}) }
+}
+const tracksOfMine = () => import('./MyTracks')
+// SRV-96: at the press that leads there, and not once the page left is gone from the screen and the next one stands: a tenth of a second for a link, and four for a picture, which waits for a second tap. A finger that scrolls
+// is taken away by the browser before it comes up.
+addEventListener('pointerup', (e) => {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || !(e.target instanceof Element)) return
+  const href = e.target.closest('a[href^="#/"]')?.getAttribute('href') ?? '', lap = href ? '' : e.target.closest('.k-media-hit')?.closest<HTMLElement>('[data-lap]')?.dataset.lap
+  if (href && href !== location.hash) ahead(href)
+  else if (lap) ahead(to.lap(lap))
+}, { passive: true, capture: true })
 let mounted = false
 export function mountSocial(el: HTMLElement): void {
   if (mounted) return

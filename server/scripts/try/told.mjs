@@ -244,6 +244,29 @@ await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'told-${r
 const first = await posts(ann), next = await ann.ask(`${K}posts`, club, first.next)
 same('by pages', [first.items.length, next.items.length, new Set([...first.items, ...next.items].map((x) => x.id)).size, typeof next.next], [5, 5, 10, 'string'])
 
+// ---- at the track (SRV-103): the club is told of on the track's page to everybody, its days to those who are in it
+const on9 = day(9), place = async (p) => (await p.ask(`${K}at`, track)).clubs.find((k) => k.club.id === club), days = async (p) => ((await place(p))?.days ?? []).filter((d) => d.on === on9)
+await db(`INSERT INTO club_posts (id, club_id, by_id, at, text, on_date, at_time) VALUES ('told-${run}-nine', '${club}', '${boss.id}', 1, 'nine', '${on9}', '18:30'), ('told-${run}-past', '${club}', '${boss.id}', 1, 'past', '${day(-3)}', NULL)`)
+same('a day that names no track is at the club’s own; none that is over', [await days(ann), ((await place(ann)).days ?? []).some((d) => d.on < day(-1))], [[{ on: on9, at: '18:30' }], false])
+same('who is not in it reads the name, and not that there is a day', [out, nobody].length, (await Promise.all([out, nobody].map(place))).filter((k) => k && !('days' in k) && !k.club.member).length)
+ok('nor in any other word of the answer', !JSON.stringify(await Promise.all([out, nobody].map((p) => p.ask(`${K}at`, track)))).includes(on9))
+await join(cid, false); same('who has left reads it no more', await days(cid), []); await join(cid)
+await ann.ask('social/block', boss.h); same('nor who has parted from whoever said it', await days(ann), []); await ann.ask('social/block', boss.h, false)
+await db(`UPDATE club_posts SET hidden_at = 1 WHERE id = 'told-${run}-nine'`); same('nor anybody but its maker what staff hid', [await days(ann), (await days(boss)).length], [[], 1])
+await db(`DELETE FROM club_posts WHERE id IN ('told-${run}-nine', 'told-${run}-past')`)
+// One planned in the club is read where the club is, by whoever may (web/src/clubs/data.ts); what is over is not, nor one at another track.
+const plan = (a, b, t = track) => boss.ask(`${K}planDay`, club, { day: `${t}~Senior~Dry~${day(a)}~${day(b)}` })
+await plan(4, 5); await plan(-4, -2); await plan(6, 6, (await boss.ask('social/tracks'))[1].id)
+same('a planned day stands on the track’s page, both ends of it, to anybody', [(await place(out)).days, (await place(nobody)).days], Array(2).fill([{ on: day(4) }, { on: day(5) }]))
+await out.ask('social/hideGroup', 'club', club); same('a club one hid is not told of', await place(out), undefined); await out.ask('social/hideGroup', 'club', club, false)
+{ // Of the place's other layouts, those the reader knows of: one that only its driver drove is theirs alone.
+  const g = await sampleDrive(), add = (name, visibility) => boss.ask('social/share', { track: { name }, lapTimeS: g.lapTimeS, trace: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility }), [a, b] = [await add(`Öze${run} Park`, 'public'), await add(`Öze${run} Park Short`, 'private')]
+  const others = async (p) => (await p.ask(`${K}at`, a.track.id)).others.map((t) => t.id)
+  same('another layout is told to who knows of it', [await others(boss), await others(ann)], [[b.track.id], []])
+  ok('and a track one knows nothing of has no such page', await ann.fails('not-found', `${K}at`, b.track.id) && await ann.fails('not-found', `${K}at`, { a: 1 }))
+  await boss.ask('social/remove', a.id); await boss.ask('social/remove', b.id)
+}
+
 // ---- with laps
 const own = await (async () => { const g = await sampleDrive(); return boss.ask('social/share', { track: { name: `Told ${run}` }, lapTimeS: g.lapTimeS, trace: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' }) })(), [la, lb] = await samplePair(7), hour2 = () => db(`DELETE FROM limits WHERE key LIKE 'club-tell%' AND instr(key, '|${boss.id}|')`)
 await hour2()

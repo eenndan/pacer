@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { addresses, oneHour } from '../addresses.mjs'
 import { dist, engine, expect, PHONE, rest, until } from '../smoke-kit.mjs'
+import { stands } from '../wait-guard.mjs'
 
 /** A finger: `say(type, x, y)`, and `finger` from one place to another. Chrome's is one of its own, which scrolls and presses. No other browser lets a script
  *  put one on the glass: there the events alone are sent to what lies under it, so that only what the page itself makes of a finger is seen (SRV-76). */
@@ -465,7 +466,7 @@ export default {
     const words = await page.locator('main .lp-driver').first().boundingBox()
     expect(words && words.width > 100 && words.height > 20 && words.y > 60, `no line to swipe on: ${JSON.stringify(words)}`)
     await finger(60, words.y + words.height / 2, 90, words.y + words.height / 2)   // too short: nothing
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(400)   // nothing is to come: a way back
     expect(await page.evaluate(() => location.hash) === '#/lap/s1', 'a short swipe went back')
     // What came of the finger, should it not go back: on Linux Chrome went back by itself as well, and the page was gone.
     await page.evaluate(() => { const log = (window.swiped = []); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointercancel', 'popstate']) addEventListener(t, (e) => log.push([t, Math.round(e.timeStamp), Math.round(e.touches?.[0]?.clientX ?? -1), e.target?.className ?? '']), true) })
@@ -488,14 +489,14 @@ export default {
     const top = await clear()
     await finger(190, top.y + 10, 190, top.y + 400)
     await finger(60, top.y + 10, 330, top.y + 10)
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(700)   // nothing is to come: a way back
     expect(await page.evaluate(() => location.hash) === '#/club/new' && await name.inputValue() === 'Half a word', 'a finger that slipped took what was written with it')
     step('two taps like, one opens')
     await go('#/')
     await touches()
     const card = page.locator('article.fd-post').first(), pic = card.locator('.fd-media .k-media-hit').first()
     await pic.waitFor()
-    await page.waitForTimeout(800)
+    await stands(page, () => { const r = document.querySelector('article.fd-post .fd-media .k-media-hit').getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })
     const b = await pic.boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200)
     // Sent together: one that waits for the other to be answered comes over 200 ms later on a slow machine, and is no pair.
     const twice = () => Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)])
@@ -516,7 +517,7 @@ export default {
     const sheet = page.locator('dialog[open]')
     await sheet.waitFor()
     await say('touchEnd')
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(700)   // nothing is to come: what the finger that lets go would press
     expect(await sheet.count() === 1 && await page.evaluate(() => !location.hash || location.hash === '#/'), 'let go of, the menu closed or the lap opened')
     await page.keyboard.press('Escape')
     await sheet.waitFor({ state: 'detached' })

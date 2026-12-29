@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { stands } from '../wait-guard.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], handle = `keys_${Math.random().toString(36).slice(2, 8)}`, web = new URL('../..', import.meta.url).pathname
 const dir = mkdtempSync(join(tmpdir(), 'pacer-keys-'))
@@ -34,7 +35,8 @@ const press = async (role, name, key = 'Enter') => { await to(role, name); await
 /** The sheet that is open: its name, those of all in it, and that Tab stays. */
 const sheet = async (what) => {
   await page.locator('dialog[open]').last().waitFor()
-  await page.waitForTimeout(400)
+  await page.waitForFunction(() => [...document.querySelectorAll('dialog[open]')].at(-1)?.contains(document.activeElement)).catch(() => {})   // told of below
+  await stands(page, () => [...document.querySelectorAll('dialog[open]')].at(-1)?.innerHTML.length)
   const said = await page.evaluate(() => {
     const d = [...document.querySelectorAll('dialog[open]')].at(-1), name = (e) => e.ariaLabel || document.getElementById(e.getAttribute('aria-labelledby'))?.textContent || (e === d ? '' : e.labels?.[0]?.textContent || e.innerText?.trim() || e.title)
     return { name: name(d), mute: [...d.querySelectorAll('a[href], button, input, select, textarea')].filter((e) => e.checkVisibility() && !name(e)).map((e) => e.outerHTML.slice(0, 90)), in: d.contains(document.activeElement) }
@@ -120,8 +122,7 @@ try {
   await keys.type(handle)
   await press('button', 'Close the account')
   await page.getByRole('heading', { name: 'Your account is closed' }).waitFor()
-  await page.waitForTimeout(400)
-  ok('closed, and the focus is still in the sheet', await page.evaluate(() => !!document.activeElement.closest('dialog')))
+  ok('closed, and the focus is still in the sheet', await stands(page, () => !!document.activeElement.closest('dialog')))
   await press('button', 'Done')
 } catch (e) {
   bad++
