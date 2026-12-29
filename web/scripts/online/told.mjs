@@ -19,7 +19,7 @@ async function person(name, viewport, theme = 'light') {
   const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
   await ask('more/account/local', handle)
   const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/${n}.png` }) }
-  return { page, ask, handle, news: page.getByRole('region', { name: 'Club news' }), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
+  return { page, ask, handle, news: page.locator('main.soc'), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
 }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`) }
@@ -198,8 +198,9 @@ try {
 
   now('Cid wants none of it in Activity')
   await cid.go(`#/club/${club.id}`)
-  await cid.button('Mute').click()
-  await cid.button('Muted').waitFor()
+  const menu = async () => { await cid.button(/^More about Kerb/).click(); return cid.page.getByRole('dialog') }
+  await (await menu()).getByRole('button', { name: /^Keep its news out of my Activity/ }).click(); await cid.page.getByText('Club news stays out of your Activity').waitFor()
+  await (await menu()).getByRole('button', { name: /^Hear its news in Activity again/ }).waitFor(); await cid.page.keyboard.press('Escape')
   await boss.button('Tell everybody').click()
   await boss.page.getByLabel('What should everybody know?').fill('New colours for the club')
   await boss.button(/^Send to 3 drivers$/).dblclick()

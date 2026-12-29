@@ -54,16 +54,18 @@ export default {
       await until(page, (had) => { const li = document.activeElement?.closest('li'); return li && [...li.parentElement.children].indexOf(li) === had }, `after "Show all" of ${what} the focus is not on the first that is new`, had)
     }
   },
-  // A club's own page began with "Leave the club", "Edit", "Close the club"; asking somebody in stood three screens down (SRV-101).
-  'club-begins-with-people': { as: PHONE, walk: async ({ page, go, on, step }) => {
+  // A club's own page began with "Leave the club", "Edit", "Close the club" (SRV-101), then with asking somebody in, which is sought a few times a year (SRV-98): it begins with what the club has.
+  'club-begins-with-what-it-has': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await go('?social-as=apex_otter#/clubs')
     await page.getByRole('main').getByRole('link', { name: /Quillmere Early Grid/ }).first().click()
-    const add = on('button', 'Add a friend'), more = on('button', /^More about/)
-    await add.waitFor()
-    const [bottom, high] = await Promise.all([add.evaluate((e) => e.getBoundingClientRect().bottom), page.evaluate(() => innerHeight)])
-    expect(bottom < high && !(await page.getByRole('main').getByRole('button', { name: 'Leave the club' }).count()), 'Leave is on the page, or asking somebody in is not in sight')
-    step('left, and asked first')
+    const next = page.getByRole('main').getByRole('heading', { level: 2 }).first(), more = on('button', /^More about/)
+    await next.waitFor()
+    const [bottom, high] = await Promise.all([next.evaluate((e) => e.getBoundingClientRect().bottom), page.evaluate(() => innerHeight)])
+    expect(bottom < high && !(await page.getByRole('main').getByRole('button', { name: 'Leave the club' }).count()), 'Leave is on the page, or what the club has first is not in sight')
+    step('somebody asked in, from its menu')
     await more.click()
+    await on('button', 'Add a friend').waitFor()
+    step('left, and asked first')
     await on('button', 'Leave the club').click()
     await page.waitForTimeout(450)   // a second tap on its heels is no answer
     await on('button', 'Leave it now?').click()

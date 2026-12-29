@@ -1,4 +1,5 @@
 // The days of a club (SRV-98), races and days at a track in one list: the last one with who won it, what is to come, and where one begins. They stood side by side as "Race days" and "Track days", with two winners for one Monday.
+import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../src/app/format'
 import { groundsOf, hereOf, type Day, type Here } from '../src/clubs/data'
@@ -26,7 +27,7 @@ const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 const toRace = (id: string, q = ''): string => `#/race/${encodeURIComponent(id)}${q}`
 
 function Begin({ club, close }: { club: string; close: () => void }) {
-  const [title, name] = useState('Race day'), [on, day] = useState(isoOf(Date.now())), [heats, many] = useState(3)
+  const [title, name] = useState(''), [on, day] = useState(isoOf(Date.now())), [heats, many] = useState(3)
   const go = (e: Event) => {
     e.preventDefault()
     const id = newRace()
@@ -36,7 +37,7 @@ function Begin({ club, close }: { club: string; close: () => void }) {
   }
   return (
     <form class="cb-form bd" onSubmit={go}>
-      <label>Name<input value={title} maxLength={60} autocomplete="off" onInput={(e) => name(e.currentTarget.value)} /></label>
+      <label>Name<input value={title} placeholder="Race day" maxLength={60} autocomplete="off" onInput={(e) => name(e.currentTarget.value)} /></label>
       <label>Day<input type="date" required value={on} onInput={(e) => day(e.currentTarget.value)} /></label>
       <div class="rd-few" role="group" aria-label="Heats"><span>Heats</span><div>{[1, 2, 3, 4, 5].map((n) => <Chip key={n} on={n === heats} onClick={(e) => { e.preventDefault(); many(n) }}>{n}</Chip>)}</div></div>
       <button type="submit" class="k-btn primary big wide" disabled={!on}>Begin</button>
@@ -45,16 +46,17 @@ function Begin({ club, close }: { club: string; close: () => void }) {
   )
 }
 
-/** One "New day" for both: who runs the club says which of the two it is, anybody else plans one at a track. */
+/** One "New" for all of it: only who runs the club begins a race. */
 function Which({ club, h: had, close }: { club: ClubTop; h: Here | null; close: () => void }) {
   // Pressed before the page has it, the sheet asks for it: it kept what there was then, and "A day at a track" stayed dead.
-  const got = useAsync(async () => had ?? hereOf(club.id), [club.id], 'still'), h = had ?? got.data, [is, go] = useState<'' | 'race' | 'track'>(club.mine ? '' : 'track')
+  const got = useAsync(async () => had ?? hereOf(club.id), [club.id], 'still'), h = had ?? got.data, [is, go] = useState<'' | 'race' | 'track'>('')
   if (is === 'race') return <Begin club={club.id} close={close} />
   if (is === 'track') return h ? <DayForm h={h} close={close} /> : got.error ? <Failed line={got.error} retry={got.retry} /> : <Skeleton h={260} radius={18} />
   return (
     <div class="rd-which">
-      <button type="button" onClick={() => go('race')}><Icon name="flag-checkered" size={24} /><span><b>A race</b><span class="k-meta">Heats, karts and results that you type or paste. Only drivers in the club read it.</span></span></button>
+      {club.mine ? <button type="button" onClick={() => go('race')}><Icon name="flag-checkered" size={24} /><span><b>A race</b><span class="k-meta">Heats, karts and results that you type or paste. Only drivers in the club read it.</span></span></button> : null}
       <button type="button" onClick={() => go('track')}><Icon name="map-trifold" size={24} /><span><b>A day at a track</b><span class="k-meta">Practice, or a trip. The laps that are posted come together by themselves. Anybody can see it.</span></span></button>
+      <button type="button" onClick={() => { close(); setTimeout(() => { location.hash = to.challenge('new', `club=${encodeURIComponent(club.id)}`) }, 220) }}><Icon name="trophy" size={24} /><span><b>A challenge</b><span class="k-meta">The quickest lap at a track, in a week or a month.</span></span></button>
     </div>
   )
 }
@@ -69,7 +71,7 @@ const lapsText = (d: Day, me: string): string => { const first = d.laps[0]?.post
 const Posted = ({ club, d, me }: { club: string; d: Day; me: string }) => <a class="rd-posted" href={to.clubDay(club, d.key)}><Icon name="video-camera" size={18} /><span><b>Laps posted {d.from === d.to ? 'that day' : daysText(d.from, d.to)}</b><span class="k-meta">{d.title ?? d.trackName}: {lapsText(d, me)}{d.conditions === 'Dry' ? '' : ` · ${d.conditions}`} · not the race</span></span><Icon name="caret-right" size={18} /></a>
 
 /** `now`: the last day there was and what is to come; else all of them. */
-export default function ClubDays({ club, me, is, now, wrong, again, there }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: (is: boolean) => void }) {
+export default function ClubDays({ club, me, is, now, wrong, again, there, next: posts, asked }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: () => void; /** What is asked of everybody about a day to come, drawn with the way to that day; and which days those are: they are not listed again. */ next?: (hrefOf: (on: string) => string | undefined) => ComponentChildren; asked?: ReadonlySet<string> }) {
   const list = useLive(() => racesOf(club.id), [club.id], ['races']), [more, add] = useState<{ items: RaceHead[]; next: string | null } | null>(null), [many, all] = useState(8), [season, whole_] = useState(false), today = isoOf(Date.now())
   const had = [...(list.data?.items ?? []), ...(more?.items ?? [])], races = [...(list.data?.ahead ?? []), ...had], next = more ? more.next : list.data?.next ?? null
   // What is planned stays to come until two have a lap of it, on its last day too.
@@ -80,38 +82,46 @@ export default function ClubDays({ club, me, is, now, wrong, again, there }: { c
   if (now_) kept.current = now_
   const [drawn, draw] = useState(''), race = came?.of === last?.race?.id ? came?.race ?? null : null
   const settled = !!(list.data || list.error) && !!(is || wrong) && came?.of === last?.race?.id && !!came && (!last || !!last.race || drawn === last.on || !is)
-  useLayoutEffect(() => { if (settled) there?.(true) }, [settled])
-  const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New day' }, (close) => <Which club={club} h={is?.h ?? null} close={close} />)) }
-  if (!list.data && !list.error && !club.mine) return null
+  useLayoutEffect(() => { if (settled) there?.() }, [settled])
+  const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New' }, (close) => <Which club={club} h={is?.h ?? null} close={close} />)) }
+  if (!list.data && !list.error && !club.mine) return now ? <>{posts?.(() => undefined)}</> : null
   const ever = is && groundsOf(is.h).find((w) => w.drivers > 1), none = <div class="rd-tell"><p class="k-meta">{club.mine ? 'No day yet. A race with karts, heats and results, typed or pasted, without the internet too; or a day at a track.' : 'No day yet. Two of you who post a lap at one track on one day make one.'}</p>{club.mine ? null : <button type="button" class="k-btn small" onClick={shareALap}>Post a lap</button>}</div>
   // Two who were never there on one day have laps to lay over each other all the same.
   const whole = ever && !is.days.some((d) => d.laps.length > 1) ? <a class="rd-posted" href={to.clubDay(club.id, keyOf({ track: ever.track, vehicleClass: ever.vehicleClass, conditions: 'Dry', ...EVER }))}><Icon name="map-trifold" size={18} /><span><b>Best laps at {ever.trackName}</b><span class="k-meta">{ever.vehicleClass} · {plural(ever.drivers, 'driver')} · lay them over each other</span></span><Icon name="caret-right" size={18} /></a> : null
   const line = (x: Item) => x.race ? <li key={x.race.id}><a href={toRace(x.race.id)}><Icon name="flag-checkered" size={20} /><span><b>{x.race.title}</b><span class="k-meta">{daysText(x.on, x.on)} · Race{x.on > today || x.race.final ? '' : ' · Not final yet'}</span></span></a>{x.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</li>
-    : <li key={x.days[0]!.key}><a href={to.clubDay(club.id, x.days[0]!.key)}><Icon name="map-trifold" size={20} /><span><b>{x.days[0]!.title ?? x.days[0]!.trackName}</b><span class="k-meta">{daysText(x.days[0]!.from, x.days[0]!.to)} · {[x.days[0]!.title ? x.days[0]!.trackName : 'At the track', x.days[0]!.vehicleClass, x.days[0]!.conditions === 'Dry' ? null : x.days[0]!.conditions, x.days[0]!.to >= today && !x.days[0]!.laps.length ? null : lapsText(x.days[0]!, me)].filter(Boolean).join(' · ')}</span></span></a></li>
-  // What is next stands first: a season that is planned began with its last round.
-  const coming = ahead.length ? <><h3>To come</h3><ul class="rd-old">{ahead.slice(0, season ? undefined : 5).map(line)}</ul>{ahead.length > 5 && !season ? <button type="button" class="k-btn small" onClick={() => whole_(true)}>Show all {ahead.length} to come</button> : null}</> : null
+    : <li key={x.days[0]!.key}><a href={to.clubDay(club.id, x.days[0]!.key)}><Icon name="map-trifold" size={20} /><span><b>{x.days[0]!.title ?? x.days[0]!.trackName}</b><span class="k-meta">{daysText(x.days[0]!.from, x.days[0]!.to)} · {[x.days[0]!.title ? x.days[0]!.trackName : null, x.days[0]!.vehicleClass, x.days[0]!.conditions === 'Dry' ? null : x.days[0]!.conditions, x.days[0]!.to >= today && !x.days[0]!.laps.length ? null : lapsText(x.days[0]!, me)].filter(Boolean).join(' · ')}</span></span></a></li>
+  // One that is asked about stands there with who comes to it, and with the way to its page.
+  const hrefOf = (on: string): string | undefined => { const x = ahead.find((y) => y.on === on); return x?.race ? toRace(x.race.id) : x ? to.clubDay(club.id, x.days[0]!.key) : undefined }, rest = ahead.filter((x) => !asked?.has(x.on)), first = [...asked ?? []].sort()[0] ?? '', FEW = 3
+  const rows = (some: Item[]) => (some.length ? <ul class="rd-old">{some.map(line)}</ul> : null), before = rest.filter((x) => x.on < first), after = rest.filter((x) => x.on >= first)
+  const coming = <>{rows(before)}{posts?.(hrefOf)}{rows(after.slice(0, season ? undefined : FEW))}{after.length > FEW && !season ? <button type="button" class="k-btn small" onClick={() => whole_(true)}>Show all {rest.length} to come</button> : null}</>
   const top = race ? dayOf(race).slice(0, 3) : [], own = race?.drivers.find((d) => d.user === me), mine = own && race ? dayOf(race).find((x) => x.d.id === own.id) : undefined, one = race ? heatsIn(race) : [], times = race && one.length === 1 ? new Map(heatOf(race, one[0]!).map((x) => [x.d.id, x.ms])) : null
   const place = (x: DayRow, name: string) => <li key={x.d.id} class={name === 'You' ? 'me' : undefined}><span>{x.place}</span><b>{name}</b>{times?.has(x.d.id) ? <span class="tnum k-meta">{timeText(times.get(x.d.id)!)}</span> : null}</li>
+  const card = last?.race ? <div class="rd-card"><a href={toRace(last.race.id)}>
+      <span><b>{last.race.title}</b><span class="k-meta">{daysText(last.on, last.on)}{race ? ` · ${plural(race.drivers.length, 'driver')}` : ''}{last.race.final ? '' : ' · Not final yet'}</span></span>
+      {top.length ? <ol>{top.map((x) => place(x, x.d.id === own?.id ? 'You' : x.d.name || `Kart ${x.d.kart}`))}{mine && mine.place > 3 ? place(mine, 'You') : null}</ol> : null}
+      <Icon name="caret-right" size={20} />
+    </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div> : last && is ? <Result h={is.h} days={last.days} there={() => draw(last.on)} /> : null
+  // On its own day a race is what one comes for; after it, what is next.
+  const today_ = last?.on === today, plans = !!(rest.length || asked?.size)
+  if (!now) return (
+    <section class="rd-on" aria-labelledby="rd-on">
+      <h2 id="rd-on">Days</h2>
+      {list.error ? <Failed line={list.error} retry={list.retry} label="The races didn't come" /> : null}
+      {wrong ? <Failed line={wrong} retry={again} /> : null}
+      {shown.length ? <ul class="rd-old">{shown.slice(0, many).map(line)}</ul> : list.data && is ? <p class="k-meta">None yet.</p> : null}
+      {shown.length > many || next ? <button type="button" class="k-btn small" onClick={further}>Show more days</button> : null}
+      {whole}
+    </section>
+  )
   return (
     <section class="rd-on" aria-labelledby="rd-on">
-      <div class="bd-top"><h2 id="rd-on">Days</h2>{club.member ? <button type="button" class="k-btn small" aria-haspopup="dialog" disabled={!club.mine && !is} onClick={begin}><Icon name="plus" size={18} />New day</button> : null}</div>
+      {today_ ? card : null}
+      <div class="bd-top"><h2 id="rd-on">Next</h2>{club.member ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={begin}><Icon name="plus" size={18} />New</button> : null}</div>
       {list.error ? <Failed line={list.error} retry={list.retry} label="The races didn't come" /> : null}
-      {!now ? <>
-        {wrong ? <Failed line={wrong} retry={again} /> : null}
-        {coming}
-        {shown.length ? <>{ahead.length ? <h3>Results</h3> : null}<ul class="rd-old">{shown.slice(0, many).map(line)}</ul></> : !ahead.length && list.data && is ? none : null}
-        {shown.length > many || next ? <button type="button" class="k-btn small" onClick={further}>Show more days</button> : null}
-        {whole}
-      </> : <>
-        {last?.race ? <div class="rd-card"><a href={toRace(last.race.id)}>
-          <span><b>{last.race.title}</b><span class="k-meta">{daysText(last.on, last.on)}{race ? ` · ${plural(race.drivers.length, 'driver')} · ${plural(race.heats.length, 'heat')}` : ''} · {last.race.final ? 'Final' : 'Not final yet'}</span></span>
-          {top.length ? <ol>{top.map((x) => place(x, x.d.id === own?.id ? 'You' : x.d.name || `Kart ${x.d.kart}`))}{mine && mine.place > 3 ? place(mine, 'You') : null}</ol> : null}
-          <Icon name="caret-right" size={20} />
-        </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div> : last && is ? <Result h={is.h} days={last.days} there={() => draw(last.on)} /> : null}
-        {coming}
-        {!last && !ahead.length && list.data && (is || club.mine) ? none : null}
-        {whole}
-      </>}
+      {coming}
+      {plans || !list.data || !(is || club.mine) ? null : last ? <p class="k-meta">Nothing planned.</p> : none}
+      {today_ ? null : card}
+      {whole}
     </section>
   )
 }

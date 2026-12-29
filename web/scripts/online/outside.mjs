@@ -17,7 +17,7 @@ const shot = async (p, n) => { if (shots) { await p.waitForTimeout(600); await p
 try {
   const page = await phone(pat), main = page.locator('main.soc'), sheet = page.locator('dialog.k-sheet').last(), bar = page.locator('#as')
   await page.goto(`${BASE}/#/club/${club.id}`); ok('who runs it reads its news there', await seen(main, 'Bring gloves on Thursday'))
-  await page.getByRole('button', { name: 'Invite a friend' }).click()
+  await page.getByRole('button', { name: /^More about/ }).click(); await sheet.getByRole('button', { name: 'Invite a friend' }).click()
   ok('before the link is given it says what they see, and what they do not', await seen(sheet, /the names of all its drivers/) && await seen(sheet, /its news with the dates in it, and who comes/)); await shot(page, 'invite')
   const sees = sheet.getByRole('button', { name: 'See what they see' }); await sees.click(); await bar.waitFor(); await main.getByRole('button', { name: 'Join the club' }).waitFor()
   ok('looked at from there: Join, its result, and no news', await seen(main, h('finn')) && await main.getByText('Bring gloves').count() === 0 && await seen(bar, 'Who is not in the club sees this')); await shot(page, 'as-anybody')

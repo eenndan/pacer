@@ -61,7 +61,7 @@ export function Result({ h, days, there }: { h: Here; days: readonly Day[]; ther
       <div class="bd-top"><h2 id="cl-last">{whenOf(day)}</h2><span class="k-meta">{day.title ?? day.trackName} · {plural(laps.length, 'driver')}{import.meta.env.VITE_ONLINE ? ' · public laps' : ''}</span></div>
       <ol class="cb-rows">{top.map((p, i) => <Row key={p.id} p={p} rank={at[i]!} me={me} lead={laps[0]!} />)}{own > 2 ? <Row p={laps[own]!} rank={at[own]!} me={me} lead={laps[0]!} /> : null}</ol>
       {near.length ? <p class="k-meta">Too close for GPS to tell who was quicker: {apart(near, (p) => called(p.author, me))}.</p> : null}
-      <div class="bd-acts"><a class="k-btn small" href={to.clubDay(h.club.id, day.key)}>{laps.length > 3 ? `See all ${laps.length}` : 'More of it'}</a><SendResult h={h} day={day} laps={laps} /></div>
+      <div class="bd-acts"><a class="k-btn small" href={to.clubDay(h.club.id, day.key)}>{laps.length > 3 ? `See all ${laps.length}` : 'More of it'}</a>{import.meta.env.VITE_ONLINE && !mayTell(h.club) ? null : <SendResult h={h} day={day} laps={laps} />}</div>
     </section>
   )
 }
