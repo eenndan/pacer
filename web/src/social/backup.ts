@@ -10,7 +10,7 @@ import type { OwnMark } from '../analysis/ownMarks'
 import { MOST, keyOf, read as readMarked, takeIn, type Kept } from '../compare/plainKept'
 import { store as app } from '../app/store'
 import { change, get, getAll, write as put, type Write } from '../store/db'
-import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
+import { leavePb, sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
 import { FIELDS, LAP, SETTINGS, best, film, kindOf, lap, record, recording, setting, shown, strange, type Lap } from './backupCheck'
@@ -467,7 +467,9 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     if (ONLINE && h.whose) brought(h.whose)
     if (h.sample && days) { joinClock(h.sample, days, Date.now()); (api as LocalApi).anew() }
     add(kept.counts, 'community', more.length)
-    setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
+    const drives = await getAll<SessionRecord>('sessions')
+    setCount(drives.length)
+    for (const r of drives) if (r.driver && r.track) await leavePb(r, r.track).catch((e) => console.warn('[backup]', e))   // of before it was said, or of a browser where it was not: somebody else's is no best of one's own
     refreshFeed()
     told()
     return { ...kept, unplayed: unplayed.size, none: none && [...h.files.keys()].some((f) => f.endsWith('mp4')) ? none : null, mute: without(more, new Set(heard)) }

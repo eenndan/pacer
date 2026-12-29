@@ -62,7 +62,8 @@ export async function openSlots(only?: number, s = app.get().session): Promise<{
   const track = { id: id ?? '', name: s.track.name ?? (id ? (await api.tracks()).find((t) => t.id === id)?.name : null) ?? 'My track', country: '', lengthM: 0 }
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
   const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
-  return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
+  const rec = (await (await import('../social/libraryWork')).kept().catch(() => [])).find((k) => k.token === tokenOf(s))?.rec
+  return { trackId: id ?? (slots[0]?.post.track.id || null), slots: rec ? slots.map((x) => whose(x, rec)) : slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */
 const filmIfOpen = (token: string, lap: Pick<Lap, 'n' | 'timeS'>): LapMedia | undefined => {
@@ -121,7 +122,7 @@ export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | 
 /** My quickest lap that can stand beside this one, shared or not; of its class where there is one. The same lap shared is the shared one. */
 export async function myBestBeside(x: Slot): Promise<Slot | null> {
   const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
-  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap: shared, or the open recording's as the library has it
+  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.post.mine && s.key !== x.key && !(x.post.mine && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap: shared, or the open recording's as the library has it
     .sort((a, b) => Number(!!a.unclean) - Number(!!b.unclean) || a.post.lapTimeS - b.post.lapTimeS)
   return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }

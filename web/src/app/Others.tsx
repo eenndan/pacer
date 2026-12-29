@@ -10,7 +10,7 @@ export function Others({ class: c = 'again' }: { class?: string }) {
 }
 /** SRV-100: only the one that opened was kept, and the others of the day were gone with the page. They are kept by a press and not by themselves: another driver's among them count for one's own bests until that is said (pages/MyDayPage.tsx). */
 function KeepThem({ class: c }: { class: string }) {
-  const b = useStore((s) => s.beside), s = useStore((x) => x.session), says = useRef<HTMLSpanElement>(null)
+  const b = useStore((s) => s.beside), s = useStore((x) => x.session), film = useStore((x) => !!x.files[0]?.handle), says = useRef<HTMLSpanElement>(null)
   if (!b) return null
   const { all, kept, more, lost } = b, busy = b.at !== undefined, one = more === 1
   const keep = (): void => {
@@ -20,7 +20,7 @@ function KeepThem({ class: c }: { class: string }) {
   }
   return <>
     <span class="keep-says" role="status" tabIndex={-1} ref={says}>{busy ? `Reading ${b.at! + 1} of ${b.of} for your library. Leave this page open.`
-      : [...lost, more ? all === 1 ? 'It is not kept yet.' : `${more} of them ${one ? 'is' : 'are'} not kept yet.` : kept ? lost.length ? `${kept} ${kept > 1 ? 'are' : 'is'} in your library.` : `${all > 1 ? 'They are' : 'It is'} in your library too.` : ''].filter(Boolean).join(' ')}</span>
+      : [...lost, more ? all === 1 ? 'It is not kept yet.' : `${more} of them ${one ? 'is' : 'are'} not kept yet.` : kept ? lost.length ? `${kept} ${kept > 1 ? 'are' : 'is'} in your library.` : `${all > 1 ? 'They are' : 'It is'} in your library too${film ? '' : ': the laps, not the film'}.` : ''].filter(Boolean).join(' ')}</span>
     {busy || !more ? null : <button type="button" class={c} onClick={keep}>Keep {one ? 'it' : `${more === all ? 'all' : 'these'} ${more}`} in the library</button>}
     {!busy && kept && !more ? <><a href="#/library">See the library</a>{s ? <a href={`#/myday/${tokenOf(s)}?who`}>Not all yours? Say who drove</a> : null}</> : null}
   </>

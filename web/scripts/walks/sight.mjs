@@ -260,7 +260,7 @@ export default {
       // One of the two comes a moment after the words: asked at once, a slow machine had neither, and nothing was pressed.
       ['...kept, and asked', async () => { await short(); await on('button', /^Keep C2/).or(on('link', /^C2 is kept/)).waitFor(); if (await on('button', /^Keep C2/).count()) await on('button', /^Keep C2/).click(); await on('link', /^C2 is kept/).waitFor(); await page.getByLabel('Ask Mika about C2').fill('Before the kerb?') }, true],
       ['my day', async () => { await go(day); await page.locator('.md-runs').waitFor() }],
-      ['...with one left out', async () => { await go(day); await on('button', /Say who drove/).click(); await on('button', /^Leave out the run at/).first().click(); await on('button', /put back$/).waitFor() }],
+      ['...with one left out', async () => { await go(day); await on('button', /Say who drove/).click(); await on('button', /^Not mine: the run at/).first().click(); await on('button', /put back$/).waitFor() }],
       ['what shows in Activity', async () => { await go('?social-as=apex_otter#/activity'); await on('button', 'What shows in Activity').click(); await on('switch', /Racing/).waitFor() }],
       ['a club', async () => { await go('?social-as=apex_otter#/club/c-six-speed'); await page.locator('.cb-res .bd-go').first().waitFor() }],
       ['its ranking', async () => { await go('?social-as=apex_otter#/club/c-six-speed?tab=ranking'); await page.locator('.soc-club-board .bd-go').first().waitFor() }],

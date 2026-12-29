@@ -5,6 +5,7 @@
 // reads its "NEW PB" from (pbMark.ts). A chunk of its own, fetched when a session has been kept.
 
 import type { Session } from '../contracts'
+import { store } from '../app/store'
 import { openMsOf } from '../analysis/open'
 import { degraded } from '../analysis/timing'
 import { change, get, getAll } from './db'
@@ -97,12 +98,12 @@ export function decide(session: Session, sessionId: string, date: number, prior:
   return [view, top ? { track, ...top, rows: [...rows, ...(row ? [row] : [])] } : undefined]
 }
 
-/** SRV-100: read again it is of no track that is known: what it had at this one is no best there. */
-export const leavePb = (session: Session, track: string, sessionId: string, date: number): Promise<void> =>
+/** SRV-100: what this recording had at the track is no best of one's own there: read again it is of no track that is known, or somebody else drove it. */
+export const leavePb = (r: SessionRecord, track: string): Promise<void> =>
   change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
     if (!prior) return []
-    const [, top] = decide({ ...session, laps: [], track: { ...session.track, name: track } }, sessionId, date, prior, prior.rows ?? [], kept)
-    return top ? [{ store: 'pbs', put: top }] : [{ store: 'pbs', del: track }]
+    const [, top] = decide({ key: r.key, laps: [], track: { name: track }, raw: { chapterNames: r.chapters.map((c) => c.name) }, stats: { report: { wall: r.wall } } } as unknown as Session, r.id, r.date, prior, prior.rows ?? [], kept)
+    return [top ? { store: 'pbs', put: top } : { store: 'pbs', del: track }]
   })
 
 export async function updatePb(session: Session, sessionId: string, date: number): Promise<PbView | null> {
@@ -114,9 +115,10 @@ export async function updatePb(session: Session, sessionId: string, date: number
   let view: PbView | null = null, now: string | null | undefined
   // WEB-134: read again with the change, so two tabs lose neither a row nor the best.
   await change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
-    now = kept.find((r) => r.id === sessionId)?.track
+    const rec = kept.find((r) => r.id === sessionId)
+    now = rec?.track
     if (now && now !== track) return []
-    const [says, top] = decide(session, sessionId, date, prior, prior?.rows ?? seeded, kept)
+    const [says, top] = decide(rec?.driver ? { ...session, laps: [] } : session, sessionId, date, prior, prior?.rows ?? seeded, kept)
     view = says
     return top ? [{ store: 'pbs', put: top }] : prior ? [{ store: 'pbs', del: track }] : []
   })
@@ -140,4 +142,14 @@ export function knownBetter(prior: PbRecord | undefined, me: PbRow | null): PbRe
 export async function updateOpen(session: Session): Promise<void> {
   const track = session.track.name, me = rowOf(session)
   if (track && me) await change(['pbs'], [['pbs', track]], (prior?: PbRecord) => { const put = knownBetter(prior, me); return put ? [{ store: 'pbs', put }] : [] })
+}
+
+/** SRV-100: these were driven by `name`; '': by oneself. What they had for a best goes, or comes back. A name that is known is written as it was. */
+export async function droveBy(recs: readonly SessionRecord[], name: string): Promise<void> {
+  const ids = recs.map((r) => r.id), who = name.replace(/\s+/g, ' ').trim().slice(0, 40)
+  await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => { const driver = (all.find((r) => r.driver?.toLowerCase() === who.toLowerCase())?.driver ?? who) || undefined; return all.filter((r) => ids.includes(r.id)).map((r) => ({ store: 'sessions', put: { ...r, driver } })) })
+  for (const r of recs) if (r.track) { if (who) await leavePb(r, r.track); else { const c = await get<CachedSession>('cache', r.id); if (c) await updatePb(c.session, r.id, r.date) } }
+  const { session, demo } = store.get()
+  if (session && !demo) void import('../app/boot').then((m) => m.keepNow(session))   // its head has the best of before
+  dispatchEvent(new Event('pacer-kept'))
 }

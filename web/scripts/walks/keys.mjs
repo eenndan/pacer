@@ -235,7 +235,7 @@ export default {
     expect(await page.locator('.md-run').evaluateAll((all) => all.length === 2 && all.every((e) => /–/.test(e.textContent) || /, usual lap /.test(e.ariaLabel))), 'a run does not say its usual lap')
     await enter(page, on('button', /Say who drove/))
     step('left out')
-    await enter(page, on('button', /^Leave out the run at/).first())
+    await enter(page, on('button', /^Not mine: the run at/).first())
     await says(page, 'left out: this page is of 1 run now')
     step('put back')
     await enter(page, on('button', /put back$/))
