@@ -121,3 +121,8 @@
 - An empty Library says that recordings stay on the device they were opened on.
 - With large letters, how far a driver came no longer lies over the lines around it, by a request.
 - An open conversation shows what was written while your phone slept, not only at the next message.
+- Signing in says from what age an account is before it asks for your address.
+- The rules of use and the privacy text can be opened from "About" and from Settings.
+- Closing the account after ten minutes of reading asks for a code; it ended in a red line before.
+- A stranger who asks to write to you can be blocked right there, and "Accept" is gone then.
+- A report can say that a child is shown, named or written to.
