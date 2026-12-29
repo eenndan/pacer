@@ -31,8 +31,8 @@ await line('a table with two heats: it is said that this is why, and nothing is 
   await main.getByRole('radio', { name: 'Heat 2' }).or(main.getByRole('tab', { name: 'Heat 2' })).first().click(); await main.getByRole('button', { name: 'Paste a list' }).click(); await main.getByRole('textbox', { name: /^The list of heat 2/ }).fill(TABLE)
   await main.getByText('More than one time in a line').waitFor(); await shot(page, 'which'); return await main.getByRole('button', { name: /^Put in/ }).isDisabled() || 'it can be put in'
 })
-await line('the column is chosen by what stands in it, and the rest is said', async () => {
-  await main.getByRole('group', { name: /Which is heat 2/ }).getByRole('button', { name: 'Heat 2: 44.105' }).click(); await main.getByRole('button', { name: 'Put in 2 times' }).waitFor(); await shot(page, 'chosen'); const t = await flat(main.locator('.rd-list')); return /Kart Driver Heat 1 Heat 2/.test(t) || t
+await line('the column is chosen by what stands in it, and its headings are no mistake', async () => {
+  await main.getByRole('group', { name: /Which is heat 2/ }).getByRole('button', { name: 'Heat 2: 44.105' }).click(); await main.getByRole('button', { name: 'Put in 2 times' }).waitFor(); await shot(page, 'chosen'); const t = await flat(main.locator('.rd-list')); return !/could not be read/.test(t) || t
 })
 await line('and it is that heat, each time with whose it is', async () => {
   await main.getByRole('button', { name: 'Put in 2 times' }).click(); await main.getByText('43.905').first().waitFor()

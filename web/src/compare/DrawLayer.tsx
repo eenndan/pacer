@@ -13,7 +13,7 @@ export interface Pen { tool: Tool; ink: Ink }
 /** One picture's glass. `box`: the picture inside its pane, fractions. With a `pen` it takes the pointer; without, it only shows. */
 export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: { x: number; y: number; w: number; h: number }; name: string; /** The pen touches. */ onDown?: () => void; onShape?: (s: Shape) => void }) {
   const { shapes, pen, box } = props
-  const el = useRef<HTMLCanvasElement>(null), live = useRef<Pt[] | null>(null)
+  const el = useRef<HTMLCanvasElement>(null), live = useRef<Pt[] | null>(null), /** Where a shape begins, pressed and not dragged: the next press is its end (SRV-105). */ first = useRef<Pt | null>(null)
   const [at, write] = useState<Pt | null>(null)
   const paint = () => {
     const c = el.current
@@ -23,12 +23,14 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
     const g = c.getContext('2d')!, css = getComputedStyle(c), ink = { a: css.getPropertyValue('--c-me'), b: css.getPropertyValue('--c-rival'), white: '#fff' }
     g.clearRect(0, 0, w, h)
     paintShapes(g, shapes, w, h, ink)
+    if (first.current && pen) paintShapes(g, [{ k: 'circle', at: first.current, rx: 0.012, ry: 0.012 * w / h, c: pen.ink }], w, h, ink)
     if (!live.current || !pen || pen.tool === 'text') return
     const s = pen.tool === 'pen' ? { k: 'pen' as const, p: live.current, c: pen.ink, w: 0.009 } : shapeOf(pen.tool, live.current, pen.ink)
     if (s && (s.k !== 'pen' || s.p.length > 1)) paintShapes(g, [s], w, h, ink)
   }
   const draw = useRef(paint)
   draw.current = paint
+  useEffect(() => { first.current = null }, [pen?.tool])
   useEffect(paint, [shapes, pen])
   useEffect(() => {
     const watch = new ResizeObserver(() => draw.current())
@@ -56,8 +58,9 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
   }
   const up = () => {
     if (!live.current || !pen || pen.tool === 'text') return
-    const s = shapeOf(pen.tool, live.current, pen.ink)
+    const to = live.current[0]!, end = live.current[live.current.length - 1]!, r = el.current!.getBoundingClientRect(), far = pen.tool === 'pen' || Math.hypot((end[0] - to[0]) * r.width, (end[1] - to[1]) * r.height) > 10 /* px: no thumb stands still */, dragged = far ? shapeOf(pen.tool, live.current, pen.ink) : null, s = dragged ?? (first.current && pen.tool !== 'pen' ? shapeOf(pen.tool, [first.current, to], pen.ink) : null)
     live.current = null
+    first.current = s || pen.tool === 'pen' ? null : to
     if (s) props.onShape?.(s)
     else paint()
   }

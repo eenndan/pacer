@@ -53,7 +53,7 @@ try {
   const kept = await bob.page.evaluate(() => new Promise((yes) => { const r = indexedDB.open('pacer'); r.onsuccess = () => { try { const q = r.result.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => yes(q.result.filter((k) => String(k).startsWith('~place:')).length) } catch { yes(0) } } }))
   ok('nothing was worked out in his browser', kept === 0)
   await bob.page.locator(`a[href*="of=${x.id}"]`).first().click()
-  await bob.page.locator('.cs-say').waitFor()
+  await bob.page.locator('.cs-loss li').first().waitFor()
   await bob.page.getByText(BY).first().waitFor()
   ok('Compare, opened from the post, has it too, and keeps it in its address', bob.page.url().includes(`of=${x.id}`))
   // And its corners are the post's: laid anew on the other lap they took up to 0.1 s more or less (SRV-104.31).

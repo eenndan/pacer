@@ -5,6 +5,7 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './progress.css'
+import { Left } from './Left'
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
@@ -162,6 +163,7 @@ function OnTrack(props: { t: TrackProgress; name: string | null; handle: string 
       {read.data ? <div><CameSaid way={w} /></div> : <div class="soc-skel" style={{ height: '44px' }} aria-busy="true" />}
       {moved ? <p class="cm-why">Both days were {dry.toLowerCase()}. Whether it was {name ? 'the driver' : 'you'}, the track or the tyres, lap times cannot tell. {sharedNote(w)}</p> : null}
       {props.me ? <Became handle={props.handle} me={props.me} trackId={track.id} vehicleClass={vehicleClass} /> : null}
+      {name === null ? <Left t={t} /> : null}
       {read.data ? <Days t={t} w={w} /> : null}
       {moved ? <div class="soc-two"><a class="k-btn small" href={to.compare(w.first.best.id, (up ?? w.top).best.id)}><Icon name="square-split-horizontal" size={18} />{w.first.on} beside {(up ?? w.top).on}</a>
         <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: (up ?? w.top).best.id, b: w.first.best.id }, e.currentTarget, said)}><Icon name="paper-plane-tilt" size={18} />Send the two</button></div> : null}

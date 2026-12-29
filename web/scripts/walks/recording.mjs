@@ -397,7 +397,7 @@ export default {
       await day.getByText('Without laps 1 to 7, as you wanted.').waitFor({ timeout: 20_000 })
       const wet = await best.innerText()
       expect(wet.replace(/\s/g, '') > dry.replace(/\s/g, ''), `the best in the rain is ${wet}, and was ${dry}`)
-      expect(await page.evaluate(() => !!document.activeElement.closest('dialog')), 'the focus is lost')
+      await until(page, () => !!document.activeElement.closest('dialog'), 'the focus is lost')
       await day.getByRole('button', { name: 'Count them again' }).click()
       await day.getByText(/^From lap 8 on/).waitFor({ timeout: 20_000 })
       expect(await best.innerText() === dry, 'it is not as it was')

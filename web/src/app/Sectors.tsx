@@ -24,6 +24,7 @@
 // has a lap, so that one ⌘Z takes back a line that leaves none; such a line is never kept. Revert puts the loader's line
 // back. Unconfirmed on an unknown track, the map says so: the desktop's dashed line, its caption and its amber sentence.
 //
+import { Icon } from '../kit/Icon'
 import { RULES } from '../analysis/rules'
 import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -411,6 +412,7 @@ export function restore(s: Session, { start, sectors, out }: StoredLines): void 
 let editing = false, snap = false
 export function setEditing(on: boolean): void {
   editing = on
+  holds = on ? [-1, 0] : null   // the arrows are there from the start: which end they move is lit
   document.querySelector('.slot-map')?.classList.toggle('editing', on)
   bump()
 }
@@ -450,7 +452,9 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   const [ex, ey] = view.toPx(from[2 * e]!, from[2 * e + 1]!), dx = parseFloat(left) - ex, dy = parseFloat(top) - ey
   view.setDrag(i)
   el.classList.add('on')
+  hold(i, e)
   const move = (m: PointerEvent) => {
+    if (line === from && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < SLIP) return   // a press, not a drag: a thumb never stands still, and each such metre timed every lap anew
     const px = m.clientX - box.left, py = m.clientY - box.top
     const at = view.toLocal(px - dx, py - dy), [x, y] = snap ? snapped(s, at[0], at[1]) : at   // seen on the way, not at the release alone (WEB-225)
     line = withEnd(line, e, x, y)
@@ -480,6 +484,11 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   addEventListener('blur', cancel)   // the app is left mid-drag: nothing was meant
 }
 
+const SLIP = 6
+/** The end that was pressed last: the arrows under the map move it, a press a metre. A drag wants an exact place of a thumb in a glove (SRV-105). */
+let holds: [line: number, end: number] | null = null
+const hold = (i: number, e: number): void => { if (holds?.[0] !== i || holds[1] !== e) { holds = [i, e]; bump() } }
+
 const STEP: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
 
 function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
@@ -487,8 +496,11 @@ function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
   if (!d || !l || ev.metaKey || ev.ctrlKey || ev.altKey) return
   ev.preventDefault()
   ev.stopPropagation()   // the arrows also step laps (keys.ts): not from a handle
-  if (busy(s)) return
-  const m = ev.shiftKey ? 5 : 1
+  by(s, i, e, d, ev.shiftKey ? 5 : 1)
+}
+function by(s: Session, i: number, e: number, d: [number, number], m = 1): void {
+  const l = lineAt(s, i)
+  if (!l || busy(s)) return
   const id = `${i}:${e}`
   if (lastKey !== id) push(s)
   lastKey = id
@@ -512,7 +524,7 @@ function Cue({ p }: { p: number[] }) {
   return (
     <>
       <svg class="start-dash" aria-hidden="true"><line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} /></svg>
-      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Laps begin here'}</span>
+      <span class="start-cue" ref={ref}>{editing ? 'Drag an end to where a lap begins, or press it and use the arrows' : 'Laps begin here'}</span>
     </>
   )
 }
@@ -545,17 +557,17 @@ function Handles(props: { session: Session }) {
       {(editing ? s.sectorLines ?? [] : []).flatMap((l, i) => [0, 1].map((e) => {
         const [px, py] = view.toPx(l[2 * e]!, l[2 * e + 1]!)
         return (
-          <button type="button" key={`${i}:${e}`} class="sector-h" style={{ left: `${px}px`, top: `${py}px` }}
+          <button type="button" key={`${i}:${e}`} class={holds?.[0] === i && holds[1] === e ? 'sector-h held' : 'sector-h'} style={{ left: `${px}px`, top: `${py}px` }}
             aria-label={`Sector line ${i + 1}, end ${e + 1}`} data-line={i} data-end={e}
             title="Drag to move this end of the sector line; arrow keys move it 1 m (Shift: 5 m)"
-            onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
+            onFocus={() => hold(i, e)} onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
         )
       }))}
       {(editing || !hasLap(s) ? [0, 1] : []).map((e) => (
-        <button type="button" key={`s:${e}`} class={prov || !hasLap(s) ? 'sector-h start want' : 'sector-h start'} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
+        <button type="button" key={`s:${e}`} class={`sector-h start${prov || !hasLap(s) ? ' want' : ''}${(editing || !hasLap(s)) && holds?.[0] === -1 && holds[1] === e ? ' held' : ''}`} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
           aria-label={`Start/finish line, end ${e + 1}`} aria-describedby={prov ? 'start-why' : undefined} data-line="-1" data-end={e}
           title="Drag to move this end of the start/finish line, where a lap begins; arrow keys move it 1 m (Shift: 5 m)"
-          onPointerEnter={() => warm(s)} onFocus={() => warm(s)}
+          onPointerEnter={() => warm(s)} onFocus={() => { warm(s); hold(-1, e) }}
           onPointerDown={(ev) => drag(ev, s, -1, e)} onKeyDown={(ev) => nudge(ev, s, -1, e)} />
       ))}
     </div>
@@ -577,7 +589,7 @@ export default function SectorControls(props: { session: Session }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [s])
-  useEffect(() => () => { editing = false; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
+  useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
@@ -614,6 +626,9 @@ export default function SectorControls(props: { session: Session }) {
     </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
     ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !s.track.provisional && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
+    {(editing || !hasLap(s)) && holds && lineAt(s, holds[0]) ? <div class="line-pad" role="group" aria-label={`Move end ${holds[1] + 1} of ${holds[0] < 0 ? 'the start line' : `sector line ${holds[0] + 1}`} by a metre`}>
+      {(['Left', 'Up', 'Down', 'Right'] as const).map((w) => <button key={w} type="button" class="tool-chip" aria-label={w} onClick={() => by(s, ...holds!, STEP[`Arrow${w}`]!)}><Icon name={`caret-${w.toLowerCase()}` as 'caret-up'} size={20} /></button>)}
+    </div> : null}
     {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
     {editing && (undoable || away || savable(s)) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">

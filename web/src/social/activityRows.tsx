@@ -35,7 +35,9 @@ export interface Look {
   long?: true
 }
 
-const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) : i.lap ? to.lap(i.lap.id) + (i.kind === 'comment' || i.kind === 'reply' || i.kind === 'mention' ? '?talk' : '') : to.user(i.who.handle))
+/** The comment itself: its key ends with it, and with the lap where the lap's own words name the reader. */
+const talkOf = (i: ActivityItem): string => { const id = i.kind === 'comment' || i.kind === 'reply' || i.kind === 'mention' ? i.id.slice(i.id.indexOf(':') + 1) : ''; return id && id !== i.lap!.id ? `?talk=${encodeURIComponent(id)}` : '' }
+const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) : i.lap ? to.lap(i.lap.id) + talkOf(i) : to.user(i.who.handle))
 const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
 const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
@@ -93,7 +95,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   badge: { icon: 'medal', tone: 'win', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
   ...(import.meta.env.VITE_ONLINE ? { notice: { icon: 'info', tone: 'plain', own: true, text: ({ items: [i] }) => <>have a note: {i!.text}</> } satisfies Look,
     // To everybody in a club, by who made it, and what they answer (SRV-99): the server's alone.
-    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => (i!.changed ? <>{changed(i!)}</> : <>{i!.off ? `called off ${dayOf(i!.on!)}${i!.had ? ` (it was ${dayOf(i!.had)} when you said you'd come)` : ''}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.text ? <>: {said(i!)}</> : null}</>), act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Open', href: opened(i), strong: asks(i) }) } satisfies Look,
+    club: { icon: 'users', tone: 'say', long: true, text: ({ items: [i] }) => (i!.changed ? <>{changed(i!)}</> : <>{i!.off ? `called off ${dayOf(i!.on!)}${i!.had ? ` (it was ${dayOf(i!.had)} when you said you'd come)` : ''}` : i!.on ? `${asks(i!) ? 'asks' : 'asked'} who comes on ${dayOf(i!.on)}` : 'told everybody'} in {i!.club!.name}{i!.old ? ', and it was changed since' : ''}{i!.text ? <>: {said(i!)}</> : null}</>), act: (i) => i.off ? null : ({ label: asks(i) ? 'Answer' : 'Open', href: opened(i), strong: asks(i) }) } satisfies Look,
     'club-answer': { icon: 'chat-circle', tone: 'say', text: ({ items: [i] }) => <>{i!.of! > 1 ? `and ${i!.of! - 1} other${i!.of === 2 ? '' : 's'} ` : ''}answered in {i!.club!.name}{i!.yes === undefined ? '' : `: ${i!.yes} ${i!.on && over(i!.on, i!.onAt) ? 'said they come' : 'coming'}${i!.on ? ` on ${dayOf(i!.on)}` : ''}`}</> } satisfies Look } : {}),
 }
 export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
