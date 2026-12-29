@@ -50,7 +50,7 @@ function Day({ d }: { d: DayPage }) {
         {!ever && laps.length > 1 ? <SendResult h={h} day={day} laps={laps} /> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
         {import.meta.env.VITE_ONLINE && h.club.member ? <a class="k-btn small" href={asAnybody(h.club.id, to.clubDay(h.club.id, day.key))}><Icon name="eye" size={18} />See it as others do</a> : null}
-        {day.id && !laps.length ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Change the day' }, (close) => <DayForm h={h} was={day} close={close} />)}><Icon name="calendar-blank" size={18} />Move it</button> : null}
+        {day.id && !laps.length ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Change the day', typed: true }, (close) => <DayForm h={h} was={day} close={close} />)}><Icon name="calendar-blank" size={18} />Move it</button> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
