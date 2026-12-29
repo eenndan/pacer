@@ -122,7 +122,7 @@ export function howAt(a: CompareAnswer, [from, to]: readonly [number, number], m
     brakes: same ? 'You brake at the same places.' : later.length && d.every((x) => x <= 0) ? `They brake later in ${listed(later)}.` : '' }
 }
 /** Another lap of one's own. */
-const OWN = /^(your|Lap \d)/
+const OWN = /^(your|Lap \d+)\b/
 /** "They" are another driver; of one's own two laps it is said of the lap. */
 const howSays = (h: How | null, name: string): string | undefined => { const own = OWN.test(name); return h ? `You are on average ${h.by} slower ${own ? 'than on your other lap' : 'than they are'} ${h.where}${h.most && `, and ${h.most}`}.${h.brakes && ` ${own ? h.brakes.replace('They brake later', 'There you brake later') : h.brakes}`}` : undefined }
 

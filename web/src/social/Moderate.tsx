@@ -43,6 +43,8 @@ function Done(props: { line: string; close: () => void }) {
     </>
   )
 }
+/** What they advised stands on Home by itself. */
+const saidAnew = (): void => { if (import.meta.env.VITE_ONLINE) void import('../reviews/said').then((m) => m.askAnew()).catch(() => {}) }
 const REPORTED = 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.'
 
 /** A club or a challenge of somebody else's (WEB-173): out of one's lists, or reported. */
@@ -107,6 +109,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
   }
   const mute = () => run(async () => {
     const { muted } = await api.mute(handle, !p!.muted)
+    saidAnew()
     props.onHidden(false)
     return muted ? `${name} is muted: their laps are off your Home.` : `${name} isn't muted any more.`
   })
@@ -114,6 +117,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
     if (!p!.blocked && !sure) return setSure(true)
     void run(async () => {
       const { blocked } = await api.block(handle, !p!.blocked)
+      saidAnew()
       props.onHidden(!!blocked)
       return blocked ? `${name} is blocked: ${APART}` : `${name} isn't blocked any more.`
     })

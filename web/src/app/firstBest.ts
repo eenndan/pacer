@@ -8,7 +8,7 @@ export async function show(m: Extract<ScanWorkerMessage, { type: 'best' }>, name
   if (!under) return
   const p = document.createElement('p'), b = document.createElement('b')
   p.id = 'ack-best'
-  p.style.cssText = 'margin:0;font-variant-numeric:tabular-nums'
+  p.style.cssText = 'margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere'
   b.style.cssText = 'display:block;font-size:56px;line-height:1.1;letter-spacing:-.04em'
   b.textContent = lapTime(m.timeS)
   p.append('Best lap', b, `Lap ${m.n} of ${m.of}${name && ` in ${name}`}${m.provisional ? '. Laps begin at a line that Pacer chose.' : ''}`)

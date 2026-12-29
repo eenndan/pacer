@@ -92,11 +92,12 @@ export const social = {
     // Settled, and it is as it was: pressed again and again it would be before staff for good (SRV-102). With why that is wrong it can be told once more (notices.ts).
     if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL AND NOT ${changed(kind)}`)) throw no(kind === 'driver' || kind === 'club' ? 'A person looked at that already. If there is something new, report that itself, or tell us at “Report a problem”.' : 'A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
     // Said again it is the same report with the new reason, and has waited as long as before; one that was settled is open again.
-    // Why is a word to the reason, and goes with it; to a letter of theirs (`ref`: notices.ts) it is put, and never in its place.
+    // Why is a word to the reason, and goes with it; to a letter of theirs (`ref`: notices.ts) it is put, and never in its place. Of a letter that was taken back the number goes: with it a word would pass for one, and stand first.
+    const letter = await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND ref IS NOT NULL AND words IS NOT NULL`)
     await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, words) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was}, ${note})
       ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL,
-        words = CASE WHEN ref IS NULL OR words IS NULL THEN excluded.words WHEN excluded.words IS NULL OR instr(words, excluded.words) OR length(words) > 4000 THEN words ELSE words || char(10) || excluded.words END`)
-    return { ...reportOf({ kind, about_id: t.id, reason, at: c.now, was }), ...(note ? { note } : {}) }
+        words = CASE WHEN ref IS NULL OR words IS NULL THEN excluded.words WHEN excluded.words IS NULL OR instr(words, excluded.words) OR length(words) > 4000 THEN words ELSE words || char(10) || excluded.words END, ref = CASE WHEN words IS NOT NULL THEN ref END`)
+    return { ...reportOf({ kind, about_id: t.id, reason, at: c.now, was }), ...(note && !letter ? { note } : {}) }
   },
   // Of what was taken away, closed, or shut to the reader since, that they reported it and no more: else to report something would be a way to keep it (SRV-102).
   reports: async (c) => {

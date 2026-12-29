@@ -32,7 +32,7 @@ export const notices: Table = {
     // Of somebody's own, or of what whoever writes may not see: it stands in their words alone.
     const is = found && found.by !== c.who ? { kind: at!.kind, id: found.id, was: found.was } : { kind: 'notice' as const, id: ref, was: { text: where } }
     // One a person for each thing, by the table's rule; said again it is the same report with the new words. Without an account each stands by itself.
-    // What they said beside a reason just before ("Report it first; then say more") stays under it.
+    // What they said beside a reason just before ("Report it first; then say more") stays under the first letter; a second one takes the place of all that.
     // Its number stays: it is in the mails that ask to name it.
     const { ref: told } = (await c.one<{ ref: string }>(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, words, mail, name, ref) VALUES (${newId('rep')}, ${c.me?.id ?? null}, ${is.kind}, ${is.id}, 'Something else', ${c.now}, ${JSON.stringify(is.was)}, ${why}, ${mail}, ${name || null}, ${ref})
       ON CONFLICT (by_id, kind, about_id) DO UPDATE SET at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, words = excluded.words || CASE WHEN ref IS NULL AND done_at IS NULL AND words IS NOT NULL THEN char(10) || words ELSE '' END, mail = excluded.mail, name = excluded.name, ref = COALESCE(reports.ref, excluded.ref), done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL RETURNING ref`))!

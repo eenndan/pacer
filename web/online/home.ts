@@ -99,7 +99,7 @@ async function records(...of: [string[], string[]][]): Promise<void> {
   db.close()
 }
 /** They sign out: half a message goes from this browser (SRV-102.30), and half a review, and what was said over two laps and not sent (SRV-98.42). What the server has of it comes again with them, for all is read anew then; and that it is gone here is not said there. */
-export const noDrafts = (id = owner()): Promise<void> => records(...['my-drafts', 'my-reviews'].flatMap((c): [string[], string[]][] => [[[`${id}|${c}`], [`${id}|${c}\uffff`]], [[`~${id}|%due`, `${c}|`], [`~${id}|%due`, `${c}|\uffff`]]]), [[`~${id}|talk-drafts`], [`~${id}|talk-drafts\uffff`]], [[`~${id}|%read`], [`~${id}|%read\uffff`]])
+export const noDrafts = (id = owner()): Promise<void> => records(...['my-drafts', 'my-reviews'].flatMap((c): [string[], string[]][] => [[[`${id}|${c}`], [`${id}|${c}\uffff`]], [[`~${id}|%due`, `${c}|`], [`~${id}|%due`, `${c}|\uffff`]]]), [[`~${id}|talk-drafts`], [`~${id}|talk-drafts\uffff`]], [[`~${id}|%read`], [`~${id}|%read\uffff`]], /* what somebody else advised them, in their words */ [[`~${id}|last-came`], [`~${id}|last-came\uffff`]])
 /** The recordings of everybody else in this browser, whose films no clean-up may take for nobody's; null: this browser does not say who there is. */
 export async function otherRecordings(): Promise<SessionRecord[] | null> {
   const all = await indexedDB.databases?.().catch(() => null), out: SessionRecord[] = []
