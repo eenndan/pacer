@@ -28,7 +28,7 @@ import { named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
 import { readAsked } from '../reviews/mine'
-import { cornerAt, myBest, useLaps } from '../reviews/useLaps'
+import { bareOf, cornerAt, myBest, useLaps } from '../reviews/useLaps'
 import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
@@ -82,7 +82,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const writing = (may && mode === 'write') || !!right, pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : open?.notes ?? []).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
   /** A note is played where it can be seen: on a phone it ran far above, and what one read stood still. */
   const play = (at: { corner: number } | { f: number; id: string }, came = false) => { if ('corner' in at) stage.current?.play(at.corner); else { light(null); zoom([0, 1]); setOff(at.id); requestAnimationFrame(() => stage.current?.seek(at.f)) } if (phone && came) requestAnimationFrame(() => requestAnimationFrame(() => films.current?.querySelector('.rv-says')?.scrollIntoView({ block: 'end' }))) /* who came for the words sees them, and the film over them */; else if (phone) films.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }
-  const with_ = open && laps ? { q, v: open, laps, lit, onPlay: play, own: open.by.id === me, onChange: () => { put_(open); show(open.first) } } : null, near = with_ && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
+  const with_ = open ? { q, v: open, laps: laps ?? bareOf(q.lap), late: !laps && !error, lit, onPlay: play, own: open.by.id === me, onChange: error ? undefined : () => { put_(open); show(open.first) } } : null, near = with_ && laps && !writing ? open!.notes.filter((n) => (lit === null ? n.id === off : cornerAt(laps!, n.atM / laps!.lengthM)?.n === lit)) : [], here = near.find((n) => n.id === props.note) ?? near.find((n) => n.kind === 'try') ?? near[0]
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
@@ -119,7 +119,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
               {phone ? null : head}
               {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}
-          </> : error ? null : <Skeleton h={420} radius={18} />}
+          </> : <>{phone || writing ? null : head}{with_ && !writing ? <More {...with_} /> : null /* where the laps cannot be read at all the words are what there is */}{error ? null : <Skeleton h={420} radius={18} />}</>}
         </aside>
       </div>
     </div>

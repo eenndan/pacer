@@ -29,8 +29,12 @@ try {
   }
   const r = await desk('rob'), m = await desk('mia'), of = async () => (await mia.ask('community/reviews/reviewRequest', q.id)).reviews
   await line('who wrote it opens it again with all that was said, and leaves it as it was', async () => {
-    // The first page of a cold browser, on a machine that has two walks more: eight seconds were not enough twice.
-    await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click({ timeout: 40_000 }); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
+    await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click(); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
+  })
+  await line('its words are there before the laps are, and also where these cannot be read', async () => {
+    let go = () => {}; const held = new Promise((k) => (go = k)); await m.page.route('**/api/social/telemetry', async (x) => { await held; await x.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not-found', message: "That lap isn't here." } }) }) }); await m.go(`#/review/${q.id}`)
+    const read = async () => { for (const x of ['C1', 'Work on this first']) await m.page.locator('.ra').first().getByText(x, { exact: true }).waitFor(); for (const x of ['Brake later.', 'Good exit.']) await m.page.locator('.ra').getByText(x).first().waitFor() }
+    await read(); go(); await m.page.locator('.rv-stage').getByText("That lap isn't here.").waitFor(); await read(); await m.shot('no-laps'); await m.page.unroute('**/api/social/telemetry'); await m.page.reload()
   })
   await line('a note goes back into the field, with the keys on it, and is put right', async () => {
     await r.on('button', 'Change it').click(); await r.page.locator('.rn-one', { hasText: 'Brake later.' }).getByRole('button', { name: /^Change this note/ }).click()
