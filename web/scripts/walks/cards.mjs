@@ -82,7 +82,7 @@ export default {
   'undo-outlasts-news': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, on, step }) => {
     let free
     const held = new Promise((ok) => { free = ok })
-    await page.route(/\/assets\/drive-[^/]*\.js$/, async (r) => { await held; await r.continue() })
+    await page.route(/\/assets\/drive(\w\w)?-[^/]*\.js$/, async (r) => { await held; await r.continue() })
     await go('?social-as=apex_otter#/compare/s156/s91?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
     // Clear of the pinned film first, as in `card-next-session`.
@@ -91,7 +91,7 @@ export default {
       await b.click()
     }
     const words = page.getByRole('textbox', { name: 'C2 in your own words' }), undo = on('button', 'Undo'), news = page.getByRole('status').getByText(/ in your duel$/)
-    const asked = page.waitForRequest(/\/assets\/drive-[^/]*\.js$/, { timeout: 40_000 })
+    const asked = page.waitForRequest(/\/assets\/drive(\w\w)?-[^/]*\.js$/, { timeout: 40_000 })
     await page.reload()
     await words.waitFor()
     await asked
