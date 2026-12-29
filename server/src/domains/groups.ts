@@ -1,6 +1,7 @@
 // Clubs and challenges (SRV-7), as web/src/social/groups.ts has them: who is in, which laps count, who stands where. All of it is worked out from the laps
 // when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
 import { lined, rowsBy } from '../../../web/src/boards/lined'
+import type { Here } from '../../../web/src/boards/rows'
 import { FAR_S } from '../../../web/src/compare/apart'
 import { isLevel, placeLevel } from '../../../web/src/compare/level'
 import { LEVEL_S } from '../../../web/src/compare/types'
@@ -9,7 +10,7 @@ import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
 } from '../../../web/src/social/contracts'
-import { meetOf, weekOf } from '../../../web/src/clubs/rules'
+import { daysOf, meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { layoutOf, missed, type Own } from '../../../web/src/social/outOf'
@@ -22,8 +23,8 @@ import { giveBack, limit } from '../limit'
 import { tell } from '../live'
 import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
-import { knowsTrack } from '../tracks'
-import { posts } from './groups/posts'
+import { knowsTrack, othersOf } from '../tracks'
+import { daysAt, posts } from './groups/posts'
 import { races } from './groups/races'
 import type { SocialPart, Table } from './table'
 
@@ -103,7 +104,7 @@ const keyed = (key: unknown): string | undefined => { if (key !== undefined && (
 const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (typeof on !== 'boolean') throw no('That could not be read.'); return on }
 
 /** So many of a club are named, and on its page. */
-const PEOPLE = 1000, FEW = 12
+const PEOPLE = 1000, FEW = 12, LOOKED = 500
 async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
   const [people, boards] = await Promise.all([peopleIn(c, r.id, most), boardsIn(c, r.id)])
   return { ...clubOf(c, r), people, boards }
@@ -432,6 +433,15 @@ export const more = {
       return { ...cut(all, at), total: all.length }
     },
     mine: async (c) => (c.me ? clubsOf(c, true) : []),
+    /** What a track's page says of the place (SRV-103): the clubs at home there, of the largest and of the reader's own, or with a day there; and its other layouts. A day planned in the club is read as the club's page is; one it told its people is theirs alone. */
+    at: async (c, track: unknown): Promise<Here> => {
+      const id = await trackThere(c, track), big = sql`SELECT id FROM (SELECT id, home_track_id FROM clubs ORDER BY members DESC, name_key LIMIT ${LOOKED}) WHERE home_track_id = ${id}`, his = sql`SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL`, at = `${id}~`
+      const [told, planned] = await Promise.all([c.me ? daysAt(c, id) : [], c.all<{ club_id: string; day: string }>(sql`SELECT club_id, v ->> 'day' AS day FROM club_things WHERE club_id IN (${big} UNION ${his}) AND kind = 'day' AND substr(v ->> 'day', 1, ${at.length}) = ${at} AND ${byKnown(c)} LIMIT 500`)])
+      const daysIn = (r: ClubRow) => [...(r.member ? told.filter((d) => d.club_id === r.id).map((d) => ({ on: d.on_date, ...(d.at_time ? { at: d.at_time } : {}) })) : []), ...daysOf(id, planned.filter((d) => d.club_id === r.id), c.now).map((on) => ({ on }))].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+      const soon = [...new Set([...told.map((d) => d.club_id), ...planned.filter((d) => daysOf(id, [d], c.now).length).map((d) => d.club_id)])].slice(0, 50)
+      const rows = await clubRows(c, sql`(k.id IN ${list(soon)} OR (k.home_track_id = ${id} AND (k.id IN (${big}) OR k.id IN (${his})))) AND NOT ${hid(c, 'club', of('k.id'))}`, sql`ORDER BY k.id IN ${list(soon)} DESC, member DESC, k.members DESC, k.name_key LIMIT 12`)
+      return { clubs: rows.map((r) => ({ club: clubOf(c, r), days: daysIn(r) })).filter((k) => k.days.length || k.club.homeTrack).slice(0, 3).map(({ club, days }) => ({ club, ...(days.length ? { days } : {}) })), others: await othersOf(c, id) }
+    },
     /** `social/club` with the first few of its people, and of its tracks what they are called. */
     top: async (c, id: unknown): Promise<ClubTop> => { const r = await clubRow(c, id), k = await clubAt(c, r, FEW)
       // Whom to ask, for those who are in it (SRV-101): a member as any other, so nobody who is gone, or whom the reader may not know of.

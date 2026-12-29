@@ -2,6 +2,7 @@
 import { CONDITIONS, SocialError, VEHICLE_CLASSES, type LapClock, type LeaderboardEntry, type LapPost, type LapRef, type SharedTrack, type TrackProgress, type VehicleClass, type Versus } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { matches, plain } from '../../../web/src/social/maths'
+import { middleOf } from '../../../web/src/social/shape'
 import { NEAR, OFFERED } from '../../../web/src/social/standing'
 import { type Lap, NONE, lined, rowsBy } from '../../../web/src/boards/lined'
 import type { BoardNear, BoardPage } from '../../../web/src/boards/rows'
@@ -209,7 +210,7 @@ async function boardPage(c: Ctx, trackId: unknown, filters: unknown, cursor: unk
   const near = await lined((by) => new Map([...rowsBy(some.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]), rows[at - 1] && timed(rows[at - 1]!)), ...rowsBy(own.map((r) => ({ post: timed(r) }) as Pick<LeaderboardEntry, 'lined'> & { post: Lap }), by, rows[0] && timed(rows[0]))].map((e) => [e.post.id, e.lined])), between(c))
   // What its line would say of its clock (compare/level.ts) goes with it.
   const by = await lapsBy(c, [...some, ...own].map((r) => r.id), false, true), entries = (l: readonly At[]) => of(l.flatMap((r) => { const post = by.get(r.id); return post ? { ...post, ...keptIn(r) } : [] })).map((e) => { const s = near.get(e.post.id); return s ? { ...e, lined: s } : e })
-  return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own) }
+  return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own), ...(!at && end < rows.length && rows.length < BOARD ? { middle: middleOf(rows.map((r) => r.lap_time_s)) } : {}) }
 }
 /** Some places with their lines: the first `first`, the reader's own, those around a lap time and around a driver's own place; of a short leaderboard that is looked through, all.
  *  `q`: instead those whose name or handle has it. */

@@ -53,18 +53,34 @@ try {
   await page.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`)
   const way = page.locator('main a[href^="#/compare/"]').first()
   await way.waitFor()
-  // The lap's page at rest: whom it leads to is known once all is answered.
+  // The lap's page at rest: whom it leads to is known once all is answered. What a page's parts ask alike is one question for three seconds (wire.ts AGAIN_MS, SRV-99): the track is asked for again only after that.
   for (let n = -1; n !== asked.length; await wait(700)) n = asked.length
   const href = await way.getAttribute('href')
+  await wait(3100)
   free = hold()
   await way.tap()
   await has('Compare asks for both laps, and for the track of the one that is known', ...href.split('?')[0].split('/').slice(2).map((id) => ['social/post', decodeURIComponent(id)]), ['social/track', his.track.id])
   free()
   await page.locator('.cmp .now').first().waitFor(); ok('and is there', true)
 
+  // Pressed and not opened (a finger that slid off, a click that was taken back), liked on its card, and opened then: asked at the press, it is not shown as it was before that.
+  await page.evaluate(() => { location.hash = '#/' }); await card.waitFor()
+  const mark = card.getByRole('button', { name: /^(Like|Unlike)/ }).first()
+  asked = []
+  await card.locator('.k-media-hit').dispatchEvent('pointerup')
+  await has('a press on its picture asks for it', ['social/post', his.id])
+  await mark.tap()
+  await has('and it is liked on its card', ['social/like', his.id])
+  await page.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`)
+  const liked = page.locator('main .lp-acts button[aria-pressed]').first()
+  await liked.waitFor()
+  await wait(1500)   // nothing is to come: the lap as it was before
+  ok('the lap that is opened then is liked', (await liked.getAttribute('aria-pressed')) === 'true', await liked.evaluate((e) => e.outerHTML.slice(0, 200)))
+
   // A lap that is no more: what Home knew of it does not stay.
   await page.evaluate(() => { location.hash = '#/' }); await card.waitFor(); await rob.ask('social/remove', his.id)
-  await card.locator('.k-media-hit').tap()
+  // The server may have told Home already, and the card is off it: by its address then.
+  await card.locator('.k-media-hit').tap({ timeout: 2000 }).catch(() => page.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`))
   await page.locator('main .soc-failed, main [role=alert], main .k-empty').first().waitFor().then(() => {}, () => {})
   ok('a lap that is gone meanwhile does not stand there as if it were', !(await page.locator('.ls-foot').count()), await page.locator('main').innerText().then((t) => t.slice(0, 200)))
 

@@ -98,6 +98,7 @@ onGone((gone) => {
   if (watched) { without(watched, gone, whereOf(watched.home)); void restood(watched) }
 })
 export function patchFeed(id: string, p: Partial<LapPost>): void {
+  early.delete(`post ${id}`)
   for (const k of [...home.values(), ...(watched ? [watched] : [])]) {
     const q = k.items.find((i) => i.id === id)
     if (q) Object.assign(q, p)
@@ -147,6 +148,8 @@ export function sentKeys(): { take: (what: unknown) => string; back: (what: unkn
 
 // What a page will ask, asked for beside its files and not after them (SRV-92): as the address is read, or at the press that leads there (SocialApp.tsx `ahead`, SRV-96). On a slow line each round is a third of a second.
 const early = new Map<string, Promise<unknown>>()
+// Something was written, or the server says that something is another way now (online/wire.ts): what was asked before that is not handed to a page that opens after it.
+addEventListener('pacer:changed', () => early.clear())
 /** `f` now, for whoever asks `given` by that name. */
 export function sooner(name: string, f: () => Promise<unknown>, forMs = 10_000): void {
   if (early.has(name)) return
