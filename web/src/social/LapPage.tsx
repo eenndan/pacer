@@ -129,6 +129,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const against = held.data?.by ? held.data : null, judged = against && loop ? judgedSaid(against.answer, loop.n, against.by!.name, against.second?.name) : '', rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
   // The corners beside it are told against the quickest here: so is the curve, or it showed one's own lap where the talk was of what the other does (two of two at a desk).
   const both_ = useMemo(() => against && { by: against.by!.name, record: against.by!.id === whole?.record?.id, answer: { ...against.answer, laps: against.answer.laps.slice(0, 2), spans: against.answer.spans.slice(0, 2) } }, [against])
+  const fell = useRef(false)   // the lap did not load: its place stays while it is asked for again
+  if (tele.error) fell.current = true; else if (tele.data) fell.current = false
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
   const all = useRef(corners)
@@ -294,7 +296,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button></div>}
 
         {d.me && rest && !post.demo && !post.source ? <Later quiet load={aDay} with={{ lap: post.id }} /> : null}
-        {cornered && !desk ? <Section id="corners" title="Corner by corner">{cornered}</Section> : null}
+        {/* Its curve is folded on a phone, and with it was all that said that the lap did not load: the corners were left out without a word (SRV-94). */}
+        {!desk && (cornered || (fell.current && !full)) ? <Section id="corners" title="Corner by corner">{cornered ?? (tele.error ? <Failed line={tele.error} retry={() => { tele.retry(); if (held.error) held.retry() }} /> : <Skeleton h={360} radius="var(--r-m)" />)}</Section> : null}
         {desk ? answer?.laps[0]!.lap.g ? <Section title="The g circle"><GCircle answer={answer} cursor={cursor} /></Section> : null : <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
           {full ? <>
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
