@@ -64,7 +64,8 @@ export function noBrakeSays(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>
 /** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
 export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {
   const v = a.laps[i]!.lap.speed, m = c.laps[i]!.brakeM
-  return { onset: m === null ? null : atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: atFraction(v, c.apex) }
+  const { onset, over } = c.laps[i]!
+  return { onset: m === null ? null : onset ?? atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: over ?? atFraction(v, c.apex) }
 }
 /** How far apart the laps' brake points are, whole metres or feet as shown: null under two of them. `told`: GPS can tell. */
 export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; late: number; apart: number; limit: number; told: boolean } | null {

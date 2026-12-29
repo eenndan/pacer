@@ -360,6 +360,10 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
     const [f, w, b, f2, w2, b2] = names([0, 110, 0, 60, 0, 65, 65])
     eq('the same place from either side', [f2, w2, b2], [f, w, b])
     const lap = (key: string, local: boolean, day: number) => ({ key, local, post: { mine: true, caption: 'Lap 3', createdAt: Date.UTC(2026, 11, day, 12), lapTimeS: 40, author: { id: 'me', name: 'Me' } } }) as unknown as Parameters<typeof nameIn>[1], [rec, p1, p2] = [lap('a', true, 20), lap('b', false, 14), lap('c', false, 9)]
+    { // SRV-100.27, SRV-104.40: a lap of a recording that a friend drove has the friend's name.
+      const mine = rec!, by = (n: number, name: string, k: string): Slot => ({ ...mine, key: k, post: { ...mine.post, id: k, author: { ...mine.post.author, id: `~${name}`, name }, mine: false, caption: `Lap ${n}` } }), ben = by(3, 'Ben', 'rec:a.3'), more = by(8, 'Ben', 'rec:b.8'), kim = by(3, 'Kim', 'rec:c.3')
+      eq('laps of recordings, by who drove them', [nameIn([mine, ben], ben), nameIn([mine, ben], mine), nameIn([mine, ben, more], ben), nameIn([mine, ben, more], more), nameIn([ben, kim], ben), nameIn([ben, kim], kim)], ['Ben', 'You', 'Ben (Lap 3)', 'Ben (Lap 8)', 'Ben', 'Kim'])
+    }
     eq("one's own posted lap beside one of one's recording", [nameIn([rec!, p1!], rec!, p1!), nameIn([rec!, p1!], p1!, rec!), nameIn([rec!, p1!, p2!], p1!).startsWith('Your posted lap ('), nameIn([p1!, p2!], p1!, p2!)], ['Lap 3', 'Your posted lap', true, 'Your other lap'])
     eq('usual, and nothing there', beginAt(t([0, 0, 0, 300, 0, 0, 0]), 1, 0, { name: 'C1', from: 1, to: 1, ms: 200, level: 100, rank: 1, tied: false })?.why, 'You usually lose most in C1; on this lap here, 0.30 s.')
   }

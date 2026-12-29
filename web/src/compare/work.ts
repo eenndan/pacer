@@ -180,6 +180,8 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     cols: () => { throw new Error('no columns') } }, { thetaB: theta, laps: channels }))
   const places = laps.map((l, i) => { const p = projectOnLap(f.list.flatMap((c) => [c.enter, c.apex, c.exit]), f.total, l.lengthM, f.on[i]!); return f.list.map((_, k) => ({ enter: p[3 * k]!, apex: p[3 * k + 1]!, exit: p[3 * k + 2]! })) })
   const slows = new Map<number, Float64Array>(), slowing = (i: number) => slows.get(i) ?? slows.set(i, slowingOf(of[i]!)).get(i)!
+  /** Read on the lap itself: laid on the other lap it was 1 km/h more or less by which of the two was first (SRV-104.40). */
+  const speedAt = (i: number, d: number): number => interp([d], of[i]!.d, of[i]!.v)[0]!
   const through = (i: number, k: number): Through => {
     const s = ca.stats.get(i)![k]!, at = places[i]!, c = at[k]!, onset = brakes.get(i)?.get(f.list[k]!.cid)
     let from = onset === undefined ? undefined : (onset * laps[i]!.lengthM) / f.total
@@ -195,7 +197,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     // corner before, braking is for this one.
     from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x <= near).pop()
     // The slowest sample, or an edge read between two of them, whichever is slower.
-    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from === undefined ? null : c.apex - from, offM: from === undefined ? null : releaseM(of[i]!, slowing(i), from, c.apex) }
+    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, over: speedAt(i, c.apex), brakeM: from === undefined ? null : c.apex - from, ...(from === undefined ? {} : { onset: speedAt(i, from) }), offM: from === undefined ? null : releaseM(of[i]!, slowing(i), from, c.apex) }
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
@@ -204,10 +206,11 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const together = (all: readonly Through[], k: number): Through[] => {
     if (all.length !== 2) return [...all]   // of more a third would change what is told of two: spread.ts `differsAt` tells no difference between those
     const first = Math.max(...all.map((p) => p.brakeM ?? 0))
-    return all.map((p, i) => {
+    return all.map((was, i) => {
+      const { apex } = places[i]![k]!, p = first ? { ...was, first: speedAt(i, apex - first) } : was
       if (p.brakeM === null || first - p.brakeM < SAME_BRAKE_M) return p
-      const { apex } = places[i]![k]!, from = channels.get(i)!.events.map((e) => e.onsetDist).find((x) => Math.abs(apex - x - first) < SAME_BRAKE_M)
-      return from === undefined || from > apex - p.brakeM - 1 ? p : { ...p, brakeM: apex - from, offM: releaseM(of[i]!, slowing(i), from, apex) }
+      const from = channels.get(i)!.events.map((e) => e.onsetDist).find((x) => Math.abs(apex - x - first) < SAME_BRAKE_M)
+      return from === undefined || from > apex - p.brakeM - 1 ? p : { ...p, brakeM: apex - from, onset: speedAt(i, from), offM: releaseM(of[i]!, slowing(i), from, apex) }
     })
   }
   const passes = f.list.map((_, k) => together(ids.map((i) => through(i, k)), k))
@@ -229,12 +232,14 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     return sd?.length === n && aligned[i]!.filmed ? Math.round(2000 * Math.hypot(end(from), end(to))) : 0
   }
   // SRV-59: two recordings may have been timed at lines some metres apart: that much of the road beside the line is nobody's loss.
-  const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (i: number, k: number) => (k && k < ends ? 0 : (ms[ref]![k]! * Math.abs(road(i, k) - road(ref, k))) / (road(ref, k) || 1))
+  /** Of two laps what lies between them is asked of both: of the second alone, a limit was another one with the two the other way round where one's clock is worse (SRV-104.40). */
+  const pair = (i: number): number => (i === ref && ids.length === 2 ? ids.find((j) => j !== ref)! : i)
+  const ends = 2 * f.list.length, road = (i: number, k: number) => (k ? laps[i]!.lengthM - places[i]!.at(-1)!.exit : places[i]![0]!.enter), aside = (n: number, k: number, i = pair(n)) => (k && k < ends ? 0 : (Math.abs(road(i, k) - road(ref, k)) * (ms[ref]![k]! / (road(ref, k) || 1) + ms[i]![k]! / (road(i, k) || 1))) / 2)   /* at the pace of both: at the reference's alone a way was told in one order of the two and level in the other (SRV-104.40) */
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
   /** SRV-78: a corner that has the line in it, as good as. */
   const byLine = (k: number): boolean => k % 2 === 1 && besideLine(edges[k]!, edges[k + 1]!, first.lengthM)
   /** SRV-83: what two recordings ask for between two places, where no films were read: they say for themselves how sure they are (open). */
-  const two = (i: number, k: number): number => { const x = lie[i], v = (f: number) => Math.min(...[ref, i].map((j) => atFraction(aligned[j]!.lap.speed, f))); return x && !seen(i) ? apartMs(x.placeM, v(edges[k]!), v(edges[k + 1]!)) : 0 }
+  const two = (n: number, k: number): number => { const i = pair(n), x = lie[i], v = (f: number) => Math.min(...[ref, i].map((j) => atFraction(aligned[j]!.lap.speed, f))); return x && !seen(i) ? apartMs(x.placeM, v(edges[k]!), v(edges[k + 1]!)) : 0 }
   /** SRV-90: what a corner asks for where the camera felt the road all through it (onRoad.ts); of the reference too, once every lap beside it was. */
   const byRoad = (i: number, k: number): number => (!q.sure || !known || k % 2 === 0 || byLine(k) ? Infinity : i !== ref ? feltMs(q, i, edges[k]!, edges[k + 1]!, aligned[i]!.lap.speed) ?? Infinity : ids.every((j) => j === ref || byRoad(j, k) < Infinity) ? FELT_MS : Infinity)
   const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => { const min = k % 2 ? passes[k >> 1]![i]!.min : undefined, is = Math.round(Math.max(by[i]! * levelOf(min, rough[i]!), (levelOf(min, 3) * roams[i]!) / POOR_M, two(i, k)) + aside(i, k)); return Math.min(byRoad(i, k), Math.max(open(i, edges[k]!, edges[k + 1]!), known && k && k < ends && !byLine(k) ? Math.min(is, levelOf(min, roughLess(wrote[i]!))) : (placed && (!k || k === ends)) || byLine(k) ? Math.max(is, Math.round(1000 * asks[i]!)) : is)) }) }))
@@ -245,7 +250,12 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     if (!c) return
     const run = (a: number, b: number) => back(i, [Math.max(0, a - 0.5) / last, Math.min(last, b + 0.5) / last])
     for (let a = 0; a <= last; a++) if (c.on[a]) { const from = a; while (c.on[a + 1]) a++; spans[i]!.brake.push(run(from, a)) }
-    spans[i]!.coast = c.coasts.map((s) => run(s.i0, s.i1))
+    // A brake point that is told has its bar: a short one is under what is smoothed for the bars, and was hatched as coasting beside "Brakes ~17 m" (SRV-104.40).
+    const told = c.events.filter((e) => passes.some((v, k) => v[i]!.brakeM !== null && Math.abs(places[i]![k]!.apex - v[i]!.brakeM! - e.onsetDist) < 0.01)), at = (d: number) => { let j = 0; while (j < last && of[i]!.d[j]! < d) j++; return j }
+    const short = told.flatMap((e) => { const from = at(e.onsetDist); let to = from; while (to < last && of[i]!.elapsed[to]! < e.onsetTime + e.duration) to++; for (let j = Math.max(0, from - 2); j <= from + 2; j++) if (c.on[j]) return []; while (c.on[to + 1]) to++; return [[from, to] as const] })
+    for (const [a, b] of short) { const [f, t] = run(a, b); spans[i]!.brake = [...spans[i]!.brake.filter(([x, y]) => y < f || x > t), [f, t]] }   // what it was joined with is in it
+    spans[i]!.brake.sort((p, q) => p[0] - q[0])
+    spans[i]!.coast = c.coasts.flatMap((s) => { const out: Span[] = []; let from = s.i0; for (const [a, b] of short) if (a <= s.i1 && b >= from) { if (a - 1 > from) out.push(run(from, a - 1)); from = b + 1 } if (from < s.i1) out.push(run(from, s.i1)); return out })
   })
   return { laps: aligned, parts, corners, spans, unsteady: rough, asks, ...(ref ? { base: ref } : {}) }
 }

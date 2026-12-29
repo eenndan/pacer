@@ -139,7 +139,9 @@ export interface Differs { brakeM: number; entry: number; min: number; exit: num
 /** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
 export function brakeLimit(a: Pick<CompareAnswer, 'laps' | 'unsteady'>, c: CornerCard, brakeM: number, focus: number, ref = 0): number {
   const { lap } = a.laps[ref]!
-  return brakeLevel(a, atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
+  // Read on the lap that brakes there: laid on the other, one pair had the difference in one order and not in the other (SRV-104.40).
+  const own = [focus, ref].map((i) => c.laps[i]!).find((l) => l.brakeM === brakeM)?.onset
+  return brakeLevel(a, own ?? atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
 }
 /** Whether lap `i` brakes at `at` too, and is done with it before the braking (`own`) that is told as the corner's: then it brakes no later than whoever brakes there alone (SRV-104.38). */
 const brakesAt = (a: CompareAnswer, i: number, at: number, limitM: number, own: number): boolean => a.spans[i]!.brake.some(([f, t]) => Math.abs(f - at) * a.laps[0]!.lap.lengthM < limitM && t < own)
@@ -150,7 +152,7 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
   if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
     const d = f.brakeM - r.brakeM, first = Math.max(f.brakeM, r.brakeM), at = c.apex - first / a.laps[0]!.lap.lengthM, [early, late] = d > 0 ? [focus, ref] : [ref, focus]
     // Later by a kart that has slowed already is no later braking (SRV-63): it lifted, or braked for the corner twice, and "earlier" was said of the one that stayed on it.
-    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && atFraction(a.laps[late]!.lap.speed, at) > atFraction(a.laps[early]!.lap.speed, at) - level && !brakesAt(a, late, at, brakeLimit(a, c, first, focus, ref), c.apex - Math.min(f.brakeM, r.brakeM) / a.laps[0]!.lap.lengthM)) brakeM = d
+    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && (c.laps[late]!.first ?? atFraction(a.laps[late]!.lap.speed, at)) > (c.laps[early]!.onset ?? atFraction(a.laps[early]!.lap.speed, at)) - level && !brakesAt(a, late, at, brakeLimit(a, c, first, focus, ref), c.apex - Math.min(f.brakeM, r.brakeM) / a.laps[0]!.lap.lengthM)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
 }
