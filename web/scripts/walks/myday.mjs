@@ -36,6 +36,32 @@ export default {
     expect(names[0] !== names[1] && !(await chips.evaluateAll((all) => all.some((b) => b.scrollWidth > b.clientWidth))), `the chips read ${names}, ${await chips.evaluateAll((all) => all.map((b) => [b.scrollWidth, b.clientWidth]))}`)
     return `${names.join(' v ')} (${ten}); ${(await page.locator('.ti').innerText()).replace(/\s+/g, ' ')}`
   } },
+  // Two tracks that nobody named had one card, and with it three corners between them (SRV-104.51).
+  'two-tracks-of-no-name': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const cards = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer-community'); o.onsuccess = () => { const all = o.result.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { o.result.close(); ok(all.result.filter((x) => x.c === 'session-cards').map((x) => `${x.v.name}: ${x.v.corners.length}`)) } } }))
+    for (const [n, by] of [[1, 0], [3, 0.03]]) {
+      for (const [k, files] of [[n, RECORDING], [n + 1, RECORDING.slice(0, 1)]]) {
+        step(`recording ${k}`)
+        await page.goto('about:blank')
+        await go('#/analyse')
+        await page.locator('input[type=file]').first().setInputFiles(files.map((f) => ({ name: basename(f).replace('9001', `900${k}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), 7200 * k, by)) })))
+        await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+        await until(page, (k) => localStorage.getItem('pacer.recent') === `${k}`, `recording ${k} is not kept`, k)
+      }
+      step('a corner of it')
+      await go('#/compare')
+      await until(page, () => /^My best0:/.test(document.querySelector('.ways button')?.textContent), 'the first press is not one\'s own best')
+      await page.locator('.ways button').first().tap()
+      await page.locator('.ti:not(.wait)').waitFor(); await page.locator('.ti').getByRole('button', { name: 'Keep for next session' }).tap()
+      await page.locator('.ti').getByRole('link', { name: 'Kept for next session' }).waitFor()
+    }
+    const all = await cards()
+    expect(all.sort().join() === 'My track 2: 1,My track: 1', `the cards: ${all.join(' | ')}`)
+    step('each is there by itself')
+    await go('#/card')
+    for (const name of ['My track', 'My track 2']) { await page.locator('.nc-tracks').getByRole('link', { name, exact: true }).tap(); await page.locator('.nc-top').getByText(name, { exact: true }).waitFor(); expect(await page.locator('.nc-list > li').count() === 1, `${name} has another's corner`) }
+    return all.join(', ')
+  } },
   'myday': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const run = (n, s) => RECORDING.map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), s, 0)) })), runs = page.locator('.md-runs li')
     for (const n of [1, 2]) {
