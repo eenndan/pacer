@@ -4,12 +4,13 @@
 //   worker  the largest worker · wasm  the core · all  every JS and CSS file there is, for a jump nobody meant
 //           `all` is no first load and nobody fetches it in one go; pages of their own keep adding to it (1,710 KB, 1,800 from SRV-49 to SRV-71).
 // `npm run size -- --all` lists every file. `-- --of dist-online` weighs the app of a server (online/build.mjs), which has no limits yet.
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
+import { WHOLE } from './names-plugin.mjs'
 
 const web = new URL('..', import.meta.url).pathname, of = process.argv.includes('--of') ? process.argv[process.argv.indexOf('--of') + 1] : 'dist', free = of !== 'dist', dist = join(web, of), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`, plain = (f) => f.replace(/-[\w-]{7}(\.\w+)$/, '$1')   // boot-DvKoCDM.css → boot.css
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`, whole = existsSync(join(WHOLE, `${of}.json`)) ? JSON.parse(readFileSync(join(WHOLE, `${of}.json`), 'utf8')) : {}, plain = (f) => (whole[f] ? `${whole[f]}.js` : f.replace(/-[\w-]{7}(\.\w+)$/, '$1'))   // boot-DvKoCDM.css → boot.css
 const assets = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)), text = new Map(assets.map((f) => [f, readFileSync(join(dist, 'assets', f), 'utf8')]))
 const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).length])), sum = (set) => [...set].reduce((n, f) => n + (gz.get(f) ?? 0), 0)
 
