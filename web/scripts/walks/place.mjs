@@ -29,7 +29,7 @@ export default {
     step('and a press where nothing was scrolled past moves nothing')
     await page.evaluate(() => scrollTo(0, 60))
     await page.locator('.tp-tabs button', { hasText: 'Laps' }).click()
-    await page.waitForTimeout(200)
+    await page.waitForTimeout(200)   // nothing is to come: a page that moves under the press
     expect(await page.evaluate(() => scrollY) === 60, `the page moved to ${await page.evaluate(() => scrollY)}`)
     step('its advice leads to the two laps')
     await row(page, 'Quicker').locator('a').click()
@@ -50,7 +50,7 @@ export default {
       await go(`${who}#/track/quillmere`)
       await row(page, 'Track').filter({ hasText: '8 corners' }).waitFor()
       if (who) await row(page, 'Quicker').locator('b').waitFor()
-      await page.waitForTimeout(300)
+      await page.waitForTimeout(300)   // nothing is to come: anything that moves the tabs once more
       const at = await page.evaluate(() => window.__at)
       expect(Math.max(...at) - Math.min(...at) <= 22, `${who ? 'with a lap there' : 'a stranger'}: the tabs stood at ${[...new Set(at)].join(', ')}`)   // half of their height
     }

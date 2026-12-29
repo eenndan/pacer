@@ -78,7 +78,7 @@ export default {
     step('full screen, in which the window is taller')
     await page.evaluate(() => { window.__was = document.querySelector('.cmp'); Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => window.__full ? window.__was : null }); window.__full = true })
     await page.setViewportSize({ width: 1366, height: 768 })
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(700)   // nothing is to come: the page made anew for the taller window
     expect(await page.evaluate(() => window.__was.isConnected), 'the film was taken out of full screen')
     step('and back, the window taller for good: the desk, at the same corner')
     await page.evaluate(() => { window.__full = false; document.dispatchEvent(new Event('fullscreenchange')) })
