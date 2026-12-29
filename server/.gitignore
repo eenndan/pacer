@@ -1,6 +1,7 @@
 node_modules/
 .wrangler/
 .state/
+.state.*/
 .dev.vars
 .many/
 .few/

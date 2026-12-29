@@ -115,3 +115,9 @@
 - Signing in with an address that has no name here says so, and leads back to your other one.
 - In a conversation the line "New" stays where you began to read, also when an answer comes.
 - A lap posted over a week ago says the day it was driven, where you said it.
+- Locked out after a phone was lost, a page left open on it closes by itself, not at its next press.
+- "Lost a phone or computer?" then says what is still on the lost one and what no longer is.
+- Settings lists what was done in your name in the last seven days, from any device.
+- An empty Library says that recordings stay on the device they were opened on.
+- With large letters, how far a driver came no longer lies over the lines around it, by a request.
+- An open conversation shows what was written while your phone slept, not only at the next message.

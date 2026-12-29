@@ -13,10 +13,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { line } from './line.mjs'
 
-const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), web = new URL('../..', import.meta.url).pathname
+const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), web = fileURLToPath(new URL('../..', import.meta.url))
 const PAGES = ['home', 'lap', 'watch', 'compare', 'recording', 'explore', 'messages'], only = of('--only', PAGES.join()).split(','), times = Number(of('--times', 5)), cpu = Number(of('--cpu', 6)), jobs = Number(of('--jobs', 1)), look = of('--look', ''), ffmpeg = process.env.PACER_FFMPEG ?? 'ffmpeg'
 const servers = (process.env.PACER_SERVER ?? 'http://127.0.0.1:8787').split(',').map((s) => { const [, name = 'now', url] = /^(?:(\w+)=)?(.+)$/.exec(s); return { name, url: url.replace(/\/$/, '') } })
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), dir = mkdtempSync(join(tmpdir(), 'pacer-quick-'))

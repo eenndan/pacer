@@ -15,6 +15,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { guardWaits } from '../wait-guard.mjs'
 import { buildApp, buildServer, start } from './build.mjs'
 
@@ -47,7 +48,7 @@ function film() {
   const out = join(tmp, 'film')
   mkdirSync(out)
   return execFileSync(python, ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=sys.argv[3] or None).paths: print(p)',
-    new URL('../../..', import.meta.url).pathname, out, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n')
+    fileURLToPath(new URL('../../..', import.meta.url)), out, process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n')
 }
 
 async function check(browser, url, files, throttle) {
