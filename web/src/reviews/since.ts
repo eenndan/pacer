@@ -1,6 +1,7 @@
 // The quickest lap since an advice (SRV-97.11): of those its reader may see, a follower's among them, in the class and weather of the lap it was about, and driven after it where the day is known. The server's own
 // (`after`) is counted from the first answer and of public laps alone: of a second advice it said that nobody had driven since. Pure.
 import { hundredths } from '../app/format'
+import type { Review } from '../community/types'
 import type { ProgressLap, TrackProgress } from '../social/contracts'
 
 export function sinceOf(all: readonly TrackProgress[], lap: { id: string; track: { id: string }; vehicleClass: string; conditions: string }, at: number): ProgressLap | null {
@@ -18,3 +19,6 @@ export function becameSaid(o: { since: boolean; other?: ProgressLap['conditions'
   if (Math.abs(r.dMs) < r.levelMs) return { says: 'no quicker there yet, as far as GPS can tell', moved: false }
   return { says: `${hundredths(r.dMs)}\u00a0s ${r.dMs < 0 ? 'quicker' : 'slower'} there since`, moved: r.dMs < 0 }
 }
+/** What a review says of the corner to begin with: what to do there, or else its one line. The first tip of the whole lap stood there, wherever it was said: "let the kart run to the outside kerb", of C1, beside C2.
+ *  `corner`: where that one is on the lap, as parts of it. */
+export const saidThere = (v: Pick<Review, 'notes' | 'summary'>, corner: { enter: number; exit: number } | undefined, lengthM: number): string => (corner && v.notes.find((n) => n.kind === 'try' && n.atM / lengthM >= corner.enter && n.atM / lengthM <= corner.exit)?.text) || v.summary
