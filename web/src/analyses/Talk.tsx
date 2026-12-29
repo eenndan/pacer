@@ -7,7 +7,7 @@ import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Dots } from '../social/Dots'
-import { useDraft } from '../social/draft'
+import { going, useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { day, failed, plural } from '../social/ui'
@@ -23,7 +23,7 @@ export function Talk(props: { id: string; cmp: CompareAnswer; /** Whom it doesn'
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
-    try { await commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at])); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
+    try { await going(`analysis ${props.id}`, commentAnalysis(props.id, text, at ?? undefined, key.of([props.id, text, at]))); key.forget(); sent(text); setAt(null); ask(null) } catch (err) { say(failed(err)) }
     setBusy(false)
   }
   return (

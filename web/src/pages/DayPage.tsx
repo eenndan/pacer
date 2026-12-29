@@ -25,7 +25,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import type { LapPost, User } from '../social/contracts'
 import { Dots } from '../social/Dots'
-import { useDraft } from '../social/draft'
+import { going, useDraft } from '../social/draft'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
@@ -162,7 +162,7 @@ function Talk({ d }: { d: Day }) {
     const form = e.currentTarget as HTMLFormElement
     wait(true)
     tell('')
-    try { await sayInDay(d.id, text, key.of([d.id, text])); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { oops(err) }
+    try { await going(`day ${d.id}`, sayInDay(d.id, text, key.of([d.id, text]))); key.forget(); sent(text); tell('Sent'); if (form.querySelector('button')?.matches(':focus-visible')) form.querySelector('input')!.focus() } catch (err) { oops(err) }
     wait(false)
   }
   if (d.sample && !said.data?.length) return null
