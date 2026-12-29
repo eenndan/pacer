@@ -1,6 +1,7 @@
 // Track art (WEB-203): the racing line under floodlights, ember where it is slow to white-hot where it is fast. What stands for a lap that
 // has no video, and for a track. Drawn once to a bitmap that every canvas of that lap and size shares; only the dot moves.
 import { useLayoutEffect, useRef } from 'preact/hooks'
+import { isSlow } from './slow'
 import { HEAT, reducedMotion } from './theme'
 import './TrackArt.css'
 import { type ArtAsk, type ArtDone, type ArtLine, type ArtShape, type Place, drawArt, placeOf } from './trackDraw'
@@ -62,7 +63,7 @@ interface Job { ask: ArtAsk; away: boolean; then: (from: ImageBitmap | null) => 
 const jobs = new Map<number, Job>(), sent = new Map<number, Job>()
 /** The worker has at most so many. */
 const AHEAD = 2
-let painter: Worker | null | undefined, ids = 0, heard = 0, /** It was waited for in vain: until it has said something nothing more is asked of it. */ silent = false
+let painter: Worker | null | undefined, ids = 0, heard = 0, /** It has answered once. */ begun = false, /** It was waited for in vain: until it has said something nothing more is asked of it. */ silent = false
 function giveUp(): void {
   painter?.terminate()
   painter = null
@@ -75,7 +76,7 @@ function hire(): Worker | null {
   if (typeof OffscreenCanvas === 'undefined' || !('transferToImageBitmap' in OffscreenCanvas.prototype)) return (painter = null)
   try {
     painter = new Worker(new URL('./art.worker.ts', import.meta.url), { type: 'module' })
-    painter.onmessage = ({ data }: MessageEvent<ArtDone>) => { heard = performance.now(); silent = false; const j = sent.get(data.id); sent.delete(data.id); hand(); j?.then(data.from) }
+    painter.onmessage = ({ data }: MessageEvent<ArtDone>) => { heard = performance.now(); silent = false; begun = true; const j = sent.get(data.id); sent.delete(data.id); hand(); j?.then(data.from) }
     painter.onerror = giveUp
   } catch { painter = null }
   return painter
@@ -127,10 +128,12 @@ function drawSome(): void {
 }
 const later = (f: () => void): void => { waiting.add(f); if (!drawing) { drawing = true; free(drawSome) } }
 /** The worker may be long in coming: after so long without a word from it the page draws what is waited for, ms. */
-const LATE_MS = 150, LATE_AWAY_MS = 400
+const LATE_MS = 150, LATE_AWAY_MS = 400, /** For its first answer on a slow machine: it has to start. */ LATE_START_MS = 1000
 /** Of what is in sight at once so much is drawn with its page, in its first frame, ms: all of it on a quick machine. `one`: what the last took. */
 const AT_ONCE_MS = 8
 let burst = 0, spent = 0, one = 0
+/** What the first will take nobody knows, and at six times slower it was 90 ms of the page's own time: on a slow machine that is the worker's too (SRV-99). */
+let known = false
 
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)
@@ -165,11 +168,11 @@ export function TrackArt(props: TrackArtProps) {
     const p = now.current, { w, h } = size.current, dpr = Math.min(3, devicePixelRatio || 1), t = performance.now()
     if (p.at != null || hadOf(p, w, h, dpr)) return paint()
     if (t - burst > 100) { burst = t; spent = 0 }
-    if (!away && spent + one < AT_ONCE_MS) { paint(); one = performance.now() - t; spent += one; return }
+    if (!away && spent + one < AT_ONCE_MS && (known || !isSlow())) { known = true; paint(); one = performance.now() - t; spent += one; return }
     const { line } = p, was = keyOf(p, w, h, dpr), mine = () => !!id && due.current === id && !!art.current
     const id = (due.current = drawAway(p, w, h, dpr, away, (s) => { if (!mine()) return; if (!s) later(draw); else if (now.current.line === line && keyOf(now.current, size.current.w, size.current.h, dpr) === was) paint(s); else paint() }))
     if (!id) { if (away) later(draw); else paint(); return }
-    const wait = away ? LATE_AWAY_MS : LATE_MS, look = () => {
+    const wait = isSlow() && !begun ? LATE_START_MS : away || isSlow() ? LATE_AWAY_MS : LATE_MS, look = () => {
       if (!mine()) return
       const quiet = performance.now() - heard
       if (quiet < wait - 30) return void setTimeout(look, wait)   // it is at work: this one's turn comes

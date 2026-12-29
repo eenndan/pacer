@@ -13,6 +13,8 @@ import { noteCompared } from '../messages/compared'
 import { attachOf, post } from '../compare/attachOf'
 import { Share, Setups, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
+import { isSlow } from '../kit/slow'
+import { breath } from '../social/localApi'
 import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
@@ -121,6 +123,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
+  // A slow phone has the laps and their pictures first, and what is under them in the next task (SRV-99): all in one it stood still for a quarter of a second.
+  const [under_, more] = useState(() => !isSlow())
+  useEffect(() => { const t = requestAnimationFrame(() => void breath().then(() => more(true))); return () => cancelAnimationFrame(t) }, [])
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -131,11 +136,11 @@ function Table({ st, q }: { st: Studio; q: string }) {
         <Tray st={st} bare />
         {two ? <div class="cs-top" data-send={!slots.some((x) => x.local) || undefined}><First st={st} /><Later key="send" quiet load={sends} with={{ st }} /></div> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
-        {under}
+        {under_ ? <>{under}
         {tip}
         {/* Right under what to try, before anything that grows as it comes in (SRV-95): what else there is was 300 px under the first screen. What is told of the laps comes first as one arrives; once a tab is pressed, what that one holds. */}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
-        {on === 'losses' && !turned ? [told, held] : [held, told]}
+        {on === 'losses' && !turned ? [told, held] : [held, told]}</> : null}
       </div>
     )
   }
