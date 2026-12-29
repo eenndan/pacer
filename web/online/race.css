@@ -36,4 +36,5 @@
 .rd-said .bd-err { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
 .rd-over { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--sf2); font-size: 15px; line-height: 20px; } .rd-over p { margin: 0; } .rd-over ul { display: flex; flex-direction: column; gap: var(--s1); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; } .rd-over > div { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .rd-which-one { display: flex; flex-direction: column; gap: var(--s2); font-size: 15px; line-height: 20px; } .rd-which-one > div { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.rd-one li > div:first-child > .rd-two-b { display: flex; flex: none; flex-direction: row; gap: var(--s1); }
+/* With large letters one under the other, and under the time. */
+.rd-one li > div:first-child { flex-wrap: wrap; } .rd-one li > div:first-child > .rd-two-b { display: flex; flex-flow: row wrap; gap: var(--s1); margin-left: auto; }
