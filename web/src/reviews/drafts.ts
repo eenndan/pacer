@@ -14,8 +14,9 @@ export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(i
 addEventListener('pagehide', () => { for (const { now } of [...timers.values()]) now() })
 /** `drafted`: which requests have one, for the board. */
 export const drafted = async (): Promise<Set<string>> => new Set((await kept.list()).map((d) => d.id))
-export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] {
-  const [d, set] = useState<Draft>(NONE), now = useRef(d)
+/** `from`: what it begins with where nothing is kept: a review that was sent, to be put right. */
+export function useDraft(id: string, from?: () => Draft): [Draft, (change: Partial<Draft>) => void] {
+  const [d, set] = useState<Draft>(from ?? NONE), now = useRef(d)
   useEffect(() => { let on = true; void kept.get(id).then((k) => { if (on && k) { now.current = k; set(k) } }); return () => { on = false } }, [id])
   // Written on another device meanwhile (SRV-18); not under the hand of who writes here.
   if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && !timers.has(id)) void kept.get(id).then((k) => { if (!timers.has(id) && JSON.stringify(k ?? NONE) !== JSON.stringify(now.current)) { now.current = k ?? NONE; set(now.current) } }) }), [id])

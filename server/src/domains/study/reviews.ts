@@ -8,15 +8,15 @@ import { limit } from '../../limit'
 import { giving } from '../../media'
 import { tell } from '../../live'
 import { say, unsay } from '../../news'
-import { ASKS, ranks, seesAsk, shownOf, stays, unblocked, unmuted } from '../../see'
+import { ASKS, ranks, reach, seesAsk, seesLap, shownOf, stays, unblocked, unmuted } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import type { Table } from '../table'
 import { comparedHere, lostIn } from './compared'
 import { lines, spokenIn, spokenOf, tied } from './spoken'
 import { idIn, keyed, only, placeIn, text, type Obj } from './typed'
 
-interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; track_id: string; vehicle_class: string; conditions: string }
-interface Answer { id: string; ask_id: string; by_id: string; at: number; notes: string; first: number; summary: string; spoken: string | null }
+interface Row { id: string; by_id: string; lap_id: string; vs_id: string | null; ask: string; corners: string; club_id: string | null; club: string | null; anyone: number; at: number; closed_at: number | null; offered: number; track_id: string; vehicle_class: string; conditions: string }
+interface Answer { id: string; ask_id: string; by_id: string; at: number; notes: string; first: number; summary: string; spoken: string | null; changed_at: number | null }
 type Over = { a: string; b: string; talk: Talk }
 const UNDO_MS = 3e5, BY = new Sql('k.by_id', [])
 const rows = (c: Ctx, where: Sql, tail = new Sql('', [])): Promise<Row[]> => c.all<Row>(sql`SELECT k.*, l.track_id, l.vehicle_class, l.conditions, (SELECT name FROM clubs WHERE id = k.club_id AND hidden_at IS NULL) AS club FROM ${ASKS} WHERE ${and(where, seesAsk(c))} ${tail}`)
@@ -25,7 +25,7 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   if (!all.length) return []
   const ids = list(all.map((k) => k.id))
   const [laps, named, given] = await Promise.all([lapsBy(c, all.flatMap((k) => [k.lap_id, ...(k.vs_id ? [k.vs_id] : [])])), c.all<{ ask_id: string; user_id: string }>(sql`SELECT ask_id, user_id FROM review_people WHERE ask_id IN ${ids}`),
-    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
+    c.all<Answer>(sql`SELECT v.id, v.ask_id, v.by_id, v.at, v.notes, v.first, v.summary, v.spoken, v.changed_at FROM reviews v WHERE v.ask_id IN ${ids} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${unblocked(c, new Sql('v.by_id', []))} AND ${stays(new Sql('v.by_id', []))} ORDER BY v.at, v.id`)])
   const people = await peopleOf(c, [...all.map((k) => k.by_id), ...named.map((p) => p.user_id), ...given.map((v) => v.by_id)]), told = given.filter((v) => people.has(v.by_id)).map((v) => ({ ...v, notes: JSON.parse(v.notes) as ReviewNote[] }))
   const firsts = all.flatMap((k) => { const v = told.find((x) => x.ask_id === k.id); return v ? [{ id: k.id, by: k.by_id, track: k.track_id, cls: k.vehicle_class, dry: k.conditions, at: v.at }] : [] })
   // Driven since, where that is known, and not only shared since (half a day off: the day is the driver's own). The quickest since, in the same weather: the first one after was six seconds slower, in the wet, and stood there as what the advice had done (SRV-97.8).
@@ -37,9 +37,10 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   return all.flatMap((k): ReviewRequest[] => {
     const lap = laps.get(k.lap_id), vs = k.vs_id ? laps.get(k.vs_id) : undefined, users = named.flatMap((p) => (p.ask_id === k.id && people.get(p.user_id)) || []), next = then.get(after.find((a) => a.id === k.id)?.lap ?? ''), was = (id: string) => done.has(`${k.by_id} ${id}`)
     if (!lap || !people.has(k.by_id)) return []
-    const reviews = told.filter((v) => v.ask_id === k.id).map((v): Review => ({ id: v.id, by: people.get(v.by_id)!, at: v.at, notes: v.notes.map((n) => (was(n.id) ? { ...n, done: true as const } : n)), first: v.first, summary: v.summary, ...(v.spoken ? { spoken: JSON.parse(v.spoken) as Over } : {}), ...(was(v.id) ? { helped: true as const } : {}) }))
+    const reviews = told.filter((v) => v.ask_id === k.id).map((v): Review => ({ id: v.id, by: people.get(v.by_id)!, at: v.at, notes: v.notes.map((n) => (was(n.id) ? { ...n, done: true as const } : n)), first: v.first, summary: v.summary, ...(v.spoken ? { spoken: JSON.parse(v.spoken) as Over } : {}), ...(was(v.id) ? { helped: true as const } : {}), ...(v.changed_at ? { changed: v.changed_at } : {}) }))
+    if (k.offered && !reviews.length) return []
     return [{ id: k.id, lap, ...(vs ? { vs } : {}), ask: k.ask, corners: JSON.parse(k.corners) as number[], to: { ...(users.length ? { users } : {}), ...(k.club ? { club: { id: k.club_id!, name: k.club } } : {}), ...(k.anyone ? { anyone: true as const } : {}) }, at: k.at,
-      state: k.closed_at ? 'closed' : reviews.length ? 'answered' : 'open', reviews, ...(next ? { after: next } : {}), ...(k.by_id === c.who ? { mine: true } : {}) }]
+      state: k.closed_at ? 'closed' : reviews.length ? 'answered' : 'open', reviews, ...(next ? { after: next } : {}), ...(k.by_id === c.who ? { mine: true } : {}), ...(k.offered ? { offered: true } : {}) }]
   })
 }
 /** Those of these the reader may see, by id: for whatever they are attached to. */
@@ -47,6 +48,10 @@ export const asksBy = async (c: Ctx, ids: Iterable<string>): Promise<Map<string,
 async function one(c: Ctx, id: unknown): Promise<ReviewRequest> { const [k] = await dress(c, await rows(c, sql`k.id = ${idIn(id)}`)); if (!k) throw lost('That request'); return k }
 const corner = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= CORNERS_MAX
 const NAMES = ['review-asks', 'reviews', 'activity']
+function notesIn(v: unknown): Omit<ReviewNote, 'id'>[] {
+  if (!Array.isArray(v) || v.length > 20) throw no('20 notes at most.')
+  return (v as unknown[]).map((x) => { const n = only(x, 'atM', 'toM', 'kind', 'text'); if (n.kind !== 'keep' && n.kind !== 'try' && n.kind !== 'question') throw no('That could not be read.'); return { ...placeIn(n), kind: n.kind, text: text(n.text, 280) } })
+}
 
 /** The asker's own marks on an answer: a note done, a review that helped. */
 async function mark(c: Ctx, what: 'note-done' | 'review-helped', of: unknown, on: unknown): Promise<void> {
@@ -104,8 +109,7 @@ export const reviews = {
     if (!k) throw lost('That request')
     if (k.by_id === c.who || k.closed_at) throw new SocialError('forbidden', "That can't be reviewed.")
     if (!corner(d.first)) throw no('Say which corner to work on first.')
-    if (!Array.isArray(d.notes) || d.notes.length > 20) throw no('20 notes at most.')
-    const notes = (d.notes as unknown[]).map((x, i): ReviewNote => { const n = only(x, 'atM', 'toM', 'kind', 'text'); if (n.kind !== 'keep' && n.kind !== 'try' && n.kind !== 'question') throw no('That could not be read.'); return { ...placeIn(n), id: `${id}-${i}`, kind: n.kind, text: text(n.text, 280) } })
+    const notes = notesIn(d.notes).map((n, i): ReviewNote => ({ ...n, id: `${id}-${i}` }))
     if (!notes.length && !d.spoken) throw no('Write a note, or answer by voice.')
     const o: Obj | null = d.spoken === undefined ? null : only(d.spoken, 'a', 'b', 'talk'), a = idIn(o?.a), b = idIn(o?.b)
     if (o) {
@@ -123,6 +127,46 @@ export const reviews = {
     if (!x) { await c.run(unsay(`reviewed:${id}`)); throw new SocialError('forbidden', "That can't be reviewed.") }
     tell(c, [c.who, k.by_id], { names: NAMES })
     return { id, by: me.user, at: x.at, notes: JSON.parse(x.notes) as ReviewNote[], first: x.first, summary: x.summary, ...(x.spoken ? { spoken: JSON.parse(x.spoken) as Over } : {}) }
+  },
+  /** One's own, put right: what stays as it was keeps its mark ("tried it"), and what is said anew has none. Whoever has it reads that it was changed, and hears of it once more. */
+  changeReview: async (c, of: unknown, v: unknown): Promise<ReviewRequest> => {
+    need(c)
+    const id = idIn(of), d = only(v, 'notes', 'first', 'summary'), was = await c.one<Answer>(sql`SELECT v.* FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
+    if (!was) throw lost('That review')
+    if (was.by_id !== c.who) throw mayNot("That isn't yours to change.")
+    if (await c.one(sql`SELECT 1 FROM reviews WHERE id = ${id} AND hidden_at IS NOT NULL`)) throw new SocialError('forbidden', "That can't be changed.")
+    if (!corner(d.first)) throw no('Say which corner to work on first.')
+    const had = JSON.parse(was.notes) as ReviewNote[], same = (a: ReviewNote, b: Omit<ReviewNote, 'id'>): boolean => a.kind === b.kind && a.text === b.text && a.atM === b.atM && a.toM === b.toM, notes: ReviewNote[] = []
+    // A number no note of it ever had: the marks are by it.
+    notesIn(d.notes).forEach((n, i) => { const old = had.find((h) => same(h, n) && !notes.some((x) => x.id === h.id)); notes.push({ ...n, id: old?.id ?? `${id}-${c.now}${String(i).padStart(2, '0')}` }) })
+    if (!notes.length && !was.spoken) throw no('Write a note, or take the review back.')
+    const summary = text(d.summary, 500)
+    if (JSON.stringify(notes) !== was.notes || summary !== was.summary || d.first !== was.first) {
+      await limit(c, 'review', 40, 36e5)
+      await c.batch([sql`UPDATE reviews SET notes = ${JSON.stringify(notes)}, first = ${d.first}, summary = ${summary}, changed_at = ${c.now} WHERE id = ${id} AND by_id = ${c.who} AND gone_at IS NULL AND hidden_at IS NULL AND notes = ${was.notes}`,
+        sql`UPDATE news SET at = ${c.now}, data = json_set(data, '$.changed', 1) WHERE key = ${`reviewed:${id}`}`])
+      tell(c, [c.who, (await c.one<{ by_id: string }>(sql`SELECT by_id FROM review_asks WHERE id = ${was.ask_id}`))!.by_id], { names: NAMES })
+    }
+    return one(c, was.ask_id)
+  },
+  /** Of a lap whose driver did not ask (SRV-97.21): who may write under it may write this, and its driver alone reads it. */
+  reviewLap: async (c, of: unknown, v: unknown): Promise<ReviewRequest> => {
+    need(c)
+    const d = only(v, 'key', 'notes', 'first', 'summary'), lap = (await lapsBy(c, [idIn(of)])).get(idIn(of)), rq = keyed('rq', c, d.key), id = keyed('rv', c, d.key)
+    if (!lap || lap.source || lap.demo) throw lost('That lap')
+    if (lap.mine) throw no('That is your own lap.')
+    if (!corner(d.first)) throw no('Say which corner to work on first.')
+    const notes = notesIn(d.notes).map((n, i): ReviewNote => ({ ...n, id: `${id}-${i}` })), summary = text(d.summary, 500)
+    if (!notes.length) throw no('Write a note.')
+    await reach(c, lap.author.id, 'comments').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', "This driver doesn't take reviews from everyone.") : e })
+    await limit(c, 'review', 40, 36e5)
+    await limit(c, 'review-offer', 30, 864e5)
+    await c.batch([sql`INSERT INTO review_asks (id, by_id, lap_id, ask, corners, anyone, at, offered) SELECT ${rq}, l.author_id, l.id, '', '[]', 0, ${c.now}, 1 FROM laps l WHERE l.id = ${lap.id} AND ${seesLap(c)} ON CONFLICT (id) DO NOTHING`,
+      sql`INSERT INTO review_people (ask_id, user_id) SELECT id, ${c.who} FROM review_asks WHERE id = ${rq} AND offered = 1 ON CONFLICT DO NOTHING`,
+      sql`INSERT INTO reviews (id, ask_id, by_id, at, notes, first, summary) SELECT ${id}, id, ${c.who}, ${c.now}, ${JSON.stringify(notes)}, ${d.first}, ${summary} FROM review_asks WHERE id = ${rq} AND offered = 1 ON CONFLICT (id) DO NOTHING`,
+      say(c, { to: lap.author.id, kind: 'reviewed', key: `reviewed:${id}`, data: { ask: rq, review: id }, on: sql`EXISTS (SELECT 1 FROM reviews WHERE id = ${id} AND gone_at IS NULL)` })])
+    tell(c, [c.who, lap.author.id], { names: NAMES })
+    return one(c, rq)
   },
   noteDone: (c, id: unknown, on: unknown = true): Promise<void> => mark(c, 'note-done', id, on),
   markHelped: (c, id: unknown, on: unknown = true): Promise<void> => mark(c, 'review-helped', id, on),

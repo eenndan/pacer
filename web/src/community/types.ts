@@ -125,13 +125,15 @@ export const DUELS_MAX = 5
 
 export type NoteKind = 'keep' | 'try' | 'question'
 export interface ReviewNote extends Place { id: string; kind: NoteKind; text: string; done?: true }
-export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean }
+export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean; /** When it was last put right. */ changed?: number }
 export interface ReviewRequest {
   id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
-  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean
+  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean; /** Its driver did not ask: the review was written of itself, `ask` is empty. */ offered?: true
 }
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
+/** One's own, put right. A note that stays as it was keeps what its reader said of it. */
+export type ReviewChange = Pick<ReviewDraft, 'notes' | 'first' | 'summary'>
 export type ReviewBox = 'open' | 'asked' | 'mine'
 
 // ---- between two people (SRV-101) -------------------------------------------------------------------------

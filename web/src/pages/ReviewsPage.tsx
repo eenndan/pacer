@@ -65,7 +65,7 @@ function Tile(props: { q: ReviewRequest; me: string; draft: boolean }) {
     <a class="rt" href={to.review(q.id)}>
       <span class="rt-art" data-theme="dark">{q.vs ? <Duo a={q.lap} b={q.vs} /> : <Shot post={q.lap} />}
         {state ? <span class={`rt-state ${q.reviews.length ? 'has' : ''}`}>{q.reviews.length ? <Icon name="check" size={14} /> : null}{state}</span> : null}
-        <span class="rt-over"><b>{q.ask}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <Apart s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={lapLevel(q.lap, q.vs)} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
+        <span class="rt-over"><b>{q.ask || (q.mine ? 'Reviewed, though you had not asked' : 'Your review, not asked for')}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <Apart s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={lapLevel(q.lap, q.vs)} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
       </span>
       <span class="rt-by"><Avatar user={q.lap.author} size={36} /><span><b>{q.mine ? 'You' : q.lap.author.name}</b><span class="k-meta">{q.lap.track.name} · {q.lap.vehicleClass} · <time title={full(q.at)}>{ago(q.at)}</time></span></span>{q.sample ? <span class="k-chip tag">Sample</span> : null}</span>
     </a>
