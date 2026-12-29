@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './logbook.css'
 import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
-import { bestOne, bothWays, byDay, dayTicks, oneWay, pbChart, wayWord, type PbChart, type PbSession } from '../analysis/pbChart'
+import { bestOne, bothWays, byDay, dayTicks, level, oneWay, pbChart, wayWord, type PbChart, type PbSession } from '../analysis/pbChart'
 import { type Circuit, NAME_MAX, NoTrack, builtIn, circuits, putCircuit, removeCircuit, renameCircuit } from '../store/tracks'
 import { type SessionRecord, nameOf } from '../store/sessions'
 import { drivenAt, pbOf } from './libraryWork'
@@ -60,9 +60,9 @@ function Chart({ all, track, way, name, others, onPoint }: { all: PbSession[]; t
   const days: [number, string][] = byDay(c) ? dayTicks(c, w, size.label).map((d) => [(d + 0.5) * DAY_S, new Date(d * DAY_S * 1000).toISOString().slice(0, 10)]) : monthTicks(c.x, w, size.label)
   const best = Math.min(...c.points.map((p) => p.y)), title = c.title.split(' — ')
   // SRV-100: whether one got quicker, over all of it: the first day's best and the best.
-  const day1 = c.points.filter((p) => p.date === c.points[0]!.date), won = c.empty ? 0 : Math.min(...day1.map((p) => p.y)) - best, came = won >= 0.07 ? `${won.toFixed(2)} s quicker than on the first day, ${dated(day1[0]!.date)}` : ''
+  const day1 = c.points.filter((p) => p.date === c.points[0]!.date), won = c.empty ? 0 : Math.min(...day1.map((p) => p.y)) - best, came = won > 0 && !level(won) ? `${won.toFixed(2)} s quicker than on the first day, ${dated(day1[0]!.date)}` : ''
   // Of the desktop's summary, which stands elsewhere there, only what the title does not say already.
-  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, dated), came, { 'off your PB': 'the last run was slower', 'level with your PB': 'the last run as good', improving: 'the last run the best' }[/(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0] ?? ''], c.empty ? '' : others].filter(Boolean).join('  ·  ')
+  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, dated), came, { off: 'the last run was slower', level: 'the last run as good', improving: 'the last run the best' }[/(off|level|improving)(?: with)?(?: your PB)?$/.exec(c.summary)?.[1] ?? ''], c.empty ? '' : others].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
       <figcaption>{called.startsWith(track) || title[1]?.startsWith(track) ? <><b class="k-head">{track}</b><span class="k-meta">{title[0]}: {title.slice(1).join(' — ').slice(track.length).trim().replace(/^\((.*?)\)/, '$1')}</span></> : <><b>{title[0]} — </b>{title.slice(1).join(' — ')}</>}{more ? <span class="k-meta" title={c.summary}>best on {more}</span> : null}</figcaption>
