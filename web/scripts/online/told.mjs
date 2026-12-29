@@ -29,13 +29,17 @@ try {
   await Promise.all([ann, ben, cid].map((p) => p.ask('social/joinClub', club.id)))
 
   now('the organiser finds where to say it')
+  // Its race days are heard of late, as on a slow machine: what is below them stays where it is all the while.
+  await boss.page.route('**/api/more/races/of', async (r) => { await new Promise((then) => setTimeout(then, 1500)); await r.continue() })
   await boss.go(`#/club/${club.id}`)
   const say = boss.button('Tell everybody')
   await say.waitFor()
   const box = await say.boundingBox()
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
-  await boss.page.waitForTimeout(800)
-  ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
+  let hop = 0
+  for (let i = 0; i < 25; i++) { await boss.page.waitForTimeout(100); hop = Math.max(hop, Math.abs((await say.boundingBox()).y - box.y)) }
+  ok(`...and it does not jump under the thumb (${Math.round(hop)} px)`, hop < 30)
+  await boss.page.unroute('**/api/more/races/of')
   await boss.shot('1-club')
   await say.click()
   await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')

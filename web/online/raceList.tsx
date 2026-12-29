@@ -45,7 +45,8 @@ export default function Races({ club, me }: { club: ClubTop; me: string }) {
   return (
     <section class="rd-on" aria-labelledby="rd-on">
       <div class="bd-top"><h2 id="rd-on">Race days</h2>{club.mine ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Keep a race day' }, (close) => <Begin club={club.id} close={close} />)}><Icon name="plus" size={18} />New race day</button> : null}</div>
-      {!first ? !list.data ? null : <p class="k-meta">Karts, times and results of a day with heats, typed or pasted, without internet too.</p> : <a class="rd-card" href={toRace(first.id)}>
+      {/* Its line has its place before the answer is there: without it all below hopped up, and down again (SRV-101). */}
+      {!first ? <p class="k-meta" style={list.data ? undefined : { visibility: 'hidden' }}>Karts, times and results of a day with heats, typed or pasted, without internet too.</p> : <a class="rd-card" href={toRace(first.id)}>
         <span><b>{first.title}</b><span class="k-meta">{daysText(first.on, first.on)}{last ? ` · ${plural(last.drivers.length, 'driver')} · ${plural(last.heats.length, 'heat')}` : ''} · {first.final ? 'Final' : 'Not final yet'}</span></span>
         {top.length ? <ol>{top.map((x) => <li key={x.d.id}><span>{x.place}</span><b>{x.d.name || `Kart ${x.d.kart}`}</b></li>)}{mine && mine.place > 3 ? <li class="me"><span>{mine.place}</span><b>You</b></li> : null}</ol> : null}
         <Icon name="caret-right" size={20} />
