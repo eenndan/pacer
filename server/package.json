@@ -12,6 +12,7 @@
     "recover": "node scripts/recover.mjs",
     "older": "node scripts/older.mjs",
     "update": "node --disable-warning=ExperimentalWarning scripts/update.mjs",
+    "new": "node scripts/new.mjs",
     "films": "node scripts/films.mjs",
     "cuts": "node scripts/cuts.mjs",
     "sweep": "node scripts/sweep.mjs",
