@@ -88,19 +88,19 @@ try {
   await button(desk, 'Hide it').click()
   await told.getByText('Something was done').waitFor()
   ok('what was told in words: a link hides what it names, and it is settled as done, where it stands', !!(await wrote.raw('social/post', hers.id)).error)
-  await desk.goto(`${BASE}/#/staff?log`); await button(desk, /^Put back the lap/, false).first().click(); await desk.getByText('It can be seen again').waitFor(); await desk.goto(`${BASE}/#/staff`)
-  ok('and the log has the way back', (await wrote.raw('social/post', hers.id)).value?.id === hers.id)
+  await desk.goto(`${BASE}/#/staff?log`); await button(desk, /^Put back the lap/, false).first().click(); await desk.getByText('It can be seen again').waitFor(); await desk.goto(`${BASE}/#/staff`); await button(told, 'Hide or shut what they mean…').waitFor()
+  ok('and the log has the way back, with the report', (await wrote.raw('social/post', hers.id)).value?.id === hers.id)
   await look('staff', boss, '#/staff', (p) => p.getByRole('listitem', { name: 'Lap · Eve Marsh' }).waitFor())
   await button(one('Message · Eve Marsh'), 'Hide…').click()
   ok('of a message staff are told not to say what was reported, or by whom', await desk.getByText('Name the rule, and not who reported it or what only they can know.').isVisible() && !(await desk.getByLabel(/Why\?/).getAttribute('placeholder')) && await button(desk, 'Hide it').isDisabled())
   await desk.getByLabel(/Why\?/).fill('Not in this tone, please.')
   if (shots) { await desk.waitForTimeout(400); await desk.screenshot({ path: `${shots}/why.png` }) }
   await button(desk, 'Hide it').click()
-  await one('Message · Eve Marsh').getByText('Hidden', { exact: true }).first().waitFor()
+  await one('Message · Eve Marsh').getByText(/^Hidden/).first().waitFor()
   await button(lap, 'Shut the account…').click()
   await desk.getByLabel(/Why\?/).fill('Films of children, more than once.')
   await button(desk, 'Shut the account').click()
-  await lap.getByText('Account shut').waitFor(); ok('what was decided stays in its place, with the way back', await button(lap, 'Undo').isVisible() && await button(lap, 'Hide…').count() === 0)
+  await lap.getByText(/^Account shut/).first().waitFor(); ok('what was decided stays in its place, with the way back', await button(lap, 'Undo').isVisible() && await button(lap, 'Hide…').count() === 0)
 
   // ---- shut out
   const out = await open(null)
