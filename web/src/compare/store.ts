@@ -336,8 +336,8 @@ export class Studio {
   }
 
   /** The corner after the one looked at, or before it, as the track goes. */
-  corner(by: 1 | -1): void {
-    const all = this.s.answer?.corners ?? [], { part } = this.s
+  corner(by: 1 | -1, /** The one that is shown while none is chosen (lit.ts); else it goes by the place. */ lit: number | null = null): void {
+    const all = this.s.answer?.corners ?? [], part = this.s.part ?? lit
     if (!all.length) return
     const after = part === null ? all.findIndex((c) => c.apex > this.at) : all.findIndex((c) => c.part > part), here = all.findIndex((c) => c.part === part)
     const to = by > 0 ? (after < 0 ? 0 : after) : here >= 0 ? here - 1 : (after < 0 ? all.length : after) - 1

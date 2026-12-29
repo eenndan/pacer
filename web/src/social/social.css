@@ -10,7 +10,7 @@
 /* A person's link underlines the name, not the picture. */
 .soc a.soc-who:hover { text-decoration: none; } .soc a.soc-who:hover b { text-decoration: underline; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
-.soc p, .soc-tile, .soc h1, .soc h2, .soc h3, .soc-legend, .soc-tag, .soc-stats dd { overflow-wrap: anywhere; }
+.soc p, .soc-tile, .soc h1, .soc h2, .soc h3, .soc-legend, .soc-tag { overflow-wrap: anywhere; }
 /* A Hebrew or Arabic name keeps its own direction to itself: the figures after it went to its other side (WEB-152). */
 .soc a, .soc b, .soc .note, .soc .tnum { unicode-bidi: isolate; }
 /* A long name (60 letters, a track 60 too) ends in dots or on the next line, never past the page (WEB-121). */
@@ -141,14 +141,6 @@ body.home .soc { padding-top: var(--s4); }
 .soc:has(> .soc-study) { max-width: 1400px; } .soc-study > * { grid-column: 1 / -1; margin: 0; }
 
 /* ---- a track, a profile --------------------------------------------------------------------- */
-.soc-stats { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); margin: var(--s4) 0 0; }
-.soc-stats dt { color: var(--dim); font-size: var(--t-s); font-weight: 450; }
-.soc-stats dd { margin: 0; font-size: 20px; font-weight: 650; }
-.soc-filter { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
-.soc-filter button, .soc .soc-filter a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--s3); background: var(--sf2); border: 0;
-  border-radius: 999px; color: var(--fg); font-size: 14px; font-weight: 600; }
-.soc .soc-filter a:hover { text-decoration: none; }
-.soc-filter button[aria-pressed="true"], .soc .soc-filter a[aria-current] { background: var(--fg); color: var(--bg); }
 .soc-sheet label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--t-s); color: var(--dim); min-width: 0; }
 .soc-sheet .soc-check { flex-direction: row; align-items: center; gap: var(--s3); min-height: var(--tap); color: var(--fg); font-size: 14px; }
 .soc-sheet .soc-check input { flex: none; width: 20px; min-height: 20px; margin: 0; accent-color: var(--acc); } .soc-check .note { display: block; }
@@ -160,7 +152,7 @@ body.home .soc { padding-top: var(--s4); }
 .soc-dialog::backdrop { background: #000a; }
 .soc-sheet { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
 .soc-sheet h2 { margin: 0; font-size: var(--t-l); font-weight: 650; } .soc-sheet > p { margin: 0; }
-.soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; } .soc-sheet .soc-filter { margin: 0; }
+.soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; }
 /* Share is in sight whatever the window's height (WEB-131): one press is enough only if it can be seen. */
 .soc-dialog { scroll-padding-bottom: 84px; }
 /* Two fifths of a page this wide is less than the table of thirds needs: halves. */
@@ -181,8 +173,7 @@ body.home .soc { padding-top: var(--s4); }
 @media (max-width: 480px) {
   body.home .soc { padding-top: var(--s2); }
 }
-@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
-  .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); } }
+@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); } }
 
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */

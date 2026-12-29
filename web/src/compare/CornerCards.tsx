@@ -70,8 +70,8 @@ function AllParts({ st }: { st: Studio }) {
   )
 }
 
-export function CornerCards(props: { st: Studio; /** One row that is swiped, the chosen one in its place; elsewhere that one is above the others and not among them. */ row?: boolean }) {
-  const { st, row } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
+export function CornerCards(props: { st: Studio; /** One row that is swiped, the chosen one in its place; elsewhere that one is above the others and not among them. */ row?: boolean; /** The corner's figures stand beside the films (Desk.tsx). */ beside?: boolean }) {
+  const { st, row, beside } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part)
   const box = useRef<HTMLDivElement>(null), all = useRef<HTMLElement>(null), pressed = useRef(false), picked = useOnCard(st)
   // The chosen one into sight, sideways only: the page stays where it is.
   useEffect(() => {
@@ -98,7 +98,7 @@ export function CornerCards(props: { st: Studio; /** One row that is swiped, the
   return (
     <section ref={all} class="cs-corners" aria-label="Corner by corner">
       <h2 class="k-head">Corner by corner</h2><CardLink st={st} />
-      {chosen ? <CornerPanel st={st} corner={chosen} /> : null}
+      {chosen ? <CornerPanel st={st} corner={chosen} beside={beside} /> : null}
       <div ref={box} class="cs-cards">{answer.corners.filter((c) => row || c !== chosen).map(card)}</div>
       <AllParts st={st} />
     </section>
