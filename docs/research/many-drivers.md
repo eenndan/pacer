@@ -457,7 +457,7 @@ well (`does.mjs`), and is red with that line as it was: 125 million rows in a to
 (What those that write are counted with is in the first line and in theirs. The duels come next with 6 %, for those of one driver were settled in it; then the record book, 5 %, and the stories on Home, 3 %.)
 
 By rows read alone: `circle/lapsAt` 25 %, stories 9 %, the page of challenges 6 %, whom one knows 6 %, records near a lap 5 %. **By the database's time it is one statement, in nearly all of these**: the one that dresses laps to be shown (`lapsBy` in dress.ts), 42 % of it.
-It reads some ten rows a lap, but for a single lap it takes 1.05 ms and half of that goes on its own 7,300 letters: without the driver's best there and the comments one does not see it is 0.45 ms. Not touched: who may see which lap is said in it.
+It reads some ten rows a lap, but for a single lap it takes 1.05 ms and half of that goes on its own 7,300 letters: without the driver's best there and the comments one does not see it is 0.45 ms. Not touched in this round, for who may see which lap is said in it; in the next it was (below).
 
 **Two were made cheaper**, both without a migration: sharing, above; and the counting. What a question cost is now written down by chance, the dearer the likelier, in steps of a quarter of a million rows at the most, and of a minute's questions every twentieth and not every tenth.
 Counting wrote 0.27 rows a question and writes 0.11. The limits are what they were; how exactly they are met is a little less (DECISIONS SRV-99.32).
@@ -531,6 +531,22 @@ So with 100 drivers everything but the clips is in the plan's $5, and with 1,000
 With 20,000 rows read and rows written are both within two in a hundred of what the plan has: a little more of either and they begin to cost, though little ($1 for a billion read or a million written). Before the counting was made cheaper, 11 million more were written: some $10 a month.
 What gives way first is still not money: it is the database's 10 GB.
 
+## One statement in nearly every page
+
+SRV-99, 2026-12-29. The one that dresses laps to be shown (`lapsBy` in dress.ts) had three questions for "their best here" (one's own, somebody's one follows, a stranger's), twice, each with who has blocked whom in it. The database spent more on *reading* it than on looking: 0.7 of 0.8 ms for one lap. Now there are two, one for who is not signed in, and the index each is to
+take is named, so that thirty others are not weighed. Comments that somebody does not find, for they have blocked who wrote them, are asked for only by who has a block.
+
+| median ms (SQLite alone, on the store of 20,000 drivers) | one lap | thirty |
+|---|---|---|
+| signed out | 0.80 → 0.28 | 1.91 → 1.19 |
+| signed in | 0.91 → 0.39 | 2.18 → 1.49 |
+
+Through the server, over all the questions below, it took 28 % less time (17.0 → 12.3 s), those with blocks and their second question among them, for 5 % more rows. By the evening's 42 % that is some 12 % of all the database's time (*reckoned*, no evening was run again). Whether D1 keeps a statement it has read once is not known: then less is won there. One case got a little dearer: thirty laps of somebody with 5,000 quicker private ones at that track, seen by a follower, 42 ms where it was 37, for
+those private ones are passed over as before; a stranger's question does not meet them.
+
+**The same answers, to the letter** (`server/scripts/same.mjs`): the old code and the new, each on its own copy of the store, in which laps had been hidden, deleted, made private, for followers, of the demo and out of files, 50 drivers shut out, and blocks laid both ways, also with those who had said the most. Eight readers: nobody signed in, one with 14,000 followers, one with 500, two others,
+one new, one who blocks and is blocked, one of staff; each once more as a follower and as anybody would see them. (How many were asked: still being counted.) It was worth asking: the first version answered otherwise "as anybody" for who has blocks, with comments counted that are not to be found. `try/look.mjs` holds that now.
+
 ## One lap of a well-known driver
 
 SRV-99, 2026-12-27. Since SRV-101 a lap looks at everybody who follows its driver: whoever has a best there that it is the first to beat is told. A driver's first lap at the largest track, two thousandths behind the second (`x-cost`):
@@ -551,7 +567,7 @@ The first figure of the time is with the rows in memory already. Each one told i
 
 ## What gives way next
 
-0. **The statement that dresses laps** (2026-12-29): 42 % of the database's time, half of it for its length.
+0. **The statement that dresses laps** is still the first by time, a quarter to two thirds shorter (see "One statement in nearly every page"). What is left of it is the laps' own traces and the boards' histories.
 1. **The one database's time.** Explore is the same for most who open it, and could be worked out once for many; Watch asks some 25 questions a lap.
 2. **A club's laps** (19,500 rows) are many because 600 are sent.
 3. **News** are a quarter of what a lap takes in the database, 1.4 of 5.8 KB, most of it in their seven indexes.
