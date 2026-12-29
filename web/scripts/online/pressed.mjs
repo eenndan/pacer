@@ -67,6 +67,25 @@ try {
     ok('one that the closed page still held is sent all the same', !before && await until(async () => (await texts()).includes('Held'), 12_000), [before, await texts()])
     await next.close()
   }
+  { // What is on its way when something is written is asked anew, for the page is to show it; not so when only one's own settings go up, which they do by themselves beside whatever is opened (SRV-94).
+    let n = 0, held = []
+    await page.route('**/api/social/post', async (r) => { n++; await new Promise((go) => held.push(go)); await r.continue().catch(() => {}) })
+    const twice = async (path, ...args) => {
+      n = 0; held = []
+      const one = say(page, 'social/post', 's1'); await until(async () => n === 1)
+      await say(page, path, ...args)
+      const two = say(page, 'social/post', 's1'); await page.waitForTimeout(400)   // nothing is to come: a second question
+      const asked = n
+      for (const go of held) go()
+      await Promise.all([one, two])
+      return asked
+    }
+    const kept = await twice('more/kept/put', [{ c: 'my-marks', id: 'hi', v: { id: 'hi', ver: 1, v: '1' }, at: Date.now() }], me.id)
+    ok('one’s own settings go up, and what is on its way is not asked twice', kept === 1, kept)
+    const liked = await twice('social/like', 's1', true)
+    ok('something is liked, and what is on its way is asked anew', liked === 2, liked)
+    await page.unroute('**/api/social/post')
+  }
   { // How a thing is to be: right now, or not at all.
     await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })
     void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))

@@ -326,6 +326,8 @@ export class VideoSync {
     this.stopAtT = null
     this.wantPlay = false
     this.video.pause()
+    // A seek that landed while it still played, and no frame of it was told before this: nobody asked after it any more, and no step by one frame went out until the next seek (SRV-94).
+    if (this.firstFrameAim) this.lookLater()
   }
 
   toggle(): void {
@@ -515,6 +517,11 @@ export class VideoSync {
     // frame last reported is not the one on screen (paused: the frame covering currentTime) or the
     // seek still waits for its frame, report the landing from currentTime; a late rVFC frame then
     // only refines the time.
+    this.lookLater()
+  }
+
+  /** Whether the picture that stands is the one that was reported, once it has had its time to be. */
+  private lookLater(): void {
     clearTimeout(this.seekFallback)
     if (this.seekBusy || this.loading || !this.video.paused) return
     this.seekFallback = window.setTimeout(() => {

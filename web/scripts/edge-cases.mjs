@@ -2015,6 +2015,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       window.__late = [0, 0]   // how late the picture is, s: of any frame, and of one named early
       P.requestVideoFrameCallback = function (f) {
         return ask.call(this, (now, m) => {
+          if (window.__mute) return void this.requestVideoFrameCallback(f)   // drawn, and not told of
           const early = !this.paused && !this.seeking && ++window.__n % 20 === 0
           if (early) window.__early++
           f(now, { mediaTime: this.paused ? this.currentTime : m.mediaTime + (this.paused || this.seeking ? 0 : early ? 0.3 - window.__late[1] : -window.__late[0]), presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
@@ -2055,6 +2056,16 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       fars.push((1000 * far).toFixed(0))
       await landed()
     }
+    // Paused just as a seek lands, before a frame of it was told: it is known all the same, and the next step goes out (SRV-94: red three times on GitHub, 10 s and nothing).
+    await page.evaluate(() => new Promise((ok) => {
+      const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-video video')
+      window.__late = [0, 0]; window.__n = 0; window.__mute = true
+      S.play()
+      v.addEventListener('timeupdate', () => { v.addEventListener('seeked', () => { S.pause(); ok() }, { once: true }); S.seek((900.5 * 1001) / 30000) }, { once: true })
+    }))
+    await landed()
+    await page.evaluate(() => { window.__mute = false })
+    expect(await page.evaluate(() => { const S = window.__pacerProxy.sync(); return Math.abs((S.currentT * 30000) / 1001 - 900.5) < 1.1 }), 'paused as a seek landed, the clock is not where the picture is')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing, the picture in time, late, late just then, and from the first frame on: the clock at most ${fars.join(', ')} ms ahead; 0 foreign requests`
   },
