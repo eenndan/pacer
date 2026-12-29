@@ -1,5 +1,7 @@
 ### Added
 
+- Web: a recording kept by an older build says when its laps would be read otherwise today, and one
+  press reads it again; a lap posted from it with the old time is pointed out.
 - Web: the first page of a recording says what your best lap did in the corner that costs most, and
   one press keeps it for next time: Home then shows it at the track.
 - Web: a recording from another day says what became of the corner that cost you most last time.

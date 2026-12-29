@@ -1,0 +1,49 @@
+// SRV-100: a kept recording read again by the rules of today (newer.ts): `npm run check -- newer`. The Sessions of before are made from those of today: laps joined, a frame that lay elsewhere. Held: what it would
+// change is what a fresh read gives; the line, the name and the sector lines are where the driver put them; and of a recording that is read the same not a word is said.
+import { readFileSync } from 'node:fs'
+import type { Session } from '../contracts'
+import { seedOf } from '../compare/truth'
+import { loadCore } from '../core'
+import { CIRCUITS, cases } from './asFilmed'
+import { analyzeDetailed } from './index'
+import { changes, newer } from './newer'
+import { RULES } from './rules'
+
+const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
+let held = 0, failed = 0
+const is = (a: unknown, b: unknown, what: string): void => { if (JSON.stringify(a) === JSON.stringify(b)) held++; else { failed++; console.error(`newer: ${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`) } }
+const c = CIRCUITS.club!, made = cases(c, 3), by = (name: string) => made.find((m) => m.name === name)!, seed = seedOf(c)
+const read = (name: string, tracks = [seed]) => analyzeDetailed(by(name).raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, tracks, kept: {} })
+const lapsOf = (s: Session): unknown => [s.laps.map((l) => [l.n, l.timeS, l.valid, l.clean]), s.summary.fastestN]
+/** As an older build kept it: all its laps but the last one in one, and no word of the rules. */
+const joined = (s: Session): Session => { const [a, z] = [s.laps[0]!, s.laps.at(-2)!], one = { ...a, valid: true, endT: z.endT, endIdx: z.endIdx, endMediaT: z.endMediaT, timeS: z.endT - a.startT }; const { rules: _, ...rest } = s; return { ...rest, laps: [one], summary: { ...s.summary, lapCount: 1, fastestN: 1, fastestS: one.timeS } } }
+const by_ = (s: Session, x: number, y: number): Session => ({ ...s, x: s.x.map((v) => v + x), y: s.y.map((v) => v + y), track: { ...s.track, line: s.track.line.map((v, i) => v + (i % 2 ? y : x)) as never, ...(s.track.fitted ? { fitted: s.track.fitted.map((v, i) => v + (i % 2 ? y : x)) as never } : {}) } })
+const at = (l: readonly number[]): number[] => l.map((v) => Math.round(v * 10))
+
+for (const name of ['nothing wrong', 'an older camera, 18 a second', 'a roof over the back of the lap: no fix', 'two sessions in one file', 'rain from lap 6 on']) for (const tracks of [[], [seed]]) {
+  const { session: s } = read(name, tracks), n = newer(s, core, tracks).session
+  is([changes(s, n), lapsOf(n)], ['', lapsOf(s)], `${name}: read again it is the same`)
+}
+{
+  const { session: s } = read('a roof over the line: the last way gone on with'), n = newer(joined(s), core, [seed]).session
+  is([lapsOf(n), n.track, n.rules], [lapsOf(s), s.track, RULES], 'what was one lap is what a fresh read gives')
+  is(/^Your best lap, \d:\d\d\.\d{3}, would be 0:44\.\d{3}, and it would have \d laps, not 1\.$/.test(changes(joined(s), n)), true, changes(joined(s), n))
+}
+{ // Where the driver put the line, by whichever name, and in a frame that lay 7 m off
+  const { session: first, analysis } = read('nothing wrong'), i = first.laps[1]!.startIdx + 150, dx = first.x[i + 1]! - first.x[i - 1]!, dy = first.y[i + 1]! - first.y[i - 1]!, k = 8 / Math.hypot(dx, dy)
+  const line = [first.x[i]! - dy * k, first.y[i]! + dx * k, first.x[i]! + dy * k, first.y[i]! - dx * k] as [number, number, number, number], own = analysis.recut(line, true).session, sectorLines = [[...line.map((v) => v + 40)]] as [number, number, number, number][]
+  const n = newer({ ...by_(own, 7, -3), track: { ...by_(own, 7, -3).track, name: 'My own' }, sectorLines: sectorLines.map((l) => l.map((v, j) => v + (j % 2 ? -3 : 7)) as never) }, core, [seed])
+  is([at(n.session.track.line), n.session.track.name, n.session.track.confirmed, lapsOf(n.session)], [at(line), 'My own', true, lapsOf(own)], 'the line that was placed')
+  is(n.sectorLines!.map(at), sectorLines.map(at), 'its sector lines')
+}
+{ // Under a name whose track was taken out since; and under one it was given later
+  const { session: s } = read('nothing wrong')
+  const n = newer(s, core, []).session, r = newer({ ...s, track: { ...s.track, name: 'Renamed' } }, core, [seed]).session
+  is([n.track.name, n.track.provisional, lapsOf(n), r.track.name], [s.track.name, false, lapsOf(s), 'Renamed'], 'the name it has')
+}
+const of = (...t: number[]) => ({ laps: t.map((timeS, i) => ({ n: i + 1, timeS, valid: true })), summary: { fastestN: t.length ? t.indexOf(Math.min(...t)) + 1 : null } }) as unknown as Session
+is([changes(of(316.179), of(43.9, 44)), changes(of(), of(43.9)), changes(of(43.9), of()), changes(of(43.9, 44), of(43.92, 44)), changes(of(43.9, 44, 45), of(43.9, 44)), changes(of(), of()), changes(of(43, 44), of(43.5, 44))],
+  ['Your best lap, 5:16.179, would be 0:43.900, and it would have 2 laps, not 1.', 'It has no lap time now. It would have 1 lap, the best 0:43.900.', 'Your best lap, 0:43.900, would go, and no other would take its place: GPS was too poor to time a lap.', '',
+    'Your best lap stays 0:43.900, but it would have 2 laps, not 3.', '', 'Your best lap, 0:43.000, would be 0:43.500.'], 'what is said')
+console.log(failed ? `newer: ${failed} of ${held + failed} failed` : `newer: ${held} hold`)
+process.exit(failed ? 1 : 0)
