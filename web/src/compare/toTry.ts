@@ -5,7 +5,7 @@ import { U, hundredths, kmh } from '../app/format'
 import { backAt, slower as by, differsAt, elsewhere, gapOf, lapMs, longerM, lossAt, nearer, signed, speedsAt, LEVEL } from './say'
 import { alikeIn, brakeLimit, runName, thinIn } from './spread'
 import { BRAKE_M, type CompareAnswer, type CornerCard, type Part, partLevel, speedLevel } from './types'
-import { type Item, heldCorner, isThird, leadOf, rowsOf } from './walk'
+import { type Item, heldCorner, isThird, leadOf, rowsOf, placed } from './walk'
 
 const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** No GPS on one of the two there, or two laps that do not lie on one another. */
@@ -79,19 +79,17 @@ export function startAt(a: CompareAnswer, me: number, them: number, wanted?: (c:
   return (wanted && all.find((x) => wanted(x.c))) || (all.sort((p, q) => q.ms - p.ms || p.c.part - q.c.part)[0] ?? null)
 }
 
-/** In a sentence: "from C3 to C5", "on the way from C4 to C5", "in C1 with the way out", "in the last third". */
-const placed = (x: Item): string => { const place = x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the '); return isThird(x) || (!x.run && !x.of && !/ to /.test(x.name)) ? `in ${place}` : !x.run && !x.of ? `on the way from ${place}` : x.run && !/ with | out of /.test(x.name) ? `from ${place}` : `in ${runName({ name: place })}` }
 /** The corner to begin with on the whole lap: the one that costs most as the list counts it, with the way out where the two are one row. By the corner alone "Try in C8" stood under "You lose most in C1 and out of it", and
  *  "You lose most in C3 to C5" over "Try in C8" with no word why: three of three stopped at it (SRV-104.30). `why`: how much there is to win, and of what; or why it is not where the most is lost.
  *  `usual`: what the list has first, where it goes by what is usual. */
-export function beginAt(a: CompareAnswer, me: number, them: number, usual?: Item | null): { c: CornerCard; ms: number; why: string } | null {
+export function beginAt(a: CompareAnswer, me: number, them: number, usual?: Item | null): { c: CornerCard; ms: number; why: string; /** Its row in the list, where that has the way out with it, and what both cost. */ whole?: { x: Item; ms: number } } | null {
   if (me && them) { const x = startAt(a, me, them); return x && { ...x, why: '' } }
   const way = me ? 1 : -1, rows = rowsOf(a, me || them), told = [...rows.lose, ...rows.gain].flatMap((r) => (r.run ? r.of ?? [] : [r])), s = hundredths
-  const all = a.corners.flatMap((c) => { const ms = lostAt(a, c, me, them), r = told.find((y) => y.from === c.part); return ms === null ? [] : [{ c, ms, all: r ? Math.max(0, way * r.ms) : ms, out: !!r?.of }] }).sort((p, q) => q.all - p.all || p.c.part - q.c.part)
+  const all = a.corners.flatMap((c) => { const ms = lostAt(a, c, me, them), r = told.find((y) => y.from === c.part); return ms === null ? [] : [{ c, ms, all: r ? Math.max(0, way * r.ms) : ms, out: !!r?.of, r }] }).sort((p, q) => q.all - p.all || p.c.part - q.c.part)
   const x = usual ?? leadOf(a, me || them, way), most = all[0]
   if (!most) return null
   const { c, ms } = most, it = `${s(most.all)} s${most.out ? ' with the way out' : ''}`, there = !!x && (isThird(x) ? c.apex >= x.run!.span[0] && c.apex <= x.run!.span[1] : c.part >= x.from && c.part <= x.to)
-  return { c, ms, why: !x || (usual && x.ms <= 0) || (there && (!x.run || usual)) ? '' : usual ? `You usually lose most ${placed(x)}; on this lap here, ${it}.`
+  return { c, ms, ...(most.out && most.all > 0 ? { whole: { x: most.r!, ms: most.all } } : {}), why: !x || (usual && x.ms <= 0) || (there && (!x.run || usual)) ? '' : usual ? `You usually lose most ${placed(x)}; on this lap here, ${it}.`
     : there ? `${s(most.all)} of the ${s(x.ms)} s is in C${c.n}${most.out ? ' with the way out' : ''}.` : `You lose more ${placed(x)}${x.run ? ', but not in one place' : ''}. Of single corners this one costs most: ${it}.` }
 }
 
@@ -132,7 +130,7 @@ export function whereAt(a: CompareAnswer, me: number, them: number, name: string
   const rows = rowsOf(a, me || them), x = leadOf(a, me || them, me ? 1 : -1), ms = Math.abs(x?.ms ?? 0), won = (me ? rows.gain : rows.lose).length > 0
   if (x) {
     const place = x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the '), third = isThird(x), rest = third ? ' No one corner stands out.' : won || ms > 0.9 * gap ? '' : ' The rest is a little everywhere.'
-    return { head: `You lose most ${placed(x)}`, says: ms > gap + 5 ? `${s(ms)} s against ${name}${elsewhere(ms, gap, true)}.${third ? rest : ''}` : `${!third && ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name}.${rest}`, at: { name: place, x: { ...x, ms } }, how: x.run ? howSays(howAt(a, x.run.span, me, them), name) : undefined }
+    return { head: `You lose most ${placed(x)}`, says: ms > gap + 5 ? `${s(ms)} s against ${name}${elsewhere(gap, true, lapMs(a, me, them))}.${third ? rest : ''}` : `${!third && ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name}.${rest}`, at: { name: place, x: { ...x, ms } }, how: x.run ? howSays(howAt(a, x.run.span, me, them), name) : undefined }
   }
   const thin = thinIn(a, me, them)
   return thin ? { head: `You may lose it ${thin[0]}`, says: `${s(gap)} s against ${name}. ${s(thin[1])} s shows there, where GPS is sure only from ${s(thin[2])} s.` /* of a near one "GPS can tell from 0.07 s" stands above, of the lap */, at: null }

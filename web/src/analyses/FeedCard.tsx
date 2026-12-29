@@ -7,7 +7,7 @@ import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
 import { nameOf } from '../compare/names'
 import { Result } from '../compare/Result'
-import { gapOf, elsewhere, lossAt, lostCorners, partSays, summary } from '../compare/say'
+import { gapOf, elsewhere, lapMs, lossAt, lostCorners, partSays, summary } from '../compare/say'
 import { rowsOf } from '../compare/walk'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
@@ -56,7 +56,7 @@ export function useFinding(of: Analysis): string {
   useEffect(() => {
     let off = false
     compared(x.a, x.b, x.id, baseOf(of)).then(({ cmp }) => { const l = rowsOf(cmp, LAP), top = lostCorners(cmp, LAP, REF)[0]?.part ?? (l.runs.some((r) => r.ms > 0) ? undefined : [...l.lose, ...l.gain].find((x) => !x.run && !x.of)?.from)   /* half of a corner with its way out is not named by itself */; const who = { names: [nameOf(x.b), nameOf(x.a)], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; const more = top !== undefined && lossAt(cmp, top, LAP, REF) > Math.max(0, gapOf(cmp, LAP, REF)) + 5   // of more than the whole lap it is said why
-      if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ` s${elsewhere(lossAt(cmp, top, LAP, REF), gapOf(cmp, LAP, REF), !!x.a.mine)}.` : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
+      if (!off) find(top !== undefined ? partSays(cmp, top, who).replace(/ s\./, more ? ` s${elsewhere(gapOf(cmp, LAP, REF), !!x.a.mine, lapMs(cmp, LAP, REF))}.` : '$&') : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding

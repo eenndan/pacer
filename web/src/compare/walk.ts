@@ -57,8 +57,15 @@ export function leadOf(a: CompareAnswer, focus: number, way: 1 | -1): Item | nul
 export const isThird = (x: Pick<Item, 'name'>): boolean => /^The \w+ third\b/.test(x.name)
 /** The one corner in what the ranking puts first; null: none, several, or a third of the lap, which is no corner whatever parts it is said with (SRV-95). */
 export const heldCorner = (a: CompareAnswer, h: { name: string; from: number; to: number }): number | null => { const v = /^The /.test(h.name) ? [] : a.corners.filter((c) => c.part >= h.from && c.part <= h.to); return v.length === 1 ? v[0]!.part : null }
-/** The corner put first of what the lap in slot 0 loses to the one in `focus`, with its way out: by its number. */
-export function firstCorner(a: CompareAnswer, focus = 1): number | undefined { const top = rowsOf(a, focus).gain[0], part = top ? heldCorner(a, top) : null; return a.corners.find((c) => c.part === part)?.n }
+/** In a sentence: "from C3 to C5", "on the way from C4 to C5", "in C1 with the way out", "in the last third". */
+export const placed = (x: Item): string => { const place = x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the '); return isThird(x) || (!x.run && !x.of && !/ to /.test(x.name)) ? `in ${place}` : !x.run && !x.of ? `on the way from ${place}` : x.run && !/ with /.test(x.name) ? `from ${place}` : `in ${runName({ name: place })}` }
+/** What a card of two laps says of them, slot 0 against slot 1: what the slower one's list has first, with its figure and in its words, so that what is sent says what the page says (SRV-104.26, .37). `behind`: slot 0 is the slower.
+ *  `slow`: who loses it; `n`: the one corner in it; `alone`: that corner by itself, and nothing with it. */
+export interface Lead { ms: number; slow: 0 | 1; place: string; n?: number; alone: boolean }
+export function leadCard(a: CompareAnswer, behind: boolean): Lead | null {
+  const x = leadOf(a, 1, behind ? -1 : 1) ?? leadOf(a, 1, behind ? 1 : -1), part = x ? heldCorner(a, x) : null, n = a.corners.find((c) => c.part === part)?.n
+  return x && { ms: Math.abs(x.ms), slow: x.ms < 0 ? 0 : 1, place: placed(x), alone: n !== undefined && !x.of && !x.run, ...(n === undefined ? {} : { n }) }
+}
 /** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
 export function headSays(a: CompareAnswer, who: Who): string {
   const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')
@@ -79,6 +86,11 @@ export function headSays(a: CompareAnswer, who: Who): string {
 export const spanOf = (st: Studio, x: Item): Span => (x.run ? x.run.span : [st.stretchOf(x.from)[0], st.stretchOf(x.to)[1]])
 export const isOn = (st: Studio, x: Item): boolean => { const { part, stretch } = st.s; if (x.from === x.to) return part === x.from; const [f, t] = spanOf(st, x); return part === null && stretch[0] === f && stretch[1] === t }
 export const goTo = (st: Studio, x: Item): void => (x.from === x.to ? st.select(x.from) : st.play(spanOf(st, x)))
+/** The row of the list that plays, of one lap: a corner with its way out, or several parts together. What stands over the films and under them is of that, and not of the run up to it: "0.719 s quicker here", and C5, stood there when C6 with
+ *  the way out had been asked for (SRV-104.37). */
+export function rowOn(st: Studio): Item | null { const { answer, focus, part } = st.s, r = answer && focus && part === null ? rowsOf(answer, focus) : null; return r ? [...r.lose, ...r.gain].flatMap((x) => [x, ...(x.of ?? [])]).find((x) => x.from !== x.to && !isThird(x) && isOn(st, x)) ?? null : null }
+/** The one corner of that row. */
+export const cornerOn = (st: Studio): number | null => { const x = rowOn(st); return x && st.s.answer ? heldCorner(st.s.answer, x) : null }
 /** The one corner in a stretch that plays and is no part by itself: a corner with the way out of it, which begins before it. null: none, several, or the whole lap. */
 export const cornerPlayed = (a: CompareAnswer, [from, to]: Span): CompareAnswer['corners'][number] | null => { const v = from <= 0 && to >= 1 ? [] : a.corners.filter((c) => c.apex >= from && c.apex <= to); return v.length === 1 ? v[0]! : null }
 /** The list that is shown. */

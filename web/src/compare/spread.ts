@@ -75,7 +75,7 @@ export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, f
 /** What a corner and the way out of it must come to in one row, ms, by the worse lap's clock, and no less than the corner by itself (WEB-333): twice the σ of
  *  that sum. The edge between the two takes from one what it gives the other (docs/next/compare.md §9.8). */
 export const OUT_MS = [110, 150, 210, 400] as const
-/** A corner told by itself, and the way out of it told by itself: one row, "C2 and out of it". Not why the time went. */
+/** A corner told by itself, and the way out of it told by itself: one row, "C2 with the way out". Not why the time went. */
 export function outsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] { return pairsOf(a, focus, ref).filter((r) => !r.even) }
 /** Lost in a corner and won back on the way out of it, or the other way round, so that GPS cannot tell what is left (SRV-104): a trade, and no loss. By itself C8 was second in the ranking, and all but 0.04 s of it
  *  was back at the line. */
@@ -94,15 +94,18 @@ function pairsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: 
 }
 /** The same for a map: the figure beside a corner is that of its row in the list. By itself it was another one, a few centimetres from "0.48 s". Not where the one is won and the other lost: a green "C1 and out −0.29" by an orange way out was read three times by three of three (SRV-104.29). */
 export const outsOn = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] => { const runs = runsOf(a, focus, ref); return outsOf(a, focus, ref).filter((o) => { const { ms } = a.parts[o.from]!, c = ms[focus]! - ms[ref]!; return c * (o.ms - c) > 0 && wholeIn(runs, o) }) }
-export const outName = (corner: string): string => `${corner} and out of it`
+export const outName = (corner: string): string => `${corner} with the way out`
 export function nameOf(ps: CompareAnswer['parts']): string {
   const cs = ps.filter((p) => p.corner), at = ps.indexOf(cs[0]!)
   return cs.length > 1 ? `${cs[0]!.name} to ${cs[cs.length - 1]!.name}` : at ? `${cs[0]!.name} with the way ${at < ps.length - 1 ? 'in and out' : 'to it'}` : outName(cs[0]!.name)
 }
 /** In a sentence. */
-export const runName = (r: Pick<Run, 'name'>): string => (/ with | out of it$/.test(r.name) ? r.name.replace('and out of it', 'with the way out') : `${r.name} together`)
-/** How a corner with its way out adds up, as the corner alone stands beside it with a figure of its own: "0.35 + 0.08 s". The two come to what `allMs` is rounded to. */
-export const addsUp = (allMs: number, cornerMs: number, digits: 2 | 3 = 2): string => { const u = digits === 2 ? 10 : 1, c = (ms: number) => Math.round(Math.abs(ms) / u) * (ms * cornerMs < 0 ? -1 : 1), n = c(cornerMs), y = c(allMs) - n, s = (v: number) => ((v * u) / 1000).toFixed(digits); return `${s(n)} ${y < 0 ? '−' : '+'} ${s(Math.abs(y))} s` }
+export const runName = (r: Pick<Run, 'name'>): string => (/ with /.test(r.name) ? r.name : `${r.name} together`)
+/** How a corner with its way out adds up, as the corner alone stands beside it with a figure of its own: "0.345 + 0.081 s". In thousandths everywhere: rounded in one place and not in the other, "0.31 + 0.23" stood over "0.306 + 0.236" (SRV-104.37). */
+export const addsUp = (allMs: number, cornerMs: number): string => { const c = (ms: number) => Math.round(Math.abs(ms)) * (ms * cornerMs < 0 ? -1 : 1), n = c(cornerMs), y = c(allMs) - n, s = (v: number) => (v / 1000).toFixed(3); return `${s(n)} ${y < 0 ? '−' : '+'} ${s(Math.abs(y))} s` }
+/** Whether a name is of a way or of several corners, "C3 to C4", and not of a corner "with the way to it"; and as it stands in a sentence. */
+export const isWay = (name: string): boolean => / to /.test(name) && !/ with /.test(name)
+export const inWords = (name: string): string => name.replace(/\bline\b/i, 'the line')
 export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
 /** The stretch before the line or after it, level by itself and yet a good share of the gap (SRV-63): where GPS places the line has it, so it is neither spread over the lap nor told as
  *  lost there. null: there is none. `ms`: + where the focus lap loses. */
@@ -136,8 +139,12 @@ export interface Differs { brakeM: number; entry: number; min: number; exit: num
 /** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
 export function brakeLimit(a: Pick<CompareAnswer, 'laps' | 'unsteady'>, c: CornerCard, brakeM: number, focus: number, ref = 0): number {
   const { lap } = a.laps[ref]!
-  return brakeLevel(a, atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
+  // Read on the lap that brakes there: laid on the other, one pair had the difference in one order and not in the other (SRV-104.40).
+  const own = [focus, ref].map((i) => c.laps[i]!).find((l) => l.brakeM === brakeM)?.onset
+  return brakeLevel(a, own ?? atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM), focus, ref)
 }
+/** Whether lap `i` brakes at `at` too, and is done with it before the braking (`own`) that is told as the corner's: then it brakes no later than whoever brakes there alone (SRV-104.38). */
+const brakesAt = (a: CompareAnswer, i: number, at: number, limitM: number, own: number): boolean => a.spans[i]!.brake.some(([f, t]) => Math.abs(f - at) * a.laps[0]!.lap.lengthM < limitM && t < own)
 export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
   const f = c.laps[focus]!, r = c.laps[ref]!, level = speedLevel(a, focus, ref), told = (d: number) => (Math.abs(d) >= level ? d : 0)
   let brakeM = 0
@@ -145,7 +152,7 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
   if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
     const d = f.brakeM - r.brakeM, first = Math.max(f.brakeM, r.brakeM), at = c.apex - first / a.laps[0]!.lap.lengthM, [early, late] = d > 0 ? [focus, ref] : [ref, focus]
     // Later by a kart that has slowed already is no later braking (SRV-63): it lifted, or braked for the corner twice, and "earlier" was said of the one that stayed on it.
-    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && atFraction(a.laps[late]!.lap.speed, at) > atFraction(a.laps[early]!.lap.speed, at) - level) brakeM = d
+    if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && (c.laps[late]!.first ?? atFraction(a.laps[late]!.lap.speed, at)) > (c.laps[early]!.onset ?? atFraction(a.laps[early]!.lap.speed, at)) - level && !brakesAt(a, late, at, brakeLimit(a, c, first, focus, ref), c.apex - Math.min(f.brakeM, r.brakeM) / a.laps[0]!.lap.lengthM)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
 }

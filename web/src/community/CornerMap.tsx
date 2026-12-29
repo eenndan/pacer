@@ -8,8 +8,8 @@ import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import type { Facts } from './facts'
 
-/** The corner a place is in, or right beside. */
-export const cornerAt = (f: Facts | null, atM: number, lengthM: number) => f?.compared.rows.find((r) => atM >= r.enter * lengthM - 5 && atM <= r.exit * lengthM + 5)
+/** The corner a place is in, or right beside; of a stretch (`toM`) the one its middle is in. The first that was near enough was taken: C6, sent, was told as C5, which ends 4 m before it (SRV-104.37). */
+export const cornerAt = (f: Facts | null, atM: number, lengthM: number, toM = atM) => { const m = (atM + toM) / 2, off = (r: { enter: number; exit: number }) => Math.max(r.enter * lengthM - m, m - r.exit * lengthM, 0); return f?.compared.rows.filter((r) => off(r) <= (toM > atM ? 0 : 5)).sort((p, q) => off(p) - off(q))[0] }
 
 /** `f`: the lap beside itself, for its corners; until it is known the line stands there alone, and where it cannot be known (`failed`) the place is a dot. `foot`: room below for the time, as a part of the height. */
 export function CornerMap(props: { post: LapPost; f: Facts | null; failed?: boolean; atM: number; foot?: number; small?: boolean }) {

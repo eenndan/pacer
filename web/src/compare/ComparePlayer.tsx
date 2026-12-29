@@ -47,7 +47,8 @@ import type { Pen } from './DrawLayer'
 import type { Nudge, Points } from './LineUp'
 import { PLAIN, fitTwo, held as heldTo, isPlain, keepAlign, keptAlign } from './pictureAlign'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
-import { gapTold } from './gapTold'
+import { type Told, gapTold } from './gapTold'
+import { isWay } from './spread'
 import { filmOf } from './names'
 import { LAID, LOOK, OVER, applyLook, clamp, fit, seenOf, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
@@ -123,6 +124,8 @@ const TOLD: Record<string, string> = { place: 'Both at the same place on the tra
 const WHOLE: Span = [0, 1], NONE: readonly never[] = []
 const KEPT = 'pacer.compare.view'
 /** So far from where it is to be a film is on its way there. */
+/** Where the second lap is told of: at the first one's place, whose gap it is, also while its own is a picture or two behind: of one that is far behind it is told of the place that was asked for. By each film's own picture the clocks were 0.247 s apart over "0.229 s", also in the picture that is saved (SRV-104.37). */
+const beside = (e: ElementEngine | null, b: PlayerSide | null, fa: number, fb: number): number => (b && e?.lock !== 'moment' ? fa : fb)
 const AWAY_S = 0.4, LINE_S = 0.12 /* so near to the line it is over */, FINISH_MS = 2000
 const IDLE_MS = 2000, PRESS_MS = 320, SLIP = 7, SEAM_PX = 32
 const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)', LYING = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'
@@ -223,7 +226,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   Object.assign(now, { props, a, b, span, playing })
   const paint = useCallback(() => {
     // A film on its way to a place still shows the one before: what is said over it is of the place that was asked for (SRV-104.24).
-    const { a, b, aim, span } = now, away = (s: PlayerSide | null, f: number): boolean => !!s && Math.abs(atFraction(s.t, f) - atFraction(s.t, aim)) > AWAY_S, fa = away(a, now.seen[0]) ? aim : now.seen[0], fb = engine.current?.lock !== 'moment' && away(b, now.seen[1]) /* started together the second is elsewhere */ ? aim : now.seen[1], focus = now.props.focus ?? 0, level = now.props.level
+    const { a, b, aim, span } = now, away = (s: PlayerSide | null, f: number): boolean => !!s && Math.abs(atFraction(s.t, f) - atFraction(s.t, aim)) > AWAY_S, fa = away(a, now.seen[0]) ? aim : now.seen[0], fb = engine.current?.lock !== 'moment' && away(b, now.seen[1]) /* started together the second is elsewhere */ ? aim : beside(engine.current, b, fa, now.seen[1]), focus = now.props.focus ?? 0, level = now.props.level
     const r = range.current
     if (r) {
       if (Math.abs(Number(r.value) - aim * 1000) > 0.05) r.value = String(aim * 1000)
@@ -243,7 +246,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       p.dataset.is = all === null ? is : even ? 'level' : all < 0 ? 'ahead' : 'behind'
       // A name and no sign (SRV-97.6): "−0.693" over "Ivo ahead" was read twice, and "+0.317" over "You ahead" as a loss.
       say(p.querySelector('b'), `${(all === null ? text : gap(all)).replace(/^[+−]/, '')} s`)
-      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
+      say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${isWay(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
     const on = now.props.marks?.find((m) => aim >= m.from && aim <= m.to)
@@ -655,13 +658,15 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       if (e.playing) e.toggle()
       /** The picture as it is seen: what was zoomed to is what is saved (SRV-63). */
       const shot = async (i: 0 | 1) => { const p = await e.still(i), cut = p && seenOf(look, i, p.width, p.height); if (!p || !cut) return p; const part = await createImageBitmap(p, ...cut); p.close(); return part }
-      const [card, pa, pb] = await Promise.all([import('./FreezeCard'), shot(0), shot(1)]), [fa, fb] = now.seen, stop = stops.find((s) => Math.abs(s.at - now.aim) * lapS < 0.02)
+      const [card, pa, pb] = await Promise.all([import('./FreezeCard'), shot(0), shot(1)]), [fa, seenB] = now.seen, fb = beside(e, b, fa, seenB), stop = stops.find((s) => Math.abs(s.at - now.aim) * lapS < 0.02)
       if (!root.current) return void [pa, pb].forEach((p) => p?.close())   // the page was left meanwhile
-      const on = marks.find((m) => fa >= m.from && fa <= m.to && (here < 0 || isMark(m))), last = marks.filter((m) => m.at < fa).pop(), css = getComputedStyle(root.current!)
+      const in_ = marks.filter((m) => fa >= m.from && fa <= m.to && (here < 0 || isMark(m))), on = in_.sort((x, y) => Math.abs(x.at - fa) - Math.abs(y.at - fa))[0] /* what a corner plays reaches into the next: the one before was named (SRV-104.37) */, last = marks.filter((m) => m.at < fa).pop(), css = getComputedStyle(root.current!)
       const side = (i: 0 | 1, s: PlayerSide, pic: ImageBitmap | null, f: number) => ({ name: s.name, n: numbers[i], ink: css.getPropertyValue(i ? '--c-rival' : '--c-me').trim(), sample: picture.sample[i], pic, s: atFraction(s.t, f), speed: s.speed ? atFraction(s.speed, f) : null, says: stop?.says[i] ?? '' })
+      /** As the film has it, where a part was chosen and is not played yet. */
+      const { part } = props, inPart: Told | null = part && Math.abs(now.aim - span[0]) < 1e-3 && lock !== 'moment' ? { d: part.d, is: 'level', text: gap(part.d), first: 1000 * Math.abs(part.d) < (props.levelHere ?? 150) ? null : part.d > 0 ? 0 : 1 } : null
       card.freeze(root.current!, {
-        track: picture.track, where: stop ? `${marks[here]!.name} · ${stop.name}` : on ? on.name : last ? `after ${last.name}` : marks[0] ? `before ${marks[0].name}` : '', clock: lock === 'moment',
-        sides: [side(0, a, a.clip ? pa : null, fa), ...(b ? [side(1, b, b.clip ? pb : null, fb)] : [])], gap: b ? gapTold(a.t, b.t, fa, focus, level) : null, align: look.align,
+        track: picture.track, where: inPart && here < 0 ? part!.name.replace(' to ', isWay(part!.name) ? ' \u2013 ' : ' to ') : stop ? `${marks[here]!.name} · ${stop.name}` : on ? on.name : last ? `after ${last.name}` : marks[0] ? `before ${marks[0].name}` : '', clock: lock === 'moment',
+        sides: [side(0, a, a.clip ? pa : null, fa), ...(b ? [side(1, b, b.clip ? pb : null, fb)] : [])], ...(b && inPart ? { gap: inPart, part: props.part!.name } : { gap: b ? gapTold(a.t, b.t, fa, focus, level) : null }), align: look.align,
       }, view === 'wipe' || view === 'ghost' ? view : 'both')
     } catch (e) { console.error(e) } finally { taking.current = false }
   }
@@ -737,7 +742,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       <b><i aria-hidden="true">{numbers[i]}</i><span>{s.name}</span></b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
-      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s<em>quicker {props.part ? `${/ to /.test(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</em></span> : null}
+      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s<em>quicker {props.part ? `${isWay(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</em></span> : null}
       <span class="r" />
     </div>
   )
