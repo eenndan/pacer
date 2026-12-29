@@ -74,4 +74,4 @@
 .soc-toast button { border: 0; background: none; color: inherit; font-weight: 800; font-size: 14px; } .soc-toast span:last-child { padding-right: var(--s4); }
 @media (max-width: 767px) { .soc-toast p { bottom: calc(1px + env(safe-area-inset-bottom)); } }
 .cm-told { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--fg-2); } .cm-told svg { flex: none; }
-.cm-as { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 44px; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-s, 8px); background: var(--sf2); color: var(--fg); font: inherit; font-size: 14px; line-height: 19px; text-align: start; cursor: pointer; } .cm-as > span { flex: 1; min-width: 0; } .cm-as > .k-icon { flex: none; }
+.cm-adv { display: flex; flex-wrap: wrap; column-gap: var(--s4); } .cm-adv > :is(a, button) { display: flex; align-items: center; gap: var(--s1); min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer; } .cm-adv > a { color: var(--fg-2); }

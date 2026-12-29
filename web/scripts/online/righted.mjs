@@ -1,4 +1,5 @@
 // A review that was sent is put right and says so, and one that nobody asked for is read by its driver alone (SRV-97.20, .21; docs/walks/2026-12-29-write-a-review.md). At a desk. Half a minute.
+// A comment kept as advice (SRV-97.29).
 // PACER_SERVER=http://localhost:8802 npx tsx scripts/online/righted.mjs [folder for pictures]
 import { chromium } from 'playwright'
 
@@ -65,11 +66,19 @@ try {
     const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
     await e.go(`#/lap/${other.id}`); await e.page.getByRole('link', { name: 'Review this lap' }).first().waitFor(); return !(await e.page.locator('body').innerText()).includes('Look up at the exit.') || 'it stands under the lap'
   })
-  await line('a comment that names a corner can go as a review instead, with its words and its corner', async () => {
-    const next = await lap(mia, 1.27); await r.page.reload(); await r.go(`#/lap/${next.id}`); const f = r.page.getByRole('combobox', { name: 'Add a comment' }); await f.fill('Brake five metres later in C1 and let it roll.'); await r.page.getByRole('button', { name: /^Write it as a review: you both see what comes of it in C1$/ }).click(); await r.page.waitForURL(/#\/review\/lap/)
-    await r.page.locator('.rn-one', { hasText: 'Brake five metres later in C1' }).waitFor(); await r.shot('from-comment'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor(); await r.go(`#/lap/${next.id}`); await r.page.waitForTimeout(1500)   // nothing is to come: it is not a comment
-    if ((await r.page.locator('.cm-list').innerText()).includes('Brake five metres')) return 'it is a comment as well'
-    await f.fill('And one more thing about C1, please.'); await r.page.getByRole('button', { name: /^Write it as a review/ }).click(); await r.page.getByText(/You reviewed this lap already/).waitFor(); await r.go(`#/lap/${next.id}`); await f.waitFor(); return (await f.inputValue()) === 'And one more thing about C1, please.' || 'the words are gone'
+  await line('a comment is no advice by itself; one press under it makes it that, and it says so to both', async () => {
+    const next = await lap(mia, 1.27); await rob.ask('social/comment', next.id, 'Lovely lap.'); const said = async () => (await mia.ask('community/reviews/reviews', 'mine')).items.filter((x) => x.lap.id === next.id)
+    if ((await said()).length) return 'it was advice already'
+    // Written as one does, and offered right then.
+    await r.page.reload(); await r.go(`#/lap/${next.id}`); await r.page.getByRole('combobox', { name: 'Add a comment' }).fill('Brake five metres later in C1 and let it roll.'); await r.page.locator('.cm-send').click(); const b = r.page.getByRole('button', { name: /^Keep as advice for C/ }); await b.first().waitFor(); if (await b.count() !== 1) return `offered ${await b.count()} times`
+    await r.shot('offered'); await b.click(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor(); await r.page.getByText(/has it as advice for C1/).waitFor(); if (await b.count()) return 'it is offered still'
+    const [k, more] = await said(); if (more || k.reviews[0].first !== 1 || k.reviews[0].notes[0].text !== 'Brake five metres later in C1 and let it roll.') return JSON.stringify(k)
+    await m.page.reload(); await m.go(`#/lap/${next.id}`); await m.page.getByRole('link', { name: 'Advice for C1' }).click(); await m.page.getByText('Brake five metres later in C1').first().waitFor(); await m.shot('advice')
+    await r.page.reload(); await r.page.getByRole('link', { name: 'Advice for C1' }).waitFor()
+  })
+  await line('nor is it offered to who only passes by', async () => {
+    const next = await lap(mia, 1.29); await eve.ask('social/comment', next.id, 'C1 looks quick from here.'); const e = await desk('eve'); await e.go(`#/lap/${next.id}`); await e.page.getByText('C1 looks quick from here.').waitFor(); await e.page.waitForTimeout(2000)   // nothing is to come: she looks after nobody
+    return !(await e.page.getByRole('button', { name: /^Keep as advice/ }).count()) || 'it is'
   })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
