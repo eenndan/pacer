@@ -38,12 +38,12 @@ Also mended after them: the bar of a corner was shorter for the label beside it;
 A comment that names one corner can be written as a review instead. Nobody met the offer, for this coach wrote reviews.
 
 ## The second reader
-Twelve finds, ten mended before the last two evenings' build was looked at again. The first was the weightiest: "no gain" counted all the days and measured two of them, and was said of a corner that had gained.
+Twelve finds, ten mended. **The pair walked on the build from before that**; opened again with the mended one, their season says the same of all three corners. The first was the weightiest: "no gain" counted all the days and measured two of them, and was said of a corner that had gained.
 Left: a day is the day of sharing for the coach and the day of driving for the driver, so laps driven on one day and shared on three count otherwise for the two; and "Named before" in the list of corners comes a moment after the list and moves it.
 
 ## Left, for whoever has it
 - **Where to brake, as something one sees.** Coach and driver both missed it most. The app has metres before the apex and no mark, and "where each one brakes" was four empty boxes, for these recordings have no picture in them.
-- **On how many laps it was done.** "You aimed for 56 in the middle, you were at 53 to 54 on 10 of 10": six of six have now wished for it.
+- **On how many laps it was done.** "You aimed for 56 in the middle, you were at 53 to 54 on 10 of 10": all three drivers have now wished for it.
 - After the rain the recording's page still has "C4 Not yet: 0.21 s slower" in red under "what is from your driving can't be told" (the recording, SRV-100).
 - "Send" beside "Post lap" ends in "Save file" (the recording); "Nothing waits for your answer" though a post asks one by name (Activity).
 

@@ -29,7 +29,8 @@ try {
   }
   const r = await desk('rob'), m = await desk('mia'), of = async () => (await mia.ask('community/reviews/reviewRequest', q.id)).reviews
   await line('who wrote it opens it again with all that was said, and leaves it as it was', async () => {
-    await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click(); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
+    // The first page of a cold browser, on a machine that has two walks more: eight seconds were not enough twice.
+    await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click({ timeout: 40_000 }); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
   })
   await line('a note goes back into the field, with the keys on it, and is put right', async () => {
     await r.on('button', 'Change it').click(); await r.page.locator('.rn-one', { hasText: 'Brake later.' }).getByRole('button', { name: /^Change this note/ }).click()

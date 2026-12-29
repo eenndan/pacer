@@ -4,4 +4,5 @@
 - A comment that names a corner can be written as a review instead.
 ### Changed
 - Where it is not sure whether a tip helped, Pacer says from how much on GPS can tell.
-- "Keep for next session" is on every review and keeps the coach's words. A note may have 500 letters.
+- "Keep for next session" is on every review and keeps the coach's words.
+- A note in a review may have 500 letters.
