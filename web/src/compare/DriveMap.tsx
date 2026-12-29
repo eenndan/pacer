@@ -21,6 +21,8 @@ export function DriveMap(props: {
   /** Of the height, kept free of the whole lap: what lies over it. */ head?: number; foot?: number
   lit?: Span | null
   /** So many times nearer (driveDraw.ts). */ near?: number
+  /** Not turned to lie well in a wide picture: beside a map that is not. */ north?: boolean
+  /** false: no small map of all of it, where one stands elsewhere. */ inset?: boolean
   /** A press on a part of the road, while the whole lap is shown. */ onPart?: (part: number) => void
   label: string; children?: ComponentChildren
 }) {
@@ -29,9 +31,9 @@ export function DriveMap(props: {
   const box = useRef<HTMLDivElement>(null)
   /** Full screen, the player's controls lie over the foot of the picture. */
   const under = () => (box.current?.closest('.cmp[data-full]') ? 130 : 0)
-  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
+  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: props.inset === false || w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
   const c = useCanvas(() => {}, (ctx, { w, h }, ink) => {
-    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, outs: props.outs, corners, focus: props.focus, shows: props.shows }) }
+    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, outs: props.outs, corners, focus: props.focus, shows: props.shows, north: props.north }) }
     s.seen = paintDrive(ctx, { x: 0, y: 0, w, h }, s.drive!, s.f, look(h, w))
   }, [make, head, foot, props.lit])
   // The way in and out of the drive takes a moment; while it is on, it paints by itself.

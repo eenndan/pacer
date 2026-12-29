@@ -47,7 +47,7 @@ try {
       if (r.ok && !cost) { bad++; console.log(`FAIL ${kind} ${path}: an answer that does not say what it read`) }
       // One that is refused reads next to nothing: said as such, so that it is no figure, and none that is answered today comes to be refused unseen.
       return [r.ok ? JSON.parse(cost ?? '[]').reduce((n, x) => n + x[0], 0) : `refused, ${r.status}`, r.ok ? JSON.parse(text).value?.next : null] }
-    for (const [page, all] of Object.entries(ASKED)) for (const [i, [path, ...a]] of all.entries()) { seen.add(path); const key = `${path} ${JSON.stringify(a).slice(1, -1).replace(page2, 'next').replace(/\[\d{13}[\d,]*\]/g, '[midnights]').replace(/\d{13}/g, 't').slice(0, 80)}`.trim(); if (path === 'community/puzzle/puzzle') await count(path, a)   // the first to ask on a new day works it out
+    for (const [page, all] of Object.entries(ASKED)) for (const [i, [path, ...a]] of all.entries()) { seen.add(path); const key = `${path} ${JSON.stringify(a).slice(1, -1).replace(page2, 'next').replace(/\[\d{13}[\d,]*\]/g, '[midnights]').replace(/\d{13}/g, 't').replace(/"d\d+"/, 'today').slice(0, 80)}`.trim(); if (path === 'community/puzzle/puzzle') await count(path, a)   // the first to ask on a new day works it out
       const [n, next] = await count(path, a)
       now[key] = { ...now[key], [kind]: n }
       // The page after it: "before that moment, or at it and…" was read from the beginning, 209,800 rows for the second page of everybody's comparisons.

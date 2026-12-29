@@ -13,8 +13,9 @@ import type { LapPost } from '../social/contracts'
 import { atFraction, warped } from '../social/maths'
 import { PairSync } from '../social/pairSync'
 import { to } from '../social/routes'
-import { Poster, useMedia } from '../social/ui'
-import { Replay, Ticker, comet, duo } from '../social/watchHud'
+import { Later, Poster, useMedia } from '../social/ui'
+import { ride } from './toRide'
+import { Replay, Ticker, duo } from '../social/watchHud'
 import { Compare, Send } from './Acts'
 import { pickOf } from './action'
 import { type Two, loadTwo } from './around'
@@ -38,8 +39,10 @@ export function saysOf({ a, b, compared }: Two): string {
     return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}. ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
   }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
-  const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? `, ${(compared.run.ms / 1000).toFixed(2)} s of it in ${compared.run.name}` : `, ${within(compared.rest)}`
-  return most && sign * most.dMs >= most.levelMs ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead + spread
+  // "0.241 s quicker, 0.33 s of it in C2": a part larger than the whole, read three times by two of two (SRV-101).
+  const at = (ms: number, name: string) => `, ${(ms / 1000).toFixed(2)} s ${ms > Math.abs(d) ? `won in ${name}, some lost elsewhere` : `of it in ${name}`}`
+  const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? at(compared.run.ms, compared.run.name) : `, ${within(compared.rest)}`
+  return most && sign * most.dMs >= most.levelMs ? ahead + at(Math.abs(most.dMs), `C${most.n}`) : ahead + spread
 }
 
 export function TwoItem(props: ItemProps & { post: LapPost }) {
@@ -66,7 +69,7 @@ function Both(props: ItemProps & { two: Two }) {
   const tick = useMemo(() => { const t = new Ticker(); t.at(from); return t }, [])
   const ma = useMedia(a).media, mb = useMedia(b).media, va = ma?.video, vb = mb?.video, films = !!va && !!vb && props.film, [bad, spoilt] = useState(false), [there, come] = useState(false)
   const both = films && !bad, stage = useRef<HTMLDivElement>(null), box = useSize(stage)
-  const ea = useRef<HTMLVideoElement>(null), eb = useRef<HTMLVideoElement>(null), trail = useRef<HTMLCanvasElement>(null), figures = useRef<HTMLCanvasElement>(null)
+  const ea = useRef<HTMLVideoElement>(null), eb = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null)
   const sa = useFilm(both ? va!.url : null, ea), sb = useFilm(both ? vb!.url : null, eb), pa = usePoster(ma && !ma.posterUrl ? a : null, '16:9', begin?.s ?? 'start'), pb = usePoster(mb && !mb.posterUrl ? b : null, '16:9', begin ? atFraction(b.trace.t, atFraction(two.warp, from)) : 'start')
   const pair = useRef<PairSync | null>(null), replay = useRef<Replay | null>(null)
   useEffect(() => {
@@ -103,7 +106,6 @@ function Both(props: ItemProps & { two: Two }) {
     if (ea.current) ea.current.muted = !(now && sound)
   }, [both, now, play, rate, sound])
   const room = props.wide ? { head: 0.08, foot: 0.26, side: 0 } : { head: 0.21, foot: 0.28, side: 0.1 }
-  useEffect(() => { if (!both && box && trail.current) return comet(trail.current, tick, lap, room, against) }, [both, !box, props.wide])
   useEffect(() => (figures.current ? duo(figures.current, tick, lap, against) : undefined), [two])
   const seek = (f: number) => { pair.current?.seek(f); if (replay.current) replay.current.seek(f); else tick.at(f, undefined) }
   useLayoutEffect(() => { if (now && tick.f !== from) seek(from) }, [now])
@@ -117,7 +119,7 @@ function Both(props: ItemProps & { two: Two }) {
         <div class="w-pic" {...taps}>
           {both ? <div class={there ? 'w-films there' : 'w-films'}>
             {([[ea, sa, ma!.posterUrl ?? pa], [eb, sb, mb!.posterUrl ?? pb]] as const).map(([el, src, still], i) => <div key={i}>{still && !there ? <Poster url={still} /> : null}<video disableRemotePlayback ref={el} src={src} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
-          </div> : box ? <><TrackArt line={lap} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
+          </div> : box ? props.film || now ? <Later load={ride} with={{ lap, other: against.line ?? null, corners: two.corners, tick, tall: !props.wide }} hold={<TrackArt line={lap} {...room} />} /> : <TrackArt line={lap} {...room} /> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />
         {now && !play ? <span class="w-paused" aria-hidden="true"><Icon name="play" fill size={36} /></span> : null}
