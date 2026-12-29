@@ -20,8 +20,12 @@ stdlib only, so the aggregate job runs it on a bare ubuntu runner with no pixi a
                         same digest) seen by all, shards 1..N each present once, every record ok and
                         re-checked against its own plan, no name in two shards, and the union of
                         what ran equal to the listing BY DIGEST, so names, not a count.
+  proved                on a push to main: whether the pull request that brought this commit has
+                        tested this very tree. If so it prints that run's id, and the shards are not
+                        run again; whatever is missing, red, of another tree or unclear: they run.
   verdict DIR           the required check's whole decision: every shard succeeded, `long` succeeded
-                        (or was skipped, on a pull request only), and `verify` holds.
+                        (or was skipped, on a pull request only), and `verify` holds. With the id
+                        from `proved`, on a push only: the records are that run's, each of this tree.
   refresh-costs LOG...  rewrite tests/ci_costs.txt with each registration's median over several
                         CI runs' logs (its header says when).
 
@@ -53,6 +57,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import tomllib
 import xml.etree.ElementTree as ET
 
@@ -368,12 +373,22 @@ EVENTS = ("pull_request", "push", "schedule", "workflow_dispatch")
 
 
 def verdict_problems(event: str, shard_result: str, long_result: str,
-                     records: list[dict] | None) -> list[str]:
+                     records: list[dict] | None, proved_by: str = "",
+                     tree: str | None = None) -> list[str]:
     """The ONE required check's whole decision. Every shard must have succeeded; the long tier must
     have succeeded, or — on a pull request only, where it never runs — been skipped; and the
-    shards' records must prove a partition of the suite (`verify_problems`). Anything else fails."""
+    shards' records must prove a partition of the suite (`verify_problems`). Anything else fails.
+    `proved_by`: the run whose records these are, when the shards were not run again (`proved`).
+    Then, on a push only, they must have been SKIPPED, and each record must be of `tree`, the tree
+    checked out here: the same proof, from the run that made it."""
     problems = []
-    if shard_result != "success":
+    if proved_by:
+        if event != "push":
+            problems.append(f"a {event} run runs its own shards; it cannot rest on run {proved_by}")
+        if shard_result != "skipped":
+            problems.append(f"the shards are {shard_result}, though run {proved_by} stands for them")
+        problems += tree_problems(records or [], tree)
+    elif shard_result != "success":
         problems.append(f"the test shards did not all succeed: {shard_result}")
     allowed = ("success", "skipped") if event == "pull_request" else ("success",)
     if long_result not in allowed:
@@ -381,6 +396,56 @@ def verdict_problems(event: str, shard_result: str, long_result: str,
                         f"(accepted: {', '.join(allowed)})")
     problems += verify_problems(records or [])
     return problems
+
+
+# ------------------------------------------------------------------------------ proved before
+#: What the shards of main's own runs leave behind for the next: the compiler's and the recordings'
+#: caches, which no other run saves. A merge that touches what fills them runs the shards, so the
+#: next pull request finds them filled. This file and the workflow with them: when in doubt, run.
+CACHE_SOURCES = re.compile(r"^(pixi\.lock|pyproject\.toml|\.gitmodules|CMake|pacer/|bindings/|3rdparty/"
+                           r"|studio/dev/(synth_|make_demo)|tests/_ci_|tests/ci_costs\.txt|tests/CMakeLists\.txt|\.github/workflows/ci\.yml)")
+
+
+def git(*args: str) -> str | None:
+    """What git says here, or None: never a reason to fail, always one to run the shards."""
+    try:
+        r = subprocess.run(["git", *args], cwd=_REPO, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def tree_problems(records: list[dict], tree: str | None) -> list[str]:
+    """Why these records say nothing of `tree`: each names the tree its shard had checked out."""
+    if not tree:
+        return ["the tree checked out here is not known"]
+    return [f"shard {r.get('shard')} tested tree {str(r.get('tree'))[:12]}, and this is {tree[:12]}"
+            for r in records if r.get("tree") != tree]
+
+
+def not_proved(event: str, ref: str, tree: str | None, changed: list[str] | None,
+               runs: list[dict] | None, records: list[dict], lock: str,
+               caches: list[str] | None) -> str:
+    """Why the shards have to run on this push, or "" when the newest run of the pull request that
+    brought it has proved this very tree. `changed`: the files this push brought to main; `runs`:
+    that head's pull-request runs, newest first; `records`: the newest one's; `caches`: the keys
+    main has saved, of which those for this `lock` must be there: the run that was to fill them may
+    have been cut off by the next merge."""
+    if event != "push" or ref != "refs/heads/main":
+        return f"a {event} on {ref} runs its own"
+    if changed is None:
+        return "what this push changed is not known"
+    fills = [f for f in changed if CACHE_SOURCES.search(f)]
+    if fills:
+        return f"{fills[0]} changed, and main's shards fill the caches made from it"
+    for kind in ("ccache", *(f"synth-{k}" for k in range(1, max([r.get("of") or 1 for r in records] or [1]) + 1))):
+        if not lock or not any(c.startswith(f"{kind}-{lock}-") for c in caches or []):
+            return f"main has no cache {kind} for this pixi.lock, and its shards are what fills it"
+    if not runs:
+        return "no pull request's run of the merged commit is known"
+    if runs[0].get("status") != "completed" or runs[0].get("conclusion") != "success":
+        return f"the newest run of it, {runs[0].get('id')}, is {runs[0].get('conclusion') or runs[0].get('status')}"
+    return "; ".join((tree_problems(records, tree) + verify_problems(records))[:3])
 
 
 def read_records(directory: str) -> list[dict]:
@@ -572,7 +637,8 @@ def _cmd_record(a) -> int:
         rec = json.load(f)
     ran, skipped, bad = junit_results(a.junit)
     problems = record_problems(rec, ran, bad)
-    rec.update(ran=ran, skipped=skipped, bad=bad, ok=not problems, problems=problems)
+    rec.update(ran=ran, skipped=skipped, bad=bad, ok=not problems, problems=problems,
+               tree=git("rev-parse", "HEAD^{tree}"))
     with open(a.json, "w", encoding="utf-8") as f:
         json.dump(rec, f, indent=1)
     print(f"shard {rec['shard']}/{rec['of']}: {len(ran)} registrations ran ({len(skipped)} "
@@ -584,22 +650,79 @@ def _cmd_record(a) -> int:
     return 0
 
 
-def _report(records: list[dict], problems: list[str]) -> int:
+def _summary(text: str) -> None:
+    print(text)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+
+def _run_url(run: str) -> str:
+    return (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+            f"{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{run}")
+
+
+def _cmd_proved(a) -> int:
+    """Asks GitHub for the run that tested the merged commit and reads its records. It exits 0
+    whatever it finds, and gives a run only when nothing speaks against it."""
+    repo, head = os.environ.get("GITHUB_REPOSITORY", ""), git("rev-parse", "HEAD^2")
+    runs, records = None, []
+    if head:
+        try:
+            got = subprocess.run(["gh", "api", f"repos/{repo}/actions/workflows/ci.yml/runs?head_sha={head}"
+                                  "&event=pull_request&per_page=5"], capture_output=True, text=True,
+                                 timeout=60, check=True)
+            runs = json.loads(got.stdout)["workflow_runs"]
+            if runs:
+                with tempfile.TemporaryDirectory() as d:
+                    subprocess.run(["gh", "run", "download", str(runs[0]["id"]), "--repo", repo,
+                                    "--pattern", "shard-*", "--dir", d],
+                                   capture_output=True, text=True, timeout=120, check=True)
+                    records = [r for sub in sorted(os.listdir(d)) for r in read_records(os.path.join(d, sub))]
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+            print(f"asking for the pull request's run: {type(e).__name__}: {e} {getattr(e, 'stderr', None) or ''}")
+    lock, caches = os.environ.get("LOCK", ""), None
+    try:
+        got = subprocess.run(["gh", "api", f"repos/{repo}/actions/caches?ref=refs/heads/main&per_page=100"
+                              "&sort=created_at", "--jq", ".actions_caches[].key"],
+                             capture_output=True, text=True, timeout=60, check=True)
+        caches = got.stdout.split()
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"asking for main's caches: {type(e).__name__}: {e} {getattr(e, 'stderr', None) or ''}")
+    changed = git("diff", "--no-renames", "--name-only", "HEAD^1", "HEAD")
+    tree = git("rev-parse", "HEAD^{tree}")
+    try:
+        why = not_proved(a.event, a.ref, tree, None if changed is None else changed.splitlines(),
+                         runs, records, lock, caches)
+    except (KeyError, TypeError, AttributeError, IndexError) as e:
+        why = f"its records cannot be read: {type(e).__name__}: {e}"
+    run = "" if why else str(runs[0]["id"])
+    _summary(f"### The test shards are not run again\n\nThe pull request's run {_run_url(run)} tested this "
+             f"very tree, {tree}, in {len(records)} shards, each of its registrations once. The required "
+             "check proves it once more from that run's records." if run else
+             f"### The test shards run\n\nNot proved by a pull request: {why}.")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(f"run={run}\n")
+    return 0
+
+
+def _report(records: list[dict], problems: list[str], proved_by: str = "") -> int:
     rows = [f"| {r['shard']}/{r['of']} | {len(r.get('ran', []))} | {len(r.get('skipped', []))} "
             f"| {r.get('planned_s', '')} |" for r in sorted(records, key=lambda r: r["shard"])]
     skipped = sorted(s for r in records for s in r.get("skipped", []))
     total = records[0]["total"] if records else 0
-    report = ["### Test shards", "", "| shard | ran | skipped | planned test-s |", "|---|---|---|---|",
+    report = ["### Test shards", "",
+              *([f"**Not run again here.** These records are of {_run_url(proved_by)}, the pull "
+                 "request's run of this very tree.", ""] if proved_by else []), "| shard | ran | skipped | planned test-s |", "|---|---|---|---|",
               *rows, "", f"**{sum(len(r.get('ran', [])) for r in records)} of {total}** "
               "registrations ran, each in exactly one shard." if not problems else
               "**FAILED:** " + "; ".join(problems), "",
               f"<details><summary>Skipped by name ({len(skipped)})</summary>", "",
               *[f"- `{s}`" for s in skipped], "", "</details>"]
-    print("\n".join(report))
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write("\n".join(report) + "\n")
+    _summary("\n".join(report))
     if problems:
         print("::error::" + "; ".join(problems))
         return 1
@@ -613,7 +736,8 @@ def _cmd_verify(a) -> int:
 
 def _cmd_verdict(a) -> int:
     records = read_records(a.dir)
-    return _report(records, verdict_problems(a.event, a.shard_result, a.long_result, records))
+    return _report(records, verdict_problems(a.event, a.shard_result, a.long_result, records,
+                                             a.proved_by, git("rev-parse", "HEAD^{tree}")), a.proved_by)
 
 
 def _cmd_refresh(a) -> int:
@@ -659,7 +783,11 @@ def main(argv: list[str] | None = None) -> int:
     vd.add_argument("--event", required=True, choices=EVENTS)
     vd.add_argument("--shard-result", required=True, choices=RESULTS)
     vd.add_argument("--long-result", required=True, choices=RESULTS)
+    vd.add_argument("--proved-by", default="", help="the run `proved` gave, or nothing")
     vd.add_argument("dir")
+    pv = sub.add_parser("proved", help="on main: the pull request's run that tested this very tree")
+    pv.add_argument("--event", required=True)
+    pv.add_argument("--ref", required=True)
     rf = sub.add_parser("refresh-costs", help="rewrite the cost file from a CI log")
     rf.add_argument("log", nargs="+", help="`gh run view <id> --log` dumps of several runs (each "
                     "registration gets its median), or - for one on stdin")
@@ -667,7 +795,7 @@ def main(argv: list[str] | None = None) -> int:
     rf.add_argument("--costs", default=COST_FILE)
     a = p.parse_args(argv)
     return {"plan": _cmd_plan, "record": _cmd_record, "verify": _cmd_verify,
-            "verdict": _cmd_verdict, "refresh-costs": _cmd_refresh}[a.cmd](a)
+            "verdict": _cmd_verdict, "proved": _cmd_proved, "refresh-costs": _cmd_refresh}[a.cmd](a)
 
 
 if __name__ == "__main__":

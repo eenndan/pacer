@@ -106,3 +106,8 @@
 - A duel whose leader wins no single corner says so and where the lead is, not "quicker in 0".
 - Picking the first of two laps to compare no longer moves the next one from under your thumb.
 - Lining up a film without GPS no longer takes the other driver's lap time for your own.
+- Watch without a film is the lap driven: two karts on the track, with a camera that goes along.
+- Watch and Explore no longer show one track over and over while nobody has put up a film.
+- Explore says whose each lap is, and "Video" says so when nobody has put up a film yet.
+- The puzzle shows its answer without an account, and says "quicker" and "slower" for each corner.
+- A lap's page keeps the picture it was opened by.

@@ -66,8 +66,8 @@ export interface CommentsProps {
 
 const ORDERS: [Order, string][] = [['top', 'Top'], ['new', 'Newest'], ['lap', 'Along the lap']]
 const QUICK = ['🔥', '👏', '😮', '😂', '🏁', '💜']
-/** A corner is named in it. Whether there is one of that number is seen by what this brings. */
-const NAMES = /\b[CT]\d|\b(?:turn|corner) ?\d/i, asReview = () => import('../reviews/AsReview')
+/** A corner is named in it. */
+const NAMES = /\b[CT]\d|\b(?:turn|corner) ?\d/i, advice = () => import('../reviews/Advice')
 const FIRST = 2   // of the answers, before "View more"
 const PENDING = '…'
 const picture = () => import('../place/DrawnPicture')
@@ -278,6 +278,7 @@ export default function Comments(props: CommentsProps) {
               {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
             </div>
           ) : null}
+          {import.meta.env.VITE_ONLINE && me && !pending && own !== mine && !post.demo && !post.source && (c.atM !== undefined || NAMES.test(c.text)) ? <Later quiet load={advice} with={{ post, c, corners, me }} /> : null}
           {fresh?.id === c.id ? <p class="cm-told"><Icon name="check" size={12} />Posted. {fresh.name} sees new comments in Activity.</p> : null}
           {pending ? null : (
             <div class="cm-does">
@@ -325,7 +326,6 @@ export default function Comments(props: CommentsProps) {
               </div>
             ) : null}
           {post.source ? <p class="k-meta cm-kept">Kept here. {post.author.name} won't see it: send them a file.</p> : null}
-          {import.meta.env.VITE_ONLINE && me && !answered && !drawn && post.author.id !== me.id && !post.demo && !post.source && text.length > 24 && NAMES.test(text) ? <Later quiet load={asReview} with={{ post, corners, text, done: sent }} /> : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text && stood.current === null) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}

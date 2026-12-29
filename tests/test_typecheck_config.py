@@ -175,7 +175,8 @@ def test_the_task_the_pin_and_the_ci_step():
     assert not problems, "\n".join(problems)
     # Each rule bites on a planted copy of the workflow.
     plants = {
-        "the required check stops needing the shards": ("needs: [shard, long]", "needs: [long]"),
+        "the required check stops needing the shards": ("needs: [proved, shard, long]",
+                                                        "needs: [proved, long]"),
         "typecheck in a shard the matrix lacks": (
             "        if: matrix.shard == 1\n        run: pixi run typecheck",
             "        if: matrix.shard == 9\n        run: pixi run typecheck"),
