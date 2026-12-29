@@ -37,7 +37,7 @@ export default function Notice({ q }: PageProps) {
   return (
     <form class="si nt" onSubmit={(e) => void go(e)}>
       <div class="k-top"><Heading title="Report a problem" /></div>
-      <p class="k-meta">Something here that is against the law, that shows you without your consent, or a decision of ours you think is wrong. You need no account.</p>
+      <p class="k-meta">Something here that is against the law, that shows you or your child without your consent, or a decision of ours you think is wrong. You need no account.</p>
       <label>Where is it?<input required maxLength={500} placeholder="A link, or say where" value={where} onInput={(e) => { setWhere(e.currentTarget.value); say(null) }} /></label>
       <label>What is wrong with it?<textarea required rows={5} maxLength={3000} value={why} onInput={(e) => { setWhy(e.currentTarget.value); say(null) }} /></label>
       <label>Your name<input autocomplete="name" maxLength={100} value={name} onInput={(e) => setName(e.currentTarget.value)} /></label>

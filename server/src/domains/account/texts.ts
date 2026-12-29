@@ -37,6 +37,8 @@ async function use(c: Ctx, ticket: unknown, since: number): Promise<Whose> {
 }
 /** An account whose person does not accept: they may take everything out or close it, while it is not long ago that they showed who they are. */
 export async function refused(c: Ctx, ticket: unknown): Promise<{ id: string; at: number }> {
+  // Nobody has an account: what is here of their address goes with the ticket, however long they read (SRV-101).
+  if (typeof ticket === 'string' && await c.run(sql`DELETE FROM codes WHERE user_id IS NULL AND email = (SELECT email FROM codes WHERE hash = ${await hashOf(ticket)} AND purpose = 'texts' AND user_id IS NULL)`)) throw no('There is no account yet.')
   const { id, at } = await use(c, ticket, c.now - RECENT)
   if (!id) throw no('There is no account yet.')
   return { id, at }

@@ -27,6 +27,6 @@ export default function Waits({ others }: { others: number }) {
   if (!d.all.length && (others || !d.none)) return null
   return <section class="ac-asks" aria-label="Questions to you">
     {d.all.length ? <>{others ? null : <h2 class="k-head">Waiting for your answer</h2>}<ol>{d.all.map((o) => <li key={`${o.href} ${o.text}`}><a class="ac-face" href={to.user(o.who.handle)} aria-label={o.who.name}><Avatar user={o.who} size={44} /></a><a class="ac-what" href={o.href}><span><b>{o.who.name}</b> {o.says === 'Asked you' ? 'asked you' : 'asks you in their review'}: <q>{o.text}</q></span><time>{ago(o.at, Date.now())}</time></a>{o.note ? <button type="button" class="k-btn small ac-strong" aria-haspopup="dialog" onClick={() => void import('../reviews/tell').then((m) => m.tellThem({ id: o.note!.id, text: o.text }, o.who)).catch((e) => toast(lineOf(e), { bad: true }))}>Answer</button> : <a class="k-btn small ac-strong" href={o.href}>Answer</a>}</li>)}</ol></>
-      : <p class="k-meta" style={{ minHeight: '20px' }}>Nobody is waiting for an answer from you.</p>}
+      : <p class="k-meta" style={{ minHeight: '20px' }}>No question waits for you in a conversation, a review or a duel.</p>}
   </section>
 }

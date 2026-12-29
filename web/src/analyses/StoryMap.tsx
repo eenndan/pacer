@@ -42,7 +42,7 @@ export function StoryMap(props: {
   label: string
 }) {
   const { cmp, notes, tool } = props, seat = useContext(Seat), on = props.on ?? null, ref = cmp.laps[REF]!.lap, lap = cmp.laps[LAP]!.lap
-  const s = useRef({ view: null as MapAt | null, w: 0, h: 0, at: 0, live: null as NoteMark | null, stop: () => {} }).current
+  const s = useRef({ view: null as MapAt | null, w: 0, h: 0, at: 0, live: null as NoteMark | null, first: null as NoteMark | null, stop: () => {} }).current
   const note = on === null ? undefined : notes[on]
   const window: Span = useMemo(() => {
     if (!note || props.close === false) return [0, 1]
@@ -65,6 +65,7 @@ export function StoryMap(props: {
   }, (ctx, size, ink) => {
     if (!s.view) return
     if (s.live) paintMark(ctx, size, ink, s.view, s.live, true)
+    else if (s.first && tool) paintMark(ctx, size, ink, s.view, { ...s.first, shape: 'ring' }, true)
     drawDots(ctx, size, ink, s.view, [ref, lap].map((l, slot) => ({ x: atFraction(l.x, s.at), y: atFraction(l.y, s.at), slot: slot && seat })), 9)
   }, [cmp, notes, on])
   useEffect(() => {
@@ -79,6 +80,7 @@ export function StoryMap(props: {
     return () => s.stop()
   }, [window])
 
+  useEffect(() => { s.first = null; layers.over() }, [tool, notes, on])
   const spot = (e: PointerEvent): [px: number, py: number] => { const r = layers.moving.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
   const metres = ([px, py]: [number, number]): [number, number] => { const { w, h } = layers.size(), v = s.view!, r = (n: number) => Math.round(n * 10) / 10; return [r((px - w / 2) / v.k + v.cx), r(v.cy - (py - h / 2) / v.k)] }
   const down = (e: PointerEvent) => {
@@ -100,10 +102,14 @@ export function StoryMap(props: {
     s.live = null
     if (!m) return
     layers.over()
-    // A tap is a ring of its usual size; an arrow needs a drag.
+    // A tap is a ring of its usual size; of an arrow it is where it begins, and the next where it points (SRV-105).
     const far = m.x2 === undefined ? 0 : Math.hypot(m.x2 - m.x, m.y2! - m.y) * s.view!.k
+    const was = s.first
+    s.first = null
     if (far > 10) props.onMark?.(m)
     else if (m.shape === 'ring') props.onMark?.({ shape: 'ring', x: m.x, y: m.y })
+    else if (was) props.onMark?.({ ...was, x2: m.x, y2: m.y })
+    else { s.first = m; layers.over() }
   }
   return (
     <div class={`an-map ${tool ? 'drawing' : ''}`}>

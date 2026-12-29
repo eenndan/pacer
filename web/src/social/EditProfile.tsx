@@ -55,4 +55,4 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
   )
 }
 export const openEditProfile = (user: User, onDone: () => void): void =>
-  void openSheet({ title: 'Edit profile' }, (close) => <ProfileForm user={user} onDone={() => { close(); onDone() }} />)
+  void openSheet({ title: 'Edit profile', typed: true }, (close) => <ProfileForm user={user} onDone={() => { close(); onDone() }} />)
