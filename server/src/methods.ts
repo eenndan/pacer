@@ -37,5 +37,5 @@ export const MORE = {
   notices: { about: 'reads', tell: 'writes' },
   ties: { bell: 'writes' },
   push: { key: 'reads', on: 'writes', off: 'writes', what: 'reads' },
-  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
+  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', mean: 'writes', back: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
 } as const
