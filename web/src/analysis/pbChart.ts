@@ -51,7 +51,7 @@ export function heats(pts: readonly PbSession[]): number[] {
   for (const g of groups) { const first = Math.min(...g); for (const i of g) out[i] = first }
   return out
 }
-const level = (gapS: number): boolean => Math.abs(gapS) < PRECISION_S
+export const level = (gapS: number): boolean => Math.abs(gapS) < PRECISION_S
 /** `pb_steps`: the points that set a personal best. The first only sets the bar. */
 export function steps(best: readonly number[], heat: readonly number[]): number[] {
   const out: number[] = [], seen = new Set<number>()

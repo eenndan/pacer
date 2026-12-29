@@ -4,10 +4,9 @@ import type { Session } from '../contracts'
 import { whoReads } from '../community/reader'
 import { readMine } from '../reviews/mine'
 import { spotsOf } from '../messages/places'
+import { numberAt } from './numberAt'
 
 const WORDS = 160
-/** The corner of a recording at a place of the lap, a part of it. Pure. */
-export const numberAt = (c: NonNullable<Session['corners']>, f: number): number | undefined => c.list.find((x) => f * c.refDistM >= x.startDist - 5 && f * c.refDistM <= x.endDist + 5)?.n
 export async function toldHere(then: Session, name: string | null, after: number, before: number): Promise<{ n: number; by: string; words: string } | null> {
   const who = await whoReads(), c = then.corners
   if (!who.me || !name || !c?.list.length || !(c.refDistM > 0)) return null
