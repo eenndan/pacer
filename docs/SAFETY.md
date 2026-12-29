@@ -87,7 +87,7 @@ Two agents that wrote none of it went at the five changes of SRV-98 on servers o
 - **Read and attacked a third time** (SRV-102, on #1638), and mended there: what somebody had taken back stayed in a report after they closed their account; what was said by voice stood in no report in words; words of somebody shut out could be had by reporting
   their id; a review by voice looked changed though nobody had; an Ogg of no sound was taken. What it found of older things ("Report a problem" by network and not by line, twenty junk reports that hide an earlier one's words, and more) is #1640's.
 - **Left as it is**: codes mailed to somebody who did not ask (below, 2), which Turnstile ends. Files have no limit a minute of their own without Cloudflare's: one person can ask for some 100,000 a day, about four cents, and to count them each minute would
-  cost more than they do. What a small question costs is counted by chance, one in fifty, so a day's end can be reached a little late.
+  cost more than they do. What a question costs is counted by chance, the dearer the likelier (one in two hundred at the least, SRV-99.32), so a day's end can be reached a little late.
 - **Not tried**: Cloudflare's own network, many thousands of followers, days on end.
 
 ## Open before it may be public, the worst first

@@ -12,14 +12,20 @@ export async function does(me, did) {
   const c = await did('comment under 4,000 others', 'social/comment', lap, `Said ${run}`)
   if (c) { await did('like that comment', 'social/likeComment', c.id, true); await did('change it', 'social/editComment', c.id, `Said again ${run}`); await did('delete it', 'social/deleteComment', c.id) }
   await did('react at a place', 'community/places/reactAt', lap, 100, 'fire')
-  await did('follow who 14,000 follow', 'social/follow', 'many_1', false)
+  // From the same beginning each time, and as it was at the end: in a store that is kept the second run began where the first had left it.
+  const followed = (await me.ask('social/user', 'many_1')).following, within = (await me.ask('more/clubs/top', 'many-club-1')).member
+  await me.ask('social/follow', 'many_1', true)
+  await did('follow no more who 14,000 follow', 'social/follow', 'many_1', false)
   await did('and again', 'social/follow', 'many_1', true)
   await did('mute them', 'social/mute', 'many_1', true)
   await did('and no more', 'social/mute', 'many_1', false)
   await did('block somebody', 'social/block', 'many_9', true)
   await did('and no more', 'social/block', 'many_9', false)
-  await did('join the largest club', 'social/joinClub', 'many-club-1', false)
+  await me.ask('social/joinClub', 'many-club-1', true)
+  await did('leave the largest club', 'social/joinClub', 'many-club-1', false)
   await did('and again', 'social/joinClub', 'many-club-1', true)
+  if (!followed) await me.ask('social/follow', 'many_1', false)
+  if (!within) await me.ask('social/joinClub', 'many-club-1', false)
   const at = Date.now(), ch = await did('make a challenge', 'social/makeChallenge', { title: `Try ${run}`, trackId: track, vehicleClass: 'Rental', startsAt: at, endsAt: at + 864e5 })
   const p = await did('share a lap at the fullest track', 'social/share', { key: `w-${run}`, track: { id: track }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: 'Rental', conditions: 'Dry', caption: '', visibility: 'public' })
   if (p) {

@@ -19,10 +19,10 @@ async function ask(who, path, body) {
   return r.ok ? JSON.parse(text).value : null
 }
 const say = (...a) => JSON.stringify(Object.fromEntries(a.map((v, i) => [i, v])))
-// What was driven at one of the sample's tracks goes round the invented ones that have its outline.
-const me = await as('many_7'), all = await me.ask('social/tracks'), line = JSON.stringify(all.find((t) => t.id === 'many-1').outline), given = (await me.ask('social/trackLaps', all.find((t) => !t.id.startsWith('many-') && JSON.stringify(t.outline) === line).id)).items.find((x) => !x.trace.logger), there = all.filter((t) => t.id.startsWith('many-') && JSON.stringify(t.outline) === line).map((t) => t.id)
+// What was driven at one of the sample's tracks goes round the invented ones that have its outline and its length: five of the busiest, so a lap costs here what it costs at the most.
+const me = await as('many_7'), all = await me.ask('social/tracks'), line = JSON.stringify(all.find((t) => t.id === 'many-1').outline), given = (await me.ask('social/trackLaps', all.find((t) => !t.id.startsWith('many-') && JSON.stringify(t.outline) === line).id)).items.find((x) => !x.trace.logger), length = all.find((t) => t.id === 'many-1').lengthM, there = all.filter((t) => t.id.startsWith('many-') && JSON.stringify(t.outline) === line && Math.abs(t.lengthM / length - 1) < 0.05).map((t) => t.id)
 let shared = 0
-const share = (who) => ask(who, 'social/share', say({ key: `sun-${Math.random().toString(36).slice(2)}`, track: { id: there[Math.floor(there.length * Math.random() ** 3)] }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: one(['Rental', 'Junior', 'Senior', 'Shifter']), conditions: 'Dry', caption: '', visibility: 'public' })).then((v) => { if (v) shared++ })
+const share = (who) => ask(who, 'social/share', say({ key: `sun-${Math.random().toString(36).slice(2)}`, track: { id: one(there) }, lapTimeS: Math.round(given.trace.t.at(-1) * 1000) / 1000, trace: given.trace, vehicleClass: one(['Rental', 'Junior', 'Senior', 'Shifter']), conditions: 'Dry', caption: '', visibility: 'public' })).then((v) => { if (v) shared++ })
 const low = (n) => 1 + Math.floor(n * Math.random() ** 3)
 /** What somebody does, so often an evening. */
 const DOES = [[laps / 100, share], [6, (w) => ask(w, 'social/like', say(`many-${low(200000)}`, true))], [0.6, (w) => ask(w, 'social/comment', say(`many-${low(200000)}`, 'Good lap'))], [0.3, (w) => ask(w, 'social/follow', say(`many_${low(20000)}`, true))], [0.5, (w) => ask(w, 'community/places/reactAt', say(`many-${low(200000)}`, 100, 'fire'))]]

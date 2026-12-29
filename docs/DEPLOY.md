@@ -177,7 +177,7 @@ address with one limit. Two things of our own could still spoil it: another Work
 | `server/scripts/seed.ts` | 210 invented laps and their drivers | not to be run on a real database. Tracks then start empty; the sample's have `sample = 1` |
 | `server/scripts/staff.mjs`, `keep.mjs` | write to a local file | the first staff by step 8; backups as in section 7 |
 | `server/migrations/` | applied at each start | `wrangler d1 migrations apply --remote` before the Worker that needs them; each one must also suit the Worker before it. A Worker made by `release.mjs` knows the names of its own (`NEEDS`), and answers 503 until all are there |
-| `server/src/limit.ts` | every tenth question writes a row in D1 | something in front of it (sections 5 and 8) |
+| `server/src/limit.ts` | every twentieth question writes a row in D1 | something in front of it (sections 5 and 8) |
 | clips up to 100 MB in one request | no limit locally | exactly the most that Cloudflare's Free and Pro plans take in one request: larger ones would need uploads in parts |
 | cron, every quarter of an hour | by hand under `wrangler dev` | runs by itself; when it has stopped or a step of it failed, staff is told by mail, also by whoever asks something next ("What goes wrong") |
 | the page's words | "on this server", the account without mail | read all of it once as a stranger; links to the terms and the privacy text in settings (sign-in has them) |
@@ -206,7 +206,7 @@ signs in twice by mail, that nothing is deleted, and that a new version comes ou
 | the same after a year (4.8 TB / 47.5 TB) | about $90 | about $880 |
 | **in all, first month → after a year** | **about $12 → $95** | **about $110 → $915** |
 
-**For 100, 1,000 and 20,000 drivers** (SRV-99, 2026-12-29, measured anew, *an estimate* all the same): $5.5, $13 and $275 in the first month, $13, $92 and $1,870 in the twelfth, nearly all of it clips. Line by line, with what is supposed:
+**For 100, 1,000 and 20,000 drivers** (SRV-99, 2026-12-29, measured anew, *an estimate* all the same): @@ Line by line, with what is supposed:
 [many-drivers.md](research/many-drivers.md), "A Sunday evening, a race day, and what a month costs"; to suppose something else: `node server/scripts/month.mjs`.
 
 **A day of 20,000 drivers** (SRV-99, 2026-12-28): each spends one long evening (`web/scripts/online/spent.mjs`: 18 pages, some 380 questions and 390 files, on a store of 20,000 drivers), by D1's prices without what the plan has of it. *Estimate*: such a day is
