@@ -10,9 +10,10 @@ let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : ` ${JSON.stringify(more)}`}`) }
 /** What Vite gives as an address (`…?url`, `…?worker&url`): none of it is used here. */
 const addresses = { name: 'addresses', setup(b) { b.onResolve({ filter: /\?/ }, (a) => ({ path: a.path, namespace: 'address' })); b.onLoad({ filter: /./, namespace: 'address' }, () => ({ contents: "export default ''" })) } }
-const js = (await build({ stdin: { contents: `import { ask } from './online/wire'\nimport { left } from './online/seen'\nwindow.T = { ask, left }`, resolveDir: web, loader: 'ts' },
+const js = (await build({ stdin: { contents: `import { ask } from './online/wire'\nimport { left } from './online/seen'\nimport { line, listen, onTold } from './online/live'\nwindow.T = { ask, left, line, listen, words: [] }; onTold((m) => window.T.words.push(m))`, resolveDir: web, loader: 'ts' },
   bundle: true, write: false, logLevel: 'error', format: 'iife', target: 'chrome120', jsx: 'automatic', jsxImportSource: 'preact', define: { 'import.meta.env.VITE_ONLINE': '"1"', 'import.meta.env': '{}', 'import.meta.url': '"http://x/"' }, loader: { '.css': 'empty' }, plugins: [addresses] })).outputFiles[0].text
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] }), DUE = 'pacer.online.due.'
+// The page is made here and comes from no address, so Chrome takes the server on this machine for a neighbour it may not open a line to.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1', '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets'] }), DUE = 'pacer.online.due.'
 try {
   const ctx = await browser.newContext({ serviceWorkers: 'block' })
   await ctx.route('**/pressed.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body><script src="/pressed.js"></script>' }))
@@ -31,6 +32,31 @@ try {
   await say(page, 'social/me')
   const follows = async () => (await ask('social/user', author)).following, thread = (await ask('community/messages/startThread', [other.handle])).id
   const texts = async () => (await ask('community/messages/messages', thread)).items.map((m) => m.text)
+  { // What is on its way when something is written is asked anew, for the page is to show it; not so when only one's own settings go up, which they do by themselves beside whatever is opened (SRV-94).
+    let n = 0, held = []
+    await page.evaluate(() => window.T.listen()); await page.waitForFunction(() => window.T.line())
+    await page.route('**/api/social/post', async (r) => { n++; await new Promise((go) => held.push(go)); await r.continue().catch(() => {}) })
+    const twice = async (path, ...args) => {
+      n = 0; held = []
+      const one = say(page, 'social/post', 's1'); await until(async () => n === 1)
+      await say(page, path, ...args)
+      // By the server's word too, which this page has of what it sent itself.
+      if (path === 'more/kept/put') await page.waitForFunction(() => window.T.words.some((m) => m.names?.includes('kept')))
+      const two = say(page, 'social/post', 's1')
+      if (path === 'social/like') await until(async () => n === 2)
+      await page.waitForTimeout(400)   // nothing is to come: one more question
+      const asked = n
+      for (const go of held) go()
+      await Promise.all([one, two])
+      return asked
+    }
+    const kept = await twice('more/kept/put', [{ c: 'my-marks', id: 'hi', v: { id: 'hi', ver: 1, v: '1' }, at: Date.now() }], me.id)
+    ok('one’s own settings go up, and what is on its way is not asked twice', kept === 1, kept)
+    const liked = await twice('social/like', 's1', true)
+    ok('something is liked, and what is on its way is asked anew', liked === 2, liked)
+    await page.unroute('**/api/social/post')
+    await ask('social/like', 's1', false)
+  }
 
   { // The first is taken, and hangs; the second is pressed meanwhile.
     await page.route('**/api/social/follow', async (r) => { await r.fetch(); await new Promise((ok) => setTimeout(ok, 1500)); await r.abort() }, { times: 1 })
@@ -66,25 +92,6 @@ try {
     await old.close()
     ok('one that the closed page still held is sent all the same', !before && await until(async () => (await texts()).includes('Held'), 12_000), [before, await texts()])
     await next.close()
-  }
-  { // What is on its way when something is written is asked anew, for the page is to show it; not so when only one's own settings go up, which they do by themselves beside whatever is opened (SRV-94).
-    let n = 0, held = []
-    await page.route('**/api/social/post', async (r) => { n++; await new Promise((go) => held.push(go)); await r.continue().catch(() => {}) })
-    const twice = async (path, ...args) => {
-      n = 0; held = []
-      const one = say(page, 'social/post', 's1'); await until(async () => n === 1)
-      await say(page, path, ...args)
-      const two = say(page, 'social/post', 's1'); await page.waitForTimeout(400)   // nothing is to come: a second question
-      const asked = n
-      for (const go of held) go()
-      await Promise.all([one, two])
-      return asked
-    }
-    const kept = await twice('more/kept/put', [{ c: 'my-marks', id: 'hi', v: { id: 'hi', ver: 1, v: '1' }, at: Date.now() }], me.id)
-    ok('one’s own settings go up, and what is on its way is not asked twice', kept === 1, kept)
-    const liked = await twice('social/like', 's1', true)
-    ok('something is liked, and what is on its way is asked anew', liked === 2, liked)
-    await page.unroute('**/api/social/post')
   }
   { // How a thing is to be: right now, or not at all.
     await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })

@@ -88,7 +88,8 @@ const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeRe
 /** A person's own settings and marks go up by themselves, beside whatever is opened: of what is asked, only Activity goes by them (server/src/domains/activity.ts). Taken for a write like others, all that was on
  *  its way was asked a second time, the lap one opens too (SRV-94). */
 const KEEPS = 'more/kept/put', BY_KEPT = / social\/(activity|unread)\b/
-const wrote = (path: string): void => { if (path !== KEEPS) return changed(); for (const k of [...going.keys()]) if (BY_KEPT.test(k)) going.delete(k) }
+export const keptChanged = (): void => { for (const k of [...going.keys()]) if (BY_KEPT.test(k)) going.delete(k) }
+const wrote = (path: string): void => (path === KEEPS ? keptChanged() : changed())
 export const changed = (): void => { going.clear(); dispatchEvent(new Event('pacer:changed')) }   // and what was asked ahead for a page to come goes too (social/kept.ts, SRV-96)
 addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back
 /** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
