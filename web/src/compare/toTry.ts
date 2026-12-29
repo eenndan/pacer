@@ -133,7 +133,7 @@ export function whereAt(a: CompareAnswer, me: number, them: number, name: string
     return { head: `You lose most ${placed(x)}`, says: ms > gap + 5 ? `${s(ms)} s against ${name}${elsewhere(ms, gap, true)}.${third ? rest : ''}` : `${!third && ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name}.${rest}`, at: { name: place, x: { ...x, ms } }, how: x.run ? howSays(howAt(a, x.run.span, me, them), name) : undefined }
   }
   const thin = thinIn(a, me, them)
-  return thin ? { head: `You may lose it ${thin[0]}`, says: `${s(gap)} s against ${name}. ${s(thin[1])} s shows there, where GPS is sure only from ${s(thin[2])} s.` /* "GPS can tell from 0.07 s" stands above, of the lap */, at: null }
+  return thin ? { head: `You may lose it ${thin[0]}`, says: `${s(gap)} s against ${name}. ${s(thin[1])} s shows there, where GPS is sure only from ${s(thin[2])} s.` /* of a near one "GPS can tell from 0.07 s" stands above, of the lap */, at: null }
     : { head: 'You lose a little everywhere', says: `${s(gap)} s against ${name}, and no one place is enough for GPS to tell.`, at: null }
 }
 /** The stretch where `me` lost the most to `them` though GPS is sure of no part of it: the curve is red there, and "nowhere" alone was not believed (SRV-104.34). null: under what any two laps are apart by. */

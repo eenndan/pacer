@@ -1,4 +1,5 @@
 // 6 Reviews (community.md §4.6). Collections: `review-asks`, `reviews`, `review-marks`.
+import { ASKED_MOST } from '../../reviews/limits'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapRef } from '../../social/contracts'
 import { ranked } from '../../social/maths'
@@ -65,7 +66,7 @@ export async function askReview(d: ReviewAsk): Promise<ReviewRequest> {
   if (people.some((id) => byFile({ id }))) throw no('Whoever came in a lap file reads no requests here. Send them a file.')
   if (lap.visibility === 'private') throw no('Only you can see this lap. Let others see it first.')
   if (lap.visibility === 'followers' && (d.to.anyone || d.to.clubId || people.some((id) => !r.follows(id, r.id)))) throw no('Only followers can see this lap: ask one of them.')
-  if ((d.corners?.length ?? 0) > 3 || people.length > 3) throw no('Three corners and three drivers at most.')
+  if ((d.corners?.length ?? 0) > ASKED_MOST || people.length > 3) throw no(`${ASKED_MOST} corners and three drivers at most.`)
   if (!people.length && !d.to.clubId && !d.to.anyone) throw no('Choose whom to ask.')
   const id = newId('rq', d.key), ask = words(d.ask, 200, 'Ask one question.')
   await asks.change(id, (was) => was ?? { id, by: r.id, postId: d.postId, ...(d.vs ? { vs: d.vs } : {}), ask, corners: [...new Set(d.corners ?? [])], ...(people.length ? { people } : {}), ...(d.to.clubId ? { clubId: d.to.clubId } : {}), ...(d.to.anyone ? { anyone: true as const } : {}), at: Date.now() })

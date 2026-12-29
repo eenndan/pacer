@@ -69,9 +69,9 @@ export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; 
 }
 
 /** Every lap there is at one track. `taken`: which are on the table. */
-export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
+export function LapsOf(props: { trackId: string; /** The lists stay as they are when `focus` comes: with one picked, others were put in over the next, and it slid from under the thumb (SRV-101). */ still?: boolean; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
   const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
-  const had = useRef<{ at: string; data: Awaited<ReturnType<typeof groupsAt>> } | null>(null), asked = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id])
+  const had = useRef<{ at: string; data: Awaited<ReturnType<typeof groupsAt>> } | null>(null), beside = props.still ? null : focus, asked = useAsync(() => groupsAt(trackId, beside), [trackId, beside?.id])
   // The rows stay while they are asked for anew, for another lap: they went, and the list with them to its top.
   if (asked.data) had.current = { at: trackId, data: asked.data }
   const got = asked.data || asked.error || had.current?.at !== trackId ? asked : { ...asked, data: had.current.data }, local = useAsync(async () => {
@@ -96,7 +96,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   }
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
   // Of two laps of one's own recording the next one mostly comes from there too (SRV-73).
-  const own = local.data ?? [], here = focus?.id.startsWith('open-')
+  const own = local.data ?? [], here = beside?.id.startsWith('open-')
   const groups = got.data ? [...(here ? own : []), ...got.data.groups.slice(0, 3), ...(here ? [] : own), got.data.groups[3]!, { name: 'Leaderboard', laps: named.data ?? classBoard.data?.laps ?? board }] : []
   const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const mine = got.data?.groups[0]!.laps ?? []
@@ -171,7 +171,7 @@ function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void; /
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : props.onOne ? 'Pick a lap' : 'Pick the first lap'}</span></div>
     {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
-      : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
+      : <LapsOf still trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
     {/* Last: it came in over the list as one picked, and moved it under the thumb (SRV-101). */}
     {one ? <VideoRow slot={one} onFile={props.close} /> : null}
   </>

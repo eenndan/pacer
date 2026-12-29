@@ -24,3 +24,5 @@
 .ac-chase { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4) var(--s4); } .ac-chase p { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; } .ac-chase p > b { display: block; font-weight: 650; } .ac-chase p > span { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }
 .ac-open { display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s4); border-top: 1px solid var(--hair); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; } .ac-open > span { flex: 1; } .ac-open:hover { background: var(--sf2); text-decoration: none; }
 .ac-sure { margin: var(--s3) 0 0; }
+/* With a mouse nothing says that a row goes on: its fourth card was cut through, beside a window half empty (SRV-101). */
+@media (min-width: 768px) { .ac-near > .fd-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; } .ac .ac-near .fd-person { width: auto; } .ac .ac-near .fd-person:nth-child(n + 7) { display: none; } }

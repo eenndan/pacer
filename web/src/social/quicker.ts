@@ -18,13 +18,15 @@ export function whoSaid(a: string, b: string, s: number, level?: number, at = ''
   const { says, near } = clockSaid(a, b, s, level, { at })
   return near ? `${says}, ${UNSURE}` : says
 }
+/** So many times over what GPS can tell nobody doubts it. "Sure: GPS can tell from 0.07 s", which is of the lap, stood over "0.076 s in C6, too close to tell", and was held against it in every round (SRV-101, SRV-104.35). */
+const CLEAR = 2
 /** How sure it is, once, in a line under it where two laps are compared: three of three looked for that of a gap that GPS can tell, and gave up (SRV-104.17). */
 export function sureSaid(s: number, level: number): string {
   if (same(s)) return ''
   // To the thousandth where two figures would put it on the other side of the gap: "0.342 s, and it can tell from 0.34".
   const near = isLevel(s, level), from = `${level.toFixed(near === isLevel(s, Number(level.toFixed(2))) ? 2 : 3)}\u00a0s`
   // The doubt is the shorter of the two: where one takes the other's place it needs no more lines (SRV-83).
-  return near ? `${Of(UNSURE)} (under ${from}).` : `Over the whole lap. Sure: GPS can tell from ${from}.`
+  return near ? `${Of(UNSURE)} (under ${from}).` : Math.abs(s) >= CLEAR * level ? 'Over the whole lap. GPS is sure of that.' : `Over the whole lap. GPS can tell from ${from}.`
 }
 /** Of the one a card or a row is about: "0.146 s quicker than you at Heath Loop"; of a near one with the doubt behind it. */
 export const besideSaid = (s: number, level: number | undefined, whom: string, at = ''): string => `${same(s) ? `The same time as ${whom}` : `${secs(s)} ${s < 0 ? 'quicker' : 'slower'} than ${whom}`}${at && ` at ${at}`}${!same(s) && isLevel(s, level) ? `, ${UNSURE}` : ''}`
