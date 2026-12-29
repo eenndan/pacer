@@ -43,6 +43,7 @@ const CHECKS = {
   runs: [tsx, 'src/app/runs_check.ts'],
   oneday: [tsx, 'src/app/day_check.ts'],
   wander: [tsx, 'src/analysis/wander_check.ts'],
+  without: [tsx, 'src/analysis/without_check.ts'],
   open: [tsx, 'src/compare/open_check.ts'],
   drift: [tsx, 'src/compare/drift_check.ts'],
   two: [tsx, 'src/compare/two_check.ts'],

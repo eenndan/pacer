@@ -36,7 +36,7 @@ for (const [kind, phone] of (process.env.ONLY?.split(',').filter((k) => k !== 'b
   /** SRV-56: the video stands at the lap's line, and what is on it, the head, the table and the clock speak of one lap: nobody picked another. */
   const one = async (what, picked = false) => {
     await page.waitForTimeout(picked ? 700 : 1200)
-    const r = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return { head: /Lap (\S+) of/.exec(t('.head-of'))?.[1], label: t('.fs-lap').replace(/\s+/g, ' '), row: document.querySelector('.laps tr[aria-selected=true]')?.querySelector('th, td')?.textContent } })
+    const r = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return { head: /lap (\S+) of/i.exec(t('.head-of'))?.[1], label: t('.fs-lap').replace(/\s+/g, ' '), row: document.querySelector('.laps tr[aria-selected=true]')?.querySelector('th, td')?.textContent } })
     ok(`${name}, ${what}: ${picked ? '' : 'head, '}label and table have one lap, at its line (${r.head}, ${r.label}, ${r.row})`, !!r.head && (picked || r.row?.startsWith(r.head)) && r.label.startsWith(`LAP ${parseInt(r.row)} 0:00.0`))
   }
   try {

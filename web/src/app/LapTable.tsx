@@ -8,7 +8,7 @@
 // WEB-223: a column of its own for the laps on the chart (chartHands.ts puts its box there), what each lap can do behind "⋯" and
 // the right button (rowMenu.tsx, a chunk), the selected lap's own words under its row, and Dist and Entry on request.
 
-import { lapClicked } from './keys'
+import { atCorner, lapClicked } from './keys'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
@@ -142,6 +142,7 @@ export function LapTable(props: { session: Session }) {
                     if (l.valid) besideLap(l.n)
                     return
                   }
+                  if (atCorner.to(l.n)) return
                   store.set({ selectedLapN: l.n })
                   lapClicked(l.n) // the video plays this lap from its start (click keeps the activation)
                 }}

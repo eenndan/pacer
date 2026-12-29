@@ -14,6 +14,7 @@
 // VideoSync tells `onDrive` of every seek and play; `mine` marks the ones made here.
 
 import type { Session } from '../contracts'
+import { cornerGap } from '../analysis/readout'
 import { box, clipOf, framed, label, lapAt, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, passRefusal, quickestStatus, walk, window as stretch } from '../analysis/pass'
 import { clipEnd } from '../analysis/beside'
 import { placed } from '../analysis/delta'
@@ -22,9 +23,10 @@ import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import type { AtPass } from './atPass'
 import { THEME } from './canvas'
+import { U } from './format'
 import { type IconName, lineIcon } from './icons'
 import { type InSight, inSight } from './inSight'
-import { lapClicked } from './keys'
+import { atCorner, lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
 import { phone } from './panels'
 import './pass.css'
@@ -42,7 +44,7 @@ const NO_PASS = "Loop needs a pass playing: play one from Corners"
 export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & Partial<Pick<VideoSync, 'playWanted'>> & { toggleMute?(): boolean }
 
 interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
-interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
+interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement; frame: (way: number) => void }
 
 let ui: Ui | null = null
 let pass: Pass | null = null // what Loop and Slow are about
@@ -208,7 +210,7 @@ function begin(): void {
   if (!ui || !pass) return
   const p = pass, { vs } = ui, s = store.get().session!
   if (loop) ui.sync.stopAtT = Infinity
-  show(p, matchMedia('(pointer: coarse)').matches ? p.text : `${p.text} · Esc: whole lap`)   // a phone has no such key (SRV-100)
+  show(p, matchMedia('(pointer: coarse)').matches ? p.text : `${p.text}${p.key > 0 && !p.quick ? ' · ↓: next lap' : ''} · Esc: whole lap`)   // a phone has no such key (SRV-100)
   vs.removeAttribute('aria-disabled')
   void import('./atPass').then((m) => { if (pass === p) m.offer(vs, s, p.lapN, p.key) }).catch(() => {})
 }
@@ -270,20 +272,22 @@ function play(s: Session, key: number, lapN: number, clip: readonly [number, num
 }
 /** Stats ▸ Corners ▸ Quickest passes: row `r`'s play-order step `k`. */
 export const playQuickest = (s: Session, r: QuickestRow, k: number): void => play(s, r.key, r.laps[k]!, r.clips![k]!, quickestStatus(r, k), true)
+/** With how slow it was: that stood in a table of its own for each lap, and one went to and fro (SRV-103). A phone has no room for it. */
+const saidOf = (lapN: number, cid: number, at?: { timeS: number; minSpeed: number }): string => lapStatus(lapN, cid, at?.timeS ?? NaN).replace(/\)$/, at && !phone.matches ? ` s, slowest ${(at.minSpeed * U.kmh).toFixed(1)} ${U.speed})` : ')')
 /** A slow lap's cue: `media` is its note's clip. */
 export function playCue(s: Session, lapN: number, cid: number, media: readonly [number, number]): void {
   const no = lapRefusal(s, lapN, cid)
   if (no) return tell(no, true)
   const i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1, lap = s.laps.find((l) => l.n === lapN)
   const off = (t: number): number => lap!.startT + ((t - lap!.startMediaT) * (lap!.endT - lap!.startT)) / (lap!.endMediaT - lap!.startMediaT)
-  if (lap) play(s, cid, lapN, [off(media[0]), off(media[1])], lapStatus(lapN, cid, lap.corners?.[i]?.timeS ?? NaN))
+  if (lap) play(s, cid, lapN, [off(media[0]), off(media[1])], saidOf(lapN, cid, lap.corners?.[i]))
 }
 
 /** CentralView.play_lap_pass: lap `lapN`'s own pass through corner `cid`, or the line that says why not. */
 export function playLapPass(s: Session, lapN: number, cid: number): void {
   const no = passRefusal(s, lapN, cid), i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1
   if (no) return tell(no, true)
-  play(s, cid, lapN, clipOf(s, lapN, cid)!, lapStatus(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!.timeS))
+  play(s, cid, lapN, clipOf(s, lapN, cid)!, saidOf(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!))
 }
 /** WEB-210: the coaching rows' Play: the same, over and over until something else is picked. */
 export function loopLapPass(s: Session, lapN: number, cid: number): void {
@@ -328,7 +332,9 @@ export function nextLoss(): void {
   const i = sampleAtLapDist(s, lap.n, d.own[a]!)
   if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
   tour = { of: d, k }
-  tell(`${lossStatus(k, all.length, lap.n, lost)} · N: ${k + 1 < all.length ? 'next' : 'whole lap'}`)
+  // Of a corner what the whole of it cost, as its table has it: "+0.268", for the steepest part of it, was held against the table's +0.40 (SRV-103).
+  const own = placed(s, lap).own, mid = (d.own[a]! + d.own[b]!) / 2 - first, at = s.corners?.list.find((c) => own(c.startDist) <= mid && mid <= own(c.endDist)), cost = at && cornerGap(s, { lapN: lap.n, key: at.n })
+  tell(`${cost && cost.gap > 0 ? `C${at.n} cost +${cost.gap.toFixed(2)} s against your best · loss ${k + 1} of ${all.length}` : lossStatus(k, all.length, lap.n, lost)} · N: ${k + 1 < all.length ? 'next' : 'whole lap'}`)
   draw()
 }
 
@@ -376,7 +382,12 @@ function onKey(e: KeyboardEvent): void {
   if (!ui || e.defaultPrevented || e.metaKey || e.ctrlKey || on?.isContentEditable ||
     /^(INPUT|TEXTAREA)$/.test(on?.tagName ?? '') || (on?.tagName === 'SELECT' && on !== ui.rate) || !ui.rate.getClientRects().length) return
   const key = e.key.toLowerCase(), way = key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0
-  if (way && !(e.altKey && e.shiftKey)) { // ⌥⇧ ← → is the focused player's frame step
+  // From anywhere, as on the desktop: only with the film in hand it did nothing, and said nothing (SRV-103). In the player it has been done by now.
+  if (way && e.altKey && e.shiftKey) {
+    if (e.isTrusted) ui.frame(way)
+    return e.preventDefault()
+  }
+  if (way) {
     if (e.altKey) stepCorner(way)
     else if (on === ui.rate || ownsSideways(on)) return
     else {
@@ -426,12 +437,19 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   if (!store.get().session!.corners?.list.length) { here.parentElement!.hidden = true; l.hidden = true }
   document.querySelector('.slot-video .player')?.append(host)
   const sight = inSight(sync)
-  const me = (ui = { sight, sync, onLap, loop: l, slow: s, vs, whole, rate, say })
+  const me = (ui = { sight, sync, onLap, loop: l, slow: s, vs, whole, rate, say, frame: (_: number): void => {} })
   host.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('button')) e.preventDefault() }) // the keyboard stays where it was
   // the player's own key does it (Player.tsx, compare too), so that there is one way
   const frameStep = (key: string) => () => void host.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, shiftKey: true, bubbles: true, cancelable: true }))
-  q('fb').onclick = frameStep('ArrowLeft')
-  q('ff').onclick = frameStep('ArrowRight')
+  me.frame = (way) => frameStep(way < 0 ? 'ArrowLeft' : 'ArrowRight')()
+  q('fb').onclick = () => me.frame(-1)
+  q('ff').onclick = () => me.frame(1)
+  atCorner.to = (n) => {
+    const s = store.get().session
+    if (!s || !pass || !zoom || pass.key < 1 || n === pass.lapN || passRefusal(s, n, pass.key)) return false
+    playLapPass(s, n, pass.key)
+    return true
+  }
   q('prev').onclick = () => stepCorner(-1)
   q('next').onclick = () => stepCorner(1)
   q('mark').onclick = () => void import('./myMarks').then((m) => m.add())
@@ -560,6 +578,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     removeEventListener('pointerup', up, true)
     removeEventListener('pointercancel', up, true)
     if (ui !== me) return
+    atCorner.to = () => false
     left = pass && zoom ? { p: pass, s: store.get().session } : null
     endZoom()
     endPass()

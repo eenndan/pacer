@@ -115,6 +115,15 @@ export function figuresAt(s: Session, media: number, mph: boolean, rest = false,
   return { lines: { ...head, ...gapRun(!!ideal, d, ms, off, plain) }, gap: ms === null ? d : ms / 1000, base: `${named} ${lap.n} ${rest}`, run: (v) => gapRun(!!ideal, v, null, off, plain) }
 }
 
+/** SRV-103: what a corner that is looked at cost against the best lap, as the corners' table has it. The gap that ran along was against the ideal lap and since the start: "+0.268" stood beside the table's +0.40 (four of
+ *  four asked which is true). Null for the best lap itself, a sector, and where a corner is not timed. */
+export function cornerGap(s: Session, p: { lapN: number; key: number } | null): (Pick<Lines, 'delta' | 'tone'> & { gap: number }) | null {
+  const k = p ? s.corners?.list.findIndex((c) => c.n === p.key) ?? -1 : -1, at = (n: number | null | undefined) => s.laps.find((l) => l.n === n), lap = at(p?.lapN), of = at(s.corners?.refLapN), a = lap?.corners?.[k]?.timeS, b = of?.corners?.[k]?.timeS
+  if (!lap || lap === of || a === undefined || b === undefined || !Number.isFinite(a - b)) return null
+  const gap = Number(pyFixed(a - b, 2))
+  return { ...gapRun(false, gap, Math.round(gap * 1000), !lap.clean), gap }
+}
+
 /** CentralView._live_pass_line: the pass being studied, with that lap's own time through it. */
 export function passLine(s: Session, p: { lapN: number; key: number; loop: boolean } | null): string {
   if (!p) return ''

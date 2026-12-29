@@ -13,7 +13,7 @@
 //   * The rest of the page is inert meanwhile, and the keyboard goes back to where it was.
 
 import { focusBack } from '../kit/back'
-import { Dial, convexHull, dialGeom, dialSize, figuresAt, gAt, hasIdeal, leadTip, onDial, passLine } from '../analysis/readout'
+import { cornerGap, Dial, convexHull, dialGeom, dialSize, figuresAt, gAt, hasIdeal, leadTip, onDial, passLine } from '../analysis/readout'
 import type { Session } from '../contracts'
 import { deltaRoll } from './deltaRoll'
 import { put } from '../kit/words'
@@ -32,7 +32,7 @@ type Doc = Document & { webkitFullscreenElement?: Element | null; webkitExitFull
 const doc = document as Doc
 const fullEl = (): Element | null => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
 
-let readout = true, dialOn = !matchMedia('(max-width: 700px)').matches, vsIdeal = true // for the visit, as the desktop's for its run
+let readout = true, dialOn = !matchMedia('(max-width: 700px)').matches, vsIdeal: boolean | null = null // for the visit, as the desktop's for its run; null: not chosen, and then the best lap is against the ideal and every other against the best, as the chart beside it has them (SRV-103)
 interface Full { slot: Slot; page: boolean; got: boolean; undo: (() => void)[]; refocus(): void }
 let full: Full | null = null
 /** WEB-209: the player bar's two buttons (pass.ts), as the keys I and G. */
@@ -277,21 +277,22 @@ export function attach(sync: PassSync): () => void {
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
     const against = store.get().reference, rest = s === s0 && rests(t)
     // a lap's first picture may be the one a frame before its line: that lap's, not the one before
-    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), { lines: l, gap, base, run: said } = figuresAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
+    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), { lines: l, gap, base, run: said } = figuresAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: vsIdeal === null ? !!own && own.n !== s.summary.fastestN : !vsIdeal, ref: against })
+    const cost = vsIdeal === null && !against ? cornerGap(s, p) : null
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.classList.toggle('fs-dim', !!l.dim)
       // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
       const words = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/
-      roll.to(gap, `${base} ${against?.label ?? ''}`, sync.playing, (v) => {
-        const g = v === gap || v === null ? l : said(v), [, , figure, arrow] = words.exec(g.delta) ?? ['', '', g.delta]
+      roll.to(cost ? cost.gap : gap, cost ? `cost ${p!.lapN} ${p!.key}` : `${base} ${against?.label ?? ''}`, sync.playing && !cost, (v) => {
+        const g = cost ?? (v === gap || v === null ? l : said(v)), [, , figure, arrow] = words.exec(g.delta) ?? ['', '', g.delta]
         put(run, figure!)
-        put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
+        put(unit, figure === '—' ? '' : cost ? `s in C${p!.key}` : arrow ? `s ${arrow}` : 's')
         if (inks !== g.tone) big.className = `fs-big ${inks = g.tone}`
       })
       const gone = s.estimate ? 'none' : ''
       if (big.style.display !== gone) big.style.display = lead.style.display = gone   // SRV-35: no gap beside steadier times
-      const of = words.exec(l.delta)?.[1] ?? 'best'
+      const of = cost ? 'best' : words.exec(l.delta)?.[1] ?? 'best'
       put(tail, l.tail)
       put(lead, `vs ${of === 'ref' ? 'reference' : of}`)
       put(ofEl, passLine(s, p))
@@ -346,7 +347,7 @@ export function attach(sync: PassSync): () => void {
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }
 
   lead.onmousedown = btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
-  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = !vsIdeal; shape = '' } } // painted by the slot's own click
+  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = lead.textContent !== 'vs ideal'; shape = '' } } // painted by the slot's own click
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {

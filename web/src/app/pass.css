@@ -12,7 +12,9 @@
 .pass-ctl > select { appearance: none; background-image: none; font-variant-numeric: tabular-nums; text-align: center; color: var(--fg); } .pass-ctl option { background: #1d1d21; color: #fff; }
 .tool-group { flex: none; display: flex; } .tool-step { border-radius: 99px; background: var(--p2); margin: 0 4px; } .tool-step > button { min-width: 34px; padding: 0 6px; } .tool-step > button:hover { background: var(--p3); }
 .pass-ctl .t-at { min-width: 38px; padding: 0; font-variant-numeric: tabular-nums; } .pass-ctl .t-at.on { color: var(--fg); font-weight: 750; }
-.t-keys { flex: none; padding: 0 4px; font-size: 12px; color: var(--mut); white-space: nowrap; } @media (hover: none), (max-width: 1000px) { .t-keys { display: none; } } .tool-gap { flex: 1 0 0; } .t-chap { flex: none; padding: 0 6px; font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.t-keys { flex: none; padding: 0 4px; font-size: 12px; color: var(--mut); white-space: nowrap; } @media (hover: none), (max-width: 1000px) { .t-keys { display: none; } } /* One picture on or back stands there at a desk, and not behind "More tools" (SRV-103); in a narrow film the keys' own line goes while a corner plays. */
+@media (max-width: 1199px), (pointer: coarse) { .session:not([data-tools]) .slot-video:not(.fs) :is(.t-fb, .t-ff) { display: none; } } @media (min-width: 1200px) and (max-width: 1399px) { .t-keys:has(~ .t-slow:not([hidden])) { display: none; } }
+.tool-gap { flex: 1 0 0; } .t-chap { flex: none; padding: 0 6px; font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .slot-video:not(.fs) .t-chap { display: none; } }
 @media (min-width: 701px) and (max-width: 1000px) and (pointer: fine) { .slot-video:not(.fs) .pass-ctl > :is(button, select) { min-width: 32px; padding: 0 4px; } }
 @media (pointer: coarse) { .pass-ctl > select { font-size: 16px; } .pass-ctl > :is(button, select), .tool-group > button { min-width: 44px; min-height: 44px; } .pass-ctl { padding-bottom: 2px; } .tool-step > button { min-width: 40px; } }
@@ -20,7 +22,7 @@
   font-variant-numeric: tabular-nums; pointer-events: none; }
 .pass-say:empty { display: none; }
 /* the live readout has the lower left of the picture */
-.slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 100px); }
+.slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 112px); }
 .pass[data-pair] .pass-say { pointer-events: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .pass[data-pair] .pass-say:empty { display: none; }
 .pass[data-pair] .pass-say:is(:hover, .all) { -webkit-line-clamp: none; }
 .map-scale { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 1; border: solid var(--fg); border-width: 0 1px 1px;

@@ -35,13 +35,16 @@
 .stats-table :is(th, td).end { position: sticky; right: 0; width: 40px; padding: 0 6px 0 0; background: linear-gradient(to right, #0000, var(--row) 10px); }
 /* WEB-263: beside the video, and on a phone, one figure more is there whole; what is cut fades out before the dots. */
 @container stats (max-width: 420px) { .stats-table :is(th, td) { padding: 0 5px; } .stats-table :is(th, td).end { width: 46px; background: linear-gradient(to right, #0000, var(--row) 16px); } }
+.sc-out { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; line-height: 18px; color: var(--mut); } .sc-out > span { flex: 1; } .sc-out > button { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: var(--p3); color: var(--fg); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; } @media (pointer: coarse) { .sc-out > button { min-height: 44px; } }
+.stats-table tr.sc-gone > * { color: var(--fg-3); background-image: none; text-decoration: line-through; }
+@media (min-width: 1200px) and (pointer: fine) { @container stats (min-width: 372px) and (max-width: 420px) { .stats-table.wide :is(th, td) { padding: 0 4px; font-size: 13px; } .stats-table.wide thead th { font-size: 11px; } .stats-table.wide :is(th, td):first-child { padding-left: 8px; } .stats-table.wide :is(th, td).end { width: 24px; padding: 0; } .stats-table.wide .cn-play { width: 24px; height: 24px; } } }
 /* At a desk the corner's way out is there without a scroll: it was cut in two of two windows, and read off the curve (SRV-103). */
 @media (min-width: 1200px) and (pointer: fine) { @container stats (min-width: 372px) and (max-width: 420px) { .stats-lapcorners :is(th, td) { padding: 0 3px; font-size: 13px; } .stats-lapcorners thead th { font-size: 11px; } .stats-lapcorners :is(th, td):first-child { padding-left: 8px; } .stats-lapcorners :is(th, td).end { width: 24px; padding: 0; } .stats-lapcorners .cn-play { width: 24px; height: 24px; } } }
 .stats-table tbody tr { cursor: pointer; } .stats-table tr[data-still] { cursor: default; }
 .stats-table tbody tr:not([data-still]):hover, .stats-table tr.current { --row: var(--p2); background: var(--row); }
 .stats-table .best { color: var(--rank-record); font-weight: 700; } .stats-table .loss { color: var(--loss); font-weight: 700; } .stats-table .gain { color: var(--gain); font-weight: 700; }
 .stats-table td.muted { color: var(--fg-3); font-style: italic; }
-.stats-table tr.marked td:nth-child(5) { color: var(--loss); font-weight: 700; }
+.stats-table:not(.wide) tr.marked td:nth-child(5), .stats-table.wide tr.marked td:nth-child(6) { color: var(--loss); font-weight: 700; }
 .stats-moments td { text-align: right; white-space: normal; } .stats-moments tbody th { white-space: normal; }
 .stats-bylap td { padding: 0 2px; } .stats-bylap td:nth-child(2) { padding: 0 8px; font-weight: 650; } .stats-bylap td > span { display: inline-block; min-width: 50px; padding: 0 6px; border-radius: 7px; line-height: 30px; text-align: center; }
 /* SRV-100: eight corners fit beside the film and on a phone; past them the heading names what is out of sight, and goes there. */

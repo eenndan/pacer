@@ -56,6 +56,8 @@ export interface AppState {
     pair?: import('../export/compareOptions').OtherPane | null } | null
   /** WEB-171: what the second video shows (ComparePane.tsx), for its own g-meter: `at` its sample, `marker` told of the next. */
   paneB?: { s: Session; n: number; at(): number | null; marker: { current: ((i: number | null) => void) | null } } | null
+  /** SRV-103: the laps one leaves out of the corners' table (analysis/without.ts), for as long as the recording is open. */
+  out?: readonly number[]
   /** WEB-161: the lap table's rows in the order it is sorted in (LapPlus.tsx); absent = lap order. */
   lapOrder?: Lap[]
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
@@ -78,7 +80,7 @@ export const store: {
   get: () => state,
   set(patch) {
     // A new session drops the old one's reference (its lap numbers name other laps).
-    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, view: null, ...patch }
+    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, view: null, out: [], ...patch }
     state = { ...state, ...patch }
     for (const fn of [...subs]) fn(state)
   },
@@ -100,6 +102,8 @@ export function useStore<T>(select: (s: AppState) => T): T {
   return value
 }
 
+/** A lap left out of the corners' table, or in it again. */
+export const leaveOut = (n: number): void => { const was = state.out ?? []; store.set({ out: was.includes(n) ? was.filter((k) => k !== n) : [...was, n] }) }
 /** The Session whose laps are on the page. */
 export const shown = (s: AppState): Session | null => s.view ?? s.session
 

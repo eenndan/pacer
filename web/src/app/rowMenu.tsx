@@ -16,7 +16,7 @@ import { lapCols, setLapCols, useLapCols } from './lapColumns'
 import { compareTypical } from './atPass'
 import { playLapPass } from './pass'
 import { phone } from './panels'
-import { besideLap, store } from './store'
+import { besideLap, leaveOut, store } from './store'
 import './rowMenu.css'
 
 type From = HTMLElement | readonly [number, number]
@@ -99,6 +99,7 @@ export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
     <List close={close} items={[
       l.valid ? { icon: 'download-simple', text: 'Export this lap', run: () => { pick(); exported({ lap: l.n }) } } : null,
       l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body, false, l.n)).catch(failed) }, no: st.session?.laps.some((x) => x.n === l.n && x.valid) ? null : 'GPS did not measure it' } : null,
+      l.clean && corners.length && l.n !== s.summary.fastestN ? { icon: 'eye-slash', text: st.out?.includes(l.n) ? 'Count it in the corners again' : 'Leave it out of the corners', run: () => leaveOut(l.n) } : null,
       made ? { icon: 'info', text: split ? `Inspect the S${k + 1} split` : 'Inspect this time', run: () => inspect(made) } : null,
     ]} />
   </>)
