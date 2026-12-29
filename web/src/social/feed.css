@@ -35,7 +35,7 @@
 .fd-post { min-width: 0; }
 @media (max-width: 767px) {
   .fd-post > :is(.fd-head, .fd-caption, .fd-comments, .fd-said, .an-result), .fd-post > .fd-acts { margin-inline: var(--s4); }
-  .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 5 / 6; max-height: calc(100dvh - 150px); }   /* what can be done with it is on the first screen (SRV-54) */
+  .fd-media { border-radius: 0; } .fd-media .k-media { height: auto; min-height: 0; aspect-ratio: 5 / 6; max-height: max(160px, 100dvh - 150px); }   /* what can be done with it is on the first screen (SRV-54) */
 }
 
 /* On the picture. */

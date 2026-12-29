@@ -159,3 +159,7 @@
 :root[data-big] .cb-dates { display: flex; flex-direction: column; }
 :root[data-big] .cmp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 17rem) { :root[data-big] .cc.row { grid-template-columns: 72px minmax(0, 1fr); } }
+
+/* ---- what is kept (SRV-105): the library was blank, and Recent wrote its rows over each other ---- */
+:root[data-big] .lib-day { display: flow-root; } :root[data-big] .lib-day a { float: none; display: block; } :root[data-big] .lib-grid { grid-template-columns: minmax(0, 1fr); }
+:root[data-big] .recent-list { max-height: none; } :root[data-big] .recent-row { height: auto; } :root[data-big] .recent-open { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 6px; } :root[data-big] .recent-open .r-best { text-align: left; }

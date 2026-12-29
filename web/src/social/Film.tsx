@@ -16,7 +16,7 @@ function Film(props: { close: () => void; here: (close: () => void) => void }) {
     <div class="flm">
       <p>You can open a file here without signing in. It has to know where your kart was, all the way round. One of these makes it:</p>
       <ul>
-        <Way icon="film-slate" title="A GoPro with GPS">Hero 5 to 11, or 13. The Hero 12 has none. Borrowed for one drive is enough.</Way>
+        <Way icon="film-slate" title="A GoPro with GPS">Hero 5 to 11, or 13. The Hero 12 has none: its film opens too, but without times or corners. A borrowed one is enough for a drive.</Way>
         <Way icon="gauge" title="Only your phone">A timing app in your pocket, such as RaceChrono. Afterwards it saves a file, called CSV or VBO. That gives your times and corners, without a film. Saving the file may need the app's paid version.</Way>
       </ul>
       <h3>At the track</h3>
