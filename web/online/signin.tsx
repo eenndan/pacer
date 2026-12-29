@@ -1,4 +1,5 @@
 // Signing in (SRV-2): a passkey or a code by mail; a new account then says its name. A passkey is offered to who comes back to their own page by a code: nobody wants a key to a house they have not seen (SRV-79). Its own chunk, opened by whatever needs somebody.
+import { COPIES_DAYS } from '../../server/src/leaves'
 import { focusBack } from '../src/kit/back'
 import { handleOf } from '../src/social/handle'
 import { digits } from '../src/kit/digits'
@@ -139,7 +140,7 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
       <label class="si-tick"><input ref={box} type="checkbox" checked={yes} onChange={(e) => { tick(e.currentTarget.checked); say(null) }} /><span>{accepts(t)}</span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !yes}>Continue</button>
-      <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { if (known) void run(async () => { await props.done(await refuse(ticket)) }); else props.back() }}>Not now</button>
+      <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { if (known) void run(async () => { await props.done(await refuse(ticket)) }); else void run(async () => { await refuse(ticket).catch(() => {}); toast(`No account was made. Your address is deleted within a day; safety copies keep it ${COPIES_DAYS} days longer`); props.back() }) }}>Not now</button>
     </form>
   )
 }
@@ -197,7 +198,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
   if (st.shut && step !== 'texts') return <Shut user={st.shut} why={st.why} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
-  if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
+  if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); write(''); go('start') }} />
   if (step === 'name') return <Name user={st.me!} email={st.email} waits={props.why === SENT} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />
   if (step === 'code') return <Code email={email.trim()} of={of} what="sign-in" local={st.local} back={prove ? undefined : () => { say(null); go('start') }} done={entered} />
@@ -209,12 +210,13 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     <form class="si" onSubmit={mail} noValidate>
       {props.why ? <p class="si-why">{props.why}</p> : null}
       <p class="k-meta">{prove ? 'You signed in a while ago, and this is about your account.' : props.out ? 'You were signed out. Sign in, and it goes on from here.' : 'No password: a code comes by mail. New here? This makes your account.'}</p>
+      {st.rules && !prove && !props.out ? <p>You have to be at least {st.rules.age} for that. Younger? What is public you can look at without an account.</p> : null}
       {first ? byKey : byMail}
       <Wrong line={error} />
       {byKey && byMail ? <p class="si-or k-meta">or</p> : null}
       {first ? byMail : byKey}
       {!byKey && !byMail ? <p>Sign out, then in again.</p> : null}
-      {prove ? null : <a class="k-link k-meta" href="#/notice">Report a problem</a>}
+      {prove ? null : <p class="si-more k-meta">{st.rules ? <>{out(st.rules.terms, 'Rules')}{out(st.rules.privacy, 'Privacy')}</> : null}<a href="#/notice">Report a problem</a></p>}
     </form>
   )
 }
