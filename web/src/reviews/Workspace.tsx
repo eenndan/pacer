@@ -60,11 +60,9 @@ export default function Workspace(props: WorkspaceProps) {
   const [ask, asks] = useState(false), [mending, mend] = useState(''), chips = useRef<HTMLDivElement>(null)
   const go = async () => {
     if (!count && !spoken && !props.was?.spoken) return
-    // Asked for, and not a grey button without a word.
-    // With one tip the answer is there: said, and sent by the same button.
-    const only = [...new Set(tips.map((t) => t.corner))]
-    if (first === null && only.length === 1 && !namedAll(d.summary, laps.rows).length) { asks(true); return change({ chosen: only[0] }) }
-    if (first === null) { asks(true); chips.current?.scrollIntoView({ block: 'center' }); return chips.current?.querySelector('button')?.focus({ preventScroll: true }) }
+    // Asked for, and not a grey button without a word. The keys are on the corner the tip stands at, which is pressed and not taken: the page may only have begun there (SRV-97.10).
+    const at = `C${tips[0]?.corner ?? ''}`
+    if (first === null) { asks(true); chips.current?.scrollIntoView({ block: 'center' }); return [...chips.current?.querySelectorAll('button') ?? []].sort((x, y) => +(y.textContent === at) - +(x.textContent === at))[0]?.focus({ preventScroll: true }) }
     set(true)
     noRoom(false)
     const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map((n) => ({ kind: n.kind, atM: n.atM, text: n.text, ...('toM' in n && n.toM !== undefined ? { toM: n.toM } : {}) }))
