@@ -26,7 +26,7 @@ try {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: c })
     window.__line = (now) => { Object.assign(c, now); c.dispatchEvent(new Event('change')) }
     window.__put = 0
-    navigator.serviceWorker.register = () => { window.__put++; return new Promise(() => {}) }
+    if (navigator.serviceWorker) navigator.serviceWorker.register = () => { window.__put++; return new Promise(() => {}) }
     if (app) { const was = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? Object.defineProperty(was('all'), 'matches', { value: true }) : was(q)) }
   }
   const good = { saveData: false, effectiveType: '4g', downlink: 10 }, put = (v) => v.page.evaluate(() => window.__put)
@@ -37,13 +37,18 @@ try {
   for (const [name, is, mbit] of slow) held.push([name, await of(is, false, mbit)])
   // Opened after them: once these have it, the others would have had it long ago.
   const wide = await of({ downlink: 1.4 }), home = await of({ saveData: true }, true)
-  ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide)) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
+  ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide), 60_000) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
   ok('and for an app on the home screen on any', await until(() => put(home)))
   await wait(1500)
   for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.n(LATER) === 0)
   // Again a day later: all but a few answers is in the browser's own store, and there is nothing to measure a line by.
-  const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
+  const again = await held[1][1].ctx.newPage(); await (await held[1][1].ctx.newCDPSession(again)).send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5 }); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
   ok('nor the next time, where too little comes to tell by', await again.evaluate(() => window.__put) === 0); await again.close()
+  // But for a day: who was at a track then is at home now.
+  const home2 = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false })
+  await home2.page.addInitScript(() => { localStorage.setItem('pacer.line.slow', String(Date.now() - 25 * 36e5)); performance.getEntriesByType = () => [] })
+  await home2.page.goto(`${BASE}/#/tracks`)
+  ok('and the day after, with as little to tell by, the app is put by', await until(() => put(home2), 60_000)); await home2.ctx.close()
   await held[1][1].page.evaluate(() => window.__line({ downlink: 1.8 })); await wait(300)
   ok('a line that is a little better changes nothing', await put(held[1][1]) === 0)
   await held[1][1].cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
@@ -99,13 +104,13 @@ try {
     ok(`Compare on a ${name} phone: ${whole ? 'all of it at once' : 'the laps first, what is under them after'} (${under.join(', ')})`, under[0] === (whole ? 1 : 0) && under[1] === 1)
     await c.ctx.close()
   }
-  // The first track in sight is the worker's there.
+  // The first track in sight is the worker's there. From a page with none: once the page has drawn one itself it knows what one takes.
   const art = await visitor({}, () => {
     window.__own = window.__got = 0
     const was = CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage = function (i, ...r) { if (this.canvas.closest?.('.k-art')) i instanceof ImageBitmap ? window.__got++ : window.__own++; return was.call(this, i, ...r) }
   })
-  await art.page.addInitScript(SLOW); await art.page.goto(`${BASE}/#/activity`); await wait(2500); await art.page.evaluate(() => { window.__own = window.__got = 0; location.hash = '#/' })
+  await art.page.addInitScript(SLOW); await art.page.goto(`${BASE}/#/me?privacy`); await wait(2500); await art.page.evaluate(() => { window.__own = window.__got = 0; location.hash = '#/' })
   await until(() => art.page.evaluate(() => window.__got + window.__own > 0)); const [drew, got] = await art.page.evaluate(() => [window.__own, window.__got])
   ok(`Home on a slow machine: its first track is drawn beside the page, not by it (${got} from there, ${drew} here)`, got > 0 && !drew)
   await art.ctx.close()

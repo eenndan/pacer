@@ -66,13 +66,13 @@ The whole way through, at 1.6 Mbit/s, the middle of three (web/main and this in 
 
 | | before | now |
 |---|---|---|
-| a minute of Home | 7.7 MB, 1,006 requests | 4.0 MB, 131 requests |
+| a minute of Home | 7.7 MB, 1,006 requests | 3.8 MB, 136 requests |
 | ten laps | 257 questions | 192 |
 | a comment can be written, after the lap is opened (the middle of five) | 3,403 ms | 921 ms |
 
 At 4 Mbit/s a minute of Home is what it was, 14.2 MB: that line carries it. Ten laps ask 193 there and not 263, and a comment can be written after 1,075 ms and not 1,856.
 
-- What is put by for later (4.6 MB) waits for a good line where the browser says that data is saved, or "3g" or less, or where the page's own files came at under 2 Mbit/s (the quickest 100 KB in a row; 1.6 is measured as 1.2 to 1.6 and 4 as 3.1 to 3.9; what the last visit measured stands until there is enough); it comes once the line is better, and at once for an app on the home screen. Until then the app does not open without a line in that browser. Where a recording is opened its reader comes on any line.
+- What is put by for later (4.6 MB) waits for a good line where the browser says that data is saved, or "3g" or less, or where the page's own files came at under 2 Mbit/s: 100 KB in a row that took longer than a good line needs, with something coming nearly all that while. 100 KB in the time of 2 Mbit/s, or 20 in that of 8, say that it is a good one. At 1, 1.6 and 1.9 Mbit/s it was found slow in 21 openings of 21, at 4 and more good in 6 of 6; at 2.5 it is now one, now the other. What cannot be told goes by the last time, for a day, and then for a good line; a slow one is looked at again every half minute. An app on the home screen has it at once. Until then the app does not open without a line in that browser: Settings, "Works offline", says so and has "Get it now". Where a recording is opened its reader comes on any line.
 - The comments' files came with all of that, so without it a press on them took two seconds longer. They come now by themselves once the lap's page has settled, on every line.
 - The parts of a lap's page asked for its reader three times and for its comments, faces and telemetry twice, a moment after each other: an answer is good for three seconds, or until something is written or the server says that something changed. The bell asked four questions after each page: while the line on which the server tells is open it is every twenty seconds.
 - Held by `web/scripts/online/spared.mjs`, which counts.
@@ -81,4 +81,4 @@ At 4 Mbit/s a minute of Home is what it was, 14.2 MB: that line carries it. Ten 
 
 How the measuring was wrong this time: the build called "before" was not web/main but one with the four tries in it, and so what helped looked useless and the other way round; and the two servers' stores had drifted apart. Look at what is served, and copy the store, before each round.
 
-The line was taken first from what Chrome says of it (`navigator.connection.downlink`), and every walk of this page gave it a made-up figure. A Chrome that has measured nothing yet says 1.3 to 1.6 Mbit/s on any line: everybody's first visit would have been a slow one, and nobody's app put by. The checks of the service worker on GitHub found it.
+The line was taken first from what Chrome says of it (`navigator.connection.downlink`), and every walk gave it a made-up figure. A Chrome that has measured nothing yet says 1.3 to 1.6 Mbit/s on any line: everybody's first visit would have been a slow one, and nobody's app put by. The walks of the service worker on GitHub found it. The first measuring of its own was wrong too: it took the server's work, or a reader who reads, for a slow line.

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { hasMph } from '../analysis/mph'
 import { Cues, LetterKeys, SmallVideo } from '../app/Cues'
 import { U, setUnits } from '../app/format'
+import { appKept, keepApp } from '../store/ownApp'
 import { store } from '../app/store'
 import { Avatar } from '../kit/Avatar'
 import { Segmented, Skeleton } from '../kit/controls'
@@ -86,6 +87,15 @@ async function roomOf(): Promise<Room | null> {
 }
 /** The lighter copy that the open recording plays from stays. */
 const takeCopies = async (): Promise<number> => { const { files } = store.get(); return sweepTemp(true, files.length ? (await import('../video/proxy')).proxyKey(files) : '') }
+/** Whether Pacer opens here without a line. On a slow one it is not put by unasked (later.ts), and who is told so can have it all the same (SRV-99). */
+function Offline() {
+  const [is, set] = useState<Awaited<ReturnType<typeof appKept>>>(null)
+  const look = () => void appKept().then(set, () => {})
+  useEffect(() => { look(); const t = setInterval(look, 2000); return () => clearInterval(t) }, [])
+  if (!is) return null
+  const get = () => void keepApp().then(look, () => toast("That didn't load. Try again.", { bad: true }))
+  return <Line icon="wifi-slash" title="Works offline" line={is === 'yes' ? undefined : is === 'coming' ? 'On its way to this browser' : 'Not yet. On a good line Pacer keeps itself here; it is 5 MB'}>{is === 'yes' ? <Icon name="check" size={20} class="st-yes" label="On" /> : is === 'no' ? <button type="button" class="k-btn small" onClick={get}>Get it now</button> : null}</Line>
+}
 function Kept() {
   const [room, set] = useState<Room | null | undefined>(undefined), [last, setLast] = useState(0)
   const look = () => {
@@ -108,6 +118,7 @@ function Kept() {
         </div>
       )}
       {room && room.safe !== null ? <Line icon="lock-simple" title={room.safe ? 'Kept until you clear it' : 'Keep it when space runs low'} line={room.safe ? undefined : 'A full browser may clear it by itself'}>{room.safe ? <Icon name="check" size={20} class="st-yes" label="On" /> : <button type="button" class="k-btn small" onClick={hold}>Keep</button>}</Line> : null}
+      <Offline />
       {room?.parts.some((p) => p.key === 'own') ? <Line icon="video-camera" title="Films of recordings" line="Laps and times stay. To see a film again you choose its file. A backup has no films"><button type="button" class="k-btn small" onClick={() => void takeOutFilms().then(() => toast('The films are out of this browser'), (e) => toast(e instanceof Busy ? 'A film is being kept just now. Try again after it' : "Not all of them went. Close the recording that is open, and try again", { bad: true })).finally(look)}>Take out</button></Line> : null}
       {room && room.made >= 1000 ? <Line icon="video-camera" title={ROOM_FILMS} line={`${size(room.made)} are copies. The files you saved, your posts and your lap times stay`}><button type="button" class="k-btn small" onClick={() => void takeCopies().then((left) => { look(); toast(left < 1000 ? 'The copies are out of this browser' : `${size(left)} stay for now: made in the last minute, or of the recording that is open`) })}>Take out</button></Line> : null}
       <Line icon="download-simple" title="Back up" line={last ? `Last ${ago(last)}` : import.meta.env.VITE_ONLINE ? 'None yet. Your recordings here, with marks and notes, in one file' : 'None yet. One file, on your disk'}><button type="button" class="k-btn small" onClick={press('openBackup')}>Back up</button></Line>

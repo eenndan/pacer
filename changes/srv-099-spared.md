@@ -1,3 +1,6 @@
+### Added
+- Settings says whether Pacer works offline in this browser, and gets it now if it does not.
+
 ### Changed
 - On a slow line, or with data saver on, Pacer no longer loads itself for offline use in the
   background; it does once the line is better. An app on the home screen still does at once.
