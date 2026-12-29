@@ -42,7 +42,7 @@ export function DayForm({ h, close, was }: { h: Here; close: () => void; was?: D
   return (
     <form class="cb-form bd" onSubmit={f.send}>
       <label>Name<input value={title} maxLength={TITLE_MAX} placeholder="Winter test" autocomplete="off" onInput={(e) => name(e.currentTarget.value)} /></label>
-      <div class="cb-dates"><label>From<input type="date" required value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); if (until < v) setUntil(v) }} /></label><label>To<input type="date" required min={from} value={until} onInput={(e) => setUntil(e.currentTarget.value)} /></label></div>
+      <div class="cb-dates"><label>From<input type="date" required value={from} onInput={(e) => { const v = e.currentTarget.value; setFrom(v); if (until < v || until === from) setUntil(v) /* one day stays one day: moved to a sooner one it went on to the day it had been */ }} /></label><label>To<input type="date" required min={from} value={until} onInput={(e) => setUntil(e.currentTarget.value)} /></label></div>
       <Pick label="Track" value={on} onChange={setTrack} options={(tracks.data ?? []).map((t) => [t.id, t.name] as const)} />
       <Pick label="Class" value={cls} onChange={setCls} options={VEHICLE_CLASSES.map((c) => [c, c] as const)} />
       <Pick label="Track surface" value={cond} onChange={setCond} options={CONDITIONS.map((c) => [c, c] as const)} />
