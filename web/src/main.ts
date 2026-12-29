@@ -248,8 +248,8 @@ addEventListener('drop', (e) => {
 /** A friend's lap, not a recording: social/dropped.ts opens it. */
 const isLap = (f: { name: string }): boolean => /\.pacerlap$/i.test(f.name), lapsGo = (laps: File[]): void => void dispatchEvent(new CustomEvent('pacer:laps', { detail: laps }))
 /** The files were opened and shut again by somebody who never had a recording here: they have none, and are told what it takes (SRV-101). */
-let told = false   // the files were opened from there
-const none = (): void => { if (!told && !hasRecordings() && document.getElementById('drop') /* no recording is open */) ownLap() }
+let told = false, taken = 0   // the files were opened from there; how many times something was chosen after all
+const none = (): void => { if (!told && !hasRecordings() && document.getElementById('drop') /* no recording is open */) { const n = taken; ownLap(() => n === taken) } }
 async function pick(): Promise<void> {
   if (!window.showOpenFilePicker) return input.click()
   let picked: FileSystemFileHandle[]
@@ -275,6 +275,7 @@ addEventListener('pacer:add', (e) => { told = (e as CustomEvent).detail === 'fil
 addEventListener('pacer:kept', (e) => void start(Promise.resolve({ files: [], ...(e as CustomEvent<BootOptions>).detail })))
 input.addEventListener('cancel', none)
 input.addEventListener('change', () => {
+  taken++
   if (!input.files?.length) return
   const all = [...input.files], files = fromFileList(input.files)
   input.value = ''

@@ -6,7 +6,10 @@ export default {
   // SRV-101: "Add your video" opens the phone's files and says nothing. Two of two who had no lap yet looked for what kind of video it takes, on three pages, and gave up.
   'what-it-takes': { as: PHONE, walk: async ({ page, go, step }) => {
     await go('#/library')
-    await page.getByText("It takes a GoPro with GPS (Hero 5 to 11, or 13). Only a phone? Time yourself with an app such as RaceChrono and add its CSV or VBO file. A phone's film alone has no lap times in it.").waitFor()
+    await page.getByText('Pacer is free. It takes a GoPro with GPS, or a timing app on your phone.').waitFor()
+    await page.getByRole('button', { name: 'What you need, and what to do at the track' }).tap()
+    await page.getByRole('dialog').getByText('Hero 5 to 11, or 13.').waitFor()
+    await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' })
     step('and where one creates')
     await page.locator('#nav .create, .create').first().evaluate((b) => b.click())
     await page.getByRole('dialog').getByText("A GoPro with GPS, or a lap timer's file").waitFor()
