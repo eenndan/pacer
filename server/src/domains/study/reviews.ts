@@ -45,6 +45,8 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
 /** Those of these the reader may see, by id: for whatever they are attached to. */
 export const asksBy = async (c: Ctx, ids: Iterable<string>): Promise<Map<string, ReviewRequest>> => new Map((await dress(c, await rows(c, sql`k.id IN ${list(new Set(ids))}`))).map((k) => [k.id, k]))
 async function one(c: Ctx, id: unknown): Promise<ReviewRequest> { const [k] = await dress(c, await rows(c, sql`k.id = ${idIn(id)}`)); if (!k) throw lost('That request'); return k }
+/** As the page has it (web/src/reviews/limits.ts). */
+const ASKED_MOST = 5
 const corner = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= CORNERS_MAX
 const NAMES = ['review-asks', 'reviews', 'activity']
 
@@ -72,7 +74,7 @@ export const reviews = {
     need(c)
     const d = only(v, 'key', 'postId', 'vs', 'ask', 'corners', 'to'), to = only(d.to, 'handles', 'clubId', 'anyone'), id = keyed('rq', c, d.key), handles = to.handles ?? [], corners = d.corners ?? []
     if (!Array.isArray(handles) || !Array.isArray(corners) || !corners.every(corner)) throw no('That could not be read.')
-    if (corners.length > 3 || handles.length > 3) throw no('Three corners and three drivers at most.')
+    if (corners.length > ASKED_MOST || handles.length > 3) throw no(`${ASKED_MOST} corners and three drivers at most.`)
     const post = idIn(d.postId), vsId = d.vs === undefined ? null : idIn(d.vs), laps = await lapsBy(c, [post, ...(vsId ? [vsId] : [])]), lap = laps.get(post), vs = vsId === null ? null : laps.get(vsId)
     if (!lap?.mine) throw mayNot('Ask about a lap of your own.')
     if (vs === undefined) throw lost('The other lap')

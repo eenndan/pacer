@@ -2,6 +2,7 @@
 // a recording here (SRV-73); dragged onto the first it is the reference.
 import { clockLevel, isLevel, lapLevel, slotLevel } from './level'
 import { gap } from '../app/format'
+import { asMe } from '../community/asMe'
 import { openSend } from '../community/send'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -88,15 +89,18 @@ export function Share(props: { st: Studio; phone?: boolean }) {
       {talk}{photo}{clip}
     </div>
   }
+  const ask = (e: MouseEvent) => void asMe(e.currentTarget as HTMLElement, () => void import('./askOf').then((m) => m.askOf(st)).catch(failed))
   // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
   const back = file && !slots.some((x) => x.post.mine)
   return (
     <div class="cs-share">
       {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post comparison'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
+      {/* With its word where Send is at the top as well: the bubble alone was guessed at by two of two (SRV-104.35). */}
+      {!own?.post.mine ? null : props.phone ? <button type="button" class="k-btn" aria-label="Ask for a review" onClick={ask}><Icon name="chat-circle-dots" size={20} />Ask</button> : null}
       {talk}
       {photo}{clip}
-      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
+      {own?.post.mine && !props.phone ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={ask}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
   )
 }

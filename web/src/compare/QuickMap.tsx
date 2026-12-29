@@ -92,7 +92,6 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
     el.style.transform = `translate(${Math.min(r.width - el.offsetWidth - 6, Math.max(6, e.clientX - r.left - el.offsetWidth / 2))}px, ${Math.max(6, e.clientY - r.top - el.offsetHeight - 18)}px)`
   }
   const press = useRef<[number, number] | null>(null)
-  const me = slots[focus] ? nameIn(slots, slots[focus]!).replace(/^Your/, 'your') : ''
   const won = answer && slots.length > 1 ? winners(answer.parts, map.runs) : [], count = slots.map((_, i) => won.filter((w) => w === i).length), level = won.filter((w) => w === null).length
   return (
     <section class="cs-map" aria-label="Who is quicker where">
@@ -108,7 +107,7 @@ export function QuickMap(props: { st: Studio; race?: boolean }) {
       </div>
       {slots.length > 1 && answer && mode === 'gain' ? <p class="cs-map-line k-meta"><span>{((me, them) => `Red: ${me === 'You' ? 'you lose' : `${me} loses`} time to ${them.replace(/^You/, 'you')} there. Green: ${me === 'You' ? 'you win' : 'wins'} it.`)(nameIn(slots, slots[focus]!), nameIn(slots, slots[0]!, slots[focus]))}</span></p>
         : slots.length > 1 && answer && mode !== 'lines' ? (
-        <p class="cs-map-line k-meta">{count.map((n, i) => (n || (focus && slots.length === 2) ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${me === 'You' ? 'you are' : `${me} is`} ${i ? 'quicker' : 'slower'}: ${placesOf(answer.parts, won, i) || 'nowhere'}` /* the colour is the quicker one's; "where am I slower" had to turn it round */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 && mode === 'quicker' ? 'Grey: too close to tell' : `Too close to tell${slots.length > 2 ? ' who is quickest' : ''} in ${level} of ${answer.parts.length} parts`}</span></p>
+        <p class="cs-map-line k-meta">{count.map((n, i) => (n || (focus && slots.length === 2) ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{focus && slots.length === 2 ? `${((w) => (w === 'You' ? 'you are' : `${w} is`))(nameIn(slots, slots[i]!, slots[focus]).replace(/^Your/, 'your'))} quicker: ${placesOf(answer.parts, won, i) || 'nowhere'}` /* whose number and colour it is, and no other: "1 you are slower" was read as of 1 (SRV-104.35) */ : `quicker in ${n}`}</span> : null))}<span>{focus && slots.length === 2 && mode === 'quicker' ? 'Grey: too close to tell' : `Too close to tell${slots.length > 2 ? ' who is quickest' : ''} in ${level} of ${answer.parts.length} parts`}</span></p>
       ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit {U.dist === 'ft' ? '3–10 ft' : '1–3 m'} apart by GPS alone.</span></p> : null}
     </section>
   )
