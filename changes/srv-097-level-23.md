@@ -3,3 +3,6 @@
 
 ### Changed
 - Web: My drivers begins with who drove last, and says of each whether your last advice helped.
+
+### Fixed
+- Web: by keys, a note in a review stays in sight as the focus comes to it.
