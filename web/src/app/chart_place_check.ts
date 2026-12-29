@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { analyzeDetailed } from '../analysis'
 import { TRACKS, circuitOf, driveOf, placeAt, recorded } from '../compare/truth'
 import { gainSigns } from '../analysis/chartInk'
-import { lapDelta } from '../analysis/delta'
+import { lapDelta, placed } from '../analysis/delta'
 import type { Lap, Session } from '../contracts'
 import { loadCore } from '../core'
 
@@ -31,6 +31,15 @@ for (const [name, legs] of Object.entries(TRACKS)) for (const seed of [3, 4, 5])
   const s = analyzeDetailed(recorded(drive, seed, { gps: 'GPS9', noise: 1.5, driftS: 40, lagS: 0, roamM: 3 }), core, { key: name, name, bytes: 0 }, { gpsLagS: 0, deferG: true }).session
   const best = s.laps.find((l) => l.n === s.corners?.refLapN), place = (i: number): number => placeAt(drive, s.t[i]!)
   if (!best) { ok(false, `${name}: no best lap`); continue }
+  // The best lap by itself: the figure at the cursor is the line's at that place.
+  {
+    const v = Object.create(SpeedChartView.prototype) as InstanceType<typeof SpeedChartView>, own = lapDelta(s, best.n, best.n)!, first = s.lapEdges![4 * s.laps.indexOf(best)]!
+    Object.assign(v, { secondary: null, delta: { ...own, deltaS: own.own } })   // a gap that says its own metre
+    const i = best.startIdx + 200
+    ok(Math.abs(v.deltaAtSample(s, best, i)! - (s.dist[i]! - s.dist[best.startIdx]! + first)) < 0.01, `${name}: the figure at the cursor is of another place than the line`)
+    const lost = { ...s, laps: s.laps.filter((l) => l !== best) } as Session, a = lost.laps.find((l) => l.valid)!, end = placed(lost, a).own(s.corners!.refDistM)
+    ok(Math.abs(end + s.lapEdges![4 * lost.laps.indexOf(a)]! - a.distanceM) < 0.01, `${name}: without the best lap the corners lose their place`)
+  }
   for (const a of s.laps) if (a.valid && a !== best) {
     const v = view(s, a, best), len = c.length, d = (l: Lap, i: number): number => s.dist[i]! - s.dist[l.startIdx]!, start = place(a.startIdx) , lap0 = Math.round((place(best.startIdx) - start) / len) * len
     longer.push(Math.abs(a.distanceM - best.distanceM))

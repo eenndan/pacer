@@ -7,6 +7,7 @@ import { scrubs } from '../kit/scrub'
 import { TEXT } from '../kit/textSize'
 import type { Lap, Session } from '../contracts'
 import { type LapDelta, lapDelta, type Placed, placed } from '../analysis/delta'
+import { interpAt } from '../analysis/lag'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
 import { U, gap } from './format'
 import { BOLD, FONT, type Ink, faint, figures, fillDelta, glow, inkOf, onTheme, plate } from './ink'
@@ -210,11 +211,10 @@ export class SpeedChartView {
 
   /** Δ at a sample of the primary lap: against the lap beside it its own (Session.lap_delta_shown), against the ideal the curve's. */
   deltaAtSample(s: Session, lap: Lap, i: number): number | null {
-    const d = this.delta?.deltaS, t = s.t[i]! - lap.startT
+    const d = this.delta, t = s.t[i]! - lap.startT
     if (!d) return null
     if (this.secondary) return deltaBetween(s, lap.n, this.secondary.n, t)
-    const u = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM)) * (d.length - 1), k = Math.floor(u)
-    return d[k]! + (u - k) * ((d[k + 1] ?? d[k]!) - d[k]!)
+    return interpAt(s.dist[i]! - s.dist[lap.startIdx]! + firstOf(s, lap), d.own, d.deltaS, { j: 0 })
   }
 
   dPx(v: number): number {
@@ -486,7 +486,7 @@ export class SpeedChartView {
     const yt = yb - this.strip
     const z = Math.round(this.dPx(0)) + 0.5
     const n = dl.deltaS.length
-    const ink = this.ink, xy = new Float32Array(2 * n), first = this.session!.lapEdges?.[4 * this.session!.laps.findIndex((l) => l.n === lap.n)] ?? 0
+    const ink = this.ink, xy = new Float32Array(2 * n), first = firstOf(this.session!, lap)
     for (let i = 0; i < n; i++) { xy[2 * i] = this.xPx(dl.own[i]! - first); xy[2 * i + 1] = this.dPx(dl.deltaS[i]!) }
     fillDelta(ctx, { x0, x1 }, { y: yt, h: this.strip }, ink, xy, z)
     for (const [y, h, c] of [[yt, z - yt, ink.loss], [z, yb - z, ink.gain]] as const) {
@@ -571,6 +571,8 @@ export class SpeedChartView {
   private readonly onPointerMove = this.hand.onPointerMove
 }
 
+/** From the line to the lap's first fix, m. */
+const firstOf = (s: Session, l: Lap): number => s.lapEdges?.[4 * s.laps.findIndex((x) => x.n === l.n)] ?? 0
 const nameOf = (l: Lap): string => l.label ?? `lap ${l.n}`
 
 function inLap(l: Lap | null, i: number): boolean {

@@ -130,8 +130,9 @@ export function lapDelta(session: Session, lapN: number, refLapN: number, plain 
  *  another by every corner, so each on its own metres shows them at different places: where one brakes hard, the one that loses looked the quicker. By the warp the Δ is read through, else the share. */
 export interface Placed { best: (own: number) => number; own: (best: number) => number }
 export function placed(s: Session, lap: Lap): Placed {
-  const best = s.laps.find((l) => l.n === (s.corners?.refLapN ?? s.summary.fastestN)) ?? lap, cap0 = s.lapEdges?.[4 * s.laps.indexOf(lap)] ?? 0
-  const w = warpOf(s, lap, best) ?? { best: Float64Array.of(0, best.distanceM), lap: Float64Array.of(0, lap.distanceM) }, g = { j: 0 }, h = { j: 0 }
+  const best = s.laps.find((l) => l.n === (s.corners?.refLapN ?? s.summary.fastestN)), cap0 = s.lapEdges?.[4 * s.laps.indexOf(lap)] ?? 0
+  // The times of the film or the steadier ones may be without the lap the corners are of: its length is with them.
+  const w = (best && warpOf(s, lap, best)) ?? { best: Float64Array.of(0, best?.distanceM ?? s.corners?.refDistM ?? lap.distanceM), lap: Float64Array.of(0, lap.distanceM) }, g = { j: 0 }, h = { j: 0 }
   // Past the line, as a pass that is framed with room about it, by as many metres.
   const at = (x: number, xs: Float64Array, ys: Float64Array, k: { j: number }): number => { const end = xs.length - 1; return x < 0 ? x : x > xs[end]! ? ys[end]! + x - xs[end]! : interpAt(x, xs, ys, k) }
   return { best: (d) => at(d + cap0, w.lap, w.best, g), own: (d) => at(d, w.best, w.lap, h) - cap0 }
