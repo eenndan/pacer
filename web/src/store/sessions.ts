@@ -15,7 +15,7 @@ import { change, COUNT_KEY, get, getAll, write, type Write } from './db'
 export const MAX_RECENT = 20
 /** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
  *  MB each). One that lost it opens from its files. */
-const MAX_CACHED = 60
+export const MAX_CACHED = 60
 
 export interface ChapterRef {
   name: string
@@ -179,10 +179,13 @@ export function setCount(n: number): void {
   }
 }
 
-/** SRV-100: the recordings with one's own best lap at each track, as far as records tell. */
+/** SRV-100: the recordings with one's own best lap at each track, each way round, as far as records tell. */
 export const bests = (all: readonly SessionRecord[]): Set<string> => {
   const at = new Map<string, SessionRecord>()
-  for (const r of all) if (r.track && r.fastestS !== null && !r.driver && !r.sum?.trust && !unsure(r) && !(at.get(r.track)?.fastestS! <= r.fastestS)) at.set(r.track, r)
+  for (const r of all) {
+    const where = trackAt(r), key = `${r.sum?.way ?? 0} ${where}`
+    if (where && r.fastestS !== null && !r.driver && !r.sum?.trust && !unsure(r) && !(at.get(key)?.fastestS! <= r.fastestS)) at.set(key, r)
+  }
   return new Set([...at.values()].map((r) => r.id))
 }
 /** The oldest computed Sessions but for the newest `keep` and that of `but`: they go, and their records stay. SRV-100: those of the bests go last; without its file such a lap is seen no more. */

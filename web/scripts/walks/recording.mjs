@@ -365,6 +365,14 @@ export default {
     await cards.getByRole('button', { name: /best lap 0:40\.000/ }).waitFor()
     await page.locator('.k-toast').filter({ hasText: /^Removed 6 recordings/ }).getByRole('button', { name: 'Undo' }).click()
     await n(7, 'they are not back')
+    await until(page, () => document.activeElement?.closest('.lib-find'), 'the focus is lost after Undo')
+    step('those out of sight are told of')
+    await on('button', 'Remove').click()
+    await on('button', 'All 7').click()
+    await find.fill('30 august')
+    await page.getByRole('region', { name: 'Remove' }).getByText(/7 not shown/).waitFor()
+    await page.getByRole('region', { name: 'Remove' }).getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('dialog').getByText(/^Goes6 recordings of 9 Aug 2026, with laps/).waitFor()
   } },
   // Clear library takes the recordings and nothing else, and Undo brings all of them back (WEB-263).
   'library-clear': async ({ page, go, on, step }) => {

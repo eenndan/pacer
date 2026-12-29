@@ -23,7 +23,7 @@ export default function Logbook(p: Props) {
 function Charts({ recs, track, onDay }: Props) {
   const all = recs.map(pbOf), ways = bothWays(all, track) ? [1, -1] : [0], name = new Map(recs.map((r) => [r.id, nameOf(r)]))
   const them = recs.filter((r) => r.driver), who = new Set(them.map((r) => r.driver))
-  return <>{ways.map((w) => <Chart key={w} all={all} track={track} way={w} name={name} others={them.length ? `without ${who.size > 1 ? 'your friends’' : `${them[0]!.driver}’s`} ${them.length}` : ''} onPoint={(id) => { const r = recs.find((x) => x.id === id); if (r) if (onDay) onDay(r); else void import('./Library').then((m) => m.seek(r)) }} />)}</>
+  return <>{ways.map((w) => <Chart key={w} all={all} track={track} way={w} name={name} others={them.length && ways.length < 2 ? `without ${who.size > 1 ? 'your friends’' : `${them[0]!.driver}’s`} ${them.length}` : ''} onPoint={(id) => { const r = recs.find((x) => x.id === id); if (r) if (onDay) onDay(r); else void import('./Library').then((m) => m.seek(r)) }} />)}</>
 }
 
 const H = 190, LEFT = 62, RIGHT = 10, TOP = 12, FOOT = 26, DAY_S = 86400
@@ -60,9 +60,9 @@ function Chart({ all, track, way, name, others, onPoint }: { all: PbSession[]; t
   const days: [number, string][] = byDay(c) ? dayTicks(c, w, size.label).map((d) => [(d + 0.5) * DAY_S, new Date(d * DAY_S * 1000).toISOString().slice(0, 10)]) : monthTicks(c.x, w, size.label)
   const best = Math.min(...c.points.map((p) => p.y)), title = c.title.split(' — ')
   // SRV-100: whether one got quicker, over all of it: the first day's best and the best.
-  const day1 = c.points.filter((p) => p.date === c.points[0]!.date), won = c.empty ? 0 : Math.min(...day1.map((p) => p.y)) - best, came = won >= 0.07 ? `${won.toFixed(2)} s under the first day's, ${dated(day1[0]!.date)}` : ''
+  const day1 = c.points.filter((p) => p.date === c.points[0]!.date), won = c.empty ? 0 : Math.min(...day1.map((p) => p.y)) - best, came = won >= 0.07 ? `${won.toFixed(2)} s quicker than on the first day, ${dated(day1[0]!.date)}` : ''
   // Of the desktop's summary, which stands elsewhere there, only what the title does not say already.
-  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, dated), came, /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0], others].filter(Boolean).join('  ·  ')
+  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, dated), came, { 'off your PB': 'the last run was slower', 'level with your PB': 'the last run as good', improving: 'the last run the best' }[/(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0] ?? ''], c.empty ? '' : others].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
       <figcaption>{called.startsWith(track) || title[1]?.startsWith(track) ? <><b class="k-head">{track}</b><span class="k-meta">{title[0]}: {title.slice(1).join(' — ').slice(track.length).trim().replace(/^\((.*?)\)/, '$1')}</span></> : <><b>{title[0]} — </b>{title.slice(1).join(' — ')}</>}{more ? <span class="k-meta" title={c.summary}>best on {more}</span> : null}</figcaption>
@@ -133,7 +133,7 @@ function Tracks({ recs, onDone, onDay }: Props) {
               ) : (
                 <>
                   {r ? <span class="track-art"><Poster rec={r} foot={0} /></span> : <span class="track-art none"><Icon name="map-pin" /></span>}
-                  <p><b>{c.name}</b>{r?.fastestS ? <a href="#/library" onClick={(e) => { e.preventDefault(); onDay?.(r) }}>Best {lapTime(r.fastestS)}, {day(drivenAt(r))}</a> : null}<span class="k-meta">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
+                  <p><b>{c.name}</b>{r?.fastestS ? <a href="#/library" onClick={(e) => { e.preventDefault(); onDay?.(r) }}>Your best {lapTime(r.fastestS)}, {day(drivenAt(r))}</a> : null}<span class="k-meta">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
                   <span class="track-acts">
                     {builtIn(c.name) ? null : <button type="button" class="k-icon-btn" aria-label={`Rename ${c.name}`} onClick={() => { say(''); name(c.name) }}><Icon name="pencil-simple" size={20} /></button>}
                     <button type="button" class="k-icon-btn" aria-label={`Delete ${c.name}`} title="Recordings you make there are no longer known by it. Your recordings keep their lap times and their best under this name." onClick={() => drop(c)}><Icon name="trash" size={20} /></button>

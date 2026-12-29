@@ -1,6 +1,7 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
+import { focusBack } from '../kit/back'
 import { LANG } from '../kit/lang'
 import { size } from './bytes'
 import type { ComponentChildren } from 'preact'
@@ -15,7 +16,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure, bests } from '../store/sessions'
+import { canKeep, type SessionRecord, homeOf, nameOf, trackAt, refsOf, unsure, bests, MAX_CACHED } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
@@ -64,7 +65,7 @@ export const seek = (r: SessionRecord): void => { Object.assign(view, { text: da
 let share = 1
 /** The room it gives back: only one whose laps are still here takes any. */
 const roomOf = (r: SessionRecord): number => (r.cached && known(r) ? r.lib!.bytes * share : 0)
-const long = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'long' })
+const longs = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'long' }), long = (ms: number): string => longs.format(ms)
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null
@@ -134,7 +135,7 @@ function Sheet(props: SheetOf) {
         <div><dt>Laps</dt><dd>{rec.lapCount}</dd></div>
         <div title={more}><dt>Files</dt><dd class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : ''} data-files={props.files}><small>{said.replace('Files ', '')}</small></dd></div>
       </dl>
-      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}{props.files === 'none' || props.files === 'gone' ? rec.cached ? ' Its laps open all the same; the film once you choose the file.' : ' Its laps made way for newer ones, its times stay. Choose the file again to open it.' : ''}</p> : null}
+      {trust ? <p class="k-meta">{TRUST[trust]}.</p> : null}{props.files && props.files !== 'here' ? <p class="k-meta">{more}{props.files === 'none' || props.files === 'gone' ? rec.cached ? ' Its laps open all the same; the film once you choose the file.' : ' Only its times are kept here. Choose the file again to open it.' : ''}</p> : null}
       {props.like ? <p class="k-meta">{props.like}</p> : null}
       <SheetRow icon={<Icon name="play" />} title="Open" onClick={() => { props.onOpen(); close() }} />
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" onClick={() => { close(); setTimeout(() => void import('./PostSource').then((m) => m.postKept(props.k)), 220) }} /> : null}
@@ -171,11 +172,11 @@ function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where
 
 /** SRV-100: several at once. The lap that is one's best at a track is not among them unless that is said again. */
 function Several({ of, top, close, onGone }: { of: Kept[]; top: Set<string>; close: () => void; onGone: (gone: Removed[]) => void }) {
-  const [busy, setBusy] = useState(false), best = of.filter((k) => top.has(k.rec.id)), rest = of.filter((k) => !top.has(k.rec.id)), room = of.reduce((n, k) => n + roomOf(k.rec), 0), notes = of.filter((k) => k.rec.diary).length
+  const [busy, setBusy] = useState(false), best = of.filter((k) => top.has(k.rec.id)), rest = of.filter((k) => !top.has(k.rec.id)), goes = rest.length ? rest : of, room = goes.reduce((n, k) => n + roomOf(k.rec), 0), notes = goes.filter((k) => k.rec.diary).length, marks = goes.reduce((n, k) => n + (k.rec.marks?.length ?? 0), 0), days = [...new Set(goes.map((k) => day(drivenAt(k.rec))))]
   const go = (them: Kept[]) => () => { setBusy(true); removeAll(them.map((k) => k.rec)).then((l) => { close(); onGone(l) }, (e) => { console.error(e); setBusy(false); toast("Nothing was removed: this browser's store refused it. Try again", { bad: true }) }) }
   return (
     <div class="lib-form">
-      <p><b>Goes</b><br />{plural(of.length, 'recording')} with laps and times{room ? ` (${size(room)})` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''}.</p>
+      <p><b>Goes</b><br />{plural(goes.length, 'recording')} of {days.slice(0, 6).join('; ')}{days.length > 6 ? ` and ${days.length - 6} more days` : ''}, with laps, times, names and lines{room ? ` (${size(room)})` : ''}{marks ? `, ${plural(marks, 'mark')}` : ''}{notes ? `, and what you wrote down of ${notes} of them` : ''}.</p>
       <p><b>Stays</b><br />The video files themselves, and what you shared.</p>
       {best.length ? <p><b>Your best {best.map((k) => `at ${k.rec.track}, ${lapTime(k.rec.fastestS)}`).join('; ')}</b><br />Removed, that lap is seen no more; only its time is kept, to judge new ones by.</p> : null}
       {rest.length ? <button type="button" class="k-btn primary big" disabled={busy} onClick={go(rest)}>Remove {rest.length}{best.length ? `, keep the best` : ''}</button> : null}
@@ -219,7 +220,8 @@ function openKeep(all: Kept[], bytes: number, used: number, onDone: () => void):
   const last = lastBackup(), gave = all.filter((k) => !k.rec.cached).length, press = (what: 'openBackup' | 'openRestore', close: () => void) => () => void import('./BackupSheets').then((m) => { if (what === 'openRestore') m.openRestore(from(), onDone); close(); if (what === 'openBackup') setTimeout(() => m.openBackup(from(), onDone), 220) }).catch((e) => { console.error(e); toast("That didn't load. Try again", { bad: true }) })
   void openSheet({ title: 'Your data' }, (close) => <KeepSheet close={close} all={all} bytes={bytes} onDone={onDone} rows={
     <>
-      <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}{gave ? `. ${gave} of them have their times alone: when room runs short the oldest give up their laps, your best at each track last. Their files bring them back` : ''}</p>
+      <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}</p>
+      {gave ? <p class="k-meta lib-count"><b>{gave} of the {all.length} have only their times left here.</b> This browser keeps the laps of the {MAX_CACHED} recordings opened last, fewer when it is full; your best at each track go last. Choosing the video file again brings laps back.</p> : null}
       <SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. All of it is in this browser alone' : 'One file, on your disk'} onClick={press('openBackup', close)} />
       <SheetRow icon={<Icon name="upload-simple" />} title="Restore" line="From a .pacerbackup file" onClick={press('openRestore', close)} />
       <SheetRow icon={<Icon name="info" />} title="About Pacer and your data" href="#/about" />
@@ -270,7 +272,7 @@ export default function Library() {
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
   const found = finds(v.text)
-  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), long(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' '); return found(t, r.lapCount) }
+  const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, r.driver ?? '', called(trackOf(r)), day(drivenAt(r)), long(drivenAt(r)), ...r.chapters.map((c) => c.name), summaryLine(r.diary), r.diary?.notes ?? '', shared.length ? 'shared' : ''].join(' '); return found(t, r.lapCount, drivenAt(r)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && (!v.sky || (v.sky === NO_RECORD ? !k.rec.diary : k.rec.diary?.conditions === v.sky)) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout and one way round, and only by those that count (WEB-172: the desktop's rule,
   // analysis/pbChart.ts); an unnamed track is many, so its laps are held to nothing.
@@ -297,7 +299,7 @@ export default function Library() {
   if (page.error) return <Failed line={page.error} retry={page.retry} />
   const openId = openOne((all ?? []).map((k) => k.rec))
   const bytes = (all ?? []).reduce((n, { rec }) => n + roomOf(rec), 0)
-  const onDay = (r: SessionRecord) => { seek(r); setView({ ...view }) }
+  const onDay = (r: SessionRecord) => { seek(r); setView({ ...view }); queueMicrotask(() => focusBack(document.querySelector('.lib-find .k-chip'))) }
   const again = () => void kept().then(page.set, page.retry)
   const open = (rec: SessionRecord) => openKept(rec, (line) => { if (line) toast(line, { bad: true }) }).catch((e) => { console.error(e); toast(`Couldn't reopen ${nameOf(rec)}. Try again`, { bad: true }) })
   const removed = (r: Removed) => {
@@ -310,10 +312,11 @@ export default function Library() {
   // Two of them, the first picked against the second; or as many as go.
   const pick2 = (k: Kept) => setPicks((p) => { const was = p ?? []; return was.includes(k.rec.id) ? was.filter((x) => x !== k.rec.id) : [...(mode === 'remove' ? was : was.slice(-1)), k.rec.id] })
   const some = mode === 'remove' && picks ? (all ?? []).filter((k) => picks.includes(k.rec.id)) : [], whole = rows.every((k) => picks?.includes(k.rec.id))
+  const unseen = some.filter((k) => !rows.includes(k)).length, weight = some.reduce((n, k) => n + roomOf(k.rec), 0), spent = some.filter((k) => !k.rec.cached).length
   const throwOut = () => void openSheet({ title: `Remove ${plural(some.length, 'recording')}?` }, (close) => <Several of={some} top={bests(all!.map((k) => k.rec))} close={close} onGone={(gone) => {
     const room = gone.reduce((n, g) => n + (g.cache ? roomOf(g.rec) : 0), 0)
     setPicks(null); again()
-    toast(`Removed ${plural(gone.length, 'recording')}${room ? `, ${size(room)}` : ''}. The video files are untouched`, { ms: 15000, action: { label: 'Undo', run: () => void putAllBack(gone).catch((e) => { console.error(e); toast("They couldn't be put back: open their files again", { bad: true }) }).then(again) } })
+    toast(`Removed ${plural(gone.length, 'recording')}${room ? `, ${size(room)}` : ''}. The video files are untouched`, { ms: 15000, action: { label: 'Undo', run: () => void putAllBack(gone).catch((e) => { console.error(e); toast("They couldn't be put back: open their files again", { bad: true }) }).then(() => { again(); toast(`${plural(gone.length, 'recording')} back in the library`); focusBack(document.querySelector('.lib-find .k-chip')) }) } })
   }} />)
   const mark = (as: typeof mode) => { setMode(as); setPicks(picks && as === mode ? null : []) }
   const two = (picks ?? []).map((id) => all?.find((k) => k.rec.id === id)).filter((k): k is Kept => !!k), at = (k: Kept) => `${k.token}.${k.rec.fastestN}`
@@ -336,10 +339,10 @@ export default function Library() {
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => trackOf(k.rec) === shown).map((k) => k.rec), track: shown, onDone: again, onDay }} /></div> : null}
           <div class="lib-find">
-            <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, day, name" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
+            <label class="lib-search"><Icon name="magnifying-glass" size={20} /><input type="search" aria-label="Search recordings" placeholder="Track, 9 Aug, name, 2 laps" value={v.text} onInput={(e) => pick({ text: e.currentTarget.value })} /></label>
             <div class="k-chips" role="group" aria-label="Filters">
               {all.length > 1 ? <><Chip icon="square-split-horizontal" on={!!picks && mode === 'compare'} onClick={() => mark('compare')}>{picks && mode === 'compare' ? 'Cancel' : 'Compare'}</Chip><Chip icon="trash" on={!!picks && mode === 'remove'} onClick={() => mark('remove')}>{picks && mode === 'remove' ? 'Cancel' : 'Remove'}</Chip></> : null}
-              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, called(t)] as const)], track, (t) => pick({ track: t }))}>{called(track) || 'All tracks'}</Chip> : null}
+              {tracks.length > 1 ? <Chip icon="map-pin" on={!!track} onClick={() => choose('Track', [['', 'All tracks'], ...tracks.map((t) => [t, called(t)] as const)], track, (t) => pick({ track: t, ...(all.some((k) => (!t || trackOf(k.rec) === t) && has(k)) ? {} : { text: '' }) }))}>{called(track) || 'All tracks'}</Chip> : null}
               {skies.map((t) => <Chip key={t} on={v.sky === t} onClick={() => pick({ sky: v.sky === t ? '' : t })}>{TAG_LABELS[t] ?? 'No record'}</Chip>)}
               <Chip icon="sliders-horizontal" label={`Order: ${ORDERS[v.order][0]}`} onClick={() => choose('Order', Object.entries(ORDERS).map(([k, [t]]) => [k as Order, t] as const), v.order, (order) => pick({ order }))}>{ORDERS[v.order][0]}</Chip>
             </div>
@@ -357,7 +360,7 @@ export default function Library() {
           {drawn.length < rows.length ? <More more={() => pick({ rows: v.rows + ROWS })} /> : null}
           {some.length || (picks && mode === 'remove') ? (
             <div class="lib-bar" role="region" aria-label="Remove">
-              <span class="lib-side"><b>{some.length ? `${some.length} picked` : 'Pick what goes'}</b>{some.length ? <span class="k-meta">{size(some.reduce((n, k) => n + roomOf(k.rec), 0))}</span> : null}</span>
+              <span class="lib-side"><b>{some.length ? `${some.length} picked` : 'Pick what goes'}</b>{some.length ? <span class="k-meta">{[weight && size(weight), spent && `${spent} without laps`, unseen && `${unseen} not shown`].filter(Boolean).join(', ')}</span> : null}</span>
               {rows.length ? <button type="button" class="k-btn" onClick={() => { const ids = rows.map((k) => k.rec.id); setPicks(whole ? picks!.filter((id) => !ids.includes(id)) : [...new Set([...picks!, ...ids])]) }}>{whole ? 'None' : `All ${rows.length}`}</button> : null}
               <button type="button" class="k-btn primary" disabled={!some.length} onClick={throwOut}>Remove</button>
             </div>
