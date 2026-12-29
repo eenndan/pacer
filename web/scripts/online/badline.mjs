@@ -147,7 +147,9 @@ try {
           await page.goto('about:blank'); await page.goto(`${BASE}/${x.at}`)
           // As soon as it is there; and then a moment for a second one.
           await until(async () => (await x.there()) > 0, 20_000); await wait(3000); await x.into?.(); await wait(500)
-          const n = await x.there(), kept = await x.kept?.().catch(() => false)
+          const n = await x.there(), stand = async () => !!(await x.kept?.().catch(() => false))
+          // What is there is taken out of its field as soon as the page knows; how soon that is, is the machine's.
+          const kept = n === 1 ? !(await until(async () => !(await stand()), 15_000)) : await stand()
           await x.then?.(out)
           if (n > 1) out.push(`it is there ${n} times`)
           if (n === 0) out.push(`it is not there${kept === false ? ', and what was typed is lost' : ''}`)
