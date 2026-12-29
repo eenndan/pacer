@@ -179,7 +179,8 @@ export interface LapTelemetry extends LapTrace {
 /** What a lap was, on its track in its class, when it was shared (WEB-102). Derived from the laps that
  *  exist, so a deleted lap counts for nothing, before or after. Equal times are neither. */
 export interface Honour {
-  /** Quicker than every earlier lap of the class there, or than every earlier one of the author's own. */
+  /** Quicker than every earlier lap of the class there, or than every earlier one of the author's own: a server counts those the reader may see, one's own all, so that one's best is one's best (SRV-102.9); a store of one machine
+   *  the public ones. */
   kind: 'record' | 'best'
   /** Seconds quicker than what stood; null: the first lap there (a first own lap is no 'best'). */
   byS: number | null

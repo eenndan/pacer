@@ -14,7 +14,7 @@ export default function Still(props: { engine: Ref<ElementEngine>; holding: Ref<
     let last: number[] = [], since = 0
     const looks = setInterval(() => {
       const e = props.engine.current, is = [e?.p.va, e?.p.vb].flatMap((v) => v?.currentTime ?? []), come = Math.min(99, Math.round(100 * (e?.pair?.come ?? 0)))
-      since = !is.length || !e?.playing || !!props.holding.current || is.some((t, i) => t !== last[i]) ? 0 : since + 100
+      since = !is.length || !e?.playing || e.standing || !!props.holding.current || is.some((t, i) => t !== last[i]) ? 0 : since + 100
       last = is
       say(since < STILL_MS ? '' : `Loading the film${is.length > 1 ? `s${come ? `, ${come}%` : ''}` : ''}`)
     }, 100)

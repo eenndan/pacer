@@ -26,7 +26,7 @@ const inC2 = async ({ page, go, on }) => {
   await page.locator('.cs-loss li').first().waitFor()
   await until(page, () => document.querySelector('.cmp-stage video')?.readyState > 1, 'no film')
   const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name: 'C2', exact: true })
-  if (await part.isVisible()) await part.click(); else await on('button', 'C2; stay in it').click()
+  if (await part.isVisible()) await part.click(); else for (let i = 0; i < 12 && !(await on('button', 'C2; back to the whole lap').count()); i++) { await on('button', 'Next corner').first().click(); await page.waitForTimeout(150) }
   await on('button', 'Apex').waitFor()
 }
 

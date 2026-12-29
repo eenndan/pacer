@@ -2,6 +2,7 @@
 import { UNDO_S } from '../../web/src/social/contracts'
 import { Ctx, type Env } from './ctx'
 import { due } from './domains'
+import { toldNow } from './hears'
 import { tell } from './live'
 import { call, storage, wrote } from './health'
 import { CRON } from './ready'
@@ -34,5 +35,5 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
   await call(c).catch((e: unknown) => c.failed('cron', e, { step: 'call' }))
   // On a developer's machine alone, as with a question's (index.ts): what the dearest of it read, for `scripts/cost.mjs --sweep`.
   if (c.cost.length) await c.run(wrote('cost', { read: c.cost.reduce((n, x) => n + x[0], 0), dear: [...c.cost].sort((a, b) => b[0] - a[0]).slice(0, 12).map(([r, w, ms, t]) => [r, w, ms, t.replace(/\s+/g, ' ').slice(0, 160)]) }, at))
-  if (c.told.size) tell(c, c.told, { names: ['activity'] })
+  if (c.told.size) tell(c, await toldNow(c), { names: ['activity'] })
 }

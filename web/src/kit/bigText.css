@@ -147,3 +147,5 @@
 }
 /* What stands on a picture is taller than the window allows one: the words go before (SRV-105). */
 :root[data-big] body { --fit: 9999px; --low: 9999px; }
+/* What a review says of a place, under it and not beside it: "Answered already" found no room there. */
+@media (max-width: 16rem) { :root[data-big] .rn-one { flex-direction: column; } :root[data-big] .rn-what { width: 100%; } }
