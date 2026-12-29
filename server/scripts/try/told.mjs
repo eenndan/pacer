@@ -285,4 +285,22 @@ ok('nor is any of it left in what was reported', !(await db(`SELECT COUNT(*) AS 
 ok('an account that is closed: its answers go with it', !(await posts(boss)).items.some((x) => x.answers.some((a) => a.user.id === ann.id)) && (await db(`SELECT COUNT(*) AS n FROM club_answers WHERE user_id = '${ann.id}'`))[0].results.rows[0][0] === 0)
 await boss.ask('more/account/close', boss.h, true)
 same('and its words', [(await db(`SELECT COUNT(*) AS n FROM club_posts WHERE by_id = '${boss.id}'`))[0].results.rows[0][0], (await news(ben)).length], [0, 0])
+// ---- who comes in later (SRV-99.36): two of two who joined found the bell empty, or strangers in it
+{
+  const [lea, eve, fay, gil] = await Promise.all(['lea', 'eve', 'fay', 'gil'].map(async (x) => as(h(x)))), k = await monthOld(lea, eve, fay, gil).then(() => lea.ask('social/makeClub', { name: `Told ${run} late` })).then((x) => x.id), say = (what) => lea.ask(`${K}tell`, k, what), come = (p, on = true) => p.ask('social/joinClub', k, on), told = async (p) => (await p.ask('social/activity')).items.filter((i) => i.kind === 'club' && i.club.id === k)
+  await come(eve)
+  same('where no day is asked about, who joins is told nothing', await told(eve), [])
+  await say({ text: 'Only a word' }); const far = await say({ text: 'The one after', on: day(9) }), next = await say({ text: 'The next one', on: day(4), at: '10:00' })
+  await db(`UPDATE club_posts SET on_date = '${day(-1)}' WHERE id = '${(await say({ text: 'Yesterday', on: day(1) })).id}'`)
+  await come(fay)
+  const f = await told(fay), u = await fay.ask('social/unread')
+  same('who joins is told of its next day alone, asked whether they come, and the bell says so', [f.map((i) => [i.text, i.on, i.asks, i.href]), JSON.stringify(u) !== JSON.stringify(await gil.ask('social/unread'))], [[['The next one', day(4), true, `#/club/${k}?told=${next.id}`]], true])
+  await fay.ask(`${K}answer`, next.id, { yes: true })
+  await come(fay, false); await come(fay)
+  same('answered, gone and back again it asks no more, and stands there once', (await told(fay)).map((i) => [i.text, i.asks]), [['The next one', undefined]])
+  same('who was in it before has each as it was said, once', (await told(eve)).map((i) => i.text).filter((t) => t !== 'Yesterday').sort(), ['Only a word', 'The next one', 'The one after'])
+  await gil.ask('social/block', h('lea'), true); await come(gil).catch(() => {})
+  same('with a block between them, nothing', await told(gil), [])
+}
+
 done()

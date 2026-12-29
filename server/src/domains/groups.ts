@@ -24,7 +24,7 @@ import { tell } from '../live'
 import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack, othersOf } from '../tracks'
-import { daysAt, posts } from './groups/posts'
+import { daysAt, nextFor, posts } from './groups/posts'
 import { races } from './groups/races'
 import type { SocialPart, Table } from './table'
 
@@ -235,10 +235,12 @@ export const social = {
         sql`INSERT OR IGNORE INTO club_was (club_id, user_id, joined_at, left_at) SELECT club_id, user_id, joined_at, left_at FROM club_members WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NOT NULL`,
         // Out of `clubs`: the last one may have left meanwhile, and the club with them.
         sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL, quiet_at = NULL WHERE left_at IS NOT NULL`,
+        nextFor(c, r.id),
       ] : [sql`UPDATE club_members SET left_at = ${c.now} WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NULL`,
         // Who helped on a race day and comes back does not by that alone type again (SRV-98).
         sql`UPDATE race_hands SET off = 1 WHERE user_id = ${me.id} AND off = 0 AND race_id IN (SELECT id FROM races WHERE club_id = ${r.id})`])
       tell(c, await membersOf(c, r.id), { names: ['clubs'] })
+      if (on) tell(c, [me.id], { names: ['activity'] })
     }
     const now = await orNull(c, r.id)
     if (on && !now) throw lost('That club')
