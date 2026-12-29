@@ -49,3 +49,11 @@ w = all(q, [{ k: 'driver', id: '41', kart: '41', name: '' }, { k: 'time', driver
 w = all(w, joined(w, w.drivers.find((d) => d.id === '41')!, w.drivers.find((d) => d.id === '12')!)); assert.deepEqual([doubles(w, 3).length, heatOf(w, 3)[0]!.d.name, w.drivers.length], [0, 'Hana', 3])
 assert.deepEqual(step(q, { k: 'time', driver: '12', heat: 1, ms: 41000 }, 1, 2).times.at(-1)!.by, 2)
 console.log('clubs, race day: ok')
+
+// A table with a time for each heat (SRV-98): not a line of it is read before it is said which; an empty cell is no time, and moves none into its place.
+const T = 'Kart\tDriver\tHeat 1\tHeat 2\n12\tHana Ito\t44.905\t44.105\n8\tMilo\t\t43.905\n32\tPia\t43.391\tDNS\n7\tBo\t45.1\t45.2\t46.3\n5 Kim 44.0', col = (s: string, n?: number) => { const { rows, bad } = linesOf(s, n); return [rows.map((x) => `${x.kart} ${x.name} ${x.ms ?? '-'}`), bad] }
+assert.deepEqual([linesOf(T).table, col(T)], [{ n: 2, first: ['44.905', '44.105'] }, [[], ['12 Hana Ito 44.905 44.105', '8 Milo 43.905', '32 Pia 43.391 DNS', '7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']]])
+assert.deepEqual(col(T, 1), [['12 Hana Ito 44905', '8 Milo -', '32 Pia 43391'], ['7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']])
+assert.deepEqual(col(T, 2), [['12 Hana Ito 44105', '8 Milo 43905', '32 Pia -'], ['7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']])
+assert.deepEqual(col(T, 0)[0], ['12 Hana Ito -', '8 Milo -', '32 Pia -', '7 Bo -', '5 Kim 44000'])   // the drivers alone
+assert.deepEqual([col('12,Hana,44.9,44.1\n8,Milo,43.9,44.2', 2)[0], col('1 12 Hana 43,512 44,105 +0,5\n2 8 Milo - 43,9', 2)[0], linesOf('12 Hana - 43.5\n8 Milo 44.1').table], [['12 Hana 44100', '8 Milo 44200'], ['12 Hana 44105', '8 Milo 43900'], undefined])

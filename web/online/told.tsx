@@ -34,7 +34,7 @@ import './told.css'
 const LIST = 'club-posts', FEW = 2, LINES = 3, DAY = 864e5, AWAY = 20e3   // of the words of others: the server sends no more
 const say = async <T,>(name: string, ...args: unknown[]): Promise<T> => { const r = await ask<T>(`more/clubs/${name}`, args); touch(LIST); return r }
 /** With its weekday, always: that is what somebody knows a day to come by. */
-const long = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
+const long = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), full = (iso: string): string => long.format(new Date(`${iso}T12:00:00`)), dayOf = (iso: string): string => (iso === isoOf(Date.now()) ? 'Today' : long.format(new Date(`${iso}T12:00:00`)))
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 
 // ---- to say it --------------------------------------------------------------------------------------------
@@ -63,13 +63,13 @@ function Say({ club, close, words, link: brought, about, asked, of: p }: { asked
   // Only what is another: a track that is gone, or a lap that was closed since, is not asked for again.
   const other = p ? { ...(whole !== start ? { text: whole } : {}), ...(day && !past ? { ...(d.on !== day.on ? { on: d.on } : {}), ...(d.at !== (day.at ?? '') ? { at: d.at || null } : {}), ...(d.trackId !== (day.track?.id ?? '') ? { trackId: d.trackId || null } : {}) } : {}), ...(idsOf(d.ref) !== idsOf(p.attach?.ref) ? { attach: d.ref ?? null } : {}) } : {}
   // Of the others: who comes, and who had said yes before it moved and nothing since.
-  const come = day ? day.yes - (p!.me?.yes ? 1 : 0) : 0, had = day ? (day.before ?? 0) - (p!.me?.yes === undefined && p!.me?.was?.yes ? 1 : 0) : 0, same = !!p && !Object.keys(other).length, stale = day ? left_(whole, day, d) : []
+  const come = day ? day.yes - (p!.me?.yes ? 1 : 0) : 0, had = day ? (day.before ?? 0) - (p!.me?.yes === undefined && p!.me?.was?.yes ? 1 : 0) : 0, same = !!p && !Object.keys(other).length, stale = day ? left_(whole, day, d) : [], /** Nobody but who said it has said anything to it. */ quiet = !!day && !past && !!others && p!.of <= (p!.me ? 1 : 0)
   const change = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy || same) return
     wait(true)
     wrong(null)
-    try { const { told } = await say<{ told: boolean }>('change', p!.id, other, past); close(); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who said yes or no is told what is new to them, unless they muted club news' : 'Changed. Who said yes is told what is new to them, unless they muted club news') }
+    try { const { told } = await say<{ told: boolean }>('change', p!.id, other, past); close(); if (quiet && ('on' in other || 'at' in other || 'trackId' in other)) return void toast('Changed. Nobody had answered, so nobody is told', { ms: 10_000, action: { label: 'Tell the club', run: () => openSay(club, [], `${'on' in other ? `Not on ${full(day!.on)} any more: now on ${full(d.on)}` : `${full(d.on)}: now`}${d.at ? `${'on' in other ? ',' : ''} at ${d.at}` : 'at' in other ? ', the time is not known yet' : ''}${at ? ` at ${at.name}` : ''}.`) } }); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who said yes or no is told what is new to them, unless they muted club news' : 'Changed. Who said yes is told what is new to them, unless they muted club news') }
     catch (x) { wrong(failed(x)); wait(false) }
   }
   const send = async (e: SubmitEvent) => {
@@ -101,7 +101,7 @@ function Say({ club, close, words, link: brought, about, asked, of: p }: { asked
       </> : null}
       {error ? <p class="bd-err" role="alert">{error}</p> : null}
       {p ? <><button type="submit" class="k-btn primary big wide" disabled={busy || same || !(d.text.trim() || d.asks)}>{busy ? 'Changing' : 'Change it for everybody'}</button>
-        <p class="k-meta" role="status">{same ? 'Nothing is different yet.' : past || p.of <= (p.me ? 1 : 0) || (!come && !had && !('on' in other)) ? 'It changes where it stands, on the club’s page.' : 'on' in other ? had ? 'Whoever answered is told. An answer counts for the date it was given to alone.' : `${come ? `${plural(come, 'driver')} said yes to ${shortDay(day!.on)}. ` : ''}Whoever said yes or no is told, and asked again for ${shortDay(d.on)}.` : had && come ? 'Whoever said yes, to this date or before it moved, is told what changed, once. No answer changes.' : had ? `${had === 1 ? 'The driver' : `The ${had}`} who said yes before it moved ${had === 1 ? 'is' : 'are'} told what changed, once, and still asked for ${shortDay(day!.on)}.` : `${come === 1 ? 'The driver who comes is' : `The ${come} who come are`} told what changed, once, and still counted as coming.`} No phone rings.</p></> : <>
+        <p class="k-meta" role="status">{same ? 'Nothing is different yet.' : past || p.of <= (p.me ? 1 : 0) || (!come && !had && !('on' in other)) ? `It changes where it stands, on the club’s page.${quiet ? ' Nobody has answered, so nobody is told.' : ''}` : 'on' in other ? had ? 'Whoever answered is told. An answer counts for the date it was given to alone.' : `${come ? `${plural(come, 'driver')} said yes to ${shortDay(day!.on)}. ` : ''}Whoever said yes or no is told, and asked again for ${shortDay(d.on)}.` : had && come ? 'Whoever said yes, to this date or before it moved, is told what changed, once. No answer changes.' : had ? `${had === 1 ? 'The driver' : `The ${had}`} who said yes before it moved ${had === 1 ? 'is' : 'are'} told what changed, once, and still asked for ${shortDay(day!.on)}.` : `${come === 1 ? 'The driver who comes is' : `The ${come} who come are`} told what changed, once, and still counted as coming.`} No phone rings.</p></> : <>
       <button type="submit" class="k-btn primary big wide" disabled={busy || !(d.text.trim() || d.asks) || (d.asks && !d.on)}>{busy ? 'Sending' : others ? `Send to ${plural(others, 'driver')}` : 'Put it on the page'}</button>
       <p class="k-meta">{others ? 'They see it on the club’s page, and in their Activity unless they mute it. No phone rings. Only drivers in the club read it, and anybody can join.' : 'You are the only one in the club so far. Whoever joins reads it on the club’s page.'}</p></>}
     </form>

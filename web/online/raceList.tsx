@@ -26,8 +26,8 @@ import './race.css'
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 const toRace = (id: string, q = ''): string => `#/race/${encodeURIComponent(id)}${q}`
 
-function Begin({ club, close }: { club: string; close: () => void }) {
-  const [title, name] = useState(''), [on, day] = useState(isoOf(Date.now())), [heats, many] = useState(3)
+export function Begin({ club, close, on: asked }: { club: string; close: () => void; /** The day it is for, where that is known. */ on?: string }) {
+  const [title, name] = useState(''), [on, day] = useState(asked ?? isoOf(Date.now())), [heats, many] = useState(3)
   const go = (e: Event) => {
     e.preventDefault()
     const id = newRace()

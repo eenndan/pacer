@@ -139,18 +139,32 @@ export interface Line { kart: string; name: string; ms?: number }
 const TIME = /(?:^|[\s;,|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/
 /** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. A place in front of the kart is known by its counting 1, 2, 3 down the list; how far behind somebody was, at the end, is left
  *  out. `bad`: what could be read in two ways or in none, as it stood: a time that is taken for another wins a heat. */
-export function linesOf(s: string): { rows: Line[]; bad: string[] } {
-  const all = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), rows: Line[] = [], bad: string[] = []
-  const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l)![1]) === i + 1)
-  for (const line of all) {
-    const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(/[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/, '')
+/** What stands at the end of a line that has a time for each heat: times, and what stands where there is none. */
+const CELL = "(?:(?:\\d{1,2}[:.'])?\\d{1,3}[.,]\\d{1,3}(?:\\s?s)?|DN[SFQ]|[-–—])", ROW = new RegExp(`^(.*?)((?:[\\s;,|]+${CELL}(?=[\\s;,|]|$)){2,})$`, 'i')
+/** A table with several times in a line, a heat each: so many, and those of the first line that has all, to choose by. */
+export interface Table { n: number; first: string[] }
+/** `col`: which of several times in a line is meant, from 1; 0: none, the names are what is wanted. Not said, such lines are `bad`, and `table` says why. */
+export function linesOf(s: string, col?: number): { rows: Line[]; bad: string[]; table?: Table } {
+  const flat = (x: string): string => x.replace(/\s+/g, ' ').trim(), GAP = /[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/
+  // An empty cell of a table is a heat without a time: else the next one's stood in its place.
+  const raw = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).filter((x) => x.trim()).map((x) => { const m = ROW.exec(flat(x.replace(/\t(?=\s*(?:\t|$))/g, '\t–')).replace(GAP, '')), cells = m ? m[2]!.match(new RegExp(`${CELL}(?=[\\s;,|]|$)`, 'gi'))! : []; return { was: flat(x), head: m?.[1] ?? '', cells, n: cells.filter((c) => /\d/.test(c)).length } })
+  const wide = raw.filter((x) => x.n > 1), often = (n: number): number => raw.filter((x) => x.cells.length === n).length, n = [...new Set(wide.map((x) => x.cells.length))].sort((a, b) => often(b) - often(a) || b - a)[0], table = n ? { n, first: (wide.find((x) => x.cells.length === n && x.n === n) ?? wide.find((x) => x.cells.length === n)!).cells } : undefined
+  const rows: Line[] = [], bad: string[] = [], all = !table ? raw.map((x) => ({ was: x.was, is: x.was })) : raw.flatMap((x) => {
+    if (x.cells.length === n) { if (col === undefined) { bad.push(x.was); return [] } const c = x.cells[col - 1]; return [{ was: x.was, is: c && /\d/.test(c) ? `${x.head} ${c}` : x.head }] }
+    // One time alone, or another number of them: of which heat nobody can say.
+    if (col !== 0 && (x.n > 1 || TIME.test(x.was))) { bad.push(x.was); return [] }
+    return [{ was: x.was, is: x.cells.length ? x.head : x.was }]
+  })
+  const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l.is)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l.is)![1]) === i + 1)
+  for (const { was, is: line } of all) {
+    const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(GAP, '')
     // "1:03.250" is a time on a line of its own, and no kart 1; "12,43.512" is a table's.
     const k = /^\d+(?:[:.]\d|,\d+$)/.test(l) ? null : /^#?(\d{1,4}[A-Za-z]?)(?!\w)[\s,;:.)\-–|]*(.*)$/.exec(l), t = k && TIME.exec(k[2]!), ms = t ? msOf(t[1]!) : null
     const name = k ? (t ? k[2]!.slice(0, t.index) : k[2]!).replace(/^[\s,;|]+|[\s,;|]+$/g, '').slice(0, RACE.name).trim() : ''
-    if (!k || (t && ms === null) || (name && (!/^\P{N}*\p{L}/u.test(name) || /\d[.,:]\d|\+\s?\d/.test(name))) || (!name && ms === null)) { bad.push(line); continue }
+    if (!k || (t && ms === null) || (name && (!/^\P{N}*\p{L}/u.test(name) || /\d[.,:]\d|\+\s?\d/.test(name))) || (!name && ms === null)) { bad.push(was); continue }
     rows.push({ kart: kartOf(k[1]!)!, name, ...(ms === null ? {} : { ms }) })
   }
-  return { rows, bad }
+  return { rows, bad, ...(table ? { table } : {}) }
 }
 const same = (a: string, b: string): boolean => plainText(a).toLowerCase() === b.toLowerCase()
 /** Whose a line of a list is: by the kart, as it is in that heat; where nobody has it, by the very name, for a list that was printed before the karts were changed has the old number. */

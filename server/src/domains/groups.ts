@@ -11,13 +11,13 @@ import {
   type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
 } from '../../../web/src/social/contracts'
 import { daysOf, meetOf, weekOf } from '../../../web/src/clubs/rules'
-import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
+import { CLUB_NOTE_MAX, type ClubCame } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
 import { layoutOf, missed, type Own } from '../../../web/src/social/outOf'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
-import { cursorIn, cursorOf, lost, mayNot, need, newId, no, type Ctx } from '../ctx'
+import { cursorIn, cursorOf, lost, mayNot, need, newId, no, wordIn, type Ctx } from '../ctx'
 import { laps, peopleOf, refs } from '../dress'
 import { giveBack, limit } from '../limit'
 import { tell } from '../live'
@@ -104,6 +104,8 @@ const keyed = (key: unknown): string | undefined => { if (key !== undefined && (
 const onOf = (on: unknown): boolean => { if (on === undefined) return true; if (typeof on !== 'boolean') throw no('That could not be read.'); return on }
 
 /** So many of a club are named, and on its page. */
+/** So long a stretch counts as one of laps shared together: no two days of anybody's calendar are in one (people/drivers.ts). */
+const QUARTER = 15 * 6e4
 const PEOPLE = 1000, FEW = 12, LOOKED = 500
 async function clubAt(c: Ctx, r: ClubRow, most: number): Promise<ClubPage> {
   const [people, boards] = await Promise.all([peopleIn(c, r.id, most), boardsIn(c, r.id)])
@@ -450,6 +452,24 @@ export const more = {
     people: async (c, id: unknown) => peopleIn(c, (await clubRow(c, id)).id, PEOPLE),
     /** Whose laps are the club's. */
     ids: async (c, id: unknown) => { const r = await clubRow(c, id); return { club: clubOf(c, r), ids: await idsIn(c, r.id, PEOPLE) } },
+    /** Who came how far this year, for who is in it: of each the public laps of their first day, the quickest and the last, at one track and in one class (web/online/climbed.tsx). The page makes days of them, by its own calendar. */
+    came: async (c, id: unknown, track: unknown, cls: unknown): Promise<ClubCame[]> => {
+      need(c)
+      const r = await clubRow(c, id), at = wordIn(track)
+      if (!r.member) throw mayNot('Join the club first.')
+      if (!(VEHICLE_CLASSES as readonly unknown[]).includes(cls)) throw no('That could not be read.')
+      const all = await c.all<{ who: string; id: string; s: number; at: number; weather: Conditions; level: number | null; open: number | null }>(sql`SELECT l.author_id AS who, l.id, MIN(l.lap_time_s) AS s, l.created_at AS at, l.conditions AS weather, l.level_s AS level, l.open_ms AS open
+        FROM club_members m CROSS JOIN laps l INDEXED BY laps_ranked ON l.track_id = ${at} AND l.vehicle_class = ${cls as string} AND l.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)} AND ${ranks()} AND l.created_at >= ${Date.UTC(new Date(c.now).getUTCFullYear(), 0, 1)}
+        GROUP BY l.author_id, l.conditions, CAST(l.created_at / ${QUARTER} AS INTEGER) ORDER BY at`)
+      const by = new Map<string, typeof all>()
+      for (const l of all) by.set(l.who, [...by.get(l.who) ?? [], l])
+      const people = await peopleOf(c, by.keys())
+      return [...by].flatMap(([who, laps]) => {
+        const user = people.get(who), best = laps.reduce((a, b) => (b.s < a.s ? b : a)), same = laps.filter((l) => l.weather === best.weather), first = same[0]!.at
+        // Wherever they read it, their first day is over 26 hours after it began; and what was before it in other weather is one lap.
+        return user ? [{ user, laps: laps.filter((l) => l === best || l === laps[0] || l === same.at(-1) || (l.weather === best.weather && l.at < first + 26 * 36e5)).map((l) => ({ id: l.id, lapTimeS: l.s, createdAt: l.at, conditions: l.weather, ...(l.level ? { levelS: l.level } : {}), ...(l.open ? { openMs: l.open } : {}) })) }] : []
+      })
+    },
     /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */
     faces: async (c, ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 300 || !ids.every((x) => typeof x === 'string' && x.length <= 120)) throw no('That could not be read.')
