@@ -1,0 +1,87 @@
+// Notices on a device where Pacer is closed (src/push.ts, SRV-99.37): a server of its own with a key made up for this run, and in place of the browsers' makers a listener on this machine that checks what it is sent as they would.
+// It has never been held against a real one. What a browser does with it: web/scripts/online/phone.mjs.
+import { spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { own } from './own.mjs'
+
+let bad = 0
+const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !more ? '' : `: ${JSON.stringify(more)}`}`) }, rest = (ms) => new Promise((r) => setTimeout(r, ms))
+const PUSH_KEY = spawnSync(process.execPath, [new URL('push_key.mjs', import.meta.url).pathname], { encoding: 'utf8' }).stdout.trim(), got = []
+let says = 201
+const maker = createServer((q, r) => { let n = 0; q.on('data', (b) => (n += b.length)).on('end', () => { got.push({ at: q.url, bytes: n, auth: q.headers.authorization, ttl: q.headers.ttl, all: JSON.stringify(q.headers) }); r.writeHead(says).end() }) })
+await new Promise((yes) => maker.listen(0, '127.0.0.1', yes))
+const M = `http://127.0.0.1:${maker.address().port}`, heard = async (n) => { for (let i = 0; i < 40 && got.length < n; i++) await rest(100); await rest(400); return got.length }
+const server = await own()
+try {
+  // The sample's laps, to share one from.
+  const here = new URL('..', import.meta.url).pathname, seed = `${server.state}.sql`, run_ = (cmd, ...a) => { const r = spawnSync(`${here}${cmd}`, a, { cwd: here, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }); if (r.status) throw new Error(r.stderr) }
+  run_('../web/node_modules/.bin/tsx', 'scripts/seed.ts', seed); run_('node_modules/.bin/wrangler', 'd1', 'execute', 'pacer', '--local', '--config', server.config, '--persist-to', server.state, '--file', seed)
+
+  // ---- without a key
+  await server.start({ STAGE: 'local', mail: false }, ['--test-scheduled'])
+  process.env.PACER_SERVER = `http://127.0.0.1:${server.port}`
+  const { as, cron, sampleDrive } = await import('./client.mjs?push'), P = 'more/push/', run = Date.now().toString(36).slice(-5), h = (x) => `push_${x}_${run}`
+  const [ann, ben, cid] = await Promise.all(['ann', 'ben', 'cid'].map((x) => as(h(x)))), nobody = await as()
+  ok('no key, no notices: none is offered and none can be asked for', (await ann.ask(`${P}key`)).key === null && await ann.fails('invalid', `${P}on`, `${M}/ann`))
+  for (const PUSH of ['', 'x', '{}', '{"crv":"P-256","x":"a","y":"b","d":"c"}']) { await server.start({ STAGE: 'local', mail: false, PUSH_KEY: PUSH }, ['--test-scheduled']); ok(`nor with one that is none (${PUSH || 'empty'})`, (await ann.ask(`${P}key`)).key === null) }
+
+  // ---- with one
+  await server.start({ STAGE: 'local', mail: false, PUSH_KEY }, ['--test-scheduled'])
+  const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
+  const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result.at(-1).results.rows }
+  const free = () => db('UPDATE pushes SET sent_at = 0'), rows = async () => (await db('SELECT COUNT(*) FROM pushes'))[0][0]
+  const { key } = await ann.ask(`${P}key`)
+  ok('the key is said, its public half alone', Buffer.from(key, 'base64url').length === 65 && !key.includes(JSON.parse(PUSH_KEY).d))
+  const wrong = ['https://evil.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com:8443/x', 'https://a:b@fcm.googleapis.com/x', 'https://web.push.apple.com@evil.example/', 'http://169.254.169.254/', 'file:///etc/passwd', `https://fcm.googleapis.com/${'x'.repeat(1000)}`, '', null, 5, {}]
+  ok('only the makers\' own hosts are taken: nobody has this server ask another', (await Promise.all(wrong.map((x) => ann.fails('invalid', `${P}on`, x)))).every(Boolean) && await rows() === 0)
+  ok('signed out there is none', await nobody.fails('signed-out', `${P}on`, `${M}/x`) && (await nobody.ask(`${P}what`)) === null)
+  await ann.ask(`${P}on`, `${M}/ann`)
+  ok('switched on, and it says so to its owner alone', (await ann.ask(`${P}key`, `${M}/ann`)).on && !(await ben.ask(`${P}key`, `${M}/ann`)).on)
+
+  const given = await sampleDrive(), share = (who, visibility = 'public') => who.ask('social/share', { track: { name: `Push ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Secret words', visibility })
+  await ann.ask('social/follow', h('ben')); await ann.ask('more/ties/bell', h('ben'), true)
+  await heard(0); got.length = 0
+  const lap = await share(ben)
+  ok('a driver one wants to hear of shares: the device is rung once', await heard(1) === 1, got)
+  const [head, body, sign] = (got[0]?.auth ?? '').replace(/^vapid t=/, '').split(', k=')[0].split('.'), claims = JSON.parse(Buffer.from(body ?? 'e30', 'base64url'))
+  const pub = Buffer.from(key, 'base64url'), its = await crypto.subtle.importKey('raw', pub, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+  ok('signed as the makers ask for it, for this one, for less than a day', got[0]?.auth.endsWith(`, k=${key}`) && await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, its, Buffer.from(sign ?? '', 'base64url'), new TextEncoder().encode(`${head}.${body}`)) && claims.aud === M && claims.exp * 1000 > Date.now() && claims.exp * 1000 < Date.now() + 864e5 && /^(mailto|https):/.test(claims.sub))
+  ok('with nothing in it: no word, no name, no id', got[0]?.bytes === 0 && ![h('ann'), h('ben'), 'Secret', lap.id].some((x) => got[0].all.includes(x)))
+  const said = await ann.ask(`${P}what`)
+  ok('the device asks what it is: who, and nothing that was written', said.title.includes('shared new laps') && !JSON.stringify(said).includes('Secret') && said.more === 0, said)
+  await ben.ask('social/like', lap.id, true).catch(() => {}); await cid.ask('social/follow', h('ann'))
+  ok('within the hour it is not rung again', await heard(2) === 1)
+  await db(`UPDATE pushes SET sent_at = sent_at - 3600000`); await db(`UPDATE pushes SET at = at - 7200000`); await db(`UPDATE news SET at = at - 1800000 WHERE kind = 'posted'`)
+  await cron()
+  ok('after it the clean-up tells what came meanwhile, once', await heard(2) === 2 && (await cron(), await heard(3)) === 2, got.length)
+  await free(); await ann.ask('social/seen', Date.now()); await cron()
+  ok('what was seen is not told, and then there is nothing to say', await heard(3) === 2 && (await ann.ask(`${P}what`)) === null)
+
+  // ---- who is not to be rung
+  let tick = Date.now()
+  const put = (o) => ann.ask('more/kept/put', Object.entries(o).map(([id, v]) => (v === null ? { c: 'my-look', id, v: null, at: ++tick } : { c: 'my-look', id, v: { id, ver: 1, v }, at: ++tick })))
+  const follows = async (x) => (await as(h(x))).ask('social/follow', h('ann'))
+  await put({ quiet: 'who' }); await free(); await follows('dan')
+  ok('a part of Activity that was put away does not ring', await heard(3) === 2, got.length)
+  await put({ quiet: null, away: String(Date.now() + 864e5) }); await free(); await follows('eve')
+  ok('nor anything while its owner is away', await heard(3) === 2, got.length)
+  await ann.ask('social/seen', Date.now()); await put({ away: null }); await ann.ask('social/block', h('ben'), true); await free(); await share(ben)
+  ok('nor one they blocked', await heard(3) === 2, got.length)
+
+  // ---- whose device it is
+  await cid.ask(`${P}on`, `${M}/ann`)
+  ok('another signs in there and switches it on: it is theirs, and the first is told no more', await rows() === 1 && !(await ann.ask(`${P}key`, `${M}/ann`)).on)
+  await ann.ask(`${P}off`, `${M}/ann`)
+  ok('nobody switches off another\'s', await rows() === 1)
+  says = 410; await free(); await cid.ask('social/seen', Date.now()); await ben.ask('social/follow', h('cid')); await heard(3)
+  ok('one that its maker says is gone is forgotten', got.length === 3 && await rows() === 0, [got.length, await rows()])
+  says = 500; await cid.ask(`${P}on`, `${M}/cid`); await free(); await (await as(h('fay'))).ask('social/follow', h('cid')); await heard(4)
+  ok('one whose maker has trouble is kept, and not asked again and again', got.length === 4 && await rows() === 1 && (await cron(), await heard(5)) === 4, got.length)
+  says = 201
+  for (let i = 0; i < 12; i++) await cid.ask(`${P}on`, `${M}/cid${i}`)
+  ok('ten devices a person', await rows() === 10)
+  await cid.ask('social/signOut')
+  ok('signed out, none of that session is rung any more', await rows() === 0)
+} finally { await server.end(); maker.close() }
+console.log(bad ? `${bad} FAILED` : 'all as it should be')
+process.exit(bad ? 1 : 0)

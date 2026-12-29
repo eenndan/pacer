@@ -20,6 +20,8 @@ export interface Env {
   /** Which wording that is: with another one everybody is asked again as they sign in. */
   TEXTS_VERSION?: string
   LEAST_AGE?: string
+  /** A secret: the host's own key for notices on a closed device, a P-256 key as JSON (push.ts; `node scripts/push_key.mjs`). Without it there are none. */
+  PUSH_KEY?: string
   /** Where people can write to who runs this: shown on "Report a problem". */
   CONTACT_MAIL?: string
   /** Cloudflare's own checks, for strangers (check.ts): both of Turnstile's or neither; a secret, the second. */

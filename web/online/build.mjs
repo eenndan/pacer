@@ -17,6 +17,7 @@ const INSTEAD = {
   'community/asMe.tsx': 'asMe.tsx',
   'social/EditProfile.tsx': 'editProfile.tsx',
   'social/Privacy.tsx': 'privacy.tsx',
+  'social/phone.tsx': 'phone.tsx',
   'community/news.ts': 'news.ts',
   'badges/load.ts': 'badges.ts',
   'social/clipState.ts': 'clipState.ts',

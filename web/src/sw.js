@@ -188,3 +188,29 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(serve(key, req))
 })
+
+// ---- a notice while Pacer is closed (SRV-99.37). What rings is empty: what it is, the server says to whoever is signed in here. A browser wants something shown each time, so there is always a line.
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    let is = null
+    try {
+      const r = await fetch(new URL('api/more/push/what', scope), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      is = (await r.json()).value
+    } catch { /* no line, or no server: the line below */ }
+    const open = await self.clients.matchAll({ type: 'window' }), icon = new URL('icons/icon-192.png', scope).href
+    // One at a time: the next takes its place. Without a sound where Pacer is being looked at, for the bell there says it.
+    await self.registration.showNotification(is ? is.title : 'Something new in Pacer', {
+      body: is && is.more > 0 ? `And ${is.more} more in Activity` : '', tag: 'pacer', icon, silent: open.some((c) => c.visibilityState === 'visible'), data: is ? is.href : '#/activity',
+    })
+  })())
+})
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const to = new URL(scope.pathname + (/^#\//.test(event.notification.data) ? event.notification.data : '#/activity'), scope).href
+  event.waitUntil((async () => {
+    const [page] = await self.clients.matchAll({ type: 'window' })
+    // A page that is open goes there itself: what is written in it stays (a change of what is behind # loads nothing).
+    if (page) try { await page.navigate(to); await page.focus().catch(() => {}); return } catch { /* not ours to move: a new one */ }
+    await self.clients.openWindow(to)
+  })())
+})

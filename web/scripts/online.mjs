@@ -32,6 +32,7 @@ const WALKS = {
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
   calls: { s: 30 },
+  phone: { s: 40, own: true },
   better: { s: 30 },
   club: { s: 30 },
   spared: { s: 90, alone: true },

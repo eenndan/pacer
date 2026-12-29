@@ -114,6 +114,13 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
 
 const seenAt = async (c: Ctx): Promise<number> => (await c.one<{ s: number }>(sql`SELECT seen_at AS s FROM users WHERE id = ${c.who}`))?.s ?? 0
 
+/** The newest they have not seen, told since `since`, as a page has it, and how many there are (push.ts). By the rule the bell counts by. */
+export async function newest(c: Ctx, since: number): Promise<{ n: number; item: ActivityItem | null }> {
+  const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news WHERE user_id = ${c.who} AND at > MAX(${since}, (SELECT seen_at FROM users WHERE id = ${c.who})) ORDER BY at DESC LIMIT ${COUNTED}) n WHERE ${heard(c)} AND ${wanted(c)} ORDER BY n.at DESC`)
+  const all = rows.length ? await dress(c, rows) : []
+  return { n: all.length, item: all[0] ?? null }
+}
+
 export const social = {
   activity: async (c, cursor): Promise<ActivityPage> => {
     if (!c.me) return { items: [], next: null, seenAt: 0 }
