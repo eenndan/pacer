@@ -18,7 +18,7 @@ function KeepThem({ class: c }: { class: string }) {
     void import('./boot').then((m) => m.keepOthers())
   }
   return <>
-    <span class="keep-says" role="status" tabIndex={-1} ref={says}>{busy ? `Reading ${b.at! + 1} of ${b.of} for your library. Leave this page open.`
+    <span class="keep-says" role={c ? undefined : 'status' /* on the analysis the line round it speaks already */} tabIndex={-1} ref={says}>{busy ? `Reading ${b.at! + 1} of ${b.of} for your library. Leave this page open.`
       : [...lost, more ? all === 1 ? 'It is not kept yet. Is it yours too?' : `${more} of them ${one ? 'is' : 'are'} not kept yet. ${one ? 'Is it' : 'Are they'} yours too?` : kept ? lost.length ? `${kept} ${kept > 1 ? 'are' : 'is'} in your library.` : `${all > 1 ? 'They are' : 'It is'} in your library too.` : ''].filter(Boolean).join(' ')}</span>
     {busy || !more ? null : <button type="button" class={c} onClick={keep}>Keep {one ? 'it' : `${more === all ? 'all' : 'these'} ${more}`} in the library</button>}
     {!busy && kept && !more ? <a href="#/library">See the library</a> : null}

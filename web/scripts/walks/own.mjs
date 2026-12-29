@@ -355,6 +355,10 @@ export default {
     await page.evaluate(() => { location.hash = '#/analyse' })
     await on('button', 'Leave it').click()
     await asks.waitFor({ state: 'detached' })
+    await on('button', 'Undo').click()   // it was never asked again, and there was no way back to it (SRV-105)
+    await asks.waitFor()
+    await on('button', 'Leave it').click()
+    await asks.waitFor({ state: 'detached' })
     await again()
     await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
     expect(await asks.count() === 0 && (await laps())[0] === wrong[0], 'left as it is, it is asked about again, or is another')
@@ -363,6 +367,7 @@ export default {
     await again()
     await on('button', 'Read it again').focus()
     await page.keyboard.press('Enter')
+    await page.getByText(`Read again: your best lap is ${best}`).waitFor()
     await until(page, () => !!document.activeElement?.closest('main.session'), 'the focus is nowhere on the page that was read again')
     const stands = page.getByText(new RegExp(`^You posted ${wrong[0].replace('.', '\\.')} from this recording, and it still stands there with that time`))
     await stands.waitFor({ timeout: 20_000 })

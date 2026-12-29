@@ -55,10 +55,10 @@ export async function look(s: Session, rec: SessionRecord): Promise<void> {
   if (open()) store.set({ older: { rec, says, now, of, posted } })
 }
 
-/** It stays as it is, and is not asked again. */
-export async function leave(o: Older): Promise<void> {
-  await saveAsked(o.rec.id, { asked: RULES })
-  store.set({ older: undefined })
+/** It stays as it is, and is not asked again; `not`: but it is. */
+export async function leave(o: Older, not?: boolean): Promise<void> {
+  await saveAsked(o.rec.id, { asked: not ? undefined : RULES })
+  if (!not || store.get().session?.key === o.rec.key) store.set({ older: not ? o : undefined })
 }
 /** Why not; '': it is done, and open; null: another is open by now. */
 export async function readAgain(o: Older): Promise<string | null> {

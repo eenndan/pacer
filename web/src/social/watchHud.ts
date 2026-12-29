@@ -158,7 +158,7 @@ export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Aga
     ctx.textBaseline = 'middle'
     ctx.font = face(800, 28)
     ctx.fillStyle = c.me
-    const x = Math.max(16, w / 2 - 170), l = figure(ctx, kmh(atFraction(a.speed, f)), x, h / 2 + 1, 0)
+    const x = Math.max(16, w / 2 - 190), l = figure(ctx, kmh(atFraction(a.speed, f)), x, h / 2 + 1, 0)
     ctx.fillStyle = c.rival
     const s = figure(ctx, kmh(atFraction(b.speed, f)), w - x, h / 2 + 1, 1)
     ctx.font = face(600, 11 * TEXT)
