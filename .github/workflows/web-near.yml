@@ -1,10 +1,13 @@
-# How near each smoke walk came to its limit in the last day (SRV-94): a table on this run's page, and a warning for each past three quarters. It is never red for that.
+# How near each smoke walk came to its limit in the last day (SRV-94): a table on this run's page, and a warning for each past three quarters. It is never red for that, nor for GitHub's limit; it is where nothing could be read for another reason, and says which.
 # On a schedule GitHub runs what stands on main.
 name: web, walks near their limit
 on:
   schedule:
     - cron: "37 4 * * *"
   workflow_dispatch:
+  # Tried where it is changed: its first run of all was the one on main, and could read nothing (29 December).
+  pull_request:
+    paths: [web/scripts/near.mjs, .github/workflows/web-near.yml]
 permissions:
   contents: read
   actions: read

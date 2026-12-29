@@ -6,7 +6,13 @@ import { appendFileSync } from 'node:fs'
 
 const hours = Number(process.argv[2] ?? 24), repo = process.env.GITHUB_REPOSITORY ?? 'eenndan/pacer', since = new Date(Date.now() - hours * 36e5).toISOString()
 let unread = 0
-const gh = (path, jq) => new Promise((ok) => execFile('gh', ['api', path, ...(jq ? ['--jq', jq] : [])], { maxBuffer: 2 ** 28 }, (e, out) => { if (e) unread++; ok(e ? '' : out) }))
+/** What GitHub said to what it did not give, each with how often: "186 answers missing" was all there was to read, and nobody could tell why (29 December). */
+const why = new Map()
+const gh = (path, jq) => new Promise((ok) => execFile('gh', ['api', path, ...(jq ? ['--jq', jq] : [])], { maxBuffer: 2 ** 28 }, (e, out, err) => {
+  if (e) { unread++; const said = (err.trim().split('\n').at(-1) || e.message.split('\n')[0]).replace(/\?\S+/g, '?…').replace(/\d{6,}/g, '…').slice(0, 200); why.set(said, (why.get(said) ?? 0) + 1) }
+  ok(e ? '' : out)
+}))
+const reasons = () => [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([said, n]) => `${n} × ${said}`).join('; ')
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
 const limit = Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
@@ -23,10 +29,16 @@ const each = async (all, f) => { const left = [...all]; await Promise.all(Array.
 const jobs = [], took = {}
 await each(runs, async (id) => jobs.push(...(await gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '.jobs[] | select(.name | startswith("smoke (")) | select(.conclusion == "success" or .conclusion == "failure") | .id')).trim().split('\n').filter(Boolean)))
 await each(jobs, async (id) => { for (const [, n, s] of (await gh(`repos/${repo}/actions/jobs/${id}/logs`)).matchAll(/Z ok +([\w-]+) {2}([\d.]+) s/g)) (took[n] ??= []).push(Number(s)) })
-if (!Object.keys(took).length) { console.error(`no smoke job of the last ${hours} hours could be read (${unread} answers missing)`); process.exit(1) }
+if (!Object.keys(took).length) {
+  // GitHub's limit is no fault of ours, and tomorrow there is another table. Anything else is: then this has stopped telling, and nobody would see it.
+  const limited = why.size > 0 && [...why.keys()].every((x) => /rate limit|HTTP 429/i.test(x)), left = await new Promise((ok) => execFile('gh', ['api', 'rate_limit', '--jq', '.resources.core | "\\(.remaining) of \\(.limit) questions left"'], (e, out) => ok(e ? 'what is left of its limit it did not say' : out.trim())))
+  const said = `no smoke job of the last ${hours} hours could be read: ${runs.length} runs, ${jobs.length} jobs, ${unread} answers missing${why.size ? ` (${reasons()})` : ''}; ${left}`
+  console[limited ? 'log' : 'error'](`${process.env.GITHUB_ACTIONS && limited ? '::warning title=No table today, for GitHub’s limit::' : ''}${said}`)
+  process.exit(limited ? 0 : 1)
+}
 
 const rows = Object.entries(took).filter(([n]) => limit[n]).map(([n, all]) => { all.sort((a, b) => a - b); return { n, runs: all.length, mid: all[all.length >> 1], most: all.at(-1), part: all.at(-1) / limit[n] } }).sort((a, b) => b.part - a.part)
-const out = `## Smoke walks and their limits\n\nThe last ${hours} hours: ${jobs.length} jobs of ${runs.length} runs${all > runs.length ? ', the newest of more' : ''}${unread ? `; **${unread} could not be read**` : ''}. The fifteen nearest to being called stuck.\n\n| walk | runs | usual, s | longest, s | limit, s | of it |\n|---|---|---|---|---|---|\n${rows.slice(0, 15).map((r) => `| ${r.part > 0.75 ? `**${r.n}**` : r.n} | ${r.runs} | ${r.mid.toFixed(0)} | ${r.most.toFixed(0)} | ${limit[r.n]} | ${(100 * r.part).toFixed(0)} % |`).join('\n')}\n`
+const out = `## Smoke walks and their limits\n\nThe last ${hours} hours: ${jobs.length} jobs of ${runs.length} runs${all > runs.length ? ', the newest of more' : ''}${unread ? `; **${unread} could not be read** (${reasons()})` : ''}. The fifteen nearest to being called stuck.\n\n| walk | runs | usual, s | longest, s | limit, s | of it |\n|---|---|---|---|---|---|\n${rows.slice(0, 15).map((r) => `| ${r.part > 0.75 ? `**${r.n}**` : r.n} | ${r.runs} | ${r.mid.toFixed(0)} | ${r.most.toFixed(0)} | ${limit[r.n]} | ${(100 * r.part).toFixed(0)} % |`).join('\n')}\n`
 console.log(out)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, out)
 for (const r of rows.filter((r) => r.part > 0.75)) console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=A walk near its limit::' : 'near its limit: '}${r.n}: ${r.most.toFixed(0)} of ${limit[r.n]} s`)

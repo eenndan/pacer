@@ -42,6 +42,7 @@ const WALKS = {
   dayfound: { s: 60 },
   drivers: { s: 30 },
   righted: { s: 60 },
+  typed: { s: 95 },
   due: { s: 15 },
   duel: { s: 11 },
   eyes: { s: 24 },
