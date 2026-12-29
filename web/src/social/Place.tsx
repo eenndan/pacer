@@ -3,6 +3,7 @@
 import { lapTime, metres } from '../app/format'
 import { here } from '../boards/few'
 import { boardPage } from '../boards/places'
+import { LANG } from '../kit/lang'
 import { isLevel, placeLevel } from '../compare/level'
 import { compareHref } from '../compare/href'
 import { over } from '../days/when'
@@ -14,7 +15,7 @@ import { secs } from './quicker'
 import { nth, plural, useAsync } from './ui'
 
 const tenth = (s: number): string => lapTime(Math.round(s * 10) / 10).slice(0, -2)
-const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const dayOf = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'short' })
 /** How many corners, and which way they go. */
 async function cornersOf({ outline }: Track): Promise<string> {
   const { corners } = await askCorners({ outline, clocks: [Array.from({ length: 101 }, (_, i) => i)] }), left = corners.filter((c) => c.left).length, right = corners.length - left
