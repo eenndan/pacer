@@ -118,7 +118,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.rest == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -152,8 +152,6 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
       # The owner's texts and the least age in signing in, with made-up ones (SRV-22).
       - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
-      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
-      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
 
@@ -177,7 +175,7 @@ jobs:
       - run: npm ci --prefix web && npm ci --prefix server
       - run: npm run contract --prefix web -- --target server
 
-  # What `server-rest` had no more minutes for.
+  # What `server-rest` had no more minutes for: together they came to ten on a usual machine, and it has eight (SRV-94, SRV-102).
   server-trouble:
     needs: what
     if: ${{ needs.what.outputs.rest == 'true' }}
@@ -197,6 +195,8 @@ jobs:
       - run: npm ci --prefix web && npm ci --prefix server
       - run: node online/build.mjs
         working-directory: web
+      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
+      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
       - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
 

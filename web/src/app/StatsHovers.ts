@@ -11,7 +11,7 @@
 // one lazy chunk: StatsHovers.js), which takes over and replays that first event.
 
 import type { Session } from '../contracts'
-import { lapTableHover, tableHover, trustHover } from '../analysis/statsHovers'
+import { trustHover } from '../analysis/statsHovers'
 import { resting } from './panels'
 
 // WEB-77: the tiles' and charts' prose is a second lazy chunk (StatsHoverTiles.js), fetched the
@@ -57,8 +57,9 @@ function hoverText(key: string, s: Session): string | null | undefined {
   if (TILE_KEY.test(key)) return !tiles ? undefined : key.startsWith('tile:') ? tiles.tileHover(key.slice(5), s) : tiles.chartHover(key, s)
   if (key === 'momentsHead') return cells ? cells.momentsHead(s) : undefined
   if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
-  if (key === 'perlap') return lapTableHover(s.g)
-  return tableHover(key, s) ?? null
+  // SRV-100: a whole table's paper (TABLE_TIP: how it was measured, on whose recording) lay over the table as soon as a mouse rested there, a third of the window. What it says of the figures
+  // stands behind the "i" in two sentences; the paper is the desktop's.
+  return null
 }
 
 const DELAY_MS = 500          // a mouse rests this long first (Chrome's native title waits ~0.5-1 s)

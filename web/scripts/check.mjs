@@ -65,12 +65,13 @@ const CHECKS = {
   pair: [tsx, 'src/social/pair_check.ts'],
   day: [tsx, 'src/days/recap_check.ts'],
   scrub: [tsx, 'src/video/scrub_check.ts'],
+  chartplace: [tsx, 'src/app/chart_place_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],
   code: [tsx, 'online/qr_check.ts'],
   zip: [tsx, 'online/zip_check.ts'],
 }
 /** Seconds of a processor each takes, where that is more than one (SRV-94): --shard deals them out by it. */
-const LONG = { truth: 127, wander: 82, two: 68, place: 43, drift: 34, film: 34, compare: 32, road: 22, logger: 20, motion: 19, analysis: 18, social: 13, steady: 12, same: 11, inside: 9, gmeter: 3, begin: 2, friends: 2, official: 2 }
+const LONG = { truth: 127, wander: 82, two: 68, place: 43, drift: 34, film: 34, compare: 32, road: 22, logger: 20, motion: 19, analysis: 18, chartplace: 5, social: 13, steady: 12, same: 11, inside: 9, gmeter: 3, begin: 2, friends: 2, official: 2 }
 const asked = process.argv.slice(2), at = asked.indexOf('--shard'), [part, parts] = at < 0 ? [1, 1] : asked.splice(at, 2)[1].split('/').map(Number)
 if (!(part >= 1 && part <= parts)) { console.error('--shard takes I/N, 1 ≤ I ≤ N'); process.exit(2) }
 const names = deal(Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a))), parts, (n) => LONG[n] ?? 1)[part - 1]

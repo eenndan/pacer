@@ -10,7 +10,7 @@
 .rt-state { position: absolute; z-index: 1; top: var(--s3); left: var(--s3); display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: #0b0b0db3; font-size: 12px; font-weight: 700; } .rt-state.has { background: #f5f5f7; color: #0b0b0d; }
 .rt-by { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .rt-by > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rt-by b { font-size: 15px; font-weight: 650; } .rt-by .k-meta, .rt-by b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.rv-top { padding-bottom: var(--s4); } .rv-ask .k-title { text-wrap: balance; }
+.rv-top { flex-wrap: wrap; padding-bottom: var(--s4); } .rw-send .k-btn + .k-btn { margin-top: var(--s2); } .rv-ask .k-title { text-wrap: balance; }
 .rv-who { flex: 1 1 100%; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; } .rv-times { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); } .rv-times > .a, .rv-times > .b { display: inline-flex; align-items: center; gap: var(--s2); } .rv-times > :is(.a, .b) > i { width: 14px; height: 4px; border-radius: 2px; background: var(--me); } .rv-times > .b > i { background: var(--rival); }
 .rv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s6); align-items: start; } .rv-stage { min-width: 0; }
 .rv-side { position: sticky; top: var(--s4); display: flex; flex-direction: column; gap: var(--s5); min-width: 0; max-height: calc(100dvh - 116px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: var(--s5); }
@@ -48,14 +48,17 @@
 .rq { display: flex; flex-direction: column; gap: var(--s4); } .rq-card { display: block; } .rq-ask { display: flex; flex-direction: column; gap: var(--s2); } .rq-loss { color: var(--loss); font-size: 12px; font-variant-numeric: tabular-nums; } [aria-pressed=true] > .rq-loss { color: inherit; } .rq-people { padding-top: var(--s3); } .rq-private { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 14px; }
 
 @media (max-width: 340px) { .rt-by .k-meta { white-space: normal; } }
-@media (max-width: 1100px) { .rv-top { flex-wrap: wrap; } .rv-times { order: 9; width: 100%; } .rv-grid { grid-template-columns: minmax(0, 1fr); } .rv-side { position: static; max-height: none; overflow: visible; } }
+@media (max-width: 1100px) { .rv-times { order: 9; width: 100%; } .rv-grid { grid-template-columns: minmax(0, 1fr); } .rv-side { position: static; max-height: none; overflow: visible; } }
 @media (max-width: 767px) {
   .rvs-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s6); } .rvs .rt-art { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); aspect-ratio: 1 / 1; }
-  .rv-top { flex-wrap: wrap; } .rv .rv-ask .k-title { font-size: 20px; line-height: 25px; } .rv-face { display: none; } .rv-times { order: 9; width: 100%; } .rs-data { grid-template-columns: minmax(0, 1fr); } .rs-chart, .rs:not(.film) .rs-chart { height: 210px; } .rs .cmp-empty .rs-map { inset: 34px 0 0; } .rv .rs-player { margin-inline: calc(-1 * var(--gutter)); }
+  .rv .rv-ask .k-title { font-size: 20px; line-height: 25px; } .rv-face { display: none; } .rv-times { order: 9; width: 100%; } .rs-data { grid-template-columns: minmax(0, 1fr); } .rs-chart, .rs:not(.film) .rs-chart { height: 210px; } .rs .cmp-empty .rs-map { inset: 34px 0 0; } .rv .rs-player { margin-inline: calc(-1 * var(--gutter)); }
 }
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
-/* With a note written, sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. */
-@media (min-width: 1101px) { .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }
+/* Sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. What is typed in stands clear of it. */
+@media (min-width: 1101px) { .rv .rv-top > .rv-ask { flex-basis: 14rem; } .rw-send { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } .rv-side { scroll-padding-bottom: 6rem; } .rw :is(textarea, input) { scroll-margin-bottom: 6rem; } }
+.rl-q { flex: none; min-width: 88px; color: var(--fg-2); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; } .rl-q.loss { color: var(--loss); font-weight: 700; } .rl-q > small, .rl-s > small { margin-right: 4px; font-size: 12px; font-weight: 450; color: var(--fg-2); }
+@media (max-width: 480px) { .rl-row { flex-wrap: wrap; row-gap: 0; padding-block: 6px; } .rl-q { order: 9; flex: 1 0 100%; text-align: left; padding-left: 42px; line-height: 20px; } }
+.rw-chip > select { appearance: none; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; } .rw-chip > .k-icon:last-child { color: var(--fg-2); }
 .rv-went { display: flex; align-items: center; gap: 6px; margin: 0; }
 /* Who reads on a phone: the words, the film of them under it, the rest after that. */
 .rv-head { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; } .rv-stage { scroll-margin-top: calc(var(--bar-t, 0px) + var(--s2)); } .rv-says { scroll-margin-bottom: 6rem; margin: 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }

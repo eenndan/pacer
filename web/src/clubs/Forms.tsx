@@ -13,7 +13,7 @@ import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Conditions, type User, typ
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
 import { failed, useAsync } from '../social/ui'
-import { addFriend, chooseCorner, CLUBS, cornersAt, friendsOf, groundsOf, hereOf, pinNote, planDay, setCover, type Bench, type Here, type Week } from './data'
+import { addFriend, chooseCorner, CLUBS, cornersAt, dropDay, friendsOf, groundsOf, hereOf, pinNote, planDay, setCover, type Bench, type Day, type Here, type Week } from './data'
 import { isDay, isoOf } from './rules'
 import { called, secs } from './words'
 
@@ -26,12 +26,15 @@ const Wrong = (props: { line: string | null }) => (props.line ? <p class="bd-err
 
 /** Said where it is written: what stands on a club's page is not for its drivers alone, but for its news (SRV-98). */
 const Seen = ({ what }: { what: 'day' | 'note' }) => (import.meta.env.VITE_ONLINE ? <p class="k-meta">Anybody who opens the club’s page sees this {what}, in the club or not{what === 'day' ? ', once there is a public lap at the track' : ''}.</p> : null)
-export function DayForm({ h, close }: { h: Here; close: () => void }) {
+/** `was`: one that is planned already, to be moved or put right. */
+export function DayForm({ h, close, was }: { h: Here; close: () => void; was?: Day }) {
   const tracks = useAsync(() => trackNames(), []), at = groundsOf(h)[0], today = isoOf(Date.now())
-  const [track, setTrack] = useState(at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>(at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>('Dry'), [from, setFrom] = useState(today), [until, setUntil] = useState(today), [title, name] = useState(''), asked = useRef(requestKey()).current
+  const [track, setTrack] = useState(was?.track ?? at?.track ?? h.club.homeTrack?.id ?? ''), [cls, setCls] = useState<VehicleClass>((was?.vehicleClass as VehicleClass | undefined) ?? at?.vehicleClass ?? h.r.me?.vehicleClass ?? VEHICLE_CLASSES[0]), [cond, setCond] = useState<Conditions>((was?.conditions as Conditions | undefined) ?? 'Dry'), [from, setFrom] = useState(was?.from ?? today), [until, setUntil] = useState(was?.to ?? today), [title, name] = useState(was?.title ?? ''), asked = useRef(requestKey()).current
   const on = track || tracks.data?.[0]?.id || ''
   const f = useSend(async () => {
     const m = { track: on, vehicleClass: cls, conditions: cond, from, to: until < from ? from : until }, key = await planDay(h.club.id, m, title, asked.of([m, title]))
+    // The new one is there before the old one goes: broken off between the two there are both, and not neither.
+    if (was?.id && (key !== was.key || title !== (was.title ?? ''))) await dropDay(was.id)
     asked.forget()
     close()
     location.hash = to.clubDay(h.club.id, key)
@@ -45,7 +48,7 @@ export function DayForm({ h, close }: { h: Here; close: () => void }) {
       <Pick label="Track surface" value={cond} onChange={setCond} options={CONDITIONS.map((c) => [c, c] as const)} />
       <Seen what="day" />
       <Wrong line={f.error} />
-      <button type="submit" class="k-btn primary big wide" disabled={f.busy || !on || !isDay(from) || !isDay(until)}>Make the day</button>
+      <button type="submit" class="k-btn primary big wide" disabled={f.busy || !on || !isDay(from) || !isDay(until)}>{was ? 'Save the change' : 'Make the day'}</button>
     </form>
   )
 }

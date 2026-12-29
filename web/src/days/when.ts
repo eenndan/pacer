@@ -39,3 +39,5 @@ export function whoText(d: DayCard, me: string): string {
   const first = [...d.people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).slice(0, 2).map((u) => called(u, me)), more = d.drivers - first.length
   return d.drivers === 1 && first[0] === 'You' ? 'Only you so far' : more > 0 ? `${first.join(', ')} and ${more === 1 ? '1 other' : `${more} others`}` : names(first)
 }
+/** "Saturday 3 January", never "Today": for a line that is sent, and read on another day. */
+export const LONG = short

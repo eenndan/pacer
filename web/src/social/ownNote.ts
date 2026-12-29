@@ -7,7 +7,7 @@ import type { LapPost } from './contracts'
 import { to } from './routes'
 
 /** The same corner, however it came onto the card: picked beside another lap, measured on a recording, or by itself. */
-const same = (left: boolean, at: number) => (x: Corner): boolean => x.left === left && (x.pair ? Math.abs(x.pair.here - at) < 0.02 : x.base ? at >= x.base.enter && at <= x.base.exit : Math.abs((x.spot ?? -1) - at) < 0.02)
+export const same = (left: boolean, at: number) => (x: Corner): boolean => x.left === left && (x.pair ? Math.abs(x.pair.here - at) < 0.02 : x.base ? at >= x.base.enter && at <= x.base.exit : Math.abs((x.spot ?? -1) - at) < 0.02)
 export async function ownNote({ track }: LapPost, k: { n: number; left: boolean; apex: number }): Promise<void> {
   // The card there is of this track, whatever a recording calls it.
   const by = (await whoReads()).id, had = (await allCards(by)).find((c) => c.trackId === track.id && !c.id.startsWith('demo|')), name = had?.name ?? track.name, is = same(k.left, k.apex)

@@ -33,12 +33,12 @@ export default function ReviewsPage({ q }: PageProps) {
   const box: ReviewBox = chosen ?? (!d || d.open.length ? 'open' : d.asked.length ? 'asked' : d.mine.length ? 'mine' : 'open')
   // And stays there, whoever asks meanwhile.
   useEffect(() => { if (d && !chosen) go(box) }, [d])
-  const ask = (o: { lap?: string; vs?: string } = {}) => void asMe(top.current, () => openAsk(o))
+  const ask = (o: Parameters<typeof openAsk>[0] = {}) => void asMe(top.current, () => openAsk(o))
   useEffect(() => {
     const p = new URLSearchParams(q), lap = p.get('ask')
     if (!lap) return
     history.replaceState(null, '', to.reviews())   // Back does not open it once more
-    ask({ lap, vs: p.get('vs') ?? undefined })
+    ask({ lap, vs: p.get('vs') ?? undefined, to: p.get('of') ?? undefined, ...(p.get('at') ? { own: p.get('on') === 'own', at: { atM: Number(p.get('at')), ...(p.get('to') ? { toM: Number(p.get('to')) } : {}) } } : {}) })
   }, [q])
   const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls)).sort((a, b) => Number(!!a.sample) - Number(!!b.sample))   // real ones first (WEB-308)
   const mineTo = d?.asked.filter((x) => !x.reviews.some((v) => v.by.id === d.me)).length ?? 0
@@ -65,7 +65,7 @@ function Tile(props: { q: ReviewRequest; me: string; draft: boolean }) {
     <a class="rt" href={to.review(q.id)}>
       <span class="rt-art" data-theme="dark">{q.vs ? <Duo a={q.lap} b={q.vs} /> : <Shot post={q.lap} />}
         {state ? <span class={`rt-state ${q.reviews.length ? 'has' : ''}`}>{q.reviews.length ? <Icon name="check" size={14} /> : null}{state}</span> : null}
-        <span class="rt-over"><b>{q.ask}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <Apart s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={lapLevel(q.lap, q.vs)} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
+        <span class="rt-over"><b>{q.ask || (q.mine ? 'Reviewed, though you had not asked' : 'Your review, not asked for')}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <Apart s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={lapLevel(q.lap, q.vs)} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
       </span>
       <span class="rt-by"><Avatar user={q.lap.author} size={36} /><span><b>{q.mine ? 'You' : q.lap.author.name}</b><span class="k-meta">{q.lap.track.name} · {q.lap.vehicleClass} · <time title={full(q.at)}>{ago(q.at)}</time></span></span>{q.sample ? <span class="k-chip tag">Sample</span> : null}</span>
     </a>

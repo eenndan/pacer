@@ -62,11 +62,11 @@ export async function setCover(club: string, track: string): Promise<void> {
 
 // ---- track days ---------------------------------------------------------------------------------------
 
-export interface Day extends Meet { key: string; trackName: string; laps: Lap[]; title?: string; /** Kept by the reader: it can be taken away. */ id?: string }
+export interface Day extends Meet { key: string; trackName: string; laps: Lap[]; title?: string; /** Kept by the reader: it can be taken away. */ id?: string; /** Somebody said that there is such a day. */ planned?: true }
 const dressed = (h: Here, m: Meet): Day => ({ ...m, key: keyOf(m), trackName: h.r.track(m.track)?.name ?? '', laps: bestIn(h.laps, m) })
 /** Those that were planned, and those that simply happened, the newest first. */
 export async function daysOf(h: Here): Promise<Day[]> {
-  const planned = (await kept.daysIn(h.club.id)).filter((d) => visible(h.r, { by: d.by })).flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), ...(d.title ? { title: d.title } : {}), ...(d.by === h.r.id ? { id: d.id } : {}) }] : [] })
+  const planned = (await kept.daysIn(h.club.id)).filter((d) => visible(h.r, { by: d.by })).flatMap((d): Day[] => { const m = meetOf(d.day); return m && h.r.track(m.track) ? [{ ...dressed(h, m), planned: true, ...(d.title ? { title: d.title } : {}), ...(d.by === h.r.id ? { id: d.id } : {}) }] : [] })
   const had = new Set(planned.map((d) => d.key)), found = meetsOf(h.laps).filter((m) => !had.has(keyOf(m)) && h.r.track(m.track)).map((m) => dressed(h, m))
   return [...planned, ...found].sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : b.laps.length - a.laps.length))
 }
