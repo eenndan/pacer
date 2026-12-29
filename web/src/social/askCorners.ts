@@ -3,6 +3,7 @@
 // that goes with its answer: a track's parts (WEB-112) and the walk through a lap (WEB-120).
 
 import { askCompare } from '../compare/ask'
+import { NotStarted, started } from '../compare/started'
 import type { Aligned } from '../compare/types'
 import type { LapTelemetry, Track } from './contracts'
 import type { AskParts, AskWalk, Parts } from './cornerAsk'
@@ -23,11 +24,8 @@ export function askCorners(q: Ask | AskParts | AskWalk): Promise<Answer | Parts 
       return { corners, compared: q.b ? compared : null, b: q.b ? w.laps[1]! : null }
     })
   }
-  // One that did not even start is asked for again, a little later, like a chunk that did not come (chunk-plugin.mjs).
-  return run(q).catch((e) => (e instanceof NotStarted ? new Promise((ok) => setTimeout(ok, 500)).then(() => run(q)) : Promise.reject(e)))
+  return started(() => run(q))
 }
-
-class NotStarted extends Error {}
 
 function run(q: AskParts | AskWalk): Promise<Parts | Walk> {
   return new Promise((ok, no) => {

@@ -78,7 +78,7 @@ export default {
     await page.waitForTimeout(1000)
     expect(/#\/compare\/f-[^/]+\/f-/.test(page.url()), `not against Dan's own lap: ${page.url()}`)
     await go('#/compare')
-    for (const n of [/^My best before/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()
+    for (const n of [/^My best/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()
     const ways = (await page.locator('.ways').innerText()).replace(/\n+/g, ', ')
     step('an answer that is saved is not with him yet')
     await page.evaluate((h) => { location.hash = h }, beside)

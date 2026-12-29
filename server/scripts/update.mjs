@@ -9,6 +9,7 @@ import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { came, told } from './new.mjs'
 import { BESIDE, databaseAt, lastOn, open, servedBy, STATE } from './state.mjs'
 
 const here = fileURLToPath(new URL('..', import.meta.url)), root = join(here, '..'), args = process.argv.slice(2), USE = 'npm run update [-- [back] [--state <folder>] [--copies <folder>] [--was <commit>] [--even-so]]'
@@ -119,6 +120,8 @@ function goBack() {
   let not = ''
   try { install() } catch (e) { not = `${e.message} By hand, in web/ and in server/: npm install. Then: ` }
   say(`\nBack at ${short(r.was)}. ${not}Start it as you always do: ${start}\nWhere the page was another, it is built anew first, which takes up to two minutes.${same ? '' : '\nThen load the page anew, wait a minute, load it anew once more, in every browser and on every phone that had the new one open.'}`)
+  // Until 2026-12-25 a browser had one store for everybody; since then each has their own, which that version does not know.
+  if (!same && git('cat-file', '-e', `${r.was}:web/online/home.ts`) === null) say('Recordings you opened in a browser do not show in the library of that version. They are still in that browser, and are there again with the newer one: do not clear its data.')
   say(`Before the next git pull: git switch ${r.branch || '<the branch it was on>'}. Then npm run update does it all again.`)
 }
 
@@ -156,7 +159,7 @@ async function update() {
     say(`\n${touching ? `THE UPDATE BROKE OFF. Everything from before is in the copy: ${undo}` : `NOT UPDATED. ${state} was not touched: everything is there as it was.\nBack to the version that ran: ${undo}`}`)
     process.exit(1)
   }
-  say(`From ${short(was)} to ${short(now)}${branch ? ` (branch ${branch})` : ''}: ${wait.length ? `${many(wait.length, 'change')} to the database` : 'nothing to change in the database'}.${named['--was'] || sure ? '' : '\n(The first is what this checkout was at before, by its history. There is nothing to do here, unless you had put in another one by hand and that one ran: then --was <commit>.)'}`)
+  say(`From ${short(was)} to ${short(now)}${branch ? ` (branch ${branch})` : ''}: ${wait.length ? `${many(wait.length, 'change')} to the database` : 'nothing to change in the database'}.${named['--was'] || sure ? '' : '\n(Which version ran here is taken from the history of this folder. That is right, unless you once put in another one by hand: then npm run update -- --was <its commit>.)'}`)
   try {
     say('\n1  A copy first.')
     mkdirSync(at, { mode: 0o700 }); chmodSync(at, 0o700); write(r)
@@ -196,6 +199,9 @@ async function update() {
     if (two.gone.length && !named['--even-so'] || left.length) return await no(...two.gone, ...(left.length ? [`Not made: ${left.join(', ')}`] : []))
     write({ ...r, step: 'done' })
     say(`   ${many(two.rows, 'row')} held against the copy again: ${two.gone.length ? 'as told above' : 'every one is there'}.`)
+    // A word about it is no reason to break off.
+    const news = (() => { try { return told(came(was, now), { most: 10 }) } catch { return [] } })()
+    if (news.length) say(`\nNew since ${short(was)}:\n${news.map((l) => `   ${l}`).join('\n')}\n   All of it: npm run new -- --since ${was.slice(0, 9)} --all`)
     say(`\nUP TO DATE, in ${took(from)}. Now start it as you always do: ${start}\nThen load the page anew, wait a minute, load it anew once more, in every browser and on every phone.\nSomething is wrong after all? Stop the server, then: ${undo}\nThe copy is in ${at}. It holds everybody's messages. Delete that folder, and older ones beside it, once the new version has run for some days: after that there is no way back.`)
   } catch (e) { await no(...e.message.split('\n').slice(-20)) }
 }
