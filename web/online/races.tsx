@@ -13,4 +13,7 @@ export function Races(props: ComponentProps<typeof ClubDays>) {
 }
 const one = () => import('./raceOf')
 /** The race of a day at the track, on that day's page. */
-export const RaceOf = (props: { club: string; from: string; to: string }) => <Later load={one} with={props} quiet />
+export const RaceOf = (props: { club: string; from: string; to: string; mine?: boolean }) => <Later load={one} with={props} quiet />
+/** Who of the club got quicker this year, under its ranking (climbed.tsx). */
+const up = () => import('./climbed')
+export const Climbed = (props: ComponentProps<typeof import('./climbed').default>) => <Later load={up} with={props} quiet />
