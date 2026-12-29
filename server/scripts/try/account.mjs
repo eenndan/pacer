@@ -20,6 +20,16 @@ ok('an account without a name and with nothing in it is taken away by a press', 
 await enter(ian, ja); const boldIan = (await ian.ask('more/account/state')).me, ownLap = await sampleDrive()
 await ian.ask('social/share', { track: { name: `Unmade ${salt}` }, lapTimeS: ownLap.lapTimeS, trace: ownLap.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 ok('one without a name that has a lap is not: it is signed out of alone', await unmade(ian) && !(await there(boldIan.handle)).error && (await enter(ian, ja)).fresh && (await ian.ask('social/me')).id === boldIan.id)
+// Each by itself, of somebody without a name: a review, a duel or a report went with the account at once, and the one it was for lost it (SRV-98).
+const lia = await as(`account_lia_${salt}`), hers = await lia.ask('social/share', { track: { name: `Unmade ${salt}` }, lapTimeS: ownLap.lapTimeS, trace: ownLap.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }), herStory = await lia.ask('community/stories/addStory', { attach: { kind: 'lap', postId: hers.id } })
+const DID = { review: ['community/reviews/reviewLap', hers.id, { notes: [{ atM: 10, kind: 'try', text: 'Brake later' }], first: 1, summary: '' }], reaction: ['community/places/reactAt', hers.id, 20, 'fire'], 'answer to a story': ['community/stories/reactToStory', herStory.id, 'fire'],
+  duel: ['community/duels/askDuel', { handle: `account_lia_${salt}`, trackId: hers.track.id, vehicleClass: 'Senior', format: 'best', days: 7 }], challenge: ['social/makeChallenge', { title: `Unmade ${salt}`, trackId: hers.track.id, vehicleClass: 'Senior', endsAt: Date.now() + 864e5 }],
+  report: ['social/report', 'lap', hers.id, 'Spam', 'Not a lap'], 'driver kept': ['community/drivers/keepDriver', `account_lia_${salt}`, true], comment: ['social/comment', hers.id, 'Smooth', 10], 'lap saved': ['social/save', hers.id, true], 'person blocked': ['social/block', `account_lia_${salt}`] }
+const lost = (await Promise.all(Object.entries(DID).map(async ([what, [path, ...a]], i) => { const w = await as(), m = mail(`did${i}`); await enter(w, m); const id = (await w.ask('social/me')).id; await w.ask(path, ...a); await w.ask('more/account/unmake'); return (await enter(w, m), (await w.ask('social/me')).id === id) ? '' : what }))).filter(Boolean)
+ok(`nor one that has done anything here: ${lost.length ? `gone with ${lost.join(', ')}` : Object.keys(DID).length}`, !lost.length)
+const eva = await as(), looked = mail('looked'); await enter(eva, looked); const evas = (await eva.ask('social/me')).id
+await eva.ask('community/stories/seenStory', herStory.id); await eva.ask('social/post', hers.id); await eva.ask('more/account/unmake'); await enter(eva, looked)
+ok('one that has only looked goes', (await eva.ask('social/me')).id !== evas)
 const amyToo = await as(); await enter(amyToo, to)
 ok('nor one with a name, whatever it has', await unmade(amyToo) && (await there(handle)).value.user.id === me.id)
 

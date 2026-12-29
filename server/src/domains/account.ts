@@ -17,6 +17,14 @@ import { object } from './people/notices'
 import { accepted, agree, anotherWording, keepAccepted, lacking, noTickets, refused } from './account/texts'
 import { textsOf } from '../ready'
 
+/** What somebody does, says, makes or keeps here, and whose it is: an account with any of it is not empty (`unmake`). Not here: what only looking leaves behind (a story seen, a set opened), what is told to one, and what the page
+ *  keeps for itself. A new table with somebody's things in it is named here or in the walk that asks for it (scripts/try/account.mjs). */
+const DONE: readonly (readonly [string, string])[] = [['ties', 'by_id'], ['marks', 'by_id'], ['laps', 'author_id'], ['laps', 'kept_by'], ['tracks', 'added_by'], ['comments', 'author_id'], ['reactions', 'by_id'], ['tried', 'user_id'], ['goals', 'user_id'],
+  ['clubs', 'made_by'], ['club_members', 'user_id'], ['club_was', 'user_id'], ['club_things', 'by_id'], ['club_posts', 'by_id'], ['club_answers', 'user_id'], ['challenges', 'made_by'], ['races', 'by_id'], ['race_drivers', 'user_id'], ['race_hands', 'user_id'],
+  ['days', 'made_by'], ['day_people', 'user_id'], ['day_people', 'asked_by'], ['day_words', 'by_id'], ['day_links', 'by_id'], ['analyses', 'author_id'], ['analysis_comments', 'author_id'], ['laid', 'by_id'], ['threads', 'by_id'], ['thread_people', 'user_id'], ['messages', 'by_id'],
+  ['duels', 'from_id'], ['duels', 'to_id'], ['duel_words', 'by_id'], ['review_asks', 'by_id'], ['review_people', 'user_id'], ['reviews', 'by_id'], ['stories', 'by_id'], ['story_seen', 'vote IS NOT NULL AND user_id'], ['highlights', 'by_id'], ['collections', 'owner_id'], ['guesses', 'user_id'],
+  ['reports', 'by_id'], ['objections', 'user_id'], ['passkeys', 'user_id']]
+
 /** Names that would be taken for the app or its people, or mean something in it. */
 const RESERVED = /^_*(pacer|admin|administrator|moderator|mod|staff|support|help|security|official|system|root|team|owner|api|media|about|settings|you|me|null|undefined|anonymous|deleted|everyone|here|all|driver_.*)_*$/
 const only = (v: unknown, names: readonly string[]): Record<string, unknown> => {
@@ -192,8 +200,7 @@ export const more = {
     /** The address was another than they thought: an account of today that has no name, and nothing in it, goes at once, and by this alone. Any other is only signed out of: what is in an account goes by `close`, with its days to have it back. */
     unmake: async (c) => {
       need(c)
-      const none = (table: string, by: string): Sql => new Sql(`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${by} = users.id)`, [])
-      const empty = and(...([['laps', 'author_id'], ['laps', 'kept_by'], ['comments', 'author_id'], ['thread_people', 'user_id'], ['club_members', 'user_id'], ['analyses', 'author_id'], ['stories', 'by_id'], ['collections', 'owner_id'], ['goals', 'user_id'], ['day_people', 'user_id'], ['marks', 'by_id'], ['passkeys', 'user_id']] as const).map(([t, by]) => none(t, by)), sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind IN ('follow', 'mute', 'block', 'rival') AND by_id = users.id)`)
+      const empty = and(...DONE.map(([table, by]) => new Sql(`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${by} = users.id)`, [])))
       if (!(await c.run(sql`DELETE FROM users WHERE id = ${c.who} AND fresh = 1 AND created_at > ${c.now - 864e5} AND ${empty}`)) && c.session) await leaveLine(c, [c.session])
       return new WithCookie(null, cookie(c, '', 0))
     },

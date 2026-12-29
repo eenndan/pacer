@@ -64,6 +64,13 @@ try {
   await rows.first().locator('a').click(); await page.locator('.ls-foot').waitFor(); await page.goto(`${BASE}/#/`); await main.locator('article').first().waitFor()
   ok('with the last of them the number on the bell goes', await until(async () => await card.count() === 0 && (await me.ask('social/unread')) === 0), [await card.count(), await me.ask('social/unread')])
 
+  // It quotes others: what they take back while the page is open and out of sight is not read there by who comes back to it (SRV-98).
+  const said = await nora.ask('social/comment', lap.id, 'Not for long.'); await says(4, 'Forget the 15th.'); await until(async () => (await db(`SELECT COUNT(*) FROM news WHERE user_id = '${id}' AND key = 'comment:${said.id}'`))[0][0] === 1)
+  await back(ago(50)); await page.reload(); await has(card); const quoted = async () => /Not for long/.test(await main.innerText()) || /Forget the 15th/.test(await main.innerText())
+  ok('two more, in their words', await until(quoted), await main.innerText()); await nora.ask('social/deleteComment', said.id); await jon.ask('social/block', `wks_me_${run}`)
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 60_000; document.dispatchEvent(new Event('visibilitychange')) })
+  ok('one deleted and the writer of the other has blocked them: neither is quoted once they come back to the page', await until(async () => !(await quoted()), 5000), await main.innerText())
+
   // Who looked in last week has the numbers over the page, and no card.
   await back(ago(6)); await page.reload(); await page.locator('#topbar .activity.new').waitFor()
   ok('who looked last week has the numbers alone', await card.count() === 0)
