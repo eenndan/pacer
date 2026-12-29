@@ -76,7 +76,7 @@ try {
     ok('no story of theirs is spoken of to somebody signed out', !(await page.getByText('Your story').count()))
     await press(page.getByRole('navigation').getByRole('link', { name: 'Compare', exact: true }))
     await on(/^Open a file/).waitFor()
-    ok('Compare offers nothing that needs a lap one has not', !(await page.getByRole('button', { name: /^(My best before|Send my lap)/ }).count()))
+    ok('Compare offers nothing that needs a lap one has not', !(await page.getByRole('button', { name: /^(My best|Send my lap)/ }).count()))
     await p.shot('compare')
     step('joins')
     await press(page.getByRole('navigation').getByRole('link', { name: 'Me', exact: true }))

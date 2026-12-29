@@ -1,8 +1,9 @@
 // The rows of "Where … loses time" (WEB-333), for the list, for Next and for the keys: one order, by one lap or by what is usual. A corner and the way out
 // of it are one row where both are told (spread.ts outsOf); parts told together (runsOf) are one row that has those told by themselves in it. So no time is in two rows (SRV-104). Pure but for `goTo`.
-import { hundredths } from '../app/format'
-import { type Loss, type Losses, type Who, gapOf, lossesOf, summary } from './say'
-import { RUN_MS, type Run, addsUp, inRun, outsOf, runName, runsOf, tradesOf, wholeIn, widestThird } from './spread'
+import { type Loss, type Losses, type Who, gapOf, is, lapMs, lossesOf, mid, over, partSays, s2, stretchLevel, stretchName } from './say'
+import { atFraction } from '../social/maths'
+import { whoSaid } from '../social/quicker'
+import { RUN_MS, type Run, inRun, outsOf, runName, runsOf, tradesOf, wholeIn, widestThird } from './spread'
 import type { Slot, Studio } from './store'
 import { type CompareAnswer, MAX_LAPS, type Span, partLevel } from './types'
 import type { Row, Usually } from './mostly'
@@ -66,20 +67,25 @@ export function leadCard(a: CompareAnswer, behind: boolean): Lead | null {
   const x = leadOf(a, 1, behind ? -1 : 1) ?? leadOf(a, 1, behind ? 1 : -1), part = x ? heldCorner(a, x) : null, n = a.corners.find((c) => c.part === part)?.n
   return x && { ms: Math.abs(x.ms), slow: x.ms < 0 ? 0 : 1, place: placed(x), alone: n !== undefined && !x.of && !x.run, ...(n === undefined ? {} : { n }) }
 }
-/** The headline's sentences: they begin with what the list has first. Where the summary would begin with another part, that one alone is said. */
-export function headSays(a: CompareAnswer, who: Who): string {
-  const [, ...said] = summary(a, { ...who, outs: true }), x = first(a, who.focus), all = said.join(' ')
-  if (!x || x.ms <= 0 || !said[0] || /^The /.test(x.name)) return all
-  const way = / to /.test(x.name) && !x.run, name = way ? x.name.replace(/\bline\b/i, 'the line') : x.run || x.of ? runName(x) : x.name, at = said[0].indexOf(name)
-  if (at >= 0 && said[0].search(/\bC\d/) >= at - 1 && !way) return all
-  const me = who.names[who.focus]!, s = me === 'You' ? '' : 's', of = hundredths, place = `${way ? 'on the way from' : 'in'} ${name}${x.of && !x.run ? ` (${addsUp(x.ms, x.of[0]!.ms)})` : ''}`
-  // Of a lap that is ahead: what put it there comes first (SRV-29: 2.6 s ahead, and the one sentence was of 0.15 s lost).
-  const [best, more] = rowsOf(a, who.focus).gain.filter((g) => !g.run && !/ to /.test(g.name)), by = -gapOf(a, who.focus, who.ref)
-  if (best && by >= 70 && -best.ms > x.ms) {
-    const say = (g: Item) => `${g.of ? runName(g) : g.name} (${of(g.ms)} s)`
-    return `${me} ${me === 'You' ? 'are' : 'is'} quicker in ${say(best)}${more && more.ms < best.ms / 2 ? ` and ${say(more)}` : ''}, and still lose${s} ${of(x.ms)} s ${place}.`
-  }
-  return `${me} lose${s} the most, ${of(x.ms)} s, ${place}.`
+const cut = (s: string): [string, string] => { const i = s.indexOf('. '); return i < 0 ? [s, ''] : [s.slice(0, i + 1), s.slice(i + 2)] }
+/** Who was quicker over the lap. */
+export const clock = (a: CompareAnswer, { names, focus, ref = 0 }: Who): string => `${whoSaid(mid(names[focus]!), mid(names[ref]!), gapOf(a, focus, ref) / 1000, lapMs(a, focus, ref) / 1000)}.`
+/** Of the whole lap what the list has first, and what was measured with it where that is one corner (SRV-104.49); null: nothing GPS can tell. */
+export function mostSays(a: CompareAnswer, who: Who): [string, string] | null {
+  const { focus, ref = 0 } = who, gap = gapOf(a, focus, ref), x = !(focus && ref) && Math.abs(gap) >= lapMs(a, focus, ref) ? leadOf(a, focus || ref, gap > 0 === !ref ? 1 : -1) : null, part = x && heldCorner(a, x)
+  return x && [`Most ${placed(x)}: ${s2(x.ms)}.`, part === null ? '' : cut(partSays(a, part, { ...who, alike: false }))[1]]
+}
+/** Where the time went on a stretch: a line, and what was measured with it ('': nothing). Of people by name: who is quicker, never who loses. */
+export function stretchSays(a: CompareAnswer, [from, to]: Span, part: number | null, who: Who): [string, string] {
+  const { names, focus, ref = 0 } = who
+  if (part !== null) return cut(partSays(a, part, { ...who, alike: false }))
+  if (from <= 0 && to >= 1) return mostSays(a, who) ?? [clock(a, who), '']
+  const name = stretchName(a, [from, to])
+  if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, to))) return [`${name}: no GPS here on one of the laps, so its time is not known.`, '']
+  const t = (i: number) => atFraction(a.laps[i]!.lap.t, to) - atFraction(a.laps[i]!.lap.t, from), ms = Math.round(1000 * (t(focus) - t(ref)))
+  if (Math.abs(ms) < stretchLevel(a, [from, to], focus, ref)) return [`${name}: ${s2(ms)} apart, too close to tell.`, '']
+  const quick = names[ms > 0 ? ref : focus]!
+  return [`${name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`, '']
 }
 
 /** From before anyone brakes for its corner to past the end of it. */

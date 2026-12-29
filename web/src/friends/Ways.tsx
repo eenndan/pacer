@@ -11,9 +11,10 @@ import { hrefTo, openChoices } from './Choices'
 import './ways.css'
 
 export default function Ways() {
-  const [mine, set] = useState<string | null | undefined>(undefined), [prev, setPrev] = useState<string | null | undefined>(undefined)
+  const [mine, set] = useState<string | null | undefined>(undefined), [prev, setPrev] = useState<string | null | undefined>(undefined), [title, called] = useState('My best before')
   const asked = useMemo(async () => {
-    const x = await myLatest(), all = x ? await choicesFor(x) : [], best = all.find((c) => c.kind === 'previous') ?? null
+    const x = await myLatest(), all = x ? await choicesFor(x) : [], best = all.find((c) => c.kind === 'best' || c.kind === 'previous') ?? null   // the best there is, where that is not this lap: "before" held a last run against an earlier lap of the same run
+    if (best) called(best.title)
     set(x && lapTime(x.post.lapTimeS))
     setPrev(best && lapTime(best.slot.post.lapTimeS))
     return { x, best }
@@ -23,7 +24,7 @@ export default function Ways() {
   const own = mine === undefined ? document.documentElement.dataset.mine !== undefined : mine !== null
   return (
     <ul class="ways">
-      {own ? way('arrow-counter-clockwise', 'My best before', prev ? prev : prev === null ? 'None yet: pick another lap' : 'Against my last lap', run(({ x, best }) => { if (best) location.hash = hrefTo(x!, best.slot); else return openChoices(x!.key) })) : null}
+      {own ? way('arrow-counter-clockwise', title, prev ? prev : prev === null ? 'None yet: pick another lap' : 'Against my last lap', run(({ x, best }) => { if (best) location.hash = hrefTo(x!, best.slot); else return openChoices(x!.key) })) : null}
       {own ? way('paper-plane-tilt', 'Send my lap', mine ? `${mine}, as a file` : 'As a file', run(({ x }, from) => import('./SendFriend').then((m) => m.sendKey(from, x!.key)))) : null}
       {way('folder-open', 'Open a file', "A friend's lap", chooseLapFile)}
     </ul>

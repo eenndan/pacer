@@ -220,7 +220,7 @@ export default {
     expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
     const level = flat(await page.locator('.ti p').first().innerText())
     // Which of the two comes first is near a limit, and Firefox, whose sines differ in the last figure, has the other.
-    expect(/^Carry \d+ km\/h more at the (?:slowest point|exit): \d+ km\/h\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    expect(/^(?:Carry \d+ km\/h more at the (?:slowest point|exit): \d+ km\/h|Get on the throttle sooner: \d+ km\/h more at the exit)\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
     await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
     await page.locator('.ti h2').getByText(/C1$/).waitFor()
     await page.waitForTimeout(600)

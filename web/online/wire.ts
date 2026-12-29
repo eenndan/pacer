@@ -85,9 +85,9 @@ const going = new Map<string, Promise<string | null>>()
  *  this long, or until the next write or word of the server. What failed is not kept. */
 const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeReactions))$/, AGAIN_MS = 3000
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
-/** A person's own settings and marks go up by themselves, beside whatever is opened: of what is asked, only Activity goes by them (server/src/domains/activity.ts). Taken for a write like others, all that was on
+/** A person's own settings and marks go up by themselves, beside whatever is opened: of what is asked, only Activity goes by them (server/src/domains/activity.ts), and what asks for themselves. Taken for a write like others, all that was on
  *  its way was asked a second time, the lap one opens too (SRV-94). */
-const KEEPS = 'more/kept/put', BY_KEPT = / social\/(activity|unread)\b/
+const KEEPS = 'more/kept/put', BY_KEPT = / (social\/(activity|unread)|more\/kept\/since)\b/
 export const keptChanged = (): void => { for (const k of [...going.keys()]) if (BY_KEPT.test(k)) going.delete(k) }
 /** What is on its way of a conversation was asked before the line stood. */
 export const talkChanged = (): void => { for (const k of [...going.keys()]) if (/ community\/messages\//.test(k)) going.delete(k) }

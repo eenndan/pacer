@@ -22,13 +22,14 @@ const gh = async (path, jq) => {
 const reasons = () => [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([said, n]) => `${n} × ${said}`).join('; ')
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
-/** By what the run was for: a pull request asks some walks for a third of what they ask after a merge (smoke.mjs FEW), and gives them less. Held against the one limit of the machine this runs on, 239 of 450 s were "133 %". */
-const limits = (event) => Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, GITHUB_EVENT_NAME: event } }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
-const limit = { pull_request: limits('pull_request'), push: limits('push') }, of = (event) => limit[event === 'pull_request' ? 'pull_request' : 'push']
+/** By what was asked: a pull request into web/main asks some walks for a third of what they ask else (smoke.mjs FEW), and gives them less; such a one says so in its line. Held against the one limit of the
+ *  machine this runs on, 239 of 450 s were "133 %". */
+const limits = (event) => Object.fromEntries(execFileSync(process.execPath, ['scripts/smoke.mjs', '--list'], { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_BASE_REF: 'web/main' } }).trim().split('\n').map((l) => { const [n, , s] = l.split(/ {2,}/); return [n, parseFloat(s)] }))
+const few = limits('pull_request'), whole = limits('push')
 
 const runs = []
 for (let page = 1; page < 9; page++) {
-  const some = (await gh(`repos/${repo}/actions/workflows/web.yml/runs?per_page=100&page=${page}&status=completed&created=${encodeURIComponent(`>=${since}`)}`, '.workflow_runs[] | "\\(.id) \\(.event)"')).trim().split('\n').filter(Boolean)
+  const some = (await gh(`repos/${repo}/actions/workflows/web.yml/runs?per_page=100&page=${page}&status=completed&created=${encodeURIComponent(`>=${since}`)}`, '.workflow_runs[].id')).trim().split('\n').filter(Boolean)
   runs.push(...some)
   if (some.length < 100 || runs.length >= MOST) break
 }
@@ -36,8 +37,8 @@ const all = runs.length
 runs.splice(MOST)
 const each = async (all, f) => { const left = [...all]; await Promise.all(Array.from({ length: 6 }, async () => { for (let x; (x = left.shift());) await f(x) })) }
 const jobs = [], took = {}
-await each(runs, async (run) => { const [id, event] = run.split(' '); jobs.push(...(await gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '.jobs[] | select(.name | startswith("smoke (")) | select(.conclusion == "success" or .conclusion == "failure") | .id')).trim().split('\n').filter(Boolean).map((job) => [job, event])) })
-await each(jobs, async ([id, event]) => { for (const [, n, s] of (await gh(`repos/${repo}/actions/jobs/${id}/logs`)).matchAll(/Z ok +([\w-]+) {2}([\d.]+) s/g)) (took[n] ??= []).push({ s: Number(s), limit: of(event)[n] }) })
+await each(runs, async (id) => { jobs.push(...(await gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '.jobs[] | select(.name | startswith("smoke (")) | select(.conclusion == "success" or .conclusion == "failure") | .id')).trim().split('\n').filter(Boolean)) })
+await each(jobs, async (id) => { for (const [, n, s, said] of (await gh(`repos/${repo}/actions/jobs/${id}/logs`)).matchAll(/Z ok +([\w-]+) {2}([\d.]+) s(.*)/g)) (took[n] ??= []).push({ s: Number(s), limit: (/ third of /.test(said) ? few : whole)[n] }) })
 if (!Object.keys(took).length) {
   // GitHub's limit is no fault of ours, and tomorrow there is another table. Anything else is: then this has stopped telling, and nobody would see it.
   const limited = why.size > 0 && [...why.keys()].every((x) => /rate limit|HTTP 429/i.test(x)), left = await new Promise((ok) => execFile('gh', ['api', 'rate_limit', '--jq', '.resources.core | "\\(.remaining) of \\(.limit) questions left"'], (e, out) => ok(e ? 'what is left of its limit it did not say' : out.trim())))

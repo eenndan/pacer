@@ -6,6 +6,36 @@ import { otherKart } from '../../src/demux/otherKart.ts'
 import { expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 
 export default {
+  // In the pause between two runs (SRV-104.46): the last run against one's own best of the day, from Compare's first press; when each was stands on its chip, what to do is on the first screen, and it is kept though nobody named the track.
+  'between-runs': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const run = (n, s) => (n === 1 ? RECORDING : RECORDING.slice(0, 1)).map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), s, 0)) }))
+    for (const n of [1, 2]) {
+      step(`run ${n}`)
+      await page.goto('about:blank')
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(run(n, 7200 * (n - 1)))
+      await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+      await until(page, (k) => localStorage.getItem('pacer.recent') === `${k}`, `run ${n} is not kept`, n)
+    }
+    step('the best there is, at the first press')
+    await go('#/compare')
+    const way = page.locator('.ways button').first()
+    await until(page, () => /^My best0:/.test(document.querySelector('.ways button')?.textContent), 'the first press is not one\'s own best')
+    await way.tap()
+    step('which run each is of')
+    const chips = page.locator('.cs-lap .who b')
+    await chips.nth(1).waitFor({ timeout: 40_000 })
+    await until(page, () => [...document.querySelectorAll('.cs-lap .who b')].every((b) => /, \d+:\d\d$/.test(b.textContent)), 'a chip has no hour')
+    step('what to do is kept, of a track nobody named')
+    await page.locator('.ti:not(.wait)').waitFor({ timeout: 40_000 })
+    const keep = page.locator('.ti').getByRole('button', { name: 'Keep for next session' }).first()
+    if (await keep.count()) { await keep.tap(); await page.getByText(/^C\d+ is kept for your next session/).waitFor() }
+    const names = await chips.allInnerTexts()
+    const ten = await chips.first().evaluate((b) => { const was = b.textContent; b.textContent = was.replace(/\d+/, '10'); const of = [b.scrollWidth, b.clientWidth, was.replace(/\d+/, '10')]; b.textContent = was; return of })
+    expect(ten[0] <= ten[1], `a lap of two figures is cut: ${ten}`)
+    expect(names[0] !== names[1] && !(await chips.evaluateAll((all) => all.some((b) => b.scrollWidth > b.clientWidth))), `the chips read ${names}, ${await chips.evaluateAll((all) => all.map((b) => [b.scrollWidth, b.clientWidth]))}`)
+    return `${names.join(' v ')} (${ten}); ${(await page.locator('.ti').innerText()).replace(/\s+/g, ' ')}`
+  } },
   'myday': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const run = (n, s) => RECORDING.map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), s, 0)) })), runs = page.locator('.md-runs li')
     for (const n of [1, 2]) {
