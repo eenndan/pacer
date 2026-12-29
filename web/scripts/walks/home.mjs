@@ -98,17 +98,17 @@ export default {
     await go('#/')
     await until(page, () => [...document.querySelectorAll('article video')].some((v) => !v.paused && v.currentTime > 0.05), 'the first film stands still', null, 15_000)
     expect(await page.evaluate(() => scrollY) === 0, 'Home was scrolled')
-    // In words while there is nothing yet, and then it asks for the video at once; once the card below is waved away it is a sign, with a sheet of all there is to make (SRV-79).
-    await Promise.all([page.waitForEvent('filechooser'), page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap()])
+    // In words while there is nothing yet, and then it is the way to the video alone; once the card below is waved away it is a sign, with a sheet of all there is to make (SRV-79).
+    // It says first what kind of video it takes: five of five had none, and saw their files (SRV-101).
+    const files = async (press) => { await press(); await Promise.all([page.waitForEvent('filechooser'), on('dialog', 'A lap of your own').getByRole('button', { name: 'I have such a file' }).tap()]); await on('dialog', 'A lap of your own').waitFor({ state: 'detached' }) }
+    await files(() => page.locator('#topbar').getByRole('button', { name: 'Add video' }).tap())
     step('what Pacer is, after two posts')
     const card = page.getByRole('article', { name: 'What Pacer does' })
     await rowsOfHome(page)
     const at = await card.getAttribute('aria-posinset')
     expect(at === '3', `it is row ${at}`)
     await card.locator('.taste.on').waitFor()   // the list has come to rest under it
-    const pick = page.waitForEvent('filechooser')
-    await card.getByRole('button', { name: 'Add your video' }).click()
-    await pick
+    await files(() => card.getByRole('button', { name: 'Add your video' }).click())
     await card.getByRole('button', { name: 'Hide this' }).click()
     await card.waitFor({ state: 'detached' })
     await page.reload()
