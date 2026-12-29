@@ -1,5 +1,6 @@
 // What the page fetches for later, once it has what it is there for (main.ts asks for this file after the first paint).
 import demoUrl from './demo/demo.bin?url'
+import oneFile from './worker/scan.worker?worker&url'
 
 /** SRV-92: `fn` once nothing of the page is still coming and no film of it still loads (twice, a second apart), or 40 s have gone. On a line of 1.6 Mbit/s the
  *  app's 660 other files, asked for as soon as something was drawn, took the line from the page and its film. The analysis waits for none of this. */
@@ -22,28 +23,14 @@ function calm(fn: () => void): void {
 interface Line extends EventTarget { saveData?: boolean; effectiveType?: string; downlink?: number }
 /** Mbit/s: of less the pages and their films need all. */
 const NARROW = 2
-/** Whether the line is a slow one, by what this page got over it. 100 KB in a row that came in the time of a good line say no, whatever else they waited for, and so do 20 in that of a far better one, twice (a server at work at each of a hundred small files made a slow line of a quick one); 100 KB that took longer say yes if something was
- *  coming nearly all that while: with gaps it was the server's work, or a reader who reads. Undefined: neither. No films: a player takes them as it needs them. Not by the browser's own figure: a Chrome that has
- *  measured nothing yet says 1.3 to 1.6 on any line. */
-function slowLine(): boolean | undefined {
-  const all = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((x) => x.transferSize > 0 && !/video|audio/.test(x.initiatorType)).sort((x, y) => x.responseStart - y.responseStart)
-  let is: boolean | undefined, burst = Infinity
-  for (let i = 0; i < all.length; i++) {
-    const from = all[i]!.responseStart, quick = (mbit: number) => (bytes * 8) / (end - from) / 1000 >= mbit
-    let bytes = 0, ms = 0, end = from
-    for (let k = i; k < all.length && bytes < 100_000; k++) {
-      const x = all[k]!
-      bytes += x.transferSize
-      ms += Math.max(0, x.responseEnd - Math.max(end, x.responseStart))
-      end = Math.max(end, x.responseEnd)
-      // Twice, apart: what waited behind one lost packet comes at once on any line.
-      if (bytes >= 20_000 && quick(4 * NARROW)) { if (from > burst) return false; burst = Math.min(burst, end) }
-    }
-    if (bytes < 100_000) continue
-    if (quick(NARROW)) return false
-    if (ms > 0.7 * (end - from)) is = true
-  }
-  return is
+/** What the line carries, Mbit/s, by one file of what is put by anyway (84 KB), fetched once the page is quiet. Not by what the page itself got: a hundred small files, a server and a processor at work on each,
+ *  measure the machine, and an old phone on a good line was taken for one on a slow line. Nor by the browser's figure: a Chrome that has measured nothing yet says 1.3 to 1.6 on any. */
+async function carries(): Promise<number> {
+  performance.setResourceTimingBufferSize?.(3000)   // full after 250, two pages of them, it notes no more
+  const url = new URL(oneFile, document.baseURI).href
+  await (await fetch(url, { cache: 'reload', priority: 'low' })).arrayBuffer()
+  const e = performance.getEntriesByName(url).at(-1) as PerformanceResourceTiming | undefined
+  return e?.transferSize ? (e.transferSize * 8) / Math.max(1, e.responseEnd - e.responseStart) / 1000 : Infinity   // it does not say: as before there was a rule
 }
 /** SRV-99: what is put by for later is 4.6 MB, and on a phone's slow line, or for somebody who saves data, it was more than half of a minute of Home. There it waits until the
  *  line is a better one, this visit (where the browser tells: Chrome) or another; an app on the home screen is there to open without a line, and has it at once. */
@@ -51,29 +38,28 @@ function wide(fn: () => void): void {
   const c = (navigator as { connection?: Line }).connection
   // One that has it already has nothing more to get.
   if (matchMedia('(display-mode: standalone)').matches || navigator.serviceWorker?.controller) return fn()
-  performance.setResourceTimingBufferSize?.(3000)   // it keeps 250, two pages of them
-  let done = false, looks = 0, next = 0
-  const go = () => { if (!done) { done = true; c?.removeEventListener('change', on); fn() } }
   const says = () => !!c?.saveData || /2g|3g/.test(c?.effectiveType ?? '')
-  // Another line, which nothing has come over yet: there it is the browser's word.
-  const on = () => { if (says()) return; if ((c!.downlink ?? 9) >= NARROW) { keep(false); calm(go) } else look() }
-  // Too little to tell by: somebody was here before and has most of it, or it is only on its way. Then it is what it was the last time, until there is enough; of a line nobody knows for so many seconds the best is thought. And a slow one is looked at again: it may have been the server that was slow, or be another by now.
-  const look = () => {
-    if (done) return
-    clearTimeout(next)
-    const is = slowLine(), slow = is ?? kept()
-    if (is !== undefined) keep(slow)
-    if (says()) return   // `on` hears when that changes
-    if (slow || (is === undefined && looks < 3)) next = window.setTimeout(look, looks++ < 3 ? 4000 : 30_000)
-    else if (looks) calm(go)
-    else go()
+  let busy = false, done = false, last = -Infinity
+  const look = async (tries: number): Promise<void> => {
+    if (busy || done || says()) return   // `on` hears when that changes
+    busy = true
+    last = performance.now()
+    const mbit = await carries().catch(() => null)   // null: no line at all, which says nothing of it
+    busy = false
+    if (says()) return
+    if (mbit !== null && mbit >= NARROW) { done = true; keep(false); c?.removeEventListener('change', on); return fn() }
+    if (mbit !== null) keep(true)
+    // Once more: it may have been the machine that had no time.
+    if (tries > 1) setTimeout(() => calm(() => void look(tries - 1)), 20_000)
   }
+  // Another line, or another figure for the same: that is tried every ten minutes at the most.
+  const on = () => { if (!says() && ((c!.downlink ?? 0) >= NARROW || performance.now() - last > 6e5)) calm(() => void look(1)) }
   c?.addEventListener('change', on)
-  look()
+  if (!kept()) void look(2)
 }
-/** What was found the last time, and when: for a day, so that who was at a track then and is at home now is not held to it. */
-const SLOW = 'pacer.line.slow', DAY_MS = 864e5
-const kept = (): boolean => { try { return Date.now() - Number(localStorage.getItem(SLOW) ?? 0) < DAY_MS } catch { return false } }
+/** That it was a slow one, and when: for four hours, so that who was at a track at noon is not held to it at home in the evening. */
+const SLOW = 'pacer.line.slow', HOURS_MS = 4 * 36e5
+const kept = (): boolean => { try { return Date.now() - Number(localStorage.getItem(SLOW) ?? 0) < HOURS_MS } catch { return false } }
 const keep = (slow: boolean): void => { try { if (slow) localStorage.setItem(SLOW, String(Date.now())); else localStorage.removeItem(SLOW) } catch { /* no storage: this visit alone */ } }
 
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {

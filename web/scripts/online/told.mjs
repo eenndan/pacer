@@ -47,7 +47,7 @@ try {
       const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
       ok(`${what} late: it is there, and stays where it is`, held && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${held}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
     }
-    const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
+    const fresh = async () => { await boss.go('#/clubs'); await say.waitFor({ state: 'hidden' }) /* there and back at once a slow machine never leaves, and asks nothing */; await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
     await still('the races', 'more/races/of', fresh)
     await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
     await still('the days', 'more/clubs/days', fresh)

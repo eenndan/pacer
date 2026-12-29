@@ -37,19 +37,24 @@ try {
   for (const [name, is, mbit] of slow) held.push([name, await of(is, false, mbit)])
   // Opened after them: once these have it, the others would have had it long ago.
   const wide = await of({ downlink: 1.4 }), home = await of({ saveData: true }, true)
-  // Waited for, not timed: a server that is slow at each small file is taken for a slow line at first, and looked at again.
   ok('on a good line the app is put by for later, by a Chrome too that has measured nothing yet and says 1.4', await until(() => put(wide), 120_000) && await until(() => wide.n(/demo/) && wide.n(LATER) > 1))
   ok('and for an app on the home screen on any', await until(() => put(home)))
   await wait(1500)
-  for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.n(LATER) === 0)
-  // Again a day later: all but a few answers is in the browser's own store, and there is nothing to measure a line by.
-  const again = await held[1][1].ctx.newPage(); await (await held[1][1].ctx.newCDPSession(again)).send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5 }); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
-  ok('nor the next time, where too little comes to tell by', await again.evaluate(() => window.__put) === 0); await again.close()
-  // But for a day: who was at a track then is at home now.
+  // The one that has to be measured is, by one file.
+  await until(() => held[1][1].page.evaluate(() => Number(localStorage.getItem('pacer.line.slow')) > 0))
+  for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.asked.filter((q) => LATER.test(q) && !/scan\.worker/.test(q)).length === 0 && v.n(/scan\.worker/) <= (v.cdp ? 2 : 0))
+  // A slow machine on a good line is not a slow line: four old phones at once, their processors six times slower. A hundred small files said it was, here and on GitHub.
+  const old = await Promise.all([1, 2, 3, 4].map(async () => { const v = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false }); await (await v.ctx.newCDPSession(v.page)).send('Emulation.setCPUThrottlingRate', { rate: 6 }); await v.page.goto(`${BASE}/#/tracks`, { timeout: 90_000 }); return v }))
+  const theirs = await Promise.all(old.map((v) => until(() => put(v), 120_000)))
+  ok(`and for an old phone on a good line it is (${theirs.filter(Boolean).length} of 4)`, theirs.every(Boolean))
+  for (const v of old) await v.ctx.close()
+  const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
+  ok('nor the next time, in the same hours: it is not even measured', await again.evaluate(() => window.__put || performance.getEntriesByType('resource').some((e) => /scan\.worker/.test(e.name))) === false); await again.close()
+  // But for four hours: who was at a track then is at home now.
   const home2 = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false })
-  await home2.page.addInitScript(() => { localStorage.setItem('pacer.line.slow', String(Date.now() - 25 * 36e5)); performance.getEntriesByType = () => [] })
+  await home2.page.addInitScript(() => { localStorage.setItem('pacer.line.slow', String(Date.now() - 5 * 36e5)) })
   await home2.page.goto(`${BASE}/#/tracks`)
-  ok('and the day after, with as little to tell by, the app is put by', await until(() => put(home2), 60_000)); await home2.ctx.close()
+  ok('and in the evening, on a good line, the app is put by', await until(() => put(home2), 60_000)); await home2.ctx.close()
   await held[1][1].page.evaluate(() => window.__line({ downlink: 1.8 })); await wait(300)
   ok('a line that is a little better changes nothing', await put(held[1][1]) === 0)
   await held[1][1].cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
