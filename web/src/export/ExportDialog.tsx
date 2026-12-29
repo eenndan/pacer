@@ -247,7 +247,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
         <footer class="xp-foot">
           {running ? (
             <div class="xp-run" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * frac)}>
-              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, leftOf(job.p)].filter(Boolean).join(' · ') : ''}</span></div>
+              <div><b class="num">{job.p ? `${Math.round(100 * frac)}%` : 'Choose where to save'}</b><span>{job.p ? [job.name, job.p.of, leftOf(job.p)].filter(Boolean).join(' · ') : ''}</span></div>{job.p ? <small>Close this and look around: it goes on, as long as Pacer stays open.</small> : null}
               <i><i style={{ transform: `scaleX(${frac})` }} /></i>
             </div>
           ) : job.kind === 'error' ? <p class="xp-err" role="alert">{job.line}</p>

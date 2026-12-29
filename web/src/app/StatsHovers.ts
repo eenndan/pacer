@@ -34,10 +34,10 @@ const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable
 type More = typeof import('../analysis/statsHoverMore')
 let more: More | null = null
 let moreP: Promise<void> | null = null
-/** The desktop's columns by their number there: "Slowest" is one more here, and what they say is of every lap, so with one left out they say nothing (SRV-103). */
+/** The desktop's columns by their number there: "Slowest" is one more here (SRV-103). */
 const column = (cell: HTMLTableCellElement): number => {
-  const t = cell.closest('table.corners.wide, table.corners.less'), i = cell.cellIndex
-  return !t || !i ? i : t.matches('.less') ? -1 : !t.matches('.wide') || i < 2 ? i : i === 2 ? -1 : i - 1
+  const t = cell.closest('table.corners.wide'), i = cell.cellIndex
+  return !t || i < 2 ? i : i === 2 ? -1 : i - 1
 }
 const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights', 'quickest'])
 

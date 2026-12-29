@@ -162,7 +162,7 @@ function Plus({ session: s }: { session: Session }) {
               <svg viewBox="0 0 16 16" aria-hidden="true" class="caret"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
             </button>
           ) : <p>{words}</p>}
-          {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l, i) => { const e = why?.[i]; return <li key={l}>{e?.[3] ? l.slice(0, -e[3].length) + plainOut(s, e[0], e[3]) : l}</li> })}</ul> : null}
+          {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l, i) => { const e = why?.[i]; return <li key={l}>{e?.[3] ? l.slice(0, -e[3].length) + plainOut(s, e[0], e[3]) : l}{(() => { const lap = e && s.laps.find((q) => q.n === e[0]); return lap?.hand ? <> <button type="button" class="count-it" onClick={() => void import('./rowMenu').then((m) => m.count(s, lap, true)).catch(console.error)}>Count it again</button></> : null })()}</li> })}</ul> : null}
         </div>
       ) : null}
       {store.get().demo ? null : <Diary session={s} />}

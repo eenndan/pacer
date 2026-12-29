@@ -28,7 +28,8 @@ export function startJob(name: string, start: (tell: (p: ExportProgress) => void
     const mine = start((p) => { if (run === mine) put({ kind: 'running', name, p }) }, (l) => { line = l })
     run = mine
     put({ kind: 'running', name, p: null })
-    mine.done.then(() => put({ kind: 'saved', line }), (e: unknown) => (e instanceof DOMException && e.name === 'AbortError' ? put({ kind: 'idle' }) : failed(e)))
+    // SRV-100: with its sheet closed, or on another page, nothing said that it was done (three of three).
+    mine.done.then(() => { put({ kind: 'saved', line }); if (!document.querySelector('dialog.xp[open]')) void import('../kit/toast').then((m) => m.toast(`${line}: ${name}`)).catch(console.warn) }, (e: unknown) => (e instanceof DOMException && e.name === 'AbortError' ? put({ kind: 'idle' }) : failed(e)))
       .finally(() => { run = null; setExporting(false) })
   } catch (e) {
     setExporting(false)

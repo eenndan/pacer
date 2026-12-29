@@ -45,7 +45,7 @@ export const near = (a: Line, b: Line): boolean => spread(a, b) <= 1.0
 export const startMoved = (a: Line, b: Line): boolean => Math.min(spread(a, b), spread(a, [b[2]!, b[3]!, b[0]!, b[1]!])) > 0.05
 
 /** One entry of the undo stack (Session.push_timing_history): the lines before an edit. */
-export interface TimingState<L extends Line = Line> { line: L; confirmed: boolean; sectors: L[] }
+export interface TimingState<L extends Line = Line> { line: L; confirmed: boolean; sectors: L[]; /** SRV-100: Session.out. */ out?: readonly number[] | undefined }
 const DEPTH = 32
 /** ...pushed before an edit, unless what stands has no lap: that is not worth going back to, and one undo then takes back the
  *  edit that emptied the recording (CentralView._on_lines). A revert always pushes. */

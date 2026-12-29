@@ -1,6 +1,6 @@
 // Compare in a computer's window (SRV-103, docs/walks/2026-12-29-desk-compare.md): films, map, curves and the corner's figures together, without a scroll, each following the others; and its keys. Loaded by ../smoke.mjs.
 
-import { demo, expect, until } from '../smoke-kit.mjs'
+import { demo, expect, RECORDING, until } from '../smoke-kit.mjs'
 
 /** What of the four is not whole in the window. */
 const cut = (page) => page.evaluate(() => ['.cmp-view', '.cs-map-box', '.cs-chart', '.cs-now', '.ti'].filter((q) => { const r = document.querySelector(`.cs-fold ${q}`)?.getBoundingClientRect(); return !r || r.height < 60 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth }))
@@ -105,7 +105,7 @@ export default {
     await until(page, () => document.querySelector('.lp-side [aria-checked=true]')?.textContent.includes('comment'), 'what one came for is not open')
     await page.locator('.lp-side .cm').waitFor()
   } },
-  /** The recording at a desk (docs/walks/2026-12-29-desk-recording.md): one figure for a corner, the same corner on another lap, one picture on from anywhere, and the corners without a lap that was spoiled. */
+  /** The recording at a desk (docs/walks/2026-12-29-desk-recording.md): one figure for a corner, the same corner on another lap, one picture on from anywhere, and what is said of a lap that was spoiled. */
   'desk-recording-corner': { as: MOUSE, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.locator('.pass-say').waitFor({ state: 'attached' })
@@ -171,14 +171,29 @@ export default {
     await on('tab', 'All laps').click()
     const c5 = () => page.locator('.stats-table.corners tbody tr').nth(4).innerText().then((t) => t.replace(/\s+/g, ' '))
     expect(/3\.44 6\.35 3\.57 ±0\.99/.test(await c5()), `C5 with every lap: ${await c5()}`)
-    await on('button', 'Leave lap 6 out').click()
-    await until(page, () => /3\.44\s+3\.62\s+3\.56\s+±0\.07/.test(document.querySelectorAll('.stats-table.corners tbody tr')[4].innerText), 'C5 is not without lap 6')
-    await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(2).hover()
-    expect(!/σ|◆|clean laps/.test(await page.evaluate(() => [...document.querySelectorAll('[role=tooltip]')].filter((e) => !e.hidden).map((e) => e.textContent).join())), 'what is said of a figure is of every lap')
-    await on('button', 'Count again').click()
+    await page.getByText('Lap 6 was slow, and is counted here.').waitFor()
     await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(3).hover()   // the fourth figure is the spread, whose words are σ's
     await until(page, () => [...document.querySelectorAll('[role=tooltip]')].some((e) => !e.hidden && /σ counts every one/.test(e.textContent)), 'the spread has the words of another column')
-    await until(page, () => /6\.35/.test(document.querySelectorAll('.stats-table.corners tbody tr')[4].innerText), 'lap 6 does not come back')
+  } },
+  /** Left out in the lap's own menu, it is out of the corners' tables, which say so, and is back by one press. */
+  'desk-lap-left-out': { as: MOUSE, walk: async ({ page, go, on }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await page.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 })
+    const all = async () => { await on('tab', 'Corners').click(); await on('tab', 'All laps').click() }, table = () => page.locator('.stats-table.corners tbody').innerText()
+    await all()
+    const was = await table()
+    expect(!await page.locator('.stats-table.corners th', { hasText: 'Slowest' }).count(), 'a column with nothing in it')
+    await on('tab', 'Laps').click()
+    await page.locator('#lap2').getByRole('button', { name: /more$/ }).click()
+    await page.getByRole('menuitem', { name: /leave it out/ }).click()
+    await page.locator('.k-toast').filter({ hasText: "Lap 2 doesn't count any more" }).waitFor({ timeout: 20_000 })
+    await all()
+    await page.getByText('Without lap 2, as you wanted.').waitFor()
+    await until(page, (was) => document.querySelector('.stats-table.corners tbody').innerText !== was, 'the corners are those with lap 2', was)
+    await on('button', 'Count lap 2 again').click()
+    await until(page, (was) => document.querySelector('.stats-table.corners tbody')?.innerText === was, 'the corners are not as they were', was)
+    await page.getByText('Without lap 2').waitFor({ state: 'detached' })
   } },
   /** A recording in a low window: two of seven corners were to be seen, each without its way out. */
   'desk-recording-low': { as: MOUSE, walk: async ({ page, go, on, step }) => {

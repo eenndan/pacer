@@ -32,7 +32,7 @@ export const SMOOTH_REACH_FIXES = (SMOOTH_WINDOW >> 1) + 1
 export const LINE_HOLE_PERIODS = 2.5
 export const LINE_HOLE_REACH_FIXES = 3
 
-export type Exclusion = 'open' | 'band' | 'stopped'
+export type Exclusion = 'open' | 'band' | 'stopped' | 'hand'
 
 /** _signal._lap_closure: (gap m, turn deg) between a lap's two crossings. */
 export function lapClosure(xs: Float64Array, ys: Float64Array): [number, number] {
@@ -65,8 +65,8 @@ export function longestStoppedS(t: Float64Array, v: Float64Array, kmh = STOPPED_
   return any ? best : 0
 }
 
-/** _signal._classify_laps: the valid ids, and why each other substantial lap is out. */
-export function classifyLaps(laps: Laps): { valid: number[]; reasons: Map<number, Exclusion> } {
+/** _signal._classify_laps: the valid ids, and why each other substantial lap is out. SRV-100: `out` as in Session.out; what the others are held against stays as it is without it. */
+export function classifyLaps(laps: Laps, out: readonly number[] = []): { valid: number[]; reasons: Map<number, Exclusion> } {
   const reasons = new Map<number, Exclusion>()
   const count = laps.lapCount
   const info = laps.laps()
@@ -111,6 +111,7 @@ export function classifyLaps(laps: Laps): { valid: number[]; reasons: Map<number
   const valid: number[] = []
   for (const i of banded) {
     if (stopped(i)) reasons.set(i, 'stopped')
+    else if (out.some((t) => t > info[i].startT && t < info[i].endT)) reasons.set(i, 'hand')
     else valid.push(i)
   }
   return { valid, reasons }

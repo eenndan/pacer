@@ -36,7 +36,7 @@ export function ExportButton({ session, files, autoStart, more }: {
     <div class="export" data-export={job.kind} onPointerEnter={load}>
       <button ref={button} type="button" class="primary xp-open" onClick={() => { load(); setOpen({ from: button.current }) }}>
         {job.kind === 'running' && <i style={{ transform: `scaleX(${frac})` }} />}
-        <span>{job.kind === 'running' ? `Exporting ${Math.round(100 * frac)}%` : 'Export'}</span>
+        <span>{job.kind === 'running' ? <><b class="xp-word">Exporting </b>{Math.round(100 * frac)}%</> : 'Export'}</span>
       </button>
       <div class="export-foot">
         {job.kind === 'running' ? <div class="export-line">{p ? leftOf(p) : ''}</div>

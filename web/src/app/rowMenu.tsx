@@ -16,7 +16,7 @@ import { lapCols, setLapCols, useLapCols } from './lapColumns'
 import { compareTypical } from './atPass'
 import { playLapPass } from './pass'
 import { phone } from './panels'
-import { besideLap, leaveOut, leftOut, store } from './store'
+import { besideLap, store } from './store'
 import './rowMenu.css'
 
 type From = HTMLElement | readonly [number, number]
@@ -80,6 +80,17 @@ export function openAt(from: From, title: ComponentChildren, name: string, body:
 const inspect = (p: Provenance | null): void => { if (p) void import('./Inspect').then((m) => m.openInspect(p)).catch(failed) }
 const exported = (detail: { lap: number; pass?: { lapN: number; key: number } }): void => void dispatchEvent(new CustomEvent('pacer:export', { detail: detail.pass ? { ...detail, what: 'pass' } : { ...detail, what: 'lap' } }))
 
+/** SRV-100: a lap out of every figure by the driver's word, or back. */
+export async function count(s: Session, l: Lap, yes: boolean): Promise<void> {
+  const [{ leaveOut }, { toast }, { focusBack }] = await Promise.all([import('./Sectors'), import('../kit/toast'), import('../kit/back')])
+  leaveOut(s, l, !yes, (ok) => {
+    if (!ok) return toast(yes ? 'That did not work. Try again.' : `Lap ${l.n} stays: without it there is no lap that counts, or the last change is still being worked out.`, { bad: true })
+    const t = document.querySelector('.laps table')
+    focusBack(t, t)   // its row goes, and with it the button that was pressed
+    toast(yes ? `Lap ${l.n} counts again` : `Lap ${l.n} doesn't count any more`, yes ? {} : { ms: 10000, action: { label: 'Undo', run: () => { const now = s.laps.find((x) => x.n === l.n); if (now) void count(s, now, true) } } })
+  })
+}
+
 /** `col`: the cell under the pointer: "time", or a sector's "s0". */
 export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
   const st = store.get(), sel = st.selectedLapN, on = laid.current?.on().includes(l.n), k = col?.[0] === 's' ? Number(col.slice(1)) : -1
@@ -99,7 +110,7 @@ export function lapMenu(s: Session, l: Lap, from: From, col?: string): void {
     <List close={close} items={[
       l.valid ? { icon: 'download-simple', text: 'Export this lap', run: () => { pick(); exported({ lap: l.n }) } } : null,
       l.valid ? { icon: 'paper-plane-tilt', text: 'Share this lap', run: () => { pick(); void import('../social/ShareSheet').then((m) => m.openShareSheet(document.querySelector<HTMLElement>('.head-acts button') ?? document.body, false, l.n)).catch(failed) }, no: st.session?.laps.some((x) => x.n === l.n && x.valid) ? null : 'GPS did not measure it' } : null,
-      l.clean && corners.length && l.n !== s.summary.fastestN ? { icon: 'eye-slash', text: leftOut(st).includes(l.n) ? 'Count it in the corners again' : 'Leave it out of the corners', run: () => leaveOut(l.n) } : null,
+      l.valid && !st.demo ? { icon: 'x', text: "Doesn't count: leave it out", run: () => void count(s, l, false) } : null,
       made ? { icon: 'info', text: split ? `Inspect the S${k + 1} split` : 'Inspect this time', run: () => inspect(made) } : null,
     ]} />
   </>)

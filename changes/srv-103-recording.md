@@ -6,8 +6,8 @@
 - Who follows you, by name, from the number on your own page; and Share page beside Edit profile.
 - A track's page says how many corners it has and which way round, what a usual lap is, where you
   stand, the one corner to work on, your club's next day there, and the place's other layouts.
-- In a recording a lap that was spoiled can be left out of the corners' tables, which now have the
-  slowest time too.
+- In a recording at a computer the corners' table has the slowest time too, and names a lap that was
+  slow, to be left out by one press.
 
 ### Changed
 - Compare at a computer: films, map, curves and the corner's figures in one window without a scroll,
