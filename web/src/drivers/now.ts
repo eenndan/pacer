@@ -4,7 +4,7 @@ import { dayOf } from '../social/dayOf'
 import type { Told } from './told'
 
 /** An older lap waits for no word any more. */
-const LATELY = 21 * 864e5
+const LATELY = 14 * 864e5
 export interface Now { d: MyDriver; /** `<track> <class>`, as words.ts names it. */ key: string; /** Their newest lap there, 0 with none. */ at: number; /** The one to look at: the quickest of that day among those the reader has not answered yet. */ lap: string | null; /** There is one since the reader's last review there, and they take reviews. */ due: boolean }
 export function nowOf(d: MyDriver, key: string, now: number): Now {
   const all = [...d.bests.find((b) => `${b.track.id} ${b.vehicleClass}` === key)?.laps ?? []].sort((a, b) => b.createdAt - a.createdAt), last = all[0]

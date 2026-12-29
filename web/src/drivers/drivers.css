@@ -13,6 +13,9 @@
 /* With large letters what stays at the foot covered the list it belongs to. */
 @media (max-height: 560px) { .dv-foot { position: static; } }
 .dv-none { display: flex; justify-content: center; margin: 0; }
+.dv-best { display: grid; justify-items: end; } .dv-best > small { font-size: 13px; line-height: 14px; color: var(--fg-2); }
 .dv > .dv-day { padding-left: 56px; margin-top: -10px; color: var(--fg-2); } .dv > .dv-day.due { color: var(--fg); font-weight: 650; } .dv > .dv-due, .dv-due { margin: var(--s3) 0; }
 .dv > .dv-told { margin-top: var(--s2); } .dv-told > strong { margin-right: 6px; } .dv > .dv-told + .dv-way { margin-top: var(--s2); } .dv-told > span { color: var(--fg); } .dv-told > small { display: block; font-size: 14px; color: var(--fg-2); overflow-wrap: anywhere; } .dv .loss { color: var(--slower); }
-.soc .dvs a.dv-go { margin: var(--s3) 0 0 56px; justify-self: start; } .soc .dvs a.dv-go.primary { color: var(--on-flame); }
+.soc .dvs a.dv-go { margin: var(--s3) 0 0 56px; justify-self: start; min-width: 0; height: auto; min-height: 44px; white-space: normal; text-align: center; } .dv { grid-template-columns: minmax(0, 1fr); } .soc .dvs a.dv-go.primary { color: var(--on-flame); }
+.dv-sum { display: grid; gap: 4px; margin: 0 0 var(--s3); font-size: 14px; line-height: 20px; } .dv-sum > div { display: flex; flex-wrap: wrap; column-gap: var(--s2); } .dv-sum dt { flex: none; font-weight: 650; } .dv-sum dt.gain { color: var(--faster); } .dv-sum dt.loss { color: var(--slower); } .dv-sum dd { margin: 0; min-width: 0; color: var(--fg-2); overflow-wrap: anywhere; }
+.soc .dvs a.dv-go { padding-block: 6px; } .dv-acts > .k-btn { height: auto; min-height: 44px; white-space: normal; }

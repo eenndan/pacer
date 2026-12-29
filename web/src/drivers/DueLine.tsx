@@ -22,8 +22,8 @@ export default function DueLine({ after }: { /** Whose lap was just reviewed: th
   }, [])
   const now = Date.now(), due = (got?.due ?? []).filter((x) => x.id !== after).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i), x = due[0]
   if (!got?.n || !x || !asks) return null
-  if (after) { const q = asks.get(x.id); return <a class="k-btn" href={to.review(q ?? `lap:${x.lap}`)}>Next: {x.name}, {q ? 'asks for your review' : `new lap ${daySaid(x.at, now)}`}<Icon name="caret-right" size={16} /></a> }
+  if (after) { const q = asks.get(x.id); return <a class="k-btn" href={to.review(q ?? `lap:${x.lap}`)} onClick={(e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); location.replace(e.currentTarget.href) /* Back is the list again, and not the review that is done */ }}>Next: {x.name}, {q ? 'asks for your review' : `new lap ${daySaid(x.at, now)}`}<Icon name="caret-right" size={16} /></a> }
   // Those of the last day by name: the others are a number.
   const day = daySaid(x.at, now), same = due.filter((y) => daySaid(y.at, now) === day), more = due.length - same.length
-  return <a class="fd-open" href={`#/drivers?at=${encodeURIComponent(x.key)}`}><Icon name="users" size={20} /><span class="fd-kept"><span><b>{same.length > 3 ? `${same.length} of your drivers` : and(same.map((y) => y.name))}</b>: new {same.length > 1 ? 'laps' : 'lap'} {day}</span><small>{more ? `${more} more with a new lap since your last review` : 'Since your last review'}</small></span><Icon name="caret-right" size={16} /></a>
+  return <a class="fd-open" href={`#/drivers?at=${encodeURIComponent(x.key)}`}><Icon name="users" size={20} /><span class="fd-kept"><span><b>{same.length > 3 ? `${same.length} of your drivers` : and(same.map((y) => y.name))}</b>: new {same.length > 1 ? 'laps' : 'lap'} {day}</span><small>{more ? `${more} more from earlier days, since your last review` : 'Since your last review'}</small></span><Icon name="caret-right" size={16} /></a>
 }

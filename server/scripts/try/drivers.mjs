@@ -44,9 +44,15 @@ ok('of each day the quickest, the oldest first, and no slower one of the same', 
   await db(`UPDATE laps SET visibility = 'private' WHERE id = '${first.id}'`)
   ok('of a lap that is out of sight only that there was a review', !(await one('leo')).told && (await one('leo')).reviewed === true && !JSON.stringify(await list()).includes(b))
   await db(`UPDATE laps SET visibility = 'public' WHERE id = '${first.id}'`)
+  { // SRV-97.33: what was said, where it was one thing; when one spoke last, also of a lap that is out of sight; and who takes none.
+    const place = `${track} Senior`, x = (await one('ana')).told[0]; ok('what was said is there, and when last', x.words === 'Later.' && (await one('ana')).spoke[place] === x.at, JSON.stringify(await one('ana')))
+    await db(`UPDATE reviews SET notes = '[{"atM":40,"kind":"try","text":"Later.","id":"a"},{"atM":90,"kind":"question","text":"Why?","id":"b"}]' WHERE id = '${x.id}'`); ok('of two notes it is not said which is of that corner', (await one('ana')).told[0].words === '')
+    await db(`UPDATE laps SET visibility = 'private' WHERE id = '${first.id}'`); ok('of a lap out of sight one knows when one spoke, and nothing of the lap', (await one('leo')).spoke[place] > 0 && !JSON.stringify(await one('leo')).includes(first.id)); await db(`UPDATE laps SET visibility = 'public' WHERE id = '${first.id}'`)
+    await leo.ask('social/setPrivacy', { comments: 'followers' }); const shut = (await one('leo')).closed === true && !(await one('ana')).closed; await coach.ask('social/follow', h('leo')); const lets = !(await one('leo')).closed; await coach.ask('social/follow', h('leo'), false); await leo.ask('social/setPrivacy', { comments: 'everyone' })
+    ok('who takes no reviews from the reader is said to, by the rule of their laps', shut && lets && !(await one('leo')).closed) }
   const c = [await review(ana, old, 3, 3), await review(ana, old, 4, 1)]
   ok('two of a place, the last ones', (await told('ana')).map((t) => t.id).sort().join() === [...c].sort().join())
-  await eve.ask(D('keepDriver'), h('ana')); ok('and another who looks after them is told nothing of it', !(await one('ana', eve)).told && !(await one('ana', eve)).reviewed); await eve.ask(D('keepDriver'), h('ana'), false)
+  await eve.ask(D('keepDriver'), h('ana')); ok('and another who looks after them is told nothing of it', !(await one('ana', eve)).told && !(await one('ana', eve)).reviewed && !(await one('ana', eve)).spoke); await eve.ask(D('keepDriver'), h('ana'), false)
 }
 await coach.ask('social/follow', h('leo'))
 ok('a lap for followers once one follows, and a private one never', await days('leo') === shy.id && !JSON.stringify(await list()).includes(own.id))
