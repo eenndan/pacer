@@ -131,4 +131,25 @@ export default {
       expect((await dialog.innerText()).replace(/\s/g, '').includes(its), `${name} offers: ${(await dialog.innerText()).slice(0, 160)}`)
     }
   } },
+  // "Every lap, every corner" ended at C4 of seven with half the panel free, and a mouse that rested on it brought a third of a window of small print about somebody's recording (SRV-101; two of two).
+  'every-corner-in-sight': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
+    await go('#/analyse')
+    await page.getByRole('button', { name: /Try the demo/ }).first().click()
+    await page.locator('dialog.debrief').waitFor()
+    await page.keyboard.press('Escape')
+    await on('tab', 'Corners').click()
+    await page.getByText('Lap by lap').click()
+    const box = page.getByRole('region', { name: /^Corners by lap/ }), rest = page.locator('.stats-rest'), out = () => box.evaluate((e) => [...e.querySelectorAll('thead th')].filter((h) => h.getBoundingClientRect().right > e.getBoundingClientRect().right + 2).map((h) => h.textContent))
+    await box.waitFor()
+    expect((await box.locator('thead th').count()) > 7 && !(await out()).length && !(await rest.count()), `out of sight: ${await out()}`)
+    await box.locator('thead th').nth(3).hover()
+    await page.waitForTimeout(1200)
+    const tip = await page.locator('.stats-hover:not([hidden])').allInnerTexts()
+    expect(!tip.length, `small print over the table: ${tip[0]?.slice(0, 120)}`)
+    await page.setViewportSize({ width: 330, height: 800 })
+    await rest.waitFor()
+    expect((await rest.innerText()).trim() === [(await out())[0], (await out()).at(-1)].filter((x, i, a) => a.indexOf(x) === i).join(' to '), `it names ${await rest.innerText()}`)
+    await rest.click()
+    await rest.waitFor({ state: 'detached' })
+  } },
 }
