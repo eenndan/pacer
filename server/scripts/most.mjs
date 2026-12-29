@@ -1,7 +1,7 @@
 // `npm run most`: that no question comes to read more of the store than it did (SRV-99). In the small stores of the other checks a question that goes through everybody's laps reads as few rows as one that does not,
 // and with 20,000 drivers it holds up all of them: "whom I follow, at this track" read 1.9 million before anybody looked. So a town is laid in, always the same (many.mjs), the server set on it, every question of the
 // pages (asked.mjs) asked as one who follows hundreds, one who follows few and nobody, and what each reads is held against most.json: a fifth more, and it is red.
-// And what one does (does.mjs), rows read and written, by who has many followers: only what is looked at was held here, and for two days a lap shared by somebody with followers at a busy track read 140 million rows, held up everybody
+// And what one does (does.mjs), rows read and written, by who has many followers: only what is looked at was held here, and for a day a lap shared by somebody with followers at a busy track read 140 million rows, held up everybody
 // for a minute and was refused, while all was green.
 // Read less on purpose, or more for a reason: `npm run most -- --write`, and look at the difference. A question that is new has to stand in asked.mjs, or in NOT below with why it need not.
 //   --state <folder>: a town laid in before, which is kept (`many.mjs` with the sizes below). --show: all of them, the most first.
