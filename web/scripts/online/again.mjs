@@ -136,7 +136,7 @@ try {
     ['a word in a duel', 'community/duels/sayInDuel', `#/duel/${d.id}`, word, () => ask('community/duels/duelTalk', d.id)],
     ['a word on a day', 'community/days/sayInDay', `#/day/${day.id}`, word, () => ask('community/days/dayTalk', day.id)],
     ['a comment on a comparison', 'community/analyses/commentAnalysis', `#/analysis/${x.id}`, about, () => ask('community/analyses/analysisComments', x.id)],
-    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}`, below, () => ask('community/places/commentsAt', his.id)],
+    ['a comment on a lap', 'community/places/commentAt', `#/lap/${his.id}?talk`, below, () => ask('community/places/commentsAt', his.id)],
   ]) {
     const name = `left on its way, ${what}`, words = `Left ${salt}`
     if (process.argv[2] && !name.includes(process.argv[2])) continue

@@ -34,6 +34,7 @@ import { within } from '../place/within'
 import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
 import { judgedSaid, shortSaid } from './cornerSays'
+import { draftOf } from './draft'
 import { Driven } from './Driven'
 import { heldTo, whomOf } from './heldTo'
 import { Follow } from './Follow'
@@ -88,8 +89,8 @@ function useMarks(post: LapPost | undefined) {
   return { like, save }
 }
 
-/** From what somebody said of it (Activity): that is what is come for. */
-const cameToTalk = (): boolean => /\?(.*&)?talk\b/.test(location.hash)
+/** From what somebody said of it (Activity), or to words of one's own that are not sent yet: that is what is come for. */
+const cameToTalk = (id: string): boolean => /\?(.*&)?talk\b/.test(location.hash) || !!draftOf(id)
 
 export default function LapPage(props: { id: string; vs: string | null; deep?: boolean }) {
   // The lap itself comes before what it is held to: its picture is drawn, and its film begins, with that alone (SRV-92).
@@ -103,7 +104,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
   const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
-  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(cameToTalk), [alone, only] = useState(false), marks = useMarks(post)
+  const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(() => cameToTalk(props.id)), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
@@ -115,7 +116,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk()) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk(props.id)) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
