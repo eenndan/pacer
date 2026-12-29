@@ -55,13 +55,15 @@ function Board(props: { club: ClubTop; me: User | null; q?: string }) {
 }
 
 /** What is done once: each that cannot be taken back is asked twice, in its place. The sheet leaves first. */
-function More(props: { club: Club; q?: string; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
+function More(props: { club: Club; cover: () => void; invite: () => void; q?: string; last: boolean; close: () => void; edit: () => void; leave: () => void; shut: () => void; hide: () => void }) {
   const { club, last } = props, [sure, ask] = useState<'leave' | 'close' | null>(null), gone = useRef(false), since = useRef(0)
   const then = (f: () => void) => { if (gone.current) return; gone.current = true; props.close(); setTimeout(f, 220) }
   // A second tap on its heels is no answer to what has only just been asked.
   const twice = (what: 'leave' | 'close', f: () => void) => { if (sure !== what) { ask(what); since.current = Date.now() } else if (Date.now() - since.current > 400) then(f) }
   return (
     <>
+      {club.member ? <SheetRow icon={<Icon name="plus" />} title={BRING} onClick={() => then(props.invite)} /> : null}
+      {club.mine ? <SheetRow icon={<Icon name="images" />} title="Change the cover" onClick={() => then(props.cover)} /> : null}
       {club.mine ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={() => then(props.edit)} /> : <SheetRow icon={<Icon name="eye-slash" />} title="Hide or report" onClick={() => then(props.hide)} />}
       {import.meta.env.VITE_ONLINE ? <SheetRow icon={<Icon name="eye" />} title="See it as others do" line="As who is not in it, signed in or not" href={asAnybody(club.id, to.club(club.id, props.q))} /> : null}
       {club.member ? <SheetRow icon={<Icon name="x" />} title={sure !== 'leave' ? 'Leave the club' : last ? 'Leave, and close the club?' : 'Leave it now?'} line={last ? 'You are the only one in it, so it goes with its challenges' : undefined} onClick={() => twice('leave', props.leave)} /> : null}
@@ -70,10 +72,11 @@ function More(props: { club: Club; q?: string; last: boolean; close: () => void;
   )
 }
 
+const BRING = 'Add a friend'
 /** `MOST`: of a very large club as many are named. */
 const FIRST = 24, MOST = 1000
 /** The page was 6,400 px of all of it, one under the other, and whoever came for one thing went past the rest (SRV-101.25). */
-const TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Results' }, { value: 'ranking', label: 'Ranking' }, { value: 'drivers', label: 'Drivers' }, { value: 'more', label: 'More' }] as const
+const TABS = [{ value: 'now', label: 'Now' }, { value: 'results', label: 'Results' }, { value: 'ranking', label: 'Ranking' }, { value: 'drivers', label: 'Drivers' }, { value: 'more', label: 'Laps' }] as const
 type Tab = (typeof TABS)[number]['value']
 /** An address from before the parts had names: a leaderboard of a track is the ranking. */
 const tabOf = (q?: string): Tab => { const p = new URLSearchParams(q), t = p.get('tab'); return TABS.find((x) => x.value === t)?.value ?? (p.has('track') ? 'ranking' : 'now') }
@@ -112,7 +115,7 @@ function OneClub(props: { id: string; q?: string }) {
     }
   }
   /** Another part begins at its top: gone down in the last one, the first rows of the next were out of sight. */
-  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.cb-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
+  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const y = document.querySelector('.cb-cover')?.getBoundingClientRect().bottom ?? 0; if (y < 0) scrollBy(0, y) }
   // Of today or yesterday it is what one comes for; an older one stands under what is to come.
   const fresh = !!is?.days.find((x) => x.laps.length > 1 && x.to >= isoOf(midnight(Date.now()) - 1)), coming = is?.days.filter((x) => x.laps.length < 2 && x.to >= isoOf(Date.now())) ?? []
   if (editing) return (
@@ -121,6 +124,10 @@ function OneClub(props: { id: string; q?: string }) {
       <Editing club={club} onDone={(saved) => (saved ? again(() => edit(false)).catch((e) => { edit(false); say(failed(e)) }) : edit(false))} />
     </div>
   )
+  /** To ask somebody in: once there are some, under the menu and beside who is in it. It was the brightest thing on every part of the page, and is sought a few times a year (SRV-98). */
+  const bring = (from: HTMLElement) => void openFriends(from, club.id)
+  const menu = club.member || club.mine ? <button type="button" class="k-icon-btn on-media cb-pic" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} cover={() => void openCover(club.id, cover.data ?? home?.id ?? null)} invite={() => bring(from)} q={props.q} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
+    : <span class="cb-pic"><GroupMore of={of} onHidden={() => void again().catch(() => {})} /></span>
   return (
     <div class="bd soc-group">
       <header class="cb-cover" data-theme="dark">
@@ -128,18 +135,16 @@ function OneClub(props: { id: string; q?: string }) {
         <div class="cb-id">
           <Heading title={club.name} />
           {club.about ? <p>{club.about}</p> : null}
-          <p class="gr-line"><a href={to.club(club.id, 'tab=drivers')} aria-label={`${plural(club.members, 'driver')}: who they are`}><Faces of={club.people} n={club.members} /></a>{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : club.homeTrack ? <Chip icon="map-pin">{club.homeTrack.name}</Chip> : null}{club.mine ? <Chip>Made by you</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
+          <p class="gr-line"><a href={to.club(club.id, 'tab=drivers')} aria-label={`${plural(club.members, 'driver')}: who they are`}><Faces of={club.people} n={club.members} /></a>{home ? <Chip icon="map-pin" href={to.track(home.id)}>{home.name}</Chip> : club.homeTrack ? <Chip icon="map-pin">{club.homeTrack.name}</Chip> : null}{club.sample ? <Chip>Sample</Chip> : null}{club.hidden ? <Chip>Hidden</Chip> : null}</p>
         </div>
-        {club.mine ? <button type="button" class="k-icon-btn on-media cb-pic" aria-label="Change the cover" title="Change the cover" onClick={() => void openCover(club.id, cover.data ?? home?.id ?? null)}><Icon name="images" size={20} /></button> : null}
+        {menu}
       </header>
       {/* What one comes for (SRV-101): it was "Leave the club", "Edit", "Close the club", and the way to ask somebody in stood three screens down. */}
-      <div class="bd-acts">
-        {club.member ? <button type="button" class="k-btn primary" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button>
+      {club.member && club.members > 1 && !error ? null : <div class="bd-acts">
+        {club.member ? <button type="button" class="k-btn primary" onClick={(e) => bring(e.currentTarget)}><Icon name="plus" size={18} />{BRING}</button>
           : <button type="button" class="k-btn primary" onClick={() => void set()}>Join the club</button>}
-        {club.member || club.mine ? <button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={`More about ${club.name}`} title="More" onClick={(e) => { const from = e.currentTarget; void openSheet({ title: club.name }, (close) => <More club={club} q={props.q} last={last} close={close} edit={() => { say(null); edit(true) }} leave={() => void set()} shut={shut} hide={() => void import('./Moderate').then((m) => m.openGroup(from, of, () => void again().catch(() => {})), (e) => say(failed(e)))} />) }}><Icon name="dots-three" /></button>
-          : <GroupMore of={of} onHidden={() => void again().catch(() => {})} />}
         {error ? <span class="bd-err" role="alert">{error}</span> : null}
-      </div>
+      </div>}
       <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
         {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
@@ -147,24 +152,19 @@ function OneClub(props: { id: string; q?: string }) {
         {is && !fresh ? <Result {...is} /> : null}
         {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
-        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div><ChallengeList list={on} club /></section> : null}
+        {on.length || club.member ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>{on.length ? <ChallengeList list={on} lines /> : <p class="k-meta">None running.</p>}</section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
-      {tab === 'results' && over.length ? <section aria-labelledby="cl-over"><h2 id="cl-over">Challenges that ended</h2><ChallengeList list={over} club state /></section> : null}
+      {tab === 'results' && over.length ? <section aria-labelledby="cl-over"><h2 id="cl-over">Challenges</h2><ChallengeList list={over} lines /></section> : null}
       {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2>{import.meta.env.VITE_ONLINE ? <span class="k-meta">public laps</span> : null}</div><Board club={club} me={me} q={props.q} /></section> : null}
       {tab === 'drivers' ? (
         <section aria-labelledby="cl-who">
-          <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2></div>
+          <div class="bd-top"><h2 id="cl-who">{plural(club.members, 'driver')}</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => bring(e.currentTarget)}><Icon name="plus" size={18} />{BRING}</button> : null}</div>
           <ul class="gr-people">{[...(club.by ? [club.by] : []), ...(all ?? club.people.slice(0, FIRST)).filter((u) => u.id !== club.by?.id)].map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.id === club.by?.id && 'Runs the club', u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
           {club.members > Math.min(FIRST, club.people.length) && !all ? <button type="button" class="k-btn small" onClick={(e) => onward(e, () => clubPeople(club.id).then(showAll, (x) => say(failed(x))))}>Show all {Math.min(club.members, MOST)}</button> : null}
         </section>
       ) : null}
       {tab === 'more' ? <>
-        <section aria-labelledby="cl-ch">
-          <div class="bd-top"><h2 id="cl-ch">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>
-          {on.length ? <ChallengeList list={on} club /> : <p class="k-meta">{over.length ? 'None running.' : 'None yet.'}</p>}
-          {over.length ? <a class="k-btn small" href={to.club(club.id, 'tab=results')}>{over.length} finished</a> : null}
-        </section>
         {is ? <Corners h={is.h} /> : <Skeleton h={300} radius={18} />}
         <section aria-labelledby="cl-laps">
           <h2 id="cl-laps">Laps of its drivers</h2>

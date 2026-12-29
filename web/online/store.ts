@@ -68,6 +68,8 @@ export async function wipe(by: string, but: readonly string[] = []): Promise<voi
 const WAIT_MS = 800, AGAIN_MS = 60_000, REFUSED_MS = 864e5
 let timer = 0, busy = false, once = false
 function soon(ms = WAIT_MS): void { clearTimeout(timer); timer = window.setTimeout(() => void sync(), ms) }
+/** Whatever is new on the server is asked for now. */
+export const look = (): void => soon(0)
 /** One at a time in this page; two tabs at once say the same thing twice, which changes nothing. */
 async function sync(): Promise<void> {
   const id = who()

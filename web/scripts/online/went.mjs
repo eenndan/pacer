@@ -99,7 +99,7 @@ try {
 
   await line('what goes with a word to the club can be left out, and comes back as it was', async () => {
     const link = `${new URL(BASE).origin}/#/clubday/${club.id}/x`; await rob.ask('more/clubs/tell', club.id, { text: `The result\n${link}` })
-    await go(`#/club/${club.id}`); const one = page.locator('.to-one', { hasText: 'The result' }); await one.getByText('To everybody in the club').waitFor()
+    await go(`#/club/${club.id}`); const one = page.locator('.to-one', { hasText: 'The result' }); await one.waitFor()
     await one.getByRole('button', { name: 'Take it back' }).click(); await one.getByRole('button', { name: 'Take it back for everybody?' }).click(); await said('nobody has it any more'); await toast.getByRole('button', { name: 'Write it again' }).click()
     const words = await dialog.getByRole('textbox').first().inputValue(); await dialog.locator('.to-link').waitFor(); await dialog.getByText('No phone rings.').waitFor(); await shot('again')
     await dialog.getByRole('button', { name: 'Leave it out' }).click(); await dialog.getByRole('button', { name: /^Send to 2 drivers/ }).click(); await said('Sent to everybody in the club'); await toast.getByRole('button', { name: 'See it' }).click(); await page.locator('.to-one:focus').waitFor()

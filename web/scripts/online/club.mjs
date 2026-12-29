@@ -48,7 +48,7 @@ try {
   await line('who was quickest today is in the first window of a phone', async () => { const first = result.locator('li').first(); await first.waitFor(); await boss.page.waitForTimeout(600); return /one_/.test(await first.innerText()) && await inSight(first) || 'it is not' })
   await boss.shot('now')
   await line('that two are too near for GPS is said once, and not beside a name', async () => { const all = await result.innerText(); return /Too close for GPS to tell who was quicker: one_\w+ and two_\w+ \(0\.0\d\d s\)/.test(all) && !/level/i.test(all) || all })
-  await line('the days to come and the last two words all stand there', async () => { const news = boss.page.getByRole('region', { name: 'Club news' }); await news.waitFor(); const all = await news.innerText(); return [`Drive on ${day(5)}`, `Drive on ${day(12)}`, 'First word', 'Second word'].every((x) => all.includes(x)) && all.indexOf(day(5)) < all.indexOf(day(12)) || all })
+  await line('the days to come and the last two words all stand there', async () => { const news = boss.page.locator('main.soc'); await news.waitFor(); const all = await news.innerText(); return [`Drive on ${day(5)}`, `Drive on ${day(12)}`, 'First word', 'Second word'].every((x) => all.includes(x)) && all.indexOf(day(5)) < all.indexOf(day(12)) || all })
   await line('the result is told to the club where it stands', async () => {
     await result.getByRole('button', { name: 'Tell the club this result' }).click()
     const say = boss.dialog.getByRole('textbox').first()
@@ -76,7 +76,7 @@ try {
     await boss.shot('told')
     await boss.dialog.getByRole('button', { name: /^Send to/ }).click()
     await boss.page.getByRole('button', { name: 'See it' }).click()
-    await boss.page.getByRole('region', { name: 'Club news' }).locator('.to-one:focus .cc-map, .to-one:focus canvas, .to-one:focus img').first().waitFor()
+    await boss.page.locator('main.soc').locator('.to-one:focus .cc-map, .to-one:focus canvas, .to-one:focus img').first().waitFor()
     return words.includes(`one_${salt}`) && await boss.dialog.count() === 0 || words
   })
 
@@ -86,7 +86,7 @@ try {
   await line('the ranking says that it is of all time, and "level" beside nobody', async () => { await sam.on('radio', 'Ranking').click(); await sam.on('heading', 'Best laps of all time').waitFor(); await sam.page.locator('.bd-podium li').nth(2).waitFor(); const all = await sam.page.getByRole('main').innerText(); return !/level/i.test(all) || all.match(/.*level.*/i)[0] })
   await line('who runs it is said to whoever is in it', async () => { await sam.on('radio', 'Drivers').click(); const first = sam.page.locator('.gr-people li').first(); await first.waitFor(); return new RegExp(`pia_${salt}[^]*Runs the club`).test(await first.innerText()) || await first.innerText() })
   await line('and all of its drivers are to be had there', async () => { await sam.on('button', 'Show all 16').click(); await sam.page.locator('.gr-people li').nth(15).waitFor(); return await sam.page.locator('.gr-people li').count() === 16 || `${await sam.page.locator('.gr-people li').count()}` })
-  await line('a name in the news leads to the person', async () => { await sam.go(`#/club/${club.id}`); await sam.page.getByRole('region', { name: 'Club news' }).getByRole('link', { name: `pia_${salt}` }).first().click(); await sam.page.waitForURL(new RegExp(`#/u/pia_${salt}`)) })
+  await line('a name in the news leads to the person', async () => { await sam.go(`#/club/${club.id}`); await sam.page.locator('main.soc .to-one').getByRole('link', { name: `pia_${salt}` }).first().click(); await sam.page.waitForURL(new RegExp(`#/u/pia_${salt}`)) })
   await line('a lap for followers alone is not offered to the club', async () => { await sam.go(`#/lap/${own.id}`); await sam.on('button', 'Send').click(); await sam.dialog.getByRole('button', { name: 'Copy link' }).waitFor(); await sam.page.waitForTimeout(500); return !(await sam.dialog.getByRole('button', { name: /^Tell / }).count()) || 'it is' })   // nothing is to come: its clubs, once they have answered
 
   await out.go(`#/club/${club.id}`)
