@@ -1,6 +1,6 @@
 ### Changed
 
-- Who helps on a race day can't take out drivers with others' times, and types for three days after it.
+- Who helps on a race day can't take out drivers with others' times, and types for three days more.
 
 ### Fixed
 
