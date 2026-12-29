@@ -23,7 +23,7 @@
 // without them the Δ is not computed (null).
 
 import type { Lap, Session } from '../contracts'
-import { interp } from './lag'
+import { interp, interpAt } from './lag'
 
 export const DELTA_GRID_N = 400
 
@@ -43,6 +43,8 @@ export interface LapDelta {
   deltaS: Float64Array
   /** The lap's speed at the same fraction, m/s. */
   speed: Float64Array
+  /** Its own metres there, from its start line. */
+  own: Float64Array
 }
 
 export interface LapCols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array }
@@ -108,17 +110,30 @@ export function lapDelta(session: Session, lapN: number, refLapN: number, plain 
   const dist = new Float64Array(g.length)
   for (let i = 0; i < g.length; i++) dist[i] = g[i] * refTotal
   const w = plain ? null : warpOf(session, lap, ref)
-  let elapsed: Float64Array, speed: Float64Array
+  let elapsed: Float64Array, speed: Float64Array, own: Float64Array
   if (w) {   // this lap's odometer at the best lap's grid positions, through its warp
-    const dLap = interp(dist, w.best, w.lap)
+    const dLap = own = interp(dist, w.best, w.lap)
     elapsed = interp(dLap, lc.dist, lc.elapsed)
     speed = interp(dLap, lc.dist, lc.speed)
   } else {
     const sLap = fraction(lc.dist)
+    own = g.map((f) => f * lc.dist[lc.dist.length - 1])
     elapsed = interp(g, sLap, lc.elapsed)
     speed = interp(g, sLap, lc.speed)
   }
   const deltaS = new Float64Array(g.length)
   for (let i = 0; i < g.length; i++) deltaS[i] = elapsed[i] - refOnGrid[i]
-  return { dist, deltaS, speed }
+  return { dist, deltaS, speed, own }
+}
+
+/** SRV-100: a place on the track as metres into a lap from its first fix, where the chart begins its curve, and as metres along the best lap from the line. A lap is a few metres longer or shorter than
+ *  another by every corner, so each on its own metres shows them at different places: where one brakes hard, the one that loses looked the quicker. By the warp the Δ is read through, else the share. */
+export interface Placed { best: (own: number) => number; own: (best: number) => number }
+export function placed(s: Session, lap: Lap): Placed {
+  const best = s.laps.find((l) => l.n === (s.corners?.refLapN ?? s.summary.fastestN)), cap0 = s.lapEdges?.[4 * s.laps.indexOf(lap)] ?? 0
+  // The times of the film or the steadier ones may be without the lap the corners are of: its length is with them.
+  const w = (best && warpOf(s, lap, best)) ?? { best: Float64Array.of(0, best?.distanceM ?? s.corners?.refDistM ?? lap.distanceM), lap: Float64Array.of(0, lap.distanceM) }, g = { j: 0 }, h = { j: 0 }
+  // Past the line, as a pass that is framed with room about it, by as many metres.
+  const at = (x: number, xs: Float64Array, ys: Float64Array, k: { j: number }): number => { const end = xs.length - 1; return x < 0 ? x : x > xs[end]! ? ys[end]! + x - xs[end]! : interpAt(x, xs, ys, k) }
+  return { best: (d) => at(d + cap0, w.lap, w.best, g), own: (d) => at(d, w.best, w.lap, h) - cap0 }
 }

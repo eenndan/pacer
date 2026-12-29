@@ -6,7 +6,8 @@
 import { scrubs } from '../kit/scrub'
 import { TEXT } from '../kit/textSize'
 import type { Lap, Session } from '../contracts'
-import { type LapDelta, lapDelta } from '../analysis/delta'
+import { type LapDelta, lapDelta, type Placed, placed } from '../analysis/delta'
+import { interpAt } from '../analysis/lag'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
 import { U, gap } from './format'
 import { BOLD, FONT, type Ink, faint, figures, fillDelta, glow, inkOf, onTheme, plate } from './ink'
@@ -153,7 +154,7 @@ export class SpeedChartView {
     ctx.setTransform(this.size.dpr, 0, 0, this.size.dpr, 0, 0)
     const d = s.dist[sampleIdx]! - s.dist[lap.startIdx]!
     const v = s.speed[sampleIdx]! * U.kmh
-    const px = this.xPx(d)
+    const px = this.xPx(d, lap)
     if (px < M.l - 1 || px > this.size.w - M.r + 1) return
     const py = this.yPx(v)
     const top = M.t
@@ -210,11 +211,10 @@ export class SpeedChartView {
 
   /** Δ at a sample of the primary lap: against the lap beside it its own (Session.lap_delta_shown), against the ideal the curve's. */
   deltaAtSample(s: Session, lap: Lap, i: number): number | null {
-    const d = this.delta?.deltaS, t = s.t[i]! - lap.startT
+    const d = this.delta, t = s.t[i]! - lap.startT
     if (!d) return null
     if (this.secondary) return deltaBetween(s, lap.n, this.secondary.n, t)
-    const u = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM)) * (d.length - 1), k = Math.floor(u)
-    return d[k]! + (u - k) * ((d[k + 1] ?? d[k]!) - d[k]!)
+    return interpAt(s.dist[i]! - s.dist[lap.startIdx]! + firstOf(s, lap), d.own, d.deltaS, { j: 0 })
   }
 
   dPx(v: number): number {
@@ -234,8 +234,26 @@ export class SpeedChartView {
     this.session = null
   }
 
-  /** `l`, for the time axis: whose metres they are (none: the selected lap's; null: a place on the axis already). */
-  xPx(d: number, _l?: Lap | null): number {
+  /** SRV-100: metre `d` of lap `l` on the axis, which is the selected lap's own metres: where that one has the same place. */
+  at(l: Lap, d: number): number {
+    const p = this.primary, s = this.session
+    if (!s || !p || l.n === p.n) return d
+    if (l.n < 0) return this.other?.(d) ?? d
+    return this.place(s, p).own(this.place(s, l).best(d))
+  }
+  private places = new Map<Lap, Placed>()
+  place(s: Session, l: Lap): Placed {
+    if (this.placesOf !== s.laps) { this.placesOf = s.laps; this.places.clear() }
+    // A view may still hold the Lap it was given before (the late message).
+    const now = s.laps.find((x) => x.n === l.n) ?? l
+    return this.places.get(now) ?? (this.places.set(now, placed(s, now)), this.places.get(now)!)
+  }
+  private placesOf: unknown = null
+  /** The same for a lap of another recording (app/reference.tsx). */
+  other: ((d: number) => number) | null = null
+  /** `l`: whose metres they are (none: the selected lap's; null: a place on the axis already). */
+  xPx(d: number, l?: Lap | null): number {
+    if (l) d = this.at(l, d)
     return M.l + ((d - this.xLo) / (this.xMax - this.xLo)) * (this.size.w - M.l - M.r)
   }
 
@@ -258,7 +276,7 @@ export class SpeedChartView {
     let v0 = Infinity
     let v1 = -Infinity
     for (const l of laps) {
-      dMax = Math.max(dMax, s.dist[l.endIdx]! - s.dist[l.startIdx]!)
+      dMax = Math.max(dMax, this.at(l, s.dist[l.endIdx]! - s.dist[l.startIdx]!))
       for (let i = l.startIdx; i <= l.endIdx; i++) {
         const v = s.speed[i]! * U.kmh
         if (v < v0) v0 = v
@@ -323,13 +341,13 @@ export class SpeedChartView {
     // WEB-55: the sector boundary guides (plots_view._draw_sector_lines: a dashed text_muted line
     // through the speed plot and the Δ strip, its caption — S/F, S1… — on the speed plot's top
     // edge in text_dim), at the best lap's boundary odometer (Session.sector_plot_positions)
-    // scaled onto the primary lap's as the corner ticks are. Drawn into the static layer: the
+    // at its place on the primary lap as the corner ticks are. Drawn into the static layer: the
     // per-frame marker blit does not see them. Their captions are kept clear by the corner labels,
     // as the desktop re-declutters the corners against them.
     const kept: { l: number; r: number; n?: number }[] = []
     const sg = s.stats?.sectorGuides
     if (sg && sg.refDistM > 0) {
-      const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / sg.refDistM
+      const own = this.place(s, ref).own
       ctx.save()
       ctx.strokeStyle = ink.hair2
       ctx.setLineDash([4, 3])
@@ -338,7 +356,7 @@ export class SpeedChartView {
       ctx.textBaseline = 'top'
       const at: string[] = []
       ;[0, ...sg.d].forEach((d, k) => {
-        const x = Math.round(this.xPx(d * f)) + 0.5
+        const x = Math.round(this.xPx(own(d))) + 0.5
         if (x < x0 || x > x1 + 1) return
         ctx.beginPath()
         ctx.moveTo(x, y0 + 12 * TEXT)
@@ -356,10 +374,10 @@ export class SpeedChartView {
       this.canvas.dataset.sectorGuides = at.join(' ')
     } else delete this.canvas.dataset.sectorGuides
 
-    // Corner ticks (WEB-30): each corner's apex, scaled from the best lap's odometer onto the
-    // primary lap's (the normalized projection), a faint line under a small label.
+    // Corner ticks (WEB-30): each corner's apex, from the best lap's odometer to the same place on the
+    // primary lap (SRV-100), a faint line under a small label.
     if (s.corners && s.corners.refDistM > 0) {
-      const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
+      const own = this.place(s, ref).own
       ctx.fillStyle = ink.fg3
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
@@ -370,9 +388,9 @@ export class SpeedChartView {
       const guides = kept.length
       for (const c of s.corners.list) {
         // The corner is a band from its start to its end, behind everything; its name stands over the apex.
-        const a = Math.max(x0, this.xPx(c.startDist * f)), b = Math.min(x1, this.xPx(c.endDist * f))
+        const a = Math.max(x0, this.xPx(own(c.startDist))), b = Math.min(x1, this.xPx(own(c.endDist)))
         if (b > a) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = ink.hair; faint(ctx, 0.7, () => ctx.fillRect(a, y0 + 12 * TEXT, b - a, y1 - y0 - 12 * TEXT)); ctx.restore() }
-        const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
+        const x = Math.round(this.xPx(own(c.apexDist))) + 0.5
         if (x < x0 || x > x1 + 1) continue
         const text = `C${c.n}`
         const half = ctx.measureText(text).width / 2
@@ -468,8 +486,8 @@ export class SpeedChartView {
     const yt = yb - this.strip
     const z = Math.round(this.dPx(0)) + 0.5
     const n = dl.deltaS.length
-    const ink = this.ink, xy = new Float32Array(2 * n)
-    for (let i = 0; i < n; i++) { xy[2 * i] = this.xPx((i / (n - 1)) * lap.distanceM); xy[2 * i + 1] = this.dPx(dl.deltaS[i]!) }
+    const ink = this.ink, xy = new Float32Array(2 * n), first = firstOf(this.session!, lap)
+    for (let i = 0; i < n; i++) { xy[2 * i] = this.xPx(dl.own[i]! - first); xy[2 * i + 1] = this.dPx(dl.deltaS[i]!) }
     fillDelta(ctx, { x0, x1 }, { y: yt, h: this.strip }, ink, xy, z)
     for (const [y, h, c] of [[yt, z - yt, ink.loss], [z, yb - z, ink.gain]] as const) {
       ctx.save()
@@ -511,7 +529,7 @@ export class SpeedChartView {
     const d0 = s.dist[l.startIdx]!
     for (let j = 0; j < n; j++) {
       const i = l.startIdx + j
-      xy[2 * j] = this.xPx(s.dist[i]! - d0)
+      xy[2 * j] = this.xPx(s.dist[i]! - d0, l)
       xy[2 * j + 1] = this.yPx(s.speed[i]! * U.kmh)
     }
     return downsampleMinMax(xy)
@@ -553,6 +571,8 @@ export class SpeedChartView {
   private readonly onPointerMove = this.hand.onPointerMove
 }
 
+/** From the line to the lap's first fix, m. */
+const firstOf = (s: Session, l: Lap): number => s.lapEdges?.[4 * s.laps.findIndex((x) => x.n === l.n)] ?? 0
 const nameOf = (l: Lap): string => l.label ?? `lap ${l.n}`
 
 function inLap(l: Lap | null, i: number): boolean {
