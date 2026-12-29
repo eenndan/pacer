@@ -32,6 +32,11 @@ try {
   await line('who wrote it opens it again with all that was said, and leaves it as it was', async () => {
     await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click(); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
   })
+  await line('its words are there before the laps are, and also where these cannot be read', async () => {
+    let go = () => {}; const held = new Promise((k) => (go = k)); await m.page.route('**/api/social/telemetry', async (x) => { await held; await x.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not-found', message: "That lap isn't here." } }) }) }); await m.go(`#/review/${q.id}`)
+    const read = async () => { for (const x of ['C1', 'Work on this first']) await m.page.locator('.ra').first().getByText(x, { exact: true }).waitFor(); for (const x of ['Brake later.', 'Good exit.']) await m.page.locator('.ra').getByText(x).first().waitFor() }
+    await read(); go(); await m.page.locator('.rv-stage').getByText("That lap isn't here.").waitFor(); await read(); await m.shot('no-laps'); await m.page.unroute('**/api/social/telemetry'); await m.page.reload()
+  })
   await line('a note goes back into the field, with the keys on it, and is put right', async () => {
     await r.on('button', 'Change it').click(); await r.page.locator('.rn-one', { hasText: 'Brake later.' }).getByRole('button', { name: /^Change this note/ }).click()
     const f = r.on('textbox', /^Note at C1/); if (await f.inputValue() !== 'Brake later.' || !(await f.evaluate((e) => e === document.activeElement))) return 'not in the field'
@@ -51,10 +56,20 @@ try {
     await r.on('textbox', /^Note at C/).fill('Look up at the exit.'); await r.page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await r.shot('unasked'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor()
   })
   await line('its driver is told what it is, and reads it', async () => { await m.page.reload(); await m.go('#/activity'); await m.page.getByText('reviewed your lap').first().waitFor(); await m.page.getByText('reviewed your lap').first().click(); await m.page.getByText('Look up at the exit.').first().waitFor(); await m.shot('read') })
+  await line('and keeps it for the next session, in the coach’s words and with none of ours over them', async () => {
+    const at = m.page.url().split('#')[1]; await m.on('button', /^Keep C\d for next session$/).click(); await m.page.getByText(/is kept for your next session/).waitFor(); await m.page.getByRole('link', { name: 'See what is kept' }).click(); await m.page.getByText(/rob_.*: Look up at the exit\./).or(m.page.locator('textarea.nc-words')).first().waitFor(); await m.shot('kept')
+    const t = await m.page.locator('main').innerText(); await m.go(`#${at}`); await m.page.getByText('Look up at the exit.').first().waitFor(); return !/m later/.test(t) || t.slice(0, 400)
+  })
   await line('and nobody else', async () => {
     const at = m.page.url().split('#')[1]; if (!/^\/review\/(?!lap)/.test(at)) return `its driver is at ${at}`
     const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
     await e.go(`#/lap/${other.id}`); await e.page.getByRole('link', { name: 'Review this lap' }).first().waitFor(); return !(await e.page.locator('body').innerText()).includes('Look up at the exit.') || 'it stands under the lap'
+  })
+  await line('a comment that names a corner can go as a review instead, with its words and its corner', async () => {
+    const next = await lap(mia, 1.27); await r.page.reload(); await r.go(`#/lap/${next.id}`); const f = r.page.getByRole('combobox', { name: 'Add a comment' }); await f.fill('Brake five metres later in C1 and let it roll.'); await r.page.getByRole('button', { name: /^Write it as a review: you both see what comes of it in C1$/ }).click(); await r.page.waitForURL(/#\/review\/lap/)
+    await r.page.locator('.rn-one', { hasText: 'Brake five metres later in C1' }).waitFor(); await r.shot('from-comment'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor(); await r.go(`#/lap/${next.id}`); await r.page.waitForTimeout(1500)   // nothing is to come: it is not a comment
+    if ((await r.page.locator('.cm-list').innerText()).includes('Brake five metres')) return 'it is a comment as well'
+    await f.fill('And one more thing about C1, please.'); await r.page.getByRole('button', { name: /^Write it as a review/ }).click(); await r.page.getByText(/You reviewed this lap already/).waitFor(); await r.go(`#/lap/${next.id}`); await f.waitFor(); return (await f.inputValue()) === 'And one more thing about C1, please.' || 'the words are gone'
   })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }

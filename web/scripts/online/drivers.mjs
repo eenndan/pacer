@@ -81,7 +81,7 @@ try {
   await line('nor where somebody answered before: their first corner is not one’s own', async () => {
     const two = await jon.ask('community/reviews/askReview', { postId: his.id, ask: 'And mine?', corners: [], to: { handles: [h('rob'), h('mia')] }, key: `drivers-ask2-${salt}` })
     await mia.ask('community/reviews/sendReview', two.id, { key: `drivers-rv-${salt}`, notes: [{ atM: 40, kind: 'try', text: 'Brake once.' }], first: 1, summary: '' })
-    await go(`#/review/${two.id}`); await page.getByText('Brake once.').first().waitFor(); await on('radio', 'Write yours').click(); const note = page.getByRole('textbox', { name: /^Note at C1/ }); await note.fill('Look further ahead'); await on('button', 'Send review, 1 note').click()
+    await go(`#/review/${two.id}`); await page.getByText('Brake once.').first().waitFor(); await on('radio', 'Write yours').click(); const note = page.getByRole('textbox', { name: /^Note at C\d/ }) /* pressed before the laps are there it begins where the most is lost, and after them at the corner that is lit */; await note.fill('Look further ahead'); await on('button', 'Send review, 1 note').click()
     await page.getByText(/^Where should jon_.* begin\? Choose a corner, then send\.$/).waitFor(); await note.fill('')
     const first = page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first(); await first.click(); await page.waitForTimeout(1500); return (await first.getAttribute('aria-checked')) === 'true' || 'the corner that was pressed is not any more'
   })
