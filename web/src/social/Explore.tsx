@@ -45,7 +45,7 @@ function sixes(laps: readonly LapPost[]): LapPost[] {
 function Laps() {
   const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false), load = (c: string | null) => (sort === 'you' ? mixed(c) : api.feed(c, q)).then((p) => ({ ...p, sort }))
   const page = useAsync(async () => was.shown.get(sort) ?? (await load(null)), [sort], 'feed')
-  // At a press the page before is here for a moment still: it is kept as what it is.
+  // At a press the page before is here for a moment still: it is kept as what it is. At once: left in the moment it came, an empty one was what Explore opened with (SRV-98).
   useLayoutEffect(() => { was.sort = page.data && !page.data.items.length ? 'you' : sort; if (page.data) was.shown.set(page.data.sort, page.data) }, [sort, page.data])
   const more = () => {
     const next = page.data?.next

@@ -54,7 +54,7 @@ export function clean(hash: string, then?: () => Promise<void>): Promise<never> 
 /** The page begins anew, of nobody. */
 export async function begin(hash: string, then?: () => Promise<void>): Promise<never> {
   // Begun and not waited for, it ended with the page. A store that does not answer keeps nobody here.
-  await Promise.race([clear(), new Promise((ok) => setTimeout(ok, 1000))])
+  await Promise.race([Promise.all([clear(), import('./home').then((m) => m.noDrafts())]).catch(() => {}), new Promise((ok) => setTimeout(ok, 1000))])
   await then?.().catch((e: unknown) => console.warn('[clean]', e))
   location.hash = hash
   location.reload()
