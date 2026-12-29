@@ -1,7 +1,7 @@
 // SRV-103: `npm run check -- runs`: what is said of a run beside the run before it, on 180 made-up pairs of one day whose truth is known (scripts/faults/make_day.py): a fault kept or mended,
 // on a track that is as before, quicker or slower everywhere. The limits are what was counted, so that it gets no worse; they are no promise for a real driver.
 import { readFileSync } from 'node:fs'
-import { came, daysBefore, factsOf, type Facts, judge, kindOf, runsBefore, saysOf } from './runs'
+import { alike, came, daysBefore, factsOf, type Facts, judge, kindOf, kindSaid, rained, runsBefore, saysOf } from './runs'
 import { didSays } from './onBest'
 
 let failed = 0, held = 0
@@ -70,6 +70,12 @@ is(daysBefore([run(9 * hour), run(-2 * hour), run(-30 * hour), run(undefined), r
 { const { lap, advice, came, where } = saysOf(judge({ ...helped, clean: [12, 12], wide: 0.07 } as Facts), '27 Dec', false, true)
   is([lap, advice, came, where], ['Quicker than last time here (27 Dec): best lap by 0.40 s, usual lap by 0.40 s.', 'Last time, corner 2 cost you most.', 'This time you braked ~18 m later, and gained about 0.2 s there.', ''], 'beside another day') }
 is(saysOf(judge({ best: [50, 50], laps: [50.5, 0.05, 50.5, 0.05], clean: [12, 12], wide: 0.07, corners: at(0, 0, 0), asked: null } as Facts), '27 Dec', false, true).lap, 'As quick as last time here (27 Dec), as far as GPS can tell.', 'the same on another day')
+// the weather, and a coach's words (SRV-97.24)
+{ const d = (id: string, conditions?: 'dry' | 'wet') => ({ id, ...(conditions ? { diary: { conditions, updated: 0 } } : {}) }), all = [d('15', 'wet'), d('8'), d('1', 'dry')], ids = (x: { id: string }[]) => x.map((r) => r.id).join()
+  is([ids(alike(all, null)), ids(alike(all, { conditions: 'wet', updated: 0 })), ids(alike(all, { conditions: 'dry', updated: 0 }))], ['8,1,15', '15,8,1', '8,1,15'], 'a day of the same weather first, and what nobody wrote down was dry')
+  const f = (best: [number, number], laps: Facts['laps'] = null) => rained({ best, laps } as Facts)
+  is([f([45.8, 48.3]), f([45.8, 48.3], [46, .1, 48.8, .1]), f([45.8, 48.3], [46, .1, 46.2, .1]), f([45.8, 46.9]), f([48.3, 45.8])], [true, true, false, false, false], 'much slower, best and usual lap, is asked about; a slow day and a quicker one are not')
+  is(['Stay on C4. Later braking works: off the brake sooner', 'Go 3 m later first. You brake 19 m before the apex, I brake later', 'Let it roll, 58 km/h at the slowest point', 'On the throttle by the kerb', 'Look up at the exit', 'Brake sooner in the wet'].map(kindSaid), ['brake', 'brake', 'apex', 'throttle', 'none', 'none'], 'what a coach asked for, by their words') }
 // what the best lap did otherwise in a corner (onBest.ts): as it was, and as something to do; nothing where it is the same drive
 is([didSays({ later: 12, apex: 8, out: 4 }, 5), didSays({ later: 1, apex: 0.5, out: 5 }, 5)?.[0], didSays({ later: 1, apex: 4, out: 11 }, 5)?.[1], didSays({ later: -9, apex: 4, out: 4 }, 5)?.[1], didSays({ later: 2, apex: 2, out: 4 }, 5), didSays({ later: 1, apex: 1, out: 2 }, 5)],
   [['On lap 5 you braked ~12 m later and were 8 km/h faster at the slowest point. Do that every lap.', 'Brake ~12 m later and carry 8 km/h more at the slowest point, as on your best lap'], 'On lap 5 you left it 5 km/h faster, with no more speed at the slowest point: be on the throttle sooner, as you were there.', 'Be on the throttle sooner: 11 km/h more on the way out, as on your best lap', 'Carry 4 km/h more at the slowest point, as on your best lap', null, null], 'the best lap in a corner')

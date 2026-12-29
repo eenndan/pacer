@@ -9,7 +9,7 @@ import { listSessions, loadCached, trackAt } from '../store/sessions'
 import { U } from './format'
 import { firstOf } from './lead'
 import { store, useStore } from './store'
-import { BREAK_MS, daysBefore, factsOf, judge, runsBefore, type Says, saysOf } from './runs'
+import { alike, BREAK_MS, daysBefore, factsOf, judge, kindSaid, rained, runsBefore, type Says, saysOf } from './runs'
 import { rowsOf } from './WhereBody'
 
 /** Looked into, of a day's runs: the others are of another track, or another's. */
@@ -17,26 +17,30 @@ const LOOKED = 4
 export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' })
 const lead = (s: Session) => firstOf(s, rowsOf(s), U.mph).lead
 const rest = (): Promise<unknown> => new Promise((ok) => setTimeout(ok))
-export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true }
+export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true; /** Much slower than that, and nobody wrote down why. */ rain?: true }
 const dayOf = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
   if (!day) return null
-  const all = await listSessions(), mine = all.find((r) => r.wall === from), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here)).slice(0, LOOKED)
+  const all = await listSessions(), mine = all.find((r) => r.wall === from), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : alike(daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here), mine?.diary)).slice(0, LOOKED)
   if (of.length) wait()
   for (const r of of) {
     const then = (await loadCached(r.id))?.session, d = then?.raw?.mediaT
     if (!live()) return null
     // A camera that still ran as this one began is another kart's.
     if (!then || !d || r.wall + 1000 * (d[d.length - 1] ?? 0) + BREAK_MS > from) continue
-    const f = await factsOf(then, s, lead(then), rest), day = !ran.length, at = day ? dayOf(r.wall) : clockOf(r.wall)
+    // What a coach said since that day comes before what the app had said: it is what one went out with (SRV-97.24).
+    const day = !ran.length, first = lead(then), told = day ? await import('./toldHere').then((m) => m.toldHere(then, r.wall, from)).catch(() => null) : null, f = await factsOf(then, s, told ? { n: told.n, why: '', kind: kindSaid(told.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue
-    const x = judge(f, [r.diary, mine?.diary], U.mph), says = saysOf(x, at, !!r.first && r.first < from, day), was = lead(then)?.n, n = x.asked?.n
+    // Where one of the two days has its weather written down, the other was dry if it says nothing.
+    const dry = { conditions: 'dry', updated: 0 } as const, wrote = day && (r.diary?.conditions || mine?.diary?.conditions), x = judge(f, wrote ? [{ ...dry, ...r.diary }, { ...dry, ...mine?.diary }] : [r.diary, mine?.diary], U.mph), says = saysOf(x, at, !!r.first && r.first < from, day), was = told?.n ?? first?.n, n = x.asked?.n
+    if (day && !mine?.diary?.conditions && rained(f)) return { says: { ...says, where: '', advice: '', came: '', tone: 'even' }, id: r.id, at, day, rain: true }
     // In the words it was kept in: what somebody set out to do is what they look for (SRV-100).
-    const own = says.advice && n && was !== undefined ? await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '') : ''
+    const own = told || !says.advice || !n || was === undefined ? '' : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
     if (!live()) return null
+    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
     return { says: own ? { ...saysOf(x, at, false, day), advice: `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
   }
   return null
@@ -51,7 +55,8 @@ export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
       <p class="db-say">{x.lap}</p>
       {x.advice ? <p class="db-told"><b>{x.advice}</b> {x.came}</p> : null}
       {x.where ? <p class="db-why">{x.where}</p> : null}
-      {of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
+      {of.rain ? <><p class="db-why">That is more than a driver loses. Was the track wet?</p><div class="db-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void import('../store/weather').then((m) => m.weatherWas(s, k)).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></>
+        : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
     </section>
   )
 }

@@ -105,7 +105,7 @@ export function bothOf(then: Session, now: Session, of: readonly Stretch[], othe
   return usual(a, b, of).map((x, i) => { if (x.then && x.now && !x.road) other(); const w = [of[i]!.enter, of[i]!.exit] as const; return x.then && x.now && x.road ? [x.then.median, x.now.median, x.then.iqr, x.now.iqr, x.then.n, x.now.n, levelBetween(what(w, w))] : null })
 }
 /** `then`: the run before, `lead`: what its first page said first. null: they do not lie on one another, or there are too few laps. */
-export async function factsOf(then: Session, now: Session, lead: Lead | null, rest: () => Promise<unknown> = async () => {}): Promise<Facts | null> {
+export async function factsOf(then: Session, now: Session, lead: Pick<Lead, 'n' | 'why'> & { kind?: Kind } | null, rest: () => Promise<unknown> = async () => {}): Promise<Facts | null> {
   const [a, b] = [cleanS(then), cleanS(now)];
   [then, now] = [some(then), some(now)]
   const c = then.corners
@@ -118,7 +118,7 @@ export async function factsOf(then: Session, now: Session, lead: Lead | null, re
   await rest()
   // One corner that is another road is another layout: its laps are no quicker and no slower. Of 5,122 pairs of runs on one track 14 had such a one.
   if (other || !two.some((x) => x)) return null
-  const names = named(then, now, at), [p, q] = [middle(a), middle(b)], i = lead ? c.list.findIndex((x) => x.n === lead.n) : -1, here = at[i], kind = lead ? kindOf(lead.why) : 'none'
+  const names = named(then, now, at), [p, q] = [middle(a), middle(b)], i = lead ? c.list.findIndex((x) => x.n === lead.n) : -1, here = at[i], kind = lead ? lead.kind ?? kindOf(lead.why) : 'none'
   await rest()
   // What a way out is worth comes on the straight after it.
   const long = here && (kind === 'exit' || kind === 'throttle') ? { enter: here.enter, exit: Math.max(here.exit, at[i + 1]?.enter ?? 0.99) } : here
@@ -164,6 +164,14 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
   const n = f.corners[i]!.n ?? 0, one = f.corners.filter((x) => x.n === n).length === 1
   return { i, n: one ? n : 0, kind, to: TO[kind], did, how, s, own: s === null ? null : s - day, level: long ? Math.max(long[6], chance(long)) : 0 }
 }
+
+/** On another day a best lap and a usual one this much slower are the weather's sooner than the driver's: the page asks before it says so (SRV-97.24). A wet track costs 5 to 15 % and more. */
+const RAIN = 0.03
+export const rained = (f: Facts): boolean => f.best[1] > f.best[0] * (1 + RAIN) && (!f.laps || f.laps[2] > f.laps[0] * (1 + RAIN))
+/** Of other days those of the same weather first, each the latest first: a dry day was held against the wet one between, "quicker by 2.62 s". What nobody wrote down was dry. */
+export const alike = <T extends { diary?: Diary }>(all: readonly T[], now: Diary | null | undefined): T[] => { const of = (d: Diary | null | undefined) => d?.conditions ?? 'dry', same = (r: T) => of(r.diary) === of(now); return [...all.filter(same), ...all.filter((r) => !same(r))] }
+/** What a coach asked for, by their own words: it is measured as the app's own advice is. */
+export const kindSaid = (words: string): Kind => (/\bbrak\w*\b[^.]*\b(?:later|deeper)\b|\blater\b[^.]*\bbrak/i.test(words) ? 'brake' : /slowest|apex|\broll|carry|more speed/i.test(words) ? 'apex' : /throttle|on the (?:gas|power)/i.test(words) ? 'throttle' : 'none')
 
 // ---- in words -----------------------------------------------------------------------------------------------------------
 export const s2 = (v: number): string => `${Math.abs(v).toFixed(2)} s`, way = (v: number): string => (v < 0 ? 'quicker' : 'slower')
