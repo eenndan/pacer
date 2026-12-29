@@ -186,7 +186,7 @@ export function admitReference(primary: Session, ref: Session, o: AdmitOptions =
       + `Pick a different recording of the same track; ${KEEPING_LOCAL_BEST}.`)
   }
   if (!ref.t.length) return no(REF_NO_GPS)
-  const mine = primary.track.name, theirs = ref.track.name
+  const at = (s: Session): string | null => s.track.name ?? s.track.unpassed ?? null, mine = at(primary), theirs = at(ref)   // the place is known where its line was never crossed, too
   const geometric = mine === null || theirs === null
   if (!geometric && mine !== theirs) {
     return no(`reference is a different track (${theirs}) than this session (${mine}); ${KEEPING_LOCAL_BEST}`)
