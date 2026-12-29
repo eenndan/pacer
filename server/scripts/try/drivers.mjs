@@ -31,6 +31,8 @@ ok('of each day the quickest, the oldest first, and no slower one of the same', 
   ok('told nothing, there is nothing', !(await list()).some((d) => d.told || d.reviewed))
   const a = await review(ana, old, 1, 2), b = await review(leo, first, 2, 1); await when(a, 5)
   ok('what was told, and the lap that came of it', JSON.stringify((await told('ana')).map((t) => [t.id, t.first, t.lap, t.since])) === JSON.stringify([[a, 2, old.id, now.id]]) && (await told('leo'))[0].since === undefined && !(await one('mia')).reviewed, JSON.stringify(await told('ana')))
+  ok('since when, and the weather of that lap', (await told('ana'))[0].from === (await told('ana'))[0].at && (await told('ana'))[0].weather === 'Dry')
+  { const again = await review(ana, now, 93, 2), t = await told('ana'); ok('of a corner that was named twice there is one line, against the lap of the first time', t.length === 1 && t[0].id === again && t[0].lap === old.id && t[0].since === now.id && t[0].from < t[0].at, JSON.stringify(t)); await coach.ask('more/undo/removeReview', again) }
   await db(`UPDATE laps SET drove_on = '2020-01-01' WHERE id IN ('${now.id}', '${slow.id}')`)
   ok('a lap shared since and driven before is none that came of it, and its day is not told', (await told('ana'))[0].since === undefined && !JSON.stringify(await list()).includes('2020-01-01'))
   await db(`UPDATE laps SET drove_on = NULL, conditions = 'Wet' WHERE id IN ('${now.id}', '${slow.id}')`)
