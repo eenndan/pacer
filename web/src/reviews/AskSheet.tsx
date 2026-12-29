@@ -1,5 +1,6 @@
 // "Ask for a review" (WEB-220): one of my own laps, one question, some of its corners, and whom.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useCaret } from '../kit/caret'
 import { openSheet } from '../kit/Sheet'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
@@ -61,6 +62,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
   // Of the corners that are chosen, the first that is offered is about them; written already, it goes with them as they change.
   const askedOf = (of: readonly number[]): string => (of.length > 1 ? 'What could I do better there?' : of.length ? `What could I do better in C${of[0]}?` : QUESTIONS[0]!), asks = [askedOf(corners), ...QUESTIONS.slice(1)]
   const about = (next: number[]) => { if (ask === askedOf(corners)) write(askedOf(next)); setCorners(next) }
+  const field = useCaret<HTMLTextAreaElement>(!!lap)
   if (!lap) return props.lap ? <Skeleton h={240} radius={18} /> : <Laps onPick={setLap} close={props.close} />
   const toWhom = whom === 'anyone' || (whom === 'drivers' ? people.length > 0 : !!club), files = whom === 'drivers' ? people.filter((h) => friends.has(h)) : [], here = people.filter((h) => !friends.has(h)), alone = files.length > 0 && !here.length, ready = !!ask.trim() && toWhom && (alone || seen !== 'private')
   const go = async () => {
@@ -76,7 +78,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
     <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
       {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
       {props.since ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
-      <label class="rq-ask"><span class="k-head">Your question</span><textarea rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
+      <label class="rq-ask"><span class="k-head">Your question</span><textarea ref={field} rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {/* They stay: gone with the first letter, all under them moved up, and "Anyone" was pressed for C2. */}<div class="rw-hints">{asks.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>
       {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to {ASKED_MOST}</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length >= ASKED_MOST} onClick={() => about(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
       <section><h3 class="k-head">Whom to ask</h3>
