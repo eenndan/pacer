@@ -22,8 +22,15 @@ try {
   await key('Enter'); await chosen
   const first = page.locator('dialog.debrief[open]'); await first.waitFor({ timeout: 60_000 })
   ok('the page of a new recording says its best lap as it opens', /^Best lap 0:45\.\d{3}, lap 3 of 3$/.test(await first.getAttribute('aria-description') ?? ''), await first.getAttribute('aria-description'))
+  // Looked at in the very step that shuts it, not after the dialog's own `close`, which comes late. On a slow machine there is no heading yet: then once there is.
+  await first.evaluate((box) => new MutationObserver((_, eye) => {
+    if (box.open) return
+    eye.disconnect()
+    window.shut = { drawn: [...document.querySelectorAll('main.session :is(h1, [role=tab][aria-selected=true])')].some((e) => e.getClientRects().length), led: !!document.activeElement?.closest('main.session') }
+  }).observe(box, { attributes: true, attributeFilter: ['open'] }))
   await first.getByRole('button', { name: 'Open analysis' }).focus(); await key('Enter'); await first.waitFor({ state: 'detached' })
-  ok('and gives the keys to the recording, not to the menu the file came from', await page.waitForFunction(() => document.activeElement?.closest('main.session'), null, { timeout: 3000 }).then(() => true, () => false), await at())   // the dialog's own `close` comes a moment after it has shut
+  const shut = await page.evaluate(() => window.shut), led = await page.waitForFunction(() => document.activeElement?.closest('main.session'), null, { timeout: 10_000 }).then(() => true, () => false)
+  ok('and gives the keys to the recording, not to the menu the file came from', led && !!shut && (shut.led || !shut.drawn), `${JSON.stringify(shut)}, then ${await at()}`)
   await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().focus(); await key('Enter')
   await on('menuitem', /^Post lap/).focus(); await key('Enter')
   const words = `First of ${run}`; await page.getByRole('combobox', { name: 'Caption' }).fill(words)
@@ -49,10 +56,11 @@ try {
   ok('from Activity the keys go on at what Rob said', there, await at())
   let n = 0; for (; n < 8 && !/^BUTTON Reply/.test(await at()); n++) await key('Tab')
   ok('"Reply" is a few presses on', n < 8, `${n}: ${await at()}`)
+  // One's own words are on the page before the server has them: it is asked until it does.
+  const kept = async (words) => { for (const end = Date.now() + 20_000; Date.now() < end; await page.waitForTimeout(200)) if ((await rob.ask('social/comments', id)).some((c) => words.test(c.text))) return true; return false }
   await key('Enter'); await page.waitForFunction(() => document.activeElement?.matches('textarea, input')); await page.keyboard.type('After the kerb, then.'); await key('Enter')
-  // It stands there as it is sent, with "Posting"; it is known to be there once it is out of that. It lies in the row of what it answers.
-  await page.locator('li li[data-id]:not(.pending)').filter({ hasText: 'After the kerb, then.' }).first().waitFor()
-  ok('and it is answered', (await rob.ask('social/comments', id)).some((c) => /After the kerb/.test(c.text)))
+  await page.locator('li li[data-id]:not(.pending)').filter({ hasText: 'After the kerb, then.' }).first().waitFor()   // in the row of what it answers, and out of "Posting"
+  ok('and it is answered', await kept(/After the kerb/))
   // One of many answers, and more than are shown: it is led to all the same.
   const top = (await rob.ask('social/comments', id)).find((c) => /Brake later/.test(c.text)).id
   for (const n of [1, 2, 3, 4]) await rob.ask('social/comment', id, `Answer ${n} of mine`, undefined, undefined, top)
