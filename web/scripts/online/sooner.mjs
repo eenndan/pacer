@@ -1,5 +1,6 @@
 // What is asked, and when, on the ways people go most (SRV-96): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/sooner.mjs
 // No clock: the answers are held back, and it is looked at what has been asked without them, and what stands there already. How long it takes is waits.mjs's.
+import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -116,7 +117,7 @@ try {
   // A recording: its best lap stands before the first page of it is here, and is the one that page has.
   const dir = mkdtempSync(join(tmpdir(), 'pacer-sooner-')), more = mkdtempSync(join(tmpdir(), 'pacer-beside-'))
   try {
-    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=6, chapters=2, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, dir, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=6, chapters=2, ffmpeg=sys.argv[3] or None)', fileURLToPath(new URL('../../..', import.meta.url)), dir, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
     const files = [], other = await ctx.newPage()
     let go
     const kept = new Promise((is) => (go = is))
@@ -140,7 +141,7 @@ try {
     ok('and that is built then', true)
 
     // A second recording beside it is read by the same worker, and by another who listens (reference.tsx): the best lap that is said ahead is not the end of the reading.
-    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=5, chapters=1, ffmpeg=sys.argv[3] or None)', new URL('../../..', import.meta.url).pathname, more, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nsg.generate(sys.argv[2], laps=5, chapters=1, ffmpeg=sys.argv[3] or None)', fileURLToPath(new URL('../../..', import.meta.url)), more, process.env.PACER_FFMPEG ?? ''], { stdio: ['ignore', 'ignore', 'inherit'] })
     await other.keyboard.press('Escape'); await lead.waitFor({ state: 'hidden' })
     await other.locator('[data-cmd="Compare laps…"]').first().click()
     await other.getByRole('tab', { name: 'My recordings' }).click()
