@@ -178,7 +178,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
               <div class="an-mapbox">
                 <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
                 {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
-                {tool ? <p class="an-hint" role="status">{tool === 'arrow' ? 'Drag from the tail to the tip' : 'Tap the place, or drag its size'}</p> : null}
+                {tool ? <p class="an-hint" role="status">{tool === 'arrow' ? 'Tap where it begins, then where it points, or drag' : 'Tap the place, or drag its size'}</p> : null}
               </div>
             </>
           )}

@@ -25,7 +25,7 @@
 :where(.k-btn.small) { position: relative; }
 @media (pointer: coarse) {
   :is(button, a):is(.k-chip, .k-btn.small)::after { content: ""; position: absolute; inset: -4px 0; }
-  .k-seg > :is(button, a)::after { content: ""; position: absolute; inset: -3px 0; } .k-tabs > :is(button, a)::before { content: ""; position: absolute; inset: 0 -9px; }
+  .k-seg > :is(button, a)::after { content: ""; position: absolute; inset: -3px 0; } .k-tabs > :is(button, a) { justify-content: center; min-width: 44px; } .k-tabs > :is(button, a)::before { content: ""; position: absolute; inset: 0 -9px; }
   :where(.k-chips) { padding-block: 4px; margin-block: -4px; }
 }
 
@@ -58,7 +58,7 @@
 .k-toasts { position: fixed; z-index: 40; left: calc(var(--rail) + var(--s4)); right: var(--s4); bottom: calc(var(--bar-b) + var(--s4)); display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: auto; height: auto; inset-block-start: auto; }
 .k-toasts[data-at=dock] { bottom: calc(1px + env(safe-area-inset-bottom)); left: var(--s2); right: var(--s2); } .k-toasts[data-at=right] { align-items: flex-end; } .k-toasts[data-at=top] { inset-block: calc(var(--bar-t) + var(--s2)) auto; }
 .k-toast { display: flex; align-items: center; gap: var(--s4); min-height: 48px; max-width: 100%; padding: 0 var(--s2) 0 var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; pointer-events: auto; animation: k-up var(--d-3) var(--glide); }
-.k-toast > span { padding: 5px var(--s2) 5px 0; line-height: 19px; overflow-wrap: anywhere; } .k-toast.bad { background: var(--err); color: var(--bg); } .k-toast button { flex: none; white-space: nowrap; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-s); background: none; color: inherit; font-size: 14px; font-weight: 800; }
+.k-toast > span { padding: 5px var(--s2) 5px 0; line-height: 19px; overflow-wrap: anywhere; } .k-toast.bad { background: var(--err); color: var(--bg); } .k-toast button { flex: none; white-space: nowrap; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-s); background: none; color: inherit; font-size: 14px; font-weight: 800; }
 @keyframes k-up { from { transform: translateY(16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .k-skel { animation: k-in .18s .15s both; } .k-toast { animation: k-in .12s; } }
 /* No movement anywhere: what comes in is there at once. The bar that says a page is at work goes on. */

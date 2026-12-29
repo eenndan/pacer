@@ -99,7 +99,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
 /** `to`: whom, by handle, and `corners`: which, where that is known as it opens. */
 export function openAsk(o: { lap?: string; vs?: string; to?: string; corners?: number[]; /** It is the quickest since an answer. */ since?: boolean; at?: Place; /** `at` is in the metres of one's own lap, and not of the other. */ own?: boolean } = {}): Promise<void> {
   let id = '', file: { lap: string; vs: string | null; to: string[]; note: string } | null = null as never
-  return openSheet({ title: 'Ask for a review', tall: 0.92 }, (close) => <Ask {...o} close={close} file={(f) => { file = f }} done={(x) => { id = x; close() }} />).then(async () => {
+  return openSheet({ title: 'Ask for a review', tall: 0.92, typed: true }, (close) => <Ask {...o} close={close} file={(f) => { file = f }} done={(x) => { id = x; close() }} />).then(async () => {
     if (file) await import('../friends/SendFriend').then(async (m) => { const vs = file!.vs && await api.post(file!.vs); return m.openSendFriend(null, { post: await api.post(file!.lap), vs: vs || null, analysis: null, to: file!.to, note: file!.note }) }).catch((e) => toast(lineOf(e), { bad: true }))
     if (id) location.hash = to.review(id)
   })
