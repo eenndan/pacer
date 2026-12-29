@@ -12,8 +12,8 @@ import { Head, IconButton, PickerHost } from './Head'
 import { Icon } from './icons'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
-import { Others, Room, unkeptSays } from './Others'
-import { LazyNewer, LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
+import { AllOf, Room, unkeptSays } from './Others'
+import { LazyNewer, LazyPutIn, LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
 import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { unseen } from '../analysis/unseen'
 import { useStore } from './store'
@@ -261,7 +261,8 @@ export function App(props: AppProps) {
       ) : null}
       {session && !session.videoOnly ? unseen(session.raw, [], false).map((t) => <div key={t} class="notice"><span>{t}</span></div>) : null}
       {session && !session.videoOnly ? <LazyNewer class="notice" act="again" /> : null}
-      {aside ? <div class="notice"><span>{aside}</span><Others /></div> : null}
+      {session?.summary.fastestN === null ? <LazyPutIn /> : null}
+      {aside ? <div class="notice"><span>{aside}</span>{session?.summary.fastestN != null ? <AllOf /> : null}</div> : null}
       {unkept ? <div class="notice"><span>{unkeptSays(unkept)}</span><Room /></div> : null}
       </div>
       {session?.videoOnly ? (

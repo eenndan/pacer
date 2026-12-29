@@ -22,7 +22,6 @@ Then every word over a film was measured with the film white: a yard in full sun
 | "Read again" | taken for a button by two of three | "Read again: your best lap is 0:45.280" | the same |
 | A film without GPS | nobody could say what becomes of it | said in the sheet; "What do I need?" on the page to add one | |
 | One recording | 26 December in Recent, 1 June in the library | the day it was driven, in both | |
-| Keeping a day's files | each step said twice | once | |
 
 The focus was this stream's own fault: `keepPlace.ts` sees to a lost focus in the same moment since #1799, and the analysis gave it to its heading a moment later.
 
