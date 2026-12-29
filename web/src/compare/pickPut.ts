@@ -9,12 +9,10 @@ import { cornerIn, sourceFor } from './mine'
 import type { Slot } from './store'
 import type { CompareAnswer, CornerCard } from './types'
 
-const NAMELESS = 'Name this track in the analysis first: corners are kept by their track'
 /** `me`, `it`: the laps of `own` and `vs` in the comparison. `isAt`: whether a corner of the card is `k`. */
 export async function put({ own, vs, me, it, k, tip, isAt, quiet, words }: { own: Slot; vs: Slot; me: CompareAnswer['laps'][number]; it: CompareAnswer['laps'][number]; k: CornerCard; /** What to try there (toTry.ts). */ tip: string; isAt: (c: Corner) => boolean; /** The button that was pressed says it itself. */ quiet?: boolean; /** Whoever sent it said this there. */ words?: string }): Promise<void> {
   const src = await sourceFor(own), demo = own.key.startsWith('open-') && !!app.get().demo, name = src?.s.track.name ?? own.post.track.name, by = (await whoReads()).id
-  // A card is kept by its track: a recording of a field nobody named yet has none.
-  if (!src?.s.track.name && !own.post.track.id) throw new Error(NAMELESS)
+  // Of a track nobody named yet it is on the card "My track", as what the first page keeps is, and moves with that to the name it gets (app/keepNext.ts `renamed`; SRV-104.48).
   const cid = src && cornerIn(src.s, me, k), f = cid !== null && src && (demo || !app.get().demo) ? await import('../store/focus') : null, base = f && cid !== null ? await f.baseOf(src!.s, cid).catch(() => null) : null
   // The open recording's lap by the name it keeps once another is open.
   const key = own.key.startsWith('open-') && !demo && src ? `rec:${(await import('../social/mine')).tokenOf(src.s)}.${src.lap.n}` : own.key

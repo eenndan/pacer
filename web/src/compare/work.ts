@@ -182,6 +182,14 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   const slows = new Map<number, Float64Array>(), slowing = (i: number) => slows.get(i) ?? slows.set(i, slowingOf(of[i]!)).get(i)!
   /** Read on the lap itself: laid on the other lap it was 1 km/h more or less by which of the two was first (SRV-104.40). */
   const speedAt = (i: number, d: number): number => interp([d], of[i]!.d, of[i]!.v)[0]!
+  /** Where it gathers speed again. Read on the lap itself too: which of the two is told to be on the throttle sooner may not go by which is first. */
+  const goes = (i: number, c: { enter: number; apex: number; exit: number }): number => {
+    const { d, v } = of[i]!
+    let at = 0, k = 0
+    while (k < d.length && d[k]! < c.exit) { if (d[k]! >= c.enter && (!at || v[k]! < v[at]!)) at = k; k++ }
+    for (k = at; k < d.length - 1 && v[k]! < v[at]! + 1;) k++
+    return (k && v[k]! > v[k - 1]! ? d[k]! - ((v[k]! - v[at]! - 1) / (v[k]! - v[k - 1]!)) * (d[k]! - d[k - 1]!) : d[k]!) - c.apex
+  }
   const through = (i: number, k: number): Through => {
     const s = ca.stats.get(i)![k]!, at = places[i]!, c = at[k]!, onset = brakes.get(i)?.get(f.list[k]!.cid)
     let from = onset === undefined ? undefined : (onset * laps[i]!.lengthM) / f.total
@@ -197,7 +205,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     // corner before, braking is for this one.
     from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x <= near).pop()
     // The slowest sample, or an edge read between two of them, whichever is slower.
-    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, over: speedAt(i, c.apex), brakeM: from === undefined ? null : c.apex - from, ...(from === undefined ? {} : { onset: speedAt(i, from) }), offM: from === undefined ? null : releaseM(of[i]!, slowing(i), from, c.apex) }
+    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, over: speedAt(i, c.apex), goM: goes(i, c), brakeM: from === undefined ? null : c.apex - from, ...(from === undefined ? {} : { onset: speedAt(i, from) }), offM: from === undefined ? null : releaseM(of[i]!, slowing(i), from, c.apex) }
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })

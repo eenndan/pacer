@@ -12,12 +12,13 @@ import { to } from '../social/routes'
 import { askCompare } from './ask'
 import { nameOf } from './names'
 import { judged } from './sameEdges'
-import { lossesOf, partSays } from './say'
+import { hundredths } from '../app/format'
+import { lossAt, lossesOf, partSays } from './say'
 import type { Slot } from './store'
 import { aheadOf, fits, fromPost, librarySlots, outlineFor, slotOf, telemetryFor } from './storeLaps'
 import type { CompareAnswer } from './types'
 import { sinceAt } from './cardSay'
-import { didAt, tryAt } from './toTry'
+import { afterAt, didAt, tryAt } from './toTry'
 import { partLevel } from './types'
 
 export interface Since { x: Slot; at: number; n: number; /** The recording it is of. */ token: string | null; /** What it does otherwise there, in words (toTry.ts); '': nothing that can be told. */ did: string; /** Seconds, above 0: slower than then; null: not known, and `why`. */ s: number | null; level: number; why: string;
@@ -70,11 +71,11 @@ async function pairOf(cs: Corner[], mine: Mine[]): Promise<Shown[]> {
     if (!a.laps[0]!.real || !a.laps[1]!.real) return bare(c, UNMATCHED)
     const p = a.parts[k.part]!, ms = p.ms[1]! - p.ms[0]!, blind = lost.blind.some((r) => r.part === k.part), blindNow = now?.blind.some((r) => r.part === k.part)
     const at = next ? sinceAt(a, k, two, a.laps[1]!.warp) : null
-    const hidden = later?.blind.some((r) => r.part === at?.part), lies = !!at && a.laps[2]!.real
-    return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
+    const out = blind ? null : afterAt(a, k, 1, 0)?.tip, hidden = later?.blind.some((r) => r.part === at?.part), lies = !!at && a.laps[2]!.real
+    return { c, vs, own, n: k.n, turn: `${k.left ? 'Left' : 'Right'} ${Math.round(Math.abs(k.turnDeg))}°`, from: k.enter, to: k.exit, s: blind || out ? null : ms / 1000, level: partLevel(p, 0, 1) / 1000,
       // The figure stands above it: what is left is what was measured with it.
-      says: blind ? 'No GPS here on one of the laps.' : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
-      tip: tryAt(a, k, 1, 0) || (c.tip ?? ''),
+      says: blind ? 'No GPS here on one of the laps.' : out ? `${hundredths(lossAt(a, k.part + 1, 1))} s is lost on the way out of it.` /* "Level" stood in large type beside what was to be done (SRV-104.46) */ : partSays(a, k.part, { names, focus: 1 }).split('. ').slice(1).join('. '),
+      tip: tryAt(a, k, 1, 0) || out || (c.tip ?? ''),
       next: next && next.at > since(c) ? { x: next.x, at: next.at, n: k.n, token: next.token, did: hidden || other || !lies ? '' : two ? didOf(two, at.part) : didAt(a, k, 2, 1), level: at?.level ?? 0, s: hidden || other || !lies ? null : at.s, left: blindNow || !lies ? null : at.left, leftLevel: at?.leftLevel ?? 0, why: other || (hidden ? 'No GPS here on one of the laps.' : lies ? '' : UNMATCHED) } : null }
   })
 }

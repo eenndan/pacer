@@ -52,7 +52,7 @@ export default {
     await go('?social-as=apex_otter#/compare/s156/s1')
     await page.locator('.cs-loss li').first().waitFor()
     const adds = (t, of) => { const m = /(\d\.\d+) \+ (\d\.\d+) s/.exec(t); expect(m && Math.abs(1000 * m[1] + 1000 * m[2] - 1000 * of) <= (/\.\d\d$/.test(of) ? 5.01 : 0.01), `${t.replace(/\s+/g, ' ')} is not ${of}`); return m[0] }
-    const said = (await page.locator('.cs-say').innerText()).replace(/\s+/g, ' '), sum = adds(said, /lose ([\d.]+) s/.exec(said)[1]), row = page.locator('.cs-row').filter({ hasText: 'C2 with the way out' })
+    const row = page.locator('.cs-row').filter({ hasText: 'C2 with the way out' })
     adds(await row.innerText(), /\+(\d\.\d{3})/.exec(await row.innerText())[1])
     step('the tabs')
     await page.evaluate(() => scrollTo(0, 0))
@@ -77,12 +77,12 @@ export default {
     await page.setViewportSize({ width: 375, height: 667 })
     await page.goto('about:blank')
     await go('?social-as=apex_otter#/compare/s1/s39')
-    await page.locator('.cs-foot').waitFor()
+    await page.locator('.cs-loss li').first().waitFor()
     const low = await page.locator('.k-tabs').evaluate((e) => e.getBoundingClientRect().bottom - document.querySelector('#nav').getBoundingClientRect().top)
     expect(low < 0, `the tabs are ${low} px under the bar`)
     const two = await page.getByRole('group', { name: 'The laps compared' }).locator('.cs-lap .who').allInnerTexts()
     expect(two.length === 2 && two[0] !== two[1], `two of one’s own: ${two.join(' | ')}`)
-    return `${sum}; tabs end at ${at.foot} of ${at.nav}; ${all.length} laps`
+    return `tabs end at ${at.foot} of ${at.nav}; ${all.length} laps`
   } },
   // Four laps put there by clicks, read in miles and feet (SRV-95): one's own are told apart by their day, and nothing on the page or in its pictures is in metres.
   ...Object.fromEntries([['compare-four-in-miles'], ['compare-four-in-miles-phone', PHONE]].map(([name, as]) => [name, { as, walk: async ({ page, go, on, step }) => {

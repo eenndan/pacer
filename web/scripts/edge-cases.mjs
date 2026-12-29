@@ -1593,7 +1593,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const sheet = async (a, b, part, slow) => {
       await hash(page, `#/compare/open-${a}/open-${b}`)
       // Pressed before the two are compared, the button only says that they still are (SRV-62: beside three others that was the usual case).
-      await page.waitForFunction((a) => document.querySelector('.cs-lap')?.textContent.includes(`Lap ${a}`) && document.querySelector('.cs-say')?.textContent, a, { timeout: 15000 })
+      await page.waitForFunction((a) => document.querySelector('.cs-lap')?.textContent.includes(`Lap ${a}`) && document.querySelector('.cs-loss li'), a, { timeout: 15000 })
       await page.getByRole('button', { name: 'Save a clip' }).click({ timeout: 15000 })
       await box.getByRole('button', { name: part ? `Corner ${part}` : 'Whole lap' }).click({ timeout: 15000 })
       await box.getByRole('radio', { name: '16:9' }).click()   // the whole width of both pictures

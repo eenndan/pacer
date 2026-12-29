@@ -61,7 +61,7 @@ export async function openSlots(only?: number, s = app.get().session): Promise<{
   // SRV-59: a lap of it was shared there: that track's name, or the recording was "My track" from the day it was shared.
   const track = { id: id ?? '', name: s.track.name ?? (id ? (await api.tracks()).find((t) => t.id === id)?.name : null) ?? 'My track', country: '', lengthM: 0 }
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, s.stats?.report?.wall || Date.now(), filmOf(s, l, films)) ?? []))
   const rec = (await (await import('../social/libraryWork')).kept().catch(() => [])).find((k) => k.token === tokenOf(s))?.rec
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots: rec ? slots.map((x) => whose(x, rec)) : slots }
 }

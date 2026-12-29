@@ -26,6 +26,11 @@ const told = (all: readonly Slot[]) => [dayOf, finer].find((f) => new Set(all.ma
 export const whenIn = (all: readonly Slot[], x: Slot): string => { const d = dayOf(x); return all.filter((o) => dayOf(o) === d).length < 2 ? d : finer(x) }
 /** Of two or more posted laps of one's own on the table: the day of this one, as each of them is "You"; else ''. */
 export const mineBy = (slots: readonly Slot[], x: Slot): string => { const all = slots.filter((o) => o.post.mine && !o.local); return all.length > 1 && all.includes(x) ? whenIn(all, x) : '' }
+/** On its chip over the page, where one's own laps of two recordings lie: when it was. Which of "Lap 6" and "Lap 4" is of the run just driven took up to nineteen seconds of ninety; in every sentence it was too much to read (SRV-104.47). "2:20" was read as a lap time: by twenty-four hours it is none. */
+export function ranIn(slots: readonly Slot[], x: Slot): string {
+  const of = (o: Slot) => o.key.replace(/[-.]\d+$/, ''), all = x.local && x.post.mine ? slots.filter((o) => o.local && o.post.mine && of(o) !== of(x)) : []
+  return [dayOf, (o: Slot) => new Date(o.post.createdAt).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })].find((f) => all.some((o) => f(o) !== f(x)))?.(x) ?? ''
+}
 /** Another driver's lap: their name, and with more of their laps on the table the day too, else the hour, else its place there (WEB-277). */
 function ofOne(slots: readonly Slot[], x: Slot): string {
   const theirs = slots.filter((o) => !o.local && !o.post.mine && o.post.author.id === x.post.author.id)

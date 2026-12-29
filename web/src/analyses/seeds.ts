@@ -2,7 +2,8 @@
 // sentence and the facts printed under it cannot disagree; what no figure shows is asked, not claimed.
 import type { AnalysisNote } from '../community/types'
 import { dice } from '../community/scenes'
-import { differsAt, lossesOf, lostCorners, summary } from '../compare/say'
+import { differsAt, lossesOf, lostCorners } from '../compare/say'
+import { clock, mostSays } from '../compare/walk'
 import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { compared } from './compared'
@@ -23,5 +24,6 @@ export async function sampleWords(id: string, by: string, a: LapPost, b: LapPost
     const at = c.apex, x = Math.round(atFraction(ref.x, at) * 10) / 10, y = Math.round(atFraction(ref.y, at) * 10) / 10
     return { id: `${id}-${k}`, ...placeOf(cmp, [c.enter, c.exit]), text, ...(k === 0 ? { mark: { shape: 'ring' as const, x, y } } : {}) }
   })
-  return { title: titleOf(cmp, b.track.name), text: summary(cmp, { names: [b.author.name, a.author.name], focus: LAP, ref: REF, alike: a.conditions === b.conditions && a.vehicleClass === b.vehicleClass }).join(' '), notes: inOrder(notes) }
+  const who = { names: [b.author.name, a.author.name], focus: LAP, ref: REF }
+  return { title: titleOf(cmp, b.track.name), text: [clock(cmp, who), ...(mostSays(cmp, who) ?? [])].filter(Boolean).join(' '), notes: inOrder(notes) }
 }
