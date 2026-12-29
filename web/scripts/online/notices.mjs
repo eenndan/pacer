@@ -130,6 +130,15 @@ try {
   await desk.getByText(`@${h('boss')} opened the account again`).waitFor()
   ok('and all of it is in the log', (await desk.locator('.stf').innerText()).includes(`@${h('boss')} shut the account`))
   await look('log', boss, '#/staff?log', (p) => p.getByText('opened the account again').first().waitFor())
+  // ---- a stranger who asks to write, blocked where they ask (SRV-101): the question and "Accept" stood there on
+  const [kim, ralf] = await Promise.all([as(h('kim')), as(h('ralf'))]); await ralf.ask('social/updateMe', { handle: h('ralf'), name: 'Ralf P.' })
+  const asks = await ralf.ask('community/messages/startThread', [h('kim')]); await ralf.ask('community/messages/send', asks.id, { text: 'Are you at the track on Saturday?' })
+  const hers2 = await open(kim), box = hers2.locator('.soc-dialog'); await hers2.goto(`${BASE}/#/messages/${asks.id}`)
+  await button(hers2, 'Accept').waitFor(); if (shots) await hers2.screenshot({ path: `${shots}/asks.png` })
+  await button(hers2, 'Block…').click(); await box.getByRole('button', { name: /^Report/ }).click()
+  ok('a child is among the reasons, and more in words is about them', await box.getByLabel('A child is shown, named or written to').count() === 1 && decodeURIComponent(await box.getByRole('link', { name: 'say more in your own words' }).getAttribute('href')).endsWith(`#/u/${h('ralf')}`)); if (shots) await hers2.screenshot({ path: `${shots}/reasons.png` })
+  await button(box, 'Back').click(); await box.getByRole('button', { name: /^Block/ }).click(); await box.getByRole('button', { name: /^Block/ }).click(); await button(box, 'Done').click()
+  ok('blocked, nothing is there to accept', await hers2.getByText('Ralf P. is blocked.').waitFor().then(() => true, () => false) && await button(hers2, 'Accept').count() === 0); if (shots) await hers2.screenshot({ path: `${shots}/blocked.png` })
 } catch (e) { bad++; console.log(e.stack.slice(0, 1200)) } finally { await browser.close(); await boss.ask('social/signOut').catch(() => {}) }
 ok(`no error in the page${errors.length ? `: ${errors[0]}` : ''}`, !errors.length)
 process.exit(bad ? 1 : 0)

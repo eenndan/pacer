@@ -52,6 +52,7 @@ In force from [[DATE]]. Pacer is run by [[NAME]], [[ADDRESS]], [[COUNTRY]]. Writ
 - Insults, threats, hatred, and pressing somebody who does not want to hear from you.
 - Showing somebody who did not agree to it.
 - Telling where somebody will be who does not want that told, above all a child.
+- Showing or naming a child whose parents did not agree, and pressing one with messages.
 - Advertising in bulk, and anything the law forbids.
 - Trying to get at what is not meant for you, or to overload the service. If you find a hole, tell us at [[CONTACT]], and nobody else first.
 

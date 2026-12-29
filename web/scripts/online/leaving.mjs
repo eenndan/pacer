@@ -69,7 +69,13 @@ try {
   await p.button('Close the account').click()
   const until = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Math.ceil(Date.now() / 864e5 + 14) * 864e5 - 1)
   await p.sheet.getByText(`Until ${until} you can have it all back.`).waitFor(); await p.shot('close')
-  await p.sheet.getByRole('textbox').fill(h('kim')); await p.button('Close the account', p.sheet).click()
+  await p.sheet.getByRole('textbox').fill(h('kim'))
+  // Read for longer than ten minutes (SRV-101): it said "Show that it's you first", and there was no way to.
+  const d1 = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(d1)).json()).result[0].uuid
+  await fetch(`${d1}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: `UPDATE sessions SET made_at = made_at - 660000 WHERE user_id = (SELECT id FROM users WHERE handle = '${h('kim')}')` }) })
+  await p.button('Close the account', p.sheet).click()
+  ok('who read for long is asked once more who they are, in place', await p.button(`Send a code to ${mail('kim')}`).waitFor().then(() => true, () => false)); await p.shot('close-prove')
+  await p.button(`Send a code to ${mail('kim')}`).click(); await p.button('Fill in').click()
   await p.page.getByText(`You can have it all back until ${until}: sign in.`).waitFor()
   await Promise.all([p.page.waitForEvent('load'), p.button('Done').click()])
   ok('nobody finds her', await nora.fails('not-found', 'social/user', h('kim')) && await nora.fails('not-found', 'social/post', filmed.id))
