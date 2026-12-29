@@ -7,7 +7,7 @@ import { USER, userOf, type UserRow } from '../dress'
 import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, browserOf, cookie, forgetOld, hashOf, know } from '../session'
-import { sql, Sql } from '../sql'
+import { and, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
 import { deviceOf } from './account/device'
@@ -188,6 +188,14 @@ export const more = {
       await proven(t)
       const at = c.shut || now === true ? await close(t, handle).then(() => null) : await leave(t, handle)
       return new WithCookie(at, cookie(c, '', 0))
+    },
+    /** The address was another than they thought: an account of today that has no name, and nothing in it, goes at once, and by this alone. Any other is only signed out of: what is in an account goes by `close`, with its days to have it back. */
+    unmake: async (c) => {
+      need(c)
+      const none = (table: string, by: string): Sql => new Sql(`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${by} = users.id)`, [])
+      const empty = and(...([['laps', 'author_id'], ['laps', 'kept_by'], ['comments', 'author_id'], ['thread_people', 'user_id'], ['club_members', 'user_id'], ['analyses', 'author_id'], ['stories', 'by_id'], ['collections', 'owner_id'], ['goals', 'user_id'], ['day_people', 'user_id'], ['marks', 'by_id'], ['passkeys', 'user_id']] as const).map(([t, by]) => none(t, by)), sql`NOT EXISTS (SELECT 1 FROM ties WHERE kind IN ('follow', 'mute', 'block', 'rival') AND by_id = users.id)`)
+      if (!(await c.run(sql`DELETE FROM users WHERE id = ${c.who} AND fresh = 1 AND created_at > ${c.now - 864e5} AND ${empty}`)) && c.session) await leaveLine(c, [c.session])
+      return new WithCookie(null, cookie(c, '', 0))
     },
     /** Who closed it and is signed in again has it all back, and is signed in. Where the texts are others by now they are to be accepted first, as with any signing in. */
     comeBack: async (c) => {

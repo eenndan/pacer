@@ -163,3 +163,4 @@
 /* ---- what is kept (SRV-105): the library was blank, and Recent wrote its rows over each other ---- */
 :root[data-big] .lib-day { display: flow-root; } :root[data-big] .lib-day a { float: none; display: block; } :root[data-big] .lib-grid { grid-template-columns: minmax(0, 1fr); }
 :root[data-big] .recent-list { max-height: none; } :root[data-big] .recent-row { height: auto; } :root[data-big] .recent-open { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 6px; } :root[data-big] .recent-open .r-best { text-align: left; }
+:root[data-big] .card-looks { display: flex; flex-wrap: wrap; } :root[data-big] .card-looks > button { flex: 1 1 auto; } /* "Wipe" ran out of the sheet of a clip */
