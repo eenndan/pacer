@@ -3,8 +3,8 @@
 import type { Columns } from '../core/index'
 import type { Fixes } from './signal'
 
-/** The same place to the last digit for so many fixes and so long, and driven at least so fast into it: no kart stands from 5 m/s between two fixes, and where one stands the place trembles. For minutes on end it is a kart that stands, whatever was before. */
-const HELD = 5, HELD_S = 0.5, INTO = 5, RHYTHM = 0.6, NO_ROOF_S = 60
+/** The same place to the last digit for so many fixes and so long, and driven at least so fast into it: no kart stands from 5 m/s between two fixes, and where one stands the place trembles. */
+const HELD = 5, HELD_S = 0.5, INTO = 5, RHYTHM = 0.6
 /** The place told on while the kart drives on: no fix. In a copy of `fix`; null: there is none such, or that is how this recording is written: a new place once a second, and rows between. */
 export function held(f: Fixes): Uint8Array | null {
   let out: Uint8Array | null = null, drives = 0, same = 0
@@ -13,7 +13,7 @@ export function held(f: Fixes): Uint8Array | null {
   for (let i = 1; i < f.lat.length; i++) {
     let j = i
     while (j < f.lat.length && f.lat[j] === f.lat[i - 1] && f.lon[j] === f.lon[i - 1]) j++
-    if (j - i >= HELD && f.naive[j - 1]! - f.naive[i - 1]! >= HELD_S && f.naive[j - 1]! - f.naive[i - 1]! <= NO_ROOF_S && f.speed3d[i - 1]! >= INTO && f.fix[i - 1]! >= 3) (out ??= Uint8Array.from(f.fix)).fill(0, i, j)
+    if (j - i >= HELD && f.naive[j - 1]! - f.naive[i - 1]! >= HELD_S && f.speed3d[i - 1]! >= INTO && f.fix[i - 1]! >= 3) (out ??= Uint8Array.from(f.fix)).fill(0, i, j)
     if (j > i) i = j - 1
   }
   return out

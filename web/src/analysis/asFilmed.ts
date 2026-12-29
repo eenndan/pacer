@@ -90,7 +90,7 @@ export function cases(c: Circuit, seed: number): Made[] {
     // Ten minutes of standing between two sessions, the second quicker by a hundredth part.
     const one = base(c, seed, 6), two = base(c, seed + 50, 6, { pace: 1.01 }), end = one.raw.t.at(-1)!, gap = 600, n = Math.round(gap * 10), a = all(one.raw), last = a.length - 1
     const r = pick(one.raw, [...a, ...Array.from({ length: n }, () => last)]), s = r as unknown as Col, cat = (k: (typeof COLS)[number], by: number): Float64Array => Float64Array.from([...(s[k] as Float64Array), ...((two.raw as unknown as Col)[k] as Float64Array).map((v) => v + by)])
-    for (let i = a.length; i < r.t.length; i++) { const u = (i - last) / 10; s.t[i] = end + u; s.mediaT[i] = end + u + 0.46; s.gpsMs[i]! += 1000 * u; s.speed[i] = s.speed3d[i] = 0 }
+    for (let i = a.length; i < r.t.length; i++) { const u = (i - last) / 10; s.t[i] = end + u; s.mediaT[i] = end + u + 0.46; s.gpsMs[i]! += 1000 * u; s.speed[i] = s.speed3d[i] = 0; s.lat[i]! += 1e-6 * Math.sin(u); s.lon[i]! += 1e-6 * Math.cos(u / 1.3) }   // where a kart stands the place trembles
     const off = end + gap + 0.1, raw = { ...r, t: cat('t', off), mediaT: cat('mediaT', off), lat: cat('lat', 0), lon: cat('lon', 0), alt: cat('alt', 0), speed: cat('speed', 0), speed3d: cat('speed3d', 0), gpsMs: cat('gpsMs', 1000 * off), dop: Float32Array.from(cat('dop', 0)), fix: Uint8Array.from(cat('fix', 0)), chapterDurationS: Float64Array.of(off + two.raw.t.at(-1)! + 1) } as Raw
     out.push({ name: 'two sessions in one file', circuit: c, drive: one.drive, raw, at: (m) => (m - LAG < off ? { drive: one.drive, t: m - LAG } : { drive: two.drive, t: m - LAG - off }) })
   }
@@ -100,7 +100,14 @@ export function cases(c: Circuit, seed: number): Made[] {
   { const { drive, raw } = base(c, seed, 9, { pace: 0.5 }); add('rain: every lap twice as long', c, drive, raw) }
   { const { drive, raw } = base(c, seed, 10, { laps: [1, 1, 1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }); add('rain from lap 6 on', c, drive, raw) }
   { const { drive, raw } = base(c, seed, 10, { laps: [1, 1, 1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }); add('rain from lap 3 on', c, drive, raw) }
+  { const { drive, raw } = base(c, seed, 11, { laps: [1, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 1, 1, 1, 1, 1] }); add('a wet track that dries', c, drive, raw) }
   { const { drive, raw } = base(c, seed, 9, {}, { gps: 'GPS5' }); add('an older camera, 18 a second', c, drive, raw) }
+  { const { drive, raw } = base(c, seed, 9, {}, { gps: 'GPS5' }); add('a bridge, and an older camera', c, drive, roofed(c, drive, raw, 0.4, 0.5, 'none')) }
+  // The kart drove on for all of it: nobody stopped.
+  for (const [w, laps] of [['over a lap', 1.2], ['over two laps', 2.3]] as const) {
+    const { drive, raw } = base(c, seed, 9), a = lapEnd(drive, 3.3), b = lapEnd(drive, 3.3 + laps), i0 = raw.t.findIndex((t) => t >= a) - 1
+    add(`the last place told on for ${w}`, c, drive, each(raw, (i, k) => { if (i > i0 && raw.t[i]! < b) { k.lat[i] = k.lat[i0]!; k.lon[i] = k.lon[i0]!; k.speed[i] = k.speed3d[i] = 0 } }))
+  }
   return out
 }
 /** Ordinary recordings that a rule for the others might make worse (second reader): so many laps have to count in each, and a saved track keeps its name. */
