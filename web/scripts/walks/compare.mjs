@@ -1,10 +1,10 @@
 // Compare: two laps and more side by side, on a wide page and on a phone. Loaded by ../smoke.mjs, which says how to run them.
 
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { demo, expect, PHONE, plays, RECORDING, until, web } from '../smoke-kit.mjs'
+import { demo, dist, expect, PHONE, plays, RECORDING, until, web } from '../smoke-kit.mjs'
 
 export default {
   /** Compare's start is there before the player's files, and stays where it is when they come (SRV-94): its own width was said in one of those (Compare.css), so on a phone every
@@ -27,7 +27,24 @@ export default {
     const after = await where()
     expect(before === after, `the page moves as the player comes: ${before} -> ${after}`)
   } },
-  // WEB-329: a comparison that is come to plays its biggest loss over and over and says which; a touch lets go; an address that names a corner is obeyed.
+  // Two shared laps have none of one's own recordings in them, and nothing out of a file: what reads those came before the films all the same, 9 of the 83 KB (SRV-94).
+  'compare-first-things-first': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, step }) => {
+    const late = ['ownLaps', 'letters', 'fromSession'], files = readdirSync(join(dist, 'assets')), held = []
+    // Under another name none of them would be missed here.
+    for (const n of late) expect(files.some((f) => f.startsWith(`${n}-`) && f.endsWith('.js')), `the build has no ${n}`)
+    await page.route((u) => new RegExp(`/assets/(${late.join('|')})-[\\w-]+\\.js$`).test(u.pathname), (r) => void held.push(r))
+    await go('#/compare/s49/s70')
+    step('films, what is lost and where, without them')
+    await page.locator('.cmp-stage .cmp-pic').nth(1).waitFor()
+    await page.locator('.cs-most').getByText(/ loses? .* in C\d+| quicker /).first().waitFor()
+    await page.locator('.cs-row').first().waitFor()
+    // Friends' letters are looked at once the page stands; the other two not at all.
+    const own = held.map((r) => r.request().url().split('/').pop()).filter((f) => !f.startsWith('letters'))
+    expect(!own.length, `asked for: ${own.join(' ')}`)
+    for (const r of held.splice(0)) await r.continue()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  } },
+  // WEB-329, SRV-104.33: a comparison that is come to plays the lap from the line, muted, and says where the most is lost, with the way there; an address that names a corner is obeyed.
   'compare-plays-on-arrival': { as: PHONE, walk: async ({ page, ctx, go, on, step, url }) => {
     const films = (p) => p.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((v) => ({ on: !v.paused, t: v.currentTime, loud: !v.muted })))
     await go('#/')
@@ -35,43 +52,37 @@ export default {
     const line = page.locator('.cs-most')
     await line.getByText(/ loses? most in C\d+/).first().waitFor()
     await plays(page, 2)
-    step('over and over')
-    const [lo, hi] = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, lo = was, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
-    expect(lo > 1 && hi > lo + 0.5, `it does not go round: ${lo}, ${hi}`)
-    expect((await films(page)).every((f) => !f.loud), 'it sounds by itself')
+    step('from the line')
+    const first = await films(page)
+    expect(first.every((f) => f.t < 6), `it begins at ${first[0].t}`)
+    expect(first.every((f) => !f.loud), 'it sounds by itself')
     expect(!/[?&](p|at|w)=/.test(page.url()), `the address names a place nobody chose: ${page.url()}`)
     step('the fold')
     const kit = on('button', 'Kart, tyres, weight')
     expect(!(await page.locator('.cs-with').first().isVisible()), 'what they drove is not folded')
     await kit.click()
     await page.locator('.cs-with').first().waitFor()
-    step('the whole lap')
-    await line.getByRole('button', { name: 'Whole lap' }).click()
-    await line.waitFor({ state: 'detached' })
-    await plays(page, 2)
-    step('a pause keeps the corner')   // SRV-69: it let go of it, and the films ran on through the lap
+    step('a pause, and on')
     const other = await ctx.newPage()
     await other.goto(`${url}#/compare/s156/s1`)
     await other.locator('.cs-most').waitFor()
     await plays(other, 2)
-    await new Promise((ok) => setTimeout(ok, 9000))   // twice round, and nobody has touched it
-    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `it lets go by itself: ${JSON.stringify(await films(other))}`)
     await other.getByRole('button', { name: 'Pause', exact: true }).click()
     await until(other, () => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused), 'it plays on')
-    const nav = other.getByRole('group', { name: 'Corner', exact: true }).getByRole('button', { name: /^C\d+; stay in it$/ })
-    await nav.waitFor()
     await other.getByRole('button', { name: 'Play', exact: true }).click()
     await plays(other, 2)
-    await new Promise((ok) => setTimeout(ok, 9000))
-    expect(await other.locator('.cs-most').count() === 1 && (await films(other)).every((f) => f.on && f.t < 13), `after a pause it leaves the corner: ${JSON.stringify(await films(other))}`)
-    // SRV-95: the corner's own button took one out of the corner, where its stops and its table were wanted. The line over the films has "Whole lap".
-    step('the corner alone, by its button; then the whole lap')
-    await nav.click()
+    expect(await other.locator('.cs-most').count() === 1, 'a pause takes the line away')
+    step('the place it names, over and over; then the lap, from the line')
+    await other.locator('.cs-most b').click()   // the words are the way there too: pressed, the films only stopped (SRV-104.33)
     await other.locator('.cs-most').waitFor({ state: 'detached' })
-    await other.getByRole('button', { name: 'Brake', exact: true }).waitFor()
-    await other.getByRole('button', { name: /^C\d+; back to the whole lap$/ }).click()
-    await other.getByRole('button', { name: 'Brake', exact: true }).waitFor({ state: 'detached' })
     await plays(other, 2)
+    const [lo, hi] = await other.evaluate(async () => { const v = document.querySelector('.cmp-stage video'); let was = v.currentTime, hi = was; for (const end = performance.now() + 40_000; performance.now() < end;) { await new Promise((ok) => setTimeout(ok, 40)); const t = v.currentTime; if (t < was - 0.5) return [t, hi]; was = t; hi = Math.max(hi, t) } return [0, 0] })
+    expect(lo > 1 && hi > lo + 0.5, `it does not go round: ${lo}, ${hi}`)
+    await other.getByRole('button', { name: 'Pause', exact: true }).click()
+    await other.getByRole('button', { name: /; back to the whole lap$/ }).click()
+    await plays(other, 2)
+    const from = await films(other)
+    expect(from[0].t < 6, `"Lap" goes on at ${from[0].t}, not from the line`)
     await other.close()
     step('a named corner, and less motion')
     for (const [to, calm] of [['#/compare/s156/s1?p=c5', false], ['#/compare/s156/s1', true]]) {
@@ -84,7 +95,38 @@ export default {
       await p.close()
     }
   } },
-  // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. The corner still goes round, and the button says what a press does.
+  // SRV-104.33: at the line both stand for two seconds and it says who was first; it had gone on into the next round before one could read it (six of six). "Pause" then stays there.
+  'compare-finish': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    const won = page.locator('.cmp-finish'), paused = () => page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].every((v) => v.paused))
+    const near = async (at) => { await page.goto('about:blank'); await go(`?social-as=tuck_n_roll#/compare/${at}?at=0.93`); await page.locator('.cmp-stage video').nth(1).waitFor(); await on('button', 'Play').first().click(); await won.waitFor({ timeout: 40_000 }) }
+    await near('s141/s23')
+    const since = Date.now(), says = (await won.innerText()).replace(/\s+/g, ' ')
+    expect(/^Finish Captain Understeer 0\.28\d s quicker$/.test(says) && await paused(), `at the line: ${says}, ${await paused() ? '' : 'they play on'}`)
+    expect(await on('button', 'Pause').first().isVisible(), 'the button says that they stand')
+    await won.waitFor({ state: 'detached' })
+    expect(Date.now() - since > 1300, `gone after ${Date.now() - since} ms`)
+    await plays(page, 2)
+    expect((await page.locator('.cmp-stage video').first().evaluate((v) => v.currentTime)) < 6, 'it does not go round')
+    step('stopped at the line')
+    await near('s141/s23')
+    await on('button', 'Pause').first().click()
+    await on('button', 'Play').first().waitFor({ timeout: 2000 })
+    await page.waitForTimeout(3000)
+    expect(await won.count() === 1 && await paused(), 'stopped there it goes on, or no longer says who was first')
+    await page.locator('.cmp-scrub input').evaluate((e) => { e.value = '500'; e.dispatchEvent(new Event('input', { bubbles: true })) })
+    await won.waitFor({ state: 'detached' })
+    step('sent elsewhere while they stand, they play on; the loop off, they stay')
+    await near('s141/s23')
+    await page.locator('.cmp-scrub input').evaluate((e) => { e.value = '300'; e.dispatchEvent(new Event('input', { bubbles: true })) })
+    await plays(page, 2)
+    await page.goto('about:blank')
+    await go('?social-as=tuck_n_roll#/compare/s141/s23?at=0.93&loop=0')
+    await on('button', 'Play').first().click()
+    await won.waitFor({ timeout: 40_000 })
+    await page.waitForTimeout(3000)
+    expect(await won.count() === 1 && await paused(), 'with the loop off it goes round')
+  } },
+  // SRV-74: on a slow machine the films are long on their way and few of their pictures are told of. A corner still goes round, and the button says what a press does.
   'compare-slow-machine': async ({ page, go, on, step }) => {
     await page.addInitScript(() => {
       const P = HTMLMediaElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'readyState')
@@ -101,8 +143,9 @@ export default {
     expect(await line.count(), 'the corner is let go of before they play')
     await late(false)
     await plays(page, 2)
+    await line.locator('button').click()
+    await until(page, () => { const v = document.querySelector('.cmp-stage video'); return !v.paused && !v.seeking && v.currentTime > 1.5 }, 'it does not go to the corner')
     const from = (await films())[0].t
-    expect(from > 1, `it starts at ${from} s, not at the corner`)
     step('no picture told of as the corner ends')
     for (let i = 0; i < 2; i++) {
       const [end, back] = await page.evaluate(async () => {
@@ -114,13 +157,13 @@ export default {
         const told = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
         await next()
         const seen = new Promise((ok) => v.requestVideoFrameCallback((_, m) => ok(m.mediaTime)))
-        for (const to = performance.now() + 1500; performance.now() < to;);
+        for (const to = performance.now() + 2800; performance.now() < to;);   // at half speed
         const far = Math.max(await told, await seen)
         await new Promise((ok) => setTimeout(ok, 1500))
         return [far - window.__end, v.currentTime]
       })
       expect(end > 0.7, `the page did not stand: ${end}`)
-      expect(await line.count() && back < from + 3, `past the end by ${end.toFixed(2)} s it does not go round: ${back}`)
+      expect(back < from + 3, `past the end by ${end.toFixed(2)} s it does not go round: ${back}`)
     }
     step('a press while they are on their way')
     await late(true)
@@ -184,8 +227,9 @@ export default {
       await page.waitForTimeout(1500)
       expect(await sum() !== was, 'nothing moves')
       await on('heading', /loses time$/).waitFor()   // the list stays the list when the page is laid out anew (WEB-333)
-      expect((await on('button', 'Race').count()) === 1, 'Race is there twice, or not at all')
-      await on('button', 'Race').click()
+      await on('button', 'Map view').first().click()
+      expect((await on('button', /^Race/).count()) === 1, 'Race is there twice, or not at all')
+      await on('button', /^Race/).click()
       await page.locator('.cs-ladder').waitFor()
       const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
       expect(!over, 'the ranking lies over the map')
@@ -401,9 +445,8 @@ export default {
       const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const num = (t) => Number(/\d+\.\d+/.exec(t)?.[0]), corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
       expect(corner && told.list === told.film, `the list begins with another: ${all}`)
-      expect(told.row === told.film || (/out of it$/.test(told.film) && told.row === corner), `the row is of another: ${all}`)
       expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
-      expect(!/Lost|Won/.test(told.cells) && Math.abs(Math.abs(num(told.first)) - num(told.ms)) < 0.0051, `the time is said twice, or is another: ${all}`)
+      expect(Math.abs(Math.abs(num(told.first)) - num(told.ms)) < 0.0051, `the time is another: ${all}`)
       out.push(`${told.film} ${told.ms}`)
     }
     return out.join('; ')

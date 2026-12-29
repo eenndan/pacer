@@ -179,7 +179,8 @@ export interface LapTelemetry extends LapTrace {
 /** What a lap was, on its track in its class, when it was shared (WEB-102). Derived from the laps that
  *  exist, so a deleted lap counts for nothing, before or after. Equal times are neither. */
 export interface Honour {
-  /** Quicker than every earlier lap of the class there, or than every earlier one of the author's own. */
+  /** Quicker than every earlier lap of the class there, or than every earlier one of the author's own: a server counts those the reader may see, one's own all, so that one's best is one's best (SRV-102.9); a store of one machine
+   *  the public ones. */
   kind: 'record' | 'best'
   /** Seconds quicker than what stood; null: the first lap there (a first own lap is no 'best'). */
   byS: number | null
@@ -651,6 +652,8 @@ export interface Challenge {
   club?: { id: string; name: string; member: boolean }
   startsAt: number
   endsAt: number
+  /** Whoever made it ended it before its day. */
+  closed?: true
   state: ChallengeState
   /** How many have a lap in it. */
   drivers: number
@@ -708,6 +711,8 @@ export interface ActivityItem {
   /** With 'review-asked', from a server: the reader has answered it. */
   done?: true
   open?: Attach
+  /** With 'reviewed', from a server (SRV-97.20): nobody had asked for it, or it was put right since. */
+  review?: { offered?: true; changed?: true }
   /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
   corner?: { n: number; ms: number }
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */

@@ -1,7 +1,7 @@
 // What a request has: who asks, when, and the way to the database. Passed on, never kept in a module: an isolate answers many at once.
 import { SocialError, type User } from '../../web/src/social/contracts'
 import { kindOf, told } from './log'
-import { Sql, sql } from './sql'
+import { isFull, Sql, sql } from './sql'
 
 export interface Env {
   DB: D1Database
@@ -33,6 +33,10 @@ export interface Env {
   /** Days without a view after which only the small film stays, or only the cover; not set: never (domains/laps/films.ts). */
   FILMS_SMALL_AFTER?: string
   FILMS_COVER_AFTER?: string
+  /** Bytes a database holds at the most, where that is not D1's own (limit.ts `most`): for trying what happens near it. */
+  DB_MOST?: string
+  /** The migrations this Worker was made with, by name, a space between (scripts/release.mjs): before all are in the database nothing is answered (ready.ts). */
+  NEEDS?: string
 }
 export interface Me { id: string; user: User; /** Staff may see reports and hide things. */ staff: boolean; /** When the account was made. */ since: number }
 
@@ -46,6 +50,8 @@ export class Ctx {
   shut: Ctx | null = null
   /** Whose Activity something was laid into (news.ts `say`). */
   readonly told = new Set<string>()
+  /** The same, where it is of a moment before this one, by which it could not be found again (hears.ts `toldNow`). */
+  readonly surely = new Set<string>()
   constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null, private readonly laid: (q: Sql) => Sql = (q) => q) {}
   /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it, but to one who looks at their own page as others see it: `laid` is what each statement is made into then (look.ts). */
   as(me: Me | null, laid?: (q: Sql) => Sql): Ctx { return new Ctx(this.env, me, this.req, this.exec, null, laid) }
@@ -64,14 +70,17 @@ export class Ctx {
   /** Bytes the question came with, and what of them was counted before it was answered (limit.ts `layIn`). */
   came = 0
   taken = 0
+  /** Nothing is asked to be saved: what is written on the way (what was worked out, for the next who asks) may stay away where the database is full, and the answer comes all the same (SRV-102). */
+  reads = false
+  private async spared<R>(p: Promise<R>, none: R): Promise<R> { try { return await p } catch (e) { if (this.reads && isFull(e)) return none; throw e } }
   private at = (was: Sql): D1PreparedStatement => { const q = this.laid(was); return this.env.DB.prepare(q.text).bind(...q.args) }
   private took<R extends D1Result>(q: Sql, r: R): R { this.read += r.meta.rows_read; this.wrote += r.meta.rows_written; this.size = r.meta.size_after; if (r.meta.changes && OWN.test(q.text)) this.stored += [...new Set(q.args)].reduce<number>((n, x) => n + (typeof x === 'string' ? x.length > 500 ? new TextEncoder().encode(x).length : x.length : 0), 0); if (this.env.STAGE === 'local') this.cost.push([r.meta.rows_read, r.meta.rows_written, r.meta.duration, q.text]); return r }
   async all<T>(q: Sql): Promise<T[]> { return this.took(q, await this.at(q).all<T>()).results }
   async one<T>(q: Sql): Promise<T | null> { return (await this.all<T>(q))[0] ?? null }
   /** Rows changed. */
-  async run(q: Sql): Promise<number> { return this.took(q, await this.at(q).run()).meta.changes }
+  async run(q: Sql): Promise<number> { return this.spared(this.at(q).run().then((r) => this.took(q, r).meta.changes), 0) }
   /** All or nothing, in this order: whatever belongs together goes through here. Answers with the rows changed by each. */
-  async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? (await this.env.DB.batch(qs.map(this.at))).map((r, i) => this.took(qs[i]!, r).meta.changes) : [] }
+  async batch(qs: readonly Sql[]): Promise<number[]> { return qs.length ? this.spared(this.env.DB.batch(qs.map(this.at)).then((all) => all.map((r, i) => this.took(qs[i]!, r).meta.changes)), qs.map(() => 0)) : [] }
   /** After the answer is out. What fails there is logged. */
   later(p: Promise<unknown>): void { this.exec.waitUntil(p.catch((e) => this.failed('later', e))) }
   /** Counted for staff, by the hour (health.ts). `what`: a name of ours (log.ts `nameOf`). Where that itself fails there is the log. */

@@ -60,8 +60,9 @@ jobs:
             did=$([ -z "$run" ] || gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' || true)
             if grep -qx build <<< "$did"; then web=false; fi
             if grep -qx core <<< "$did"; then core=false; fi
-            if grep -qx server-rest <<< "$did"; then rest=false; fi
-            if grep -qx server <<< "$did"; then server=false; fi
+            if grep -qx server-rest <<< "$did" && grep -qx server-trouble <<< "$did"; then rest=false; fi
+            if grep -qx server-contract <<< "$did"; then contract=false; fi
+            if grep -qx 'server (1)' <<< "$did" && grep -qx 'server (2)' <<< "$did"; then server=false; fi
             echo "The files of $head, whose run ${run:-was not green} did: ${did//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           printf 'web=%s\ncore=%s\nrest=%s\ncontract=%s\nserver=%s\nonline=%s\n' "$web" "$core" "$rest" "$contract" "$server" "$online" | tee -a "$GITHUB_OUTPUT"
@@ -82,8 +83,12 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.server == 'true' }}
     runs-on: ubuntu-latest
-    # Eight were no longer enough (SRV-99): web/main itself was cut off at e38c2c9, with nothing wrong.
+    # On two machines (SRV-94): one took 8.6 minutes, then 10, then was cut off at these twelve, with nothing wrong. `what` above asks for each part by its name.
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     env:
       WRANGLER_SEND_METRICS: 'false'
       PACER_SERVER: http://127.0.0.1:8814
@@ -104,7 +109,7 @@ jobs:
         run: |
           node scripts/dev.mjs --no-build --port 8814 --state "$RUNNER_TEMP/state" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 90); do curl -sf -o /dev/null "$PACER_SERVER/" && break; sleep 1; done
-          NODE_NO_WARNINGS=1 npm run try
+          NODE_NO_WARNINGS=1 npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}
       - run: tail -200 "$RUNNER_TEMP/server.log"
         if: failure()
 
@@ -147,10 +152,53 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run conditions --prefix server
       # The owner's texts and the least age in signing in, with made-up ones (SRV-22).
       - run: NODE_NO_WARNINGS=1 npm run texts --prefix server
-      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
-      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # No question comes to read more of a store of 3,000 drivers than it did (SRV-99).
       - run: NODE_NO_WARNINGS=1 npm run most --prefix server
+
+  # What the pages are promised, asked of the real server: a server and a browser for each case (SRV-102). No job did, and three cases were red on web/main for a day before somebody ran it by hand.
+  server-contract:
+    needs: what
+    if: ${{ needs.what.outputs.server == 'true' || needs.what.outputs.contract == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: npm run contract --prefix web -- --target server
+
+  # What `server-rest` had no more minutes for: together they came to ten on a usual machine, and it has eight (SRV-94, SRV-102).
+  server-trouble:
+    needs: what
+    if: ${{ needs.what.outputs.rest == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix web && npm ci --prefix server
+      - run: node online/build.mjs
+        working-directory: web
+      # What becomes of films nobody looks at, on a server where it is set (SRV-44).
+      - run: NODE_NO_WARNINGS=1 npm run films --prefix server
+      # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
+      - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
 
   # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
   # longer ones those that look at what is changed, on two machines; on a push to web/main and main all of them, on four: each with a machine to itself, for several work out films to a time. A walk's own server and state are its runner's.
@@ -326,7 +374,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

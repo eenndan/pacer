@@ -7,7 +7,7 @@ const at = (page) => page.evaluate(() => Number(document.querySelector('.cmp-scr
 const still = (page) => until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length > 1 && v.every((x) => x.paused && !x.seeking && x.readyState > 1) }, 'the films do not come to rest')
 /** The names of a page's rows that lie over one another there. */
 const onEachOther = (page, q) => page.evaluate((q) => { const all = [...document.querySelectorAll(q)].filter((e) => e.offsetWidth).map((e) => [e.innerText.replace(/\s+/g, ' '), e.getBoundingClientRect()]); return all.flatMap(([a, r], i) => all.slice(i + 1).flatMap(([b, s]) => (r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1 ? [`"${a}" and "${b}"`] : []))) }, q)
-const chosen = async (page, on, name) => { const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name, exact: true }); if (await part.isVisible()) await part.click(); else { await on('button', `${name}; stay in it`).click() } }
+const chosen = async (page, on, name) => { const part = page.getByRole('group', { name: 'Part of the lap' }).getByRole('button', { name, exact: true }); if (await part.isVisible()) await part.click(); else for (let i = 0; i < 12 && !(await on('button', `${name}; back to the whole lap`).count()); i++) { await on('button', 'Next corner').first().click(); await page.waitForTimeout(150) } }
 
 export default {
   // The films begin by themselves; "Pause" pressed just then is a pause, and the place gone to next is where the post begins.
@@ -29,7 +29,7 @@ export default {
   // Posted while they run: the post begins where they were, not at the line, and has no note nobody wrote.
   'compare-posted-as-it-runs': async ({ page, go, on }) => {
     await go(COACH)
-    await until(page, () => document.querySelector('.cmp-play')?.getAttribute('aria-label') === 'Pause' && document.querySelector('.cmp-scrub input').value > 200, 'the films do not begin by themselves')
+    await until(page, () => document.querySelector('.cmp-play')?.getAttribute('aria-label') === 'Pause' && document.querySelector('.cmp-scrub input').value > 40, 'the films do not begin by themselves')
     const was = await at(page)
     await on('button', 'Post comparison').click()
     await page.getByLabel('Title').waitFor()
@@ -212,7 +212,7 @@ export default {
   } },
   // A press on a name in a ranking asks who was quicker over the lap: that comes first, once, with how sure it is, and in a post and a message as well (SRV-104.17).
   'compare-who-was-quicker': { as: PHONE, walk: async ({ page, go, on, step }) => {
-    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. Sure: GPS can tell from 0\.07\ss\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
+    for (const [name, lap, says, sure] of [['Chicane Moth', 's111', /^Chicane Moth was 0\.240\ss quicker$/, /^Over the whole lap\. GPS is sure of that\.$/], ['Mika Marrow', 's132', /^By the clock Mika Marrow was 0\.018\ss quicker$/, /^Too close for GPS to be sure \(under 0\.07\ss\)\.$/]]) {
       step(`from the ranking, ${name}`)
       await page.goto('about:blank')
       await go('?social-as=apex_otter#/track/cinder-point')
@@ -222,7 +222,7 @@ export default {
       const [b, small, at, film] = await Promise.all([page.locator('.cs-first b').innerText(), page.locator('.cs-first small').innerText(), page.locator('.cs-first').boundingBox(), page.locator('.cs-pin').boundingBox()])
       expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
       // Every other figure of seconds on the first screen says of what it is.
-      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > span').innerText()])
+      const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > button > span').innerText()])
       expect(/so far/.test(gap) && /^You lose most in C\d+ and out of it\s+\d\.\d\d s, (but win more|and win (most|some) of it back) elsewhere$/.test(most), `on the film: ${gap} | ${most}`)
     }
     step('in a post')

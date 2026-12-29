@@ -5,13 +5,16 @@ import { checkHere, checkPage, tooFast } from './check'
 import { clean } from './cron'
 import { Ctx, type Env } from './ctx'
 import { community, more, social } from './domains'
-import { FILE, FREE, admit, charge, dear, layIn, limit, writes } from './limit'
+import { FILE, FREE, NO_ROOM, admit, charge, dear, layIn, limit, writes } from './limit'
 import { ASKS_LINES, READS_WHOLE, packing } from './lines'
+import { toldNow } from './hears'
 import { tell } from './live'
 import { LOOKS, lookOf, only } from './look'
 import { nameOf } from './log'
 import { media, takeBlob } from './media'
 import { inTheClear, shutHere } from './ready'
+import { isFull } from './sql'
+import { callIfStopped } from './health'
 import { WithCookie, whoAsks } from './session'
 import { argsOf } from './wire'
 
@@ -43,6 +46,8 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   if (typeof f !== 'function') throw new SocialError('not-found', 'There is no such question.')
   const path = url.pathname.slice(5)
   const seen = lookOf(c, path)
+  c.reads = !writes(path) || path === 'more/account/takeOut'
+  for (const x of [seen, c.shut]) if (x) x.reads = c.reads
   await admit(c, { free: FREE.has(path) && !seen, writes: writes(path) })
   const args = await argsOf(c, c.req)
   await dear(c, path, args)
@@ -50,7 +55,7 @@ async function answer(c: Ctx, url: URL): Promise<Response> {
   const from = Date.now(), v = await (f as (c: Ctx, ...args: unknown[]) => Promise<unknown>)(seen ?? c, ...args).finally(() => { if (seen) c.add(seen) }), took = Date.now() - from
   if (took > SLOW_MS) c.count('slow', nameOf(url.pathname), took)
   if (c.me && kind === 'social' && OTHER.has(a!)) tell(c, [c.who], { names: ['reader'] })
-  if (c.told.size) tell(c, c.told, { names: ['activity'] })
+  if (c.told.size) c.later(toldNow(c).then((who) => tell(c, who, { names: ['activity'] })))
   // For scripts/cost.mjs: what each statement cost, and in full where that is asked (for its plan). There is none but on a developer's machine (ctx.ts).
   const cost: Record<string, string> = c.cost.length ? { 'X-Cost': JSON.stringify([...c.cost.slice(0, 60), ...(c.cost.length > 60 ? [c.cost.slice(60).reduce((n, x) => [n[0] + x[0], n[1] + x[1], n[2] + x[2], 'the rest'], [0, 0, 0, ''])] : [])].map(([r, w, t, q]) => [r, w, t, q.replace(/[^ -~]+/g, ' ').slice(0, 90)])) } : {}
   // An answer too long to be held at once (account/leave.ts), or put together already.
@@ -78,10 +83,13 @@ export default {
     try {
       c = await whoAsks(env, req, exec)
       const file = url.pathname.startsWith('/media/')
+      if (file) c.reads = true
+      callIfStopped(c)
       try { return file ? await media(c, url.pathname.slice(7)) : await answer(c, url) } finally { charge(c, file ? FILE : 0) }
     } catch (e) {
       if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
       c.failed(nameOf(url.pathname), e)
+      if (isFull(e)) return json({ error: { code: 'forbidden', message: NO_ROOM } }, STATUS.forbidden)
       return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)
     }
   },

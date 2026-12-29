@@ -53,6 +53,14 @@ try {
     await on('button', 'Write to all 3').click(); await sheet.locator('.pp-row', { hasText: h('eve') }).click(); await sheet.getByRole('textbox', { name: 'Message' }).fill('Bring gloves.'); await sheet.getByRole('button', { name: 'Send to 2' }).click(); await sheet.waitFor({ state: 'detached' })
     await page.waitForTimeout(1500); await page.reload(); await rows.nth(1).getByText('Which tyre pressure on Saturday?').waitFor()
   })
+  await line('a line for each goes to them alone, once, also where one takes none; and Enter in it sends nothing', async () => {
+    await on('button', 'Write to all 3').click(); await sheet.getByRole('textbox', { name: 'Message' }).fill('At ten past six'); await on('button', 'Add a line for each').click()
+    const own = (x) => sheet.getByRole('textbox', { name: `Only for ${h(x)}` }); await own('mia').fill('Yours is C6.'); await own('mia').press('Enter'); await own('jon').fill('Yours is C3.'); await shot('lines'); await sheet.getByRole('button', { name: 'Send to 3' }).click()
+    await sheet.getByRole('alert').getByText(`Not sent to ${h('eve')}`).waitFor(); await sheet.getByRole('button', { name: `Send to ${h('eve')}` }).click(); await sheet.getByRole('alert').waitFor(); await page.waitForTimeout(900); await sheet.getByRole('button', { name: 'Close' }).click()
+    const said = await Promise.all([mia, jon].map(async (p) => { const t = (await p.ask('community/messages/threads')).items.find((x) => x.people[0]?.handle === h('rob')); return (await p.ask('community/messages/messages', t.id)).items.map((m) => m.text).filter((x) => /ten past six|Yours/.test(x)) }))
+    // Shut and opened again, the words are there; the next line begins without them.
+    await page.reload(); await rows.nth(2).waitFor(); return JSON.stringify(said) === JSON.stringify([['At ten past six. Yours is C6.'], ['At ten past six. Yours is C3.']]) || JSON.stringify(said)
+  })
   await line('answered, it waits no more', async () => { const t = (await rob.ask('community/messages/threads')).items.find((x) => x.people[0].handle === h('jon')); await rob.ask('community/messages/send', t.id, { key: `drivers-a-${salt}`, text: '0.6, cold.' }); await page.waitForFunction(() => document.querySelectorAll('.dv').length === 3 && !document.body.innerText.includes('Which tyre pressure')) })
   await line('two of them beside each other', async () => { await on('button', 'Compare two of them').click(); await rows.nth(1).getByRole('button').click(); await rows.nth(0).getByRole('button').click(); await page.waitForURL(/#\/compare/) })
   await line('off the list again from the driver’s own page', async () => { await go(`#/u/${h('eve')}`); await on('button', /^More about/).first().click(); await sheet.getByText('Take off my drivers').click(); await page.getByText(`${h('eve')} is off your list`).waitFor(); return (await rob.ask('community/drivers/myPeople')).length === 2 })
@@ -62,9 +70,10 @@ try {
     await page.getByText(/^Where should mia_.* begin\? Choose a corner, then send\.$/).waitFor(); await shot('where'); return !(await mia.ask('community/reviews/reviewRequest', q.id)).reviews.length || 'it went out'
   })
   await line('and what the line says is where it begins', async () => {
-    await on('textbox', 'The review in one line').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
+    await on('textbox', 'The review in one sentence').fill('Turn 2 first'); await page.getByText(/reads “C2: work on this first”/).waitFor(); await on('button', 'Send review, 1 note').click(); await page.locator('.rv-went').waitFor()
     const { reviews } = await mia.ask('community/reviews/reviewRequest', q.id); return reviews[0].first === 2 || String(reviews[0].first)
   })
+  await line('what they were told stands with them, and of who was told nothing that too', async () => { await go('#/drivers'); await page.reload(); await rows.nth(0).getByText(/^C2, told .*: no lap you can see since$/).waitFor(); await rows.nth(1).getByText('No review from you yet').waitFor(); await shot('told') })
   await line('nobody on it, and a review written: the way is there all the same, and goes where it is not wanted', async () => {
     for (const x of ['mia', 'jon']) await rob.ask('community/drivers/keepDriver', h(x), false)
     await go('#/me'); await way().getByText('Those you look after, on one page').waitFor(); await way().click(); await on('button', 'Not for me').click(); await page.locator('.myt li').first().waitFor(); await page.waitForTimeout(900); return !(await way().count()) || 'it is there still'

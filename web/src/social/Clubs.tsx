@@ -142,13 +142,15 @@ function OneClub(props: { id: string; q?: string }) {
       </div>
       <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
-        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? <Skeleton h={230} radius={18} /> : fresh ? <Result {...is} /> : null}
+        {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
+        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <Skeleton h={230} radius={18} /> : null) : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
-        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates and its news.</p> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
-        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">On now</h2></div><ChallengeList list={on} club /></section> : null}
+        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div><ChallengeList list={on} club /></section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
+      {tab === 'results' && over.length ? <section aria-labelledby="cl-over"><h2 id="cl-over">Challenges that ended</h2><ChallengeList list={over} club state /></section> : null}
       {tab === 'ranking' ? <section aria-labelledby="cl-board"><div class="bd-top"><h2 id="cl-board">Best laps of all time</h2>{import.meta.env.VITE_ONLINE ? <span class="k-meta">public laps</span> : null}</div><Board club={club} me={me} q={props.q} /></section> : null}
       {tab === 'drivers' ? (
         <section aria-labelledby="cl-who">
@@ -161,7 +163,7 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-ch">
           <div class="bd-top"><h2 id="cl-ch">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>
           {on.length ? <ChallengeList list={on} club /> : <p class="k-meta">{over.length ? 'None running.' : 'None yet.'}</p>}
-          {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
+          {over.length ? <a class="k-btn small" href={to.club(club.id, 'tab=results')}>{over.length} finished</a> : null}
         </section>
         {is ? <Corners h={is.h} /> : <Skeleton h={300} radius={18} />}
         <section aria-labelledby="cl-laps">

@@ -90,7 +90,7 @@ function useMedia(m: MediaQueryList): boolean {
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
-const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
+const sends = () => import('../compare/SendTop'), tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
@@ -120,7 +120,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const page = useRef<HTMLDivElement>(null), show = (tab: Tab) => { st.set({ tab }); requestAnimationFrame(() => { const [row, pin] = ['.k-tabs', '.cs-pin, .cs-hold'].map((q) => page.current?.querySelector<HTMLElement>(q)); if (!row || !pin) return; const s = getComputedStyle(pin); scrollTo({ top: scrollY + row.getBoundingClientRect().top - (s.position === 'sticky' ? pin.offsetHeight + (parseFloat(s.top) || 0) : 0), behavior: gently() }) }) }
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
-  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: isPhone ? 96 : 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
+  const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -129,7 +129,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div ref={page} class="cs cs-phone" data-tips={tips || undefined} data-short={low || undefined}>
         {from}
         <Tray st={st} bare />
-        {two ? <First st={st} /> : null}
+        {two ? <div class="cs-top" data-send={!slots.some((x) => x.local) || undefined}><First st={st} /><Later key="send" quiet load={sends} with={{ st }} /></div> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
         {under}
         {tip}

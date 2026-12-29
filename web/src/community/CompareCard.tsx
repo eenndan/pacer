@@ -16,7 +16,7 @@ import { firstCorner } from '../compare/walk'
 import { factsOf, keyCorner, lossLine, type Facts } from './facts'
 import { CornerMap, cornerAt } from './CornerMap'
 import { Shot } from './Shot'
-import type { Attached } from './types'
+import { seatsOf, type Attached } from './types'
 import './CompareCard.css'
 
 export interface CompareCardProps {
@@ -105,6 +105,8 @@ export function CompareCard(props: CompareCardProps) {
   if (of.ref.kind === 'collection') return <div class={`cc ${look} set ${props.class ?? ''}`}><div class="cc-media"><Shot post={a} ratio="16:9" /></div><a class="cc-open" href={href} onClick={open}><b>{of.title}</b><span class="k-meta">{of.laps.length < 6 ? `Collection · ${of.laps.length} ${of.laps.length === 1 ? 'lap' : 'laps'}` : 'Collection' /* a message brings six of them at most (server, talk/attach.ts) */}</span></a></div>
   const meant = at === undefined ? undefined : cornerAt(f, at, (b ?? a).trace.lengthM)
   const called = (p: LapPost) => (props.sent ? p.author.name : nameOf(p)), names = b ? (two(b, a, called, [1, seat + 1]).reverse() as [string, string]) : undefined
+  // Three were sent, and the card had two of them and a word on who had won (SRV-101): as many as there are, in their places on the table.
+  const all = b && !of.gone && of.more?.length && of.more.length === more && of.ref.kind === 'compare' ? seatsOf(of.ref).flatMap((id) => [a, b, ...of.more!].find((p) => p.id === id) ?? []) : null, title = all && `${all.length} laps at ${a.track.name}`
   const key = meant && f ? lossLine(f, meant, names) : at !== undefined ? a.track.name : f && !f.level ? keyCorner(f, lead.current, names) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${placed ? 'placed' : ''} ${props.class ?? ''}`}>
@@ -112,10 +114,10 @@ export function CompareCard(props: CompareCardProps) {
         {b ? <PairMap small={look === 'row'} seat={seat} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <>{placed ? <CornerMap post={a} f={f} failed={failed} atM={at!} small={look === 'row'} foot={look === 'tile' ? 0.26 : 0} /> : <Shot post={a} ratio="16:9" />}{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={(e) => { e.stopPropagation(); play(!playing) }}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
       </div>
-      <a class="cc-open" href={href} onClick={open} aria-label={b ? `${resultOf(b, a, { names: two(b, a, called, [1, seat + 1]) }).says}. Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
-        {b ? <Result a={a} b={b} called={called} no={[1, seat + 1]} /> : null}
-        <span class="cc-sides">{b ? <><Side p={b} other={a} slot={0} sent={props.sent} /><Side p={a} other={b} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : f.compared.rest) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
+      <a class="cc-open" href={href} onClick={open} aria-label={title ? `${title}: ${all!.map((p) => `${called(p)}, ${p.lapTimeS.toFixed(3)} s`).join('; ')}` : b ? `${resultOf(b, a, { names: two(b, a, called, [1, seat + 1]) }).says}. Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
+        {title ? <b class="cc-many">{title}</b> : b ? <Result a={a} b={b} called={called} no={[1, seat + 1]} /> : null}
+        <span class={`cc-sides ${all ? 'many' : ''}`}>{all ? all.map((p, i) => <Side key={p.id} p={p} slot={i} sent={props.sent} />) : b ? <><Side p={b} other={a} slot={0} sent={props.sent} /><Side p={a} other={b} slot={seat} sent={props.sent} /></> : <Side p={a} time={look === 'row'} />}</span>
+        {all ? null : b || look === 'row' ? <span class="cc-line k-meta">{b ? (failed ? a.track.name : f ? key ?? (f.level ? a.track.name /* the sentence says it */ : f.compared.rest) : ' ') : `${a.track.name} · ${a.vehicleClass}`}{more ? ` · and ${more} more ${more === 1 ? 'lap' : 'laps'}` : null}</span> : null}
       </a>
     </div>
   )

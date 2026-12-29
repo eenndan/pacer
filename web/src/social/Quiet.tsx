@@ -1,5 +1,6 @@
 // What shows in Activity (SRV-101): somebody back after three weeks looked for it in Settings and there was only a club's own Mute. A part that is off is left out of the list, of the count on
 // the bell and of what is said while a page is open; it is put away, not lost: on again, it is there. The same on every device they sign in on (web/online/mine.ts).
+import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
@@ -13,7 +14,7 @@ const SENT_MS = 2500
 /** Said here after a change, and by online/mine.ts when another device made one. */
 export const HEARD = 'pacer-mine'
 const NAMES: Record<Part, [string, string]> = {
-  race: ['Racing', 'Who went past you, records, goals, duels and days'], talk: ['Talk', 'Comments, replies, mentions and reviews'], laps: ['Likes', 'And reactions along your laps'], who: ['Followers', 'Who follows you'], club: ['Club news', 'Of every club you are in. One alone is muted on its page'],
+  race: ['Racing', 'Who went past you, also in a challenge; records, goals, duels and days'], talk: ['Talk', 'Comments, replies, mentions and reviews'], laps: ['Likes', 'And reactions along your laps'], who: ['Followers', 'Who follows you'], club: ['Club news', 'Of every club you are in. One alone is muted on its page'],
 }
 const all = PARTS.filter((p) => p !== 'club' || import.meta.env.VITE_ONLINE)
 export function Parts() {
@@ -32,7 +33,7 @@ export function Parts() {
 const DAY = 864e5, TIMES: [number, string][] = [[7, 'A week'], [14, 'Two weeks'], [30, 'A month']]
 /** The end of that day, so that it is over in a morning and not in the middle of one. */
 const ends = (days: number): number => new Date(Date.now() + days * DAY).setHours(23, 59, 59, 0)
-const day = (at: number): string => new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const day = (at: number): string => new Date(at).toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'short' })
 function useAway(): [number | null, (days: number | null) => void] {
   const [until, set] = useState(awayUntil)
   useEffect(() => { const read = () => set(awayUntil()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])

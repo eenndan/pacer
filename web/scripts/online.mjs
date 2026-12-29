@@ -26,6 +26,7 @@ import { byFile, reads, within } from './reads.mjs'
 const WALKS = {
   again: { s: 100, bare: true },
   another: { s: 45 },
+  anylap: { s: 25 },
   answered: { s: 30 },
   badline: { s: 40, bare: true },
   badlines: { s: 510, bare: true, of: 'badline', args: ['--all'] },
@@ -38,6 +39,7 @@ const WALKS = {
   day: { s: 32 },
   dayfound: { s: 60 },
   drivers: { s: 30 },
+  righted: { s: 30 },
   due: { s: 15 },
   duel: { s: 11 },
   eyes: { s: 24 },
@@ -65,7 +67,7 @@ const WALKS = {
   nextdrive: { s: 40 },
   notices: { s: 44 },
   outlasts: { s: 82 },
-  outside: { s: 45 }, race: { s: 40 }, person: { s: 45, own: true },
+  outside: { s: 45 }, race: { s: 75 }, clubdays: { s: 40 }, contests: { s: 15 }, person: { s: 45, own: true },
   pictures: { s: 116 },
   placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },
@@ -79,7 +81,8 @@ const WALKS = {
   signout: { s: 13 },
   tabs: { s: 29 },
   together: { s: 233, empty: true },
-  told: { s: 28 },
+  told: { s: 45 },
+  'told-late': { s: 55, of: 'told', args: ['--late'] },
   two: { s: 40 },
 }
 /** What is no walk to be run by itself, and why. */

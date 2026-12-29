@@ -4,11 +4,15 @@ import { swPlugin } from './scripts/sw-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { cspPlugin } from './scripts/csp-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
+import { workerPlugin } from './scripts/worker-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
 import { chunkPlugin } from './scripts/chunk-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { textPlugin } from './scripts/text-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { hoverPlugin } from './scripts/hover-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { cutPlugin } from './scripts/cut-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { iconPlugin } from './scripts/icon-plugin.mjs'
 
@@ -31,7 +35,8 @@ export default defineConfig({
   // Text sizes in rem, from the px of the sources (WEB-278).
   // A :hover only where there is a mouse (SRV-76).
   // The icons the first screen does not name come with what names them (SRV-96).
-  plugins: [iconPlugin(), textPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
+  // The workers of films are of this build, and share its files (SRV-96).
+  plugins: [workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
@@ -46,11 +51,12 @@ export default defineConfig({
     // A chunk names what it uses itself, and not all that brings with it as well (SRV-89): Rollup's way to have those come sooner, 6,000 names, 81 KB of
     // the page gzipped. Here they come at once anyway: index.html names the first page's, chunk-plugin.mjs asks for each later one's.
     // Preact in one: its smallest part, 291 bytes, was a file of its own that some 200 others each named in a line, 5 KB of them gzipped (SRV-94).
-    rollupOptions: { output: { hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\//.test(id) ? 'preact' : undefined), onlyExplicitManualChunks: true } },
+    // With it two small ones that nearly every page brings: as files of their own they cost 0.5 KB of the first load, most of it names (SRV-105).
+    // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
+    rollupOptions: { output: { hoistTransitiveImports: false, manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : /\/node_modules\/preact\/(dist|hooks|jsx-runtime)\/|\/src\/kit\/(lang|back)\.ts$/.test(id) ? 'preact' : id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
-  // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
-  worker: { format: 'es', rollupOptions: { output: { manualChunks: (id) => (id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined) } } },
+  worker: { format: 'es' },
   server: { headers: isolation },
   preview: { headers: isolation },
 })

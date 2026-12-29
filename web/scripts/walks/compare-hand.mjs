@@ -100,9 +100,10 @@ export default {
     expect(chips.length === 3 && new Set(chips.map((c) => c.replace(/^\d\s*/, ''))).size === 3, `the laps are called ${chips.join(' | ')}`)
     step('metres')
     const seen = async (at) => { const bad = await page.evaluate(() => { const o = [...window.__drawn], w = document.createTreeWalker(document.querySelector('.cs'), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) o.push(n.data); return o.filter((t) => /km\/h|\d\s?k?m$|\d\s?k?m[ .,)]/.test(t)) }); expect(!bad.length, `${at}: ${bad.join(' | ')}`) }
-    for (const t of as ? ['Losses', 'Map', 'Charts', 'Corners'] : ['Quicker', 'Gain', 'Speed', 'Lines']) {
-      await on('radio', t).first().click()
-      if (t === 'Map') await on('radio', 'Lines').first().click()
+    for (const t of as ? ['Losses', 'Map', 'Charts', 'Corners'] : ['Who is quicker where', 'Time lost and won', 'Speed', 'Lines driven']) {
+      const show = async (name) => { await on('button', 'Map view').first().click(); await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) }).click() }
+      if (as) await on('radio', t).first().click(); else await show(t)
+      if (t === 'Map') await show('Lines driven')
       await page.waitForTimeout(500)
       await seen(t)
     }
@@ -191,13 +192,13 @@ export default {
     await go('#/compare/s156/s1')
     await page.locator('.cs-most').getByText(/ loses? most in C2/).first().waitFor()
     await on('button', 'Next corner').first().tap()
-    await on('button', 'C3; back to the whole lap').waitFor()
+    await on('button', 'C1; back to the whole lap').waitFor()
     await page.evaluate(() => { window.__late = false })
     await page.waitForTimeout(1500)
     const [line, at, ends] = await page.evaluate(() => { const r = document.querySelector('.cmp-scrub input'); return [document.querySelectorAll('.cs-most').length, Number(r.value), [Number(r.min), Number(r.max)]] })
-    expect(!line, 'the line over the films is still of the corner before')
+    expect(!line, 'the line over the films is still there')
     const seen = await page.evaluate(async () => { const v = document.querySelector('.cmp-stage video'), out = []; for (let i = 0; i < 20; i++) { out.push(v.currentTime); await new Promise((ok) => setTimeout(ok, 100)) } return Math.min(...out) })
-    expect(seen > 7, `the film plays from ${seen.toFixed(1)} s, C3 begins at 9.4`)
+    expect(seen > 1.5, `the film plays from ${seen.toFixed(1)} s, C1 begins at 2.4`)
     // And another place of the lap, by the bar.
     await page.goto('about:blank')
     await go('#/compare/s156/s1')
@@ -218,12 +219,14 @@ export default {
     const row = sheet.locator('.cp-row').nth(1)
     await row.waitFor()
     await page.waitForTimeout(400)
-    const was = Math.round((await row.boundingBox()).y)
+    const was = Math.round((await row.boundingBox()).y), all = () => sheet.locator('.cp-row').evaluateAll((l) => l.filter((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight }).map((e) => `${e.dataset.key} ${Math.round(e.getBoundingClientRect().top / 4)}`).join()), were = await all()
     await row.tap()
     await sheet.getByText('A video without telemetry').waitFor({ state: 'attached' })
     await page.waitForTimeout(1200)
     const now = await sheet.locator('.cp-row[aria-pressed=true]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))
     expect(now.some((y) => Math.abs(y - was) <= 4), `the lap that was pressed at ${was} is at ${now}`)
+    // And so do the others, one of which is pressed next (SRV-101: three of six got the one that slid under the thumb).
+    expect(await all() === were, `another lap stands under the thumb: ${were} became ${await all()}`)
     step('the same lap in a second list, and taken back')
     await sheet.locator('.cp-row[aria-pressed=true]').first().tap()
     await sheet.getByText('Pick the first lap').waitFor()
@@ -274,7 +277,7 @@ export default {
     const at = await table()
     await on('button', 'Send').first().click()
     const sheet = on('dialog', 'Send')
-    await sheet.getByText('and 1 more lap').waitFor()
+    await sheet.getByText(/^3 laps at /).waitFor()
     await sheet.getByRole('button', { name: /^Copy link/ }).click()
     await page.waitForFunction(() => window.__copied)
     const link = await page.evaluate(() => window.__copied)

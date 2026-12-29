@@ -1,18 +1,19 @@
 // What became of it (WEB-220): the asker's quickest lap since, against the one it was about, over the lap and in the corners that were named (SRV-97.8).
+import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { factsOf, type Facts as Pair } from '../community/facts'
 import { lapsOf } from '../community/reader'
 import type { ReviewRequest } from '../community/types'
 import { lapLevel } from '../compare/level'
 import { Icon } from '../kit/Icon'
-import { openSendTo } from '../messages/SendTo'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
-import { secs, thanSaid } from '../social/quicker'
+import { thanSaid } from '../social/quicker'
 import { to } from '../social/routes'
 import { chartOf } from '../social/strive'
 import { lineOf } from '../social/ui'
+import { openAsk } from './AskSheet'
 import { sinceOf } from './since'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true })
@@ -27,18 +28,18 @@ export default function After(props: { q: ReviewRequest }) {
   if (!got) return null
   const { f, is, was } = got, at = (atM: number) => { const s = atM / q.lap.trace.lengthM; return f.compared.rows.find((r) => s >= r.enter - 0.01 && s <= r.exit + 0.01)?.n ?? [] }, /** What was advised before it was driven. */ gave = q.reviews.filter((v) => v.at < is.createdAt), firsts = [...new Set(gave.map((v) => v.first))]
   const spoke = [...new Set([...firsts, ...gave.flatMap((v) => v.notes.filter((n) => n.kind === 'try').flatMap((n) => at(n.atM)))])], rows = spoke.flatMap((n) => f.compared.rows.find((r) => r.n === n) ?? [])
-  // With words that can be changed: sent at once it went without the question one had, and a second message had to follow (SRV-97.11).
-  const show = () => { const v = gave.at(-1)!, far = was.lapTimeS - is.lapTimeS; void openSendTo({ kind: 'compare', a: is.id, b: q.lap.id, ...(rows[0] ? { at: { atM: Math.round(rows[0].apex * q.lap.trace.lengthM) } } : {}) }, undefined, v.by.handle, `My quickest since your review${far >= lapLevel(is, was) ? `, ${secs(far)} quicker` : ''}. `).catch(oops) }
+  // The lap of now goes to whoever advised, as a question of its own: "Show it" sent a comparison into the chat, and two of two were not sure that it had asked for anything (SRV-97.16). What is no better there is marked.
+  const next = async () => { const { by } = gave.at(-1)!, theirs = await api.userLaps(by.handle, null, 100, { trackId: q.lap.track.id }).then((p) => p.items.filter((l) => l.vehicleClass === is.vehicleClass && l.conditions === is.conditions && l.visibility !== 'private').sort((a, b) => a.lapTimeS - b.lapTimeS)[0], () => undefined); await openAsk({ since: true, lap: is.id, to: by.handle, corners: rows.filter((r) => r.dMs > -r.levelMs).slice(0, 3).map((r) => r.n), ...(theirs ? { vs: theirs.id } : {}) }) }
   return (
     <section class="rb" aria-label="Did it work?">
       <h2 class="k-head">Did it work?</h2>
-      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {new Date(is.droveOn ? `${is.droveOn}T12:00` : is.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap.</p>
+      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {new Date(is.droveOn ? `${is.droveOn}T12:00` : is.createdAt).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap.</p>
       <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'No quicker there yet, as far as GPS can tell' : `${(Math.abs(r.dMs) / 1000).toFixed(2)} s ${r.dMs < 0 ? 'quicker' : 'slower'}`}</span></li> })}</ul>
       {/* A lap a third of a second quicker over "C8: too close to tell" left three of three not knowing what that says of the advice. */}
       {rows.length && rows.every((r) => Math.abs(r.dMs) < r.levelMs) && was.lapTimeS - is.lapTimeS >= lapLevel(is, was) ? <p class="k-meta">So the time came from elsewhere on the lap, as far as GPS can tell.</p> : null}
       <div class="ra-end"><a class="k-btn" href={to.compare(was.id, is.id)}><Icon name="square-split-horizontal" size={20} />Compare the two</a>
         {q.mine ? <a class="k-btn" href="#/me?progress" onClick={() => { chartOf.key = `${q.lap.track.id} ${q.lap.vehicleClass}` }}><Icon name="chart-line" size={20} />All your days here</a> : null}
-        {q.mine && gave.length ? <button type="button" class="k-btn" aria-haspopup="dialog" onClick={show}><Icon name="paper-plane-tilt" size={20} />Show it to {gave.at(-1)!.by.name}</button> : null}</div>
+        {q.mine && gave.length ? <button type="button" class="k-btn" aria-haspopup="dialog" onClick={() => void next().catch(oops)}><Icon name="paper-plane-tilt" size={20} />Ask {gave.at(-1)!.by.name} what next</button> : null}</div>
     </section>
   )
 }

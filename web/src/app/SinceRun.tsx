@@ -1,5 +1,6 @@
 // SRV-103: the first thing on a recording's first page after an earlier run of the same day at the same track: quicker or slower than that, where, and what became of its advice (runs.ts).
 // The run before is looked for among the recordings kept here: the last one that ended before this one began, whose laps lie on these; the track needs no name for it.
+import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { isoDay } from '../analysis/focus'
 import type { Session } from '../contracts'
@@ -13,11 +14,11 @@ import { rowsOf } from './WhereBody'
 
 /** Looked into, of a day's runs: the others are of another track, or another's. */
 const LOOKED = 4
-export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' })
 const lead = (s: Session) => firstOf(s, rowsOf(s), U.mph).lead
 const rest = (): Promise<unknown> => new Promise((ok) => setTimeout(ok))
 export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true }
-const dayOf = (ms: number): string => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+const dayOf = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
   if (!day) return null

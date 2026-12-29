@@ -69,7 +69,7 @@ class Clock implements Inner {
     const f = this.place, end = this.until ?? this.part?.[1] ?? 1
     if (f < end) return this.moved(f)
     if (this.until === null && this.part && this.loops) this.seek(this.part[0])
-    else { this.s = atFraction(this.t, end); this.close(); this.until = null; this.now = this.speed }
+    else { this.s = atFraction(this.t, end); this.moved(this.place) /* where it stops, before it says that it did */; this.close(); this.until = null; this.now = this.speed }
     this.moved(this.place)
   }
 }
@@ -101,7 +101,7 @@ export class ElementEngine implements CompareEngine {
     } else this.inner = new Clock(p.ta, (f) => { moved(f); this.both(f) }, on.playing)
     if (this.pair) { this.pair.beside = this.beside; this.pair.refused = () => on.playing(false) }
     const lead = va && a ? va : vb && b ? vb : null
-    for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => on.playing(is), { signal: this.off.signal })
+    for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => { if (is) this.byHand = false; on.playing(is) }, { signal: this.off.signal })
   }
   /** Where the leading film is at this moment, between two frames as well: what more laps on the stage go by (Grid.tsx, WEB-271). */
   get lead(): { on: boolean; f: number; t: readonly number[]; rate: number } {
@@ -110,15 +110,31 @@ export class ElementEngine implements CompareEngine {
   }
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
-  get playing(): boolean { return this.inner.playing || this.starting > 0 }
+  get playing(): boolean { return this.inner.playing || this.starting > 0 || this.standing }
+  // ---- the finish (SRV-104.33): it stands at the line for a moment and then goes round, and counts as playing meanwhile, for whoever stops it, sends it elsewhere or asks ----
+  private stood: ReturnType<typeof setTimeout> | undefined
+  /** The last stop was somebody's, and not the end of the film. */
+  byHand = false
+  get standing(): boolean { return this.stood !== undefined }
+  /** The film itself is at its end: the last picture told of may be of a while before. */
+  get over(): boolean { const { a, va, vb } = this.p; return this.place >= 1 || !!(va && a ? va : vb)?.ended }
+  stand(ms: number): void {
+    this.unstand()
+    this.stood = setTimeout(() => { if (document.hidden) return this.stand(500); this.unstand(); this.toggle() }, ms)
+  }
+  private unstand(): boolean { const was = this.standing; clearTimeout(this.stood); this.stood = undefined; return was }
   seek(f: number): void {
+    const goesOn = this.unstand()
     this.place = f
     this.ran = false
     this.on.aimed(f)
     this.inner.seek(f)
     if (this.inner instanceof Clock) this.both(f)
+    if (goesOn) this.toggle()
   }
   toggle(): void {
+    this.byHand = this.playing
+    if (this.unstand()) return this.on.playing(false)
     if (this.starting) { this.starting = 0; return this.on.playing(false) }
     // On its way to playing it counts as playing: a second press of a button that still said "Play" called the start off (SRV-74). No event says so.
     if (this.pair && this.p.va!.paused) { this.inner.toggle(); return this.on.playing(this.inner.playing) }
@@ -136,7 +152,7 @@ export class ElementEngine implements CompareEngine {
       for (const x of this.beside) x.go()
     })
   }
-  once(from: number, to: number): void { this.place = from; this.inner.once(from, to) }
+  once(from: number, to: number): void { this.unstand(); this.place = from; this.inner.once(from, to) }
   get stretch(): Stretch | null { return this.inner.stretch }
   set stretch(s: Stretch | null) {
     this.inner.stretch = s
@@ -156,6 +172,8 @@ export class ElementEngine implements CompareEngine {
   }
   /** One frame of the leading clip. */
   step(n: number): void {
+    if (this.standing) this.toggle()
+    this.byHand = true
     if (this.pair) return this.pair.step(n)
     if (this.playing) this.toggle()
     const c = this.p.a && this.p.va ? this.p.a : this.p.b && this.p.vb ? this.p.b : null, t = c?.t ?? this.p.ta, fps = c?.fps ?? FPS
@@ -175,6 +193,7 @@ export class ElementEngine implements CompareEngine {
     while (!this.off.signal.aborted && !this.inner.settled) await new Promise((ok) => setTimeout(ok, 8))
   }
   close(): void {
+    this.unstand()
     this.starting = 0
     this.off.abort()
     this.inner.close()

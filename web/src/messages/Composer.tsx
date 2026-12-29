@@ -1,4 +1,5 @@
 // Where a message is written (WEB-220): the words, what is attached with its place, and what it answers. A draft stays with its conversation.
+import { focusBack } from '../kit/back'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
 import { Icon } from '../kit/Icon'
@@ -78,7 +79,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
     noRoom(false); sent.current = said; void waits.rest(); waits.set(null); write(''); attach(null); answer(null)
     field.current?.focus()
   }
-  const at = seen && spotAt(spots, placeOf(seen)), pick = async () => { const a = await pickAttach(props.people); if (a) { setSpots([]); change(a) } field.current?.focus() }
+  const at = seen && spotAt(spots, placeOf(seen)), pick = async () => { const from = document.activeElement, a = await pickAttach(props.people, seen && !seen.gone && (seen.ref.kind === 'lap' || seen.ref.kind === 'compare') ? [...seen.laps, ...(seen.more ?? [])] : []); if (a) { setSpots([]); change(a) } focusBack(field.current, from, {}) }
   return (
     <form class="ms-say" onSubmit={(e) => { e.preventDefault(); go() }}>
       {to ? <div class="ms-to"><span class="ms-to-what"><b>{to.mine ? 'Your message' : to.from.name}</b><span>{to.text || 'A comparison'}</span></span><button type="button" class="k-icon-btn" aria-label="Don't answer this one" onClick={() => { re.current = undefined; answer(null) }}><Icon name="x" size={18} /></button></div> : null}

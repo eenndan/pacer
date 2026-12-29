@@ -9,7 +9,7 @@ import { byFile } from '../friends/names'
 const TOLD = 2000
 /** What to say of them, or null: they can, or it is not known. A collection is opened without the laps that are not for them, so only a lap and a comparison are asked about. */
 export function useCannot(of: Attached | null): (people: readonly User[]) => string | null {
-  const laps = import.meta.env.VITE_ONLINE && of && !of.gone && (of.ref.kind === 'lap' || of.ref.kind === 'compare') ? of.laps : []
+  const laps = import.meta.env.VITE_ONLINE && of && !of.gone && (of.ref.kind === 'lap' || of.ref.kind === 'compare') ? [...of.laps, ...(of.more ?? [])] : []
   const file = laps.some((p) => p.source), mine = laps.filter((p) => p.mine && !p.source).map((p) => p.visibility), narrow = mine.includes('followers')
   const [followers, own] = useState<ReadonlySet<string> | null>(null)
   useEffect(() => { if (import.meta.env.VITE_ONLINE && narrow) void withCircle().then((r) => own(new Set(r.people.filter((u) => r.follows(u.id, r.id)).map((u) => u.id))), () => {}) }, [narrow])

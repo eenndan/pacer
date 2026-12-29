@@ -1,4 +1,8 @@
+### Changed
+- Web: two shared laps beside each other come up sooner on a slow phone, by some four tenths.
+
 ### Fixed
+- Web: Back from a lap with a sheet open leads the keyboard to the card you came from again.
 - Web: on a wide screen Explore's tabs, and on a phone the cards of Compare's first page, stay where
   they are while the page comes in; a press on one could miss it.
 - Web: Home: a card you reached with the keyboard stays in sight when another comes in above it.

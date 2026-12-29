@@ -5,16 +5,35 @@ const NAME = 'export-tmp-', OLD_MS = 15 * 60_000
 
 interface SyncHandle { write(b: Uint8Array, o: { at: number }): number; flush(): void; close(): void }
 
-/** The leftovers of earlier exports. One still being written is locked by its worker, so it stays. */
-export async function sweepTemp(): Promise<void> {
+type Dir = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> }
+/** The bytes in a folder, with those in its own. */
+async function bytesIn(dir: Dir): Promise<number> {
+  let n = 0
+  for await (const h of dir.values()) n += h.kind === 'directory' ? await bytesIn(h as Dir) : await (h as FileSystemFileHandle).getFile().then((f) => f.size, () => 0)
+  return n
+}
+const NOW_MS = 60_000   // a file handed over just now may still be copied from here
+/** The leftovers of earlier exports. One still being written is locked by its worker, so it stays. `all`: all but those of just now, and the lighter copies of films (video/proxy.worker.ts) too, but for
+ *  the one that plays, `but`: what was made here to be handed over or played, and is made again when it is wanted (SRV-100). Answers with the bytes that stand there of both. */
+export async function sweepTemp(all = false, but = ''): Promise<number> {
+  let left = 0
   try {
-    const dir = await navigator.storage.getDirectory(), names: string[] = []
-    for await (const n of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) if (n.startsWith(NAME)) names.push(n)
-    for (const n of names) {
-      const at = await dir.getFileHandle(n).then((h) => h.getFile()).then((f) => f.lastModified, () => Infinity)
-      if (Date.now() - at > OLD_MS) await dir.removeEntry(n).catch(() => {})
+    const dir = await navigator.storage.getDirectory() as Dir, old: string[] = []
+    for await (const h of dir.values()) if (h.name.startsWith(NAME)) old.push(h.name)
+    for (const n of old) {
+      const f = await dir.getFileHandle(n).then((h) => h.getFile()).catch(() => null)
+      if (f && !(Date.now() - f.lastModified > (all ? NOW_MS : OLD_MS) && await dir.removeEntry(n).then(() => true, () => false))) left += f.size
     }
+    const lighter = await dir.getDirectoryHandle('proxy').catch(() => null) as Dir | null
+    if (!lighter) return left
+    if (all) {
+      const gone: string[] = []
+      for await (const h of lighter.values()) if (h.name !== but && h.kind === 'directory') gone.push(h.name)
+      for (const n of gone) await lighter.removeEntry(n, { recursive: true }).catch(() => {})
+    }
+    left += await bytesIn(lighter)
   } catch { /* no private storage here */ }
+  return left
 }
 
 /** A new one, or null where the browser gives none (a private window); in a worker only. */

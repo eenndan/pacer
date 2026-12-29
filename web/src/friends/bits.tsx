@@ -1,4 +1,5 @@
 // Small things said of a friend's lap in more than one place (WEB-288).
+import { LANG } from '../kit/lang'
 import { isLevel, lapLevel } from '../compare/level'
 import type { LapPost } from '../social/contracts'
 import { lineOf } from '../social/ui'
@@ -6,7 +7,7 @@ import { toast } from '../kit/toast'
 import { sayWho, type FriendLap } from './letters'
 import './bits.css'
 
-export const dayOf = (d: string): string => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${d}T00:00:00Z`))
+export const dayOf = (d: string): string => new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${d}T00:00:00Z`))
 /** "−0.21 s", or that the two are level. */
 export const bySeconds = (now: LapPost, was: LapPost): string => { const d = now.lapTimeS - was.lapTimeS; return isLevel(d, lapLevel(now, was)) ? 'level' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} s` }
 

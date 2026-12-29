@@ -1,5 +1,7 @@
 // what.mjs leaves out no job that has work: the ways a pull request goes, and what the server's own bundler says that it reads. And reads.mjs finds the walks that look at a change.
+import { readdirSync, readFileSync } from 'node:fs'
 import { build } from 'esbuild'
+import { deal } from '../../server/scripts/deal.mjs'
 import { byFile, reads, within } from './reads.mjs'
 import { reach, what } from './what.mjs'
 
@@ -44,5 +46,16 @@ holds('the walk itself is changed: before all others', r[0] === 'pictures', r)
 holds('words about it alone, or a check', !found2({ 'docs/DECISIONS.md': ['Compare'], 'web/src/compare/level_check.ts': [] }).length, '')
 r = within([{ name: 'a', much: 900 }, { name: 'b', much: 8 }, { name: 'c', much: 7 }, { name: 'd', own: true, much: 0 }], 100, (n) => ({ a: 60, b: 50, c: 40, d: 70 })[n]).map((x) => x.name).join('')
 holds('as many as there is time for, and always one that is changed', r === 'acd', r)
-if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; and the walks that look at a change`)
+// The server's parts, on as many machines as the workflow has for them: each file on exactly one, on every machine some of those that go alone; and a merge is let off by all of them, by name.
+const yml = readFileSync(`${root}.github/workflows/web.yml`, 'utf8'), job = /\n  server:\n[\s\S]*?(?=\n  [\w-]+:\n)/.exec(yml)?.[0] ?? '', on = JSON.parse(/\n +part: (\[[\d, ]+\])/.exec(job)?.[1] ?? '[]')
+const tries = readdirSync(`${root}server/scripts/try`).filter((f) => f.endsWith('.mjs')).sort(), dealt = on.map((n) => deal(tries, n, on.length)), whole = deal(tries)
+holds('every file of server/scripts/try is on exactly one machine', on.length > 0 && dealt.flatMap((d) => [...d.alone, ...d.beside]).sort().join() === tries.join(), dealt)
+holds('each has some that go alone and some that do not', dealt.every((d) => d.alone.length && d.beside.length), dealt)
+holds('without a part it is all of them', [...whole.alone, ...whole.beside].sort().join() === tries.join(), whole)
+holds('the job asks for its own part', job.includes('npm run try -- --part ${{ matrix.part }}/${{ strategy.job-total }}'), job)
+const lets = (what, jobs) => { const l = yml.split('\n').find((x) => x.includes(`${what}=false; fi`)) ?? ''; holds(`a merge is let off \`${what}\` once all of it was well`, l.trim() === `if ${jobs.map((n) => `grep -qx ${/ /.test(n) ? `'${n}'` : n} <<< "$did"`).join(' && ')}; then ${what}=false; fi`, l) }
+lets('server', on.map((n) => `server (${n})`))
+// Every job that has its work by that word, whichever they are.
+for (const what of ['rest', 'contract']) lets(what, [...yml.matchAll(/\n  ([\w-]+):\n    needs: what\n    if: ([^\n]*)/g)].filter((m) => m[2].includes(`needs.what.outputs.${what} `)).map((m) => m[1]))
+if (!bad) console.log(`what: 20 ways, and all ${Object.keys(made.metafile.inputs).length} files of the server's bundle found; the walks that look at a change; ${tries.length} parts of the server on ${on.length} machines`)
 process.exit(bad ? 1 : 0)

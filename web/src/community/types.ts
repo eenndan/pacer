@@ -40,7 +40,7 @@ export type Attach =
 /** gone: deleted, closed or blocked, the same answer for all three. */
 /** Of something that is gone: nothing of what lay beside it, or a reader has the ids of laps that they may not see. */
 export const bareOf = (ref: Attach): Attach => { if (ref.kind !== 'compare') return ref; const { more: _, standsM: __, seat: ___, look: ____, ...two } = ref; return two }
-export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** Of a posted comparison: its `seat`. */ seat?: number; /** And that the two change places for this reader (analyses/turned.ts): it is laid on the first of them. Else on the second, but a review (CompareCard.tsx). */ turned?: true }
+export type Attached = { ref: Attach; gone: true } | { ref: Attach; gone?: false; laps: LapPost[]; title: string; /** The further laps on its table (`Stood.more`), as far as they were read with it. */ more?: LapPost[]; /** Of a posted comparison: its `seat`. */ seat?: number; /** And that the two change places for this reader (analyses/turned.ts): it is laid on the first of them. Else on the second, but a review (CompareCard.tsx). */ turned?: true }
 
 export const REACTIONS = ['fire', 'clean', 'late', 'how', 'ouch'] as const
 export type Reaction = (typeof REACTIONS)[number]
@@ -125,13 +125,15 @@ export const DUELS_MAX = 5
 
 export type NoteKind = 'keep' | 'try' | 'question'
 export interface ReviewNote extends Place { id: string; kind: NoteKind; text: string; done?: true }
-export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean }
+export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean; /** When it was last put right. */ changed?: number }
 export interface ReviewRequest {
   id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
-  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean
+  at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the asker's quickest since the first answer, in the same class and weather */; mine?: boolean; sample?: boolean; /** Its driver did not ask: the review was written of itself, `ask` is empty. */ offered?: true
 }
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
+/** One's own, put right. A note that stays as it was keeps what its reader said of it. */
+export type ReviewChange = Pick<ReviewDraft, 'notes' | 'first' | 'summary'>
 export type ReviewBox = 'open' | 'asked' | 'mine'
 
 // ---- between two people (SRV-101) -------------------------------------------------------------------------
@@ -139,7 +141,11 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 /** The drivers somebody looks after, on a list of their own that nobody else sees (SRV-97.9). */
 /** `laps`: the quickest of every quarter of an hour and weather, so that whoever reads them can make days of them by their own calendar (social/came.ts). */
 export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; laps: Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs'>[] }
-export interface MyDriver { user: User; bests: MyBest[] }
+/** What the reader told one of them last, two of every track and class, the newest first. `first`: the corner to begin with. `since`: their quickest lap driven after it, in the same weather, that the reader may see;
+ *  `other`: there is none, but one in this weather. */
+export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; since?: string; other?: Conditions }
+/** `reviewed`: whether the reader ever reviewed a lap of theirs, be it among `told` or out of their sight now. The server alone says either: without one everybody else is invented. */
+export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean }
 export const MINE_MAX = 30
 /** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
 export interface BesideRow {

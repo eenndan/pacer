@@ -119,8 +119,8 @@ export default {
     await page.waitForTimeout(800)
     const time = /(\d+:)?\d\d\.\d{3}/.exec(said)[0]
     expect((await dialog.innerText()).replace(/\s/g, '').includes(time), `${time} was pressed, and it offers: ${(await dialog.innerText()).slice(0, 160)}`)
-    // The menu at the top names the lap that is chosen, and beside it the best (SRV-100): each is what it says.
-    for (const name of [/^Post lap 2$/, /^Post your best lap, \d+$/]) {
+    // The menu at the top names the lap that is chosen, and beside it the best (SRV-100): each is what it says; so with its film.
+    for (const name of [/^Vertical clip of your best lap, \d+$/, /^Post lap 2$/, /^Post your best lap, \d+$/]) {
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'detached' })
       await page.locator('.head-acts').getByRole('button', { name: /Share/ }).first().click()
@@ -128,7 +128,33 @@ export default {
       await item.click()
       await dialog.waitFor()
       await page.waitForTimeout(800)
-      expect((await dialog.innerText()).replace(/\s/g, '').includes(its), `${name} offers: ${(await dialog.innerText()).slice(0, 160)}`)
+      const [m, s] = its.includes(':') ? its.split(':') : [0, its], of = /clip/.test(name) ? `${(60 * m + +s).toFixed(1)}sofvideo` : its
+      expect((await dialog.innerText()).replace(/\s/g, '').includes(of), `${name} of ${its} offers: ${(await dialog.innerText()).slice(0, 160)}`)
     }
+    // Ten names, and not a word which of them the lap fits (SRV-100).
+    await dialog.getByRole('button', { name: /^Track/ }).first().click()
+    await page.getByText('Your lap has the shape of none of these. Type the name of your track.').waitFor()
+    expect(await page.getByRole('button', { name: /Your lap fits it/ }).count() === 0, 'it is said of none and of one')
+  } },
+  // "Every lap, every corner" ended at C4 of seven with half the panel free, and a mouse that rested on it brought a third of a window of small print about somebody's recording (SRV-101; two of two).
+  'every-corner-in-sight': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
+    await go('#/analyse')
+    await page.getByRole('button', { name: /Try the demo/ }).first().click()
+    await page.locator('dialog.debrief').waitFor()
+    await page.keyboard.press('Escape')
+    await on('tab', 'Corners').click()
+    await page.getByText('Lap by lap').click()
+    const box = page.getByRole('region', { name: /^Corners by lap/ }), rest = page.locator('.stats-rest'), out = () => box.evaluate((e) => [...e.querySelectorAll('thead th')].filter((h) => h.getBoundingClientRect().right > e.getBoundingClientRect().right + 2).map((h) => h.textContent))
+    await box.waitFor()
+    expect((await box.locator('thead th').count()) > 7 && !(await out()).length && !(await rest.count()), `out of sight: ${await out()}`)
+    await box.locator('thead th').nth(3).hover()
+    await page.waitForTimeout(1200)
+    const tip = await page.locator('.stats-hover:not([hidden])').allInnerTexts()
+    expect(!tip.length, `small print over the table: ${tip[0]?.slice(0, 120)}`)
+    await page.setViewportSize({ width: 330, height: 800 })
+    await rest.waitFor()
+    expect((await rest.innerText()).trim() === [(await out())[0], (await out()).at(-1)].filter((x, i, a) => a.indexOf(x) === i).join(' to '), `it names ${await rest.innerText()}`)
+    await rest.click()
+    await rest.waitFor({ state: 'detached' })
   } },
 }

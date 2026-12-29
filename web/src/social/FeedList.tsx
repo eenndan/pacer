@@ -3,6 +3,7 @@
 // list, so Back finds the same cards at the same places in its first frame. The ARIA feed pattern: articles in reading
 // order that say which they are, Page Down and Page Up from one to the next.
 
+import { focusBack, focusUnder } from '../kit/back'
 import type { ComponentChildren, FunctionComponent, VNode } from 'preact'
 import type { Ref } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -240,7 +241,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
         scrollTo(0, k.y > k.top ? k.y + top - k.top : k.y)
       }
       // In the page's first frame: a key pressed before the card had the focus again went on from the page's heading (WEB-144).
-      if (k.left) list.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .k-media-hit, [data-id="${CSS.escape(k.left)}"] .fd-card`)?.focus({ preventScroll: true })
+      if (k.left) focusUnder(list.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .k-media-hit, [data-id="${CSS.escape(k.left)}"] .fd-card`))
     }
     settle()
   })
@@ -352,7 +353,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       focus.current = null
       again()
       void ask2()
-      if (inside) queueMicrotask(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
+      if (inside) queueMicrotask(() => focusBack(list.current?.querySelector('.fd-card'), list.current))
     } catch (e) {
       if (live.current) { say(lineOf(e)); tell(lineOf(e)) }
     } finally {
