@@ -87,7 +87,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-    {q.reviews.length ? <div class="rv-since" data-held={!!q.after || undefined}><Later load={next} with={{ q }} quiet /></div> : null}
+    {q.reviews.length ? <div class="rv-since" data-held={(!!q.after && !error) || undefined}><Later load={next} with={{ q }} quiet /></div> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
     {with_ ? <First key={open!.id} {...with_} /> : null}
   </>, tabs = may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={(m) => { go(m); itself(true) /* the corner that is lit is another's, who answered */ }} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null

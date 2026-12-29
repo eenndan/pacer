@@ -5,3 +5,4 @@
 - Home shows first the corner you kept last for your next session.
 ### Fixed
 - What you keep from a coach no longer stands under the advice of an earlier lap.
+- As a review's laps come in, its words stay where they are, and so does the focus.
