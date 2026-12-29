@@ -17,7 +17,7 @@ interface Posted { id: string; timeS: number }
 
 const stateOf = (s: Session): string => JSON.stringify([s.track.line, s.track.name, s.sectorLines, s.laps.length, s.summary.fastestS])
 function read(s: Session): Promise<Session | null> {
-  const { key, name, bytes, t, x, y, raw, track, kept, g, thetaB, gpsLagS, sectorLines } = s, older = { key, name, bytes, t, x, y, raw, track, kept, g, thetaB, gpsLagS, sectorLines } as Old
+  const { key, name, bytes, t, x, y, raw, track, kept, g, thetaB, gpsLagS, sectorLines, out } = s, older = { key, name, bytes, t, x, y, raw, track, kept, g, thetaB, gpsLagS, sectorLines, out } as Old
   return new Promise((ok) => {
     const w = new Worker(scanWorkerUrl, { type: 'module' }), end = (is: Session | null): void => { w.terminate(); ok(is) }
     w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => { if (e.data.type === 'newer') end(e.data.session) }

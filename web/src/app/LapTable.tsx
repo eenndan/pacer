@@ -8,6 +8,7 @@
 // WEB-223: a column of its own for the laps on the chart (chartHands.ts puts its box there), what each lap can do behind "⋯" and
 // the right button (rowMenu.tsx, a chunk), the selected lap's own words under its row, and Dist and Entry on request.
 
+import { likeBest } from '../analysis/like'
 import { atCorner, lapClicked } from './keys'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
@@ -37,7 +38,7 @@ const failed = (e: unknown): void => { console.error(e); store.set({ error: "A p
 
 /** The slowest speed of a lap in a corner, and of the usual pass there; null where they are near each other. */
 function downTo(s: Session, l: Lap, n: number): [string, string] | null {
-  const k = s.corners?.list.findIndex((c) => c.n === n) ?? -1, v = l.corners?.[k]?.minSpeed, all = s.laps.filter((x) => x.clean && x !== l).flatMap((x) => x.corners?.[k]?.minSpeed ?? []).sort((a, b) => a - b), usual = all[all.length >> 1]
+  const k = s.corners?.list.findIndex((c) => c.n === n) ?? -1, v = l.corners?.[k]?.minSpeed, all = s.laps.filter((x) => x.clean && x !== l && likeBest(s, x)).flatMap((x) => x.corners?.[k]?.minSpeed ?? []).sort((a, b) => a - b), usual = all[all.length >> 1]
   return v === undefined || usual === undefined || (usual - v) * 3.6 < 5 ? null : [`${Math.round(v * U.kmh)} ${U.speed}`, `${Math.round(usual * U.kmh)}`]
 }
 export function LapTable(props: { session: Session }) {

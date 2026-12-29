@@ -40,6 +40,8 @@ import './stats.css'
 import { LazyGMeter } from './lazySlots'
 import { CORNER_VIEWS, GROUPS, phone, setPanels, usePanels } from './panels'
 import { slowest } from '../analysis/slowest'
+import { daySays } from '../analysis/unseen'
+import { DayLine } from './DayLine'
 import { HUE, U } from './format'
 import { PassStrip } from './PassStrip'
 import { Card, CornerName, Go, Grid, MoreButton, placeOf, Tiles } from './statsParts'
@@ -48,13 +50,16 @@ const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap sta
 
 /** The lap that was spoiled, and one press to look without it (SRV-100's, for every figure); what is left out is said here too, for as long as it is (SRV-103). The sample has no file to be cut anew. */
 function Out({ s, demo }: { s: Session; demo: boolean }) {
-  const out = s.laps.filter((l) => l.hand), n = s.stats?.slow?.notes[0]?.[0], bad = s.laps.find((l) => l.n === n && l.clean)
+  const out = s.laps.filter((l) => l.hand), n = s.stats?.slow?.notes[0]?.[0], bad = s.laps.find((l) => l.n === n && l.clean), days = out.length > 1 || daySays(s).length > 0, one = days ? undefined : out[0]
   const counts = (l: Lap, yes: boolean) => (): void => void import('./rowMenu').then((m) => m.count(s, l, yes)).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) })
-  return !out.length && !bad ? null : <p class="sc-out">
-    <span>{out.length ? `Without lap ${out.map((l) => l.n).join(', ').replace(/, (\d+)$/, ' and $1')}, as you wanted. ` : ''}{bad ? `Lap ${bad.n} was slow, and is counted here.` : ''}</span>
-    {bad && !demo ? <button type="button" onClick={counts(bad, false)}>Leave lap {bad.n} out</button> : null}
-    {out.length === 1 ? <button type="button" onClick={counts(out[0]!, true)}>Count lap {out[0]!.n} again</button> : null}
-  </p>
+  return <>
+    {days ? <DayLine s={s} class="sc-out" /> : null}
+    {one || bad ? <p class="sc-out">
+      <span>{one ? `Without lap ${one.n}, as you wanted. ` : ''}{bad ? `Lap ${bad.n} was slow, and is counted here.` : ''}</span>
+      {bad && !demo ? <button type="button" onClick={counts(bad, false)}>Leave lap {bad.n} out</button> : null}
+      {one ? <button type="button" onClick={counts(one, true)}>Count lap {one.n} again</button> : null}
+    </p> : null}
+  </>
 }
 const COLUMNS = ['Corner', 'Best', 'Median', 'Spread', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']

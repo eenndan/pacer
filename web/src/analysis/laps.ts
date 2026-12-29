@@ -16,6 +16,7 @@
 
 import type { Columns, Laps } from '../core/index'
 import { median } from './np'
+import { otherWay } from './alike'
 import { rounds } from './sky'
 import { MISSING_FIX_PERIODS, SMOOTH_WINDOW } from './signal'
 
@@ -32,7 +33,7 @@ export const SMOOTH_REACH_FIXES = (SMOOTH_WINDOW >> 1) + 1
 export const LINE_HOLE_PERIODS = 2.5
 export const LINE_HOLE_REACH_FIXES = 3
 
-export type Exclusion = 'open' | 'band' | 'stopped' | 'hand'
+export type Exclusion = 'open' | 'band' | 'stopped' | 'hand' | 'way'
 
 /** _signal._lap_closure: (gap m, turn deg) between a lap's two crossings. */
 export function lapClosure(xs: Float64Array, ys: Float64Array): [number, number] {
@@ -114,7 +115,10 @@ export function classifyLaps(laps: Laps, out: readonly number[] = []): { valid: 
     else if (out.some((t) => t > info[i].startT && t < info[i].endT)) reasons.set(i, 'hand')
     else valid.push(i)
   }
-  return { valid, reasons }
+  // SRV-103: a circuit driven both ways round is two, and one lap of it is no better or worse than one of the other.
+  const back = new Set(otherWay(valid, (i) => cols.get(i)!))
+  for (const i of back) reasons.set(i, 'way')
+  return { valid: back.size ? valid.filter((i) => !back.has(i)) : valid, reasons }
 }
 
 /** _signal._band_lap_ids */

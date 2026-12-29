@@ -269,12 +269,12 @@ function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done
   whenSettled(s, () => { if (cutting?.s === s) ask(s, cutting.req ?? { lines: s.sectorLines ?? [] }) })
 }
 
-/** SRV-100: lap `l` does not count, or does again: the driver knows of the kart that lay across the track. Every figure is of the others then, the best too. */
-export function leaveOut(s: Session, l: Lap, on: boolean, done: (ok: boolean) => void): void {
+/** SRV-100: `laps` do not count, or do again: the driver knows of the kart that lay across the track. Every figure is of the others then, the best too. */
+export function leaveOut(s: Session, laps: readonly Lap[], on: boolean, done: (ok: boolean) => void): void {
   if (busy(s)) return done(false)
-  const was = s.out, rest = (was ?? []).filter((t) => !(t > l.startT && t < l.endT))
+  const was = s.out, rest = (was ?? []).filter((t) => !laps.some((l) => t > l.startT && t < l.endT))
   push(s, true)
-  s.out = on ? [...rest, (l.startT + l.endT) / 2] : rest
+  s.out = on ? [...rest, ...laps.map((l) => (l.startT + l.endT) / 2)] : rest
   retime(s, s.track.line, !!s.track.confirmed, true, (ok) => { if (!ok) undo?.stack.pop(); done(ok) }, false, was, true)
 }
 

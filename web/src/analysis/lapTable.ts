@@ -116,8 +116,8 @@ export function excludedStrip(s: Session): Strip | null {
   const crossings = brief ? `${brief} other start/finish crossing${brief === 1 ? ' was' : 's were'} too brief to count as a lap.` : ''
   if (!n) return brief ? { head: '', warn: false, note: crossings, tip: BRIEF_TIP, laps: [] } : null
   // Those the driver left out say nothing of the line.
-  const by = s.laps.filter((l) => l.hand).length, warn = n - by >= WARN_MIN && (n - by) / found > WARN_RATIO
-  return { warn, tip: n > by ? EXCLUDED_TIP : 'You left these laps out of your times, bests and coaching. Open the list to count one again.', head: `${n} excluded of ${found} lap${found === 1 ? '' : 's'} found${warn ? ` (${pyFixed(100 * n / found, 0)}%)` : ''}`,
+  const by = s.laps.filter((l) => l.hand || l.back).length, warn = n - by >= WARN_MIN && (n - by) / found > WARN_RATIO
+  return { warn, tip: n > by ? EXCLUDED_TIP : s.laps.some((l) => l.back) ? 'You drove these laps the other way round, or left them out: they are in none of your times, bests and coaching.' : 'You left these laps out of your times, bests and coaching. Open the list to count one again.', head: `${n} excluded of ${found} lap${found === 1 ? '' : 's'} found${warn ? ` (${pyFixed(100 * n / found, 0)}%)` : ''}`,
     note: !warn ? crossings : [kept.length ? `Counted laps run ~${mid(kept.map((l) => l.distanceM))} m; these run ~${mid(out.map((r) => r[2]))} m.` : '', crossings,
       'If a real lap was dropped, drag the start/finish line on the map.'].filter(Boolean).join(' '),
     laps: out.map(([k, t, d, why]) => `Lap ${k} — ${clock(t)} · ${pyFixed(d, 0)} m${why ? ` · ${why}` : ''}`) }

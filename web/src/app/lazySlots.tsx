@@ -121,16 +121,18 @@ export function LazyVideo() {
 // The same markup as ExportButton's idle state (export/ExportButton.tsx), styled by app.css's
 // `.export`: the stand-in must not shift the strip when the real one replaces it.
 
-/** The demo before its video is there, or without it (WEB-176): one line instead of "More". */
+/** The demo before its video is there, or without it (WEB-176). Why it cannot be exported is said to who presses it, and which of the two it is (SRV-103): a line said that it "needs a video" while that was still
+ *  coming, and hung over the tabs. */
 function DemoExport() {
+  const why = (): void => void Promise.all([import('../demo/film'), import('../kit/toast')]).then(async ([m, { toast }]) => {
+    const f = await Promise.race([m.film(), new Promise<undefined>((ok) => setTimeout(ok, 50))])
+    toast(f === null ? 'Export needs a video. Drop a GoPro file to try your own.' : 'The video of the sample is still on its way. Export needs it.')
+  }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
   return (
     <div class="export">
-      <button type="button" class="primary" disabled>
+      <button type="button" class="primary" aria-disabled="true" onClick={why}>
         Export
       </button>
-      <div class="export-line wrap">
-        Export needs a video. Drop a GoPro file to try your own.
-      </div>
     </div>
   )
 }

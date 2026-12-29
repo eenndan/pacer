@@ -9,6 +9,10 @@
 - In a recording at a computer the corners' table has the slowest time too, and names a lap that was
   slow, to be left out by one press.
 
+- Where it begins to rain, a track dries or the circuit changes while you drive, corners and advice
+  are from the laps that are like your best one, and the page says which. One press shows the rest.
+- Under a bridge, where GPS drops out in every lap, the other corners have their figures and advice.
+
 ### Changed
 - Compare at a computer: films, map, curves and the corner's figures in one window without a scroll,
   each following the others, with the keys for play and the next corner beside them.
@@ -33,6 +37,9 @@
   in each corner stays.
 
 ### Fixed
+- Laps driven the other way round are no longer in one list with the rest, nor one best of both.
+- "Your laps got slower towards the end" is said only where they did, and not of an uneven driver.
+- A camera whose clock is ahead of today no longer keeps later drives from being a personal best.
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
   both, and never one of them gone without a word. The other is a press away.
 - A lap with a stop in the pits is named on the first page; its number was missing without a word.

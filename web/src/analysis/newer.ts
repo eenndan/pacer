@@ -5,6 +5,7 @@ import type { Core } from '../core/index'
 import { lapTime } from '../app/format'
 import { analyzeDetailed, type Analysis } from './index'
 import { median } from './np'
+import { lapsOf } from './unseen'
 import type { TrackSeed } from './track'
 
 type Line = [number, number, number, number]
@@ -24,9 +25,9 @@ function moved(old: Old, now: Session): (l: readonly number[]) => Line {
   return (l) => [l[0]! + x, l[1]! + y, l[2]! + x, l[3]! + y]
 }
 
-export function newer(old: Old, core: Core): Newer {
+export function newer(old: Old, core: Core, now?: number): Newer {
   const read = (tracks: TrackSeed[]) => analyzeDetailed({ ...old.raw, imu: undefined } as never, core, { key: old.key, name: old.name, bytes: old.bytes },
-    { gpsLagS: old.gpsLagS ?? 0, kept: { imu: old.kept, g: old.g, thetaB: old.thetaB }, tracks, out: old.out })
+    { gpsLagS: old.gpsLagS ?? 0, kept: { imu: old.kept, g: old.g, thetaB: old.thetaB }, tracks, out: old.out, ...(now ? { now } : {}) })
   const { name, line, fitted, confirmed, unlike, unpassed } = old.track
   let a = read([])
   const to = moved(old, a.session), own = to(line)
@@ -43,7 +44,7 @@ export function newer(old: Old, core: Core): Newer {
 
 /** By less than this a best lap is not read otherwise, s: GPS knows it no better. */
 const SAME_S = 0.05
-type Laps = Pick<Session, 'laps' | 'summary'>
+type Laps = Pick<Session, 'laps' | 'summary' | 'days' | 'holed' | 'wrongClock' | 'corners'>
 const bestOf = (s: Laps): number | null => s.laps.find((l) => l.n === s.summary.fastestN)?.timeS ?? null
 /** What of it would not stay, and that the rest does. */
 export const stays = (now: Pick<Session, 'track'>): string => now.track.unpassed ? `GPS hardly ever caught the start line of ${now.track.unpassed}: laps would begin elsewhere, and none would count for its best times. The rest of what you set and wrote stays`
@@ -54,6 +55,8 @@ export function changes(old: Laps, now: Laps): string {
   if (was === null) return is === null ? '' : `It has no lap time now. It would have ${laps(b)}, the best ${lapTime(is)}.`
   if (is === null) return `Your best lap, ${lapTime(was)}, would go, and no other would take its place.`
   const other = Math.abs(was - is) >= SAME_S
-  if (!other && a === b) return ''
+  // SRV-103: rain, or another road, in the middle of it: the advice was of one day against another.
+  const day = now.days && !old.days && a === b ? `Corners and advice would be from ${lapsOf(now.days.of)} alone: the others were driven on another road, or in other weather.` : ''
+  if (!other && a === b) return day || (now.holed && !old.holed && now.corners ? 'The corners away from the place where GPS drops out would have their figures and advice.' : now.wrongClock && !old.wrongClock ? 'It would no longer count as driven on the day that its clock says, which cannot be.' : '')
   return `${other ? `Your best lap, ${lapTime(was)}, would be ${lapTime(is)}` : `Your best lap stays ${lapTime(is)}`}${a === b ? '' : `${other ? ', and' : ', but'} it would have ${laps(b)}, not ${a}`}.`
 }

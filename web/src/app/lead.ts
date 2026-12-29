@@ -1,6 +1,7 @@
 // SRV-100: what a recording's first page says first. Ten made-up drivers with a known fault each (scripts/faults/) were told the wrong thing too often: one who braked early
 // "get on the throttle sooner", one who was late out of a corner nothing at all, and most of those with nothing to mend were sent to the corner where their best lap had been
 // luckiest. The figures and their order are analysis/coaching.ts's, as the desktop has them; here is which of them is said, and in what words. Held by `npm run check -- lead`.
+import { likeBest } from '../analysis/like'
 import { MIN_LAPS } from '../analysis/coaching'
 import { LEVEL_S } from '../analysis/quickest'
 import type { Session } from '../contracts'
@@ -98,8 +99,8 @@ export const recast = (s: Session, rows: readonly Row[]): boolean => rows.some((
 export const NONE = 'No corner is weak beside your own best lap.'
 export const MORE = 'Compare with a friend’s lap to find more.'
 /** SRV-100: how far a usual lap is off the best, and in which corners most: with none to work on, "keep driving like this" was read as "nothing to find" (four of four asked where it goes). The Corners table's own figures. null: not known. */
-export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners'>): { says: string; at: number[]; s: number } | null {
-  const best = s.laps?.find((l) => l.n === s.summary?.fastestN), usual = s.summary?.spreadS, clean = s.laps?.filter((l) => l.clean && l !== best && l.corners) ?? []
+export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners' | 'days'>): { says: string; at: number[]; s: number } | null {
+  const best = s.laps?.find((l) => l.n === s.summary?.fastestN), usual = s.summary?.spreadS, clean = s.laps?.filter((l) => l.clean && l !== best && l.corners && likeBest(s, l)) ?? []
   if (!best?.corners || !usual || usual < 0.02 || clean.length < MIN_LAPS - 1) return null
   const lost = (s.corners?.list ?? []).map((c, k) => { const was = best.corners![k]?.timeS ?? NaN, all = clean.flatMap((l) => l.corners![k]?.timeS ?? []).sort((a, b) => a - b), m = all.length >> 1; return { n: c.n, near: all.filter((t) => t - was < LEVEL_S).length, s: all.length ? (all.length % 2 ? all[m]! : (all[m - 1]! + all[m]!) / 2) - was : NaN } }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
   const says = `Your usual lap is ${usual.toFixed(2)} s off your best, `, [most] = lost
@@ -107,7 +108,22 @@ export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners'>): { say
   const at = lost.filter((x) => most.s - x.s < 0.01).slice(0, 3).map((x) => x.n).sort((a, b) => a - b), many = at.length > 1
   return { says: `${says}the most in corner${many ? 's' : ''} ${many ? `${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : at[0]}: ${most.s.toFixed(2)} s${many ? ' each' : ''}. ${most.s < FLOOR_S ? 'One lucky lap makes as much. ' : most.near ? `On ${most.near} other ${most.near === 1 ? 'lap' : 'laps'} you came near your best there. ` : 'No other lap came near your best there, so it may have been luck. '}`, at, s: most.s }
 }
+/** SRV-103: under a bridge the weak corner may be the very one that nobody saw. */
+export const hid = (n: readonly number[]): string => `What you lose ${!n.length ? '' : `in corner${n.length > 1 ? 's' : ''} ${n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]}, `}where GPS drops out${n.length ? ',' : ''} is not known.`
+/** SRV-103: of 48 made-up drivers who are uneven and do not tire nine were told that they do: as many pairs of laps have to say so as chance does not make (Mann and Kendall, one in twenty). */
+const TIRES = 1.65
+function tires(laps: Session['laps'] | undefined): boolean {
+  const t = laps?.filter((l) => l.clean).map((l) => l.timeS) ?? [], n = t.length
+  if (!laps) return true
+  let sum = 0
+  t.forEach((v, i) => { for (let j = i + 1; j < n; j++) sum += Math.sign(t[j]! - v) })
+  return n > 1 && sum / Math.sqrt((n * (n - 1) * (2 * n + 5)) / 18) >= TIRES
+}
 export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
+  const f = first(s, rows, mph)
+  return s.holed && f.none ? { ...f, none: `${f.none.replace('Keep driving like this. ', '')} ${hid(s.holed)}` } : f
+}
+function first(s: Session, rows: readonly Row[], mph: boolean): First {
   const tip = (n: number): number | null => s.stats?.cellTip?.crn?.[s.stats.corners.findIndex((r) => r.n === n)]?.[2] ?? null
   const inside = (r: Row): Lead => { const why = whyOf(r, phasesOf(s, r[0]), tip(r[0]), habitsOf(s, r[0])); return { n: r[0], lostS: secs(r[1]), lost: r[1].replace('+', ''), exit: false, why, own: why !== cap(plainWhy(rawOf(r))), row: r } }
   // The coaching leaves out a corner whose loss lies inside the spread of its passes. Where that spread is what is the matter, it is where to start.
@@ -118,7 +134,7 @@ export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const once = most && most === out ? rows.find((r) => r[0] === most.n && !r[4] && secs(r[1]) >= FLOOR_S && /^Not ranked: only your best lap/.test(r[3])) : undefined, both = once && most!.lostS + secs(once[1])
   // "Slower towards the end" right under "Best lap: 7 of 8" was read twice by three of four (SRV-100): not where the best came in the last third.
   const valid = s.laps?.filter((l) => l.valid) ?? [], late = valid.length > 0 && valid.findIndex((l) => l.n === s.summary?.fastestN) >= (2 * valid.length) / 3
-  const fades = late ? '' : s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
+  const fades = late || s.days /* rain, and not the driver */ || !tires(s.laps) ? '' : s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
   if (most && most.lostS >= FLOOR_S) return { lead: both ? { ...most, lostS: both, lost: `${both.toFixed(2)} s`, whole: true } : most, none: '', fades }
   const even = usually(s)
   // One it does not rank may have lost more than any that it does: it is said for what it is.
