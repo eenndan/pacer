@@ -7,6 +7,8 @@ const BASE = process.env.PACER_SERVER ??= 'http://localhost:8802', shots = proce
 const { as, monthOld, sampleDrive } = await import('../../../server/scripts/client.mjs')
 let bad = 0, n = 0
 const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || saw === '' ? '' : `: ${saw}`}`) }, errors = []
+/** The lines of laps: one by itself is asked for at one address, several in one moment at another (online/gather.ts). */
+const LAPS = /\/api\/(social\/telemetry|more\/circle\/telemetries)$/
 /** One may fail and the next are asked all the same. */
 const line = async (what, f) => { try { const r = await f(); ok(what, r === true || r === undefined, r) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 3).join(' ')) } }
 const drive = await sampleDrive(), h = (x) => `${x}_${salt}`, [rob, mia, eve] = await Promise.all(['rob', 'mia', 'eve'].map((x) => as(h(x))))
@@ -34,9 +36,9 @@ try {
     await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click(); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
   })
   await line('its words are there before the laps are, and also where these cannot be read', async () => {
-    let go = () => {}; const held = new Promise((k) => (go = k)); await m.page.route('**/api/social/telemetry', async (x) => { await held; await x.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not-found', message: "That lap isn't here." } }) }) }); await m.go(`#/review/${q.id}`)
+    let go = () => {}; const held = new Promise((k) => (go = k)); await m.page.route(LAPS, async (x) => { await held; await x.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not-found', message: "That lap isn't here." } }) }) }); await m.go(`#/review/${q.id}`)
     const read = async () => { for (const x of ['C1', 'Work on this first']) await m.page.locator('.ra').first().getByText(x, { exact: true }).waitFor(); for (const x of ['Brake later.', 'Good exit.']) await m.page.locator('.ra').getByText(x).first().waitFor() }
-    await read(); go(); await m.page.locator('.rv-stage').getByText("That lap isn't here.").waitFor(); await read(); await m.shot('no-laps'); await m.page.unroute('**/api/social/telemetry'); await m.page.reload()
+    await read(); go(); await m.page.locator('.rv-stage').getByText("That lap isn't here.").waitFor(); await read(); await m.shot('no-laps'); await m.page.unroute(LAPS); await m.page.reload()
   })
   await line('a note goes back into the field, with the keys on it, and is put right', async () => {
     await r.on('button', 'Change it').click(); await r.page.locator('.rn-one', { hasText: 'Brake later.' }).getByRole('button', { name: /^Change this note/ }).click()
@@ -95,21 +97,31 @@ try {
     return !(await e.page.getByRole('button', { name: /^Keep as advice/ }).count()) || 'it is'
   })
   // The laps came late and the words were drawn anew, elsewhere: the focus was gone, and what one was about to press (SRV-104).
-  for (const [what, size, f] of [['at a desk', { width: 1440, height: 900 }, 1.32], ['on a phone', { width: 390, height: 844 }, 1.34], ['at a desk with wide letters', { width: 1440, height: 900 }, 1.36], ['on a phone with wide letters', { width: 390, height: 844 }, 1.38]]) await line(`as the laps come, nothing under the hand moves or is drawn anew, and what is half written stays, ${what}`, async () => {
+  // What comes last is held back by turns: the laps, what came of it, or the words themselves with all else there.
+  for (const [what, size, f, last] of [['at a desk', { width: 1440, height: 900 }, 1.32, 'telemetry'], ['on a phone', { width: 390, height: 844 }, 1.34, 'progress'], ['at a desk, the words last', { width: 1440, height: 900 }, 1.35, 'reviewRequest'], ['at a desk with wide letters', { width: 1440, height: 900 }, 1.36, 'progress'], ['on a phone with wide letters', { width: 390, height: 844 }, 1.38, 'telemetry']]) await line(`as the laps come, nothing under the hand moves or is drawn anew, and what is half written stays, ${what}`, async () => {
+    // Before the lap is there: the page that stands open asks for it by itself, and then there was nothing to hold back.
+    let go = () => {}, come = () => {}; const held = new Promise((y) => (go = y)), met = new Promise((y) => (come = y)), hold = last === 'telemetry' ? LAPS : `**/api/${last === 'reviewRequest' ? 'community/reviews' : 'social'}/${last}`, stop = () => m.page.route(hold, async (x) => { come(true); await held; await x.continue() })
+    try {
+    if (last !== 'reviewRequest') await stop()
     const late = await lap(mia, f), k = await mia.ask('community/reviews/askReview', { postId: late.id, ask: 'And here?', corners: [], to: { handles: [h('rob')] }, key: `righted-late-${salt}-${Math.round(f * 100)}` }), at = (x) => Math.round(x * M)
     await rob.ask('community/reviews/sendReview', k.id, { key: `righted-late-rv-${salt}-${Math.round(f * 100)}`, notes: [{ atM: at(0.165), kind: 'try', text: 'Later on the brake.' }, { atM: at(0.165), kind: 'question', text: 'Which gear is that?' }, { atM: at(0.6), kind: 'try', text: 'Look up.' }], first: 1, summary: 'Two things.' }); await lap(mia, f - 0.005)   // one since: what came of it stands above the words
     // A machine without our letters has wider ones: what came was 5rem higher there, and the words moved (GitHub's).
     if (what.includes('wide')) await m.page.evaluate(() => { const c = new CSSStyleSheet(); c.replaceSync('* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }'); document.adoptedStyleSheets = [c] })
-    await m.page.setViewportSize(size); let go = () => {}; const held = new Promise((y) => (go = y)); await m.page.route('**/api/social/telemetry', async (x) => { await held; await x.continue() })
-    await m.go(`#/review/${k.id}`); const write = m.page.getByRole('button', { name: /^Write to rob_/ }), ask = m.page.getByRole('button', { name: 'Answer', exact: true }), top = (x) => x.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY + (e.closest('.rv-side')?.scrollTop ?? 0))); await write.waitFor(); await ask.waitFor(); await m.page.evaluate(() => { scrollTo(0, 0) })
+    await m.page.setViewportSize(size); const there = () => m.page.locator('.rs-player').waitFor({ state: 'attached' })
+    if (last === 'reviewRequest') { await m.go(`#/review/${k.id}`); await there(); await m.page.locator('.rb').waitFor({ state: 'attached' }); await m.go('#/reviews'); await m.page.locator('.rs-player').waitFor({ state: 'detached' }); await stop() }
+    await m.go(`#/review/${k.id}`); if (last === 'progress') await there(); if (last === 'reviewRequest') go()
+    const write = m.page.getByRole('button', { name: /^Write to rob_/ }), ask = m.page.getByRole('button', { name: 'Answer', exact: true }), top = (x) => x.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY + (e.closest('.rv-side')?.scrollTop ?? 0))); await write.waitFor(); await ask.waitFor(); await m.page.evaluate(() => { scrollTo(0, 0) })
+    if (!(await Promise.race([met, new Promise((y) => setTimeout(y, 8000))]))) return `${last} was not asked for`
+    if (last !== 'reviewRequest' && await m.page.locator('.rb').count()) return `${last} was held back, and what came of it is there`
     await write.evaluate((e) => { e.focus({ preventScroll: true }); window.was = e }); const y = await top(write), words = await top(m.page.getByText('Two things.'))
     await ask.click(); const field = m.page.getByRole('dialog').getByRole('textbox'); await field.fill('Second, and I'); await field.evaluate((e) => { window.box = e })
-    go(); await m.page.locator('.rs-player').waitFor({ state: 'attached' }); await m.page.getByText('Did it work?').first().waitFor({ state: 'attached' }); await m.page.locator('.rb').waitFor({ state: 'attached' }); await m.page.locator('.ra-first:not([data-late])').waitFor({ state: 'attached' })
+    go(); await there(); await m.page.getByText('Did it work?').first().waitFor({ state: 'attached' }); await m.page.locator('.rb').waitFor({ state: 'attached' }); await m.page.locator('.ra-first:not([data-late])').waitFor({ state: 'attached' })
     if (await field.inputValue() !== 'Second, and I' || !(await field.evaluate((e) => e === window.box && e === document.activeElement))) return 'the answer that was being written'
     await m.page.keyboard.press('Escape'); await m.page.getByRole('dialog').waitFor({ state: 'detached' }); if (!(await ask.evaluate((e) => e === document.activeElement))) return 'the way back from the sheet'
     if (!(await write.evaluate((e) => e === window.was && e.isConnected))) return 'it is another button'
-    await m.shot(`late-${Math.round(f * 100)}`); const by = await top(m.page.getByText('Two things.')) - words, down = await top(write) - y; await m.page.unroute('**/api/social/telemetry'); const over = await m.page.evaluate(() => { const b = (x) => document.querySelector(x).getBoundingClientRect(); return b('.rb').bottom > b('.ra-by').top }); if (over) return 'what came of it lies over the words'
+    await m.shot(`late-${Math.round(f * 100)}`); const by = await top(m.page.getByText('Two things.')) - words, down = await top(write) - y; const over = await m.page.evaluate(() => { const b = (x) => document.querySelector(x).getBoundingClientRect(); return b('.rb').bottom > b('.ra-by').top }); if (over) return 'what came of it lies over the words'
     return (Math.abs(by) <= 60 && Math.abs(down) <= 90) || `the words moved by ${by}, the button by ${down}; what came of it is ${await m.page.locator('.rb').evaluate((e) => e.offsetHeight)} high`
+    } finally { go(); await m.page.unroute(hold) }
   })
   await m.page.setViewportSize({ width: 1440, height: 900 })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
