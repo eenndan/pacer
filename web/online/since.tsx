@@ -14,7 +14,7 @@ import { api } from '../src/social/api'
 import { to } from '../src/social/routes'
 import { awayUntil, isQuiet, quiet } from '../src/social/shelves'
 import { plural, useAsync } from '../src/social/ui'
-import { showUnread } from '../src/social/unread'
+import { askUnread } from '../src/social/unread'
 import './since.css'
 
 const FAR = 14 * 864e5, MANY = 3
@@ -40,11 +40,14 @@ export default function Since(props: { /** On one's own page, whose best times i
   const { data } = useAsync(left, [], 'still'), [, again] = useState(0)
   const talks = data?.talks.filter((t) => !seen.has(t.id)) ?? [], rows = data?.rows.filter((r) => !seen.has(r.key)) ?? [], n = talks.length + rows.length
   if (!data || shut || !n) return null
+  /** Back before this page was gone, it stood there still. */
+  const went = () => setTimeout(() => again((n) => n + 1), 400)
   // What was looked at from here counts as read, up to the first that was not.
   const look = (r: Row) => {
     seen.add(r.key)
     const next = Math.min(...rows.filter((x) => x !== r).flatMap((x) => x.items.map((i) => i.at))), to = Math.max(0, ...data.at.filter((at) => at < next))
-    if (data.whole && to) void api.seen(to).then(() => api.unread()).then(showUnread, () => {})
+    if (data.whole && to) void api.seen(to).then(askUnread, () => {})
+    went()
   }
   const day = data.since ? new Date(data.since).toLocaleDateString(LANG, { day: 'numeric', month: 'long' }) : ''
   if (props.line) return <a class="sc-line" href="#/"><Icon name="bell" size={20} /><span><b>{plural(n, 'thing')}{data.whole ? '' : ' and more'}</b> {day ? `since you last looked, ${day}` : 'not read yet'}</span><Icon name="caret-right" size={16} /></a>
@@ -52,7 +55,7 @@ export default function Since(props: { /** On one's own page, whose best times i
     <section class="sc" aria-labelledby="sc">
       <header><h2 id="sc">{day ? `Since you last looked, ${day}` : 'Not read yet'}</h2><button type="button" class="k-icon-btn" aria-label="Close" title="Close" onClick={() => { shut = true; again((n) => n + 1) }}><Icon name="x" size={20} /></button></header>
       <ul>
-        {talks.slice(0, MANY).map((t) => <li key={t.id}><a href={to.messages(t.id)} onClick={() => seen.add(t.id)}><Avatar user={t.people[0]!} size={40} /><span><b>{nameOf(t)}</b> wrote to you{t.last?.text ? <>: <q>{t.last.text}</q></> : null}<time title={when(t.last!.at)}>{ago(t.last!.at)}</time></span></a></li>)}
+        {talks.slice(0, MANY).map((t) => <li key={t.id}><a href={to.messages(t.id)} onClick={() => { seen.add(t.id); went() }}><Avatar user={t.people[0]!} size={40} /><span><b>{nameOf(t)}</b> wrote to you{t.last?.text ? <>: <q>{t.last.text}</q></> : null}<time title={when(t.last!.at)}>{ago(t.last!.at)}</time></span></a></li>)}
         {rows.slice(0, MANY).map((r) => { const i = r.items[0]!, theirs = i.kind === 'rival' && i.by ? i.by : null   // their lap, and not at once the two side by side
           return <li key={r.key}><a href={theirs ? to.lap(theirs.id) : hrefFor(r)} onClick={() => look(r)}><Avatar user={i.who} size={40} /><span>{LOOKS[r.kind]!.own ? <b>You</b> : <b>{i.who.name}</b>} {r.items.length > 1 ? `and ${r.items.length - 1} more ` : ''}{LOOKS[r.kind]!.text(r)}<time title={when(r.at)}>{theirs ? `${lapTime(theirs.lapTimeS)} · ` : ''}{ago(r.at)}</time></span></a></li> })}
       </ul>

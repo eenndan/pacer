@@ -31,7 +31,7 @@ const s2 = (ms: number) => `${hundredths(ms)} s`
 /** Slower through the part than the reference, ms: below zero it is quicker. */
 export const lossAt = (a: Pick<CompareAnswer, 'parts'>, part: number, focus: number, ref = 0): number => a.parts[part]!.ms[focus]! - a.parts[part]!.ms[ref]!
 /** What became of a part that cost more than the lap: ", but win more elsewhere". Not "win it back": of two who were ahead before it, both heard that it comes afterwards (SRV-104.23). */
-export const elsewhere = (lostMs: number, lapGap: number, me: boolean): string => `, ${lapGap > 0 ? 'and' : 'but'} ${me ? 'win' : 'wins'} ${lapGap <= 0 ? 'more' : lostMs - lapGap > lostMs / 2 ? 'most of it back' : 'some of it back'} elsewhere`
+export const elsewhere = (lapGap: number, me: boolean, /** Under this the two laps are level (lapMs). */ level: number): string => (Math.abs(lapGap) < level ? `, and ${me ? 'win' : 'wins'} about as much elsewhere` : lapGap > 0 ? `, and ${me ? 'are' : 'is'} ${s2(lapGap)} behind over the lap` : `, but ${me ? 'win' : 'wins'} more elsewhere`)   /* "and win some of it back elsewhere": in one place more than all of that was won, and three of four stopped at "some" (SRV-104.37) */
 export const gapOf = (a: Pick<CompareAnswer, 'parts'>, focus: number, ref = 0): number => a.parts.reduce((s, _, k) => s + lossAt(a, k, focus, ref), 0)
 
 /** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for (insideTruth.ts, `check -- inside`). */
@@ -64,7 +64,8 @@ export function noBrakeSays(a: Pick<CompareAnswer, 'spans' | 'laps' | 'corners'>
 /** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
 export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {
   const v = a.laps[i]!.lap.speed, m = c.laps[i]!.brakeM
-  return { onset: m === null ? null : atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: atFraction(v, c.apex) }
+  const { onset, over } = c.laps[i]!
+  return { onset: m === null ? null : onset ?? atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: over ?? atFraction(v, c.apex) }
 }
 /** How far apart the laps' brake points are, whole metres or feet as shown: null under two of them. `told`: GPS can tell. */
 export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; late: number; apart: number; limit: number; told: boolean } | null {

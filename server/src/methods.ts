@@ -9,10 +9,10 @@ export const SOCIAL = {
 } as const
 /** By the file in web/src/community/api whose functions they stand for. What is not named there runs in the page, as before. */
 export const COMMUNITY = {
-  analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes' },
+  analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes', unsayAnalysis: 'writes' },
   collections: { collections: 'reads', shelf: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes', orderLaps: 'writes', looked: 'writes' },
   days: { days: 'reads', day: 'reads', dayNear: 'reads', makeDay: 'writes', joinDay: 'writes', askToDay: 'writes', dayLink: 'writes', putInDay: 'writes', dayTalk: 'reads', sayInDay: 'writes', unsayInDay: 'writes' },
-  duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
+  duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes', unsayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', nameThread: 'writes', addToThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },
   beside: { beside: 'reads' },
   drivers: { myPeople: 'reads', myDrivers: 'reads', keepDriver: 'writes' },
@@ -23,7 +23,7 @@ export const COMMUNITY = {
 } as const
 /** What the pages had no question for: accounts, the reader's circle, records on every device, files, staff. */
 export const MORE = {
-  account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', object: 'writes', close: 'writes', unmake: 'writes', comeBack: 'writes', lockOut: 'writes' },
+  account: { state: 'reads', sendCode: 'writes', enterCode: 'writes', passkeyOptions: 'writes', addPasskey: 'writes', passkeyChallenge: 'writes', enterPasskey: 'writes', passkeys: 'reads', removePasskey: 'writes', sessions: 'reads', endSession: 'writes', takeOut: 'reads', object: 'writes', close: 'writes', unmake: 'writes', comeBack: 'writes', lockOut: 'writes', texts: 'reads', agree: 'writes' },
   boards: { front: 'reads', pinned: 'reads', meet: 'reads', pages: 'reads', close: 'reads', top: 'reads', mine: 'reads', rivals: 'reads', names: 'reads', board: 'reads', near: 'reads', records: 'reads', tracks: 'reads', where: 'reads', art: 'reads', gaps: 'reads', versus: 'reads', found: 'reads', drivers: 'reads', people: 'reads', regulars: 'reads' },
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads', missed: 'reads' },

@@ -2,6 +2,7 @@
 // on the page's one cursor, drawn by the comparison's own painters, so a lap looks here as it does in the studio.
 
 import { scrubs } from '../kit/scrub'
+import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, chartHeight, drawCharts, drawCursor, snapped, spoken, xOf } from '../compare/chartDraw'
 import { outsOn } from '../compare/spread'
@@ -9,7 +10,6 @@ import { type MapAt, type MapMode, across, drawDots, drawQuickMap, glide, partAt
 import type { Channel, CompareAnswer, Span } from '../compare/types'
 import { BOLD, FONT, type Ink, faint, figures, useCanvas } from '../compare/useCanvas'
 import { Chip, Segmented } from '../kit/controls'
-import type { LapTelemetry } from './contracts'
 import { Heat } from '../kit/Heat'
 import { type Cursor, onSeen } from './lapCursor'
 import './lapTraces.css'
@@ -23,6 +23,7 @@ export interface TracesProps {
   window: Span; onWindow: (w: Span) => void
   /** Comments, 0..1. */
   pins: readonly number[]; /** Everything open from the start. */ deep?: boolean
+  /** In a computer's window (lapDesk.css) the curves alone, as tall as there is room, behind what the page has for that row: the map stands beside the film, the g circle further down. */ desk?: ComponentChildren
 }
 const NAMES: Partial<Record<Channel, string>> = { delta: 'Δ', pedals: 'Brake', across: 'Across g', along: 'Along g' }
 /** Held across too: 500 px of chart in a window of 390 was never seen whole. */
@@ -33,11 +34,11 @@ export function LapTraces(props: TracesProps) {
   const [on, setOn] = useState<readonly Channel[]>(props.deep ? ['delta', 'pedals', 'across', 'along'] : ['delta', 'pedals'])
   const [phone, setPhone] = useState(PHONE.matches)
   useEffect(() => { const f = () => setPhone(PHONE.matches); PHONE.addEventListener('change', f); return () => PHONE.removeEventListener('change', f) }, [])
-  const can: Channel[] = [...(two ? ['delta' as const] : []), 'pedals', ...(a.g ? ['across' as const, 'along' as const] : [])]
+  const can: Channel[] = [...(two && !props.desk ? ['delta' as const] : []), 'pedals', ...(a.g ? ['across' as const, 'along' as const] : [])]
   const channels = (['delta', 'speed', 'across', 'along', 'pedals'] as const).filter((c) => c === 'speed' || (can.includes(c) && on.includes(c)))
   const model = useMemo((): ChartModel => ({
-    laps: answer.laps.map((l, i) => ({ lap: l.lap, slot: i, name: names[i] ?? '', spans: answer.spans[i] })), focus: two ? 1 : 0, window: props.window, channels,
-    corners: answer.corners, lit: null,
+    laps: answer.laps.map((l, i) => ({ lap: l.lap, slot: i, name: names[i] ?? '', spans: answer.spans[i] })), focus: two && !props.desk ? 1 : 0 /* the gap is told of the other lap: beside a list of what this one loses it said the opposite, so there the two lines stand alone */, window: props.window, channels,
+    corners: answer.corners, lit: null, ...(props.desk ? { quiet: true } : {}),
   }), [answer, names[0], names[1], props.window, channels.join()])
 
   const box = useRef<HTMLDivElement>(null), layout = useRef<ChartLayout | null>(null), hover = useRef<number | null>(null)
@@ -71,14 +72,14 @@ export function LapTraces(props: TracesProps) {
     <div class="lt">
       <div class="lt-chart">
         <div class="k-chips lt-chips">
+          {props.desk}
           {can.map((c) => <Chip key={c} on={on.includes(c)} onClick={() => setOn(on.includes(c) ? on.filter((x) => x !== c) : [...on, c])}>{NAMES[c]}</Chip>)}
           {zoomed ? <Chip icon="arrows-out" onClick={() => props.onWindow(WHOLE)}>Whole lap</Chip> : null}
         </div>
         <div ref={box} class="lt-plot" role="slider" tabIndex={0} aria-label="Position on the lap" aria-valuemin={0} aria-valuemax={Math.round(a.lengthM)} aria-valuenow={0} onKeyDown={key}
-          style={{ height: `${Math.max(phone ? 0 : 500, chartHeight(channels, answer.laps.length, phone))}px` }}><canvas ref={chart.still} /><canvas ref={chart.moving} /></div>
+          style={props.desk ? undefined : { height: `${Math.max(phone ? 0 : 500, chartHeight(channels, answer.laps.length, phone))}px` }}><canvas ref={chart.still} /><canvas ref={chart.moving} /></div>
       </div>
-      <LineMap {...props} a={a} b={b} />
-      {a.g ? <Circle a={a} b={b} cursor={cursor} /> : null}
+      {props.desk ? null : <><LapMap {...props} />{a.g ? <GCircle answer={answer} cursor={cursor} /> : null}</>}
     </div>
   )
 }
@@ -89,8 +90,8 @@ function pin(c: CanvasRenderingContext2D, ink: Ink, x: number, y: number): void 
   c.lineWidth = 2; c.strokeStyle = ink.bg; c.stroke()
 }
 
-function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null }) {
-  const { a, b, answer, cursor, pins } = props, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = b ? mode : 'speed'
+export function LapMap(props: TracesProps) {
+  const { answer, cursor, pins } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null, two = b && !props.desk /* who is quicker says the other's gap, as the curve did (SRV-103) */, [mode, setMode] = useState<MapMode>('speed'), shown: MapMode = two ? mode : 'speed'
   const view = useRef<MapAt | null>(null), was = useRef('')
   const model = useMemo(() => ({ laps: answer.laps.map((l, slot) => ({ lap: l.lap, slot })), focus: shown === 'speed' ? 0 : 1, parts: answer.parts, outs: b && shown !== 'speed' ? outsOn(answer, 1) : [], mode: shown, window: props.window }), [answer, shown, props.window])
   const layers = useCanvas((c, s, ink) => {
@@ -118,7 +119,7 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
   const hand = scrubs((e) => scrub(e, e.type === 'pointermove' ? 1e4 : 60))
   return (
     <div class="lt-map">
-      {b ? <Segmented label="Colours of the map" options={[{ value: 'speed', label: 'Speed' }, { value: 'quicker', label: 'Who is quicker' }] as const} value={shown as 'speed' | 'quicker'} onChange={setMode} /> : null}
+      {two ? <Segmented label="Colours of the map" options={[{ value: 'speed', label: 'Speed' }, { value: 'quicker', label: 'Who is quicker' }] as const} value={shown as 'speed' | 'quicker'} onChange={setMode} /> : null}
       <div class="lt-map-in" role="img" aria-label={shown === 'speed' ? 'The line, coloured by speed' : 'The line, coloured by who is quicker in each part'}
         {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.currentTarget.hasPointerCapture(e.pointerId)) { if (!props.playing()) scrub(e, 26) } else hand.onPointerMove(e) }}>
         <canvas ref={layers.still} /><canvas ref={layers.moving} />
@@ -130,8 +131,8 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
 
 const G_MAX = 2, TAIL = 24
 /** Sideways and lengthways at once: braking up, as in the analysis. */
-function Circle(props: { a: LapTelemetry; b: LapTelemetry | null; cursor: Cursor }) {
-  const { a, b, cursor } = props
+export function GCircle(props: { answer: CompareAnswer; cursor: Cursor }) {
+  const { answer, cursor } = props, a = answer.laps[0]!.lap, b = answer.laps[1]?.lap ?? null
   const at = (s: { w: number; h: number }) => { const r = Math.min(s.w, s.h) / 2 - 18; return { cx: s.w / 2, cy: s.h / 2, k: r / top.current } }
   const top = useRef(G_MAX)
   top.current = useMemo(() => Math.max(1, Math.ceil(2 * Math.max(...a.g!.across.map(Math.abs), ...a.g!.along.map(Math.abs))) / 2), [a])

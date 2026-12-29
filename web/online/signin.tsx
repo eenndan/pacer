@@ -9,11 +9,12 @@ import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import { api } from '../src/social/api'
+import { calm } from '../src/social/installed'
 import { clean } from './api'
 import { radioKeys, radioTab } from '../src/social/radioKeys'
 import { DRIVER_NAME_MAX, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type What } from './account'
+import { KeyLine, accept, addPasskey, anew, askPerson, canPasskey, codeOnScreen, lengthOf, enterCode, enterPasskey, hasPasskey, refuse, sendCode as send, state, type Asked, type Entered, type State, type Texts, type What } from './account'
 import { AS, ONLY } from './look'
 import { owner, turnOver, who } from './seen'
 import { Closed, Shut } from './leave'
@@ -126,18 +127,47 @@ function Offer(props: { done: () => void }) {
   )
 }
 
+const out = (href: string, name: string) => <a href={href} target="_blank" rel="noopener noreferrer">{name}</a>
+const accepts = (t: Texts) => <>I'm at least {t.age}, I accept the {out(t.terms, 'terms')} and I have read the {out(t.privacy, 'privacy text')}.</>
 /** The owner's terms and privacy text, and the least age: one tick for all. */
 function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void }) {
   const { texts: t, ticket, known } = props
   const [yes, tick] = useState(false), [busy, error, run, say] = useDoing(), box = useFirst<HTMLInputElement>()
-  const out = (href: string, name: string) => <a href={href} target="_blank" rel="noopener noreferrer">{name}</a>
   return (
     <form class="si" onSubmit={(e) => { e.preventDefault(); if (yes) void run(async () => { await props.done(await accept(ticket, t.version, t.age)) }) }}>
       <h3>Before you drive on</h3>
-      <label class="si-tick"><input ref={box} type="checkbox" checked={yes} onChange={(e) => { tick(e.currentTarget.checked); say(null) }} /><span>I'm at least {t.age}, I accept the {out(t.terms, 'terms')} and I have read the {out(t.privacy, 'privacy text')}.</span></label>
+      <label class="si-tick"><input ref={box} type="checkbox" checked={yes} onChange={(e) => { tick(e.currentTarget.checked); say(null) }} /><span>{accepts(t)}</span></label>
       <Wrong line={error} />
       <button type="submit" class="k-btn primary big wide" disabled={busy || !yes}>Continue</button>
       <button type="button" class="k-btn big wide" disabled={busy} onClick={() => { if (known) void run(async () => { await props.done(await refuse(ticket)) }); else props.back() }}>Not now</button>
+    </form>
+  )
+}
+
+/** The same for who is signed in, as Pacer is opened: their page stays where it is, and what is half written in it. Never on a page where one works, nor while a field is held: a time for
+ *  each kart is typed there from one field into the next. Where half a minute brings no quiet moment it is asked as Pacer is opened the next time. */
+let asking = false, no = -Infinity
+export async function newWording(): Promise<void> {
+  // Who said "Not now" is not asked every time they come back to an app that stayed open, but the next day.
+  if (asking || Date.now() - no < NO_MS) return
+  asking = true
+  try {
+    const t = await ask<Texts | null>('more/account/texts'), end = performance.now() + 30_000
+    do { await new Promise((go) => setTimeout(go, 2000)); if (performance.now() > end) return } while (!quiet())
+    if (t) await openSheet({ title: 'New wording' }, (close) => <Anew t={t} close={close} />).then(() => { no = Date.now() })
+  } finally { asking = false }
+}
+const NO_MS = 12 * 36e5, quiet = (): boolean => !document.hidden && calm() && !document.activeElement?.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable]')
+function Anew({ t, close }: { t: Texts; close: () => void }) {
+  const [yes, tick] = useState(false), [busy, error, run, say] = useDoing()
+  return (
+    <form class="si" onSubmit={(e) => { e.preventDefault(); if (yes) void run(async () => { await ask('more/account/agree', [t.version, t.age]); close(); toast('Thank you') }) }}>
+      <p>Our terms and the privacy text have changed since you accepted them.</p>
+      <label class="si-tick"><input type="checkbox" checked={yes} onChange={(e) => { tick(e.currentTarget.checked); say(null) }} /><span>{accepts(t)}</span></label>
+      <Wrong line={error} />
+      <button type="submit" class="k-btn primary big wide" disabled={busy || !yes}>Continue</button>
+      <button type="button" class="k-btn big wide" disabled={busy} onClick={close}>Not now</button>
+      <p class="k-meta">Then you are asked again the next time you open Pacer. If you do not want to accept them, you can take everything out and close your account in Settings.</p>
     </form>
   )
 }
@@ -152,7 +182,8 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
     if ('texts' in r) { put(r); go('texts'); return }
     const { fresh } = r
     const s = await state()
-    if (s.shut) { anew(); know(s); return }
+    // The question about the texts is over: where the page around it stays the one it was, it stood there on (SRV-102).
+    if (s.shut) { anew(); go('start'); know(s); return }
     if (prove && s.me?.id !== prove.me?.id) { anew(); location.hash = '#/me'; toast(`You are signed in as ${s.me!.name} now`); return }
     if (prove) return props.done()
     know(s)
@@ -165,7 +196,7 @@ export function SignIn(props: { done: () => void; prove?: State; /** Was signed 
   const mail = (e: Event) => { e.preventDefault(); void run(async () => { sent(await sendCode(email.trim(), 'sign-in')); go('code') }) }
   if (!st) return <div class="si">{error ? <><Wrong line={error} /><button type="button" class="k-btn" onClick={look}>Try again</button></> : <><Skeleton h={52} radius={12} /><Skeleton h={52} radius={12} /></>}</div>
   if (st.shut && st.leaves && step !== 'texts') return <Closed user={st.shut} until={st.leaves} back={(r) => entered(r, false)} />
-  if (st.shut && step !== 'texts') return <Shut user={st.shut} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
+  if (st.shut && step !== 'texts') return <Shut user={st.shut} why={st.why} objected={st.objected} again={st.refused && (async () => { await ask('social/signOut', []); await clean('#/me') })} />
   if (step === 'texts') return <Accept {...asked!} done={entered} back={() => { say(null); go('start') }} />
   if (step === 'name') return <Name user={st.me!} email={st.email} waits={props.why === SENT} done={() => { anew(); welcome() }} />
   if (step === 'offer') return <Offer done={props.done} />

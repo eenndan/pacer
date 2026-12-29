@@ -249,6 +249,7 @@ export default {
     await mine.getByRole('button', { name: /^Go to C3 · / }).click()
     await page.waitForTimeout(500)   // it is shown before it is written
     await page.reload()
+    await page.getByRole('radio', { name: /comments?$/ }).click()   // beside the corners, in a computer's window (SRV-103)
     await page.getByRole('listitem').filter({ hasText: said }).first().waitFor()
   },
   club: async ({ page, go, on }) => {

@@ -1,6 +1,6 @@
 // Compare in a computer's window (SRV-103, docs/walks/2026-12-29-desk-compare.md): films, map, curves and the corner's figures together, without a scroll, each following the others; and its keys. Loaded by ../smoke.mjs.
 
-import { expect, until } from '../smoke-kit.mjs'
+import { demo, expect, until } from '../smoke-kit.mjs'
 
 /** What of the four is not whole in the window. */
 const cut = (page) => page.evaluate(() => ['.cmp-view', '.cs-map-box', '.cs-chart', '.cs-now', '.ti'].filter((q) => { const r = document.querySelector(`.cs-fold ${q}`)?.getBoundingClientRect(); return !r || r.height < 60 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth }))
@@ -39,7 +39,90 @@ const walk = (width, height) => async ({ page, go, step }) => {
 }
 const same = (page, what) => until(page, () => { const n = document.querySelector('.cs-now header b')?.textContent, t = document.querySelector('.ti')?.ariaLabel ?? ''; return !!n && new RegExp(`${n}(?!\\d)`).test(t) }, `${what}: the figures are of another corner than what to try`)
 const MOUSE = { viewport: { width: 1440, height: 900 } }
+/** A lap's page (SRV-103): the curve and the line were two screens under the film, and what is lost where stood between them. */
+const lap = (width, height) => async ({ page, go, on, step }) => {
+  await page.setViewportSize({ width, height })
+  await go('?social-as=apex_otter#/lap/s1')
+  const plot = page.getByRole('slider', { name: 'Position on the lap' }), said = () => plot.getAttribute('aria-valuetext')
+  await plot.waitFor()
+  await page.locator('.dr li').nth(7).waitFor()
+  step('film, line, curve and corners in one window')
+  const out = await page.evaluate(() => ['.ls', '.lp-map', '.lt-plot', '.lp-tab:not([hidden])', '.lp-acts'].filter((q) => { const r = document.querySelector(`.lp.desk ${q}`)?.getBoundingClientRect(); return !r || r.height < 36 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth }))
+  expect(!out.length, `not whole in the window: ${out.join(', ')}`)
+  expect(/Mika Marrow/.test(await said()), `the curve has not the lap the corners are told against: ${await said()}`)
+  step('by keys: the list, the film and the curve go to that corner')
+  await page.keyboard.press('8')
+  await until(page, () => document.querySelector('.dr li.loop b')?.textContent === 'C8' && /C8/.test(document.querySelector('.ls-chip.on')?.textContent), 'not at C8')
+  await until(page, () => { const r = document.querySelector('.dr li.loop').getBoundingClientRect(), b = document.querySelector('.lp-tab:not([hidden])').getBoundingClientRect(); return r.top >= b.top - 1 && r.top < b.bottom - 40 }, 'the row of C8 is out of sight')
+  await page.keyboard.press('Shift+ArrowUp')
+  await until(page, () => document.querySelector('.dr li.loop b')?.textContent === 'C7', 'back does not lead back')
+  step('and with the curve in hand too')
+  await plot.focus()
+  await page.keyboard.press('2')
+  await until(page, () => document.querySelector('.dr li.loop b')?.textContent === 'C2', 'with the curve in hand the figures are dead')
+  await until(page, () => /^InSlowestOutTime, sBrakesThis lap8462713\.08~?32 mMika Marrow8974812\.7\d~?31 m$/.test(document.querySelector('.dr li.loop .dr-tab')?.textContent), 'the figures of C2 are other ones')
+  await page.keyboard.press('0')
+  step('what is said of it is beside it too, and leads to its place')
+  await on('radio', '5 comments').click()
+  await page.getByLabel('Add a comment', { exact: true }).waitFor()
+  expect(!await page.locator('.dr').isVisible(), 'the corners lie under the comments')
+  await page.locator('.lp-side').getByRole('button').filter({ hasText: '0:08.7' }).first().click()
+  await until(page, () => /C2/.test(document.querySelector('.lt-plot').getAttribute('aria-valuetext')), 'the curve did not go to C2')
+  step('one line alone')
+  await on('button', 'Record, Mika Marrow').click()
+  await until(page, () => !/Mika/.test(document.querySelector('.lt-plot').getAttribute('aria-valuetext')), 'the other line stays')
+}
 export default {
+  'desk-lap': { as: MOUSE, walk: lap(1440, 900) },
+  'desk-lap-low': { as: MOUSE, walk: lap(1280, 650) },
+  /** Whoever writes goes on writing, whatever becomes of the window; what one came for from Activity is open; and the pens have room. */
+  'desk-lap-said': { as: { viewport: { width: 1190, height: 700 } }, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/lap/s1')
+    const field = page.getByLabel('Add a comment', { exact: true })
+    await field.fill('In second')
+    step('the window grows')
+    await page.setViewportSize({ width: 1250, height: 700 })
+    await page.locator('.lp.desk').waitFor()
+    await until(page, () => document.activeElement?.closest('.cm') && document.activeElement.value === 'In second', 'who was writing has lost the field')
+    step('the pens')
+    await page.locator('.lp-side').getByRole('radio', { name: 'Corners' }).click()
+    await on('button', 'Comment on C5').click()
+    await page.locator('.lp-side .cm-at').getByRole('button', { name: 'Draw' }).click()
+    await page.locator('.ld-tools').getByRole('button', { name: 'Done' }).waitFor()
+    const on_ = await page.locator('.ld-tools').evaluate((t) => { const l = t.closest('.ls').getBoundingClientRect(), b = [...t.querySelectorAll('button')].map((e) => [e.ariaLabel ?? e.textContent, e.getBoundingClientRect()]); return b.flatMap(([n, r], i) => [...(r.right > l.right || r.bottom > innerHeight ? [`${n} is cut`] : []), ...b.slice(i + 1).filter(([, q]) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([m]) => `${n} on ${m}`)]) })
+    expect(!on_.length, on_.join(', '))
+    step('words that are not sent yet are there when one comes back')
+    await page.evaluate(() => { location.hash = '#/tracks' })
+    await page.locator('.lp').waitFor({ state: 'detached' })
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await field.waitFor()
+    expect(await field.inputValue() === 'In second', `there is "${await field.inputValue()}"`)
+    step('from Activity')
+    await page.goto('about:blank')
+    await go('?social-as=apex_otter#/activity')
+    await page.locator('main a[href*="#/lap/"][href$="?talk"]').first().click()
+    await page.locator('.lp.desk').waitFor()
+    await until(page, () => document.querySelector('.lp-side [aria-checked=true]')?.textContent.includes('comment'), 'what one came for is not open')
+    await page.locator('.lp-side .cm').waitFor()
+  } },
+  /** A recording in a low window: two of seven corners were to be seen, each without its way out. */
+  'desk-recording-low': { as: MOUSE, walk: async ({ page, go, on, step }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await demo({ go, on })
+    await on('tab', 'Corners').click()
+    const grid = page.locator('.stats-lapcorners')
+    await grid.locator('tbody tr').nth(6).waitFor()
+    step('every corner, and its way out')
+    const at = await grid.evaluate((t) => { const box = (e) => e.getBoundingClientRect(), exit = [...t.querySelectorAll('th')].find((h) => h.textContent === 'Exit'); return { low: box(t.querySelector('tbody tr:last-child')).bottom, exit: box(exit).right, dots: box(t.querySelector('th.end')).left } })
+    expect(at.low <= 650 && at.exit <= at.dots + 1, `the last corner ends at ${at.low} of 650, Exit at ${at.exit}, under the dots from ${at.dots}`)
+    step('the curve has room')
+    const tall = await page.evaluate(() => [document.querySelector('.slot-chart').getBoundingClientRect().height, document.querySelector('.pane-map').getBoundingClientRect().top - document.querySelector('.pane-video').getBoundingClientRect().top])
+    expect(tall[0] > 215 && tall[1] === 0, `the curve has ${tall[0]} px, the map begins ${tall[1]} under the film`)
+    step('the keys for a corner')
+    await page.locator('.t-keys').waitFor()
+    await page.keyboard.press('Alt+ArrowRight')
+    await until(page, () => /C1/.test(document.querySelector('.pass-say').textContent), 'the keys it names do nothing')
+  } },
   'desk-in-one-window': { as: MOUSE, walk: walk(1440, 900) },
   'desk-in-a-low-window': { as: MOUSE, walk: walk(1280, 720) },
   /** What to try, the figures and "next corner" have one answer (compare/lit.ts); each had its own. */

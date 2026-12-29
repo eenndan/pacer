@@ -13,7 +13,7 @@ await jon.ask('social/updateMe', { handle: `wks_jon_${run}`, name: 'Jon Weeks' }
 const id = (await me.ask('social/me')).id, mail = `weeks_${run}@example.test`, wrong = `other_${run}@example.test`
 await db(`UPDATE users SET email = '${mail}', created_at = ${ago(120)} WHERE id = '${id}'`)
 const lap = await me.ask('social/share', { track: { name: `Weeks ${run}` }, lapTimeS: g.lapTimeS, trace: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
-await me.ask('social/follow', `wks_jon_${run}`, true)
+await db(`UPDATE laps SET created_at = ${ago(60)} WHERE id = '${lap.id}'`); await me.ask('social/follow', `wks_jon_${run}`, true)
 const th = await jon.ask('community/messages/startThread', [`wks_me_${run}`]), says = (n, text) => jon.ask('community/messages/send', th.id, { key: `weeks-${run}-${n}`, text })
 const m1 = await says(1, 'Are you there on the 15th?'), m2 = await says(2, 'I gave it to Tom.')
 await jon.ask('social/follow', `wks_me_${run}`, true); await nora.ask('social/comment', lap.id, 'So smooth.')
@@ -56,7 +56,7 @@ try {
   await first.first().waitFor()
   ok('the line "New" stands over the first that is unread', await until(async () => /15th/.test(await between())), await between())
   await says(3, 'Good to hear from you.')
-  await main.getByText('Good to hear from you.').first().waitFor()
+  await main.getByText('Good to hear from you.').filter({ visible: true }).first().waitFor()   // the list of conversations has it too, out of sight on a phone
   ok('...and stays there as another comes', /15th/.test(await between()), await between())
   await page.goto(`${BASE}/#/`); ok('what was looked at is gone from it', await until(async () => await rows.count() === 2), await rows.count())
   await rows.first().locator('a').click(); await page.waitForURL(/#\/u\//); await page.goto(`${BASE}/#/`)

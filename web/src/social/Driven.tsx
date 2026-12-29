@@ -22,6 +22,7 @@ export function Driven(props: {
   post: LapPost; /** What it is held against (heldTo.ts). */ got: Loaded<Held | null>
   /** The corner that goes round. */ looping: number | null; now: number | null
   onLoop: (c: Corner) => void; onComment: (c: Corner) => void
+  /** In a column beside the film: the figures under each other, where the sentences came to six lines (SRV-103). */ narrow?: boolean
 }) {
   const { post, got } = props, [all, setAll] = useState(false), h = got.data
   const told = useMemo(() => {
@@ -32,7 +33,7 @@ export function Driven(props: {
   if (got.error) return <Failed line={got.error} retry={got.retry} />
   if (!h || !told) return <Skeleton h={560} radius="var(--r-m)" />
   if (!told.rows.length) return <p class="k-meta">No corner stands out on this line.</p>
-  const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
+  const { by, answer } = h, a = answer.laps[0]!.lap, { says } = told, rows = all || told.rows.length <= MANY || told.rows.slice(SHOWN, -1).some((r) => r.n === props.looping) /* gone to by keys */ ? told.rows : [...told.rows.slice(0, SHOWN), told.rows.at(-1)!]
   const cond = ` in the ${post.conditions.toLowerCase()}`, cls = `${post.vehicleClass} lap here${post.conditions === 'Dry' ? '' : cond}`
   const timeOf = (r: Corner) => `${(atFraction(a.t, r.exit) - atFraction(a.t, r.enter)).toFixed(2)} s`
   return (
@@ -52,7 +53,11 @@ export function Driven(props: {
                 <span class="dr-play"><Icon name={loop ? 'pause' : 'play'} fill size={18} /><span class="soc-sr">{loop ? 'Stop' : 'Play'} </span></span>
                 <span class="dr-name"><b>C{r.n}</b><span>{last ? 'Last corner' : r.left ? 'Left' : 'Right'}</span></span>
                 <span class={`dr-says ${v?.is ?? ''}`}><b>{good}{back ? `, ${BACK}` : ''}</b>{v?.why && !back ? <span>{v.why}</span> : null}{since ? <span>{since}</span> : null}</span>
-                <span class="dr-fig"><span>This lap: {speeds(r.a)} {U.speed}</span>{by ? <span>{by.name === 'you' ? 'You' : by.name}: {speeds(r.b)}</span> : null}<span>{timeOf(r)} in the corner, {brakes(r.a)}{by ? `; ${by.name === 'you' ? 'you' : by.name}: ${r.a.brakeM === null && r.b.brakeM === null ? 'neither' : r.b.brakeM === null ? 'no braking' : r.a.brakeM !== null && metres(r.a.brakeM) === metres(r.b.brakeM) ? 'the same' : metres(r.b.brakeM)}` : ''}</span></span>
+                {loop && props.narrow ? <span class="dr-tab" aria-hidden="true">
+                  <i /><i>In</i><i>Slowest</i><i>Out</i><i>Time, s</i><i>Brakes</i>
+                  {[['This lap', r.a, a] as const, ...(by ? [[by.name === 'you' ? 'You' : by.name, r.b, answer.laps[1]!.lap] as const] : [])].map(([who, p, l]) => <><b>{who}</b><b>{kmh(p.entry)}</b><b>{kmh(p.min)}</b><b>{kmh(p.exit)}</b><b>{(atFraction(l.t, r.exit) - atFraction(l.t, r.enter)).toFixed(2)}</b><b>{p.brakeM === null ? '–' : metres(p.brakeM)}</b></>)}
+                </span> : null}
+                <span class={`dr-fig ${props.narrow ? 'soc-sr' : ''}`}><span>This lap: {speeds(r.a)} {U.speed}</span>{by ? <span>{by.name === 'you' ? 'You' : by.name}: {speeds(r.b)}</span> : null}<span>{timeOf(r)} in the corner, {brakes(r.a)}{by ? `; ${by.name === 'you' ? 'you' : by.name}: ${r.a.brakeM === null && r.b.brakeM === null ? 'neither' : r.b.brakeM === null ? 'no braking' : r.a.brakeM !== null && metres(r.a.brakeM) === metres(r.b.brakeM) ? 'the same' : metres(r.b.brakeM)}` : ''}</span></span>
               </button>
               <button type="button" class="k-icon-btn dr-say" aria-label={`Comment on C${r.n}`} title="Comment on this corner" onClick={() => props.onComment(r)}><Icon name="chat-circle" size={20} /></button>
             </li>

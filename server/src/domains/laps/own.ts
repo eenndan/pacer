@@ -43,5 +43,6 @@ export async function names(c: Ctx, text: string, was: readonly Named[] = []): P
 /** Pieces of the batch that keeps the caption: those named are told, those named no more are not. */
 export const mentioned = (c: Ctx, lap: string, now: readonly Named[]): Sql[] => [
   sql`DELETE FROM news WHERE key = ${`mention:${lap}`} AND user_id NOT IN ${list(now.map((n) => n.user.id))}`,
-  ...now.map((n) => say(c, { to: n.user.id, kind: 'mention', key: `mention:${lap}`, at: n.at, data: { lap }, on: sql`EXISTS (SELECT 1 FROM laps WHERE id = ${lap})` })),
+  // Of whose account is closed for good only the place is left (leave.ts).
+  ...now.filter((n) => n.user.id !== 'gone').map((n) => say(c, { to: n.user.id, kind: 'mention', key: `mention:${lap}`, at: n.at, data: { lap }, on: sql`EXISTS (SELECT 1 FROM laps WHERE id = ${lap})` })),
 ]
