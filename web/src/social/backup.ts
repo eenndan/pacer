@@ -10,7 +10,7 @@ import type { OwnMark } from '../analysis/ownMarks'
 import { MOST, keyOf, read as readMarked, takeIn, type Kept } from '../compare/plainKept'
 import { store as app } from '../app/store'
 import { change, get, getAll, write as put, type Write } from '../store/db'
-import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
+import { leavePb, sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
 import { FIELDS, LAP, SETTINGS, best, film, kindOf, lap, record, recording, setting, shown, strange, type Lap } from './backupCheck'
@@ -342,6 +342,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     const set: Partial<SessionRecord> = {}, lines = (s: SessionRecord) => JSON.stringify([s.sectorLines ?? [], s.sectorFrame, s.startLine ?? null, s.earth ?? null])
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!(r.sectorFrame || r.earth) && lines(r) !== lines(was) && (!(was.sectorFrame || was.earth) || other('the lines of a recording'))
+    if (r.driver && !was.driver) set.driver = r.driver
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
     if (r.steadier && was.steadier === undefined) set.steadier = true
     const wrote = (d: SessionRecord['diary']) => JSON.stringify(d && Object.entries(d).filter(([k]) => k !== 'updated').map(([k, v]) => [k, typeof v === 'string' ? shown(v) : v]).sort())
@@ -466,7 +467,9 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     if (ONLINE && h.whose) brought(h.whose)
     if (h.sample && days) { joinClock(h.sample, days, Date.now()); (api as LocalApi).anew() }
     add(kept.counts, 'community', more.length)
-    setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
+    const drives = await getAll<SessionRecord>('sessions')
+    setCount(drives.length)
+    for (const r of drives) if (r.driver && r.track) await leavePb(r, r.track).catch((e) => console.warn('[backup]', e))   // of before it was said, or of a browser where it was not: somebody else's is no best of one's own
     refreshFeed()
     told()
     return { ...kept, unplayed: unplayed.size, none: none && [...h.files.keys()].some((f) => f.endsWith('mp4')) ? none : null, mute: without(more, new Set(heard)) }
