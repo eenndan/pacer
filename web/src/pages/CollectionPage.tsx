@@ -69,7 +69,7 @@ export default function CollectionPage({ args }: PageProps) {
     if (now.length === MAX_LAPS) { toast(`Up to ${MAX_LAPS} laps at once`); return now }
     return [...now, p.id]
   })
-  const can = firstTwo(c).length > 1, edit = (post: LapPost, note?: string) => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)
+  const can = firstTwo(c).length > 1, edit = (post: LapPost, note?: string) => void openSheet({ title: 'Lap in this collection', typed: true }, (close) => <Note of={c} post={post} note={note} close={close} />)
   return (
     <div class="cln">
       <header class="cln-head" data-theme="dark">

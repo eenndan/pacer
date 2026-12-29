@@ -77,7 +77,7 @@ const WALKS = {
   notices: { s: 44 },
   organiser: { s: 35 },
   outlasts: { s: 82 },
-  outside: { s: 45 }, race: { s: 75 }, clubdays: { s: 40 }, contests: { s: 15 }, 'laid-out': { s: 20 }, person: { s: 45, own: true },
+  outside: { s: 45 }, firstvisit: { s: 30 }, race: { s: 75 }, clubdays: { s: 40 }, contests: { s: 15 }, 'laid-out': { s: 20 }, person: { s: 45, own: true },
   pictures: { s: 116 },
   placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },

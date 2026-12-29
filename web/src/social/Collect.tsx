@@ -54,7 +54,7 @@ function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?:
   )
 }
 export const openCollectionForm = (o: { of?: Collection; postId?: string; onDone?: (c: Collection) => void } = {}): void =>
-  void openSheet({ title: o.of ? 'Edit collection' : 'New collection' }, (close) => <Form {...o} close={close} />)
+  void openSheet({ title: o.of ? 'Edit collection' : 'New collection', typed: true }, (close) => <Form {...o} close={close} />)
 
 /** A new one, at once the laps to choose for it, and then its page: a sheet goes with the page it was opened on. */
 export const newWithLaps = (): void => openCollectionForm({ onDone: (c) => setTimeout(() => { const at = location.hash; void openCollectionLaps(c).then(() => { if (location.hash === at) location.hash = `#/collection/${encodeURIComponent(c.id)}` }) }, 220) })

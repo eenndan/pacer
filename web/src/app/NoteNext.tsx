@@ -38,4 +38,4 @@ function Note({ s, close }: { s: Session; close: () => void }) {
     </form>
   )
 }
-export const openNote = (s: Session): void => void openSheet({ title: 'Note for next time' }, (close) => <Note s={s} close={close} />)
+export const openNote = (s: Session): void => void openSheet({ title: 'Note for next time', typed: true }, (close) => <Note s={s} close={close} />)

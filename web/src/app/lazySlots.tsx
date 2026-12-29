@@ -121,16 +121,13 @@ export function LazyVideo() {
 // The same markup as ExportButton's idle state (export/ExportButton.tsx), styled by app.css's
 // `.export`: the stand-in must not shift the strip when the real one replaces it.
 
-/** The demo before its video is there, or without it (WEB-176): one line instead of "More". */
+/** The demo before its video is there, or without it (WEB-176): why not, at a press. A line under it lay over the names of the tabs until the film was there (SRV-105). */
 function DemoExport() {
   return (
     <div class="export">
-      <button type="button" class="primary" disabled>
+      <button type="button" class="primary" aria-disabled="true" onClick={() => void import('../kit/toast').then(({ toast }) => toast("Export needs a video, and the sample's is not here yet. Drop a GoPro file to try your own"))}>
         Export
       </button>
-      <div class="export-line wrap">
-        Export needs a video. Drop a GoPro file to try your own.
-      </div>
     </div>
   )
 }
