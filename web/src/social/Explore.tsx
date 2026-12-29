@@ -1,6 +1,6 @@
 // Explore (WEB-216, design.md §4.6): a mosaic of laps with one that plays in every six, and at `#/explore?drivers` drivers with a reason
 // to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { puzzle } from '../community/api/puzzle'
 import { lapsOf, withLaps } from '../community/reader'
 import { knownLines, showLine } from '../compare/apart'
@@ -45,8 +45,8 @@ function sixes(laps: readonly LapPost[]): LapPost[] {
 function Laps() {
   const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false), load = (c: string | null) => (sort === 'you' ? mixed(c) : api.feed(c, q)).then((p) => ({ ...p, sort }))
   const page = useAsync(async () => was.shown.get(sort) ?? (await load(null)), [sort], 'feed')
-  // At a press the page before is here for a moment still: it is kept as what it is.
-  useEffect(() => { was.sort = page.data && !page.data.items.length ? 'you' : sort; if (page.data) was.shown.set(page.data.sort, page.data) }, [sort, page.data])
+  // At a press the page before is here for a moment still: it is kept as what it is. At once: left in the moment it came, an empty one was what Explore opened with (SRV-98).
+  useLayoutEffect(() => { was.sort = page.data && !page.data.items.length ? 'you' : sort; if (page.data) was.shown.set(page.data.sort, page.data) }, [sort, page.data])
   const more = () => {
     const next = page.data?.next
     if (!next || busy.current) return

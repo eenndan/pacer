@@ -43,6 +43,7 @@ const WALKS = {
   dayfound: { s: 60 },
   drivers: { s: 30 },
   righted: { s: 60 },
+  typed: { s: 95 },
   due: { s: 15 },
   duel: { s: 11 },
   eyes: { s: 24 },
@@ -71,7 +72,9 @@ const WALKS = {
   newcomer: { s: 75 },
   'newcomer-wide': { s: 75, of: 'newcomer', args: ['--wide'] },
   nextdrive: { s: 70 },
+  cameof: { s: 70 },
   notices: { s: 44 },
+  organiser: { s: 35 },
   outlasts: { s: 82 },
   outside: { s: 45 }, race: { s: 75 }, clubdays: { s: 40 }, contests: { s: 15 }, 'laid-out': { s: 20 }, person: { s: 45, own: true },
   pictures: { s: 116 },
@@ -88,9 +91,11 @@ const WALKS = {
   signout: { s: 13 },
   tabs: { s: 29 },
   together: { s: 233, empty: true },
+  taken: { s: 30 },
   told: { s: 45 },
   'told-late': { s: 55, of: 'told', args: ['--late'] },
   two: { s: 40 },
+  weeks: { s: 30 },
 }
 /** What is no walk to be run by itself, and why. */
 const NOT = {

@@ -94,6 +94,41 @@ try {
     ok('one that the closed page still held is sent all the same', !before && await until(async () => (await texts()).includes('Held'), 12_000), [before, await texts()])
     await next.close()
   }
+  // A server that answers the page's own look and little else: what the page went on without is asked for again once it can be, whatever else fails meanwhile, or is being typed. That it is to be was crossed off
+  // before it was done, and then nobody asked any more (SRV-94: `again` red twice, "0 questions in a minute", and the page not there).
+  for (const [what, meanwhile, after, not] of [
+    ['a question beside it fails in that very moment', (p) => p.evaluate(() => void window.T.ask('social/unread', []).catch(() => {})), () => {}],
+    ['somebody types in that very moment, and is done', (p) => p.evaluate(() => { document.querySelector('textarea').value = 'Half a word' }), (p) => p.evaluate(() => { document.querySelector('textarea').value = '' })],
+    ['the page is another one by then', (p) => p.evaluate(() => { location.hash = '#/other'; document.querySelector('textarea').value = 'Half a word' }), (p) => p.evaluate(() => { document.querySelector('textarea').value = '' }), true],
+  ]) {
+    const p = await open()
+    await p.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<main class="soc"><textarea></textarea></main>'); window.again = window.back = 0; addEventListener('pacer:again', () => window.again++); addEventListener('pacer:back', () => window.back++) })
+    let state = 'ok', held = null
+    await p.route('**/api/**', async (r) => {
+      if (!r.request().url().endsWith('/more/account/state')) return r.abort()
+      if (state === 'hold') await new Promise((go) => (held = go))
+      return r.continue().catch(() => {})
+    })
+    const gave = p.evaluate(() => window.T.ask('social/tracks', []).then(() => 'came', () => 'given up'))
+    // It gives up after six seconds. Then the page looks whether the server is there, and once more before it is made anew: in that second look comes the other thing.
+    await p.waitForTimeout(3500); state = 'hold'
+    const back = () => p.evaluate(() => window.back)
+    ok(`${what}: the page has gone on without it`, await gave === 'given up')
+    const was = await back()
+    for (let i = 0; i < 9 && await back() === was; i++) { await until(async () => held, 5000); const go = held; held = null; go?.(); await until(async () => await back() !== was, 1500) }
+    ok(`${what}: it looks once more`, await until(async () => held))
+    // Answered while the page looks for the line once more, and that look only after it.
+    const go = held; held = null
+    await meanwhile(p); await p.waitForTimeout(300); go?.(); await p.waitForTimeout(300)
+    state = 'ok'; held?.()
+    await p.waitForTimeout(300); await after(p)
+    if (not) {
+      await p.waitForTimeout(7000)   // nothing is to come: the page made anew
+      ok(`${what}: it is left as it is`, await p.evaluate(() => window.again) === 0); await p.close(); continue
+    }
+    ok(`${what}: it is asked for again all the same`, await until(() => p.evaluate(() => window.again > 0), 30_000), await p.evaluate(() => window.again))
+    await p.close()
+  }
   { // How a thing is to be: right now, or not at all.
     await page.route('**/api/social/setPrivacy', () => {}, { times: 1 })
     void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))

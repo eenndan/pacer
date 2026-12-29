@@ -34,3 +34,4 @@
 .rd-old { margin: 0; padding: 0; list-style: none; } .soc .rd-old a { display: flex; min-height: 56px; color: var(--fg); text-decoration: none; }
 @media (max-width: 20rem) { .rd-entry > form:not(.rd-list) { grid-template-columns: minmax(0, 1fr); } }
 .rd-said .bd-err { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.rd-which-one { display: flex; flex-direction: column; gap: var(--s2); font-size: 15px; line-height: 20px; } .rd-which-one > div { display: flex; flex-wrap: wrap; gap: var(--s2); }

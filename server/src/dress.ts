@@ -40,7 +40,7 @@ export const trackOf = (r: TrackRow): Track => ({ id: r.id, name: r.name, countr
 interface LapRow extends Record<string, unknown> {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; edited_at: number | null; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null
   setup: string | null; weight_kg: number | null; weight_for: string; sectors: string; session: string | null; level_s: number | null; open_ms: number | null; demo: number; media_state: string | null; media_line: string | null; poster_key: string | null; clip_key: string | null
-  clip: string | null; likes: number; comments: number; unseen: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null; others: number | null
+  clip: string | null; likes: number; comments: number; cuts: number; kept_by: string | null; said_by: string | null; t_name: string; t_country: string; t_length: number; comments_for: string; follows: number; liked: number; saved: number; goal: string | null; alone: number | null
   drove_on: string | null; stood: string | null; own_was: string | null; own_best: number | null; record: number | null; steps: string | null; booked: number; ranks: number; trace: string; clip_t?: string | null
   f_small?: string | null; f_key?: string | null; f_keep?: number | null; f_told?: string | null; f_at?: number | null; f_less?: string | null
 }
@@ -52,6 +52,8 @@ const ms = (s: number): number => Math.round(s * 1000) / 1000
 const before = sql`(e.created_at < l.created_at OR (e.created_at = l.created_at AND e.id < l.id))`
 
 const NONE: ReadonlySet<string> = new Set()
+/** Named, so that the database weighs none of the thirty others: that took longer than the look itself. */
+const OWN = new Sql('laps_own', []), RANKED = new Sql('laps_ranked', [])
 /** What stood when each of these came, and the record of its class there now: out of the book the store keeps (held.ts), else asked of the laps. `same`: laps `e` of `l`'s class at its track. */
 async function stoodAt(c: Ctx, rows: LapRow[], gone: ReadonlySet<string>, same: Sql): Promise<void> {
   const books = new Map<string, ReturnType<typeof stepsOf>>(), open: LapRow[] = []
@@ -96,6 +98,12 @@ export const unseenOn = (c: Ctx, lap: Sql, said: Sql): Sql => {
 }
 const MANY_SAID = 50
 /** Laps by id, those the reader may see. `whole`: with the clip's address and clock, which a list leaves out. `bare`: facts alone, no trace (domains/circle.ts). */
+/** Whether nobody but `who` is on that leaderboard, as the reader has it: of somebody who blocked them it is not told by a mark that is missing (SRV-98). In what their laps are marked by, too (marked.ts). The first other
+ *  driver they do see is enough, looked for before and after that one in the order of who drove: past all the laps of `who`, of whom there may be thousands. */
+export const aloneAt = (c: Ctx, track: Sql, cls: Sql, who: Sql): Sql => {
+  const there = (side: '<' | '>'): Sql => sql`EXISTS (SELECT 1 FROM laps e INDEXED BY laps_ranked WHERE e.track_id = b.track_id AND e.vehicle_class = b.vehicle_class AND e.author_id ${new Sql(side, [])} ${who} AND ${ranks('e')} AND ${unblocked(c, new Sql('e.author_id', []))})`
+  return sql`(SELECT CASE WHEN b.drivers < 2 OR NOT EXISTS ${cut(c)} THEN b.drivers = 1 ELSE NOT (${there('<')} OR ${there('>')}) END FROM boards b WHERE b.track_id = ${track} AND b.vehicle_class = ${cls})`
+}
 /** Which of these laps the reader may see, and on which track each is: a lap that is only told of asks for no more (SRV-95). */
 export async function tracksOf(c: Ctx, ids: Iterable<string>): Promise<Map<string, { track: { id: string } }>> {
   const all = [...new Set(ids)]
@@ -107,20 +115,24 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
   // What it is measured by are the laps this reader finds: a record of somebody they do not see is none to them, as in the record book.
   const same = sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${ranksFor(c, 'e')}`
   // The quickest of whoever drove it, of those this reader sees: of their own all (see.ts `counts`), of somebody they follow also those for followers (the star stood on the slower of two laps side by side), for anybody else those that rank.
-  const best = (what: Sql, which: Sql, also?: Sql): Sql => sql`(SELECT ${what} FROM laps e WHERE ${which} AND e.author_id = l.author_id ${also ? sql`AND ${also}` : NOTHING} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`
-  const own = (what: Sql, also?: Sql): Sql => sql`CASE WHEN l.author_id = ${c.who} THEN ${best(what, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${counts('e')}`, also)}
-    WHEN ${followed(c, new Sql('l.author_id', []))} AND ${inSight(c, new Sql('l.author_id', []))} THEN ${best(what, sql`e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${counts('e')} AND e.visibility IN ('public', 'followers') AND e.hidden_at IS NULL`, also)} ELSE ${best(what, same, also)} END`
-  const few = all.length <= FEW_BOARDS, [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, ${unseenOn(c, new Sql('l.id', []), new Sql('l.comments', []))} AS unseen, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
-    EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
-    EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
-    (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT b.drivers FROM boards b WHERE b.track_id = l.track_id AND b.vehicle_class = l.vehicle_class) AS others,
+  // Two questions, and one for nobody signed in: with three, each with who has blocked whom in it, the database spent more on reading the statement than on the lap (SRV-99). A stranger's goes by the index of those that rank, or somebody's
+  // thousand private laps would each be passed over. Whether the two have blocked each other, or the driver is shut out, is not asked in here: such a one's lap is left out below, by `peopleOf`, and a copy out of a file has no honour.
+  const best = (what: Sql, by: Sql, which: Sql, also?: Sql): Sql => sql`(SELECT ${what} FROM laps e INDEXED BY ${by} WHERE e.author_id = l.author_id AND e.track_id = l.track_id AND e.vehicle_class = l.vehicle_class AND ${which} ${also ? sql`AND ${also}` : NOTHING} ORDER BY e.lap_time_s, e.created_at, e.id LIMIT 1)`
+  const own = (what: Sql, also?: Sql): Sql => (c.me ? sql`CASE WHEN l.author_id = ${c.who} OR ${followed(c, new Sql('l.author_id', []))} THEN ${best(what, OWN, sql`${counts('e')} AND (l.author_id = ${c.who} OR (e.visibility IN ('public', 'followers') AND e.hidden_at IS NULL))`, also)} ELSE ${best(what, RANKED, ranks('e'), also)} END` : best(what, RANKED, ranks('e'), also))
+  /** Of the reader's own; for nobody signed in there is none. */
+  const mark = (what: string): Sql => (c.me ? sql`EXISTS (SELECT 1 FROM marks WHERE what = ${new Sql(`'${what}'`, [])} AND of_id = l.id AND by_id = ${c.who})` : new Sql('0', []))
+  const few = all.length <= FEW_BOARDS, [rows, gone] = await Promise.all([c.all<LapRow>(sql`SELECT l.*, EXISTS ${cut(c)} AS cuts, t.name AS t_name, t.country AS t_country, t.length_m AS t_length, ${new Sql(bare ? "'null' AS trace" : 'd.trace', [])}, ${new Sql(whole ? 'd.clip_t, f.small AS f_small, f.small_key AS f_key, f.keep AS f_keep, f.told AS f_told, f.told_at AS f_at, f.less AS f_less' : 'NULL AS clip_t', [])}, u.comments_for,
+    ${c.me ? followed(c, new Sql('l.author_id', [])) : new Sql('0', [])} AS follows, ${mark('lap-like')} AS liked, ${mark('lap-save')} AS saved,
+    ${c.me ? sql`(SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1)` : new Sql('NULL', [])} AS goal, ${ranks('l')} AS ranks,
+    ${aloneAt(c, new Sql('l.track_id', []), new Sql('l.vehicle_class', []), new Sql('l.author_id', []))} AS alone,
     ${own(sql`json_array(e.lap_time_s, e.level_s, e.open_ms, e.id)`, before)} AS own_was, ${own(sql`e.lap_time_s`)} AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
+  // Comments that this reader does not find are there only for who blocked somebody, or was (or looks at their own page as anybody does, look.ts: signed out, and yet with blocks): nobody else's question carries that along. With the counts at hand, for no lap is read twice.
+  const said = rows.filter((r) => r.cuts && r.comments > 0).map((r) => [r.id, r.comments]), unseen = new Map(said.length ? (await c.all<{ id: string; n: number }>(sql`SELECT q.value ->> 0 AS id, ${unseenOn(c, new Sql('(q.value ->> 0)', []), new Sql('(q.value ->> 1)', []))} AS n FROM json_each(${JSON.stringify(said)}) q`)).map((r) => [r.id, r.n]) : [])
   await stoodAt(c, rows, gone, same)
   const people = await peopleOf(c, rows.map((r) => r.author_id)), named = await peopleOf(c, rows.flatMap((r) => (parse<Mention[]>(r.mentions) ?? []).map((m) => m.user.id)))
   // A long list of facts takes what is known already: whoever posted or opened such a lap has had it worked out.
-  const honours = await lined((by) => new Map(rows.map((r) => [r.id, honourOf(r, by, !r.kept_by && (r.author_id === c.who || (!!r.follows && r.visibility === 'followers' && r.hidden_at === null)))])), between(c, bare ? 0 : undefined)), out = new Map<string, LapPost>()
+  const honours = await lined((by) => new Map(rows.filter((r) => r.said_by || people.has(r.author_id)).map((r) => [r.id, honourOf(r, by, !r.kept_by && (r.author_id === c.who || (!!r.follows && r.visibility === 'followers' && r.hidden_at === null)))])), between(c, bare ? 0 : undefined)), out = new Map<string, LapPost>()
   for (const r of rows) {
     const mine = r.author_id === c.who && !r.kept_by, author = r.said_by ? filedOf(r.said_by) : people.get(r.author_id)
     if (!author) continue
@@ -129,8 +141,8 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     out.set(r.id, {
       id: r.id, author, ...(mine ? { mine: true, ...(r.drove_on ? { droveOn: r.drove_on } : {}) } : {}), track: { id: r.track_id, name: r.t_name, country: r.t_country, lengthM: r.t_length }, lapTimeS: r.lap_time_s, createdAt: r.created_at,
       vehicleClass: r.vehicle_class as VehicleClass, conditions: r.conditions as LapPost['conditions'], ...(setup ? { setup } : {}), caption: r.caption, visibility: r.visibility as Visibility, sectorsS: JSON.parse(r.sectors) as number[],
-      ...(bare ? {} as { trace: LapTrace } : { trace: traceIn(r.trace) }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - r.unseen, likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
-      ...keptIn(r), ...offRecord(r), ...(offRecord(r).toRecordS === 0 && r.others === 1 ? { alone: true as const } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
+      ...(bare ? {} as { trace: LapTrace } : { trace: traceIn(r.trace) }), ...(media ? { media } : {}), likeCount: r.likes, commentCount: r.comments - (unseen.get(r.id) ?? 0), likedByMe: !!r.liked, ...(r.saved ? { savedByMe: true } : {}), ...(r.goal ? { goal: r.goal } : {}), ...(honour ? { honour } : {}),
+      ...keptIn(r), ...offRecord(r), ...(offRecord(r).toRecordS === 0 && r.alone ? { alone: true as const } : {}), ...(r.session ? { session: JSON.parse(r.session) as SessionLaps } : {}),
       ...(closed ? { commentsFor: closed } : {}), ...(r.kept_by ? { source: 'file' as const } : {}), ...(r.demo ? { demo: true as const } : {}), ...(mentions.length ? { mentions } : {}), ...(r.edited_at ? { editedAt: r.edited_at } : {}),
     })
   }

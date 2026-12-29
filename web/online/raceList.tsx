@@ -26,8 +26,8 @@ import './race.css'
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 const toRace = (id: string, q = ''): string => `#/race/${encodeURIComponent(id)}${q}`
 
-function Begin({ club, close }: { club: string; close: () => void }) {
-  const [title, name] = useState(''), [on, day] = useState(isoOf(Date.now())), [heats, many] = useState(3)
+export function Begin({ club, close, on: asked }: { club: string; close: () => void; /** The day it is for, where that is known. */ on?: string }) {
+  const [title, name] = useState(''), [on, day] = useState(asked ?? isoOf(Date.now())), [heats, many] = useState(3)
   const go = (e: Event) => {
     e.preventDefault()
     const id = newRace()
@@ -80,8 +80,9 @@ export default function ClubDays({ club, me, is, now, wrong, again, there, next:
   const items = itemsOf(races, is?.days ?? []), comes = (x: Item): boolean => x.on > today || (!x.race && x.on === today && x.days.every((d) => d.laps.length < 2)), ahead = items.filter(comes).reverse(), past = items.filter((x) => !comes(x)), stood = past.filter((x) => x.race || x.days.some((d) => d.laps.length > 1)),
     // What was last: of today whatever it is, else a race of the last two weeks before laps that some posted since, which four of four who looked for their race found in its place.
     last = stood.find((x) => x.on === today) ?? stood.find((x) => x.race && x.on >= isoOf(Date.now() - 14 * 864e5)) ?? stood[0]
-  // No further back than the races that are known by now: a day beyond them would stand there as if no race had been between.
-  const till = next ? had.at(-1)?.on ?? '' : '', shown = past.filter((x) => x.on >= till), further = (): void => { all(many + 8); if (next && many + 8 > shown.length) void racesOf(club.id, next).then((p) => add((was) => ({ items: [...(was?.items ?? []), ...p.items], next: p.next })), oops) }
+  // No further back than the races that are known by now: a day beyond them would stand there as if no race had been between. Nor before both have come or failed: the laps
+  // that were posted stood there alone for a moment, and their day as if it had had no race (SRV-94).
+  const till = next ? had.at(-1)?.on ?? '' : '', both = !!(list.data || list.error) && !!(is || wrong), shown = both ? past.filter((x) => x.on >= till) : [], further = (): void => { all(many + 8); if (next && many + 8 > shown.length) void racesOf(club.id, next).then((p) => add((was) => ({ items: [...(was?.items ?? []), ...p.items], next: p.next })), oops) }
   const now_ = useAsync(async () => { const r = last?.race; if (r) await fetchRace(r.id).catch(() => {}); return { of: r?.id, race: r ? seen(r.id)?.race ?? null : null } }, [last?.race?.id, list.data], 'still').data, kept = useRef(now_), came = now_ ?? kept.current   // while it is asked again the places stay, and what stands below them
   if (now_) kept.current = now_
   const [drawn, draw] = useState(''), race = came?.of === last?.race?.id ? came?.race ?? null : null
@@ -114,8 +115,8 @@ export default function ClubDays({ club, me, is, now, wrong, again, there, next:
       <h2 id="rd-on">Days</h2>
       {list.error ? <Failed line={list.error} retry={list.retry} label="The races didn't come" /> : null}
       {wrong ? <Failed line={wrong} retry={again} /> : null}
-      {shown.length ? <ul class="rd-old">{shown.slice(0, many).map(line)}</ul> : list.data && is ? <p class="k-meta">None yet.</p> : null}
-      {shown.length > many || next ? <button type="button" class="k-btn small" onClick={further}>Show more days</button> : null}
+      {shown.length ? <ul class="rd-old">{shown.slice(0, many).map(line)}</ul> : list.data && is ? <p class="k-meta">None yet.</p> : both ? null : <Skeleton h={190} radius={18} />}
+      {shown.length > many || (both && next) ? <button type="button" class="k-btn small" onClick={further}>Show more days</button> : null}
       {whole}
     </section>
   )

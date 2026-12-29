@@ -397,7 +397,21 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # And what it needs of the system: out of Ubuntu's mirror each time, it took 13 of these 15 minutes (web/scripts/browser_deps.sh). For another image of the machine it is fetched anew.
+      - id: image
+        run: echo "is=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: debs
+        with:
+          path: ~/browser-debs
+          key: browser-debs-${{ matrix.browser }}-${{ steps.image.outputs.is }}-${{ hashFiles('web/package-lock.json') }}
+      - run: npx playwright install ${{ matrix.browser }} && bash scripts/browser_deps.sh ${{ matrix.browser }} "$HOME/browser-debs"
+      # At once, not at the end of the job: a red walk does not have the next run fetch them again.
+      - uses: actions/cache/save@v4
+        if: steps.debs.outputs.cache-hit != 'true'
+        with:
+          path: ~/browser-debs
+          key: ${{ steps.debs.outputs.cache-primary-key }}
       - run: npm run build
       - run: exec node scripts/smoke.mjs --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
 

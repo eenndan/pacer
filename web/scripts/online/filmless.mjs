@@ -49,6 +49,13 @@ try {
     await main.locator('a[href^="#/track/"]').first().waitFor({ state: 'attached' })
     await page.evaluate(() => { location.hash = '#/explore' })
     ok(`${at}...and is not what Explore opens with the next time`, await seen(main.locator('.pt:not(.k-skel)')))
+    // Left in the very moment that it came: it was noted a moment later, and by nobody then (SRV-98).
+    await page.evaluate(() => new MutationObserver((_, o) => { if (document.body.innerText.includes('Nobody has put up a film yet')) { o.disconnect(); location.hash = '#/tracks' } }).observe(document.body, { childList: true, subtree: true }))
+    await main.getByRole('button', { name: 'Video', exact: true }).click()
+    await page.waitForFunction(() => location.hash === '#/tracks')
+    await main.locator('a[href^="#/track/"]').first().waitFor({ state: 'attached' })
+    await page.evaluate(() => { location.hash = '#/explore' })
+    ok(`${at}...nor where one left as it came`, await seen(main.locator('.pt:not(.k-skel)')))
     const photo = main.locator('a.pt:has(> img)')
     for (let i = 0; i < 40 && !await photo.count(); i++) { await main.locator('.pt:not(.k-skel)').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(200) }
     await photo.first().click()
