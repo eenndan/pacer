@@ -147,7 +147,7 @@ export interface MyTold { id: string; at: number; first: number; lap: string; tr
 /** `reviewed`: whether the reader ever reviewed a lap of theirs, be it among `told` or out of their sight now. The server alone says either: without one everybody else is invented. */
 export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean }
 export const MINE_MAX = 30
-/** Of one in a club their laps of this year at one track and in one class that say how far they came: those of the first day, the quickest and the last. */
+/** Of one in a club the public laps at one track and in one class that say how far they came: those of the first day, the quickest and the last. */
 export interface ClubCame { user: User; laps: MyBest['laps'] }
 /** One thing that stands between the reader and `who`, for their conversation: a review asked for by name, an answer to one, a duel. `at`: when it was last so. */
 export interface BesideRow {

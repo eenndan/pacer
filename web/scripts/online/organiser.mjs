@@ -26,13 +26,13 @@ const shot = async (p, what) => { if (shots) { await p.waitForTimeout(500); awai
 const line = async (what, f) => { try { const is = await f(); ok(what, is === undefined || is === true, String(is)) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 3).join(' ')) } }
 
 const page = await phone(ruth, `#/race/${race}`), main = page.locator('main.soc'), sheet = page.locator('dialog.k-sheet').last()
-const TABLE = `Kart\tDriver\tHeat 1\tHeat 2\n12\tHana ${run}\t44.905\t44.105\n8\tMilo ${run}\t\t43.905\n32\tPia\t43.391\tDNS\n7\tBo\t45.1\t45.2\t46.3`
+const TABLE = `Kart\tDriver\tHeat 1\tHeat 2\n12\tHana ${run}\t44.905\t44.105\n8\tMilo ${run}\t\t43.905\n32\tPia\t43.391\tDNS`
 await line('a table with two heats: it is said that this is why, and nothing is guessed', async () => {
   await main.getByRole('radio', { name: 'Heat 2' }).or(main.getByRole('tab', { name: 'Heat 2' })).first().click(); await main.getByRole('button', { name: 'Paste a list' }).click(); await main.getByRole('textbox', { name: /^The list of heat 2/ }).fill(TABLE)
   await main.getByText('More than one time in a line').waitFor(); await shot(page, 'which'); return await main.getByRole('button', { name: /^Put in/ }).isDisabled() || 'it can be put in'
 })
 await line('the column is chosen by what stands in it, and the rest is said', async () => {
-  await main.getByRole('group', { name: /Which is heat 2/ }).getByRole('button', { name: /^2nd/ }).click(); await main.getByRole('button', { name: 'Put in 2 times' }).waitFor(); await shot(page, 'chosen'); const t = await flat(main.locator('.rd-list')); return /7 Bo 45\.1/.test(t) || t
+  await main.getByRole('group', { name: /Which is heat 2/ }).getByRole('button', { name: 'Heat 2: 44.105' }).click(); await main.getByRole('button', { name: 'Put in 2 times' }).waitFor(); await shot(page, 'chosen'); const t = await flat(main.locator('.rd-list')); return /Kart Driver Heat 1 Heat 2/.test(t) || t
 })
 await line('and it is that heat, each time with whose it is', async () => {
   await main.getByRole('button', { name: 'Put in 2 times' }).click(); await main.getByText('43.905').first().waitFor()
@@ -40,7 +40,7 @@ await line('and it is that heat, each time with whose it is', async () => {
   return 'not there'
 })
 await line('a day that is moved before anybody answered: that nobody is told, before and after, with the way to tell them', async () => {
-  await page.goto(`${BASE}/#/club/${club.id}`); await main.getByRole('button', { name: 'Change', exact: true }).first().click(); await sheet.getByRole('group', { name: 'Day' }).getByRole('button', { pressed: false }).first().click(); await sheet.getByText('Nobody has answered, so nobody is told.').waitFor(); await shot(page, 'moved'); await sheet.getByRole('button', { name: 'Change it for everybody' }).click()
+  await page.goto(`${BASE}/#/club/${club.id}`); await main.getByRole('button', { name: 'Change', exact: true }).first().click(); await sheet.getByRole('group', { name: 'Day' }).getByRole('button', { pressed: false }).first().click(); await sheet.getByText('Nobody has answered yet: as it is, nobody is told.').waitFor(); await shot(page, 'moved'); await sheet.getByRole('button', { name: 'Change it for everybody' }).click()
   await page.locator('.k-toast').getByRole('button', { name: 'Tell the club' }).click(); const box = sheet.getByRole('textbox').first(); await box.waitFor(); await shot(page, 'tell'); const t = await box.inputValue(); return /^Not on \w+day, .* any more: now on \w+day, /.test(t) || t
 })
 await page.keyboard.press('Escape')
@@ -50,7 +50,7 @@ await line('the page of a day that is planned begins its race, on that day', asy
 })
 await line('and is no button for who does not run the club', async () => { const p = await phone(hana, `#/clubday/${club.id}/${encodeURIComponent(day.day)}`); await p.getByText('January race').waitFor(); return await p.getByRole('button', { name: 'Add a race' }).count() === 0 })
 await line('who got quicker this year: by how much and since when; of who did not no name', async () => {
-  const p = await phone(jon, `#/club/${club.id}?tab=ranking`), it = p.getByRole('region', { name: /^Who got quicker/ }); await it.scrollIntoViewIfNeeded(); await it.getByRole('listitem').first().waitFor(); await shot(p, 'quicker'); const t = await flat(it), rows = await it.getByRole('listitem').count(); return (rows === 1 && /Hana .*1\.800 s quicker than on/.test(t) && !/Milo/.test(t) && /One more .*no quicker/i.test(t) && /[Oo]ne .*one day/.test(t)) || `${rows}: ${t}`
+  const p = await phone(jon, `#/club/${club.id}?tab=ranking`), it = p.getByRole('region', { name: /^Who got quicker/ }); await it.scrollIntoViewIfNeeded(); await it.getByRole('listitem').first().waitFor(); await shot(p, 'quicker'); const t = await flat(it), rows = await it.getByRole('listitem').count(); return (rows === 1 && /Hana .*Best day, .*: 1\.800 s quicker than on .*, the first day/.test(t) && !/Milo/.test(t) && /One more was there this year and no quicker/.test(t) && /[Oo]ne .*one day/.test(t)) || `${rows}: ${t}`
 })
 await line('and to nobody outside the club', async () => { const p = await phone(far, `#/club/${club.id}?tab=ranking`); await p.getByText('Best laps of all time').waitFor(); await p.waitForTimeout(1500)   // nothing is to come: what must not come
   return await p.getByText('Who got quicker').count() === 0 && await far.fails('forbidden', 'more/clubs/came', club.id, track.id, 'Rental') })

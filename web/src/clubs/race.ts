@@ -139,32 +139,64 @@ export interface Line { kart: string; name: string; ms?: number }
 const TIME = /(?:^|[\s;,|])((?:\d{1,2}[:.'])?\d{1,3}[.,]\d{1,3})\s*s?$/
 /** A list as it comes out of a mail or a table: a kart, a name, a time, with whatever stands between them. A place in front of the kart is known by its counting 1, 2, 3 down the list; how far behind somebody was, at the end, is left
  *  out. `bad`: what could be read in two ways or in none, as it stood: a time that is taken for another wins a heat. */
-/** What stands at the end of a line that has a time for each heat: times, and what stands where there is none. */
-const CELL = "(?:(?:\\d{1,2}[:.'])?\\d{1,3}[.,]\\d{1,3}(?:\\s?s)?|DN[SFQ]|[-–—])", ROW = new RegExp(`^(.*?)((?:[\\s;,|]+${CELL}(?=[\\s;,|]|$)){2,})$`, 'i')
-/** A table with several times in a line, a heat each: so many, and those of the first line that has all, to choose by. */
-export interface Table { n: number; first: string[] }
-/** `col`: which of several times in a line is meant, from 1; 0: none, the names are what is wanted. Not said, such lines are `bad`, and `table` says why. */
-export function linesOf(s: string, col?: number): { rows: Line[]; bad: string[]; table?: Table } {
-  const flat = (x: string): string => x.replace(/\s+/g, ' ').trim(), GAP = /[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/
-  // An empty cell of a table is a heat without a time: else the next one's stood in its place.
-  const raw = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).filter((x) => x.trim()).map((x) => { const m = ROW.exec(flat(x.replace(/\t(?=\s*(?:\t|$))/g, '\t–')).replace(GAP, '')), cells = m ? m[2]!.match(new RegExp(`${CELL}(?=[\\s;,|]|$)`, 'gi'))! : []; return { was: flat(x), head: m?.[1] ?? '', cells, n: cells.filter((c) => /\d/.test(c)).length } })
-  const wide = raw.filter((x) => x.n > 1), often = (n: number): number => raw.filter((x) => x.cells.length === n).length, n = [...new Set(wide.map((x) => x.cells.length))].sort((a, b) => often(b) - often(a) || b - a)[0], table = n ? { n, first: (wide.find((x) => x.cells.length === n && x.n === n) ?? wide.find((x) => x.cells.length === n)!).cells } : undefined
-  const rows: Line[] = [], bad: string[] = [], all = !table ? raw.map((x) => ({ was: x.was, is: x.was })) : raw.flatMap((x) => {
-    if (x.cells.length === n) { if (col === undefined) { bad.push(x.was); return [] } const c = x.cells[col - 1]; return [{ was: x.was, is: c && /\d/.test(c) ? `${x.head} ${c}` : x.head }] }
-    // One time alone, or another number of them: of which heat nobody can say.
-    if (col !== 0 && (x.n > 1 || TIME.test(x.was))) { bad.push(x.was); return [] }
-    return [{ was: x.was, is: x.cells.length ? x.head : x.was }]
-  })
-  const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l.is)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l.is)![1]) === i + 1)
+export function linesOf(s: string, /** Which of the times in a line, or which of the lists, is meant, from 1; 0: none, the names are what is wanted. Not said, nothing of a table is read. */ col?: number): Listed {
+  const text = s.replace(/[\p{Nd}٫．，：]/gu, digits).split(/\r\n?|\n/).filter((x) => x.trim())
+  // Lists under each other, each with its heat over it.
+  const heads = text.flatMap((x, i) => (/^\W*(?:heat|run|race|session|lauf|manche)\W*\d+\W*$/i.test(x) ? [i] : []))
+  if (heads.length > 1) {
+    const parts = heads.map((at, i) => ({ name: flat(text[at]!), is: text.slice(at + 1, heads[i + 1]) })), table: Table = { lists: true, cols: parts.map((p) => ({ name: p.name, eg: '' })) }
+    if (col === undefined) return { rows: [], bad: text.map(flat), table }
+    return col ? { ...read(parts[col - 1]?.is.map(plain) ?? []), table } : { ...read(parts.flatMap((p) => p.is.map((x) => { const l = plain(x), m = ROW.exec(l.was) ?? LAST.exec(l.was); return { was: l.was, is: m ? m[1]! : l.was } }))), table }
+  }
+  const t = cellsIn(text) ?? tokensIn(text)
+  if (!t) return read(text.map(plain))
+  const one = t.table.cols.length === 1, which = one ? col ?? 1 : col
+  if (which === undefined) return { rows: [], bad: text.map(flat), table: t.table }
+  return { ...read(t.lines.map((l) => { const c = which ? l.at[which - 1] : ''; return { was: l.was, is: c === undefined ? null : `${l.head} ${NONE.test(c) ? '' : c}`.trim() } })), ...(one ? {} : { table: t.table }) }
+}
+/** Several times in a line, a heat each, or several lists: what there is to choose from, by its heading where it has one, with the first time that stands there. */
+export interface Table { cols: { name?: string; eg: string }[]; lists?: true }
+export interface Listed { rows: Line[]; bad: string[]; table?: Table }
+interface Raw { was: string; /** What is to be read of it; null: of which heat its time is nobody can say. */ is: string | null }
+const flat = (x: string): string => x.replace(/\s+/g, ' ').trim(), plain = (x: string): Raw => ({ was: flat(x), is: flat(x) })
+const CLOCK = "(?:\\d{1,2}[:.'])?\\d{1,3}[.,]\\d{1,3}", NOT = 'DN[SFQ]|DSQ|DQ|N[CT]'
+/** In place of a time: nothing, a dash, or why there is none. */
+const NONE = new RegExp(`^(?:|[-–—]+|${NOT})$`, 'i'), SKIP = new RegExp(`[\\s;,|](?:${NOT})$`, 'i')
+const ROW = new RegExp(`^(.*?)((?:[\\s;,|]+(?:${CLOCK}(?:\\s?s)?|${NOT}|[-–—])(?=[\\s;,|]|$)){2,})$`, 'i'), LAST = new RegExp(`^(.*?)[\\s;,|]+${CLOCK}\\s*s?$`)
+const lapIn = (c: string): boolean => msOf(c.replace(/\s*s$/, '')) !== null
+/** A table whose cells are parted by something: then a cell is where it is, also after an empty one. */
+function cellsIn(text: readonly string[]): { lines: { was: string; head: string; at: (string | undefined)[] }[]; table: Table } | null {
+  // A comma is between cells only where times have a point.
+  const by = ['\t', ';', '|', ','].find((d) => text.filter((x) => x.includes(d)).length * 2 > text.length && (d !== ',' || text.some((x) => /\d\.\d/.test(x))))
+  if (!by) return null
+  const cut = text.map((x) => x.split(by).map((c) => flat(c))), wide = Math.max(...cut.map((c) => c.length)), at = Array.from({ length: wide }, (_, k) => k).filter((k) => k > 0 && cut.some((c) => lapIn(c[k] ?? '')))
+  if (!at.length) return null
+  const head = cut.find((c) => !c.some(lapIn) && at.every((k) => c[k] && !/^[-–—+\d]/.test(c[k]!)))
+  return { table: { cols: at.map((k) => ({ ...(head ? { name: head[k]!.slice(0, 24) } : {}), eg: cut.find((c) => lapIn(c[k] ?? ''))![k]! })) },
+    lines: cut.map((c, i) => ({ was: flat(text[i]!), head: c.slice(0, at[0]).filter(Boolean).join(' '), at: at.map((k) => { const v = c[k] ?? ''; return lapIn(v) || NONE.test(v) ? v : undefined }) })) }
+}
+/** Without anything between them but spaces: as many as the longest line has, or it cannot be said which one is missing. One line of a list that has two is an odd line, and no table. */
+function tokensIn(text: readonly string[]): ReturnType<typeof cellsIn> {
+  const raw = text.map((x) => { const was = flat(x), l = was.replace(GAP, ''), m = ROW.exec(l), at = m ? [...m[2]!.matchAll(new RegExp(`(?:${CLOCK}|${NOT}|[-–—])(?=\\s?s?(?:[\\s;,|]|$))`, 'gi'))].map((c) => c[0]) : [], laps = at.filter(lapIn).length; return { was, head: m ? m[1]! : l, at, laps, holes: /[;,|]\s*[;,|]/.test(x), more: laps > 1 || (laps > 0 && at.some((c) => new RegExp(`^(?:${NOT})$`, 'i').test(c))) } })
+  const more = raw.filter((x) => x.more), timed = raw.filter((x) => x.laps || LAST.test(x.head))
+  if (!more.length || more.length * 2 < timed.length || (more.length === 1 && timed.length > 1)) return null
+  const n = Math.max(...more.map((x) => x.at.length)), whole = more.find((x) => x.at.length === n && x.laps === n) ?? more.find((x) => x.at.length === n)!
+  return { table: { cols: whole.at.map((eg) => ({ eg })) }, lines: raw.map((x) => ({ was: x.was, head: x.head, at: x.at.length === n && !x.holes ? x.at : Array<string | undefined>(n).fill(x.at.length || LAST.test(x.head) ? undefined : '') })) }
+}
+const GAP = /[\s;,|]+\+\s?(?:\d{1,2}[:.'])?\d{1,3}(?:[.,]\d{1,3})?\s*s?$/
+function read(all: readonly Raw[]): { rows: Line[]; bad: string[] } {
+  const rows: Line[] = [], bad: string[] = []
+  const TWO = /^(\d{1,3})[\s;,.)|]+(#?\d{1,4}[A-Za-z]?)(?=[\s;,|]+\p{L})/u, two = all.filter((l) => TWO.test(l.was)), placed = two.length > 1 && two.every((l, i) => Number(TWO.exec(l.was)![1]) === i + 1)
   for (const { was, is: line } of all) {
+    if (line === null) { bad.push(was); continue }
     const l = (placed && TWO.test(line) ? line.replace(/^\d+[\s;,.)|]+/, '') : line).replace(GAP, '')
     // "1:03.250" is a time on a line of its own, and no kart 1; "12,43.512" is a table's.
     const k = /^\d+(?:[:.]\d|,\d+$)/.test(l) ? null : /^#?(\d{1,4}[A-Za-z]?)(?!\w)[\s,;:.)\-–|]*(.*)$/.exec(l), t = k && TIME.exec(k[2]!), ms = t ? msOf(t[1]!) : null
     const name = k ? (t ? k[2]!.slice(0, t.index) : k[2]!).replace(/^[\s,;|]+|[\s,;|]+$/g, '').slice(0, RACE.name).trim() : ''
-    if (!k || (t && ms === null) || (name && (!/^\P{N}*\p{L}/u.test(name) || /\d[.,:]\d|\+\s?\d/.test(name))) || (!name && ms === null)) { bad.push(was); continue }
+    if (!k || (name && t && SKIP.test(` ${name}`)) || (t && ms === null) || (name && (!/^\P{N}*\p{L}/u.test(name) || /\d[.,:]\d|\+\s?\d/.test(name))) || (!name && ms === null)) { bad.push(was); continue }
     rows.push({ kart: kartOf(k[1]!)!, name, ...(ms === null ? {} : { ms }) })
   }
-  return { rows, bad, ...(table ? { table } : {}) }
+  return { rows, bad }
 }
 const same = (a: string, b: string): boolean => plainText(a).toLowerCase() === b.toLowerCase()
 /** Whose a line of a list is: by the kart, as it is in that heat; where nobody has it, by the very name, for a list that was printed before the karts were changed has the old number. */

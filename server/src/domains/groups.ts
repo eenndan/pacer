@@ -452,22 +452,23 @@ export const more = {
     people: async (c, id: unknown) => peopleIn(c, (await clubRow(c, id)).id, PEOPLE),
     /** Whose laps are the club's. */
     ids: async (c, id: unknown) => { const r = await clubRow(c, id); return { club: clubOf(c, r), ids: await idsIn(c, r.id, PEOPLE) } },
-    /** Who came how far this year, for who is in it: of each the public laps of their first day, the quickest and the last, at one track and in one class (web/online/climbed.tsx). The page makes days of them, by its own calendar. */
+    /** How far each who is in it came at one track and in one class (web/online/climbed.tsx): of their public laps those by which src/social/came.ts says of them what it says of all: of the first day, the quickest, the last. The page makes days of them, by its own calendar. */
     came: async (c, id: unknown, track: unknown, cls: unknown): Promise<ClubCame[]> => {
       need(c)
       const r = await clubRow(c, id), at = wordIn(track)
       if (!r.member) throw mayNot('Join the club first.')
       if (!(VEHICLE_CLASSES as readonly unknown[]).includes(cls)) throw no('That could not be read.')
       const all = await c.all<{ who: string; id: string; s: number; at: number; weather: Conditions; level: number | null; open: number | null }>(sql`SELECT l.author_id AS who, l.id, MIN(l.lap_time_s) AS s, l.created_at AS at, l.conditions AS weather, l.level_s AS level, l.open_ms AS open
-        FROM club_members m CROSS JOIN laps l INDEXED BY laps_ranked ON l.track_id = ${at} AND l.vehicle_class = ${cls as string} AND l.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)} AND ${ranks()} AND l.created_at >= ${Date.UTC(new Date(c.now).getUTCFullYear(), 0, 1)}
+        FROM club_members m CROSS JOIN laps l INDEXED BY laps_ranked ON l.track_id = ${at} AND l.vehicle_class = ${cls as string} AND l.author_id = m.user_id WHERE ${known(c, sql`${r.id}`)} AND ${ranks()}
         GROUP BY l.author_id, l.conditions, CAST(l.created_at / ${QUARTER} AS INTEGER) ORDER BY at`)
       const by = new Map<string, typeof all>()
       for (const l of all) by.set(l.who, [...by.get(l.who) ?? [], l])
       const people = await peopleOf(c, by.keys())
       return [...by].flatMap(([who, laps]) => {
-        const user = people.get(who), best = laps.reduce((a, b) => (b.s < a.s ? b : a)), same = laps.filter((l) => l.weather === best.weather), first = same[0]!.at
-        // Wherever they read it, their first day is over 26 hours after it began; and what was before it in other weather is one lap.
-        return user ? [{ user, laps: laps.filter((l) => l === best || l === laps[0] || l === same.at(-1) || (l.weather === best.weather && l.at < first + 26 * 36e5)).map((l) => ({ id: l.id, lapTimeS: l.s, createdAt: l.at, conditions: l.weather, ...(l.level ? { levelS: l.level } : {}), ...(l.open ? { openMs: l.open } : {}) })) }] : []
+        const user = people.get(who), quick = [...laps].sort((a, b) => a.s - b.s || a.at - b.at), best = quick[0]!, same = quick.filter((l) => l.weather === best.weather), first = Math.min(...same.map((l) => l.at))
+        // Wherever they read it, the first day is over 26 hours after it began. Of the quickest a few, and one by a good clock: a poor one says of nobody that they are quicker, and then it is the next that does.
+        const some = new Set([laps[0], laps.at(-1), ...same.slice(0, 5), same.find((l) => !l.open), ...same.filter((l) => l.at < first + 26 * 36e5)])
+        return user ? [{ user, laps: laps.filter((l) => some.has(l)).map((l) => ({ id: l.id, lapTimeS: l.s, createdAt: l.at, conditions: l.weather, ...(l.level ? { levelS: l.level } : {}), ...(l.open ? { openMs: l.open } : {}) })) }] : []
       })
     },
     /** The first few of each of these clubs, by its id: what a list of clubs shows of them. */

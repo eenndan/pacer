@@ -50,10 +50,24 @@ w = all(w, joined(w, w.drivers.find((d) => d.id === '41')!, w.drivers.find((d) =
 assert.deepEqual(step(q, { k: 'time', driver: '12', heat: 1, ms: 41000 }, 1, 2).times.at(-1)!.by, 2)
 console.log('clubs, race day: ok')
 
-// A table with a time for each heat (SRV-98): not a line of it is read before it is said which; an empty cell is no time, and moves none into its place.
-const T = 'Kart\tDriver\tHeat 1\tHeat 2\n12\tHana Ito\t44.905\t44.105\n8\tMilo\t\t43.905\n32\tPia\t43.391\tDNS\n7\tBo\t45.1\t45.2\t46.3\n5 Kim 44.0', col = (s: string, n?: number) => { const { rows, bad } = linesOf(s, n); return [rows.map((x) => `${x.kart} ${x.name} ${x.ms ?? '-'}`), bad] }
-assert.deepEqual([linesOf(T).table, col(T)], [{ n: 2, first: ['44.905', '44.105'] }, [[], ['12 Hana Ito 44.905 44.105', '8 Milo 43.905', '32 Pia 43.391 DNS', '7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']]])
-assert.deepEqual(col(T, 1), [['12 Hana Ito 44905', '8 Milo -', '32 Pia 43391'], ['7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']])
-assert.deepEqual(col(T, 2), [['12 Hana Ito 44105', '8 Milo 43905', '32 Pia -'], ['7 Bo 45.1 45.2 46.3', '5 Kim 44.0', 'Kart Driver Heat 1 Heat 2']])
-assert.deepEqual(col(T, 0)[0], ['12 Hana Ito -', '8 Milo -', '32 Pia -', '7 Bo -', '5 Kim 44000'])   // the drivers alone
-assert.deepEqual([col('12,Hana,44.9,44.1\n8,Milo,43.9,44.2', 2)[0], col('1 12 Hana 43,512 44,105 +0,5\n2 8 Milo - 43,9', 2)[0], linesOf('12 Hana - 43.5\n8 Milo 44.1').table], [['12 Hana 44100', '8 Milo 44200'], ['12 Hana 44105', '8 Milo 43900'], undefined])
+// A table with a time for each heat (SRV-98): not a line of it is read before it is said which, and what stands in another heat, or may, is never this one's.
+const T = 'Kart\tDriver\tHeat 1\tHeat 2\n12\tHana Ito\t44.905\t44.105\n8\tMilo\t\t43.905\n32\tPia\t43.391\tDNS\n7\tBo\t45.1\t45.2\t46.3\n5\tKim\t44.0', col = (s: string, n?: number) => { const { rows, bad } = linesOf(s, n); return [rows.map((x) => `${x.kart} ${x.name} ${x.ms ?? '-'}`), bad] }
+const cols = (s: string) => linesOf(s).table?.cols.map((c) => [c.name, c.eg].filter(Boolean).join(' ')) ?? null
+assert.deepEqual([cols(T.replace('\t46.3', '')), col(T)[0]], [['Heat 1 44.905', 'Heat 2 44.105'], []])
+assert.deepEqual(col(T, 1), [['12 Hana Ito 44905', '8 Milo -', '32 Pia 43391', '7 Bo 45100', '5 Kim 44000'], ['Kart Driver Heat 1 Heat 2']])
+assert.deepEqual(col(T, 2)[0], ['12 Hana Ito 44105', '8 Milo 43905', '32 Pia -', '7 Bo 45200', '5 Kim -'])
+assert.deepEqual(col(T, 0)[0], ['12 Hana Ito -', '8 Milo -', '32 Pia -', '7 Bo -', '5 Kim -'])   // the drivers alone
+// What the second reader found put into another heat without a word. An empty cell is one, whatever is between them; where that cannot be seen, the line is not read.
+assert.deepEqual([1, 2, 3].map((n) => col('12;Hana;44,9;44,1;44,0\n8;Milo;;43,8;43,7\n7;Bo;43,1;;43,3', n)[0]), [['12 Hana 44900', '8 Milo -', '7 Bo 43100'], ['12 Hana 44100', '8 Milo 43800', '7 Bo -'], ['12 Hana 44000', '8 Milo 43700', '7 Bo 43300']])
+assert.deepEqual(col('12,Hana,44.9,44.1,44.0\n8,Milo,,43.8,43.7', 2)[0], ['12 Hana 44100', '8 Milo 43800'])
+assert.deepEqual(col('12 Hana 44.9 44.1 44.0\n8 Milo 43.8 43.7\n7 Bo 43.1 43.2', 2), [['12 Hana 44100'], ['8 Milo 43.8 43.7', '7 Bo 43.1 43.2']])
+assert.deepEqual([cols('Kart\tDriver\tHeat 1\tHeat 2\n12\tHana\t44.905\t\n8\tMilo\t\t43.8'), cols('12\tHana\tDNS\t44.905\n8\tMilo\t43.8\tDNS'), cols('12 Hana DNS 44.905\n8 Milo 43.8 DNS')], [['Heat 1 44.905', 'Heat 2 43.8'], ['43.8', '44.905'], ['44.9', '44.905'].slice(0, 0).concat(['DNS', '44.905'])])
+const L = 'Heat 1\n12 Hana 44.9\n8 Milo 43.8\n\nHeat 2\n12 Hana 44.1\n8 Milo 43.9'
+assert.deepEqual([cols(L), col(L)[0], col(L, 2)[0], col(L, 0)[0]], [['Heat 1', 'Heat 2'], [], ['12 Hana 44100', '8 Milo 43900'], ['12 Hana -', '8 Milo -', '12 Hana -', '8 Milo -']])
+// One odd line is an odd line, and the others are read as ever.
+assert.deepEqual([cols('12 Hana 44.905\n8 Milo 43.8\n7 Bo 43.1 43.4\n5 Kim 44.4'), col('12 Hana 44.905\n8 Milo 43.8\n7 Bo 43.1 43.4\n5 Kim 44.4')], [null, [['12 Hana 44905', '8 Milo 43800', '5 Kim 44400'], ['7 Bo 43.1 43.4']]])
+// Places in front are counted over all lines; what stands behind the time is no time of a heat; and a table with one time in it asks nothing.
+assert.deepEqual(col('1\t12\tHana\t44.9\t43.512\t\n2\t8\tMilo\t45\t44.105\t+0.593\n3\t7\tBo\t44.8\t44.912\t+1.4', 2)[0], ['12 Hana 43512', '8 Milo 44105', '7 Bo 44912'])
+assert.deepEqual([cols('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593'), col('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593')[0]], [null, ['12 Hana 43512', '8 Milo 44105']])
+assert.deepEqual(col('1 12 Hana 43.512\n2 8 Milo 44.105 0.593\n3 7 Bo 44.2 0.7')[0], ['12 Hana 43512'])
+assert.deepEqual([one('12 Hana DNS 43.5'), cols('12 Hana - 43.5\n8 Milo 44.1')], ['bad', null])

@@ -186,7 +186,7 @@ export const WORDS = [
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
   ['social/Clubs.tsx', "{tab === 'now' ? <>", "{tab === 'now' && club.member ? <ClubNow key={club.id} club={club} me={me} q={props.q} is={is ?? null} wrong={here.error} again={here.retry} on={on} /> : tab === 'now' ? <>"],
   ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' && !club.member ? is"],
-  ['social/Clubs.tsx', "me={me} track={at.track} cls={cls} />\n", "me={me} track={at.track} cls={cls} />\n      {club.member && cls ? <Climbed key={`${at.track.id} ${cls} up`} club={club.id} track={at.track.id} cls={cls} me={me?.id ?? ''} /> : null}\n"],
+  ['social/Clubs.tsx', "me={me} track={at.track} cls={cls} />\n", "me={me} track={at.track} cls={cls} />\n      {club.member && cls ? <Climbed key={`${at.track.id} ${cls} up`} club={club.id} track={at.track.id} cls={cls} me={me} /> : null}\n"],
   // A race that day had a winner of its own: said here too, to who is in the club (SRV-98).
   ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member && !ever ? <RaceOf club={h.club.id} from={day.from} to={day.to} mine={h.club.mine} /> : null}\n      {laps.length > 1 && times?.ms.length ?"],
   ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
