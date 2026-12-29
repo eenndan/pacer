@@ -55,7 +55,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
 /* With a note written, sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. */
-@media (min-width: 1101px) { .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }
+@media (min-width: 1101px) { .rw:has(> .rw-end.up) > :not(.rw-end) :is(button, textarea) { scroll-margin-bottom: 260px; } .rw-end.up { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } }
 .rv-went { display: flex; align-items: center; gap: 6px; margin: 0; }
 /* Who reads on a phone: the words, the film of them under it, the rest after that. */
 .rv-head { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; } .rv-stage { scroll-margin-top: calc(var(--bar-t, 0px) + var(--s2)); } .rv-says { scroll-margin-bottom: 6rem; margin: 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }

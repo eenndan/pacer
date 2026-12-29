@@ -47,6 +47,7 @@ const WALKS = {
   'film-gone': { s: 45, empty: true },
   first: { s: 205, empty: true },
   halfway: { s: 45, bare: true },
+  heard: { s: 35 },
   halfways: { s: 200, bare: true, of: 'halfway', args: ['--all'] },
   homescreen: { s: 30, bare: true },
   keep: { s: 69, alone: true },

@@ -77,7 +77,7 @@ export default function Workspace(props: WorkspaceProps) {
       <section class="rw-new" aria-label="New note">
         <p class="soc-sr" role="status">{told}</p>
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
-        <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="k-chip rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; const n = cornerAt(laps, f)?.n ?? null; setHere({ f, lit: n }); props.onLit(n) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
+        <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="k-chip rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; const n = cornerAt(laps, f)?.n ?? null; setHere({ f, lit: n }); props.onLit(n); tell(`The note is at ${n === null ? '' : `C${n}, `}${Math.round(f * laps.lengthM)} m`) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
         <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {other ? <button type="button" class="k-chip rw-other" onClick={() => { setHere(null); props.onLit(other) }}>You write of C{other}: put it there</button> : null}
@@ -88,7 +88,7 @@ export default function Workspace(props: WorkspaceProps) {
         <li key={n.key} class="rn-one">
           <button type="button" class="rn-at" aria-label={`Play ${n.corner ? `C${n.corner}` : 'this place'}`} onClick={() => (n.corner ? pick(n.corner) : props.stage.current?.seek(n.atM / laps.lengthM))}>{placed(n.atM, laps.rows.find((r) => r.n === n.corner), laps.lengthM)}<Icon name="play" size={14} fill /></button>
           <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p></div>
-          <button type="button" class="k-icon-btn" aria-label="Take the note out" onClick={() => { change({ notes: d.notes.filter((x) => x !== n) }); tell(`Taken out: ${d.notes.length > 1 ? plural(d.notes.length - 1, 'note') : 'none'} left`) }}><Icon name="x" size={18} /></button>
+          <button type="button" class="k-icon-btn" aria-label={`Take the note out: ${n.corner ? `C${n.corner}` : `${Math.round(n.atM)} m`}`} onClick={() => { change({ notes: d.notes.filter((x) => x !== n) }); tell(`Taken out: ${d.notes.length > 1 ? plural(d.notes.length - 1, 'note') : 'none'} left`) }}><Icon name="x" size={18} /></button>
         </li>
       ))}</ol> : null}
       <section class={`rw-end ${count || spoken ? 'up' : ''}`}>

@@ -135,7 +135,7 @@ export default {
       await has(page, 'Note at', 'after a note was added the focus is not where the next is written')
     }
     step('taken out')
-    await enter(page, on('button', 'Take the note out').last())
+    await enter(page, on('button', /^Take the note out/).last())
     await says(page, 'Taken out: 1 note left')
     step('asked where to begin')
     await enter(page, on('button', /^Send review/))
@@ -147,6 +147,25 @@ export default {
     await on('button', 'Delete your review').waitFor()
     await says(page, 'Sent to ')
     await until(page, () => document.activeElement !== document.body && (document.activeElement?.ariaLabel || document.activeElement?.textContent.trim()), 'after the review was sent the focus is on nothing that says its name')
+  } },
+  /** On a wide window the end of the form stands still at its foot: what has the focus is never under it (SRV-105: a note was taken out unseen). */
+  'review-in-sight': { as: { viewport: { width: 1280, height: 800 } }, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=chicane_moth#/review/rq-s9')
+    const note = page.getByRole('textbox', { name: /^Note at/ }), wrong = []
+    await enter(page, on('button', 'All corners'))
+    for (const text of ['Brake later', 'And off sooner']) {
+      await note.focus()
+      await page.keyboard.type(text)
+      await enter(page, on('button', /^Add note/))
+      await until(page, () => /^Note at/.test(document.activeElement?.ariaLabel) && !document.activeElement.value, 'the note is not added')
+      step('the field again')
+      for (const key of [null, ...Array(10).fill('Tab'), ...Array(10).fill('Shift+Tab')]) {
+        if (key) await page.keyboard.press(key)
+        const under = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body || (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}"`) })))
+        if (under) wrong.push(`${key ?? 'after the note was added'}: the focus is out of sight, on ${under}`)
+      }
+    }
+    expect(!wrong.length, [...new Set(wrong)].join('\n        '))
   } },
   'my-day-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
     await listens(page)

@@ -2,6 +2,8 @@
 // no arrow beside a name: "−0.146" was asked "is that good for me?" by everybody who met it. A sign stands in one place alone, the column of a list in order of time, and there it is + for all but the first. Pure.
 import { isLevel } from '../compare/level'
 
+/** Whoever is this near is told so, by how much. */
+export const NEAR_S = 2
 export const secs = (s: number): string => `${Math.abs(s).toFixed(3)}\u00a0s`
 /** The doubt is part of what is said, so that no page can leave it out. */
 const UNSURE = 'too close for GPS to be sure'

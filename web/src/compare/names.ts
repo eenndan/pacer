@@ -5,8 +5,9 @@ import type { LapPost } from '../social/contracts'
 import type { Slot } from './store'
 
 export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
-/** "Ann's film", "Your film". */
-export const filmOf = (name: string): string => `${name === 'You' ? 'Your' : `${name}'s`} film`
+/** "Ann's film", "Your film": never "You's" (SRV-105). */
+export const ofName = (name: string, what: string): string => `${name === 'You' ? 'Your' : `${name}'s`} ${what}`
+export const filmOf = (name: string): string => ofName(name, 'film')
 /** Whose figures follow, and against whom: "Dan, against you" (WEB-306). */
 export const againstOf = (lap: LapPost, ref: LapPost): string => `${nameOf(lap)}, against ${lap.author.id === ref.author.id ? (lap.mine ? 'your other lap' : 'their other lap') : ref.mine ? 'you' : ref.author.name}`
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */

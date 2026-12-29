@@ -171,7 +171,7 @@ function LineUp({ s, parts, at, close }: { s: Session; parts: Part[]; at: number
           onEnded={() => { if (video.current && k.current + 1 < parts.length) { seek(starts[k.current + 1]!); void video.current!.play() } }} onError={() => void whyNoPicture(parts[Math.max(0, k.current)]!.file.file).then(setBad)} />
         {bad ? <p class="lu-bad" role="alert">{bad}</p> : null}
       </div>
-      <input type="range" class="lu-bar" aria-label="Moment in the video" min={0} max={len} step={step} value={t} onInput={(e) => { video.current!.pause(); seek(Number(e.currentTarget.value)) }} />
+      <input type="range" class="lu-bar" aria-label="Moment in the video" aria-valuetext={`${clock(t)} of ${clock(len)}`} min={0} max={len} step={step} value={t} onInput={(e) => { video.current!.pause(); seek(Number(e.currentTarget.value)) }} />
       <div class="lu-row">
         <button type="button" class="k-btn" aria-label="One second back" onClick={nudge(-1)}>−1 s</button>
         <button type="button" class="k-btn" aria-label="One picture back" onClick={nudge(-step)}>‹</button>

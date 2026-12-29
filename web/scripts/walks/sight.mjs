@@ -271,7 +271,7 @@ export default {
         await on('group', /compared$/).waitFor()
         const { width, height } = page.viewportSize()
         if (width > height) await on('button', 'Leave full screen').click()   // on its side the films fill a phone
-        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', 'Take the note out')
+        const note = page.getByRole('textbox', { name: /^Note at/ }), notes = on('button', /^Take the note out/)
         // What was kept from the look before comes a moment after the page, and in place of what is written by then.
         for (let i = 0; i < 9 && !await note.inputValue(); i++) { await note.fill('Brake later'); await page.waitForTimeout(400) }
         const had = await notes.count()
