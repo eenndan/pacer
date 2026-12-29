@@ -34,6 +34,11 @@ const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable
 type More = typeof import('../analysis/statsHoverMore')
 let more: More | null = null
 let moreP: Promise<void> | null = null
+/** The desktop's columns by their number there: "Slowest" is one more here, and what they say is of every lap, so with one left out they say nothing (SRV-103). */
+const column = (cell: HTMLTableCellElement): number => {
+  const t = cell.closest('table.corners.wide, table.corners.less'), i = cell.cellIndex
+  return !t || !i ? i : t.matches('.less') ? -1 : !t.matches('.wide') || i < 2 ? i : i === 2 ? -1 : i - 1
+}
 const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights', 'quickest'])
 
 /** The body cell of a cell-hover table that `e` is over, or null. */
@@ -48,7 +53,7 @@ function cellText(cell: HTMLTableCellElement, s: Session): string | null | undef
   const key = (cell.closest('[data-hover]') as HTMLElement).dataset.hover!
   const m = MORE_TABLES.has(key) ? more : cells
   if (!m) return undefined
-  return m.cellHover(key, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, cell.cellIndex, s)
+  return m.cellHover(key, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, column(cell), s)
 }
 
 /** A hover key's text off the page's current session (null: no hover there; undefined: its chunk

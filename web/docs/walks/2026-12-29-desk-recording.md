@@ -40,6 +40,9 @@ The dearest three were mended. Of the four asked about, going to a corner, holdi
 
 After the last walk, so nobody has walked with it: ↓ is the next lap also where one had just pressed a cell of a table (one dear halt); the word "frame" between the two buttons (the other); the figure beside "Next loss" (it said +0.20); and what is said of a figure stands beside the table and not on its next rows.
 
+## A second reader
+Ten faults, all mended, none walked by a person since. The worst: with "Slowest" in the table what is said of a figure was that of the column beside it; after one picture on, the line still promised "↓: next lap" and it was the lap's start; held against the *typical* pass "Next loss" named the cost against the best; and laps left out kept their numbers after the start line was moved, when those are other laps. `desk-recording-corner` holds the first two and the rest of this page; the others I mended by reading.
+
 ## Not mended, and whose it is
 - The film runs on after "Next loss" and is soon in the next corner.
 - "2.78" in the list and "+2.91" on the film for one corner: against the usual pass, and against the best (2 of 2).

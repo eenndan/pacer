@@ -22,7 +22,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { scrubTo } from './marker'
-import { leaveOut, store, useStore } from './store'
+import { leaveOut, leftOut, store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 import { plainOuts } from '../analysis/joined'
@@ -50,11 +50,11 @@ const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap sta
 function Out({ s, out }: { s: Session; out: readonly number[] }) {
   const bad = s.stats?.slow?.notes.map((n) => n[0]).filter((n) => !out.includes(n) && s.laps.some((l) => l.n === n && l.clean)) ?? []
   return !out.length && !bad.length ? null : <p class="sc-out">
-    {out.length ? <span>Without lap {listed(out)}. Your best, Coaching and Stats still count {out.length > 1 ? 'them' : 'it'}.</span> : <span>Lap {bad[0]} was slow, and is counted here.</span>}
-    <button type="button" onClick={() => (out.length ? store.set({ out: [] }) : leaveOut(bad[0]!))}>{out.length ? 'Count again' : `Leave lap ${bad[0]} out`}</button>
+    {out.length ? <span>Without lap {listed(out)}. Your best, Quickest passes, Coaching and Stats still count {out.length > 1 ? 'them' : 'it'}.</span> : <span>Lap {bad[0]} was slow, and is counted here.</span>}
+    {bad.length ? <button type="button" onClick={() => leaveOut(bad[0]!)}>Leave lap {bad[0]} out</button> : null}
+    {out.length ? <button type="button" onClick={() => store.set({ out: undefined })}>Count again</button> : null}
   </p>
 }
-const NONE: readonly number[] = []
 const listed = (n: readonly number[]): string => [...n].sort((a, b) => a - b).join(', ').replace(/, (\d+)$/, ' and $1')
 const COLUMNS = ['Corner', 'Best', 'Median', 'Spread', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
@@ -190,7 +190,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
   const raw = props.session, s = U.mph ? inMph(raw) : raw, unit = unitOf(s)[0]
   const st = s.stats
   const lapN = useStore((x) => x.selectedLapN)
-  const demo = useStore((x) => !!x.demo), out = useStore((x) => x.out) ?? NONE, desk = !phone.matches
+  const demo = useStore((x) => !!x.demo), out = useStore(leftOut), desk = !phone.matches
   const grip = (st?.corners[0]?.cells.length ?? 0) > 7
   const good = part === 'stats' ? asGood(raw) : null
   const tabs: Tab[] = []
@@ -354,10 +354,10 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
           </Card> : null}
           {on('corners') ? <>
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
-            <Card id="corners" title={`Corners · ${unit}${grip ? ' · grip %' : ''}`} about={<>Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}, and ▶ plays it. ◆ marks the corners where your
-              passes vary most and cost most.{st!.cornersNote ? ` ${st!.cornersNote}` : ''}</>}>
+            <Card id="corners" title={`Corners · ${unit}${grip ? ' · grip %' : ''}`} about={<>Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}, and ▶ plays it. {out.length ? 'The laps you left out are not in them.' : <>◆ marks the corners where your
+              passes vary most and cost most.{st!.cornersNote ? ` ${st!.cornersNote}` : ''}</>}</>}>
               <Out s={s} out={out} />
-              <Grid name="Corners" class={desk ? 'corners wide' : 'corners'} hover="corners" by={id('corners')} heads={slow(COLUMNS.slice(0, grip ? 8 : 7), 'Slowest')} tips={slow(COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c)), 'Slowest (s)')}
+              <Grid name="Corners" class={`corners ${desk ? 'wide' : ''} ${out.length ? 'less' : ''}`} hover="corners" by={id('corners')} heads={slow(COLUMNS.slice(0, grip ? 8 : 7), 'Slowest')} tips={slow(COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c)), 'Slowest (s)')}
                 more={(r, e) => target != null && menu(target, r.key as number, e, true)}
                 rows={st!.corners.map((r) => ({ key: r.n, class: r.marked && !out.length ? 'marked' : undefined, onClick: () => go(r.n), cells: slow((out.length ? kept(r.n)!.cells.concat(grip ? '—' : []) : r.cells.slice(1)).map((c, k) => (k === 2 && c !== '—' ? `±${c}` : c)), kept(r.n)?.slowest ?? '—', 1),
                   head: <CornerName name={r.cells[0]!} way={r.direction} play={() => play(r.n)} says={`${r.cells[0]}, ${r.direction}-hand: play lap ${target ?? ''}'s pass`} /> }))} />
@@ -410,7 +410,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
           {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
             muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>
             <Out s={s} out={out} />
-            <Grid name="Corners by lap" class="stats-bylap" hover="bylap" rest by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), ...(out.includes(r.n) ? { class: 'sc-gone' } : {}), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
+            <Grid name="Corners by lap" class="stats-bylap" hover="bylap" rest by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), ...(out.includes(r.n) ? { class: r.n === lapN ? 'sc-gone current' : 'sc-gone' } : {}), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
               const cid = s.corners?.list[k]?.n
               return <td key={k} onContextMenu={(e) => { if (cid) { e.preventDefault(); menu(r.n, cid, e) } }} onClick={(e) => {
                 if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's

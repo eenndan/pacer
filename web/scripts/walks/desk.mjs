@@ -128,6 +128,12 @@ export default {
     await on('tab', 'Laps').click()
     await lap(7).click()
     await say('lap 7 through C1')
+    step('and after one picture on, which ends the pass and not the look at it')
+    await page.locator('.head').click({ position: { x: 5, y: 5 } })
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await film('in C1')
+    await page.keyboard.press('ArrowDown')
+    await say('lap 8 through C1')
     step('and out of a table that scrolls, where a cell was just pressed')
     await on('tab', 'Corners').click()
     await on('tab', 'Lap by lap').click()
@@ -162,7 +168,11 @@ export default {
     expect(/3\.44 6\.35 3\.57 ±0\.99/.test(await c5()), `C5 with every lap: ${await c5()}`)
     await on('button', 'Leave lap 6 out').click()
     await until(page, () => /3\.44\s+3\.62\s+3\.56\s+±0\.07/.test(document.querySelectorAll('.stats-table.corners tbody tr')[4].innerText), 'C5 is not without lap 6')
+    await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(2).hover()
+    expect(!/σ|◆|clean laps/.test(await page.evaluate(() => [...document.querySelectorAll('[role=tooltip]')].filter((e) => !e.hidden).map((e) => e.textContent).join())), 'what is said of a figure is of every lap')
     await on('button', 'Count again').click()
+    await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(3).hover()   // the fourth figure is the spread, whose words are σ's
+    await until(page, () => [...document.querySelectorAll('[role=tooltip]')].some((e) => !e.hidden && /σ counts every one/.test(e.textContent)), 'the spread has the words of another column')
     await until(page, () => /6\.35/.test(document.querySelectorAll('.stats-table.corners tbody tr')[4].innerText), 'lap 6 does not come back')
   } },
   /** A recording in a low window: two of seven corners were to be seen, each without its way out. */

@@ -28,7 +28,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['⇧↓  ·  ⇧↑', 'Laps table: lay the next / previous lap over the selected one on the chart', 'Laps table: extend the selection to the next / previous lap'],
     ['⌘Click', 'Laps table: lay a lap over the selected one on the chart, or take it off (as its tick does)', ''],
     ['⇧F', 'Select the fastest lap', ''],
-    ['↓  ·  ↑', 'The next / previous lap — the video goes to its start', 'Laps table: the next / previous lap — the video goes to its start'],
+    ['↓  ·  ↑', 'The next / previous lap — the video goes to its start, or to the corner you are looking at', 'Laps table: the next / previous lap — the video goes to its start'],
     ['⇟  ·  ⇞', "Laps table: a page of laps down / up — the video goes to that lap's start"],
     ['D', 'Drop / clear the chart datum cursor (measures the interval between the cursors)'],
     ['+', 'Zoom in on the chart at its cursor (also Ctrl or ⌘ with the wheel, or two fingers)', ''],

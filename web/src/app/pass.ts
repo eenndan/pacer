@@ -48,7 +48,7 @@ interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: numbe
 
 let ui: Ui | null = null
 let pass: Pass | null = null // what Loop and Slow are about
-let zoom: { from: number; to: number; seen: boolean; left: boolean } | null = null
+let zoom: { from: number; to: number; seen: boolean; left: boolean; /** The pass that is framed; it is looked at still when the driver has gone on by a frame and it plays no more (SRV-103). */ at: { key: number; lapN: number } } | null = null
 let loop = false
 let slowWas: number | null = null // the speed Slow replaced, while Slow is on
 let mine = 0
@@ -216,7 +216,7 @@ function begin(): void {
 }
 function show(p: Pass, text: string): void {
   tour = null
-  zoom = { from: p.from, to: p.to, seen: false, left: false }
+  zoom = { from: p.from, to: p.to, seen: false, left: false, at: { key: p.key, lapN: p.lapN } }
   clearRing()
   const c = chart()
   const s = store.get().session, at = s?.corners?.list.find((x) => x.n === p.key)
@@ -332,7 +332,7 @@ export function nextLoss(): void {
   const i = sampleAtLapDist(s, lap.n, d.own[a]!)
   if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
   // Of a corner what the whole of it cost, as its table has it: "+0.268", for the steepest part of it, was held against the table's +0.40 (SRV-103).
-  const own = placed(s, lap).own, mid = (d.own[a]! + d.own[b]!) / 2 - first, at = s.corners?.list.find((c) => own(c.startDist) <= mid && mid <= own(c.endDist)), cost = at && cornerGap(s, { lapN: lap.n, key: at.n })
+  const own = placed(s, lap).own, mid = (d.own[a]! + d.own[b]!) / 2 - first, at = s.corners?.list.find((c) => own(c.startDist) <= mid && mid <= own(c.endDist)), cost = at && pickedRef(store.get()) === null && !store.get().cross && !store.get().reference && cornerGap(s, { lapN: lap.n, key: at.n })
   tour = { of: d, k, at: cost && cost.gap > 0 ? { key: at.n, lapN: lap.n } : undefined }
   tell(`${cost && cost.gap > 0 ? `C${at.n} cost +${cost.gap.toFixed(2)} s against your best · loss ${k + 1} of ${all.length}` : lossStatus(k, all.length, lap.n, lost)} · N: ${k + 1 < all.length ? 'next' : 'whole lap'}`)
   draw()
@@ -444,11 +444,11 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   me.frame = (way) => frameStep(way < 0 ? 'ArrowLeft' : 'ArrowRight')()
   q('fb').onclick = () => me.frame(-1)
   q('ff').onclick = () => me.frame(1)
-  atCorner.on = () => !!pass && !!zoom && pass.key > 0
+  atCorner.on = () => !!zoom && zoom.at.key > 0 && !store.get().at
   atCorner.to = (n) => {
     const s = store.get().session
-    if (!s || !pass || !zoom || pass.key < 1 || n === pass.lapN || passRefusal(s, n, pass.key)) return false
-    playLapPass(s, n, pass.key)
+    if (!s || !atCorner.on() || n === zoom!.at.lapN || passRefusal(s, n, zoom!.at.key)) return false
+    playLapPass(s, n, zoom!.at.key)
     return true
   }
   q('prev').onclick = () => stepCorner(-1)
@@ -592,5 +592,5 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
 /** What the full screen's readout names (app/fullscreen.ts). */
 export const looping = (): boolean => !!pass && loop
 /** The corner whose cost the readout says: the one that plays, or that the next loss lies in (SRV-103). */
-export const costly = (): { key: number; lapN: number } | null => pass ?? tour?.at ?? null
+export const costly = (): { key: number; lapN: number } | null => zoom?.at ?? tour?.at ?? null
 export const subject = (): { key: number; lapN: number; loop: boolean } | null => pass && { key: pass.key, lapN: pass.lapN, loop }

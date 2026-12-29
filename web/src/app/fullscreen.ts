@@ -347,7 +347,7 @@ export function attach(sync: PassSync): () => void {
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }
 
   lead.onmousedown = btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
-  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = lead.textContent !== 'vs ideal'; shape = '' } } // painted by the slot's own click
+  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = vsIdeal === null ? lead.textContent !== 'vs ideal' : null; shape = '' } } // painted by the slot's own click
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {
