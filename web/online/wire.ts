@@ -84,9 +84,11 @@ const going = new Map<string, Promise<string | null>>()
 /** What the parts of one page ask a moment after each other, as their files come (SRV-99): a lap asked for its reader three times, for its comments, faces and telemetry twice. The answer is good for
  *  this long, or until the next write or word of the server. What failed is not kept. */
 const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeReactions))$/, AGAIN_MS = 3000
+/** `own`: it was the page's own records (more/kept/put). A slow phone writes them between a press and its page, and the lap was asked for twice, its comments and faces too: of all that is read only these hang on them (SRV-96). */
+const OF_OWN = / (more\/kept\/|social\/(activity|unread) )/
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
-export const changed = (): void => { going.clear(); dispatchEvent(new Event('pacer:changed')) }   // and what was asked ahead for a page to come goes too (social/kept.ts, SRV-96)
-addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back
+export const changed = (own = false): void => { if (own) { for (const k of going.keys()) if (OF_OWN.test(k)) going.delete(k) } else { going.clear(); dispatchEvent(new Event('pacer:changed')) } }   // and what was asked ahead for a page to come goes too (social/kept.ts, SRV-96)
+addEventListener('pacer:again', () => changed())   // pulled down for what is new, or the line is back
 /** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
 const keptAt = new Map<string, number>()
 let turns = 0
@@ -103,7 +105,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
       const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
       going.set(key, q)
       void q.then((t) => { if (AGAIN.test(path) && t?.startsWith('{"value"')) setTimeout(over, AGAIN_MS); else over() })
-    } else { changed(); void is.then(changed) }
+    } else { const own = path === 'more/kept/put'; changed(own); void is.then(() => changed(own)) }
   }
   const text = await is
   // Each has its own: a page may change what it was given.

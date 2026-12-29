@@ -19,7 +19,7 @@ export function listen(): void {
   ws.onmessage = (e: MessageEvent<string>) => {
     if (e.data === 'pong') return
     const m = JSON.parse(e.data) as Told
-    if (m.names || m.gone) changed()
+    if (m.names || m.gone) changed(!m.gone && m.names?.every((n) => n === 'kept'))
     if (m.names) touch(...m.names)
     if (m.gone) { const a = new Set(m.gone.all), f = new Set(m.gone.feed), w = new Set(m.gone.following); tellGone(({ id }, from) => a.has(id) || (!!from && f.has(id)) || (from === 'following' && w.has(id)), false) }
     for (const g of [...heard]) g(m)
