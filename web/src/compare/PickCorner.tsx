@@ -27,7 +27,7 @@ export function useOnCard(st: Studio): ReadonlySet<number> {
 }
 export function CardLink(props: { st?: Studio }) {
   const all = useCards(), slots = props.st?.s.slots, track = slots?.[0]?.post.track
-  const c = slots ? all?.find((x) => (track?.id && x.trackId === track.id) || (x.home ? x.corners.some((k) => k.pair && slots.some((o) => o.key === k.pair!.own || o.key === k.pair!.vs)) : x.name === track?.name)) : all?.[0]
+  const c = slots ? all?.find((x) => (track?.id && x.trackId === track.id) || (x.home && all.some((o) => o !== x && o.home) ? x.corners.some((k) => k.pair && slots.some((o) => o.key === k.pair!.own || o.key === k.pair!.vs)) : x.name === track?.name)) : all?.[0]
   return c ? <a class={`k-btn ${props.st ? 'small cs-to-card' : ''}`} href={to.card(c.name)}><Icon name="steering-wheel" size={props.st ? 18 : 20} />{props.st ? `Next session, ${c.corners.length} of 3` : 'Next session'}</a> : null
 }
 

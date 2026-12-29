@@ -30,7 +30,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { lapMs, brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, slower, speedsAt } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { change, sinceAt, toGo } from './cardSay'
-import type { Corner } from '../store/card'
+import type { Card, Corner } from '../store/card'
+import { among } from '../store/cardFor'
 import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
 import { day, nameIn, ranIn } from './names'
@@ -197,6 +198,15 @@ for (const t of w.tracks) {
   }
 }
 
+// SRV-104.51: each track that nobody named has a card of its own, by where it lies, also once a lap of it was shared under "My track"; a card of before is the first one's.
+{
+  const at = (lat: number) => ({ lat: [NaN, lat, NaN, NaN], lon: [NaN, -0.1, NaN, NaN] }), A = at(51.5), B = at(52.5), all: Card[] = []
+  const put = (name: string, raw: typeof A | null, id?: string): string => { const { of, had } = among(all, 'me', name, false, raw, id), card = { ...had, ...of, at: 0, corners: had?.corners ?? [] }; if (had) all[all.indexOf(had)] = card; else all.push(card); return of.name }
+  const said = [put('My track', A), put('My track', B), put('My track', A), put('My track', B, 'b'), put('My track', B), put('My track', null, 'b'), put('My track', null, 'c'), put('Hill', A), put('Hill', null, 'h')], want = ['My track', 'My track 2', 'My track', 'My track 2', 'My track 2', 'My track 2', 'My track 3', 'Hill', 'Hill']
+  all.splice(0, all.length, { id: 'me|my track', by: 'me', name: 'My track', at: 0, corners: [] })
+  said.push(put('My track', A), put('My track', B)); want.push('My track', 'My track 2')
+  if (said.join() !== want.join()) fail(`cards of tracks without a name: ${said.join()}, not ${want.join()}`)
+}
 // The words, on figures typed by hand: 1000 m at 20 m/s, corners of 100 m with 100 m between them; times are ms on top of 5 s a part.
 const eq = (what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${what}:\n  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) }
 const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAnswer => {
@@ -665,3 +675,4 @@ eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', 
 }
 if (failed) process.exit(1)
 console.log(`compare: ${pairs} pairs of sample laps matched by corner, ${(ms / pairs / 2).toFixed(1)} ms each; parts are the lap to the ms, within ${(1000 * strip).toFixed(1)} ms of the delta; 4 m more in one of ${corners / 2} corners are at most ${worst.toFixed(3)} s elsewhere (by distance ${naive.toFixed(3)} s)`)
+process.exit(0)   // store/card.ts keeps a channel to other tabs open
