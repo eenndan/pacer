@@ -99,7 +99,7 @@ export function Share(props: { st: Studio; phone?: boolean }) {
       {photo}{clip}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
       {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
-      {import.meta.env.VITE_ONLINE && own && !own.post.mine && !own.local && !own.post.source && !own.post.demo ? <a class="k-btn" href={to.review(`lap:${own.key}`)}><Icon name="eye" size={20} />Review {own.post.author.name.split(' ')[0]}’s lap</a> : null}
+      {import.meta.env.VITE_ONLINE && own && !own.post.mine && !own.local && !own.post.source && !own.post.demo && !own.post.commentsFor ? <a class="k-btn" href={to.review(`lap:${own.key}`)}><Icon name="eye" size={20} />Review {own.post.author.name.split(' ')[0]}’s lap</a> : null}
     </div>
   )
 }

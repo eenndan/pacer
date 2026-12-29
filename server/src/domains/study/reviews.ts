@@ -107,7 +107,8 @@ export const reviews = {
   sendReview: async (c, of: unknown, v: unknown): Promise<Review> => {
     const me = need(c), [k] = await rows(c, sql`k.id = ${idIn(of)}`), d = only(v, 'key', 'notes', 'first', 'summary', 'spoken', 'sound'), id = keyed('rv', c, d.key)
     if (!k) throw lost('That request')
-    if (k.by_id === c.who || k.closed_at) throw new SocialError('forbidden', "That can't be reviewed.")
+    // One that was offered is one review: by it a driver's setting could be passed for good, and the day's limit.
+    if (k.by_id === c.who || k.closed_at || k.offered) throw new SocialError('forbidden', "That can't be reviewed.")
     if (!corner(d.first)) throw no('Say which corner to work on first.')
     const notes = notesIn(d.notes).map((n, i): ReviewNote => ({ ...n, id: `${id}-${i}` }))
     if (!notes.length && !d.spoken) throw no('Write a note, or answer by voice.')
@@ -131,10 +132,11 @@ export const reviews = {
   /** One's own, put right: what stays as it was keeps its mark ("tried it"), and what is said anew has none. Whoever has it reads that it was changed, and hears of it once more. */
   changeReview: async (c, of: unknown, v: unknown): Promise<ReviewRequest> => {
     need(c)
-    const id = idIn(of), d = only(v, 'notes', 'first', 'summary'), was = await c.one<Answer>(sql`SELECT v.* FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
+    const id = idIn(of), d = only(v, 'notes', 'first', 'summary'), was = await c.one<Answer & { asker: string; offered: number }>(sql`SELECT v.*, k.by_id AS asker, k.offered FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
     if (!was) throw lost('That review')
     if (was.by_id !== c.who) throw mayNot("That isn't yours to change.")
     if (await c.one(sql`SELECT 1 FROM reviews WHERE id = ${id} AND hidden_at IS NOT NULL`)) throw new SocialError('forbidden', "That can't be changed.")
+    if (was.offered) await reach(c, was.asker, 'comments').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', "This driver doesn't take reviews from everyone any more.") : e })
     if (!corner(d.first)) throw no('Say which corner to work on first.')
     const had = JSON.parse(was.notes) as ReviewNote[], same = (a: ReviewNote, b: Omit<ReviewNote, 'id'>): boolean => a.kind === b.kind && a.text === b.text && a.atM === b.atM && a.toM === b.toM, notes: ReviewNote[] = []
     // A number no note of it ever had: the marks are by it.
@@ -143,9 +145,12 @@ export const reviews = {
     const summary = text(d.summary, 500)
     if (JSON.stringify(notes) !== was.notes || summary !== was.summary || d.first !== was.first) {
       await limit(c, 'review', 40, 36e5)
-      await c.batch([sql`UPDATE reviews SET notes = ${JSON.stringify(notes)}, first = ${d.first}, summary = ${summary}, changed_at = ${c.now} WHERE id = ${id} AND by_id = ${c.who} AND gone_at IS NULL AND hidden_at IS NULL AND notes = ${was.notes}`,
-        sql`UPDATE news SET at = ${c.now}, data = json_set(data, '$.changed', 1) WHERE key = ${`reviewed:${id}`}`])
-      tell(c, [c.who, (await c.one<{ by_id: string }>(sql`SELECT by_id FROM review_asks WHERE id = ${was.ask_id}`))!.by_id], { names: NAMES })
+      // Only what was read is written over: of two at once the second is told, and nothing is said to be done that is not. That it helped was said of other words, where none of the notes is left.
+      const done = sql`EXISTS (SELECT 1 FROM reviews WHERE id = ${id} AND changed_at = ${c.now} AND notes = ${JSON.stringify(notes)})`, [n] = await c.batch([sql`UPDATE reviews SET notes = ${JSON.stringify(notes)}, first = ${d.first}, summary = ${summary}, changed_at = ${c.now} WHERE id = ${id} AND by_id = ${c.who} AND gone_at IS NULL AND hidden_at IS NULL AND notes = ${was.notes} AND summary = ${was.summary} AND first = ${was.first} AND changed_at IS ${was.changed_at}`,
+        sql`UPDATE news SET at = ${c.now}, data = json_set(data, '$.changed', 1) WHERE key = ${`reviewed:${id}`} AND ${done}`,
+        ...(notes.some((x) => had.some((h) => h.id === x.id)) || was.spoken ? [] : [sql`DELETE FROM marks WHERE what = 'review-helped' AND of_id = ${id} AND ${done}`])])
+      if (!n) throw no('It was changed or deleted elsewhere meanwhile. Open it again.')
+      tell(c, [c.who, was.asker], { names: NAMES })
     }
     return one(c, was.ask_id)
   },

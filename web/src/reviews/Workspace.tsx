@@ -13,7 +13,7 @@ import { requestKey } from '../social/kept'
 import { Later, lineOf, plural } from '../social/ui'
 import { NoRoom, dropDraft } from '../talk/keep'
 import { useWaiting } from '../talk/useWaiting'
-import { forget, useDraft, type Draft } from './drafts'
+import { changing, forget, useDraft, type Draft } from './drafts'
 import { beginsAt, namedAll, starters } from './facts'
 import { Facts, KINDS, Kind, Losses, placed } from './Notes'
 import type { StageHandle } from './Stage'
@@ -24,7 +24,7 @@ import { cornerAt, myBest, nearest, whoOf, type Laps } from './useLaps'
 const recorded = () => import('../talk/Kept')
 export interface WorkspaceProps { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; /** The corner that is lit was chosen, here or under the films, and is not the one the page began at. */ chosen: boolean; onLit: (n: number | null, itself?: boolean) => void; onDraft: (d: Draft) => void; onSent: (q?: ReviewRequest) => void; /** One's own that was sent: it is put right. */ was?: Review; onLeave?: () => void }
 export default function Workspace(props: WorkspaceProps) {
-  const { q, laps, lit } = props, [d, change] = useDraft(props.was ? `change:${props.was.id}` : q.id, props.was && (() => ({ notes: props.was!.notes.map((n) => ({ key: n.id, kind: n.kind, atM: n.atM, corner: cornerAt(laps, n.atM / laps.lengthM)?.n ?? null, text: n.text, said: true as const })), chosen: props.was!.first, summary: props.was!.summary }))), [kind, setKind] = useState<NoteKind>('try'), [put, setHere] = useState<{ f: number; lit: number | null } | null>(null), here = put && put.lit === lit ? put.f : null /* until another corner is chosen, here or under the films */, [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null), [told, tell] = useState('')
+  const { q, laps, lit } = props, [d, change] = useDraft(props.was ? changing(props.was) : q.id, props.was && (() => ({ notes: props.was!.notes.map((n) => ({ key: n.id, kind: n.kind, atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM }), corner: cornerAt(laps, n.atM / laps.lengthM)?.n ?? null, text: n.text, said: true as const })), chosen: props.was!.first, summary: props.was!.summary }))), [kind, setKind] = useState<NoteKind>('try'), [put, setHere] = useState<{ f: number; lit: number | null } | null>(null), here = put && put.lit === lit ? put.f : null /* until another corner is chosen, here or under the films */, [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null), [told, tell] = useState('')
   const quick = useQuickest(laps.lap, laps.vs), top = quick && whomSaid(quick), askedOf = [...new Set([...q.corners, ...namedAll(q.ask, laps.rows)])], theirs = quick?.rows.find((r) => r.n === lit)
   useEffect(() => props.onDraft(d), [d])
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
@@ -63,9 +63,9 @@ export default function Workspace(props: WorkspaceProps) {
     if (first === null) { asks(true); chips.current?.scrollIntoView({ block: 'center' }); return chips.current?.querySelector('button')?.focus({ preventScroll: true }) }
     set(true)
     noRoom(false)
-    const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map(({ kind, atM, text }) => ({ kind, atM, text }))
+    const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map((n) => ({ kind: n.kind, atM: n.atM, text: n.text, ...('toM' in n && n.toM !== undefined ? { toM: n.toM } : {}) }))
     if (props.was || q.offered) {
-      try { const d_ = { notes, first, summary: d.summary.trim() }, now = props.was ? await changeReview(props.was.id, d_) : await reviewLap(q.lap.id, { key: key.of([notes, first, d_.summary]), ...d_ }); await forget(props.was ? `change:${props.was.id}` : q.id); key.forget(); if (props.was) toast('Changed'); else went([q.lap.author.name]); props.onSent(now) } catch (e) { set(false); toast(lineOf(e), { bad: true }) }
+      try { const d_ = { notes, first, summary: d.summary.trim() }, now = props.was ? await changeReview(props.was.id, d_) : await reviewLap(q.lap.id, { key: key.of([notes, first, d_.summary]), ...d_ }); await forget(props.was ? changing(props.was) : q.id); key.forget(); if (props.was) toast('Changed'); else went([q.lap.author.name]); props.onSent(now) } catch (e) { set(false); toast(lineOf(e), { bad: true }) }
       return
     }
     try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); went([q.lap.author.name]); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
@@ -115,7 +115,7 @@ export default function Workspace(props: WorkspaceProps) {
         <div ref={chips} class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ chosen: n })}>C{n}</button>)}</div>
       </section>
       {/* The button alone stays in sight. With what to begin with it was 200 points high, came with the first letter and lay over the field one was typing in: three of three wrote blind (SRV-101 at a desk). */}
-      <div class="rw-send"><button type="button" class="k-btn primary big wide" disabled={(!count && !spoken && !props.was?.spoken) || busy || !laps.rows.length} onClick={(e) => void asMe(e.currentTarget, go)}>{props.was ? 'Save the changes' : count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>{props.was ? <button type="button" class="k-btn wide" onClick={() => { void forget(`change:${props.was!.id}`); props.onLeave!() }}>Leave it as it was</button> : null}</div>
+      <div class="rw-send"><button type="button" class="k-btn primary big wide" disabled={(!count && !spoken && !props.was?.spoken) || busy || !laps.rows.length} onClick={(e) => void asMe(e.currentTarget, go)}>{props.was ? 'Save the changes' : count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>{props.was ? <button type="button" class="k-btn wide" onClick={() => { void forget(changing(props.was!)); props.onLeave!() }}>Leave it as it was</button> : null}</div>
     </div>
   )
 }

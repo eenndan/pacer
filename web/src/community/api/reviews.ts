@@ -94,7 +94,7 @@ export async function changeReview(id: string, d: ReviewChange): Promise<ReviewR
   const r = await reader(), was = await kept.get(id)
   if (was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
   if (!d.notes.length && !was.talk) throw no('Write a note, or take the review back.')
-  await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, 280), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
+  await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, 280), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM && h.toM === n.toM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
   return reviewRequest(was.of)
 }
 /** Of a lap whose driver did not ask. Without a server everybody else is invented, or came in a file: nobody would read it. */

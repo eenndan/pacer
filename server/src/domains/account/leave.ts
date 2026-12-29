@@ -73,7 +73,7 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['dayLaps', sql`SELECT x.day_id, x.lap_id, x.within FROM day_laps x JOIN laps l ON l.id = x.lap_id WHERE l.author_id = ${me}`],
     ['dayWords', sql`SELECT * FROM day_words WHERE by_id = ${me}`],
     ['dayLinks', sql`SELECT day_id, ends_at FROM day_links WHERE by_id = ${me}`],
-    ['reviewRequests', sql`SELECT * FROM review_asks WHERE by_id = ${me}`],
+    ['reviewRequests', sql`SELECT * FROM review_asks WHERE by_id = ${me} AND offered = 0`],
     ['reviewsAskedOfMe', sql`SELECT ask_id, user_id FROM review_people WHERE user_id = ${me}`],
     ['reviews', sql`SELECT * FROM reviews WHERE by_id = ${me}`],
     ['stories', sql`SELECT * FROM stories WHERE by_id = ${me}`],

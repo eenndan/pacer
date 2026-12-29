@@ -234,7 +234,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           <Chip icon="steering-wheel" href={to.learn(post.id, pick.picked?.id)}>{learn}</Chip>
           {beat ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
-          {import.meta.env.VITE_ONLINE && d.me && !isMine && !post.source && !post.demo ? <Chip icon="eye" href={to.review(`lap:${post.id}`)}>Review this lap</Chip> : null}
+          {import.meta.env.VITE_ONLINE && d.me && !isMine && !post.source && !post.demo && !post.commentsFor ? <Chip icon="eye" href={to.review(`lap:${post.id}`)}>Review this lap</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
         </div> : null}</div>
         {wide ? null : <div class="lp-phone"><About post={post} beside={beside} counts={d.counts} first={d.first}>
@@ -271,7 +271,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       <Sheet open={sheet === 'own'} title="Your lap" onClose={() => open(null)} class="lp-own soc">{rows}<Later load={menu} with={{ post, onChange: again, vs: vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined }} /></Sheet>
       <Sheet open={sheet === 'more' && !wide} title="More" onClose={() => open(null)} class="lp-own soc">
         {rows}{post.source ? <Remove row post={post} /> : null}
-        {import.meta.env.VITE_ONLINE && d.me && !post.source && !post.demo ? <SheetRow icon={<Icon name="eye" size={22} />} title="Review this lap" line={`Only ${post.author.name} reads it`} href={to.review(`lap:${post.id}`)} /> : null}
+        {import.meta.env.VITE_ONLINE && d.me && !post.source && !post.demo && !post.commentsFor ? <SheetRow icon={<Icon name="eye" size={22} />} title="Review this lap" line={`Only ${post.author.name} reads it`} href={to.review(`lap:${post.id}`)} /> : null}
         <SheetRow icon={<Icon name="eye-slash" size={22} />} title="Mute, block or report" onClick={moderate} />
       </Sheet>
       <Sheet open={sheet === 'laps'} title="My laps here" onClose={() => open(null)}>

@@ -15,6 +15,7 @@ import { to } from '../social/routes'
 import { Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Facts, Kind, placed } from './Notes'
+import { changing, forget } from './drafts'
 import { useQuickest, whomSaid } from './quickest'
 import { cornerAt, whoOf, type Laps } from './useLaps'
 
@@ -47,7 +48,7 @@ export function First(props: AnswerProps) {
   useEffect(() => { void (import.meta.env.VITE_ONLINE ? reader({ author: v.by.id, track: q.lap.track.id, vehicleClass: q.lap.vehicleClass }) : reader()).then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
   return (
     <article class="ra">
-      <header class="ra-by"><a href={to.user(v.by.handle)} aria-label={v.by.name}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time>{v.changed ? <> · <time title={full(v.changed)}>changed {ago(v.changed) === 'now' ? 'just now' : ago(v.changed)}</time></> : null}</span></span>{props.own ? <button type="button" class="k-btn small" onClick={props.onChange}>Change it</button> : null}{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } }), oops)}><Icon name="trash" size={20} /></button> : <Dots user={v.by} thing={{ kind: 'review', id: v.id }} />}</header>
+      <header class="ra-by"><a href={to.user(v.by.handle)} aria-label={v.by.name}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time>{v.changed ? <> · <time title={full(v.changed)}>changed {ago(v.changed) === 'now' ? 'just now' : ago(v.changed)}</time></> : null}</span></span>{props.own ? <button type="button" class="k-btn small" onClick={props.onChange}>Change it</button> : null}{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => (void forget(changing(v)), toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } })), oops)}><Icon name="trash" size={20} /></button> : <Dots user={v.by} thing={{ kind: 'review', id: v.id }} />}</header>
       {/* What became of it, for whoever wrote it: looked for right here, and found at the very end or nowhere. */}
       {props.own && became(q, v) ? <p class="k-meta ra-became">{became(q, v)}</p> : v.helped && !q.mine ? <p class="ra-helped"><Icon name="heart" size={16} fill />{q.lap.author.name} says it helped</p> : null}
       {v.summary ? <p class="ra-sum">{v.summary}</p> : null}

@@ -27,6 +27,7 @@ import type { Draft } from '../reviews/drafts'
 import { named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
+import { readAsked } from '../reviews/mine'
 import { cornerAt, myBest, useLaps } from '../reviews/useLaps'
 import '../reviews/reviews.css'
 import type { PageProps } from './index'
@@ -39,12 +40,18 @@ const OF = 'lap:'
 async function unasked(id: string): Promise<ReviewRequest> {
   const lap = await api.post(id.slice(OF.length))
   if (lap.mine) throw new Error('That is your own lap.')
+  // Asked for after all, or written already: that one is meant, and no second beside it.
+  const had = (await readAsked()).filter((q) => q.lap.id === lap.id), one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
+  if (one) return one
+  if (lap.commentsFor) throw new Error("This driver doesn't take reviews from everyone.")
   return { id, lap, ask: '', corners: [], to: {}, at: lap.createdAt, state: 'open', reviews: [], offered: true }
 }
 export default function ReviewPage({ args, q: after }: PageProps) {
-  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([id.startsWith(OF) ? unasked(id) : reviewRequest(id), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
+  const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([id.startsWith(OF) ? unasked(id) : reviewRequest(id).catch((e) => { if ((e as { code?: string }).code === 'not-found') return null; throw e }), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
-  return live.data ? <One key={id} q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
+  // What was there and is not any more goes from the page: a review nobody asked for goes with its request, and its words stood on.
+  if (live.data && !live.data.q) return <NotHere title="That request isn't here any more." label="All reviews" href={to.reviews()} />
+  return live.data?.q ? <One key={id} q={live.data.q} me={live.data.me} note={new URLSearchParams(after).get('n')} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 
 const called = (p: LapPost): string => (p.mine ? 'you' : p.author.name)
