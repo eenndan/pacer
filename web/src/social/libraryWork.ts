@@ -113,6 +113,7 @@ export async function remove(rec: SessionRecord): Promise<Removed> {
     return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
   })
   films()
+  dispatchEvent(new Event('pacer-kept'))
   return out
 }
 /** `add`: opened again meanwhile, the newer one stands. */
