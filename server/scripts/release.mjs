@@ -10,9 +10,10 @@ import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { experimental_readRawConfig } from 'wrangler'
 
-const here = new URL('..', import.meta.url).pathname, dir = join(here, '.release'), [what, name = ''] = process.argv.slice(2).filter((a) => !a.startsWith('--')), has = (a) => process.argv.includes(a)
+const here = fileURLToPath(new URL('..', import.meta.url)), dir = join(here, '.release'), [what, name = ''] = process.argv.slice(2).filter((a) => !a.startsWith('--')), has = (a) => process.argv.includes(a)
 const stop = (why) => { console.error(why); process.exit(1) }
 let bad = 0
 const ok = (line, is, why = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${line}${!is && why ? `\n       ${why}` : ''}`); return is }

@@ -70,3 +70,5 @@
 /* The button stays in sight under a long list of drivers, also where the messages' own styles are not there: two swipes further down it was not found (SRV-104.35). */
 .rq > .nm-foot { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
 @media (max-width: 767px) { .rq > .nm-foot { bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4) - env(safe-area-inset-bottom)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); } }
+
+.rw-kept { min-height: 20px; margin: var(--s1) 0 0; font-size: 14px; line-height: 20px; color: var(--fg-2); text-align: center; }

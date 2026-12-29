@@ -1,11 +1,12 @@
 // What the walks of `npm run smoke` have in common (walks/*.mjs): how they were asked for, a phone, the recording, and what several of them do or look for.
 
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const args = process.argv.slice(2)
 /** An option with its value, taken out of what was typed. */
 export const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
-export const web = new URL('..', import.meta.url).pathname, dist = after('--dist', join(web, 'dist')), engine = after('--browser', 'chrome'), show = args.includes('--show')
+export const web = fileURLToPath(new URL('..', import.meta.url)), dist = after('--dist', join(web, 'dist')), engine = after('--browser', 'chrome'), show = args.includes('--show')
 export { args }   // what is left of it once every option with a value has been taken
 export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 export const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro

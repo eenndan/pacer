@@ -3,19 +3,19 @@
 import { factsOf } from '../community/facts'
 import { lapsOf } from '../community/reader'
 import type { MyDriver, MyTold } from '../community/types'
-import { becameSaid, heldOf, verdictOf } from '../reviews/since'
+import { becameSaid, heldOf, type State, verdictOf } from '../reviews/since'
 
-export interface Told { id: string; at: number; n: number; says: string; moved: boolean }
+export interface Told { id: string; at: number; n: number; says: string; more: string; moved: boolean; state: State; /** When that corner was named first, if this was not the first time; and whether nothing was driven since it was said last: what came of it is of before. */ first?: number; fresh: boolean; /** Nothing at all since it was named first. */ waits: boolean; words: string }
 async function one(t: MyTold, bests: MyDriver['bests']): Promise<Told> {
-  const base = { id: t.id, at: t.at, n: t.first }, held = heldOf(t, bests)
-  if (!held.since.length) return { ...base, moved: false, says: becameSaid({ since: false, other: t.other }).says.replace(' here', '') }
+  const laps_ = bests.find((b) => b.track.id === t.track && b.vehicleClass === t.vehicleClass)?.laps ?? [], held = heldOf(t, bests), base = { id: t.id, at: t.at, n: t.first, words: t.words ?? '', ...(t.from < t.at ? { first: t.from } : {}), fresh: !held.since.some((id) => laps_.some((l) => l.id === id && l.createdAt > t.at)), waits: !t.since && !t.other }
+  if (!held.since.length) return { ...base, moved: false, state: 'unknown', more: '', says: becameSaid({ since: false, other: t.other }).says }
   try {
     const laps = await lapsOf([held.was, ...held.since]), was = laps.get(held.was), then = held.since.flatMap((id) => laps.get(id) ?? [])
     // What did not come is no fault of anybody's GPS.
     if (!was || !then.length) throw new Error('gone')
-    const rows = (await Promise.all(then.map((x) => factsOf(x, was)))).flatMap((f) => f.compared.rows.find((r) => r.n === t.first) ?? []), { says, moved } = becameSaid({ since: true, n: rows.length, weather: then[0]!.conditions, row: verdictOf(rows) })
-    return { ...base, says: says.replace(' there', ''), moved }
-  } catch { return { ...base, says: 'could not be compared just now', moved: false } }
+    const rows = (await Promise.all(then.map((x) => factsOf(x, was)))).flatMap((f) => f.compared.rows.find((r) => r.n === t.first) ?? []), { says, more, moved, state } = becameSaid({ since: true, n: rows.length, weather: then[0]!.conditions, row: verdictOf(rows) })
+    return { ...base, says, more, moved, state }
+  } catch { return { ...base, says: 'could not be compared just now', more: '', moved: false, state: 'unknown' } }
 }
 /** By driver, at this place alone, as words.ts names it. */
 export async function toldAt(all: readonly MyDriver[], key: string): Promise<Map<string, Told[]>> {

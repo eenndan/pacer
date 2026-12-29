@@ -4,8 +4,9 @@
 // stand, not by a list that somebody would have to keep. Whatever else is in web/ counts for the page.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('../..', import.meta.url).pathname
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const all = (dir, ends = /\.(m?[jt]s|tsx)$/) => readdirSync(join(root, dir), { recursive: true }).map((f) => join(dir, String(f))).filter((f) => ends.test(f) && !f.includes('node_modules'))
 /** These files, and every one that is named in them by the way to it, and so on. Any string that leads to a file counts: an import, a type, `new URL('…', import.meta.url)`. */
 export function reach(from) {

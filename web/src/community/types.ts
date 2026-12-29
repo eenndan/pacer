@@ -143,9 +143,9 @@ export type ReviewBox = 'open' | 'asked' | 'mine'
 export interface MyBest { track: { id: string; name: string }; vehicleClass: VehicleClass; laps: Pick<ProgressLap, 'id' | 'lapTimeS' | 'createdAt' | 'conditions' | 'levelS' | 'openMs'>[] }
 /** What the reader told one of them last, two of every track and class, the newest first, a corner once. `first`: the corner to begin with. `lap`: the one it was about when they were told of that corner first, at `from`. `since`: their quickest lap driven after it, in the same weather, that the reader may see;
  *  `other`: there is none, but one in this weather. */
-export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; from: number; /** Of `lap`. */ weather: Conditions; since?: string; other?: Conditions }
+export interface MyTold { id: string; at: number; first: number; lap: string; track: string; vehicleClass: VehicleClass; from: number; /** Of `lap`. */ weather: Conditions; since?: string; other?: Conditions; /** What was said, by the reader, where it was one thing: of several it is not sure here which is of that corner. */ words?: string }
 /** `reviewed`: whether the reader ever reviewed a lap of theirs, be it among `told` or out of their sight now. The server alone says either: without one everybody else is invented. */
-export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean }
+export interface MyDriver { user: User; bests: MyBest[]; told?: MyTold[]; reviewed?: boolean; /** By place, when the reader reviewed a lap of theirs last, be that lap here still or not: `<track> <class>`. */ spoke?: Record<string, number>; /** They take no reviews from the reader. */ closed?: true }
 export const MINE_MAX = 30
 /** Of one in a club the public laps at one track and in one class that say how far they came: those of the first day, the quickest and the last. */
 export interface ClubCame { user: User; laps: MyBest['laps'] }

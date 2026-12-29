@@ -2,11 +2,12 @@
 // JOB: { lap, w, h, times: seconds of the lap, still: draw the first as standing }. Writes DIR/00000.png and on. Called by make_demo_video.py.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
 const [, , jobFile, dir] = process.argv, job = JSON.parse(readFileSync(jobFile, 'utf8'))
-const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'error', server: { port: 5229, strictPort: true, hmr: false } })
+const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: { port: 5229, strictPort: true, hmr: false } })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {

@@ -7,6 +7,7 @@ import { USER, userOf, type UserRow } from '../dress'
 import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, browserOf, cookie, forgetOld, hashOf, know } from '../session'
+import { ANALYSES, inSight, seesAnalysis, seesLap } from '../see'
 import { and, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
@@ -14,6 +15,7 @@ import { deviceOf } from './account/device'
 import { close, comeBack, gone, leave, leftAgain, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
 import { object } from './people/notices'
+import { listed } from './talk/messages'
 import { accepted, agree, anotherWording, keepAccepted, lacking, noTickets, refused } from './account/texts'
 import { textsOf } from '../ready'
 
@@ -114,12 +116,15 @@ async function proven(c: Ctx): Promise<void> { need(c); if (!(await recent(c))) 
 /** What a session is called outside: never what it is kept by. */
 const shown = async (id: string): Promise<string> => (await hashOf(`shown|${id}`)).slice(0, 16)
 
+/** `id`: a conversation's, a lap's, a driver's handle, a club's or a comparison's; `whom`: to whom, whose, where, or what it is called. */
+export interface Done { what: 'message' | 'comment' | 'lap' | 'follow' | 'club' | 'analysis'; at: number; text: string; id: string; whom: string | null }
+
 export const more = {
   account: {
-    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. `leaves`: who asks has closed it, and can have it back until then. */
+    /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. `leaves`: who asks has closed it, and can have it back until then. `ended`: this browser was signed out from elsewhere. */
     state: async (c) => {
       const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number; others: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT COUNT(*) FROM known WHERE user_id = users.id AND hash IS NOT ${c.me && await browserOf(c)}) AS others FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await leavesAt(c, c.shut.who)) ?? ((await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {})), ...(await whyShut(c, c.shut.who)) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.ended ? { ended: true } : {}), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await leavesAt(c, c.shut.who)) ?? ((await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {})), ...(await whyShut(c, c.shut.who)) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
     sendCode: async (c, email: unknown, what?: unknown, token?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w, token) },
@@ -142,7 +147,7 @@ export const more = {
       // The address is proven to be theirs, so it may be said that it has an account.
       if (!(await c.run(sql`UPDATE users SET email = ${to} WHERE id = ${c.who} AND NOT ${out} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.email = ${to} AND o.id <> ${c.who})`))) throw (await c.one(sql`SELECT 1 WHERE ${out}`)) ? shutOut() : new SocialError('taken', 'Another account has that address.')
       await c.run(noTickets(c))
-      if (was && was !== to) c.later(mailer(c).send({ to: was, subject: 'Your Pacer address was changed', text: 'Your account now has another e-mail address: this one no longer signs in. If that was not you, sign in with your passkey and look at your devices in Settings.' }))
+      if (was && was !== to) c.later(mailer(c).send({ to: was, subject: 'Your Pacer address was changed', text: `Your account now has another e-mail address: this one no longer signs in. If that was not you, sign in with your passkey and, before anything else, change the e-mail back in Settings, Account. Only then choose "Lost a phone or computer?" there: it leaves in whoever reads the mail of the address that stands in the account.${c.env.CONTACT_MAIL ? ` Without a passkey write to ${c.env.CONTACT_MAIL} now, and keep this mail.` : ''}` }))
       return { fresh: false }
     },
     passkeyOptions: async (c) => { await proven(c); return passkeys.options(c) },
@@ -169,6 +174,19 @@ export const more = {
       await c.batch([sql`DELETE FROM passkeys WHERE user_id = ${c.who}`, sql`DELETE FROM sessions WHERE user_id = ${c.who} AND id <> ${c.session}`, sql`DELETE FROM known WHERE user_id = ${c.who} AND hash IS NOT ${await browserOf(c)}`, noTickets(c)])
       await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
       return null
+    },
+    /** What was done in the reader's name in the last week, newest first (SRV-101): whoever's phone was taken knew of the one word somebody had answered. What they take back is in it no more. Of each kind the newest twenty; somebody who is out of sight is not named, and what lies on a lap that is, is left out. */
+    lately: async (c) => {
+      const me = need(c).id, since = c.now - 7 * 864e5, most = 20
+      const rows = (await Promise.all([
+        c.all<Done>(sql`SELECT 'message' AS what, m.at, m.text, t.id, COALESCE(CASE WHEN ${listed(c)} THEN t.name END, (SELECT GROUP_CONCAT(u.name, ', ') FROM thread_people o JOIN users u ON u.id = o.user_id WHERE o.thread_id = t.id AND o.user_id <> ${me} AND ${inSight(c, sql`u.id`)})) AS whom FROM thread_people p JOIN threads t ON t.id = p.thread_id JOIN messages m ON m.thread_id = t.id WHERE p.user_id = ${me} AND t.last_at > ${since} AND m.at > ${since} AND m.by_id = ${me} AND m.gone_at IS NULL ORDER BY m.at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'comment' AS what, k.created_at AS at, k.text, k.lap_id AS id, CASE WHEN ${inSight(c, sql`u.id`)} THEN u.name END AS whom FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = l.author_id WHERE k.author_id = ${me} AND k.created_at > ${since} AND k.gone_at IS NULL AND ${seesLap(c)} ORDER BY k.created_at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'lap' AS what, l.created_at AS at, l.caption AS text, l.id, t.name AS whom FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.author_id = ${me} AND l.created_at > ${since} AND l.gone_at IS NULL AND l.kept_by IS NULL ORDER BY l.created_at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'follow' AS what, x.at, '' AS text, u.handle AS id, u.name AS whom FROM ties x JOIN users u ON u.id = x.to_id WHERE x.kind = 'follow' AND x.by_id = ${me} AND x.at > ${since} AND ${inSight(c, sql`u.id`)} ORDER BY x.at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'club' AS what, m.joined_at AS at, '' AS text, k.id, k.name AS whom FROM club_members m JOIN clubs k ON k.id = m.club_id WHERE m.user_id = ${me} AND m.joined_at > ${since} AND m.left_at IS NULL ORDER BY m.joined_at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'analysis' AS what, x.created_at AS at, x.text, x.id, x.title AS whom FROM ${ANALYSES} WHERE x.author_id = ${me} AND x.created_at > ${since} AND ${seesAnalysis(c)} ORDER BY x.created_at DESC LIMIT ${most}`),
+      ])).flat()
+      return rows.sort((a, b) => b.at - a.at)
     },
     sessions: async (c) => {
       const all = await c.all<{ id: string; made_at: number; used_at: number; device: string }>(sql`SELECT id, made_at, used_at, device FROM sessions WHERE user_id = ${need(c).id} AND ends_at > ${c.now} ORDER BY used_at DESC LIMIT 100`)

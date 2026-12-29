@@ -33,7 +33,7 @@ import '../reviews/reviews.css'
 import type { PageProps } from './index'
 
 /** For whoever writes one, and for a lap that came after: most who open a review do neither. */
-const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before')
+const sheet = soon(() => import('../kit/Sheet')), write = () => import('../reviews/Workspace'), next = () => import('../reviews/After'), way = () => import('../reviews/Before'), dueNext = () => import('../drivers/DueLine')
 
 /** `#/review/lap:<id>`: a review of a lap whose driver did not ask (SRV-97.21). Nothing is kept of it before it is sent. */
 const OF = 'lap:'
@@ -46,6 +46,9 @@ async function unasked(id: string): Promise<ReviewRequest> {
   if (lap.commentsFor) throw new Error("This driver doesn't take reviews from everyone.")
   return { id, lap, ask: '', corners: [], to: {}, at: lap.createdAt, state: 'open', reviews: [], offered: true }
 }
+/** The column hangs over the foot of the window, so what gets the focus by Tab takes a scroll of it and one of the page; Chrome now and then left it 40 px too low, out of sight (three of 48), also when asked again (`scrollIntoView`, one of 90). So the
+ *  page goes on by what is missing, once it has scrolled and once more. */
+const inSight = ({ target: e }: { target: EventTarget | null }): void => { const look = (more: number): number => requestAnimationFrame(() => { const x = e as HTMLElement, r = x.getBoundingClientRect(), by = r.bottom > innerHeight ? r.bottom - innerHeight + 8 : r.top < 0 ? r.top - 8 : 0; if (x !== document.activeElement || !x.matches(':focus-visible') || r.height > innerHeight / 2) return; if (by) scrollBy({ top: by, behavior: 'instant' }); if (more) look(more - 1) }); look(2) }
 export default function ReviewPage({ args, q: after }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([id.startsWith(OF) ? unasked(id) : reviewRequest(id).catch((e) => { if ((e as { code?: string }).code === 'not-found') return null; throw e }), whoReads()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
   if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
@@ -86,6 +89,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
+    {own && import.meta.env.VITE_ONLINE && Date.now() - (q.reviews.find((v) => v.by.id === me)?.at ?? 0) < 36e5 ? <Later load={dueNext} with={{ after: q.lap.author.id }} quiet /> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
     {q.reviews.length ? <div class="rv-since" data-held={(!!q.after && !error) || undefined}><Later load={next} with={{ q }} quiet /></div> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
@@ -110,7 +114,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
         {/* Who reads wants the words, then the corner, then the film of it: five of five pupils looked for them under map and curves (SRV-97.8). */}
         {phone && (tabs || with_ || q.after) ? <div key="head" class="rv-head">{tabs}{writing ? null : head}</div> : null}
         <div key="films" class="rv-stage" ref={films}>{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} fold={phone && !writing && !!open} says={phone && here ? <p class="rv-says"><b>{lit === null ? `${Math.round(here.atM)} m` : `C${lit}`}</b> {here.text}</p> : null} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) { light(r.n); itself(false) } }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
-        <aside key="side" class="rv-side">
+        <aside key="side" class="rv-side" onFocusIn={inSight}>
           {/* One tree before the laps and after them: as two, the words were drawn anew in another place as these came, and what was under a finger or had the focus was gone (SRV-104). */}
           {phone ? null : tabs}
           {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}

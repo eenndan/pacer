@@ -1,11 +1,12 @@
 // what.mjs leaves out no job that has work: the ways a pull request goes, and what the server's own bundler says that it reads. And reads.mjs finds the walks that look at a change.
 import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { deal } from '../../server/scripts/deal.mjs'
 import { byFile, reads, within } from './reads.mjs'
 import { reach, what } from './what.mjs'
 
-const root = new URL('../..', import.meta.url).pathname
+const root = fileURLToPath(new URL('../..', import.meta.url))
 let bad = 0
 const is = (name, files, jobs) => { const w = what(files), got = Object.keys(w).filter((k) => w[k]).join(' '); if (got !== jobs) { bad++; console.log(`FAIL ${name}: ${got || 'nothing'}, not ${jobs || 'nothing'}`) } }
 is('words alone', ['changes/a.md', 'docs/DECISIONS.md', 'web/README.md'], '')

@@ -33,6 +33,15 @@ ok('one that has only looked goes', (await eva.ask('social/me')).id !== evas)
 const amyToo = await as(); await enter(amyToo, to)
 ok('nor one with a name, whatever it has', await unmade(amyToo) && (await there(handle)).value.user.id === me.id)
 
+// What was done in one's name (SRV-101): each kind once, nobody else's, and what was taken back no more.
+const [una, ola] = await Promise.all(['una', 'ola'].map((x) => as(`account_${x}_${salt}`))), unaH = `account_una_${salt}`, olaH = `account_ola_${salt}`, laps = await Promise.all([una, ola].map((w, i) => w.ask('social/share', { track: { name: `Lately ${salt}` }, lapTimeS: ownLap.lapTimeS + i, trace: { ...ownLap.trace, t: ownLap.trace.t.map((t, k, all) => (k === all.length - 1 ? ownLap.lapTimeS + i : t)) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' }).catch(() => null)))
+await una.ask('social/follow', olaH, true); const talk = await una.ask('community/messages/startThread', [olaH]), wordToo = await una.ask('community/messages/send', talk.id, { key: `lately-${salt}-1`, text: 'Send me sixty' }); await ola.ask('community/messages/send', talk.id, { key: `lately-${salt}-2`, text: 'Where to?' })
+const under = await una.ask('social/comment', laps[1]?.id ?? laps[0].id, 'Not me'), club = await una.ask('social/makeClub', { name: `Lately ${salt}`, about: '', homeTrackId: laps[0].track.id }), kinds = async (w) => (await w.ask('more/account/lately')).map((x) => `${x.what} ${x.text}`.trim()).sort().join()
+ok('what was done in one\'s name is told, each once and nobody else\'s', await kinds(una) === ['club', 'comment Not me', 'follow', 'lap', 'message Send me sixty'].join() && !(await kinds(ola)).includes('sixty') && (await una.ask('more/account/lately')).every((x) => x.id && x.whom))
+await una.ask('more/undo/unsend', wordToo.id); await una.ask('social/deleteComment', under.id)
+ok('what was taken back is in it no more, and nobody signed out is told anything', await kinds(una) === ['club', 'follow', 'lap'].join() && await (await as()).fails('signed-out', 'more/account/lately'))
+ok('a browser that was signed out from elsewhere is told so, and one that never was in is not', await (async () => { const x = await as(unaH), y = await as(unaH); await x.ask('more/account/endSession', 'others'); const s = await y.ask('more/account/state'); return s.me === null && s.ended === true && !(await (await as()).ask('more/account/state')).ended && !!(await x.ask('more/account/state')).me })())
+
 const eve = await as(), at = mail('eve')
 const of = await eve.ask('more/account/sendCode', at)
 const right = await codeFor(eve, at)

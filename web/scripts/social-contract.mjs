@@ -14,6 +14,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 import { buildServer, start } from './reference/build.mjs'
@@ -22,7 +23,7 @@ import { prepare, start as startServer } from '../../server/scripts/contract.mjs
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
 const only = opt('--only', '')?.split(',').filter(Boolean), repeat = Number(opt('--repeat', 1)), throttle = Number(opt('--throttle', 1)), target = opt('--target', ''), jobs = Number(opt('--jobs', 4))
 if (!Number.isInteger(jobs) || jobs < 1) throw new Error('--jobs takes a whole number from 1')
-const root = new URL('..', import.meta.url).pathname, tmp = mkdtempSync(join(tmpdir(), 'pacer-contract-')), outDir = join(tmp, 'page'), code = join(tmp, 'server')
+const root = fileURLToPath(new URL('..', import.meta.url)), tmp = mkdtempSync(join(tmpdir(), 'pacer-contract-')), outDir = join(tmp, 'page'), code = join(tmp, 'server')
 const TIMEOUT_MS = 120_000
 
 /** Below those that the system gives to whatever goes out: one of these was taken before the server had it (as ../server/scripts/own.mjs has it). */

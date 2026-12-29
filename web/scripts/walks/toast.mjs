@@ -1,8 +1,9 @@
 // The line over the page (kit/toast.ts), by itself on Home: what is said once and never again is not lost to what comes after it.
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { PHONE } from '../smoke-kit.mjs'
 
-const made = build({ stdin: { contents: "import { toast } from './toast'; window.sayLine = toast", resolveDir: new URL('../../src/kit', import.meta.url).pathname, loader: 'ts' }, bundle: true, write: false, format: 'iife', loader: { '.css': 'empty' }, logLevel: 'error' })
+const made = build({ stdin: { contents: "import { toast } from './toast'; window.sayLine = toast", resolveDir: fileURLToPath(new URL('../../src/kit', import.meta.url)), loader: 'ts' }, bundle: true, write: false, format: 'iife', loader: { '.css': 'empty' }, logLevel: 'error' })
 
 export default {
   'news-said-once': async ({ page, go, step }) => {

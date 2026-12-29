@@ -29,6 +29,8 @@ try {
   await back(ago(50))
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage(), sheet = page.locator('dialog.k-sheet').last(), main = page.getByRole('main')
   page.setDefaultTimeout(20_000); page.on('pageerror', (e) => ok('no error on the page', false, e.message))
+  // The line to the server, to be cut below.
+  await ctx.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); if (String(a[0]).endsWith('/api/live')) window.liveLine = this } } })
   const enter = async (address) => { await sheet.getByLabel('E-mail').fill(address); await sheet.getByRole('button', { name: 'Send me a code' }).click(); await sheet.getByRole('button', { name: 'Fill in' }).click() }
   const has = (l) => l.first().waitFor().then(() => true, () => false), there = async (a) => (await db(`SELECT COUNT(*) FROM users WHERE email = '${a}'`))[0][0]
 
@@ -58,6 +60,9 @@ try {
   await says(3, 'Good to hear from you.')
   await main.getByText('Good to hear from you.').filter({ visible: true }).first().waitFor()   // the list of conversations has it too, out of sight on a phone
   ok('...and stays there as another comes', /15th/.test(await between()), await between())
+  // Said while the line was away, as right after signing in or where a phone slept: nobody told this page.
+  await page.waitForFunction(() => window.liveLine?.readyState === 1); await page.evaluate(() => window.liveLine.close()); await page.waitForFunction(() => window.liveLine.readyState === 3); await says(4, 'See you at nine.')
+  ok('what was said while the line was away comes with the line', await main.getByText('See you at nine.').filter({ visible: true }).first().waitFor().then(() => true, () => false))
   await page.goto(`${BASE}/#/`); ok('what was looked at is gone from it', await until(async () => await rows.count() === 2), await rows.count())
   await rows.first().locator('a').click(); await page.waitForURL(/#\/u\//); await page.goto(`${BASE}/#/`)
   ok('the number on the bell goes down with what was looked at', await until(async () => await rows.count() === 1 && await page.locator('#topbar .activity').getAttribute('data-n') === '1'), await page.locator('#topbar .activity').getAttribute('data-n'))

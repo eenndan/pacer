@@ -2,9 +2,10 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { WORDS } from './instead.mjs'
 
-const web = new URL('..', import.meta.url).pathname, box = join(web, 'node_modules/.cache/online-types'), at = join(box, 'web')
+const web = fileURLToPath(new URL('..', import.meta.url)), box = join(web, 'node_modules/.cache/online-types'), at = join(box, 'web')
 rmSync(box, { recursive: true, force: true })
 mkdirSync(at, { recursive: true })
 for (const d of ['src', 'online', 'tsconfig.json', 'package.json']) cpSync(join(web, d), join(at, d), { recursive: true })
