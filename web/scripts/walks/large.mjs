@@ -58,7 +58,7 @@ export const stands = (page, most = 10_000) => page.evaluate(async (most) => {
 }, most)
 /** On a pull request a third of the pages, another third with the next one: all of them took 225 and 188 s on GitHub, and everybody waited for that. After a merge, and by hand, all. By the number of the run, so one that is
  *  run again looks at the same. `LARGE_THIRD=0`, 1 or 2: that one by hand. */
-const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
+export const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
 export const FEW = third !== null
 const every = (how, size, standard) => async ({ page, ctx, go }) => {
   if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'

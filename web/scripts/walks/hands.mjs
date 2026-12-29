@@ -1,6 +1,7 @@
 // Hands (SRV-105): cold ones in gloves, one thumb, one that trembles. What is pressed is large enough for it, and with less movement asked for nothing moves by itself. Loaded by ../smoke.mjs, which says how to run them.
 import { writeFileSync } from 'node:fs'
 import { addresses, oneHour } from '../addresses.mjs'
+import { FEW, third } from './large.mjs'
 import { demo, engine, expect, PHONE, until } from '../smoke-kit.mjs'
 
 /** In the page: what a finger has of each control, across and down through its middle, px: the control itself, what it spreads (::after), its label. Not the words of a sentence that are a link. */
@@ -81,10 +82,18 @@ export default {
     await until(page, () => !document.querySelector('.cmp-draw [aria-label=Undo]').disabled, 'two presses make no arrow')
     step('what is on or off, by a hand that presses twice')
     await go('?social-as=apex_otter#/lap/s156')
-    const like = page.locator('main button[aria-pressed]').filter({ visible: true }).first(), is = await like.getAttribute('aria-pressed'), l = await like.boundingBox()
-    for (let i = 0; i < 2; i++) await page.touchscreen.tap(l.x + l.width / 2, l.y + l.height / 2)
-    await page.waitForTimeout(400)   // nothing is to come: it goes back by itself
-    expect(await like.getAttribute('aria-pressed') !== is, 'the second touch of one press took back the first')
+    const like = page.locator('main button[aria-pressed]').filter({ visible: true }).first(), l = await like.boundingBox()
+    // On a slow machine the two come further apart than a hand's do: then once more.
+    await page.evaluate(() => { window.__taps = []; addEventListener('pointerup', (e) => window.__taps.push(e.timeStamp), true) })
+    let near = false
+    for (let k = 0; k < 12 && !near; k++) {
+      const is = await like.getAttribute('aria-pressed')
+      await Promise.all([0, 1].map(() => page.touchscreen.tap(l.x + l.width / 2, l.y + l.height / 2)))
+      await page.waitForTimeout(400)   // nothing is to come: it goes back by itself
+      near = await page.evaluate(() => { const [a, b] = window.__taps.slice(-2); return b - a < 250 })
+      if (near) expect(await like.getAttribute('aria-pressed') !== is, 'the second touch of one press took back the first')
+    }
+    expect(near, 'two touches never came within a quarter of a second')
     step('the ends of a clip')
     await go('?social-as=apex_otter#/analysis/an-s171-s4')
     await on('button', /Save a clip/).first().tap()
@@ -113,7 +122,10 @@ export default {
     const comes = async () => { const is = await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 700, polling: 'raf' }).then(() => true, () => false); if (is) await page.waitForTimeout(400); return is }   // nothing is to come: a sheet that has a field has it by then
     const field = () => page.evaluate(() => { const f = [...[...document.querySelectorAll('dialog[open]')].at(-1)?.querySelectorAll('textarea, input:not([type]), input[type=text]') ?? []].find((e) => e.checkVisibility() && !e.readOnly && !e.disabled && !e.closest('[role=search]') && !/search|find/i.test(`${e.placeholder} ${e.ariaLabel}`)); if (!f) return null; f.focus(); return f.value })
     const there = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(textarea, input)')].some((e) => e.value.includes('Zebra'))).catch(() => null)
+    let nth = 0
     for await (const r of addresses(page)) {
+      // On a pull request a third of the pages, as large.mjs has it.
+      if (FEW && nth++ % 3 !== Number(third)) { await go(`?social-as=apex_otter${r}`); continue }
       const fresh = async () => { await page.goto('about:blank').catch(() => page.waitForTimeout(500).then(() => page.goto('about:blank'))); await go(`?social-as=apex_otter${r}`); await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {}) }
       const here = () => page.evaluate((r) => location.hash === r && !document.querySelector('dialog[open]'), r).catch(() => false)
       /** `way`: the kinds pressed to come to the sheet that is open. */
@@ -150,7 +162,7 @@ export default {
       }
     }
     expect(!wrong.size, `${wrong.size} lose what was typed: ${[...wrong].join('\n        ')}; kept: ${kept.join(', ')}`)
-    expect(kept.length > 6, `only ${kept.length} with a field: ${kept}`)
+    expect(kept.length > (FEW ? 0 : 6), `only ${kept.length} with a field: ${kept}`)
     return `${kept.length} sheets keep what was typed: ${kept.join(', ')}`
   } },
   'every-press-by-a-thumb': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
@@ -159,6 +171,7 @@ export default {
     for await (const r of addresses(page)) {
       await go(`?social-as=apex_otter${r}`)
       await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {})
+      await page.evaluate(() => document.querySelectorAll('.k-toasts').forEach((e) => e.style.setProperty('display', 'none', 'important')))   // news lies over what is under it, and goes
       for (const [k, v] of await page.evaluate(small, 22)) { const is = all.get(k); all.set(k, is ? [Math.min(is[0], v[0]), Math.min(is[1], v[1]), is[2], is[3] + v[3], is[4]] : [...v, r]) }
       await page.evaluate(() => scrollTo(0, 0))
     }
