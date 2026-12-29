@@ -159,6 +159,8 @@
   </section>
 </div>
 <p id="msg" role="status" aria-live="polite"></p>
+<!-- Every file of the app is found by the page's import map (map-plugin.mjs). A browser that has none (Safari before 16.4, Firefox before 108) would show an empty page: it says why, and does not ask for itself again (SRV-100) -->
+<script>if(!(HTMLScriptElement.supports&&HTMLScriptElement.supports('importmap'))){window.pacerFile=1;var o=document.createElement('p');o.id='old';o.setAttribute('role','alert');o.textContent='This browser is too old for Pacer. Update it, or open this page in another one.';o.style.cssText='margin:20vh auto 0;max-width:22em;padding:0 1.5rem;font:1.25rem/1.5 system-ui;color:var(--fg)';document.body.textContent='';document.body.className='';document.body.append(o)}</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
