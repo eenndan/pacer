@@ -1,6 +1,6 @@
 // tsx src/clubs/race_check.ts: who came where on a race day, and what is read out of a list (SRV-98).
 import assert from 'node:assert/strict'
-import { besides, blank, doubles, joined, moved, strays, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
+import { besides, blank, changed, fixOps, FIXED, heatsOf, movedOn, oddOne, otherwise, STOOD, doubles, joined, moved, strays, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
 
 assert.deepEqual(['43.512', '43,5', '1:03.250', '1.03.25', '61.2', '43', '1:73.2', '0.4', '12:3', 'x'].map(msOf), [43512, 43500, 63250, 63250, 61200, null, null, null, null, null])
 assert.deepEqual(['7', '#07', '12a', '0', '', 'a b', '1234567'].map(kartOf), ['7', '7', '12A', '0', null, null, null])
@@ -55,6 +55,7 @@ const T = 'Kart\tDriver\tHeat 1\tHeat 2\n12\tHana Ito\t44.905\t44.105\n8\tMilo\t
 const cols = (s: string) => linesOf(s).table?.cols.map((c) => [c.name, c.eg].filter(Boolean).join(' ')) ?? null
 assert.deepEqual([cols(T.replace('\t46.3', '')), col(T)[0]], [['Heat 1 44.905', 'Heat 2 44.105'], []])
 assert.deepEqual(col(T, 1), [['12 Hana Ito 44905', '8 Milo -', '32 Pia 43391', '7 Bo 45100', '5 Kim 44000'], ['Kart Driver Heat 1 Heat 2']])
+assert.deepEqual(col(T.replace('\t46.3', ''), 1)[1], [])   // where they name each column its headings stand on the choices
 assert.deepEqual(col(T, 2)[0], ['12 Hana Ito 44105', '8 Milo 43905', '32 Pia -', '7 Bo 45200', '5 Kim -'])
 assert.deepEqual(col(T, 0)[0], ['12 Hana Ito -', '8 Milo -', '32 Pia -', '7 Bo -', '5 Kim -'])   // the drivers alone
 // What the second reader found put into another heat without a word. An empty cell is one, whatever is between them; where that cannot be seen, the line is not read.
@@ -72,3 +73,32 @@ assert.deepEqual([cols('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593'), col('1;12;H
 assert.deepEqual(col('1 12 Hana 43.512\n2 8 Milo 44.105 0.593\n3 7 Bo 44.2 0.7')[0], ['12 Hana 43512'])
 assert.deepEqual([one('12 Hana DNS 43.5'), cols('12 Hana - 43.5\n8 Milo 44.1')], ['bad', null])
 assert.deepEqual([one('12\tAda dq\t43.5'), one('12 Ada nc 43.5'), one('12 Kim Nt\n8 Bo dns')], ['12|Ada dq|43500', '12|Ada nc|43500', '12|Kim Nt|0 8|Bo dns|0'])   // names, too
+
+{
+// A timekeeper's list that comes again, put right (SRV-98): the wrong time was the quicker one, and won under every list that was to correct it; and a time that is in the list no more was not spoken of at all.
+const V1 = '12\tHana\t45.405\n21\tLeon\t42.261\n8\tMilo\t34.238\n19\tDana\t44.201\n29\tMaja\tDNS\n30\tJarl\t43.695\n5\tMina\t43.821', V2 = V1.replace('45.405', '42.261').replace('Leon\t42.261', 'Leon\t45.405').replace('34.238', '43.238').replace('Dana\t44.201', 'Dana\tDNS').replace('Maja\tDNS', 'Maja\t44.201')
+const lay = (r: Race, ops: readonly RaceOp[], now = 1): Race => ops.reduce((x, o) => step(x, o, now), r), order = (r: Race) => heatOf(r, 1).map((x) => `${x.d.id} ${x.ms}`).join(), rows = (x: string) => linesOf(x).rows
+let w = lay({ ...blank('rc-0000000000', 'c'), heats: ['Dry'] }, opsOf(blank('rc-0000000000', 'c'), rows(V1), 1))
+assert.equal(oddOne(w, 1)?.d.id, '8'); assert.equal(oddOne(lay(w, [{ k: 'strike', driver: '8', heat: 1, ms: 34238, why: 'x' }]), 1), null)
+assert.deepEqual(otherwise(w, rows(V1), 1), []); assert.deepEqual(otherwise(w, rows(V2), 1).map((x) => `${x.d.id} ${x.had} ${x.ms}`), ['8 34238 43238', '12 45405 42261', '19 44201 null', '21 42261 45405'])
+assert.equal(heatOf(lay(w, opsOf(w, rows(V2), 1)), 1)[0]!.ms, 34238)   // both kept: the quicker one counts, as it says
+w = lay(w, [{ k: 'final', on: true }], 10)
+const v2 = lay(w, fixOps(w, rows(V2), 1), 20); assert.equal(order(v2), '12 42261,8 43238,30 43695,5 43821,29 44201,21 45405'); assert.deepEqual(otherwise(v2, rows(V2), 1), []); assert.deepEqual(fixOps(v2, rows(V2), 1), [])
+assert.deepEqual(changed(v2).map((x) => [x.d.id, x.was, x.is, x.why].join()), ['8,34238,43238,Corrected', '12,45405,42261,Corrected', '19,44201,,Corrected', '21,42261,45405,Corrected', '29,,44201,'])
+assert.deepEqual(movedOn(v2).map((x) => `${x.d.id} ${x.was} ${x.place}`), ['12 6 1', '8 1 2', '29 null 5', '21 2 6'])
+assert.equal(order(lay(v2, fixOps(v2, rows(V1), 1), 30)), order(w))   // the first list was right after all: what the second struck out counts again
+// What a person struck out for a reason stays so, and what they put in its place stands, whatever list comes.
+const cutOff = lay(v2, [{ k: 'strike', driver: '30', heat: 1, ms: 43695, why: 'Cut the track' }, { k: 'time', driver: '30', heat: 1, ms: 44655 }], 25); assert.deepEqual(otherwise(cutOff, rows(V2), 1), []); assert.deepEqual(fixOps(cutOff, rows(V2), 1), [])
+// The second half of a list says nothing of the first; a line that says "DNS" does.
+assert.deepEqual(otherwise(v2, rows('40 Ada 44.1\n41 Bo 44.2\n42 Kim 44.3'), 1), []); assert.deepEqual(otherwise(v2, rows('12\tHana\tDNS\t'), 1).length, 0)
+assert.deepEqual(otherwise(v2, linesOf('12;Hana;DNS;44.1\n40;Ada;44.1;44.2', 1).rows, 1).map((x) => `${x.d.id} ${x.ms}`), ['12 null'])
+assert.deepEqual(['Heat 2\tHeat 1', 'Lauf 1\tLauf 2', 'Best\tLast'].map((h) => heatsOf(linesOf(`Kart\tName\t${h}\n1\tA\t43.1\t43.2\n2\tB\t43.3\t43.4`).table!, 2)), [[2, 1], [1, 2], [1, 2]]); assert.equal(heatsOf(linesOf(T.replace('\t46.3', '')).table!, 3), null)
+// Final, taken back after people had read it, and final again: what was changed since the first time is still said. Pressed too early it is not.
+const again = lay(lay(v2, [{ k: 'final', on: false }], 10 + STOOD + 1), [{ k: 'final', on: true }], 10 + STOOD + 2); assert.equal(changed(again).length, 5); assert.equal(changed(lay(lay(v2, [{ k: 'final', on: false }], 30), [{ k: 'final', on: true }], 31)).length, 0)
+// Under protest it counts, till it is struck out or said to be settled; and who wants their name out stands there by the kart, whatever is pasted.
+const doubt = lay(v2, [{ k: 'doubt', driver: '30', heat: 1, ms: 43695, why: 'Cut the track' }]); assert.equal(order(doubt), order(v2)); assert.equal(doubt.times.filter((t) => t.doubt).length, 1)
+for (const why of ['Cut the track', null]) assert.equal(lay(doubt, [{ k: why ? 'strike' : 'doubt', driver: '30', heat: 1, ms: 43695, why }]).times.filter((t) => t.doubt).length, 0)
+const gone = lay(v2, [{ k: 'driver', id: '19', kart: '19', name: '', bare: true }]), still = lay(gone, [...fixOps(gone, rows(V1), 1), { k: 'driver', id: '19', kart: '19', name: 'Dana' }]); assert.deepEqual(still.drivers.find((d) => d.id === '19'), { id: '19', kart: '19', name: '', bare: true }); assert.equal(order(gone), order(v2))
+assert.equal(lay(gone, [{ k: 'driver', id: '19', kart: '19', name: 'Dana', bare: false }]).drivers.find((d) => d.id === '19')!.name, 'Dana'); assert.deepEqual([true, false].map((bare) => goodOp({ k: 'driver', id: '1', kart: '1', name: 'A', bare })), [false, true])
+}
+console.log('clubs, a list put right: ok')

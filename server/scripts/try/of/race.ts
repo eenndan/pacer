@@ -1,6 +1,6 @@
 // A race day of a club (SRV-98): forty drivers, three heats, most of them without an account. Who keeps it, who reads it, what is struck out, that steps sent twice or in pieces come to the same, and what is left of whoever leaves.
 import { as, done, monthOld, ok } from '../../client.mjs'
-import { besides, moved, strays, dayOf, sinceFinal, heatOf, linesOf, opsOf, step, blank } from '../../../../web/src/clubs/race.ts'
+import { besides, changed, fixOps, moved, strays, dayOf, sinceFinal, heatOf, linesOf, opsOf, step, blank } from '../../../../web/src/clubs/race.ts'
 
 const run = Date.now().toString(36), h = (x) => `rc_${x}_${run}`, R = (m) => `more/races/${m}`, S = (m) => `social/${m}`, [ruth, hana, milo, twin, far] = await Promise.all(['ruth', 'hana', 'milo', 'twin', 'far'].map((x) => as(h(x)))), nobody = await as()
 await monthOld(ruth, hana, milo, twin, far)
@@ -9,7 +9,7 @@ const club = await ruth.ask(S('makeClub'), { name: `Race club ${run}`, about: ''
 const id = `rc-${run}-aaaaaaaaaa`, on = '2026-12-27', sheet = Array.from({ length: 40 }, (_, i) => ({ kart: String(i + 1), name: i === 11 ? called.hana.toUpperCase() : i === 7 ? called.milo : `Guest-${run} ${'abcdefgh'[i % 8]}${'klmnopqrst'[i >> 2]}` }))
 const list = (heat) => sheet.map((d, i) => `${d.kart}\t${d.name}\t${(43 + ((i * 7 + heat * 11) % 40) * .137 + (heat === 2 ? 6 : 0)).toFixed(3)}`).join('\n')
 
-const day: any = { k: 'day', title: 'Race day', on, heats: 3 }, bare = ({ drivers, times, heats, title, out, karts }: any) => JSON.stringify([title, heats, out?.n ?? 0, karts.map((k) => `${k.driver} ${k.heat} ${k.kart}`).sort(), [...drivers].map((d) => [d.id, d.kart, d.name]).sort(), [...times].map((t) => [t.driver, t.heat, t.ms, t.struck?.why ?? null, !!t.back]).sort()])
+const day: any = { k: 'day', title: 'Race day', on, heats: 3 }, bare = ({ drivers, times, heats, title, out, karts }: any) => JSON.stringify([title, heats, out?.n ?? 0, karts.map((k) => `${k.driver} ${k.heat} ${k.kart}`).sort(), [...drivers].map((d) => [d.id, d.kart, d.name, !!d.bare]).sort(), [...times].map((t) => [t.driver, t.heat, t.ms, t.struck?.why ?? null, !!t.back, t.doubt ?? null]).sort()])
 let mine = blank(id, club.id); const all = [], add = (...ops) => { all.push(...ops); mine = ops.reduce((r, o) => step(r, o, 1), mine) }
 add(day, ...opsOf(mine, linesOf(sheet.map((d) => `${d.kart} ${d.name}`).join('\n')).rows, null))
 ok('a race day begins with its day', await ruth.fails('not-found', R('put'), club.id, id, all.slice(1)))
@@ -36,6 +36,23 @@ await hana.ask(R('me'), sec, '6', false); is = await ruth.ask(R('put'), club.id,
 is = await ruth.ask(R('put'), club.id, sec, [{ k: 'out', id: '6' }]); ok('that somebody was taken out since, without their name', is.out.n === 1 && is.drivers.length === 1)
 ok('one too many is refused, and puts nobody out', await ruth.fails('invalid', R('put'), club.id, sec, Array.from({ length: 300 }, (_, i) => ({ k: 'driver', id: `x${i}`, kart: `${i + 100}`, name: 'x' }))) && (await ruth.ask(R('at'), sec)).drivers.length === 1)
 await ruth.ask(S('block'), h('hana'), true); ok('who is blocked is not told by whom it is kept', !(await hana.ask(R('at'), sec)).by && !!(await milo.ask(R('at'), sec)).by); await ruth.ask(S('block'), h('hana'), false); await ruth.ask(R('drop'), sec)
+
+// ---- the weekend after: a list that comes again, a protest, a name that is to go; as the page has it, and what the club was told before says that it is old
+{
+  const wk = `${id}-week`, V1 = '1 Guest A 43.1\n2 Guest B 34.2\n3 Guest C 43.5\n8 x 43.7\n12 y 43.9', V2 = V1.replace('34.2', '43.2').replace('3 Guest C 43.5\n', ''), first = [{ ...day, heats: 1 }, { k: 'driver', id: '8', kart: '8', name: called.milo }, { k: 'driver', id: '12', kart: '12', name: called.hana }]
+  let page = first.reduce((r, o) => step(r, o as any, 1), blank(wk, club.id)); const send = async (...ops) => { page = ops.reduce((r, o) => step(r, o, Date.now()), page); return ruth.ask(R('put'), club.id, wk, ops) }, headOf = async () => (await hana.ask(R('of'), club.id)).items.find((r) => r.id === wk)
+  await ruth.ask(R('put'), club.id, wk, first); await send(...opsOf(page, linesOf(V1).rows, 1)); is = await send({ k: 'final', on: true }); ok('final, and nothing is changed since', !(await headOf()).fixed && !changed(is).length); await new Promise((r) => setTimeout(r, 20))
+  is = await send(...fixOps(page, linesOf(V2).rows, 1)); ok('a list put right: as the page has it, what was wrong counts no more, and what is not in it neither', bare(is) === bare(page) && heatOf(is, 1).map((x) => x.d.id).join() === '1,2,8,12' && changed(is).map((x) => `${x.d.id} ${x.was} ${x.is}`).join() === '2 34200 43200,3 43500 null')
+  ok('the list of the days says that it was changed since', (await headOf()).fixed > is.final)
+  is = await send({ k: 'doubt', driver: '1', heat: 1, ms: 43100, why: 'Cut the track' }); ok('under protest it counts, and everybody in the club reads it', bare(is) === bare(page) && (await milo.ask(R('at'), wk)).times.find((t) => t.driver === '1').doubt === 'Cut the track' && heatOf(is, 1)[0].d.id === '1'); ok('a driver says so of nobody', await milo.fails('forbidden', R('put'), club.id, wk, [{ k: 'doubt', driver: '2', heat: 1, ms: 43200, why: 'x' }]))
+  is = await send({ k: 'strike', driver: '1', heat: 1, ms: 43100, why: 'Cut the track' }); ok('decided, it is a protest no more', bare(is) === bare(page) && !is.times.some((t) => t.doubt)); await send({ k: 'strike', driver: '1', heat: 1, ms: 43100, why: null }); ok('nor once it counts again', !(await ruth.ask(R('at'), wk)).times.some((t) => t.doubt))
+  is = await send({ k: 'driver', id: '1', kart: '1', name: '', bare: true }, ...opsOf(page, linesOf(V1).rows, 1), { k: 'driver', id: '1', kart: '1', name: 'Guest A' }); ok('a name that went stays away, whatever list comes', bare(is) === bare(page) && is.drivers.find((d) => d.id === '1').name === '' && is.drivers.find((d) => d.id === '1').bare)
+  is = await send({ k: 'driver', id: '1', kart: '1', name: 'Guest A', bare: false }); ok('and is given back by who says so', bare(is) === bare(page) && is.drivers.find((d) => d.id === '1').name === 'Guest A')
+  const of8 = (r) => r.drivers.find((d) => d.id === '8'); ok('nobody takes out the name of another', await hana.fails('forbidden', R('me'), wk, '8', 'bare') && await hana.fails('forbidden', R('me'), wk, '2', 'bare') && !(await hana.ask(R('me'), wk, '2', true).catch(() => null)))
+  is = await milo.ask(R('me'), wk, '8', 'bare'); ok('their own they do', of8(is).name === '' && !!of8(is).user && is.times.some((t) => t.driver === '8')); is = await hana.ask(R('at'), wk); ok('and nobody else learns who it was', of8(is).name === '' && !of8(is).user && !JSON.stringify(is).includes(called.milo) && !of8(await ruth.ask(R('at'), wk)).user)
+  await hana.ask(R('me'), wk, '12', false); await hana.ask(R('me'), wk, '3', true); ok('nor one that only says it is them', await hana.fails('forbidden', R('me'), wk, '3', 'bare'))
+  const stood = is.final; is = await ruth.ask(R('put'), club.id, wk, [{ k: 'final', on: false }]); ok('final by mistake, and taken back at once: nothing is said of it', !is.final && !is.first && !(await headOf()).fixed); void stood; await ruth.ask(R('drop'), wk)
+}
 
 // ---- two who type, and karts that change
 const pair = `${id}-pair`, start = [day, { k: 'driver', id: '12', kart: '12', name: called.hana }, { k: 'driver', id: '8', kart: '8', name: called.milo }, { k: 'driver', id: '30', kart: '30', name: 'Jarl' }], hidOf = async (w) => (await w.ask(S('me'))).id, hanaId = await hidOf(hana), farId = await hidOf(far)
