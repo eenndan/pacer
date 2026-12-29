@@ -141,7 +141,7 @@ export async function dropRace(id: string): Promise<void> {
   touch(LIST)
 }
 /** Whether that is the reader. It is asked of the server at once: nobody types this in a paddock. */
-export async function sayMe(id: string, driver: string, on: boolean): Promise<void> {
+export async function sayMe(id: string, driver: string, /** 'bare': it is them, and their name is to go. */ on: boolean | 'bare'): Promise<void> {
   const race = await ask<Race>('more/races/me', [id, driver, on]), k = read(id)
   write(id, { club: race.club, due: [], at: Date.now(), ...k, race })
   say()

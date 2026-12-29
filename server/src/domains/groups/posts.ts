@@ -15,6 +15,7 @@ import { unblocked } from '../../see'
 import { and, list, sql, Sql } from '../../sql'
 import { knowsTrack, seesTrack } from '../../tracks'
 import { clubRow, isIn, membersOf } from '../groups'
+import { oldNews } from './races'
 import type { Table } from '../table'
 import { attached, attachedOne } from '../talk/attach'
 import { attachIn } from '../talk/given'
@@ -66,10 +67,10 @@ const answersOf = (all: readonly Said[], people: ReadonlyMap<string, User>): Clu
 const since = (r: Pick<Row, 'on_date' | 'at_time' | 'track_id'>, a: Said): NonNullable<ClubPost['me']>['was'] => (a.said === null || !r.on_date || !a.on_date || (a.on_date === r.on_date && a.at_time === r.at_time && a.t_id === r.track_id) ? undefined : { yes: !!a.said, on: a.on_date, ...(a.at_time ? { at: a.at_time } : {}), ...(a.t_id !== r.track_id ? { track: a.t_id ? a.t_name ?? '' : null } : {}) })
 async function dressed(c: Ctx, rows: readonly Row[]): Promise<ClubPost[]> {
   if (!rows.length) return []
-  const few = await fewIn(c, rows.map((r) => r.id)), with_ = rows.filter((r) => r.attach), [people, seen] = await Promise.all([peopleOf(c, [...rows.map((r) => r.by_id), ...[...few.values()].flatMap((k) => k.some.map((a) => a.user_id))]), with_.length ? attached(c, with_.map((r) => JSON.parse(r.attach!) as Attach)) : []]), its = new Map(with_.map((r, i) => [r.id, seen[i]!]))
+  const stale = await oldNews(c, rows), few = await fewIn(c, rows.map((r) => r.id)), with_ = rows.filter((r) => r.attach), [people, seen] = await Promise.all([peopleOf(c, [...rows.map((r) => r.by_id), ...[...few.values()].flatMap((k) => k.some.map((a) => a.user_id))]), with_.length ? attached(c, with_.map((r) => JSON.parse(r.attach!) as Attach)) : []]), its = new Map(with_.map((r, i) => [r.id, seen[i]!]))
   return rows.flatMap((r): ClubPost[] => {
     const who = people.get(r.by_id), n = few.get(r.id)!, own = n.some.find((a) => a.user_id === c.who), was = own && since(r, own)
-    return who ? [{ id: r.id, by: who, at: r.at, ...(r.changed_at ? { changed: r.changed_at } : {}), text: r.text, ...(its.has(r.id) ? { attach: its.get(r.id)! } : {}), ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no, ...(n.before ? { before: n.before } : {}) } } : {}), of: n.of, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), ...(was ? { was } : {}), text: own.text } } : {}),
+    return who ? [{ id: r.id, by: who, at: r.at, ...(r.changed_at ? { changed: r.changed_at } : {}), text: r.text, ...(stale.has(r.id) ? { old: true as const } : {}), ...(its.has(r.id) ? { attach: its.get(r.id)! } : {}), ...(r.on_date ? { day: { on: r.on_date, ...(r.at_time ? { at: r.at_time } : {}), ...(r.t_id ? { track: { id: r.t_id, name: r.t_name! } } : {}), yes: n.yes, no: n.no, ...(n.before ? { before: n.before } : {}) } } : {}), of: n.of, ...(r.by_id === c.who ? { mine: true as const } : {}), ...(own ? { me: { ...(own.yes === null ? {} : { yes: !!own.yes }), ...(was ? { was } : {}), text: own.text } } : {}),
       answers: answersOf(n.some, people) }] : []
   })
 }
@@ -256,18 +257,18 @@ export const posts = {
   },
 } satisfies Table
 
-export interface Told { text: string; club: { id: string; name: string }; on: string | null; at: string | null; track?: string; mine: boolean; /** They have not said yet whether they come to the date it is on now, though they did to another. */ anew: boolean; was?: NonNullable<ClubPost['me']>['was']; /** Of who asked: how many others answered, the last of them, and how many come. */ of: number; yes: number; last?: User }
+export interface Told { text: string; club: { id: string; name: string }; on: string | null; at: string | null; track?: string; /** Results that were changed since. */ old?: true; mine: boolean; /** They have not said yet whether they come to the date it is on now, though they did to another. */ anew: boolean; was?: NonNullable<ClubPost['me']>['was']; /** Of who asked: how many others answered, the last of them, and how many come. */ of: number; yes: number; last?: User }
 /** For Activity: those of these the reader may read still, but for a club they put out of their lists. `answered`: those of which the reader hears who answered; `changed`: that they were changed. */
 export async function postsIn(c: Ctx, ids: readonly string[], answered: readonly string[], changed: readonly string[] = []): Promise<Map<string, Told>> {
   if (!ids.length) return new Map()
   const [posts, said, own] = await Promise.all([
-    c.all<{ id: string; text: string; club: string; name: string; on: string | null; at: string | null; mine: number; track_id: string | null; track: string | null }>(sql`SELECT p.id, p.text, k.id AS club, k.name, p.on_date AS "on", p.at_time AS "at", p.track_id, (SELECT t.name FROM tracks t WHERE t.id = p.track_id AND (${seesTrack(c)} OR t.id = k.home_track_id)) AS track, EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR (p.on_date IS NULL AND text <> ''))) AS mine
+    c.all<{ id: string; text: string; club: string; name: string; on: string | null; at: string | null; mine: number; track_id: string | null; track: string | null; said_at: number; changed_at: number | null }>(sql`SELECT p.id, p.text, p.at AS said_at, p.changed_at, k.id AS club, k.name, p.on_date AS "on", p.at_time AS "at", p.track_id, (SELECT t.name FROM tracks t WHERE t.id = p.track_id AND (${seesTrack(c)} OR t.id = k.home_track_id)) AS track, EXISTS (SELECT 1 FROM club_answers WHERE post_id = p.id AND user_id = ${c.who} AND (yes IS NOT NULL OR (p.on_date IS NULL AND text <> ''))) AS mine
       FROM club_posts p JOIN clubs k ON k.id = p.club_id WHERE p.id IN ${list(new Set(ids))} AND ${readsPost(c)} AND ${kept(of('p.club_id'), sql`${c.who}`)}`),
     answered.length ? c.all<{ id: string; of: number; yes: number; last: string | null }>(sql`SELECT id, SUM(user_id <> ${c.who}) AS "of", SUM(yes = 1) AS yes, MAX(CASE WHEN n = 1 THEN user_id END) AS last FROM (SELECT p.id, a.user_id, COALESCE(${COMES}, 0) AS yes, ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY a.user_id = ${c.who}, a.at DESC, a.id) AS n
       FROM club_posts p JOIN club_answers a ON a.post_id = p.id WHERE p.id IN ${list(new Set(answered))} AND ${readsAnswer(c)}) GROUP BY id`) : [],
     changed.length ? c.all<Said>(sql`SELECT a.id, a.post_id, a.user_id, ${saidBy(c)}, '' AS text, a.at FROM club_answers a JOIN club_posts p ON p.id = a.post_id WHERE a.user_id = ${c.who} AND p.id IN ${list(new Set(changed))}`) : []])
-  const people = await peopleOf(c, said.flatMap((s) => (s.of ? s.last ?? [] : []))), by = new Map(said.map((s) => [s.id, s])), their = new Map(own.map((a) => [a.post_id, a]))
-  return new Map(posts.map((r) => { const s = by.get(r.id), last = people.get(s?.last ?? ''), it = their.get(r.id), was = it && since({ ...r, on_date: r.on, at_time: r.at }, it); return [r.id, { text: r.text, anew: !!it && it.said !== null && it.yes === null, ...(was ? { was } : {}), club: { id: r.club, name: r.name }, on: r.on, at: r.at, ...(r.track ? { track: r.track } : {}), mine: !!r.mine, of: s?.of ?? 0, yes: s?.yes ?? 0, ...(last ? { last } : {}) }] }))
+  const stale = await oldNews(c, posts.map((r) => ({ id: r.id, text: r.text, at: r.said_at, changed_at: r.changed_at }))), people = await peopleOf(c, said.flatMap((s) => (s.of ? s.last ?? [] : []))), by = new Map(said.map((s) => [s.id, s])), their = new Map(own.map((a) => [a.post_id, a]))
+  return new Map(posts.map((r) => { const s = by.get(r.id), last = people.get(s?.last ?? ''), it = their.get(r.id), was = it && since({ ...r, on_date: r.on, at_time: r.at }, it); return [r.id, { text: r.text, anew: !!it && it.said !== null && it.yes === null, ...(was ? { was } : {}), club: { id: r.club, name: r.name }, on: r.on, at: r.at, ...(stale.has(r.id) ? { old: true as const } : {}), ...(r.track ? { track: r.track } : {}), mine: !!r.mine, of: s?.of ?? 0, yes: s?.yes ?? 0, ...(last ? { last } : {}) }] }))
 }
 /** Of these the clubs the reader is in, by id: for what was called off. */
 export const clubsIn = async (c: Ctx, ids: readonly string[]): Promise<Map<string, { id: string; name: string }>> => new Map((ids.length ? await c.all<{ id: string; name: string }>(sql`SELECT k.id, k.name FROM clubs k WHERE k.id IN ${list(ids)} AND (k.hidden_at IS NULL OR k.made_by = ${c.who}) AND ${isIn(of('k.id'), sql`${c.who}`)} AND ${kept(of('k.id'), sql`${c.who}`)}`) : []).map((k) => [k.id, k]))

@@ -56,7 +56,7 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 
 **Whom you know here.** Whom you follow, muted, blocked, chose as a rival or look after, the clubs, days, challenges and duels you are in, whom you invited, what you liked, saved and reacted to.
 
-**Race days.** Whoever runs a club's race day types in names, kart numbers and times, also of people who have no account. A name that is the same as a member's is joined to that member by the program, and a member can say that a name is theirs; you can say that it is not you. All members of the club see it, and anybody can join a club. If you are named and do not want that, write to [[CONTACT]].
+**Race days.** Whoever runs a club's race day types in names, kart numbers and times, also of people who have no account. A name that is the same as a member's is joined to that member by the program, and a member can say that a name is theirs; you can say that it is not you. All members of the club see it, also what is changed later, when, and whether a time is under protest and why; and anybody can join a club. Where you stand by the name of your account you can take that name out yourself: your times stay, under the number of the kart, and only who runs the club still sees whose account it is. Who runs the club can take out anybody's name in the same way. What was sent on or written elsewhere before keeps it. If you are named and nobody in the club helps you, write to [[CONTACT]].
 
 **Laps out of a file.** You can save your own lap as a file and give it to somebody. Whoever opens it here keeps a copy with your name on it, which they alone see, and which stays when you delete the lap.
 
