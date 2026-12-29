@@ -25,6 +25,7 @@ export const small = (most) => {
 const FINE = [
   ['bd-go bd-name', 'the whole place on the podium is pressed, but for the picture over its name'],
   ['(in w-driver)', 'its lower part is "Follow", of 44 px itself; the name below leads to the same page'],
+  ['(in fd-caption', '"more", a word at the end of a line'],
   ['a.soc-link', 'words in a line of a table, each line as high as the next allows'],
 ]
 const NOT = /^(Delete|Remove everything|Sign out|Choose a folder|Choose|Add (your )?video|Open a (friend's )?file|Record|Play|Pause|Mute|Sound|Follow|Like|Save this)/
@@ -172,7 +173,10 @@ export default {
       await go(`?social-as=apex_otter${r}`)
       await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {})
       await page.evaluate(() => document.querySelectorAll('.k-toasts').forEach((e) => e.style.setProperty('display', 'none', 'important')))   // news lies over what is under it, and goes
-      for (const [k, v] of await page.evaluate(small, 22)) { const is = all.get(k); all.set(k, is ? [Math.min(is[0], v[0]), Math.min(is[1], v[1]), is[2], is[3] + v[3], is[4]] : [...v, r]) }
+      let found = await page.evaluate(small, 22)
+      // What a page still coming in shifts under the finger is no fault: it has to be so twice.
+      if (found.length) { await page.waitForTimeout(500); const again = new Map(await page.evaluate(small, 22)); found = found.filter(([k]) => again.has(k)).map(([k, v]) => [k, [Math.max(v[0], again.get(k)[0]), Math.max(v[1], again.get(k)[1]), v[2], v[3]]]) }
+      for (const [k, v] of found) { const is = all.get(k); all.set(k, is ? [Math.min(is[0], v[0]), Math.min(is[1], v[1]), is[2], is[3] + v[3], is[4]] : [...v, r]) }
       await page.evaluate(() => scrollTo(0, 0))
     }
     for (const k of all.keys()) if (FINE.some(([is]) => k.includes(is)) || (all.get(k)[0] >= 40 && all.get(k)[1] >= 40)) all.delete(k)   // 40: a row that scrolls cuts off two of 44 at each side
