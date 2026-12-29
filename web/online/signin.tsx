@@ -147,12 +147,12 @@ function Accept(props: Asked & { done: (r: Entered) => unknown; back: () => void
 let asking = false, no = -Infinity
 export async function newWording(): Promise<void> {
   // Who said "Not now" is not asked every time they come back to an app that stayed open, but the next day.
-  if (asking || performance.now() - no < NO_MS) return
+  if (asking || Date.now() - no < NO_MS) return
   asking = true
   try {
     const t = await ask<Texts | null>('more/account/texts'), end = performance.now() + 30_000
     do { await new Promise((go) => setTimeout(go, 2000)); if (performance.now() > end) return } while (!quiet())
-    if (t) await openSheet({ title: 'New wording' }, (close) => <Anew t={t} close={close} />).then(() => { no = performance.now() })
+    if (t) await openSheet({ title: 'New wording' }, (close) => <Anew t={t} close={close} />).then(() => { no = Date.now() })
   } finally { asking = false }
 }
 const NO_MS = 12 * 36e5, quiet = (): boolean => !document.hidden && calm() && !document.activeElement?.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable]')

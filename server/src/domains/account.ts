@@ -1,6 +1,6 @@
 // Me, privacy, sign-in, sessions, taking everything out, closing the account (SRV-2). A code by mail or a passkey signs in; a password there is none.
 import type { SocialPart, Table } from './table'
-import { COMMENTERS, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
+import { REPORT_REASONS, COMMENTERS, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
 import { lost, need, no, type Ctx } from '../ctx'
 import { USER, userOf, type UserRow } from '../dress'
@@ -85,9 +85,12 @@ async function tellNew(c: Ctx, id: string): Promise<void> {
   if (to) await mailer(c).send({ to, subject: 'A new device signed in to Pacer', text: `${deviceOf(c)} signed in to your account on ${new Date(c.now).toISOString().slice(0, 16).replace('T', ' at ')} UTC.\n\nIf that was you, there is nothing to do. If not, open Settings in Pacer, "Signed in on", and sign that device out. Then look after your e-mail: whoever can read it can sign in.` })
 }
 /** Closed by its own person, who can have it back until then: not where staff has shut it as well. */
-/** What staff wrote as they shut it. */
-const whyShut = async (c: Ctx, id: string): Promise<{ why?: string }> => { const r = await c.one<{ why: string | null }>(sql`SELECT (SELECT why FROM staff_log WHERE who_id = u.id AND did = 'ban' ORDER BY id DESC LIMIT 1) AS why FROM users u WHERE u.id = ${id} AND u.banned_at IS NOT NULL AND (u.leaves_at IS NULL OR u.staff_shut = 1)`); return r?.why ? { why: r.why } : {} }
 const leavesAt = async (c: Ctx, id: string): Promise<{ leaves: number } | null> => { const u = await c.one<{ at: number }>(sql`SELECT leaves_at AS at FROM users WHERE id = ${id} AND leaves_at IS NOT NULL AND staff_shut = 0`); return u && { leaves: u.at } }
+/** What staff wrote as they shut it. Over a message, and before a reason had to be written (SRV-102), the reporter's own stood there: that is not said. */
+const whyShut = async (c: Ctx, id: string): Promise<{ why?: string }> => {
+  const r = await c.one<{ why: string | null; kind: string }>(sql`SELECT s.why, s.kind FROM staff_log s JOIN users u ON u.id = s.who_id WHERE s.who_id = ${id} AND s.did = 'ban' AND u.banned_at IS NOT NULL AND (u.leaves_at IS NULL OR u.staff_shut = 1) ORDER BY s.id DESC LIMIT 1`)
+  return r?.why && !(r.kind === 'message' && (REPORT_REASONS as readonly string[]).includes(r.why)) ? { why: r.why } : {}
+}
 const freshOf = async (c: Ctx, id: string): Promise<{ fresh: boolean }> => ({ fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh })
 /** Ends these sessions of the reader. Open lines are cut; a page that is still signed in comes back by itself. */
 async function leaveLine(c: Ctx, ids: readonly string[]): Promise<void> {

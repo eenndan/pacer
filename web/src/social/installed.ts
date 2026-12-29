@@ -66,7 +66,7 @@ const ASK_MS = 30 * 60_000, AWAY_MS = 5 * 60_000
 const CALM = /^(home|explore|watch|lap|user|me|activity|records|track|tracks|clubs|club|challenges|challenge|search|lost)$/
 let asked = performance.now(), left = Infinity, newer = false
 /** Nothing is in the making here, nor half written: something may come over the page. */
-export const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !store.get().session && !store.get().scan && !exporting() && !anyMaking() && !document.querySelector('dialog[open], [contenteditable]:focus, .tk-rec') && !typed()
+export const calm = (): boolean => CALM.test(parseRoute(location.hash).page) && !/^#\/(club|challenge)\/new\b/.test(location.hash) && !store.get().session && !store.get().scan && !exporting() && !anyMaking() && !document.querySelector('dialog[open], [contenteditable]:focus, .tk-rec, .ld-tools') && !typed()
 /** Where on the page one was, over a new opening of it: to be read by the one that comes. */
 const PLACE = 'pacer.place'
 const anew = (): void => { try { sessionStorage.setItem(PLACE, JSON.stringify({ h: location.hash, y: goal ?? scrollY })) } catch { /* storage off: it opens at its top */ } location.reload() }
