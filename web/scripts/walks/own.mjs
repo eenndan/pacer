@@ -288,7 +288,7 @@ export default {
     const right = await laps()
     await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
     await again()
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
     expect(await asks.count() === 0 && (await row()).rules === 1, 'a recording of today is asked about')
     step('one of an older build is told what would change')
     await old()
@@ -305,7 +305,7 @@ export default {
     await on('button', 'Leave it').click()
     await asks.waitFor({ state: 'detached' })
     await again()
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
     expect(await asks.count() === 0 && (await laps())[0] === wrong[0], 'left as it is, it is asked about again, or is another')
     step('and read again')
     await old()
@@ -325,7 +325,7 @@ export default {
     await on('button', 'Leave it').click()
     await stands.waitFor({ state: 'detached' })
     await again()
-    await page.waitForTimeout(2000)
+    await page.waitForTimeout(2000)   // nothing is to come: a line that must stay away
     expect(await stands.count() === 0 && await asks.count() === 0, 'what was answered is said again')
   } },
   // The next day the app had the recording by name, all its laps with it, and asked for the film before it showed one of them: a phone's browser keeps no link to a file (SRV-100).

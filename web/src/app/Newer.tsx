@@ -1,5 +1,6 @@
 // SRV-100: what app/readAgain.ts found, a line and two presses each: the laps of a kept recording that would be others by the rules of today, and what was posted with a time that is no more.
 import { useState } from 'preact/hooks'
+import { focusUnder } from '../kit/back'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { lapTime } from './format'
@@ -17,7 +18,7 @@ export default function Newer({ class: c, act, close = (then) => then?.() }: { c
       close()
       if (no === null) return
       toast('Read again')
-      setTimeout(() => document.querySelector<HTMLElement>('main.session h1')?.focus({ preventScroll: true }), 50)   // the button is gone with the page it was on
+      requestAnimationFrame(() => focusUnder(document.querySelector<HTMLElement>('main.session h1')))   // the button is gone with the page it was on
     }, lost)
   }
   const best = s?.laps.find((l) => l.n === s.summary.fastestN), post = (): void => close(() => void import('../social/ShareSheet').then((m) => { const { files, view } = store.get(); m.openComposer({ session: s!, files, lapN: best!.n, named: true, shows: s!.film ? 'film' : view || s!.steadier !== undefined ? 'steady' : false }) }).catch(lost))
