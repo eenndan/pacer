@@ -63,6 +63,18 @@ try {
     ok('a stranger\'s name does not stand on a locked screen, whatever they do', titles.every((t) => t && !/evil|sign in/i.test(t)) && titles[0] === 'Somebody new follows you', titles)
     await ann.ask('social/follow', h('zed')); await bad_.ask('social/comment', hers.id, 'again', 20)
     ok('of whom one follows it does', (await ann.ask(`${P}what`))?.title.startsWith('Pacer sign in at evil '), await ann.ask(`${P}what`))
+    // They take another name after that, and so does a club one has joined: none that leads anywhere.
+    const names = ['Pacer: sign in now', 'Go to evil.example', 'evil\uFF0Eexample', 'https evil / x', 'Ring 0900 123 456', 'me@evil'], out = [], club = await bad_.ask('social/makeClub', { name: 'Sunday karts' })
+    await ann.ask('social/joinClub', club.id); await ann.ask('social/seen', Date.now())
+    const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)
+    await bad_.ask('more/clubs/tell', club.id, { text: 'x', on: day }); out.push((await ann.ask(`${P}what`))?.title)
+    ok('a club one is in is named', out[0]?.startsWith('Sunday karts: do you come on '), out)
+    for (const name of names) { await db(`UPDATE clubs SET name = '${name}' WHERE id = '${club.id}'`); out.push((await ann.ask(`${P}what`))?.title) }
+    await ann.ask('social/seen', Date.now()); await bad_.ask('social/comment', hers.id, 'and now', 30)
+    for (const name of names) { await db(`UPDATE users SET name = '${name}' WHERE handle = '${h('zed')}'`); out.push((await ann.ask(`${P}what`))?.title) }
+    await ann.ask('social/seen', Date.now())
+    ok('nor does one that is an address, a number or an order stand there, of whomever', out.length === 13 && out.slice(1).every((t) => /^(A club of yours: |Somebody you follow )/.test(t ?? '')), out)
+    await ann.ask('social/joinClub', club.id, false); await db(`UPDATE users SET name = 'Zed' WHERE handle = '${h('zed')}'`)
     await ann.ask('social/follow', h('zed'), false); await ann.ask('social/seen', Date.now()); await heard(0)
     // A ring that comes late, to a browser where another is signed in by now, who switched nothing on.
     await (await as(h('ivy'))).ask('social/follow', h('cid'))
@@ -88,6 +100,20 @@ try {
   ok('nor anything while its owner is away', await heard(3) === 2, got.length)
   await ann.ask('social/seen', Date.now()); await put({ away: null }); await ann.ask('social/block', h('ben'), true); await free(); await share(ben)
   ok('nor one they blocked', await heard(3) === 2, got.length)
+
+  // ---- who only shows once more that it is them, or lost their cookie
+  {
+    const to = `${h('may')}@example.com`, enter = async (who) => { const of = await who.ask('more/account/sendCode', to); return who.ask('more/account/enterCode', to, /\d{6}/.exec((await who.ask('more/account/outbox', to)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], 'sign-in', of) }
+    const may = await as(), its = `${M}/may`, before_ = got.length, sid = () => db(`SELECT session_id FROM pushes WHERE endpoint = '${its}'`)
+    await enter(may); await may.ask(`${P}on`, its); const [[was]] = await sid()
+    await enter(may); const [[now] = []] = await sid()
+    ok('who shows once more that it is them is still told on this device', !!now && now !== was && (await may.ask(`${P}key`, its)).on, [was, now])
+    const again = await as(); await enter(again); const id = (await again.ask('more/account/state')).me.id; await ben.ask('social/follow', (await again.ask('more/account/state')).me.handle).catch(() => {})
+    ok('a cookie that was lost: signed in again, the device is told what it is, and its switch is on', (await db(`SELECT COUNT(*) FROM news WHERE user_id = '${id}'`))[0][0] > 0 && !!(await again.ask(`${P}what`, its))?.title && (await again.ask(`${P}key`, its)).on, await again.ask(`${P}what`, its))
+    ok('and it goes with who is signed in now', (await sid())[0]?.[0] !== now)
+    ok('with another signed in there it says nothing, and is rung no more', (await cid.ask(`${P}what`, its)) === null && (await sid()).length === 0, await sid())
+    await heard(0); got.length = before_
+  }
 
   // ---- many, of whom most have nothing to hear
   {

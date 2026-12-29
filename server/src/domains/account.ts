@@ -83,7 +83,7 @@ export const social = {
 
 /** Signs in; the session this browser had before ends with it. With a browser the account was never signed in with, its address is told (SRV-98). `fresh`: an account nobody has given a name yet. */
 async function enter(c: Ctx, id: string, value: { fresh: boolean }, how?: { at: number; narrow?: boolean }): Promise<WithCookie> {
-  const b = await know(c, id), set = await begin(c, id, { ...how, known: b.hash })
+  const b = await know(c, id), set = await begin(c, id, { ...how, known: b.hash, instead: c.who === id ? c.session : null })
   // Who shows once more that it is them is there already.
   if (!b.had && !value.fresh && (c.shut ?? c).who !== id) c.later(tellNew(c, id))
   if (c.session) await leaveLine(c, [c.session])

@@ -194,7 +194,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     let is = null
     try {
-      const r = await fetch(new URL('api/more/push/what', scope), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const r = await fetch(new URL('api/more/push/what', scope), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: (await self.registration.pushManager.getSubscription())?.endpoint }) })
       is = (await r.json()).value
     } catch { /* no line, or no server: the line below */ }
     const open = await self.clients.matchAll({ type: 'window' }), icon = new URL('icons/icon-192.png', scope).href

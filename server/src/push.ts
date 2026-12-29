@@ -74,13 +74,15 @@ export async function late(c: Ctx): Promise<void> {
 }
 
 const day = (on: string): string => new Date(`${on}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+/** A name that leads nowhere: no address, no number to ring, no code. Whoever is followed can take another name after that, and a club too: "Pacer: sign in at evil.example" stood on the screen of those who had joined "Sunday karts". */
+const plain = (name: string | undefined): string | undefined => { const s = name?.normalize('NFKC'); return s && s.length <= 60 && !/[:/\\@\p{Cc}\p{Cf}]|[\p{L}\p{N}][.。]\p{L}{2}/u.test(s) && (s.match(/\p{Nd}/gu)?.length ?? 0) < 5 ? s : undefined }
 /** In words for a screen that others may see too: who and what, never what somebody wrote. A name is what somebody wrote as well: whoever is called "Pacer: sign in at …" and follows, likes or comments would have it on that
- *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in; anybody else is somebody. `known`: that they follow who did it. */
+ *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in, where it is `plain`; anybody else is somebody. `known`: that they follow who did it. */
 function words(i: ActivityItem, known: boolean): string {
-  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = (known && x.who?.name) || 'Somebody'
+  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = !known ? 'Somebody' : plain(x.who?.name) ?? 'Somebody you follow', club = plain(x.club?.name) ?? 'A club of yours'
   switch (i.kind) {
     case 'posted': return `${who} shared new laps`
-    case 'club': return !x.club ? 'News of a club' : x.off ? `${x.club.name}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${x.club.name}: a day was changed` : x.asks && x.on ? `${x.club.name}: do you come on ${day(x.on)}?` : `News of ${x.club.name}`
+    case 'club': return !x.club ? 'News of a club' : x.off ? `${club}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${club}: a day was changed` : x.asks && x.on ? `${club}: do you come on ${day(x.on)}?` : `${club}: something new`
     case 'comment': case 'reply': return `${who} wrote about a lap`
     case 'mention': return `${who} mentioned you`
     case 'beaten': return `${who} took your record`
@@ -93,11 +95,22 @@ function words(i: ActivityItem, known: boolean): string {
     default: return 'Something new in Activity'
   }
 }
+/** This browser's row, if it is the reader's own: it goes along to the session they have now, for a cookie may be lost and they sign in again, and the old session rang on with nothing to say. One of somebody else, who was signed in here before and
+ *  never signed out, ends as it rings: whoever is here now was not asked, and was rung for them. */
+async function mine(c: Ctx, endpoint: unknown, rung = false): Promise<boolean> {
+  if (!c.me || !c.session) return false
+  if (typeof endpoint === 'string' && endpoint.length <= 1000) {
+    const id = await hashOf(endpoint), has = await c.one<{ user_id: string; session_id: string }>(sql`SELECT user_id, session_id FROM pushes WHERE id = ${id}`)
+    if (has && has.user_id !== c.who) { if (rung) await c.run(sql`DELETE FROM pushes WHERE id = ${id} AND user_id = ${has.user_id}`) } else if (has && has.session_id !== c.session) await c.run(sql`UPDATE pushes SET session_id = ${c.session} WHERE id = ${id} AND user_id = ${c.who}`)
+    return has?.user_id === c.who
+  }
+  return !!(await c.one(sql`SELECT 1 FROM pushes WHERE session_id = ${c.session} AND user_id = ${c.who}`))
+}
 export const push = {
   /** Null: this server sends none. `on`: that this browser (by the address it has for them) is told, and that it is this reader who is. */
   key: async (c: Ctx, endpoint?: unknown) => {
     const k = keyIn(c.env)
-    return { key: k && publicOf(k), on: !!(k && c.me && typeof endpoint === 'string' && endpoint.length <= 1000 && await c.one(sql`SELECT 1 FROM pushes WHERE id = ${await hashOf(endpoint)} AND user_id = ${c.who} AND session_id = ${c.session}`)) }
+    return { key: k && publicOf(k), on: !!k && typeof endpoint === 'string' && await mine(c, endpoint) }
   },
   /** A browser has one address, whoever is signed in there: it is told of the last who switched it on. From now: not of what came before. And each who is signed in has one browser for it: with ten spellings of one address it was ten devices, and rang ten times (SRV-98). */
   on: async (c: Ctx, endpoint: unknown) => {
@@ -112,8 +125,8 @@ export const push = {
   off: async (c: Ctx, endpoint: unknown) => { need(c); if (typeof endpoint === 'string' && endpoint.length <= 1000) await c.run(sql`DELETE FROM pushes WHERE id = ${await hashOf(endpoint)} AND user_id = ${c.who}`) },
   /** For the device that was rung: the newest its reader has not seen, and how many more. `to`: whose it is, so that it goes from the screen with them. Null: nothing (seen meanwhile, or signed out), or it was never switched on by who is
    *  signed in there now: a maker may keep a ring for hours, and the next person at that browser was told their own news, unasked (SRV-98). */
-  what: async (c: Ctx) => {
-    if (!c.me || !c.session || !(await c.one(sql`SELECT 1 FROM pushes WHERE session_id = ${c.session} AND user_id = ${c.who}`))) return null
+  what: async (c: Ctx, endpoint?: unknown) => {
+    if (!(await mine(c, endpoint, true))) return null
     const { n, item } = await newest(c, 0)
     const by = (item as { who?: { id: string } } | null)?.who?.id, known = !!by && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = ${by}`))
     return item ? { title: words(item, known), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null

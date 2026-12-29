@@ -107,7 +107,14 @@ try {
     ok('with somebody else signed in it goes from the screen', await until(async () => (await shown()).length === 0), await shown())
     await ben.ask('social/follow', h('eli')); await ring()
     ok('and a ring that comes late says nothing of theirs either', await until(async () => (await shown())[0]?.[0] === 'Something new in Pacer'), await shown())
-    await c.clearCookies(); await p.reload(); ok('signed out, none lies there', await until(async () => (await shown()).length === 0), await shown())
+    // By the button, with one of theirs there.
+    const lay = (to) => p.evaluate(async (to) => { const r = await navigator.serviceWorker.ready; await r.showNotification('Of somebody', { tag: 'pacer', data: { href: '#/activity', to } }) }, to), its = (await eli.ask('more/account/state')).me.id
+    await lay(its); await p.reload(); await p.waitForTimeout(1500)   // nothing is to come: it is theirs
+    ok('one of who is signed in now stays', (await shown()).length === 1, await shown())
+    await lay('somebody-before'); await p.reload()
+    ok('one of somebody before, that came as they left, goes as the page is opened', await until(async () => (await shown()).length === 0), await shown())
+    await lay(its); await p.goto(`${BASE}/#/me?privacy`); await p.getByRole('button', { name: /^Sign out Your laps/ }).click()
+    ok('signed out, none lies there', await until(async () => (await shown()).length === 0), await shown())
     await c.addCookies(signed); await p.goto(driver); await p.reload(); await sw.waitFor()
   }
 
