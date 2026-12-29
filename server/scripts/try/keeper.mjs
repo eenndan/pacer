@@ -1,0 +1,50 @@
+// What stands before whoever keeps order alone (SRV-98, web/docs/walks/2026-12-29-one-who-keeps-order.md): a child first, however much waits; what is known of whose it is and of who reports; the same words, the same time; a word
+// to its author in place of hiding; and what was done by a name taken back. What is decided and told: notices.mjs.
+import { BASE, as, cron, done, monthOld, ok, sampleDrive } from '../client.mjs'
+const run = Date.now().toString(36), at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, S = 'more/staff/', h = (x) => `kp_${x}_${run}`.slice(0, 20)
+const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${sql}: ${a.errors[0].message}`); return a.result[0].results.rows }
+const N = ['boss', 'ann', 'ben', 'cid', 'dan', 'eve', 'fay', 'ad1', 'ad2'], W = Object.fromEntries(await Promise.all(N.map(async (x) => [x, await as(h(x))]))), { boss, ann, ben, cid, dan, eve, fay, ad1, ad2 } = W, ids = Object.fromEntries(await Promise.all(N.map(async (x) => [x, (await W[x].ask('social/me')).id])))
+await db(`UPDATE users SET staff = 1, email = '${h('boss')}@example.test' WHERE id = '${ids.boss}'`); await monthOld(ann, ben, cid, dan, eve)
+const g = await sampleDrive(), T = { name: `Keeper ${run}` }, share = (w, more = {}) => w.ask('social/share', { track: T, lapTimeS: g.lapTimeS, trace: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public', ...more })
+const list = async () => { const all = []; let open; for (let next = null, n = 0; n < 60; n++) { const p = await boss.ask(`${S}reports`, next); open ??= p.open; all.push(...p.items); if (!(next = p.next)) break } return { all, open } }, of = async (id) => (await list()).all.find((r) => r.aboutId === id)
+const first = await share(ann), copy = await share(ben), slip = await share(cid, { lapTimeS: g.lapTimeS, caption: 'Another track' }); await db(`UPDATE laps SET created_at = created_at - 950400000 WHERE id = '${first.id}'`); await db(`UPDATE laps SET created_at = created_at + 5000 WHERE id = '${slip.id}'`)
+
+// ---- what stands first
+for (let i = 0; i < 31; i++) await db(`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was) VALUES ('kp-${run}-${i}', '${ids.dan}', 'lap', 'none-${run}-${i}', 'Spam', ${1000 + i}, '{}')`)
+await ann.ask('social/report', 'lap', copy.id, 'A child is shown, named or written to'); await dan.ask('social/report', 'lap', slip.id, 'Something else')
+await (await as()).ask('more/notices/tell', { where: 'Messages', why: `He is back, as ${h('ad1')}, and writes to her again.`, true: true })
+let all = await list(); await (await as()).ask('more/notices/tell', { where: `#/lap/${slip.id}`, why: 'My son is in it.', true: true }); ok('so does a lap that somebody without an account wrote about', (await of(slip.id)).first === true && (await of(slip.id)).kind === 'lap'); await db(`DELETE FROM reports WHERE about_id = '${slip.id}' AND words IS NOT NULL`)
+const firsts = all.all.filter((r) => r.first), place = (id) => all.all.findIndex((r) => r.aboutId === id)
+ok('a child, and what was told in words, stand before 31 that wait longer; the rest by how long they wait', place(copy.id) >= 0 && place(copy.id) < firsts.length && all.all.slice(0, firsts.length).every((r) => r.first) && place(`none-${run}-0`) >= firsts.length && place(`none-${run}-30`) < place(slip.id))
+ok('over all pages each once, and as many as it says', new Set(all.all.map((r) => r.key)).size === all.all.length && all.open.all === all.all.length && all.open.first === firsts.length, JSON.stringify([all.open, all.all.length, firsts.length]))
+await db(`DELETE FROM reports WHERE id LIKE 'kp-${run}-%'`)
+
+// ---- what is known
+let r = await of(copy.id); ok('the same time by somebody before: whose, how long before, and the lap', r.twin?.handle === h('ann') && r.twin.id === first.id && Math.round(r.twin.before / 864e5) === 11); ok('and the first of them is told of no copy', (await dan.ask('social/report', 'lap', first.id, 'Spam'), !(await of(first.id)).twin))
+await db(`UPDATE laps SET visibility = 'private' WHERE id = '${first.id}'`); ok('nor is a lap that is its driver\'s alone', !(await of(copy.id)).twin); await db(`UPDATE laps SET visibility = 'public' WHERE id = '${first.id}'`)
+const word = (await list()).all.find((x) => x.kind === 'notice' && x.said.some((s) => s.words.includes(h('ad1')))); ok('whom the words name can be reached, and is somebody of a day', word.named?.length === 1 && word.named[0].who.handle === h('ad1') && Date.now() - word.named[0].them.since < 864e5 && !word.named[0].shut)
+const AD = `Slicks from 39 a set ${run}`, said = []; for (const w of [ad1, ad2]) for (const l of [first, copy, slip]) said.push([w, await w.ask('social/comment', l.id, AD)])
+await eve.ask('social/report', 'comment', said[0][1].id, 'Spam'); await eve.ask('social/report', 'comment', said[4][1].id, 'Spam'); r = await of(said[0][1].id)
+ok('the same words three times, and by another too', r.same?.times === 3 && r.same.others === 1, JSON.stringify(r.same)); ok('nobody without any has them', !(await of(copy.id)).same)
+const club = await dan.ask('social/makeClub', { name: `Keepers ${run}`, about: '' }); for (const w of [eve, fay]) await w.ask('social/joinClub', club.id)
+const fine = await cid.ask('social/comment', first.id, 'See you on Thursday.'); for (const w of [dan, eve]) await w.ask('social/report', 'driver', h('cid'), 'Rude or hateful'); await fay.ask('social/report', 'comment', fine.id, 'Rude or hateful')
+r = await of(ids.cid); ok('who reports is named, with the age of an account of today, and that all three are in one club', r.from.by.map((x) => x.handle).join() === [h('dan'), h('eve')].join() && r.from.club?.n === 3 && r.from.club.of === 3 && r.from.club.name === `Keepers ${run}` && r.them.open === 3, JSON.stringify([r.from, r.them]))
+await ann.ask('social/report', 'driver', h('boss'), 'Spam'); r = await of(ids.boss); ok('of oneself it is not told by whom', !!r && !r.from && !r.by)
+ok('and none of it to anybody else', await ann.fails('not-found', `${S}reports`, null) && await ann.fails('not-found', `${S}log`, null))
+
+// ---- a word, and it stays
+const slipped = await of(slip.id), texts = async (w) => (await w.ask('social/activity')).items.map((i) => i.text ?? '')
+ok('nothing is written without words', await boss.fails('invalid', `${S}decide`, slipped.key, 'tell') && await boss.fails('invalid', `${S}decide`, word.key, 'tell', 'x'))
+await boss.ask(`${S}decide`, slipped.key, 'tell', 'I think this was the other track.')
+ok('its author reads it, and the lap is there as before', (await texts(cid)).some((t) => /about your lap: “I think this was the other track\.”/.test(t)) && !!(await dan.ask('social/post', slip.id)).id && !(await of(slip.id)))
+await db(`UPDATE reports SET done_at = done_at - 3600000 WHERE about_id = '${slip.id}'`); await cron(); ok('who reported it hears that something was done, and not what was written', await (async () => { for (let i = 0; i < 20; i++) { const t = await texts(dan); if (t.some((x) => /lap you reported: we did something/.test(x))) return !t.some((x) => x.includes('other track')); await new Promise((ok) => setTimeout(ok, 300)) } return false })())
+const settled = (await boss.ask(`${S}reports`, null, true)).items.find((x) => x.aboutId === slip.id); await boss.ask(`${S}undo`, settled.key); ok('taken back, it is not there any more', !(await texts(cid)).some((t) => t.includes('other track')) && !!(await of(slip.id)))
+await boss.ask(`${S}decide`, (await of(slip.id)).key, 'tell', 'Once more.'); await dan.ask('social/report', 'comment', (await cid.ask('social/comment', first.id, 'Rude')).id, 'Rude or hateful')
+r = (await list()).all.find((x) => x.text === 'Rude' && x.who.handle === h('cid')); ok('the next time it is known that they were written to, once: what was taken back does not count', r.them.told === 1 && r.them.hidden === 0, JSON.stringify(r.them)); await boss.ask(`${S}decide`, r.key, 'hide', 'Rude'); r = await of(fine.id); ok('and that something was hidden, and why', r.them.hidden === 1 && r.them.last?.why === 'Rude')
+
+// ---- by a name, and back
+await boss.ask(`${S}ban`, h('ad1'), true, 'You wrote to her again.'); await boss.ask(`${S}decide`, word.key, 'done')
+const line = async () => (await boss.ask(`${S}log`, null)).items.filter((x) => x.who === h('ad1')); ok('what was done by a name stands in the log, to be taken back', (await line())[0].did === 'ban' && (await line())[0].on === true && (await of(said[0][1].id)).them.shut === 1)
+await boss.ask(`${S}ban`, h('ad1'), false); ok('and is once', !(await line()).some((x) => x.on) && (await of(said[0][1].id)).them.shut === 0 && !!(await dan.ask('social/user', h('ad1'))).user)
+await db(`DELETE FROM reports WHERE by_id IN (${Object.values(ids).map((x) => `'${x}'`).join()}) AND done_at IS NULL`); await db(`UPDATE users SET staff = 0 WHERE id = '${ids.boss}'`)
+done()
