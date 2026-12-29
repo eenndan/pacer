@@ -124,6 +124,8 @@ export default {
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
     step('the first page is there')
+    // The page under it is built after it (SRV-96): its files may not be asked for yet.
+    for (const end = Date.now() + 10_000; at(/^LapPlus-.*\.js$/) < 0 && Date.now() < end;) await page.waitForTimeout(100)
     const worker = at(/^scan\.worker-/), page1 = at(/^Debrief-.*\.js$/), view = at(/^VideoPanel-/)
     expect(worker >= 0 && worker < at(/^View-.*\.js$/), `what reads the recording is asked for as number ${worker}, after the page that shows it`)
     expect(page1 >= 0 && page1 < at(/^LapPlus-.*\.js$/), `the first page's files are asked for after those of the page under it (${page1}, ${view})`)
