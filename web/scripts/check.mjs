@@ -14,6 +14,7 @@ const CHECKS = {
   quiet: ['node', 'scripts/quiet_check.mjs'],
   text: ['node', 'scripts/text_check.mjs'],
   focus: ['node', 'scripts/focus_check.mjs'],
+  look: ['node', 'scripts/look_check.mjs'],
   lang: [tsx, 'src/kit/lang_check.ts'],
   words: ['node', 'scripts/plain_check.mjs'],
   walks: ['node', 'scripts/smoke.mjs', '--list'],   // each file of them loads, and no two have one name
