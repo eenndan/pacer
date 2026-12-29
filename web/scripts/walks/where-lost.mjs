@@ -136,18 +136,72 @@ export default {
     await send.click()
     await on('dialog', 'Send').waitFor()
   } },
+  // At a computer one types at once: into a chat that is opened, for whom it is sent to, and what is asked (SRV-104.36). On a phone the field waits, or the keyboard would lie over what one came for.
+  'typed-at-once': async ({ page, go, on }) => {
+    await go('?social-as=marshal_mallow#/u/bram_brakes')
+    await on('button', /^(Message|Write)/).first().click()
+    const field = page.getByRole('textbox', { name: 'Message to Bram Brakes' }), caret = (f) => f.evaluate((e) => e === document.activeElement)
+    await field.waitFor()
+    await page.waitForTimeout(300)
+    await page.keyboard.type('Saturday?')
+    expect(await field.inputValue() === 'Saturday?', `the letters went elsewhere: "${await field.inputValue()}"`)
+    await go('?social-as=marshal_mallow#/compare/s16/s121')
+    await on('button', 'Ask for a review').first().click()
+    const ask = page.getByRole('dialog').getByRole('textbox', { name: 'Your question' })
+    await ask.waitFor()
+    await until(page, () => document.activeElement.matches('dialog textarea, dialog input'), 'the question has no caret')
+    expect(await caret(ask), 'the caret is in another field')
+    await page.keyboard.press('Escape')
+    await on('dialog', 'Ask for a review').waitFor({ state: 'detached' })
+    await on('button', 'Send').first().click()
+    await on('dialog', 'Send').getByRole('list', { name: 'Send to' }).waitFor()
+    await page.keyboard.type('Velvet', { delay: 60 })
+    const who = on('dialog', 'Send to').getByRole('searchbox')
+    await who.waitFor()
+    await until(page, () => document.activeElement.matches('input[type="search"]') && document.activeElement.value === 'Velvet', 'what was typed is not looked for')
+    expect(await caret(who), 'the caret is in another field')
+  },
+  // The Enter that opened a conversation is still down as its field comes: held, it sent the draft that stood there. And who has gone on by Tab stays where they are; a new message can be typed.
+  'enter-held-sends-nothing': async ({ page, go, on }) => {
+    await go('?social-as=marshal_mallow#/messages/th-rival')
+    const field = page.getByRole('textbox', { name: /^Message to / })
+    await field.fill('half a thought')
+    await page.waitForTimeout(600)
+    await go('?social-as=marshal_mallow#/messages')
+    await page.locator('a[href*="th-rival"]').first().focus()
+    await page.keyboard.down('Enter')
+    for (let i = 0; i < 25; i++) { await page.waitForTimeout(40); await page.keyboard.down('Enter') }
+    await page.keyboard.up('Enter')
+    expect(await field.inputValue() === 'half a thought', 'the draft was sent')
+    await go('?social-as=marshal_mallow#/messages')
+    await on('button', 'New message').first().click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Velvet Vole/ }).click()
+    await page.getByRole('dialog').locator('button[type=submit], .nm-foot button').first().click()
+    const new_ = page.getByRole('textbox', { name: 'Message to Velvet Vole' })
+    await new_.waitFor()
+    await until(page, () => document.activeElement.getAttribute('aria-label') === 'Message to Velvet Vole', 'a new message has no caret')
+  },
+  'a-phone-waits-to-be-typed-in': { as: PHONE, walk: async ({ page, go }) => {
+    await go('?social-as=marshal_mallow#/messages/th-rival')
+    const field = page.getByRole('textbox', { name: /^Message to / })
+    await field.waitFor()
+    await page.waitForTimeout(500)   // nothing is to come: a caret, which a phone does not get
+    expect(!(await field.evaluate((e) => e === document.activeElement)), 'the keyboard opens over the conversation')
+  } },
   // Said in words, not left to be put together (SRV-104.34): what the other does through several corners of which none is lost by itself; that they are quicker nowhere, and where they may be; what a coach may tell them.
   'said-in-words': { as: PHONE, walk: async ({ page, go }) => {
     const card = async (at, head) => { await page.goto('about:blank'); await go(at); await page.locator('.ti h2').getByText(head, { exact: true }).waitFor(); return flat(await page.locator('.ti').innerText()) }
     const lost = await card('?social-as=marshal_mallow#/compare/s16/s121', 'You lose most from C2 to C4')
-    expect(/You are on average about 2 km\/h slower than they are out of the three corners, most in C3 \(4 at the slowest point\)\. You brake at the same places\./.test(lost), lost)
+    expect(/You are on average about 2 km\/h slower than they are out of the three corners, and in C3 4 km\/h slower at the slowest point\. You brake at the same places\./.test(lost), lost)
     expect(/On average about 2 km\/h slower out of the three corners/.test(flat(await page.locator('.cs-loss .cs-row').first().innerText())), 'the list says something else')
     const level = await card('?social-as=marshal_mallow#/compare/s16/s121?p=c3', 'Try in C3')
-    expect(/^Try in C3 Carry 4 km\/h more at the slowest point: \d+ km\/h\. Level by itself, but from C2 to C4 you lose 0\.40 s\./.test(level), level)
+    expect(/^Try in C3 Carry 4 km\/h more at the slowest point: \d+ km\/h\. C3 is part of C2 to C4, where you lose 0\.40 s; by itself it is too close to tell\./.test(level), level)
     const ahead = await card('?social-as=pebble_pike#/compare/s41/s181', 'Marshal Mallow is quicker nowhere for sure')
     expect(/ 0\.\d\d s in C2 and 0\.\d\d s on the way out, each too little for GPS to be sure of\. You win most in C3 with the way out, 0\.29 of the 0\.45 s\. For Marshal Mallow to try there: \w+/.test(ahead), ahead)
     const coach = await card('?social-as=pebble_pike#/compare/s181/s41', 'Marshal Mallow loses most in C3 with the way out')
     expect(/0\.29 of the 0\.45 s against you\. They are quicker nowhere for sure\. For Marshal Mallow to try there: \w+/.test(coach), coach)
+    const there = await card('?social-as=pebble_pike#/compare/s181/s41?p=c3', 'C3')
+    expect(/You are 0\.\d\d s quicker here\. For Marshal Mallow to try: carry 9 km\/h more/.test(there), there)
   } },
   // A reviewer's words on a corner stand under Compare's own tip for it, with their name and the way to the review; and where nobody said anything there is nothing (SRV-104.32).
   'a-reviewers-word-at-its-corner': { as: PHONE, walk: async ({ page, go, on }) => {

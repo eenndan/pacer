@@ -53,7 +53,7 @@ try {
   let asked = 0
   await page.route('**/api/more/kept/put', (r) => { asked++; return r.continue() })
   await put({ id: 'd', text: 'D' })
-  await until(async () => (await there()).d); await page.waitForTimeout(1500)
+  await until(async () => (await there()).d); await page.waitForTimeout(1500)   // nothing is to come: a second question
   ok('nor is it asked about each time', asked === 1, asked)
 
   // Another device's word comes down, and it is written again here just as that is looked at.

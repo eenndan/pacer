@@ -6,11 +6,15 @@ import { lap, share } from './drifted.mjs'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', salt = Math.random().toString(36).slice(2, 7)
 let bad = 0
+const lines = []
 const from = Date.now(), ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}  (${((Date.now() - from) / 1000).toFixed(0)} s)`) }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required'] })
 async function person(name) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', extraHTTPHeaders: { 'CF-Connecting-IP': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}` } }), page = await ctx.newPage(), handle = `${name}_${salt}`
   page.setDefaultTimeout(30_000)
+  // Every line that came and went, told of where the walk falls: once, on GitHub, the last one never came, and nothing said what had stood in its place (SRV-104).
+  page.on('console', (m) => { if (m.text().startsWith('[line] ')) lines.push(`${((Date.now() - from) / 1000).toFixed(1)} s, ${name}: ${m.text().slice(7)}`) })
+  await ctx.addInitScript(() => new MutationObserver((all) => { for (const { addedNodes, removedNodes } of all) for (const [how, nodes] of [['came', addedNodes], ['went', removedNodes]]) for (const n of nodes) if (n.classList?.contains('k-toast')) console.log(`[line] ${how}: ${n.textContent}`) }).observe(document, { childList: true, subtree: true }))
   await page.goto(BASE)
   const ask = (path, ...args) => page.evaluate(async ([path, args]) => { const a = await (await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) })).json(); if (a.error) throw new Error(`${path}: ${a.error.message}`); return a.value }, [path, args])
   await ask('more/account/local', handle)
@@ -26,7 +30,7 @@ async function outlasts(what, { page, button }, free, come, news) {
   const there = come()
   free()
   await there
-  await page.waitForTimeout(1000)
+  await page.waitForTimeout(1000)   // nothing is to come: other words in its place
   const stays = await undo.count() === 1
   ok(`${what}: Undo stays${stays ? '' : `, but "${await page.getByRole('status').allInnerTexts()}"`}`, stays)
   if (!stays) return
@@ -63,6 +67,6 @@ try {
   await amy.page.getByRole('heading', { name: `Where ${salt}` }).waitFor()
   await follow(amy, bob.handle)
   await outlasts('placed by the films, for a comparison that was posted', amy, free, () => amy.page.waitForResponse(/\/api\/more\/laid\/put$/, placed), 'whoever opens your comparison has the same corner times')
-} catch (e) { ok(e.stack, false); if (process.argv[2]) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${process.argv[2]}/fail-${i}.png` }) }
+} catch (e) { ok(e.stack, false); console.log(`the lines that came and went:\n${lines.join('\n')}`); if (process.argv[2]) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${process.argv[2]}/fail-${i}.png` }) }
 await browser.close()
 process.exit(bad ? 1 : 0)

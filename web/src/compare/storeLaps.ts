@@ -5,6 +5,7 @@ import { store as app } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { boardNear } from '../boards/places'
 import { api } from '../social/api'
+import { given } from '../social/kept'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { astray, layouts, shapeOf } from '../social/layouts'
 import { sourcesOf, tokenOf } from '../social/mine'
@@ -116,7 +117,7 @@ export function fits(ref: Slot, x: Slot): string | null {
 const BACK = 'That lap goes round the other way.'
 export async function outlineFor(slots: readonly Slot[]): Promise<Track['outline']> {
   const id = slots.find((x) => x.post.track.id)?.post.track.id
-  return id ? (await api.track(id).catch(() => null))?.track.outline ?? [] : []
+  return id ? (await given(`track ${id}`, () => api.track(id)).catch(() => null))?.track.outline ?? [] : []
 }
 
 // ---- the comparisons made here ---------------------------------------------------------------------------------------------
