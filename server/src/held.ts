@@ -1,7 +1,7 @@
 // The record book as the store keeps it (migrations/0071_held.sql): of each class at each track the laps that ever held its record, and the quickest of anybody but the holder.
 // It is everybody's; where a reader does not see one of its people, or a lap has come or gone since it was worked out, whoever asks works it out anew.
 import type { Ctx } from './ctx'
-import { away, inSight, ranks, ranksFor } from './see'
+import { away, cut, inSight, ranks, ranksFor, stays } from './see'
 import { and, sql, Sql } from './sql'
 
 /** A lap in it: id, author, seconds, when, `level_s`, `open_ms`. */
@@ -9,8 +9,9 @@ export type Held = [id: string, author: string, s: number, at: number, levelS: n
 export interface Board { track_id: string; vehicle_class: string; steps: string | null; second: string | null }
 /** Whom this reader does not see. */
 export const goneFor = async (c: Ctx): Promise<Set<string>> => new Set((await c.all<{ id: string }>(sql`SELECT id FROM ${away(c)}`)).map((r) => r.id))
-/** `steps` of a row `h` of the book, or null where the reader does not see one of its people: said by the store, where few boards are asked for. Of many `goneFor` is read once. */
-export const stepsHere = (c: Ctx, h = 'h'): Sql => sql`CASE WHEN NOT EXISTS (SELECT 1 FROM json_each(${new Sql(`${h}.steps`, [])}) q WHERE NOT ${inSight(c, new Sql('q.value ->> 1', []))}) THEN ${new Sql(`${h}.steps`, [])} END`
+/** `steps` of a row `h` of the book, or null where the reader does not see one of its people: said by the store, where few boards are asked for. Of many `goneFor` is read once.
+ *  Whom the reader has a block with is read once for all of it: `inSight` looked twice for each who ever held the record, for everybody (SRV-99). */
+export const stepsHere = (c: Ctx, h = 'h'): Sql => sql`CASE WHEN NOT EXISTS (SELECT 1 FROM json_each(${new Sql(`${h}.steps`, [])}) q WHERE q.value ->> 1 IN ${cut(c)} OR NOT ${stays(new Sql('q.value ->> 1', []))}) THEN ${new Sql(`${h}.steps`, [])} END`
 /** So many boards or laps are few. */
 export const FEW_BOARDS = 40
 /** The history of a board, the oldest first; null: it does not hold for this reader. */
