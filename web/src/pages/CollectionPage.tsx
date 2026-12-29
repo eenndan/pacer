@@ -29,8 +29,8 @@ function Note(props: { of: Collection; post: LapPost; note?: string; close: () =
   const [text, set] = useState(props.note ?? '')
   const all = props.of.items.map((i) => i.post.id), n = all.indexOf(props.post.id)
   const move = (to_: number) => { const now = all.filter((x) => x !== props.post.id); now.splice(to_, 0, props.post.id); return orderLaps(props.of.id, now) }
-  // What was typed goes along.
-  const moved = (to_: number) => run(collect(props.of.id, props.post.id, true, text).then(() => move(to_)))
+  // What was typed goes along; what was not touched is not written over what another device has.
+  const moved = (to_: number) => run((text === (props.note ?? '') ? Promise.resolve() : collect(props.of.id, props.post.id, true, text)).then(() => move(to_)))
   const run = (f: Promise<unknown>) => void f.then(props.close, (e) => toast(failed(e), { bad: true }))
   return (
     <form class="col-form" onSubmit={(e) => { e.preventDefault(); run(collect(props.of.id, props.post.id, true, text)) }}>
@@ -103,7 +103,7 @@ export default function CollectionPage({ args }: PageProps) {
           })}
         </Grid>
       ) : <Empty icon="bookmark-simple" title="No laps in it yet" action={c.mine ? { label: 'Add laps', onClick: () => void openCollectionLaps(c) } : undefined} />}
-      {import.meta.env.VITE_ONLINE && c.items.length && !picked ? <Looked c={c} /> : null}
+      {import.meta.env.VITE_ONLINE && (c.items.length || c.looked) && !picked ? <Looked c={c} /> : null}
       {picked ? (
         <div class="cln-bar">{picked.length < 2 ? <span class="k-btn big wide" aria-disabled="true">Pick {2 - picked.length} more</span>
           : <a class="k-btn primary big wide" href={to.compare(...picked)}>Compare {picked.length} laps</a>}</div>

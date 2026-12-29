@@ -65,11 +65,11 @@ export async function collect(id: string, postId: string, on = true, note?: stri
   }
   return collectionOf(id)
 }
-/** Its laps in this order; those it does not name follow as they were. */
+/** Its laps in this order; one it does not name stays in the place it has. */
 export async function orderLaps(id: string, laps: readonly string[]): Promise<Collection> {
   await own(id)
-  const had = (await items.list()).filter((i) => i.set === id).sort((a, b) => a.at - b.at), at = new Map(laps.map((x, i) => [x, i])), first = had[0]?.at ?? Date.now()
-  const now = [...had.filter((x) => at.has(x.post)).sort((a, b) => at.get(a.post)! - at.get(b.post)!), ...had.filter((x) => !at.has(x.post))]
+  const had = (await items.list()).filter((i) => i.set === id).sort((a, b) => a.at - b.at), at = new Map(laps.map((x, i) => [x, i])), first = had[0]?.at ?? Date.now(), said = had.filter((x) => at.has(x.post)).sort((a, b) => at.get(a.post)! - at.get(b.post)!)
+  const now = had.map((x) => (at.has(x.post) ? said.shift()! : x))
   for (const [i, x] of now.entries()) if (x.at !== first + i) await items.change(x.id, (was) => ({ ...(was ?? x), at: first + i }))
   return collectionOf(id)
 }

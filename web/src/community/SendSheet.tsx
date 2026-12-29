@@ -31,25 +31,25 @@ async function whom(laps: readonly LapPost[]): Promise<(User | Thread)[]> {
 }
 
 function Body({ what, from, words, close }: { what: Attach; from: HTMLElement; words?: string; close: () => void }) {
-  const [of, set] = useState<Attached | null>(null), [people, some] = useState<(User | Thread)[] | null>(null), [clubs, tells] = useState<Club[]>([]), [shut, know] = useState<Visibility | null>(null)
+  const [of, set] = useState<Attached | null>(null), [people, some] = useState<(User | Thread)[] | null>(null), [clubs, tells] = useState<Club[]>([]), [shut, know] = useState<{ to: Visibility; of?: string } | null>(null)
   useEffect(() => { void resolve(what).then((x) => { set(x); return whom(x.gone ? [] : x.laps) }).then(some, () => some([])) }, [])
   // A collection has who may see it of its own, whatever its laps are: a club was told of one that not all of it could open.
-  useEffect(() => { if (what.kind === 'collection') void import('./api/collections').then((m) => m.collectionOf(what.id)).then((c) => know(c.visibility), () => {}) }, [])
+  useEffect(() => { if (what.kind === 'collection') void import('./api/collections').then((m) => m.collectionOf(what.id)).then((c) => know({ to: c.visibility, ...(c.mine ? {} : { of: c.owner.name }) }), () => {}) }, [])
   // A club one can tell something (SRV-101): both organisers who had a lap to show looked for theirs here, and carried the address over by hand. Only what all of it can open.
   useEffect(() => { if (import.meta.env.VITE_ONLINE) void myClubs().then((all) => tells(all.filter(mayTell)), () => {}) }, [])
   // The sheet leaves first: what is pressed may open one of its own. Once: a second press on its way out opened two, and what they send goes twice.
   const gone = useRef(false), then = (f: () => void | Promise<void>) => { if (gone.current) return; gone.current = true; close(); setTimeout(() => void Promise.resolve(f()).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220) }
   const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
   // What a link says to whoever does not follow: nothing is here. Before it is sent, that is said (SRV-102).
-  const mine = import.meta.env.VITE_ONLINE ? laps.filter((p) => p.mine && !p.demo) : [], few = mine.some((p) => p.visibility === 'private') ? 'private' : mine.some((p) => p.visibility === 'followers') ? 'followers' : shut && shut !== 'public' ? shut : null
-  const told = laps.length && laps.every((p) => p.visibility === 'public') && (what.kind !== 'collection' || shut === 'public') ? clubs : []
+  const mine = import.meta.env.VITE_ONLINE ? laps.filter((p) => p.mine && !p.demo) : [], few = mine.some((p) => p.visibility === 'private') ? 'private' : mine.some((p) => p.visibility === 'followers') ? 'followers' : shut && shut.to !== 'public' ? shut.to : null
+  const told = laps.length && laps.every((p) => p.visibility === 'public') && (what.kind !== 'collection' || shut?.to === 'public') ? clubs : []
   // A friend's lap, or laps of my own (WEB-345): what reaches somebody real is a file, so that comes before those who are invented (WEB-287).
   const first = friendsIn(laps).length || (!import.meta.env.VITE_ONLINE && laps.length && laps.every((p) => p.mine)) ? acts.find((a) => a.id === 'file') : undefined
   const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => then(() => a.run(what, from, words))} />
   return (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" sent onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
-      {few ? <p class="k-meta" role="note"><Icon name={few === 'private' ? 'lock-simple' : 'users'} size={16} /> {few === 'private' ? 'Only you can open it' : 'Only your followers can open it'}</p> : null}
+      {few ? <p class="k-meta" role="note"><Icon name={few === 'private' ? 'lock-simple' : 'users'} size={16} /> {few === 'private' ? 'Only you can open it' : shut?.of ? `Only who follows ${shut.of} can open it` : 'Only your followers can open it'}</p> : null}
       {first ? row(first) : null}
       {people && !people.length && !told.length ? null : <><h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">

@@ -1,7 +1,7 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { lapsOf, reader, withLaps } from '../community/reader'
-import { collect, collectionOf, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
+import { collect, collectionOf, collections, COLLECTIONS, orderLaps, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { Segmented } from '../kit/controls'
@@ -81,8 +81,8 @@ function Laps(props: { of: Collection; close: () => void }) {
   const flip = (id: string) => {
     const on = !had.has(id), to = (on: boolean) => put((was) => { const now = new Set(was); if (on) now.add(id); else now.delete(id); return now })
     to(on)
-    // Put back after a slip it has its note again.
-    collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
+    // Put back after a slip it has its note and its place again.
+    collect(props.of.id, id, on, on ? props.of.items.find((i) => i.post.id === id)?.note : undefined).then(async () => { if (on && props.of.items.some((i) => i.post.id === id)) await orderLaps(props.of.id, props.of.items.map((i) => i.post.id)) }).catch((e) => { to(!on); toast(failed(e), { bad: true }) })
   }
   // Below them the newest of whom I follow: a coach's four pupils had each to be opened, and put in one by one.
   const [theirs, know] = useState<readonly LapPost[]>([])
@@ -124,7 +124,7 @@ function LetSee(props: { of: Collection; done: () => void }) {
   const pick = (v: Visibility) => { wait(true); putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(props.done, (e) => { wait(false); toast(failed(e), { bad: true }) }) }
   return <>
     <p class="k-meta">Only you see this collection. Whoever you send it to has to be among those who may see it. It stays so until you change it.</p>
-    {([['followers', 'My followers', 'users', 'All of them can find it on your page, not only whom you send it to'], ['public', 'Everybody', 'eye', 'Anybody can find it; a whole club can be told of it']] as const).map(([v, title, icon, line]) => <button key={v} type="button" class="k-row" disabled={busy} onClick={() => pick(v)}><span class="k-row-icon"><Icon name={icon} /></span><span class="k-row-what"><b>{title}</b><span class="k-meta">{line}</span></span></button>)}
+    {([['followers', 'My followers', 'users', 'All of them can find it on your page, not only whom you send it to'], ['public', 'Everybody', 'eye', import.meta.env.VITE_ONLINE ? 'Anybody can find it; a whole club can be told of it' : 'Anybody can find it']] as const).map(([v, title, icon, line]) => <button key={v} type="button" class="k-row" disabled={busy} onClick={() => pick(v)}><span class="k-row-icon"><Icon name={icon} /></span><span class="k-row-what"><b>{title}</b><span class="k-meta">{line}</span></span></button>)}
   </>
 }
 export function openLetSee(of: Collection, go: () => void): void {
