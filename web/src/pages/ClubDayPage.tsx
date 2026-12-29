@@ -13,13 +13,16 @@ import '../compare/Compare.css'
 import '../boards/board.css'
 import '../boards/kings.css'
 import { CLUBS, dayPage, dropDay, type DayPage } from '../clubs/data'
-import { keyOf } from '../clubs/rules'
+import { DayForm } from '../clubs/Forms'
+import { isoOf, keyOf } from '../clubs/rules'
+import { mayTell, tellClub } from '../clubs/tell'
 import { EVER, called, daysText, isEver, listed, secs } from '../clubs/words'
 import '../clubs/clubs.css'
 import { kingsOf } from '../friends/kings'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
+import { openSheet } from '../kit/Sheet'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
@@ -47,11 +50,14 @@ function Day({ d }: { d: DayPage }) {
         {!ever && laps.length > 1 ? <SendResult h={h} day={day} laps={laps} /> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
         {import.meta.env.VITE_ONLINE && h.club.member ? <a class="k-btn small" href={asAnybody(h.club.id, to.clubDay(h.club.id, day.key))}><Icon name="eye" size={18} />See it as others do</a> : null}
+        {day.id && !laps.length ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Change the day' }, (close) => <DayForm h={h} was={day} close={close} />)}><Icon name="calendar-blank" size={18} />Move it</button> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
         : laps.length ? <div class="cb-last"><Avatar user={laps[0]!.author} size={44} /><span><b>{called(laps[0]!.author, me)}</b><span class="k-meta">The only lap so far</span></span><LapTime s={laps[0]!.lapTimeS} size="m" /><a class="k-btn small" href={to.compare(laps[0]!.id)}>Compare</a></div>
-          : <Empty icon="flag-checkered" title="No lap of this day yet" action={h.club.member ? { label: 'Post a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
+          // Moved or taken away: an address that was sent before leads here still, and it is no day to come to.
+          : import.meta.env.VITE_ONLINE && !day.planned && day.to >= isoOf(Date.now()) && !ever ? <Empty icon="calendar-blank" title="Nothing is planned for this day" line="It may have been moved. What is to come stands on the club’s page." action={{ label: `Go to ${h.club.name}`, href: back }} />
+          : <Empty icon="flag-checkered" title="No lap of this day yet" line={day.to >= isoOf(Date.now()) && mayTell(h.club) ? 'Nobody is told of it by itself: it stands on the club’s page.' : undefined} action={day.to >= isoOf(Date.now()) && mayTell(h.club) ? { label: 'Tell the club when it is', onClick: () => void tellClub(h.club.id, `${day.title ?? 'A day at the track'}: ${daysText(day.from, day.to)}, ${day.trackName}`, new URL(to.clubDay(h.club.id, day.key), location.href).href, { on: day.from > isoOf(Date.now()) ? day.from : isoOf(Date.now()), trackId: day.track }).catch((e) => toast(failed(e), { bad: true })) } : h.club.member ? { label: 'Post a lap', onClick: shareALap } : { label: 'Back to the club', href: back }} />}
     </div>
   )
 }

@@ -3,6 +3,7 @@
 // stranger wrote is made anew or refused. Exit 0: all held.   npm run check -- talk
 import type { Drawing, Shape } from '../compare/drawing'
 import { atFraction, fractionAt } from '../social/maths'
+import { onSound } from './onSound'
 import { Tape, clockOf, drawnAt, inkAt, momentAt, readTalk, soundKind, type Moment, type Talk } from './clock'
 
 let bad = 0
@@ -61,6 +62,13 @@ for (const v of [null, [], 'x', 5, { __proto__: null }]) if (readTalk(v, mine)) 
 same('signs nobody sees', read({ words: 'An\u202ena' })?.words, 'Anna')
 const bytes = (...s: string[]) => new Uint8Array(s.join('').split('').map((c) => c.charCodeAt(0)))
 same('sounds', [bytes('\x1a\x45\xdf\xa3xx'), bytes('OggS'), bytes('\0\0\0\x18ftypisom'), bytes('<html>'), bytes('')].map(soundKind), ['audio/webm', 'audio/ogg', 'audio/mp4', null, null])
+
+// Moved onto its sound's clock: by as much as that is longer, and not by what is no late start.
+const said: Talk = { ...talk, ms: 5000, events: [{ at: 0, f: 0.1 }, { at: 4990, f: 0.2 }] }, times = (t: Talk) => [t.ms, ...t.events.map((e) => e.at)]
+same('a late start', [5137.4, 5000, 4400, 10_000, 10_001].map((ms) => times(onSound(said, ms, 5000))), [[5137, 137, 5127], [5000, 0, 4990], [5000, 0, 4990], [10_000, 5000, 9990], [5000, 0, 4990]])
+same('... is a talk as any other', !!readTalk(JSON.parse(JSON.stringify(onSound(talk, talk.ms + 137, talk.ms))), () => true), true)
+same('no longer than a minute', times(onSound({ ...said, ms: 59_900, events: [{ at: 59_000, f: 0.1 }, { at: 59_890, f: 0.2 }] }, 60_400, 59_900)), [60_000, 59_500])
+same('stopped by itself, a little past the minute', times(onSound({ ...said, ms: 60_000, events: [{ at: 59_990, f: 0.1 }] }, 60_350, 60_350)), [60_000, 59_990])
 
 console.log(bad ? `${bad} failed` : `a talk: 3,000 moments in no order, ${(worst * 1000).toFixed(0)} ms off at the most, ${talk.events.length} events`)
 process.exit(bad ? 1 : 0)

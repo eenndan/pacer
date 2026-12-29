@@ -71,7 +71,7 @@ export function attach(s: Session): Hands | null {
 
   // ---- the window ------------------------------------------------------------------------------------------------------
   // The window is in the axis's own unit, the metres of the selected lap or the seconds into it, as the desktop's is.
-  const whole = (): number => Math.max(1, ...[v.primary, v.secondary, ...v.more].map((l) => (l ? (time ? l.timeS : metresOf(v.session!, l)) : 0)))
+  const whole = (): number => Math.max(1, ...[v.primary, v.secondary, ...v.more].map((l) => (l ? (time ? l.timeS : v.at(l, metresOf(v.session!, l))) : 0)))
   const least = (): number => (time ? MIN_SPAN_S : MIN_SPAN_M)
   const clocks = new Map<Lap, Clock>()
   const clock = (l: Lap): Clock => clocks.get(l) ?? (clocks.set(l, clockOf(v.session!, l, l.n > 0 ? cap0(l) : 0)), clocks.get(l)!)
@@ -101,10 +101,10 @@ export function attach(s: Session): Hands | null {
 
   // ---- the laps laid over the selected one -----------------------------------------------------------------------------
   const lapN = (n: number | null): Lap | undefined => laps.find((l) => l.n === n)
-  const deltas = new Map<number, Float64Array>()
-  const deltaOf = (n: number): Float64Array | null => {
+  const deltas = new Map<number, LapDelta>()
+  const deltaOf = (n: number): LapDelta | null => {
     if (best === null) return null
-    if (!deltas.has(n)) { const d = lapDelta(s, n, best); if (d) deltas.set(n, d.deltaS) }
+    if (!deltas.has(n)) { const d = lapDelta(s, n, best); if (d) deltas.set(n, d) }
     return deltas.get(n) ?? null
   }
   let level: LapDelta | null = null
@@ -119,7 +119,7 @@ export function attach(s: Session): Hands | null {
     if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = level ??= lapDelta(s, best, best)
     v!.more = over
     v!.inks = SERIES.slice(1)
-    v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d] : [] }) : []
+    v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d.deltaS] : [] }) : []
   }
   /** WEB-190: of a line, the part in sight, and how long what comes before it is, for its dashes to lie as on the whole of it. Without a
    *  graphics chip a zoomed lap's dashes, most of them out of sight, were most of a drawing's time. */
@@ -153,7 +153,9 @@ export function attach(s: Session): Hands | null {
       const d = v!.moreD[k]
       if (!d) return
       const xy = new Float32Array(2 * DELTA_GRID_N)
-      for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx((i / (DELTA_GRID_N - 1)) * (time ? l : p).distanceM, l); xy[2 * i + 1] = v!.dPx(d[i]!) }
+      // at the same places as the selected lap's own Δ, or on this lap's clock there
+      const on = time ? l : p, own = (time ? deltaOf(l.n)! : v!.delta!).own
+      for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx(own[i]! - cap0(on), on); xy[2 * i + 1] = v!.dPx(d[i]!) }
       draw(xy)
     })
     g.restore()

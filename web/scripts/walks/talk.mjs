@@ -245,13 +245,9 @@ export default {
     await voice(page)
     await go('#/compare/s156/s1?p=c2')
     await on('button', 'Record your voice').first().click()
-    // By the page's own clock: from when it says that it records to when the pen is lifted.
-    await page.evaluate(() => {
-      window.__drew = []
-      let from = 0
-      new MutationObserver(() => { if (!from && document.querySelector('.tk-rec[data-is=on]')) from = performance.now() }).observe(document.body, { subtree: true, childList: true, attributes: true })
-      addEventListener('pointerup', (e) => { if (e.target.closest?.('.cmp-glass')) window.__drew.push(Math.round(performance.now() - from)) }, true)
-    })
+    // By the sound itself: a beep as the pen is lifted, looked for in the recording. By the page's clock, from when it showed that it records, the walk was early itself, by 0.2 s on GitHub (SRV-94).
+    await page.evaluate(() => addEventListener('pointerup', (e) => { if (e.target.closest?.('.cmp-glass')) window.__voice && window.__beep() }, true))
+    await page.evaluate(() => { window.__jam = 400 })
     await on('button', /^(Record|Without sound)$/).first().click()
     await on('button', 'Stop').waitFor()
     if (await page.locator('.cmp-play[aria-label="Play"]').count()) await page.locator('.cmp-play').click()
@@ -281,7 +277,6 @@ export default {
     await on('dialog', /Send/).waitFor()
     await page.keyboard.press('Escape')
     await on('button', 'Keep it').click()
-    const [first, second] = await page.evaluate(() => window.__drew)
     await on('button', 'Open').click()
     step('kept')
     const bar = on('slider', /^Place in the talk/)
@@ -292,9 +287,18 @@ export default {
       for (const { name } of await indexedDB.databases()) { const db = await ask(indexedDB.open(name)); for (const s of db.objectStoreNames) look(await ask(db.transaction(s).objectStore(s).getAll()), 0); db.close() }
       return out
     })
-    const got = all[0] ?? []
-    expect(got.length === 2 && Math.abs(got[0] - first) < 150 && Math.abs(got[1] - second) < 150, `drawn at ${first} and ${second} ms, comes back at ${JSON.stringify(all)}`)
-    return `drawn at ${first} and ${second} ms, back at ${got.join(' and ')}`
+    if (!await page.evaluate(() => !!window.__voice)) { expect(all[0]?.length === 2, `what was drawn comes back at ${JSON.stringify(all)}`); return 'no recorder here: without its sound' }
+    const beeps = await page.evaluate(async () => {
+      const ask = (q) => new Promise((ok, no) => { q.onerror = no; q.onsuccess = () => ok(q.result) }), db = await ask(indexedDB.open('pacer-community'))
+      const kept = (await ask(db.transaction('records').objectStore('records').getAll())).filter((r) => r.c === '~talk-sounds'); db.close()
+      const { bytes } = kept.at(-1).v, a = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(bytes instanceof Blob ? await bytes.arrayBuffer() : bytes), x = a.getChannelData(0), n = 240, out = []
+      // How much of 3 kHz there is in each 5 ms (Goertzel).
+      for (let i = 0, was = -1e9; i + n <= x.length; i += n) { const w = 2 * Math.cos((2 * Math.PI * 3000) / a.sampleRate); let p = 0, q = 0; for (let k = 0; k < n; k++) { const r = x[i + k] + w * p - q; q = p; p = r } const e = Math.sqrt(Math.max(0, p * p + q * q - w * p * q)) / n; if (e > 0.1) { if (i - was > a.sampleRate / 10) out.push(Math.round((1000 * i) / a.sampleRate)); was = i } }
+      return out
+    })
+    const got = all[0] ?? [], heard = [beeps[0], beeps.find((x) => x > beeps[0] + 400)]
+    expect(got.length === 2 && heard.every((x, i) => Math.abs(got[i] - x) < 150), `lifted at ${beeps.join(', ')} ms of the sound, comes back at ${JSON.stringify(all)}`)
+    return `lifted at ${heard.join(' and ')} ms of the sound, back at ${got.join(' and ')}`
   } },
   'talk-message': async ({ page, go, on, step }) => {
     await voice(page)

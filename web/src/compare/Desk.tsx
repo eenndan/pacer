@@ -16,7 +16,7 @@ export function DeskCorner({ st }: { st: Studio }) {
         <button type="button" class="k-icon-btn" aria-label="Next corner" title="Next corner (Shift and ↓)" onClick={() => nextCorner(st, 1)}><Icon name="caret-right" size={18} /></button></header>
       <Inside st={st} corner={c} />
       <Cells st={st} c={c} full={slots.length < 3} />
-      <p class="cs-now-keys"><kbd>Space</kbd> play <kbd>⇧↓</kbd> next corner <kbd>⇧↑</kbd> back <kbd>?</kbd> more keys</p>
+      <p class="cs-now-keys"><kbd>Space</kbd> play <kbd>⇧↓</kbd> next corner <kbd>⇧↑</kbd> back <kbd>?</kbd> all</p>
     </section>
   )
 }

@@ -57,7 +57,7 @@ try {
     await boss.shot('tell')
     await boss.dialog.getByRole('button', { name: /^Send to/ }).click()
     await boss.dialog.waitFor({ state: 'detached' })
-    await boss.page.getByRole('link', { name: 'See the whole result' }).first().click()
+    await boss.page.getByRole('link', { name: 'See the day' }).first().click()
     await boss.page.waitForURL(/#\/clubday\//)
     await boss.page.waitForTimeout(500)
     const wide = await boss.page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().width)

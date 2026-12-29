@@ -1,10 +1,12 @@
-// A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures]
+// A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures] [--late]
+// --late: a walk of its own (told-late): what stands above the news on the club's page and comes late, one answer after another; and two laps that go with what is said.
 // Its organiser, on a phone, asks who comes on Saturday over a line that loses the first answer; Ann says yes from her Activity, Ben cannot and says why, Cid wants none of it there, and Dee, who is not in the club, sees none of it.
 import { chromium } from 'playwright'
 
-const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', late = process.argv.includes('--late'), shots = process.argv.slice(2).find((a) => !a.startsWith('--')), salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
 let bad = 0
-const ok = (what, is) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`) }
+const DONE = new Error('done')
+const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}`}`) }
 const host = new URL(BASE).hostname, browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] }), errors = []
 /** Somebody signed in. Their page is opened when it is their turn: five on Home at once, films and all, left a small machine no time for a picture of the first. */
 async function person(name, viewport, theme = 'light') {
@@ -36,6 +38,55 @@ try {
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
   await boss.page.waitForTimeout(800)
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
+  if (late) {
+    // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
+    const old = `rc-told-${salt}-aaaaaa`, iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), here = `#/club/${club.id}`
+    const still = async (what, path, open) => {
+      let held = 0
+      await boss.page.route(`**/api/${path}`, async (r) => { held++; await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}) }); await open()
+      const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
+      ok(`${what} late: it is there, and stays where it is`, held && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${held}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
+    }
+    const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
+    await still('the races', 'more/races/of', fresh)
+    await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
+    await still('the days', 'more/clubs/days', fresh)
+    await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: iso(-1), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
+    await still('the last race', 'more/races/at', fresh)
+    await still('back from Results, the races', 'more/races/of', async () => { await part('Results'); await boss.page.waitForTimeout(300); await part('Now') })
+    await still('something of a race is new, and its places', 'more/races/at', () => boss.page.evaluate(() => new BroadcastChannel('pacer.community').postMessage(['races'])))
+    await boss.ask('more/races/drop', old); for (const d of await boss.ask('more/clubs/days', club.id)) await boss.ask('more/clubs/drop', d.id)
+    // One that never comes takes the news with it for a while only.
+    await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
+    ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
+
+    now('two laps go with it')
+    await boss.go('#/clubs'); await boss.go(here); await cid.go(here)
+    const { sampleDrive } = await import('../../../server/scripts/client.mjs'), g = await sampleDrive(); delete g.trace.openMs
+    for (const k of [1, 1.01]) await boss.ask('social/share', { track: { name: `Two ${salt}` }, lapTimeS: g.lapTimeS * k, trace: { ...g.trace, t: g.trace.t.map((x) => x * k) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+    await boss.button('Tell everybody').click()
+    await boss.page.getByLabel('What should everybody know?').fill('Look where the second one loses it')
+    await boss.button('Add laps to compare').click()
+    const pick = boss.page.getByRole('dialog', { name: 'Attach' }), row = pick.locator('.ap-list button').filter({ hasText: `Two ${salt}` })
+    await row.first().click(); await row.nth(1).click(); await boss.shot('10-pick')
+    await pick.getByRole('button', { name: /^Attach/ }).last().click(); await pick.waitFor({ state: 'detached' })
+    await boss.page.locator('.to-with .cc').waitFor()
+    ok('what was written is still there', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
+    await boss.shot('11-with')
+    await boss.button(/^Send to \d drivers$/).click()
+    for (const p of [boss, cid]) { const card = p.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc'); await card.waitFor(); await p.page.waitForTimeout(1200) }
+    await cid.shot('12-has-them'); await boss.shot('12-has-them-phone')
+    await cid.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc a').first().click()
+    await cid.page.waitForURL(/#\/compare\//)
+    ok('and it leads to the comparison', true)
+    const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
+    await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
+    await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
+    await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
+    ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
+    await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' })
+    throw DONE
+  }
   await boss.shot('1-club')
   await say.click()
   await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')
@@ -195,31 +246,6 @@ try {
   ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
   await ann.page.unrouteAll({ behavior: 'wait' })
 
-  now('two laps go with it')
-  const { sampleDrive } = await import('../../../server/scripts/client.mjs'), g = await sampleDrive(); delete g.trace.openMs
-  for (const k of [1, 1.01]) await boss.ask('social/share', { track: { name: `Two ${salt}` }, lapTimeS: g.lapTimeS * k, trace: { ...g.trace, t: g.trace.t.map((x) => x * k) }, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
-  await boss.button('Tell everybody').click()
-  await boss.page.getByLabel('What should everybody know?').fill('Look where the second one loses it')
-  await boss.button('Add laps to compare').click()
-  const pick = boss.page.getByRole('dialog', { name: 'Attach' }), row = pick.locator('.ap-list button').filter({ hasText: `Two ${salt}` })
-  await row.first().click(); await row.nth(1).click(); await boss.shot('10-pick')
-  await pick.getByRole('button', { name: /^Attach/ }).last().click(); await pick.waitFor({ state: 'detached' })
-  await boss.page.locator('.to-with .cc').waitFor()
-  ok('what was written is still there', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
-  await boss.shot('11-with')
-  await boss.button(/^Send to \d drivers$/).click()
-  for (const p of [boss, cid]) { const card = p.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc'); await card.waitFor(); await p.page.waitForTimeout(1200) }
-  await cid.shot('12-has-them'); await boss.shot('12-has-them-phone')
-  await cid.news.locator('.to-one', { hasText: 'Look where' }).locator('.cc a').first().click()
-  await cid.page.waitForURL(/#\/compare\//)
-  ok('and it leads to the comparison', true)
-  const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
-  await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
-  await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
-  await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
-  ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
-  await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' }); await cid.page.goBack()
-
   now('what was said before')
   await db(`INSERT INTO club_posts (id, club_id, by_id, at, text) SELECT 'old-${salt}-' || value, '${club.id}', (SELECT id FROM users WHERE handle = '${boss.handle}'), value, 'Long ago ' || value FROM json_each('[1,2,3,4,5,6]')`)
   await ann.page.reload(); await ann.news.getByText('New colours').waitFor()
@@ -241,7 +267,7 @@ try {
   await ann.news.getByText('New colours').waitFor({ state: 'detached' })
   ok('for everybody', !(await dee.news.getByText('New colours').count()) || await dee.news.getByText('New colours').waitFor({ state: 'detached' }).then(() => true))
   ok('no page is wider than its window', (await Promise.all([boss, ann, ben, cid, dee].map((p) => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)))).every(Boolean))
-} catch (e) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) }
+} catch (e) { if (e !== DONE) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) } }
 if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
 await browser.close()
 console.log(bad ? `${bad} failed` : 'all is well')
