@@ -88,6 +88,13 @@ ok('ended: nothing of it changes', await a.fails('forbidden', 'social/editChalle
 const news = async (p) => (await db(`SELECT kind, data FROM news WHERE user_id = '${p.me.id}' AND kind IN ('ending', 'ended')`)).filter((r) => [x.id, y.id].includes(JSON.parse(r[1]).challenge)).map((r) => r[0])
 same('told of the end, not of a last day it never had', [await news(a), await news(c), await news(d)], [['ended', 'ended'], ['ended'], []])
 
+// ---- its maker is behind, and blocks who leads (SRV-98.24)
+const behind = await make(a, { title: 'Behind' }); await lap(b, 57)
+await db(`INSERT INTO ties (kind, by_id, to_id, at) VALUES ('block', '${a.me.id}', '${b.me.id}', 1)`)
+ok('they are in it all the same: neither its end nor itself is moved', await a.fails('forbidden', 'social/editChallenge', behind.id, { endsAt: Date.now() + 2 * DAY }) && await a.fails('forbidden', 'social/dropChallenge', behind.id))
+await db(`DELETE FROM ties WHERE by_id = '${a.me.id}'`)
+await a.ask('social/closeChallenge', behind.id); ok('ended before its day: everybody reads that', (await d.ask('social/challenge', behind.id)).closed === true)
+
 // ---- its last day, by the clock
 const z = await make(d, { title: 'Clock' })
 await lap(b, 61)

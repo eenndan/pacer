@@ -102,7 +102,7 @@ function told(l: Look, c: Full, rows: LeaderboardEntry[]): Challenge {
   return { id: c.id, title: c.title, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, vehicleClass: c.vehicleClass, ...(c.conditions ? { conditions: c.conditions } : {}),
     ...(club ? { club: { id: club.id, name: club.name, member: !!s.me && within(club.in.get(s.me.id), l.now) } } : {}), startsAt: c.startsAt, endsAt: c.endsAt, state: stateOf(c, l.now),
     drivers: rows.length, leader: first ? refOf(first) : null, ...(level ? { level } : {}),
-    ...(mine ? { me: { rank: mine.rank, gapS: mine.gapS, postId: mine.post.id, ...(level && (mine.post === first || isLevel(mine.gapS, placeLevel(first!, mine.post, mine.lined?.[0] ?? linesOf(first!, mine.post)))) ? { level: true as const } : {}) } } : {}), ...(s.me && c.by === s.me.id ? { mine: true } : {}), ...(hid(s, 'challenge', c.id) ? { hidden: true } : {}), ...(c.sample ? { sample: true } : {}) }
+    ...(mine ? { me: { rank: mine.rank, gapS: mine.gapS, postId: mine.post.id, ...(level && (mine.post === first || isLevel(mine.gapS, placeLevel(first!, mine.post, mine.lined?.[0] ?? linesOf(first!, mine.post)))) ? { level: true as const } : {}) } } : {}), ...(s.me && c.by === s.me.id ? { mine: true } : {}), ...(c.closed ? { closed: true as const } : {}), ...(hid(s, 'challenge', c.id) ? { hidden: true } : {}), ...(c.sample ? { sample: true } : {}) }
 }
 
 const ORDER = { running: 0, upcoming: 1, finished: 2 }

@@ -39,7 +39,7 @@ const front = (c: ChallengePage) => c.standings.filter((r) => r.rank === 1 || is
 /** "0.210 s ahead of Milo Hart": of the next one behind the front. */
 function byText(c: ChallengePage): string {
   const won = front(c), next = c.standings.find((r) => !won.includes(r))
-  return won.length === 1 && next ? `${secs(next.gapS)} ahead of ${next.post.author.name}` : ''
+  return won.length === 1 && next ? `${secs(next.gapS)} ahead of ${next.post.author.name}` : ''   // who is too close for GPS to tell from the first is in `won`
 }
 const wonText = (c: ChallengePage): string => { const won = front(c), by = byText(c); return `${c.title} is over. ${won.map((r) => r.post.author.name).join(' and ')} ${won.length > 1 ? 'share the first place: too close for GPS to tell' : 'won'}, ${lapTime(won[0]!.post.lapTimeS)}${by ? `, ${by}` : ''}.` }
 function standing(c: ChallengePage, state: string, me: User | null): string {
@@ -98,7 +98,7 @@ function OneChallenge(props: { id: string }) {
           <Heading title={c.title} />
           <p class="gr-line"><Chip icon="map-pin" href={to.track(c.track.id, `class=${c.vehicleClass}`)}>{c.track.name}</Chip>{c.club ? <Chip icon="users" href={to.club(c.club.id)}>{c.club.name}</Chip> : null}<Chip>{c.vehicleClass}</Chip>{c.conditions ? <Chip>{c.conditions}</Chip> : null}{c.mine ? <Chip>Made by you</Chip> : null}{c.sample ? <Chip>Sample</Chip> : null}{c.hidden ? <Chip>Hidden</Chip> : null}</p>
           {state === 'running' ? <span class="bd-progress" role="progressbar" aria-label="Time gone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done)}><i style={{ width: `${done}%` }} /></span> : null}
-          <p class="k-meta" title={ZONED.format(c.endsAt)}>{day(c.startsAt)} to {lastOf(c.endsAt)}</p>
+          <p class="k-meta" title={ZONED.format(c.endsAt)}>{day(c.startsAt)} to {lastOf(c.endsAt)}{c.closed ? `. ${c.mine ? 'You' : 'Whoever made it'} ended it before its day` : ''}</p>
           {standing(c, state, me) ? <p class="gr-say" role="status">{standing(c, state, me)}</p> : null}
           {not.map((m) => <NotIn key={m.id} m={m} me={me!} running={state === 'running'} done={again} />)}
         </div>

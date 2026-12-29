@@ -162,7 +162,7 @@ async function told(c: Ctx, rows: readonly Row[], now = c.now): Promise<Challeng
     const first = at.find((p) => p.cid === r.id && p.n === 1), mine = c.me && at.find((p) => p.cid === r.id && p.author_id === c.who)
     return { id: r.id, title: r.title, track: { id: r.track_id, name: r.t_name, country: r.country, lengthM: r.length_m }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}),
       ...(r.club_id ? { club: { id: r.club_id, name: r.club_name!, member: !!r.member } } : {}), startsAt: r.starts_at, endsAt: r.ends_at, state: stateOf(r, now), drivers: first?.of ?? 0, leader: (first && leads.get(first.id)) ?? null, ...(level.get(r.id) ? { level: level.get(r.id)! } : {}),
-      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id, ...((mine.n === 1 ? level.get(r.id) : mine.even || isLevel(gap(mine), by(timed(first!), timed(mine)))) ? { level: true as const } : {}) } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.hid ? { hidden: true } : {}) }
+      ...(mine ? { me: { rank: mine.rank, gapS: gap(mine), postId: mine.id, ...((mine.n === 1 ? level.get(r.id) : mine.even || isLevel(gap(mine), by(timed(first!), timed(mine)))) ? { level: true as const } : {}) } } : {}), ...(c.me && r.made_by === c.who ? { mine: true } : {}), ...(r.closed ? { closed: true as const } : {}), ...(r.hid ? { hidden: true } : {}) }
   })
 }
 /** What runs or is to come, and the last that ended: of everyone's or of a club's, those the reader did not hide. */
@@ -195,8 +195,8 @@ function times(now: number, asked: unknown, end: unknown, was?: number): { start
   if (!(endsAt - startsAt >= CHALLENGE_MIN_MS && endsAt - startsAt <= CHALLENGE_MAX_MS)) throw no('A challenge runs for an hour at least, and a year at most.')
   return { startsAt, endsAt }
 }
-/** Somebody else has a lap in `challenges` row `x`, of those the reader may know of. */
-const others = (c: Ctx): Sql => sql`EXISTS (SELECT 1 FROM laps l WHERE ${counts('l', c.now)} AND l.author_id <> ${c.who} AND ${unblocked(c, of('l.author_id'))})`
+/** Somebody else has a lap in `challenges` row `x`. Whom its maker has blocked counts as well: else who was behind blocked the leader, and moved the end or took it away. That who blocked its maker is in it is not told. */
+const others = (c: Ctx): Sql => sql`EXISTS (SELECT 1 FROM laps l WHERE ${counts('l', c.now)} AND l.author_id <> ${c.who} AND NOT EXISTS (SELECT 1 FROM ties cut WHERE cut.kind = 'block' AND cut.by_id = l.author_id AND cut.to_id = ${c.who}))`
 async function mineToChange(c: Ctx, id: unknown, line: string): Promise<Row> {
   need(c)
   const r = await rowOf(c, id)
