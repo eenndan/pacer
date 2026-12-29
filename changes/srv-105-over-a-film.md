@@ -8,5 +8,6 @@
 ### Fixed
 - With large letters the library was blank, and the recordings under Recent lay over each other.
 - On a screen enlarged to 400 % the time of a lap on Home was cut off by the top of its picture.
+- Enlarged to 400 % or with large letters no corner of a lap is named under its time any more.
 - A recording opened again by keyboard starts at its heading, no longer in the navigation.
 - Recent and the library give one recording the same date.

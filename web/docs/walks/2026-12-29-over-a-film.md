@@ -15,6 +15,7 @@ Then every word over a film was measured with the film white: a yard in full sun
 | The g-meter over a white film | its figure 1.5 to 1 | the readout's own ground | the same |
 | Watch over a white film | "vs your best, so far" 1.9, name 2.6, "Following" 4.4, counts 3.5 to 1 | 4.5 and more | the same |
 | Home at 320 × 256 | the time of a lap cut off by its picture | whole | `recording-at-400` |
+| A lap without a film, 400 % and large letters | corners named under its time | not named there | online `large` |
 | A kept recording opened by Enter | the focus in the navigation or on "Debrief" | on its heading, on a phone on the chosen tab | `the-focus-stays-with-the-reader` |
 | "Leave the day out" | no way back but to type it | the same button puts it in | online `outside` |
 | "Leave it" on an old recording | never offered again, and not said | said, with Undo for ten seconds | `kept-laps-read-again` |
@@ -24,6 +25,8 @@ Then every word over a film was measured with the film white: a yard in full sun
 | Keeping a day's files | each step said twice | once | |
 
 The focus was this stream's own fault: `keepPlace.ts` sees to a lost focus in the same moment since #1799, and the analysis gave it to its heading a moment later.
+
+"Keep as advice" under a comment (#1819) came in at the end and was walked by one alone, by ear, by keys and at both sizes: nothing to mend. The focus goes to "Advice for C4", what it does is said, Undo gives the press back.
 
 ## Left as it is
 

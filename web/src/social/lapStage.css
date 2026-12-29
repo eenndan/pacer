@@ -47,3 +47,5 @@
 :root[data-big] .ls-scrim { inset: 0; background: linear-gradient(#0b0b0d8c, #0b0b0db3 35%, #0b0b0de6); }
 .pl.none > .pl-said { display: none; }
 .ls-heat { position: absolute; z-index: 1; right: var(--s4); top: 76px; color: #ffffffd9; }
+/* Nor are the corners named where the words lie over the track (SRV-105). */
+:root[data-big] :is(.ls-numbers, .ls-heat) { display: none; } @media (max-height: 400px) { .ls-numbers { display: none; } }
