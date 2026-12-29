@@ -23,8 +23,10 @@ export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; 
           <li key={r.n}>
             <button type="button" class="rl-row" aria-pressed={props.lit === r.n} onClick={() => props.onPick(r.n)}>
               <b>C{r.n}</b>
-              <span class="rl-bar" aria-hidden="true">{alone || level ? null /* a bar beside "Too close" was read as a loss (SRV-97.7) */ : <i class={r.dMs > 0 ? 'loss' : 'gain'} style={{ width: `${Math.max(3, (Math.abs(r.dMs) / most) * 100)}%` }} />}</span>
-              {props.asked.includes(r.n) ? <span class="rl-asked">Asked</span> : props.told?.includes(r.n) ? <span class="rl-asked">Named before</span> : null}
+              <span class="rl-mid">{/* The label in the bar's own row made it shorter: 0.38 s stood there with less of a bar than 0.18 s (SRV-97.26). */}
+                {props.asked.includes(r.n) ? <span class="rl-asked">Asked</span> : props.told?.includes(r.n) ? <span class="rl-asked">Named before</span> : null}
+                <span class="rl-bar" aria-hidden="true">{alone || level ? null /* a bar beside "Too close" was read as a loss (SRV-97.7) */ : <i class={r.dMs > 0 ? 'loss' : 'gain'} style={{ width: `${Math.max(3, (Math.abs(r.dMs) / most) * 100)}%` }} />}</span>
+              </span>
               {alone ? null : <span class={`rl-s ${level ? 'even' : r.dMs > 0 ? 'loss' : 'gain'}`}>{props.quick && props.who ? <small>{props.who}</small> : null}{level ? 'Too close' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)}`}</span>}
               {props.quick === undefined && !alone ? <span class="rl-q" aria-busy="true">…</span> /* "Too close" by itself was read as the answer, and the figure that turned it round came a moment later */ : props.quick && by.has(r.n) ? <span class={`rl-q ${of(r) ? 'loss' : ''}`}><small>{short(props.quick)}</small>{of(r) ? `+${(Math.round(of(r) / 10) / 100).toFixed(2)}` : by.get(r.n)!.dMs <= -by.get(r.n)!.levelMs ? `−${(Math.round(-by.get(r.n)!.dMs / 10) / 100).toFixed(2)}` : 'close'}</span> : null}
               <Icon name="play" size={16} fill class="rl-play" />

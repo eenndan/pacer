@@ -1,0 +1,7 @@
+### Added
+- What your coach told you is sorted by what came of it: helped, no gain, not known yet, not driven.
+- Each corner a coach named has its story day by day, with what was said and what each day gave.
+- A comment that names a corner can be written as a review instead.
+### Changed
+- Where it is not sure whether a tip helped, Pacer says from how much on GPS can tell.
+- "Keep for next session" is on every review and keeps the coach's words. A note may have 500 letters.

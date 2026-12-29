@@ -58,7 +58,7 @@ export function First(props: AnswerProps) {
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
         <Facts row={quick?.rows.find((r) => r.n === v.first)} who={quick ? `${q.mine ? 'You' : q.lap.author.name}, against ${whomSaid(quick)}` : ''} />
-        {q.mine && laps.vs && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
+        {q.mine && row ? <Later load={keep} quiet with={{ laps, n: v.first, by: v.by, at: v.changed ?? v.at, words: [...said.map((n) => n.text), v.summary].find(Boolean) ?? '', since: !!q.after && q.after.createdAt > v.at }} /> : null}
       </div>
       {q.mine ? <div class="ra-end">
         <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast(v.sample || byFile(v.by) ? 'Marked as helpful' : `${v.by.name} sees that it helped`) }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>

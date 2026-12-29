@@ -22,7 +22,9 @@ export interface Corner {
   base?: Item
 }
 export interface Card { id: string; by: string; at: number; name: string; trackId?: string; corners: Corner[] }
-export const CARDS = 'session-cards', WORDS = 140
+export const CARDS = 'session-cards', WORDS = 280
+/** Cut between two words, and it says that it is. */
+export const short = (words: string): string => (words.length > WORDS ? `${words.slice(0, WORDS - 1).replace(/\s+\S*$/, '')}…` : words)
 export const FULL = 'Three is the most: take one off your next session first'
 
 const cards = collection<Card>('session-cards'), DEMO = 'demo|', held = new Map<string, Card>()

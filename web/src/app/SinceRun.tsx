@@ -41,7 +41,7 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     const own = told || !says.advice || !n || was === undefined ? '' : plan ? plan.words : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
     if (!live()) return null
     if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
-    return { says: own ? { ...saysOf(x, at, false, day), advice: `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
+    return { says: own ? { ...saysOf(x, at, false, day), advice: plan?.by ? `You kept for corner ${n} what ${plan.by} said: “${own}”` : `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
   }
   return null
 }

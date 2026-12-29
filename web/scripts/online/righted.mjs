@@ -50,6 +50,10 @@ try {
     await r.on('textbox', /^Note at C/).fill('Look up at the exit.'); await r.page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await r.shot('unasked'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor()
   })
   await line('its driver is told what it is, and reads it', async () => { await m.page.reload(); await m.go('#/activity'); await m.page.getByText('reviewed your lap').first().waitFor(); await m.page.getByText('reviewed your lap').first().click(); await m.page.getByText('Look up at the exit.').first().waitFor(); await m.shot('read') })
+  await line('and keeps it for the next session, in the coach’s words and with none of ours over them', async () => {
+    const at = m.page.url().split('#')[1]; await m.on('button', /^Keep C\d for next session$/).click(); await m.page.getByText(/is kept for your next session/).waitFor(); await m.page.getByRole('link', { name: 'See what is kept' }).click(); await m.page.getByText(/rob_.*: Look up at the exit\./).or(m.page.locator('textarea.nc-words')).first().waitFor(); await m.shot('kept')
+    const t = await m.page.locator('main').innerText(); await m.go(`#${at}`); await m.page.getByText('Look up at the exit.').first().waitFor(); return !/m later/.test(t) || t.slice(0, 400)
+  })
   await line('and nobody else', async () => {
     const at = m.page.url().split('#')[1]; if (!/^\/review\/(?!lap)/.test(at)) return `its driver is at ${at}`
     const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
@@ -57,9 +61,9 @@ try {
   })
   await line('a comment that names a corner can go as a review instead, with its words and its corner', async () => {
     const next = await lap(mia, 1.27); await r.page.reload(); await r.go(`#/lap/${next.id}`); const f = r.page.getByRole('combobox', { name: 'Add a comment' }); await f.fill('Brake five metres later in C1 and let it roll.'); await r.page.getByRole('button', { name: /^Write it as a review: you both see what comes of it in C1$/ }).click(); await r.page.waitForURL(/#\/review\/lap/)
-    await r.page.locator('.rn-one', { hasText: 'Brake five metres later in C1' }).waitFor(); await r.shot('from-comment'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor(); await r.go(`#/lap/${next.id}`); await r.page.waitForTimeout(1500)
+    await r.page.locator('.rn-one', { hasText: 'Brake five metres later in C1' }).waitFor(); await r.shot('from-comment'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor(); await r.go(`#/lap/${next.id}`); await r.page.waitForTimeout(1500)   // nothing is to come: it is not a comment
     if ((await r.page.locator('.cm-list').innerText()).includes('Brake five metres')) return 'it is a comment as well'
-    await f.fill('And one more thing about C1, please.'); await r.page.getByRole('button', { name: /^Write it as a review/ }).click(); await r.page.getByText(/You reviewed this lap already/).waitFor(); await r.go(`#/lap/${next.id}`); await f.waitFor(); await r.page.waitForTimeout(800); return (await f.inputValue()) === 'And one more thing about C1, please.' || 'the words are gone'
+    await f.fill('And one more thing about C1, please.'); await r.page.getByRole('button', { name: /^Write it as a review/ }).click(); await r.page.getByText(/You reviewed this lap already/).waitFor(); await r.go(`#/lap/${next.id}`); await f.waitFor(); return (await f.inputValue()) === 'And one more thing about C1, please.' || 'the words are gone'
   })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
