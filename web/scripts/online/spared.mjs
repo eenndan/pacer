@@ -48,14 +48,14 @@ try {
   const theirs = await Promise.all(old.map((v) => until(() => put(v), 120_000)))
   ok(`and for an old phone on a good line it is (${theirs.filter(Boolean).length} of 4)`, theirs.every(Boolean))
   for (const v of old) await v.ctx.close()
-  const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)
+  const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)   // nothing is to come: found slow in these hours, it is not measured again
   ok('nor the next time, in the same hours: it is not even measured', await again.evaluate(() => window.__put || performance.getEntriesByType('resource').some((e) => /scan\.worker/.test(e.name))) === false); await again.close()
   // But for four hours: who was at a track then is at home now.
   const home2 = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false })
   await home2.page.addInitScript(() => { localStorage.setItem('pacer.line.slow', String(Date.now() - 5 * 36e5)) })
   await home2.page.goto(`${BASE}/#/tracks`)
   ok('and in the evening, on a good line, the app is put by', await until(() => put(home2), 60_000)); await home2.ctx.close()
-  await held[1][1].page.evaluate(() => window.__line({ downlink: 1.8 })); await wait(300)
+  await held[1][1].page.evaluate(() => window.__line({ downlink: 1.8 })); await wait(300)   // nothing is to come: 1.8 is no good line
   ok('a line that is a little better changes nothing', await put(held[1][1]) === 0)
   await held[1][1].cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
   await held[1][1].page.evaluate(() => { window.__line({ downlink: 9 }); window.__line({ downlink: 9.5 }) })
