@@ -3,6 +3,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
 
 const drafts = new Map<string, string>(), fields = new Map<string, Set<() => void>>()
+/** In the tab alone, and in no backup (scripts/contract/backup_check.ts). */
 const PRE = 'pacer.words.', read = (key: string): string => { try { return sessionStorage.getItem(PRE + key) ?? '' } catch { return '' } }
 function keep(key: string, v: string): void {
   drafts.set(key, v)
