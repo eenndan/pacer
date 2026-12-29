@@ -118,10 +118,10 @@ export default function Workspace(props: WorkspaceProps) {
         {!laps.rows.length ? <p class="k-meta">No corner was found on this lap, and a review says where to begin: this one can only be answered in a message.</p> : first !== null ? <p class="k-meta rw-of" role={ask ? 'status' : undefined}>{q.lap.author.name} reads “C{first}: work on this first” above your notes{d.chosen !== undefined ? '' : namedAll(d.summary, laps.rows).length ? ', as your line says' : ', where your tip is'}.{ask && d.chosen !== undefined ? ' Press Send again, or choose another.' : ''}</p> : ask && (count || spoken) ? <p class="rw-ask" role="alert">Where should {q.lap.author.name} begin? Choose a corner, then send.</p> : null}
         <div ref={chips} class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ chosen: n })}>C{n}</button>)}</div>
       </section>
-      {/* Under what is said of all of it: from the last note to that sentence were 13 stops by the keyboard. */}
-      {props.was ? null : list}
       {/* The button alone stays in sight. With what to begin with it was 200 points high, came with the first letter and lay over the field one was typing in: three of three wrote blind (SRV-101 at a desk). */}
       <div class="rw-send"><button type="button" class="k-btn primary big wide" disabled={(!count && !spoken && !props.was?.spoken) || busy || !laps.rows.length} onClick={(e) => void asMe(e.currentTarget, go)}>{props.was ? 'Save the changes' : count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>{props.was ? <button type="button" class="k-btn wide" onClick={() => { void forget(changing(props.was!)); props.onLeave!() }}>Leave it as it was</button> : null}</div>
+      {/* After all that is still to be pressed: from the last note to Send were 11 stops by the keyboard, past each note's buttons. */}
+      {props.was ? null : list}
     </div>
   )
 }

@@ -25,7 +25,7 @@ import { MAX_LAPS } from './types'
 import './Tray.css'
 
 const failed = (x: unknown): void => void toast(lineOf(x), { bad: true }), actions = soon(() => import('../community/actions')), menu = soon(() => import('./TrayMenu'))
-const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
+const act = (st: Studio, id: string, from: HTMLElement): void => { const w = attachOf(st, id === 'review'); if (w) void actions().then((m) => m.action(id)?.run(w, from)).catch(failed) }
 /** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
 export function Setups(props: { st: Studio }) {
   const { st } = props, [open, set] = useState(false), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
@@ -99,7 +99,7 @@ export function Share(props: { st: Studio; phone?: boolean }) {
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {photo}{clip}
-      {slots.some((x) => x.post.mine && !x.local && !x.post.source) ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
+      {slots.some((x) => x.post.mine && !x.local && !x.post.source) ? <button type="button" class="k-icon-btn" data-lit aria-label="Ask for a review" title="Ask for a review" onClick={(e) => act(st, 'review', e.currentTarget)}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
     {/* Whose time is lost here is another's: all three coaches pressed the bubble for it, which asks about a lap of one's own. */}
     {import.meta.env.VITE_ONLINE && pupil ? <a class="k-btn cs-review" href={to.review(`lap:${pupil.key}`)}><Icon name="eye" size={20} />Review {pupil.post.author.name.split(' ')[0]}’s lap</a> : null}

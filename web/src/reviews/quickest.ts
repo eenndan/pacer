@@ -17,9 +17,10 @@ async function quickest(lap: LapPost, vs: LapPost | null): Promise<Quickest | nu
 }
 /** "Hana Weiss, the quickest here"; of the reader's own lap "you, ...". */
 export const whomSaid = (q: Pick<Quickest, 'lap' | 'first'>): string => `${q.lap.mine ? 'you' : q.lap.author.name}, the quickest ${q.first ? '' : 'other driver '}here`
-export function useQuickest(lap: LapPost, vs: LapPost | null): Quickest | null {
-  const [got, set] = useState<Quickest | null>(null)
-  useEffect(() => { let on = true; set(null); void quickest(lap, vs).then((q) => { if (on) set(q) }, () => {}); return () => { on = false } }, [lap.id, vs?.id])
+/** Undefined: it is still looked for. */
+export function useQuickest(lap: LapPost, vs: LapPost | null): Quickest | null | undefined {
+  const [got, set] = useState<Quickest | null | undefined>(undefined)
+  useEffect(() => { let on = true; set(undefined); void quickest(lap, vs).then((q) => { if (on) set(q) }, () => { if (on) set(null) }); return () => { on = false } }, [lap.id, vs?.id])
   return got
 }
 /** As a name in a row: the first of it. */

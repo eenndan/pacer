@@ -56,7 +56,7 @@
 @media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }
 /* Sending it is in sight: the column scrolls by itself, and a coach left thinking that it had gone (SRV-101). The column ends with the window also under the page's head. What is typed in stands clear of it. */
 @media (min-width: 1101px) { .rw-send { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin-inline: -2px; padding: var(--s3) 2px var(--s4); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); } .rv-side { scroll-padding-bottom: 6rem; } .rw :is(textarea, input) { scroll-margin-bottom: 6rem; } }
-.rl-q { flex: none; min-width: 88px; color: var(--fg-2); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; } .rl-q > small, .rl-s > small { margin-right: 4px; font-size: 12px; font-weight: 450; color: var(--fg-2); }
+.rl-q { flex: none; min-width: 88px; color: var(--fg-2); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; } .rl-q.loss { color: var(--loss); font-weight: 700; } .rl-q > small, .rl-s > small { margin-right: 4px; font-size: 12px; font-weight: 450; color: var(--fg-2); }
 @media (max-width: 480px) { .rl-row { flex-wrap: wrap; row-gap: 0; padding-block: 6px; } .rl-q { order: 9; flex: 1 0 100%; text-align: left; padding-left: 42px; line-height: 20px; } }
 .rw-chip > select { appearance: none; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; } .rw-chip > .k-icon:last-child { color: var(--fg-2); }
 .rv-went { display: flex; align-items: center; gap: 6px; margin: 0; }

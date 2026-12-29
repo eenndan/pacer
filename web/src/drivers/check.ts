@@ -71,6 +71,7 @@ same(waiting([x('ask', false, 12, 'me'), x('ask', true, 3, 'them')], [t('Hm?')])
   same([cornersAt(s, { atM: 60 }), cornersAt(s, { atM: 51 }), cornersAt(s, { atM: 53, toM: 90 }), cornersAt(s, { atM: 20, toM: 130 }), cornersAt(s, { atM: 105 })], [[2], [1], [2], [1, 2, 3], []], 'the corner that was looked at, and not its neighbour') }
 const rows = [1, 2, 9].map((n) => ({ n })), at = (tips: number[], summary = '', chosen?: number, itself: number[] = []) => beginsAt({ tips: [...tips.map((corner) => ({ corner, said: true })), ...itself.map((corner) => ({ corner }))], summary, chosen }, rows)
 same(namedAll('Turn 2, then C9, and T2 again, corner 12', rows), [2, 9], 'the corners words name, each once, and none that is not there')
+same([namedAll('Leave the corner 9 km/h quicker', rows), namedAll('Out of the corner 1.5 s', rows), namedAll('In corner 9 kerb', rows), namedAll('Turn 2, more', rows)], [[], [], [9], [2]], 'a speed or a time after the word is no corner')
 same([at([]), at([1]), at([1, 1]), at([1, 2]), at([1], '', 9)], [null, 1, 1, null, 9], 'by the tips, or by what was pressed')
 same([at([], '', undefined, [2]), at([1], '', undefined, [2]), at([], 'Turn 2 first', undefined, [2])], [null, null, 2], 'a tip where the page began says nothing by itself, and is one all the same')
 same([at([], 'Turn 2 was perfect'), at([2, 1], 'Turn 2 first'), at([1], 'Turn 2 first'), at([1], 'C2 and C9'), at([1], 'Well driven')], [null, 2, null, null, 1], 'by the line, where a tip stands')
