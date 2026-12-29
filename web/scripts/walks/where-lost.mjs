@@ -1,5 +1,5 @@
 // "Where do I lose it?" (SRV-104.26): eight of twelve asked it of Compare, and read "Nothing for you to try. No corner stands out". Loaded by ../smoke.mjs, which says how to run them.
-import { expect, PHONE } from '../smoke-kit.mjs'
+import { expect, PHONE, until } from '../smoke-kit.mjs'
 
 const flat = (t) => t.replace(/\s+/g, ' ').trim()
 
@@ -127,8 +127,8 @@ export default {
     await on('button', 'Ask for a review').first().click()
     const ask = page.getByRole('dialog').getByRole('textbox', { name: 'Your question' })
     await ask.waitFor()
-    await page.waitForTimeout(300)
-    expect(await caret(ask), 'the question has no caret')
+    await until(page, () => document.activeElement.matches('dialog textarea, dialog input'), 'the question has no caret')
+    expect(await caret(ask), 'the caret is in another field')
     await page.keyboard.press('Escape')
     await on('dialog', 'Ask for a review').waitFor({ state: 'detached' })
     await on('button', 'Send').first().click()
@@ -136,8 +136,8 @@ export default {
     await page.keyboard.type('Velvet', { delay: 60 })
     const who = on('dialog', 'Send to').getByRole('searchbox')
     await who.waitFor()
-    await page.waitForTimeout(500)
-    expect(await who.inputValue() === 'Velvet' && await caret(who), `looked for: "${await who.inputValue()}"`)
+    await until(page, () => document.activeElement.matches('input[type="search"]') && document.activeElement.value === 'Velvet', 'what was typed is not looked for')
+    expect(await caret(who), 'the caret is in another field')
   },
   // The Enter that opened a conversation is still down as its field comes: held, it sent the draft that stood there. And who has gone on by Tab stays where they are; a new message can be typed.
   'enter-held-sends-nothing': async ({ page, go, on }) => {
@@ -157,14 +157,13 @@ export default {
     await page.getByRole('dialog').locator('button[type=submit], .nm-foot button').first().click()
     const new_ = page.getByRole('textbox', { name: 'Message to Velvet Vole' })
     await new_.waitFor()
-    await page.waitForTimeout(500)
-    expect(await new_.evaluate((e) => e === document.activeElement), 'a new message has no caret')
+    await until(page, () => document.activeElement.getAttribute('aria-label') === 'Message to Velvet Vole', 'a new message has no caret')
   },
   'a-phone-waits-to-be-typed-in': { as: PHONE, walk: async ({ page, go }) => {
     await go('?social-as=marshal_mallow#/messages/th-rival')
     const field = page.getByRole('textbox', { name: /^Message to / })
     await field.waitFor()
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(500)   // nothing is to come: a caret, which a phone does not get
     expect(!(await field.evaluate((e) => e === document.activeElement)), 'the keyboard opens over the conversation')
   } },
   // Said in words, not left to be put together (SRV-104.34): what the other does through several corners of which none is lost by itself; that they are quicker nowhere, and where they may be; what a coach may tell them.
