@@ -161,8 +161,8 @@ interface Raw { was: string; /** What is to be read of it; null: of which heat i
 const flat = (x: string): string => x.replace(/\s+/g, ' ').trim(), plain = (x: string): Raw => ({ was: flat(x), is: flat(x) })
 const CLOCK = "(?:\\d{1,2}[:.'])?\\d{1,3}[.,]\\d{1,3}", NOT = 'DN[SFQ]|DSQ|DQ|N[CT]'
 /** In place of a time: nothing, a dash, or why there is none. */
-const NONE = new RegExp(`^(?:|[-–—]+|${NOT})$`, 'i'), SKIP = new RegExp(`[\\s;,|](?:${NOT})$`, 'i')
-const ROW = new RegExp(`^(.*?)((?:[\\s;,|]+(?:${CLOCK}(?:\\s?s)?|${NOT}|[-–—])(?=[\\s;,|]|$)){2,})$`, 'i'), LAST = new RegExp(`^(.*?)[\\s;,|]+${CLOCK}\\s*s?$`)
+const NONE = new RegExp(`^(?:|[-–—]+|${NOT})$`, 'i'), SKIP = new RegExp(`[\\s;,|](?:${NOT})$`)   // in capitals: "Kim Dq" is somebody
+const ROW = new RegExp(`^(.*?)((?:[\\s;,|]+(?:${CLOCK}(?:\\s?s)?|${NOT}|[-–—])(?=[\\s;,|]|$)){2,})$`), LAST = new RegExp(`^(.*?)[\\s;,|]+${CLOCK}\\s*s?$`)
 const lapIn = (c: string): boolean => msOf(c.replace(/\s*s$/, '')) !== null
 /** A table whose cells are parted by something: then a cell is where it is, also after an empty one. */
 function cellsIn(text: readonly string[]): { lines: { was: string; head: string; at: (string | undefined)[] }[]; table: Table } | null {
@@ -177,7 +177,7 @@ function cellsIn(text: readonly string[]): { lines: { was: string; head: string;
 }
 /** Without anything between them but spaces: as many as the longest line has, or it cannot be said which one is missing. One line of a list that has two is an odd line, and no table. */
 function tokensIn(text: readonly string[]): ReturnType<typeof cellsIn> {
-  const raw = text.map((x) => { const was = flat(x), l = was.replace(GAP, ''), m = ROW.exec(l), at = m ? [...m[2]!.matchAll(new RegExp(`(?:${CLOCK}|${NOT}|[-–—])(?=\\s?s?(?:[\\s;,|]|$))`, 'gi'))].map((c) => c[0]) : [], laps = at.filter(lapIn).length; return { was, head: m ? m[1]! : l, at, laps, holes: /[;,|]\s*[;,|]/.test(x), more: laps > 1 || (laps > 0 && at.some((c) => new RegExp(`^(?:${NOT})$`, 'i').test(c))) } })
+  const raw = text.map((x) => { const was = flat(x), l = was.replace(GAP, ''), m = ROW.exec(l), at = m ? [...m[2]!.matchAll(new RegExp(`(?:${CLOCK}|${NOT}|[-–—])(?=\\s?s?(?:[\\s;,|]|$))`, 'g'))].map((c) => c[0]) : [], laps = at.filter(lapIn).length; return { was, head: m ? m[1]! : l, at, laps, holes: /[;,|]\s*[;,|]/.test(x), more: laps > 1 || (laps > 0 && at.some((c) => new RegExp(`^(?:${NOT})$`).test(c))) } })
   const more = raw.filter((x) => x.more), timed = raw.filter((x) => x.laps || LAST.test(x.head))
   if (!more.length || more.length * 2 < timed.length || (more.length === 1 && timed.length > 1)) return null
   const n = Math.max(...more.map((x) => x.at.length)), whole = more.find((x) => x.at.length === n && x.laps === n) ?? more.find((x) => x.at.length === n)!

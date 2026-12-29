@@ -71,3 +71,4 @@ assert.deepEqual(col('1\t12\tHana\t44.9\t43.512\t\n2\t8\tMilo\t45\t44.105\t+0.59
 assert.deepEqual([cols('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593'), col('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593')[0]], [null, ['12 Hana 43512', '8 Milo 44105']])
 assert.deepEqual(col('1 12 Hana 43.512\n2 8 Milo 44.105 0.593\n3 7 Bo 44.2 0.7')[0], ['12 Hana 43512'])
 assert.deepEqual([one('12 Hana DNS 43.5'), cols('12 Hana - 43.5\n8 Milo 44.1')], ['bad', null])
+assert.deepEqual([one('12\tAda dq\t43.5'), one('12 Ada nc 43.5'), one('12 Kim Nt\n8 Bo dns')], ['12|Ada dq|43500', '12|Ada nc|43500', '12|Kim Nt|0 8|Bo dns|0'])   // names, too
