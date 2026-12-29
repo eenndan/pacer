@@ -20,6 +20,8 @@ import { iconPlugin } from './scripts/icon-plugin.mjs'
 import { namesPlugin } from './scripts/names-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { shortPlugin } from './scripts/short-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { trimPlugin } from './scripts/trim-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -64,7 +66,8 @@ export default defineConfig({
   // The workers of films are of this build, and share its files (SRV-96).
   // What one file lends another has one name in both (SRV-104.39).
   // Five signs of a file's content in its name, and not seven (SRV-100).
-  plugins: [workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), namesPlugin(), shortPlugin(), swPlugin(), cspPlugin()],
+  // What of the film library nothing here can reach is left out (SRV-100).
+  plugins: [trimPlugin(), workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), namesPlugin(), shortPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
