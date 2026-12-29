@@ -357,7 +357,7 @@ async function deployed() {
   const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.endsWith('.bin') ? '' : u.startsWith('core') ? 'wasm' : 'javascript'])
   const film = readdirSync(join(copy, 'assets')).filter((f) => /^demo-.*\.mp4$/.test(f)).map((f) => `assets/${f}`)   // the one file that is not kept (WEB-176)
   return { ...own, assets, files, film,
-    /** The first version is kept whole: until then there is nothing of it but what the server has. */
+    /** On the quick line this machine is to itself; on a slow one it is not kept (sw-slow-line). The first version is kept whole: until then there is nothing of it but what the server has. */
     kept: (page) => until(page, async () => {
       if (!navigator.serviceWorker.controller) return false
       const n = JSON.parse((await (await fetch('./sw.js', { cache: 'no-store' })).text()).match(/const MANIFEST = (\[.*?\])\n/)[1]).length
@@ -897,6 +897,28 @@ const cases = {
       return `asked in the middle of ${held} changes of three, the new versions were in charge after ${took.join(', ')} s; the page's own files still come`
     } finally {
       await page.context().close()
+      own.server.kill()
+    }
+  },
+
+  // SRV-99. On a slow line the app is not put by; Settings says so, and who asks for it there has it.
+  async 'sw-slow-line'() {
+    if (browserName !== 'chrome') return 'only Chrome has a line here that can be made slow'
+    const own = await deployed(), page = await newPage(own.url), context = page.context(), line = await context.newCDPSession(page), at = (mbit) => line.send('Network.emulateNetworkConditions', { offline: false, latency: mbit ? 150 : 0, downloadThroughput: mbit ? (mbit * 1e6) / 8 : -1, uploadThroughput: -1 })
+    try {
+      await at(1.6)
+      await page.goto(own.url + '#/me?privacy')
+      await until(page, () => Number(localStorage.getItem('pacer.line.slow')) > 0, 'the line was not found to be slow')
+      expect(await page.evaluate(async () => !(await navigator.serviceWorker.getRegistration()) && !(await caches.keys()).length), 'it was put by on a slow line')
+      const said = page.locator('.st-line', { hasText: 'Works offline' })
+      expect(/Not yet/.test(await said.innerText()), 'Settings does not say that it is not kept')
+      await at(0)
+      await said.getByRole('button', { name: 'Get it now' }).click()
+      await own.kept(page)
+      await said.getByLabel('On').waitFor()
+      return 'at 1.6 Mbit/s nothing is put by, and Settings says so; asked for there, all of it is'
+    } finally {
+      await context.close()
       own.server.kill()
     }
   },
