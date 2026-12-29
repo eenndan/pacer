@@ -1,6 +1,6 @@
 # What a real release of the online app would take
 
-**Nothing here is deployed, and nobody has carried out any of this.** There is no account, no domain, no cost and no real user: the server runs on one Mac
+**Nothing here is deployed.** What needs no account was walked from an empty folder; what needs one nobody has tried. There is no account, no domain, no cost and no real user: the server runs on one Mac
 ([server/README.md](../server/README.md)). Whether that ever changes, and when, is the owner's decision alone. This is a checklist to decide with.
 
 Prices and limits were read on developers.cloudflare.com on **2026-12-25** and change; read them again before deciding. What is marked *estimate* is ours.
@@ -8,11 +8,14 @@ The legal points say what has to be settled, not how: that takes somebody who is
 
 ## The way through
 
-Every step in its order, for somebody who never ran a server; the sections after it say why, and what else there is to know. Walked on **2026-12-28** from an empty folder, as far as that goes without an account (SRV-102): what is marked **here** was
+Every step in its order, for somebody who never ran a server; the sections after it say why, and what else there is to know. Walked on **2026-12-28** from an empty folder, and on **2026-12-29** once more by somebody who had only this text, through an update and back, as far as that goes without an account (SRV-102): what is marked **here** was
 typed and answered as it says. What is marked **theirs** needs the account, and nobody has tried it: the commands are those of wrangler 4.177, the program from Cloudflare that comes along in step 1. Where one of them answers something else than it says here, stop and read it; none of them has to be hurried.
 
-What the words mean: the *Worker* is our program on their machines. The *database* (D1) has everything but the films and pictures; those are in the *bucket* (R2). A *migration* is one step in which the database gets its tables, in the order of their numbers. The *terminal* is the window commands are typed into.
+What the words mean: the *Worker* is our program on their machines. The *database* (D1) has everything but the films and pictures; those are in the *bucket* (R2). A *migration* is one step in which the database gets its tables, in the order of their numbers. The *terminal* is the window commands are typed into. A *passkey* is signing in by fingerprint, face or the lock of one's phone, in place of a code.
 What you need: a Mac or Linux with `git` and Node 22.19 or later (`node --version` says which), an evening (not counting what others are waited for: the texts, the address, more mails), and for the real thing the three decisions that no program can take: who answers for the data, the terms and privacy text, and the least age (sections 1 and 6).
+**On a Mac**: macOS 13.5 or later. Node comes from nodejs.org (the file that ends in `.pkg`, "LTS") or, if you have Homebrew, by `brew install node`: one of the two, not both. Where the Mac asks at the first `git` whether to install the command line developer tools: yes, and when that is done the last three lines of step 1 again.
+
+**Only want it on your own machine?** Steps 1 and 2 are all of it. A newer version later: [A server of your own, brought up to date](#a-server-of-your-own-brought-up-to-date).
 
 ### All that you decide, type and pay
 
@@ -48,19 +51,21 @@ Everything that comes up in steps 1 to 11, in one place, before you begin; the n
 **What becomes public**, and when. Before step 6 the terms and the privacy text, **with the name and address in it**. With step 3 that the domain is taken (Cloudflare keeps your name and address out of the public register where the ending allows it: look at it before you pay). With step 7 the address of each copy, `try.` too, in the public lists of certificates: whoever finds it can open the page and make an account. From then on the `contact` address, and what
 is put in: **a new lap, its film and its place are for everybody unless its driver chooses otherwise** (your own first one too), and a club, with its people and planned days, can be read without an account ([OWNER-CHOICES.md](OWNER-CHOICES.md), 3 and 5). Not public: the sheet, the secret, the database, films that are not shared for everybody.
 
-**1. The program on your machine** (here; five minutes). In the terminal, in a folder of your own that is not on the Desktop, nor in Documents, iCloud Drive, Google Drive or another that a program carries to the cloud: later everybody's messages lie in it, and what such a program does to a database that is open nobody has tried. A space or an umlaut in its name does no harm:
+**1. The program on your machine** (here; five minutes). The first two lines make a folder of your own and go into it; it may be another, but not on the Desktop, nor in Documents, iCloud Drive, Google Drive or another that a program carries to the cloud: later everybody's messages lie in it, and what such a program does to a database that is open nobody has tried. A space or an umlaut in its name does no harm:
 
 ```
+mkdir ~/pacer-home
+cd ~/pacer-home
 git clone --branch web/main https://github.com/eenndan/pacer.git pacer-release
 cd pacer-release/web && npm install
 cd ../server && npm install
 ```
 
-`npm install` may say in yellow that install scripts were blocked or are not covered: none is needed. **On a Mac**: macOS 13.5 or later. Where it asks at the first `git` whether to install the command line developer tools: yes, then the line again. Node comes from nodejs.org (the file that ends in `.pkg`, "LTS") or, if you have Homebrew, by `brew install node`: one of the two, not both.
+`npm install` may say in yellow that install scripts were blocked or are not covered: none is needed.
 
-From now on **every command is typed in this folder, `pacer-release/server`**. wrangler may recommend another program, `cf`: it is not needed.
+From now on **every command is typed in this folder, `pacer-release/server`**. In a new terminal, tomorrow too, first: `cd ~/pacer-home/pacer-release/server`. wrangler may recommend another program, `cf`: it is not needed.
 
-**2. See it run** (here; two minutes, free): `npm run dev`. For a minute and a half there is nothing or yellow warnings, which do no harm, here and later; when it says "Ready on" open http://localhost:8787. Invented drivers, nobody else can reach it. Ctrl+C ends it. Then what may go wrong later, made to happen: `npm run trouble`, four minutes. Its own lines begin with `ok`.
+**2. See it run** (here; two minutes, free): `npm run dev`. For a minute and a half there is nothing or yellow warnings, which do no harm, here and later; when it says "Ready on" open http://localhost:8787. Invented drivers, nobody else can reach it. To sign in, any invented mail address will do: no mail is sent, the page shows the code itself. What you make there is still there after the next start. Ctrl+C ends it. Then what may go wrong later, made to happen: `npm run trouble`, four to five minutes. Its own lines begin with `ok`.
 The last one says that it was all of it. If one begins with `FAIL` here, or in step 8, go no further with this version (in step 6 it is only a line of the sheet that wants another answer): show that line to whoever makes the versions, which is Claude in this repository.
 
 **3. The account** (theirs). At dash.cloudflare.com: an account that belongs to whoever answers for the data, two-factor sign-in, a second person who can get in; the plan **Workers Paid, $5 a month**; a **domain** (Domains, Register; what it costs depends on its ending, a year at a time; one you have already is moved there by "Add a domain", **with the website and the mail that are on it**: they go on only if every entry of the old place is taken along. A new domain, used for nothing else, spares you that). It asks for a card.
@@ -76,11 +81,11 @@ npx wrangler r2 bucket create pacer-media --jurisdiction eu
 npx wrangler email sending enable your.domain
 ```
 
-If the second says that R2 is not enabled: in the dashboard, R2, enable it (it may ask for the card once more), then again. If the first two ask whether to write into `wrangler.jsonc`: no. The first prints a `database_id`: the next step wants it. The third takes the domain up for mail and puts what is needed for it into the domain; `npx wrangler email sending dns get your.domain` shows it. 3,000 mails a month are in the plan, then $0.35 a thousand.
+If the second says that R2 is not enabled: in the dashboard, R2, enable it (it may ask for the card once more), then the second line again, and it alone. If the first two ask whether to write into `wrangler.jsonc`: no. The first prints a `database_id`: the next step wants it. The third takes the domain up for mail and puts what is needed for it into the domain; `npx wrangler email sending dns get your.domain` shows it. 3,000 mails a month are in the plan, then $0.35 a thousand.
 A new account may send few a day: ask Cloudflare for more before you invite people (in the dashboard, under Email or by a support ticket), for without its code nobody gets in.
 
 **6. The sheet** (here; two minutes). `npm run release -- new pacer` makes `.release/pacer.json`, with a line that explains each thing. Fill it in with a text editor (between the quotation marks, which must stay straight ones; the age without any). The folder's name begins with a dot, so the Finder hides it: on a Mac `open -e .release/pacer.json` opens it, then `npm run release -- check pacer`.
-**As an exercise, before there is an account**: `npm run release -- new exercise`, and in it any address you might take, any two pages of yours for the texts, and a `databaseId` that `node -p "crypto.randomUUID()"` makes up; delete `.release/exercise.*` afterwards.
+**As an exercise, before there is an account**: `npm run release -- new exercise`, and in it any address you might take, any two addresses for the texts (nothing opens them), and a `databaseId` that `node -p "crypto.randomUUID()"` makes up. At the end it says that this was the exercise, and prints no commands. Afterwards: `rm .release/exercise.*`.
 It names each line that will not do. Where all will, it makes the settings for Cloudflare, builds the page, packs both as they would be sent, starts them **on your machine** with an empty database, looks at them as a stranger would, and prints the commands of step 7. It sends nothing, and there is no secret in either file. The folder `.release` is not
 in git: keep a copy of the sheet.
 
@@ -92,19 +97,19 @@ npx wrangler deploy --config .release/pacer.wrangler.json
 npx wrangler secret put CODE_KEY --config .release/pacer.wrangler.json
 ```
 
-The first makes the tables, more than fifty steps; it lists them and asks whether to go on: yes. If one fails, that one is undone and those before it stay: see "What goes wrong". The second sends the program; until everything it needs is there it answers "Pacer is not open yet." to everybody. The third asks for a secret: make one with `openssl rand -hex 32` in a second terminal, paste it (it shows as stars, or not at all), and **keep it where your passwords are**:
+The first makes the tables, more than fifty steps; it lists them and asks whether to go on: yes. If one fails, that one is undone and those before it stay: see "What goes wrong". The second sends the program; until everything it needs is there it answers "Pacer is not open yet." to everybody. The third asks for a secret: make one with `openssl rand -hex 32` in a second terminal, another for each of the two copies, paste it (it shows as stars, or not at all), and **keep it where your passwords are**:
 it is typed once, and never again with later versions.
 
 **8. Look** (theirs). `npm run release -- look https://your.address`: every line has to begin with `ok`. A new address takes some minutes. Where it says that something is missing, `npx wrangler tail --config .release/pacer.wrangler.json` in a second terminal, open the page once more, and read what stands after "missing".
-Then sign in with your own mail address, and choose your name. No code after five minutes: "What goes wrong", at "No codes arrive". **You are staff** by one line, with that name in it (it is the only way, and the first thing to do, for staff is who is told when something is wrong):
+Then sign in with your own mail address, and choose your name. No code after five minutes: "What goes wrong", at "No codes arrive". **You are staff** by one line, with your **Username** in it, not your name: as it stands behind the @, without the @ (it is the only way, and the first thing to do, for staff is who is told when something is wrong):
 
 ```
-npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "UPDATE users SET staff = 1 WHERE handle = 'yourname'"
+npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "UPDATE users SET staff = 1 WHERE handle = 'yourusername'"
 ```
 
-Reload, open Settings, Reports, Server: "The clean-up has never run" goes within half an hour, the line about the backup after step 9.
+Reload, open Settings. **There has to be "Reports" now**; if there is not, the username was another one, and the line changed nobody without saying so. There, under Server: "The clean-up has never run" goes within half an hour, the line about the backup after step 9.
 
-**9. The first backup, read back** (theirs, and here): section 7, "Every day". Do it before the first guest, not after.
+**9. The first backup, read back** (theirs, and here): section 7, "Once, before the first", then "Every day". Do it before the first guest, not after.
 
 **10. Try it with two people** (theirs), on `pacer-try`, with two mail addresses and two phones. `npm run try` cannot do this for you: it signs in by name and writes into the database by itself, and out there neither is possible, on purpose. By hand, then:
 
@@ -117,9 +122,9 @@ Reload, open Settings, Reports, Server: "The clean-up has never run" goes within
 
 **The one for trying stays open to whoever finds it.** Where you do not want that between two versions: `npx wrangler delete --config .release/pacer-try.wrangler.json` takes the program and its address away, and the database and the films stay. To have it back: the last two commands of step 7, with a new secret (not tried).
 
-**11. Open it.** Steps 5 to 9 with `pacer`. Whoever has the address can make an account: there is no way yet to let in only who is invited ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2). For friends that will do; before you give it to strangers, sections 6 and 8. In the first week look at `#/staff?health` once a day.
+**11. Open it.** Steps 5 to 9 with `pacer`. Whoever has the address can make an account: there is no way yet to let in only who is invited ([OWNER-CHOICES.md](OWNER-CHOICES.md), 2). For friends that will do; before you give it to strangers, sections 6 and 8. In the first week look once a day at Settings, Reports, Server (your address with `/#/staff?health` behind it).
 
-**12. Every newer version**: a backup (section 7). Then `git pull`, `npm install` in `web` and in `server`, `npm run release -- check pacer-try`, and the first two commands of step 7 for `pacer-try`, look at it, and the same for `pacer`. **The migrations always before the deploy**: a program that is there before its tables answers "not open yet" until they are.
+**12. Every newer version**. Does it run on your own machine alone (step 2)? Then not this, but [A server of your own, brought up to date](#a-server-of-your-own-brought-up-to-date). For the copies at Cloudflare: a backup (section 7). Then `git pull`, `npm install` in `web` and in `server`, `npm run release -- check pacer-try`, and the first two commands of step 7 for `pacer-try`, look at it, and the same for `pacer`. **The migrations always before the deploy**: a program that is there before its tables answers "not open yet" until they are.
 
 ### What goes wrong
 
@@ -348,21 +353,35 @@ There are drafts of both, in plain words and held against the program ([DRAFT-PR
 
 There are two, and both are needed. **Time Travel** is theirs and there by itself: the database as it was at any minute of the last 30 days (Workers Paid), but in the same account, and without a single film. **A copy of your own** is somewhere else, and has the films.
 
-**Every day** (theirs, but for the third command). The copy has everybody's address and messages in it: on an encrypted disk (FileVault does), in no cloud folder, and none older than 30 days, for that is what is promised to whoever leaves (`COPIES_DAYS`, `server/src/leaves.ts`). Put your own date in place of the one here, in every line; once, before the first: `mkdir -p ~/pacer-copies/files`.
+The copy has everybody's address and messages in it: on an encrypted disk (FileVault does), in no cloud folder, and none older than 30 days, for that is what is promised to whoever leaves (`COPIES_DAYS`, `server/src/leaves.ts`).
+
+**`pacer` and `pacer-try` have a folder each**, `~/pacer-copies/pacer` and `~/pacer-copies/pacer-try`. Never the one's films into the other's folder: what the second does not have would be taken for deleted, and moved away. `pacer-copies` itself is called so for both.
+
+**Once, before the first** (theirs):
+
+1. The folder: `mkdir -p ~/pacer-copies/pacer/files`.
+2. *rclone* (rclone.org, free): wrangler cannot copy a bucket, and this can. On a Mac with Homebrew `brew install rclone`; else as it says there.
+3. A key for it: in the dashboard, R2, "Manage API tokens", a new one, **object read only**, for these two buckets alone, `pacer-media` and `pacer-try-media` (these two names stay as they are. The first time round, with `pacer-try`, `pacer-media` is not there yet: a new key when it is, and number 4 again). It shows an *access key id* and a *secret access key*, the second only once.
+4. In one line, with your account id (step 3) in place of `<account id>`, the `<` and `>` too, and the key in place of each `...`; without `.eu` for a bucket that is not in the EU:
+   `rclone config create r2 s3 provider=Cloudflare no_check_bucket=true access_key_id=... secret_access_key=... endpoint=https://<account id>.eu.r2.cloudflarestorage.com`
+   It keeps them in a file of its own on your machine.
+5. Whether it works: `rclone lsf r2:pacer-media --max-depth 1` lists some names, or nothing where there is no film yet, and no error.
+
+**Not tried here**: rclone is not on this machine, and the lines are from what is known of it and of Cloudflare.
+
+**Every day** (theirs, but for the third command). Put your own date in place of the one here, in the first three lines. **One after another, never all four at once**: the first asks whether to go on (yes), and would take the next lines for the answer. The fourth only when the third has ended with "It is good.":
 
 ```
-npx wrangler d1 export pacer --remote --config .release/pacer.wrangler.json --output ~/pacer-copies/2027-01-31.sql
-rclone sync r2:pacer-media ~/pacer-copies/files --backup-dir ~/pacer-copies/files-gone/2027-01-31
-npm run away -- ~/pacer-copies/2027-01-31.sql --files ~/pacer-copies/files --state ~/pacer-copies/look
+npx wrangler d1 export pacer --remote --config .release/pacer.wrangler.json --output ~/pacer-copies/pacer/2027-01-31.sql
+rclone sync r2:pacer-media ~/pacer-copies/pacer/files --backup-dir ~/pacer-copies/pacer/files-gone/2027-01-31
+npm run away -- ~/pacer-copies/pacer/2027-01-31.sql --files ~/pacer-copies/pacer/files --state ~/pacer-copies/look
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "INSERT INTO upkeep (k, v, at) VALUES ('backup', '{}', unixepoch() * 1000) ON CONFLICT (k) DO UPDATE SET at = excluded.at"
 ```
 
 - The first takes everything out of the database as text. **While it runs nobody else can ask the database anything**: at night, therefore. How long that is with much in it nobody has measured.
-- The second copies what is new among the films; what is no longer there goes into a folder of its own by that day, in case it was a mistake of ours. wrangler cannot copy a bucket. *rclone* (rclone.org, free) can, once it has a key: in the dashboard, R2, "Manage API tokens", a new one, **object read only**, this bucket alone. It shows an *access key id* and a *secret access key*, the second only once. Then, in one line:
-  `rclone config create r2 s3 provider=Cloudflare no_check_bucket=true access_key_id=... secret_access_key=... endpoint=https://<account id>.eu.r2.cloudflarestorage.com` (without `.eu` for a bucket that is not in the EU). It keeps them in a file of its own on your machine. To see whether it works: `rclone lsf r2:pacer-media --max-depth 1` lists some names.
-  What goes out costs nothing. **Not tried here**: rclone is not on this machine, and the lines are from what is known of it and of Cloudflare.
-- The third is what makes a backup of it: it reads the copy back **on your machine**, holds it against itself (whole, every row with what it hangs on, every film as long as it was, no row larger than Cloudflare takes back) and says how many drivers, laps, comments and clubs there are. Do they look right? `npm run dev -- --no-seed --port 8791 --state ~/pacer-copies/look` shows them. **Then delete that folder**,
-  and in `~/pacer-copies` whatever is older than 30 days, in `files-gone` too.
+- The second copies what is new among the films; what is no longer there goes into a folder of its own by that day, in case it was a mistake of ours. What goes out costs nothing.
+- The third is what makes a backup of it: it reads the copy back **on your machine**, holds it against itself (whole, every row with what it hangs on, every film as long as it was, no row larger than Cloudflare takes back) and says how many drivers, laps, comments and clubs there are. Do they look right? `npm run dev -- --no-seed --port 8791 --state ~/pacer-copies/look` shows them, at http://localhost:8791. **Then delete that folder**, or the next day's stops at it: `rm -r ~/pacer-copies/look`;
+  and in `~/pacer-copies/pacer` each `.sql`, and each folder in `files-gone`, whose day is more than 30 days ago. **Never `files` itself**: those are the films of today.
 - The fourth notes that there is one. Without it staff is told after 26 hours that there is none.
 
 **Kept with the copies**: `.release/pacer.json`, and the version that is out (`git log -1 --format=%h`). **Kept apart from them**, where your passwords are: `CODE_KEY`.
@@ -381,9 +400,9 @@ The time is that of the world's clock (UTC, the `Z` at its end): in central Euro
 **Back, all of it is lost** (theirs, tried here with the same two files): a new database and, where the files are gone too, a new bucket (step 5; where the old ones are still there, under other names, which go into the lines `database` and `bucket` of the sheet, and into the commands below), its `databaseId` in the sheet, `npm run release -- check`, and then, **in place of the first command it prints**, for the tables are in the copy already. The second line here brings in only what is newer than the copy, and says so if that is nothing:
 
 ```
-npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --file ~/pacer-copies/2027-01-31.sql
+npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --file ~/pacer-copies/pacer/2027-01-31.sql
 npx wrangler d1 migrations apply pacer --remote --config .release/pacer.wrangler.json
-rclone copy ~/pacer-copies/files r2:pacer-media
+rclone copy ~/pacer-copies/pacer/files r2:pacer-media
 npx wrangler deploy --config .release/pacer.wrangler.json
 npx wrangler secret put CODE_KEY --config .release/pacer.wrangler.json
 ```
@@ -420,18 +439,21 @@ A year of 20,000 drivers, 6.6 GB, takes `keep.mjs` two minutes each way (SRV-99,
 days, reviews, 231 files), was stopped, and its folder was saved by its `keep.mjs`, put back by today's and opened by today's server. The migrations then due (0078 to 0092) took 6 s. Every row and every value of every table was there, and 24 people, still signed
 in, had 404 answers and files as before, also after three rounds of the clean-up. With 157,592 rows it took as long. Run again by SRV-102 up to 0102, eleven migrations in 10 s: the same result. A migration that loses three comments and changes two messages is found by it. Run it again with the commit the running server is at, before each step to a newer one.
 
-**A server of your own that is in use, brought up to date** (SRV-102). **Not tried: your own folder.** Rehearsed on made-up folders of batches 58, 60, 63, 64 and 68, there and back, the last and the 60th on a real Mac too (one of GitHub's, macOS 15), and with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
+### A server of your own, brought up to date
+
+For a server on your own machine that is in use (SRV-102); it needs no account. In short: stop it, `git pull`, `npm run update`, start it. **Not tried: your own folder.** Rehearsed on made-up folders of batches 58, 60, 63, 64 and 68, there and back, the last and the 60th on a real Mac too (one of GitHub's, macOS 15), and on Linux with a browser that had the old app open, and walked by somebody who had only this text: nothing that was sent was lost. What is half written in an open page may go as it is loaded anew: send it
 first. **Who is posting a lap just then** loses nothing: the page says "The server doesn't answer", keeps the words, and "Post" again puts it there, once; a film that is being cut goes up by itself. Only a page that is closed meanwhile has no film for its lap, says so, and how to make it. The server is off for some minutes.
 
 1. Stop the server: Ctrl+C where it runs. Then, in the same folder: `git pull`. It takes what is new on the branch you are on (`git branch --show-current` names it: `web/main` if you began by step 1 above, `main` if you cloned without naming one). Where git says that your own changes would be overwritten: `git stash`, and again.
-2. In `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet: `git switch web/main`, `git pull`.
+2. In the same folder, `server/`: `npm run update`. It takes a copy, updates a second copy, opens that and looks at it, and only then touches yours. One to three minutes, longer with many films. Yellow warnings in between mean nothing: the last lines count. Where you changed files of the checkout, or are on no branch, it says so and stops before it begins. "Missing script: update": the branch you are on has it not yet: `git switch web/main`, `git pull`.
 3. **UP TO DATE**: go on with 4. **NOT UPDATED**: yours is as it was, and above it stands why; type the line it ends with, start the server, and the old version runs again.
 4. Start the server as you always do (`npm run dev`, with your `--port` if you use one). Then in every browser and on every phone: load the page anew, wait a minute, load it anew once more. The first time still shows the old app, which works meanwhile.
-5. Look for what you know: your laps, a film, your last message. Some things look different or stand elsewhere: `CHANGELOG.md` and `changes/` say what.
-6. **The way back**, for as long as the copy is there: stop the server, `npm run update -- back`, start it, and load the page anew twice as above. That first start takes a minute or two, and until then the page says that the server doesn't answer. Your folder is then as it was before step 2. **What was done since is not in it**: it is saved
-   beside the copy (`since-…`), but nothing brings the two together. So go back on the first days, or not at all.
+5. Look for what you know: your laps, a film, your last message. Some things look different or stand elsewhere. There is no short list yet of what is new in the app.
+6. **The way back**, for as long as the copy is there: stop the server, `npm run update -- back`, start it, and load the page anew twice as above. That first start takes up to two minutes, and until then the page says that the server doesn't answer. Your folder is then as it was before step 2. **What was done since is not in it**: it is saved
+   beside the copy, in a folder `since-…` whose name it says, but nothing brings the two together. So go back on the first days, or not at all.
+   To read in it, **once you are on the newer version again**: `node scripts/keep.mjs restore <that folder> --state ~/pacer-copies/look`, then `npm run dev -- --no-seed --port 8791 --state ~/pacer-copies/look` and http://localhost:8791; afterwards `rm -r ~/pacer-copies/look`.
 7. After a way back, before the next `git pull`: the `git switch …` it told you. Forgotten, git says "You are not currently on a branch".
-8. Each update makes a copy, `~/pacer-copies/update-<day>-<time>`, with everybody's address and messages: an encrypted disk, no cloud folder. Delete it, and older ones, once the new version has run for some days, 30 at most.
+8. Each update makes a copy, `~/pacer-copies/update-<day>-<time>`, with everybody's address and messages: an encrypted disk, no cloud folder. Delete it, and older ones, once the new version has run for some days, 30 at most. A `since-…` in it goes with it: read it before.
 9. Where the server was started with `--state <folder>`, both commands need it too: `npm run update -- --state <folder>`, `npm run update -- back --state <folder>`. Another disk for the copy: `--copies <folder>`.
 10. Never start the older version on a folder that the newer one has opened, but by the way back: there is no other.
 

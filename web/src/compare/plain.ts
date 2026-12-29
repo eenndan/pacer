@@ -57,6 +57,19 @@ export function times(lap: readonly number[], marks: readonly PlainMark[]): { pa
   const m = sorted(marks)
   return { parts: m.slice(1).map((b, i) => between(lap, m[i]!, b)), all: m.length > 2 ? between(lap, m[0]!, m[m.length - 1]!) : null }
 }
+/** The whole lap by hand, from Start to Finish, beside the other's; `d`: how much slower, s. null: one of the two is not marked. */
+export interface Took { s: number; off: number; mine: number; d: number }
+export function tookOf(lap: readonly number[], marks: readonly PlainMark[]): Took | null {
+  const a = marks.find((m) => m.id === 'start'), b = marks.find((m) => m.id === 'finish')
+  if (!a || !b) return null
+  const x = between(lap, a, b)
+  return { s: x.s, off: Math.ceil(x.off * 100 - 1e-6) / 100, mine: x.mine, d: x.s - x.mine }
+}
+/** Of the stretches between marks the one where most was lost, and whether that is more than the hand may be off by; null: none is slower. */
+export function worst(parts: readonly Between[]): { at: Between; sure: boolean } | null {
+  const [at] = [...parts].sort((p, q) => q.s - q.mine - (p.s - p.mine))
+  return parts.length > 1 && at && at.s > at.mine ? { at, sure: at.s - at.mine > at.off } : null
+}
 /** Rounded up: a figure that may be off is never said to be better than it is. */
 export const offSays = (s: number): string => `± ${(Math.ceil(s * 100 - 1e-6) / 100).toFixed(2)}`
 /** Two marks as far apart as no two laps of one track are: a lap too many, or another place. */

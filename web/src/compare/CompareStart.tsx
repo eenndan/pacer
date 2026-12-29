@@ -23,6 +23,7 @@ import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
 import { CardLink } from './PickCorner'
 import { soon } from '../kit/soon'
+import { goesOn } from './plainKept'
 import Choices from '../friends/Choices'
 import Ways from '../friends/Ways'
 import './CompareStart.css'
@@ -30,7 +31,7 @@ import './CompareStart.css'
 /** Where every card here leads. */
 soon(() => import('../pages/ComparePage'))
 
-const drivers = () => import('../drivers/Way')
+const drivers = () => import('../drivers/Way'), olds = () => import('./OldFilms')
 interface Pair { ref: LapPost; own: LapPost }
 const flat = <T,>(a: readonly (T | null | undefined)[]): T[] => a.filter((x): x is T => x != null)
 
@@ -86,6 +87,7 @@ export default function CompareStart() {
         <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
       <Later quiet load={drivers} with={{ at: undefined }} />
+      {goesOn().length ? <Later quiet load={olds} with={{}} /> : null}
       <Ways />
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
