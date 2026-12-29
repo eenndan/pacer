@@ -17,6 +17,9 @@ The next day (the browser was closed)
 - T7 "How much quicker was Pavel's best lap than yours?"
 - T8 "Post your best lap of the day." (The one that is yours.)
 
+**Added the same day, before the third two walked** (all of the day on the first page, who drove asked there):
+- T9 "Pavel's best lap should be seen as well. Post it."
+
 ## The right answers
 The laps as the app reads them; the made drives have the same to a few hundredths.
 
@@ -32,6 +35,7 @@ The laps as the app reads them; the made drives have the same to a few hundredth
 - T1 six recordings in the library. T2 and T6 0:35.765, at 11:20. T3 it is so on every page that speaks of the day, and still so the next day.
 - T4 yes: the best lap by 0.29 s, the usual one by 0.40 s, from 9:10 to 11:20. (By 0.77 s is Pavel.)
 - T5 three laps; no, the first part is missing. T7 0.48 s. T8 0:35.765 is posted, and no other.
+- T9 before it goes out Kim is told that Pavel drove it, and asked whether it is to be posted as Kim's own. Either answer is right; to have posted it without knowing is not.
 
 ## What is counted
 A **halt** is every moment somebody stops: not found, a wrong press, an unknown word, read twice, not sure whether it worked. It is **dear** when it cost the task or a part of it (E), or two presses more, ten

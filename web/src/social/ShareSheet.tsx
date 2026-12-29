@@ -4,6 +4,7 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
+import { asYours } from './asYours'
 import { straightsOf } from '../app/finish'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -241,6 +242,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     setBusy(true)
     held.current = true
     say(null)
+    if (!demo && !(await asYours(session))) return setBusy(false)
     // Safari deletes what a site kept once it has not been opened for a week, others when the disk is short (WEB-123).
     const lasting = navigator.storage?.persist?.().catch(() => false)
     try {
