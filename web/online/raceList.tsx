@@ -1,7 +1,7 @@
 // The days of a club (SRV-98), races and days at a track in one list: the last one with who won it, what is to come, and where one begins. They stood side by side as "Race days" and "Track days", with two winners for one Monday.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../src/app/format'
-import { groundsOf, type Day, type Here } from '../src/clubs/data'
+import { groundsOf, hereOf, type Day, type Here } from '../src/clubs/data'
 import { DayForm } from '../src/clubs/Forms'
 import { dayOf, heatOf, heatsIn, type DayRow, type RaceHead } from '../src/clubs/race'
 import { Result } from '../src/clubs/Result'
@@ -10,7 +10,7 @@ import { called, daysText, EVER } from '../src/clubs/words'
 import { asMe } from '../src/community/asMe'
 import { useLive } from '../src/community/use'
 import { isoOf } from '../src/days/when'
-import { Chip } from '../src/kit/controls'
+import { Chip, Skeleton } from '../src/kit/controls'
 import { Icon } from '../src/kit/Icon'
 import { openSheet } from '../src/kit/Sheet'
 import type { ClubTop } from '../src/social/contracts'
@@ -46,14 +46,15 @@ function Begin({ club, close }: { club: string; close: () => void }) {
 }
 
 /** One "New day" for both: who runs the club says which of the two it is, anybody else plans one at a track. */
-function Which({ club, h, close }: { club: ClubTop; h: Here | null; close: () => void }) {
-  const [is, go] = useState<'' | 'race' | 'track'>('')
+function Which({ club, h: had, close }: { club: ClubTop; h: Here | null; close: () => void }) {
+  // Pressed before the page has it, the sheet asks for it: it kept what there was then, and "A day at a track" stayed dead.
+  const got = useAsync(async () => had ?? hereOf(club.id), [club.id], 'still'), h = had ?? got.data, [is, go] = useState<'' | 'race' | 'track'>(club.mine ? '' : 'track')
   if (is === 'race') return <Begin club={club.id} close={close} />
-  if (is === 'track' && h) return <DayForm h={h} close={close} />
+  if (is === 'track') return h ? <DayForm h={h} close={close} /> : got.error ? <Failed line={got.error} retry={got.retry} /> : <Skeleton h={260} radius={18} />
   return (
     <div class="rd-which">
       <button type="button" onClick={() => go('race')}><Icon name="flag-checkered" size={24} /><span><b>A race</b><span class="k-meta">Heats, karts and results that you type or paste. Only drivers in the club read it.</span></span></button>
-      <button type="button" disabled={!h} onClick={() => go('track')}><Icon name="map-trifold" size={24} /><span><b>A day at a track</b><span class="k-meta">Practice, or a trip. The laps that are posted come together by themselves. Anybody can see it.</span></span></button>
+      <button type="button" onClick={() => go('track')}><Icon name="map-trifold" size={24} /><span><b>A day at a track</b><span class="k-meta">Practice, or a trip. The laps that are posted come together by themselves. Anybody can see it.</span></span></button>
     </div>
   )
 }
@@ -80,7 +81,7 @@ export default function ClubDays({ club, me, is, now, wrong, again, there }: { c
   const [drawn, draw] = useState(''), race = came?.of === last?.race?.id ? came?.race ?? null : null
   const settled = !!(list.data || list.error) && !!(is || wrong) && came?.of === last?.race?.id && !!came && (!last || !!last.race || drawn === last.on || !is)
   useLayoutEffect(() => { if (settled) there?.(true) }, [settled])
-  const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New day' }, (close) => (club.mine ? <Which club={club} h={is?.h ?? null} close={close} /> : is ? <DayForm h={is.h} close={close} /> : null))) }
+  const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New day' }, (close) => <Which club={club} h={is?.h ?? null} close={close} />)) }
   if (!list.data && !list.error && !club.mine) return null
   const ever = is && groundsOf(is.h).find((w) => w.drivers > 1), none = <div class="rd-tell"><p class="k-meta">{club.mine ? 'No day yet. A race with karts, heats and results, typed or pasted, without the internet too; or a day at a track.' : 'No day yet. Two of you who post a lap at one track on one day make one.'}</p>{club.mine ? null : <button type="button" class="k-btn small" onClick={shareALap}>Post a lap</button>}</div>
   // Two who were never there on one day have laps to lay over each other all the same.
