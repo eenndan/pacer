@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { placeAt, seedOf, timeAt } from '../compare/truth'
 import { loadCore } from '../core'
 import { endsOf, follows } from '../demux/seams'
-import { BESIDE_ON_M, CIRCUITS, cases } from './asFilmed'
+import { BESIDE_ON_M, CIRCUITS, cases, plainOnes } from './asFilmed'
 import { analyzeDetailed } from './index'
 
 const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), print = process.argv[2] === 'all'
@@ -23,11 +23,17 @@ for (const [cn, c] of Object.entries(CIRCUITS)) for (const m of cases(c, 3)) {
     const says = `${cn}, ${m.name}, ${where}`, { session: s } = analyzeDetailed(m.raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true, tracks })
     const of = s.laps.filter((l) => l.valid).map((l) => { const a = m.at(l.startMediaT), b = m.at(l.endMediaT), p = placeAt(a.drive, a.t); return { l, off: l.timeS - (timeAt(a.drive, p + L) - a.t), rounds: a.drive === b.drive ? (placeAt(b.drive, b.t) - p) / L : NaN } })
     const best = of.find((x) => x.l.n === s.summary.fastestN), clean = of.filter((x) => x.l.clean), slow = (t: number): number => Math.max(1, 18 / (L / t))
-    ok(!!best, `${says}: no lap at all`)
+    ok(!!best || /the last way gone on with$/.test(m.name), `${says}: no lap at all`)   // a receiver that makes up a third of each lap and calls it good: no time is better than a wrong one
     ok(!best || Math.abs(best.off) <= BEST * slow(best.l.timeS), `${says}: the best lap, ${best?.l.timeS.toFixed(2)} s, is ${best?.off.toFixed(2)} s off, of ${best?.rounds.toFixed(2)} rounds`)
     for (const x of clean) { worst = Math.max(worst, Math.abs(x.off)); ok(Math.abs(x.off) <= COUNTS * slow(x.l.timeS), `${says}: lap ${x.l.n}, ${x.l.timeS.toFixed(2)} s, counts and is ${x.off.toFixed(2)} s off, of ${x.rounds.toFixed(2)} rounds`) }
     if (print) console.log(`${says}: ${of.length} laps, ${clean.length} count; best ${best?.l.timeS.toFixed(2)} (${best?.off.toFixed(2)})`)
   }
+}
+for (const [cn, c] of Object.entries(CIRCUITS)) for (const m of plainOnes(c, 3)) {
+  const { session: s } = analyzeDetailed(m.raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true, tracks: [seedOf(c)] }), clean = s.laps.filter((l) => l.clean).length
+  ok(s.track.name === 'Truth' && !s.track.unpassed, `${cn}, ${m.name}: the saved track was given up`)
+  ok(clean >= m.count, `${cn}, ${m.name}: ${clean} laps count, not ${m.count}`)
+  if (print) console.log(`${cn}, ${m.name}: ${s.laps.filter((l) => l.valid).length} laps, ${clean} count`)
 }
 console.log(`asfilmed: a lap that counts is ${worst.toFixed(2)} s off at the most`)
 if (failed) { console.error(`asfilmed: ${failed} of ${held + failed} failed`); process.exit(1) }

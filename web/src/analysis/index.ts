@@ -80,7 +80,7 @@ export interface AnalyzeOptions {
   tracks?: readonly TrackSeed[]
   /** WEB-172: a Session that was opened before is told where its line was put then, and by which track: the track may have been saved,
    *  renamed or deleted since. */
-  home?: { name: string | null; line: Line } | undefined
+  home?: { name: string | null; line: Line; /** What was found of the track that lies there (Session.track). */ unlike?: string; unpassed?: string } | undefined
 }
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
@@ -245,7 +245,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       groundSpeed: f.speed2d })
     const origin = laps.centreOrigin()
     laps.setOrigin(origin)
-    let seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home?.name ? { name: opts.home.name } : null, unlike: string | undefined, unpassed: string | undefined
+    let seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home?.name ? { name: opts.home.name } : null, unlike = opts.home?.unlike, unpassed = opts.home?.unpassed
     /** The outlines of the quickest laps by the lines as they are now, of those that GPS followed all the way: over a gap the lap went straight on, and is of another shape. */
     const outlines = (most = 3): Shape[] => {
       const all: Shape[] = []
@@ -259,8 +259,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     /** How far this drive is from a saved track: any of its laps will do. null: it has none whole by the lines there are, and that says nothing. */
     const off = (t: TrackSeed): number | null => { const all = outlines(); return all.length ? Math.min(...all.map((o) => offBy(t.shape!, o))) : null }
     const steps = missingFixSteps(times)
-    /** The hole lies at one of its crossings, or what the receiver made up does. */
-    const unsure = (t: Float64Array): boolean => lapDropoutKinds(t, steps)[0] || [...made, ...roof].some(([a, b]) => [t[0]!, t[t.length - 1]!].some((x) => x > a && x < b))
+    /** It begins or ends in one of these stretches. */
+    const within = (t: Float64Array, of: readonly [number, number][]): boolean => of.some(([a, b]) => [t[0]!, t[t.length - 1]!].some((x) => x > a && x < b))
+    /** A hole lies at one of its crossings, or near it: its time may be right, but of several another is surer. */
+    const unsure = (t: Float64Array): boolean => lapDropoutKinds(t, steps)[0] || within(t, made) || within(t, roof)
     let line: Line
     try {
       if (opts.home) laps.setLines(line = opts.home.line)
@@ -275,8 +277,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         if (is) {
           seed = is; line = fitted(is)
           // A line that GPS never caught, or that is another layout's: another counts the laps, and none of them is of that track's times.
-          const sure = (): number[] => classifyLaps(laps).valid.filter((i) => !unsure(laps.lapColumns(i).t)), had = sure(), now = had.length
-          if (had.reduce((s, i) => s + laps.lap(i).timeS, 0) < (times[times.length - 1]! - times[0]!) / 2) { const own = guess(); if (better(sure().length, now)) { unpassed = is.name; seed = null; line = own } else line = fitted(is) }
+          const caught = (): number[] => classifyLaps(laps).valid.filter((i) => !within(laps.lapColumns(i).t, made)), had = caught(), now = had.length
+          if (had.reduce((s, i) => s + laps.lap(i).timeS, 0) < (times[times.length - 1]! - times[0]!) / 2) { const own = guess(); if (better(caught().length, now)) { unpassed = is.name; seed = null; line = own } else line = fitted(is) }
         } else { unlike = shaped[0]?.name; line = guess() }
       }
     } catch (e) {
@@ -321,8 +323,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners — over
     // the laps a chapter gap leaves, so the reference lap is never one timed across a gap.
     const sc = sessionCorners(valid.filter((i) => !gapLaps.has(i)), (i) => laps.lapColumns(i), (i) => info[i].timeS,
-      (t) => lapHasDropout(t, steps) || unsure(t) || made.some(([, b]) => b > t[0]! && b < t[t.length - 1]!), hasGap,
-      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i), unsure)
+      (t) => lapHasDropout(t, steps) || within(t, made), hasGap,
+      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i), unsure, (t) => within(t, made))
     // WEB-61: the laps a reader could expect counted (Session.valid_lap_ids ∪ excluded_lap_ids, the
     // excluded ones closed), which Quickest passes reports "not counted" when no grid row has them.
     const expectedLaps = [...new Set([...valid, ...[...reasons.keys()].filter((i) => i + 1 < info.length)])]
@@ -349,7 +351,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // Session.lap_warnings: the chapter gap wins (it says why the time is wrong), then the
       // off-line sentence over the dropout one.
       if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
-      if (off) lap.offLine = true
+      if (off || (drop && within(lc.t, made))) lap.offLine = true   // nor is one the best whose start or end the receiver made up
       if (drop && unsure(lc.t)) lap.unsure = true
       const cs = sc.corners?.stats.get(i)
       if (cs) lap.corners = cs

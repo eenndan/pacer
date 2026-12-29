@@ -79,7 +79,7 @@ export interface Lap {
   /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
    *  the other laps drive (the corridor test); absent on a clean or invalid lap. */
   excludedBy?: 'dropout' | 'off-line' | 'missing-chapter'
-  /** True when the lap left the line, even if a dropout also holds (an off-line lap may never be
+  /** True when the lap left the line, or begins or ends at a place that the receiver made up (SRV-100), even if a dropout also holds (an off-line lap may never be
    *  the best, not even when every lap is flagged); absent when it did not. */
   offLine?: boolean
   /** SRV-100: GPS was gone where it begins or ends, or had been made up until then; only on a lap that is not clean. */

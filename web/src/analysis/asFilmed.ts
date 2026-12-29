@@ -103,4 +103,19 @@ export function cases(c: Circuit, seed: number): Made[] {
   { const { drive, raw } = base(c, seed, 9, {}, { gps: 'GPS5' }); add('an older camera, 18 a second', c, drive, raw) }
   return out
 }
+/** Ordinary recordings that a rule for the others might make worse (second reader): so many laps have to count in each, and a saved track keeps its name. */
+export function plainOnes(c: Circuit, seed: number): (Made & { count: number })[] {
+  const out: (Made & { count: number })[] = [], L = c.length
+  const add = (name: string, count: number, f: (i: number, k: Col, lap: number, sinceS: number, d: Driven) => void, laps = 9): void => {
+    const { drive, raw } = base(c, seed, laps), t = Float64Array.from(raw.t)
+    out.push({ name, circuit: c, drive, count, at: (m) => ({ drive, t: m - LAG }), raw: each(raw, (i, k) => { const lap = Math.floor((placeAt(drive, t[i]!) - 170) / L); f(i, k, lap, t[i]! - timeAt(drive, 170 + lap * L), drive) }) })
+  }
+  const gone = (i: number, k: Col): void => { k.fix[i] = 0; k.dop[i] = 99.99 }, off = (i: number, k: Col, m: number): void => { k.lat[i]! += m / 111_200 }
+  add('a bridge three seconds after the line', 0, (i, k, _, s) => { if (s > 3 && s < 4.5) gone(i, k) })
+  add('three holes three seconds after the line', 6, (i, k, lap, s) => { if ([2, 4, 6].includes(lap) && s > 3 && s < 4.3) gone(i, k) })
+  add('the line missed on every third pass', 0, (i, k, lap, s, d) => { const to = timeAt(d, 170 + (lap + 1) * L) - timeAt(d, 170 + lap * L) - s; if ((lap % 3 === 0 && s < 0.7) || (lap % 3 === 2 && to < 0.7) || (lap % 3 === 1 && s > 15 && s < 16.2)) gone(i, k) })
+  for (const m of [18, 40]) { let had = false; add(`one fix ${m} m off`, 9, (i, k, lap, s) => { if (!had && lap === 3 && s > 12) { had = true; off(i, k, m) } }) }
+  add('for a moment 22 m off at one place of each lap', 9, (i, k, _, s) => { if (s > 22 && s < 22.6) off(i, k, 22) })
+  return out
+}
 export type { Circuit, Driven }

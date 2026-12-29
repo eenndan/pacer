@@ -4,10 +4,12 @@ import type { Columns } from '../core/index'
 import type { Fixes } from './signal'
 
 /** The same place to the last digit for so many fixes and so long, and driven at least so fast into it: no kart stands from 5 m/s between two fixes, and where one stands the place trembles. */
-const HELD = 5, HELD_S = 0.5, INTO = 5
-/** The place told on while the kart drives on: no fix. In a copy of `fix`; null: there is none such. */
+const HELD = 5, HELD_S = 0.5, INTO = 5, RHYTHM = 0.6
+/** The place told on while the kart drives on: no fix. In a copy of `fix`; null: there is none such, or that is how this recording is written: a new place once a second, and rows between. */
 export function held(f: Fixes): Uint8Array | null {
-  let out: Uint8Array | null = null
+  let out: Uint8Array | null = null, drives = 0, same = 0
+  for (let i = 1; i < f.lat.length; i++) if (f.speed3d[i]! >= INTO) { drives++; if (f.lat[i] === f.lat[i - 1] && f.lon[i] === f.lon[i - 1]) same++ }
+  if (same > RHYTHM * drives) return null
   for (let i = 1; i < f.lat.length; i++) {
     let j = i
     while (j < f.lat.length && f.lat[j] === f.lat[i - 1] && f.lon[j] === f.lon[i - 1]) j++
@@ -19,17 +21,19 @@ export function held(f: Fixes): Uint8Array | null {
 
 /** How far a fix may lie from the one before, m: what it says it drives, and more, and this. */
 const MORE_MS = 15, BY_M = 15
-/** So long before a leap the place was made up already, s. */
-const MADE_UP_S = 20
+/** So long before a leap the place was made up already, s; and a leap that has another so soon before it is the way back of a place that was off for a moment: made up is what lies between, and nothing before. Nor is
+ *  one by itself that is no longer than this: what it was out by before is little, and a lone fix that is off looks like it. */
+const MADE_UP_S = 20, FAR_M = 30
 /** Where the place leaps, by the lap's clock: the receiver went on by itself, and was wrong. As the stretches that are not to be believed. `joins`: where one file goes on
  *  from another by the film's clock, and between them one may be missing. */
 export function leaps(f: Fixes, t: ArrayLike<number>, joins: readonly number[] = []): [number, number][] {
-  const out: [number, number][] = [], k = Math.cos((f.lat[0]! * Math.PI) / 180)
+  const at: number[] = [], far: number[] = [], k = Math.cos((f.lat[0]! * Math.PI) / 180)
   for (let i = 1; i < f.lat.length; i++) {
     const dt = t[i]! - t[i - 1]!, m = 111_200 * Math.hypot(f.lat[i]! - f.lat[i - 1]!, (f.lon[i]! - f.lon[i - 1]!) * k)
-    if (dt < 1 && m > BY_M + (Math.max(f.speed3d[i]!, f.speed3d[i - 1]!) + MORE_MS) * Math.max(dt, 0.1) && !joins.some((j) => j > f.naive[i - 1]! - 1 && j < f.naive[i]! + 1)) out.push([t[i]! - MADE_UP_S, t[i]!])
+    if (dt < 1 && m > BY_M + (Math.max(f.speed3d[i]!, f.speed3d[i - 1]!) + MORE_MS) * Math.max(dt, 0.1) && !joins.some((j) => j > f.naive[i - 1]! - 1 && j < f.naive[i]! + 1)) { at.push(t[i]!); far.push(m) }
   }
-  return out
+  const near = (a: number | undefined, b: number | undefined): boolean => a !== undefined && b !== undefined && b - a < MADE_UP_S
+  return at.flatMap((x, i): [number, number][] => (near(at[i - 1], x) ? [[at[i - 1]! - 0.2, x]] : near(x, at[i + 1]) || far[i]! < FAR_M ? [] : [[x - MADE_UP_S, x]]))
 }
 
 /** Places on a lap, the share of them it has to pass again, how near and how far on, m. */
@@ -61,11 +65,11 @@ export function rounds(c: Pick<Columns, 'x' | 'y' | 'dist'>): number {
   return again.length < SAME * PLACES ? 1 : 1 + again[again.length >> 1]!
 }
 
-/** A saved line is given up where it counts no more than one lap in three of those that another does, and that one two at the least: one lap may lack for many reasons. */
+/** A saved line is given up where GPS caught no more than one lap in three by it of those that another counts, and that one two at the least: one lap may lack for many reasons. */
 const LAPS = 2, OF = 3
 export const better = (own: number, saved: number): boolean => own >= LAPS && own >= OF * saved
 
-/** Beside a hole in the sky neither a start line is put where there is another place for it, nor a crossing believed, s: before it longer, for the receiver goes on by itself for a while. So long is a hole, and so
+/** Beside a hole in the sky no start line is put where there is another place for it, and of laps that all have one, one that begins there is not the best, s: before it longer, for the receiver goes on by itself for a while. So long is a hole, and so
  *  many of them there are where a roof makes them, and not chance. */
 const BEFORE_S = 5, AFTER_S = 1.5, HOLE_S = 1, OFTEN = 3
 /** The stretches of a roof, by the lap's clock: those that were made up (`leaps`), and the holes with their edges. None where they are few. */
