@@ -41,6 +41,8 @@ import { to } from '../social/routes'
 import type { Tried, Thank as ThankView, Worked as WorkedView } from './Worked'
 import type { CameNow } from '../reviews/CameNow'
 import type { Came } from '../reviews/today'
+import { onKept } from '../community/store'
+import { LAST, lasts } from '../reviews/last'
 import { numberAt } from './numberAt'
 
 
@@ -115,28 +117,43 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), SEEN_MS)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
   const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView; Thank: typeof ThankView; can: (t: Tried) => boolean } | null>(null)
   useEffect(() => {
     let live = true
-    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked, Thank: m.Thank, can: m.thanks } : null) }).catch((e) => console.warn('[debrief]', e))
-    return () => { live = false }
+    // Once the page is seen: a style sheet that is asked for before its first frame holds that back until it has come over the line (SRV-96).
+    const t = setTimeout(() => { if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked, Thank: m.Thank, can: m.thanks } : null) }).catch((e) => console.warn('[debrief]', e)) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t) }
   }, [s, demo])
   // What a coach advised last, and what came of it: one figure of a corner, and no other one beside it (SRV-97.31).
-  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null)
+  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null), [room, setRoom] = useState(false)
   useEffect(() => {
-    let live = true, off = (): void => {}
-    setCame(null)
-    if (import.meta.env.VITE_ONLINE && !demo && !driver) void import('../reviews/CameNow').then((m) => { if (live) off = m.watch(s, (of) => setCame(of.length ? { of, View: m.CameNow } : null)) }).catch((e) => console.warn('[debrief]', e))
-    return () => { live = false; off() }
+    let live = true, off = (): void => {}, late: ReturnType<typeof setTimeout> | undefined
+    setCame(null); setRoom(false)
+    if (!import.meta.env.VITE_ONLINE || demo || driver) return
+    // Its room at once, where Home knows that something was advised here: it came seconds later, and what was being read moved away (SRV-96). An unnamed track may be the one; its clock comes later.
+    let seen = false
+    const known = (): void => void lasts.list().then((all) => { if (live && !seen) setRoom(all.some((x) => x.at < (s.stats?.report?.wall || Date.now()) && (!s.track.name || x.track === s.track.name))) }, () => {})
+    known()
+    const heard = onKept((names) => { if (names.includes(LAST)) known() })   // it was asked for while the recording was read (reviews/said.ts)
+    const t = setTimeout(() => { seen = true; void import('../reviews/CameNow').then((m) => {
+      if (live) off = m.watch(s, (of) => {
+        clearTimeout(late)
+        setCame(of.length ? { of, View: m.CameNow } : null)
+        // Which track it is may be found only now, and then there is something.
+        if (of.length || s.track.name || store.get().place?.s === s) setRoom(false); else late = setTimeout(() => setRoom(false), 4000)
+      })
+    }).catch((e) => { console.warn('[debrief]', e); if (live) setRoom(false) }) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t); clearTimeout(late); heard(); off() }
   }, [s, demo, driver])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   // Until it is said whether it rained, nothing came of anything.
   const its = came && !(before && before !== 'wait' && before.rain) ? came : null, of_ = its && its.of !== 'wait' ? its.of.filter((c, i) => !i || c.days.length) : [], nOf = (t: Tried): number | undefined => numberAt(s.corners!, t.c.pair!.here), rest = worked?.all.filter((t) => !of_.some((c) => c.here === nOf(t))) ?? [], thank = of_[0]?.state === 'moved' ? worked?.all.find((t) => nOf(t) === of_[0]!.here && worked.can(t)) : undefined
+  const space = room && !its && !(before && before !== 'wait' && before.rain)
   const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
@@ -241,8 +258,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}{driver ? `, driven by ${driver}` : ''}</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {before ? <SinceRun of={before} s={s} bare={its ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
-        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : null}
+        {before ? <SinceRun of={before} s={s} bare={its || space ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
+        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : space ? <section class="db-room" aria-busy="true" aria-label="Did it work?" /> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
@@ -297,6 +314,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   )
 }
 
+/** Its first frame is there, and it has come in (debrief.css db-in). */
+const SEEN_MS = 300
 /** Opens it over the page; `from` gets the focus back. */
 export function openDebrief(from: HTMLElement | null = null, /** To say where laps begin. */ line = false): void {
   const s = store.get().session
@@ -336,14 +355,17 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
 /** A recording this browser did not have opens on it (LibraryController.landing), whatever there is to say of it: the switch on it says that new ones do,
  *  and one at a known track with no corner to name, of an estimated clock or with a part missing did not (WEB-307; unlike the desktop's). The page says
  *  what is weak. Elsewhere than on the recording, or where the driver chose the analysis, a new best is one line. */
-export function land(s: Session): void {
-  if (store.get().session !== s || s.summary.fastestN === null) return
+/** True: it opens. */
+export function land(s: Session): boolean {
+  if (store.get().session !== s || s.summary.fastestN === null) return false
   const social = document.body.classList.contains('social')
-  if (!social && landsHere()) openDebrief()
+  const opens = !social && landsHere()
+  if (opens) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return opens
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
+  return opens
 }
 
 /** An unnamed track is looked for among those here (WEB-308); asked from here, for boot.ts has this one already. */

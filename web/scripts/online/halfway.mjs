@@ -41,11 +41,11 @@ try {
       let n = 0, dead = false, timer = 0
       const most = how.api === undefined ? Math.max(3, Math.round(good.n * how.share)) : Infinity
       await ctx.route('**/*', (r) => {
-        const is = r.request().url()
+        const is = r.request().url(), what = `${is.split('/').pop()}${is.includes('/api/') ? ` ${(r.request().postData() ?? '').slice(0, 60)}` : ''}`   // one address is asked many things
         if (is.startsWith('data:')) return r.continue()
         if (!timer && (n++ >= most || (how.api === 0 && is.includes('/api/')))) { dead = true; timer = setTimeout(() => { dead = false; for (const x of held) void x.abort().catch(() => {}) }, AWAY) }
-        if (!dead) { lost.delete(is); return r.continue() }
-        lost.add(is)
+        if (!dead) { lost.delete(what); return r.continue() }
+        lost.add(what)
         return how.hangs ? void held.push(r) : r.abort()
       })
       try {
@@ -62,7 +62,7 @@ try {
       } catch (e) { out.push(`could not be tried: ${e.message.split('\n')[0]}`) }
       if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-${way.replace(/\W+/g, '-')}.png` })
       // Red twice after a merge, and well in 42 cuts at other places and at a sixth of the speed: which file it was, nobody could say (SRV-94).
-      if (out.length) out.push(`asked for in vain and not again: ${[...lost].map((u) => u.split('/').pop().slice(0, 60)).slice(0, 12).join(' ') || 'nothing'}`)
+      if (out.length) out.push(`asked for in vain and not again: ${[...lost].slice(0, 12).join(' ') || 'nothing'}`)
       const say = out.join('; ') || 'holds'
       if (out.length) bad++
       ;(table[name] ??= {})[way] = say
@@ -85,6 +85,24 @@ try {
     const well = there && loads === 1 && asks > 3
     if (!well) bad++
     console.log(`${well ? 'ok  ' : 'FAIL'} a page that has come up is not loaded again for one file${well ? '' : `: there ${there}, loaded ${loads} times, the file asked ${asks} times`}`)
+    await ctx.close()
+  }
+  // The corners of a lap are worked out beside the page, by a file of its own. Where that did not come twice they were left out for good, on a phone without a word (red on main, 29 December: 19 of 83 words).
+  for (const [what, lose, ok] of (!asked || asked === '--all' ? [['comes the fifth time', 4, async (page) => until(() => page.getByText('at the slowest point').first().isVisible(), 25_000)],
+    ['is there no more', Infinity, async (page, back) => {
+      const again = page.locator('#corners').getByRole('button', { name: 'Try again' })
+      if (!(await until(() => again.isVisible(), 40_000))) return false
+      // Pressed once it is all asked for again, and its place stays meanwhile.
+      back(); await again.click()
+      return await page.locator('#corners').isVisible() && until(async () => await page.getByText('at the slowest point').first().isVisible() && !(await again.count()), 25_000)
+    }]] : [])) {
+    const { ctx, page } = await open(state)
+    let asks = 0, gone = lose === Infinity
+    await ctx.route(/\/assets\/compare\.worker-/, (r) => (asks++ < lose && (gone || lose !== Infinity) ? (gone ? r.fulfill({ status: 404, body: '' }) : r.abort()) : r.continue()))
+    await page.goto(`${BASE}/#/lap/s1`)
+    const well = await ok(page, () => { gone = false }) && asks > 2
+    if (!well) bad++
+    console.log(`${well ? 'ok  ' : 'FAIL'} a lap whose corners' file ${what}: ${lose === Infinity ? 'it says so, and one press has them' : 'they are there'}${well ? '' : `; asked ${asks} times, and it says ${JSON.stringify((await page.locator('#corners').innerText().catch(() => 'nothing')).slice(0, 120))}`}`)
     await ctx.close()
   }
   const ways = Object.keys(WAYS).filter((w) => (few ? /nothing|third of/.test(w) : w.includes(onlyWay)))
