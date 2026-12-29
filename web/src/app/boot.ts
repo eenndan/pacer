@@ -81,9 +81,8 @@ let worker: Worker | null = null
 /** SRV-103: everything that was handed over with the open recording, and one file of each other in it: that is opened by it. */
 /** SRV-100: put into the library without being opened (app/keepOthers.ts): opened from there while this page is, they begin on the first page as any new one. */
 export const unopened = new Set<string>()
+let chosen = false
 let dropped: ChapterFile[] = [], another: ChapterFile[][] = []
-/** So many have a button of their own. */
-const BUTTONS = 8
 /** A recording's first page (WEB-210). */
 const debrief = () => import('./Debrief')
 /** What was opened is up: the line is free for what may come later (later.ts). */
@@ -137,7 +136,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
     turn = turn.then(async () => {
       let is = false
       if (m.type === 'best') {
-        if (worker === w && !mounted && !await hadIt(m.key, m.chapters)) await firstBest().then((x) => x.show(m)).catch((e) => console.warn('[best]', e))
+        if (worker === w && !mounted && !await hadIt(m.key, m.chapters)) await firstBest().then((x) => x.show(m, files.length > m.chapters.length ? files[m.chapters[0]!]!.name : '')).catch((e) => console.warn('[best]', e))
         return
       }
       if (m.type === 'session' && worker === w) {
@@ -156,7 +155,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
   const hadIt = (key: string, of: number[], opens?: { began?: string }): Promise<boolean> => {
     const chapters = of.map((k) => files[k]!)
-    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (opens?.began ? unmix(key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => { const r = homeOf(all, key, refsOf(chapters)); return !!r && !(opens ? unopened.delete(r.id) : unopened.has(r.id)) })   // SRV-100: kept with others and never looked at is as good as new
+    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (opens?.began ? unmix(key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => { const r = homeOf(all, key, refsOf(chapters)); const new_ = !!r && (opens ? unopened.delete(r.id) : unopened.has(r.id)); return !!r && !new_ && !(chosen && files === dropped) })   // SRV-100: kept with others and never looked at is as good as new
       .catch((e) => { console.warn('[sessions]', e); return true })
   }
   const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' | 'best' }>, had: boolean): void => {
@@ -184,13 +183,14 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
+      if (files !== dropped) chosen = false
       dropped = files
       another = (m.others ?? []).map(([, of]) => of.map((k) => files[k]!))
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.slice(0, BUTTONS).map(([name]) => name), /** A film beside another logger's laps is no use lost. */ left: m.session.raw.logger ? undefined : m.left, began: m.began, plain: m.plain?.map((k) => files[k]!) })
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside, others: m.others?.map(([name]) => name), /** A film beside another logger's laps is no use lost. */ left: m.session.raw.logger ? undefined : m.left, began: m.began, plain: m.plain?.map((k) => files[k]!) })
       onSessionReady(m.session)
       // SRV-41: a video that came with another logger's file is that file's film.
       const films = m.session.raw.logger ? files.filter((f) => !TABLE.test(f.name)) : []
-      if (another.length) void import('./Newer').then((k) => k.lookBeside(files, m.others!.map(([name], i) => ({ name, chapters: another[i]! })))).catch(console.warn)
+      if (another.length) void import('./Newer').then((k) => k.lookBeside(files, m.others!.map(([name], i) => ({ name, chapters: another[i]! })), m.session)).catch(console.warn)
       if (films.length) void loadFilm().then((x) => x.bring(m.session, films)).catch(lostFilm)
       // WEB-288: one read for a friend's lap goes to it, and lands on no page of its own before.
       void Promise.all([debrief(), toFriend(m.session, !!demo)]).then(([d, friend]) => { d.place(m.session); if (friend === true) return; if (!had) d.land(m.session); if (friend) friend() }).catch((e) => console.warn('[debrief]', e)).finally(settled)
@@ -273,15 +273,16 @@ export async function reboot(files: ChapterFile[], opts = bootOpts, want?: Chapt
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, aside: undefined, others: undefined, beside: undefined, left: undefined, began: undefined, unkept: undefined, older: undefined, stale: undefined, plain: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, others: undefined, beside: undefined, left: undefined, driver: undefined, began: undefined, unkept: undefined, older: undefined, stale: undefined, plain: undefined, pb: null, demo: false })
   there(mount) // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts, want)
 }
-/** SRV-100: the others of the drop, into the library. */
-export const keepOthers = async (): Promise<void> => (await import('./Newer')).keepOthers(bootOpts.dir)
+/** SRV-100: all of the drop, into the library. */
+export const keepDayNow = async (): Promise<string> => (await import('./Newer')).keepDay(bootOpts.dir)
 /** SRV-103: the `k`-th of the store's `others` in place of the open one, which is then one of them. */
 export function openOther(k: number): void {
   if (exporting()) return say('Export in progress: open the other recording when it is done.')
+  chosen = true   // from the first page to the first page, though it may be known here
   void reboot(dropped, { ...bootOpts, cachedId: undefined }, another[k]?.[0])
 }
 

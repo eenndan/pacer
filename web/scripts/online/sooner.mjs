@@ -1,7 +1,7 @@
 // What is asked, and when, on the ways people go most (SRV-96): PACER_SERVER=http://127.0.0.1:8787 node scripts/online/sooner.mjs
 // No clock: the answers are held back, and it is looked at what has been asked without them, and what stands there already. How long it takes is waits.mjs's.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -143,6 +143,24 @@ try {
     await asks.setFiles(readdirSync(more).filter((f) => /\.mp4$/i.test(f)).map((f) => join(more, f)))
     const laid = other.locator('.ref-acts').getByRole('button', { name: 'Remove' })
     ok('a second recording is laid beside it', await laid.waitFor({ timeout: 20_000 }).then(() => true, () => false), await other.locator('.ref-said').innerText())
+    await other.close()
+
+    // Two recordings at once, as of a day: of the one that opens it stands at once too, and says whose it is.
+    const day = await ctx.newPage(), [one] = readdirSync(more).filter((f) => /\.mp4$/i.test(f)), second = 'GX010999.MP4'
+    renameSync(join(more, one), join(more, second))
+    let on
+    const wait2 = new Promise((is) => (on = is))
+    day.on('pageerror', (e) => ok('nothing is thrown as two recordings open', false, e.message))
+    await day.route(/\/assets\/Debrief-[\w-]+\.js/, async (r) => { await wait2; await r.continue() })
+    await day.goto(`${BASE}/#/analyse`)
+    await day.locator('input[type=file]').first().setInputFiles([...readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).map((f) => join(dir, f)), join(more, second)])
+    await day.locator('#ack-best b').waitFor({ timeout: 30_000 })
+    const quick = await day.locator('#ack-best b').innerText(), says = await day.locator('#ack-best').innerText()
+    ok('of two recordings the best lap stands at once too, and in which it is', / in GX\d+\.MP4/i.test(says), says)
+    on()
+    await day.locator('dialog.debrief .db-lead').waitFor()
+    const all = (await day.locator('dialog.debrief').innerText()).replace(/\s/g, '')
+    ok('and the first page of the day opens with the same', all.includes(quick), `${quick}: ${all.slice(0, 300)}`)
   } finally { for (const d of [dir, more]) rmSync(d, { recursive: true, force: true }) }
 } catch (e) { ok('to its end', false, e.message.split('\n').slice(0, 3).join(' ')) } finally { await browser.close() }
 process.exit(bad ? 1 : 0)

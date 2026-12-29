@@ -67,7 +67,7 @@ function Told({ p, leave }: { p: Puzzle; leave?: () => void }) {
     <div class="pzc-told" ref={box} tabIndex={-1} role="status">
       <h3 class={right ? 'right' : ''}><Icon name={right ? 'check' : 'x'} size={20} />{right ? 'Right' : 'Not this time'}: lap {q + 1}, by {(a.totalMs! / 1000).toFixed(3)} s</h3>
       <p>{quick.author.name} beat {slow.author.name}. C{a.corner} gave the most: {(a.ms / 1000).toFixed(2)} s.</p>
-      <p class="k-meta">{g.quicker} of {g.of} said lap {q + 1}</p>
+      {g.of ? <p class="k-meta">{g.quicker} of {g.of} said lap {q + 1}</p> : null}
       <div class="pzc-do"><a class="k-btn primary" href={`${compareHref(slow.id, quick.id)}?p=c${a.corner}`} onClick={leave}>See where</a><button type="button" class="k-btn" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: slow.id, b: quick.id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button></div>
     </div>
   )

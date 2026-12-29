@@ -2,8 +2,8 @@
 import type { ScanWorkerMessage } from '../worker/scan.worker'
 import { lapTime } from './format'
 
-/** Resolves once it is drawn. The worker tells only of one to stand by: where GPS was weak or a part is missing the first page says so beside it (Debrief.tsx), and it waits for that. */
-export async function show(m: Extract<ScanWorkerMessage, { type: 'best' }>): Promise<void> {
+/** Resolves once it is drawn. `name`: of the file it is in, where several were chosen. The worker tells only of one to stand by: where GPS was weak or a part is missing the first page says so beside it (Debrief.tsx), and it waits for that. */
+export async function show(m: Extract<ScanWorkerMessage, { type: 'best' }>, name: string): Promise<void> {
   const under = document.getElementById('ack-status')
   if (!under) return
   const p = document.createElement('p'), b = document.createElement('b')
@@ -11,7 +11,7 @@ export async function show(m: Extract<ScanWorkerMessage, { type: 'best' }>): Pro
   p.style.cssText = 'margin:0;font-variant-numeric:tabular-nums'
   b.style.cssText = 'display:block;font-size:56px;line-height:1.1;letter-spacing:-.04em'
   b.textContent = lapTime(m.timeS)
-  p.append('Best lap', b, `Lap ${m.n} of ${m.of}${m.provisional ? '. Laps begin at a line that Pacer chose.' : ''}`)
+  p.append('Best lap', b, `Lap ${m.n} of ${m.of}${name && ` in ${name}`}${m.provisional ? '. Laps begin at a line that Pacer chose.' : ''}`)
   under.replaceWith(p)
   // A page out of sight has no frames.
   await new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 200) })
