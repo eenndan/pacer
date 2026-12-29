@@ -9,6 +9,8 @@ import { TrackPic } from '../boards/TrackPic'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
+import { lapTime } from '../app/format'
+import { LANG } from '../kit/lang'
 import { api } from './api'
 import type { Challenge, ChallengeState, Club, User } from './contracts'
 import type { Thing } from './Moderate'
@@ -46,7 +48,19 @@ export function GroupMore(props: { of: Thing; onHidden: () => void }) {
 }
 
 /** `state`: they are under a heading that says it already (WEB-173). */
-export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean }) {
+/** `lines`: a line each, where the club's own picture stands over them: each had it again. */
+export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean; lines?: boolean }) {
+  return props.lines ? <Lines list={props.list} /> : <Cards {...props} />
+}
+const DAY = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short' }), FAR = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' }), dayOf = (at: number): string => (Math.abs(at - Date.now()) < 180 * 864e5 ? DAY : FAR).format(at)
+function Lines(props: { list: Challenge[] }) {
+  const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt]))
+  return <ul class="ch-lines">{props.list.map((c) => {
+    const s = stateAt(c, now), first = c.leader && `${s === 'finished' ? (c.level ? 'Shared by ' : 'Won by ') : ''}${c.leader.author.name}${c.level ? ` and ${c.level} level` : ''}, ${lapTime(c.leader.lapTimeS)}`
+    return <li key={c.id}><a href={to.challenge(c.id)}><Icon name="trophy" size={20} /><span><b>{c.title}</b><span class="k-meta">{[s === 'upcoming' ? `From ${dayOf(c.startsAt)}` : `${s === 'running' ? 'Until' : 'Ended'} ${dayOf(c.endsAt - 1)}`, first, c.me && `you ${nth(c.me.rank)}`].filter(Boolean).join(' · ')}</span></span></a></li>
+  })}</ul>
+}
+function Cards(props: { list: Challenge[]; club?: boolean; state?: boolean }) {
   const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt])), art = useArt(props.list.map((c) => c.track.id))
   return (
     <ul class="bd-cards">

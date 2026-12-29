@@ -27,7 +27,7 @@ const on = (p) => p.evaluate(() => { const a = document.activeElement; return a 
 const at = async (p, re) => { for (let i = 0; i < 40; i++) { if (re.test(await on(p))) return true; await p.waitForTimeout(100) } return `on ${await on(p)}` }
 try {
   const page = await desk(ruth, `#/club/${club.id}`), main = page.locator('main.soc'), sheet = page.locator('dialog.k-sheet').last(), key = (...k) => (async () => { for (const x of k) await page.keyboard.press(x) })(), type = async (k, t) => { await page.keyboard.type(k); await key('Enter'); await page.keyboard.type(t); await key('Enter') }
-  await main.getByRole('button', { name: 'New day' }).click(); await sheet.getByRole('button', { name: /^A race/ }).click(); await sheet.getByRole('button', { name: 'Begin' }).click(); await page.waitForURL(/#\/race\//)
+  await main.getByRole('button', { name: 'New', exact: true }).click(); await sheet.getByRole('button', { name: /^A race/ }).click(); await sheet.getByRole('button', { name: 'Begin' }).click(); await page.waitForURL(/#\/race\//)
   await line('drivers typed line by line: not each letter is said', async () => {
     const box = main.getByLabel('The drivers'); await box.focus(); await page.waitForTimeout(300); await deaf(page)
     for (const c of '12 Hana Ito\n7 Ben Okoro\n21 Anna Weiss') await page.keyboard.type(c, { delay: 25 })
