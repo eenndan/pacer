@@ -3,6 +3,7 @@ import { Said } from '../kit/Said'
 import { focusBack } from '../kit/back'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
+import { useCaret } from '../kit/caret'
 import { Icon } from '../kit/Icon'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
@@ -36,9 +37,11 @@ const wide = matchMedia('(pointer: fine)')
 export interface Draft { text: string; attach?: Attach; replyTo?: string; talk?: Talk; sound?: Blob; /** talk/keep.ts: to go once it is sent. */ waits?: string }
 export interface ComposerHandle { answer: (m: Message) => void; put: (a: Attach, m?: Message) => void; /** It could not be sent: all of it is here again. `full`: for want of room for the sound. */ back: (d: Draft, full: boolean) => void }
 
-export function Composer(props: { thread: string; people: readonly User[]; name: string; onSend: (d: Draft) => void; handle: RefObject<ComposerHandle>; /** A message by its id, once it is read. */ said?: (id: string) => Message | undefined }) {
+export function Composer(props: { thread: string; people: readonly User[]; name: string; onSend: (d: Draft) => void; handle: RefObject<ComposerHandle>; /** A message by its id, once it is read. */ said?: (id: string) => Message | undefined; /** What had the focus as it was opened (kit/caret.ts). */ from?: Element | null }) {
   const [was] = useState(() => typedIn(props.thread)), [text, write] = useState(was?.text ?? ''), [ref, attach] = useState<Attach | null>(was?.ref ?? null), [seen, see] = useState<Attached | null>(null), [to, answer] = useState<Message | null>(null), [spots, setSpots] = useState<Spot[]>([])
   const field = useRef<HTMLTextAreaElement>(null), [full, noRoom] = useState(false), re = useRef<string | undefined>(was?.re), sent = useRef<Waits | null>(null)
+  useCaret(true, field, props.from)
+  const touched = useRef(false)
   // A talk that was recorded for this conversation, over what is attached (WEB-268).
   const waits = useWaiting(`thread:${props.thread}`, (d) => { if (d.re) re.current = d.re; setSpots([]); attach((was) => (was?.kind === 'compare' && was.a === d.a && was.b === d.b ? was : { kind: 'compare', a: d.a!, b: d.b! })) }), said = waits.d
   const change = (a: Attach | null) => { if (said && !(a?.kind === 'compare' && a.a === said.a && a.b === said.b)) { const was = ref; waits.remove(() => attach(was)) } attach(a) }
@@ -47,7 +50,7 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   if (import.meta.env.VITE_ONLINE) useEffect(() => { if (text && text !== was?.text) void import('../../online/typing').then((m) => m.typing(props.thread), () => {}) }, [text])
   // Typed, or sent, on another device meanwhile (SRV-18); not under the hand of who types here.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
-    const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== props.thread || document.activeElement === field.current) return; const t = typedIn(props.thread); re.current = t?.re; if (!t?.re) answer(null); write(t?.text ?? ''); attach(t?.ref ?? null) }
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== props.thread || (document.activeElement === field.current && touched.current /* the caret stands there from the start */)) return; const t = typedIn(props.thread); re.current = t?.re; if (!t?.re) answer(null); write(t?.text ?? ''); attach(t?.ref ?? null) }
     addEventListener('pacer-typed', on)
     return () => removeEventListener('pacer-typed', on)
   }, [props.thread])
@@ -99,8 +102,8 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
       ) : null}
       <div class="ms-bar">
         <button type="button" class="k-icon-btn" aria-label="Attach a lap or a comparison" title="Attach a lap or a comparison" onClick={() => void pick()}><Icon name="plus" /></button>
-        <textarea ref={field} rows={1} maxLength={MESSAGE_MAX} placeholder="Message" aria-label={`Message to ${props.name}`} value={text} enterkeyhint={wide.matches ? 'send' : 'enter'} onInput={(e) => write(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && wide.matches) { e.preventDefault(); go() } else if (e.key === 'Escape' && to) { e.preventDefault(); answer(null) } }} />
+        <textarea ref={field} rows={1} maxLength={MESSAGE_MAX} placeholder="Message" aria-label={`Message to ${props.name}`} value={text} enterkeyhint={wide.matches ? 'send' : 'enter'} onInput={(e) => { touched.current = true; write(e.currentTarget.value) }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && wide.matches) { e.preventDefault(); if (!e.repeat) go() /* the Enter that opened the conversation, held: a draft went unread */ } else if (e.key === 'Escape' && to) { e.preventDefault(); answer(null) } }} />
         <button type="submit" class="ms-send" aria-label="Send" disabled={!ready} onPointerDown={(e) => e.preventDefault()}><Icon name="paper-plane-tilt" size={20} fill /></button>
       </div>
     </form>
