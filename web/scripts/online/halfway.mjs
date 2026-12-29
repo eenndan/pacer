@@ -37,14 +37,15 @@ try {
       return is
     })
     await Promise.all(Object.entries(WAYS).filter(([w]) => (few ? /nothing|third of/.test(w) : w.includes(onlyWay))).map(([way, how]) => turn(async () => {
-      const { ctx, page } = await open(state), out = [], held = []
+      const { ctx, page } = await open(state), out = [], held = [], lost = new Set()
       let n = 0, dead = false, timer = 0
       const most = how.api === undefined ? Math.max(3, Math.round(good.n * how.share)) : Infinity
       await ctx.route('**/*', (r) => {
         const is = r.request().url()
         if (is.startsWith('data:')) return r.continue()
         if (!timer && (n++ >= most || (how.api === 0 && is.includes('/api/')))) { dead = true; timer = setTimeout(() => { dead = false; for (const x of held) void x.abort().catch(() => {}) }, AWAY) }
-        if (!dead) return r.continue()
+        if (!dead) { lost.delete(is); return r.continue() }
+        lost.add(is)
         return how.hangs ? void held.push(r) : r.abort()
       })
       try {
@@ -60,6 +61,8 @@ try {
         }
       } catch (e) { out.push(`could not be tried: ${e.message.split('\n')[0]}`) }
       if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-${way.replace(/\W+/g, '-')}.png` })
+      // Red twice after a merge, and well in 42 cuts at other places and at a sixth of the speed: which file it was, nobody could say (SRV-94).
+      if (out.length) out.push(`asked for in vain and not again: ${[...lost].map((u) => u.split('/').pop().slice(0, 60)).slice(0, 12).join(' ') || 'nothing'}`)
       const say = out.join('; ') || 'holds'
       if (out.length) bad++
       ;(table[name] ??= {})[way] = say

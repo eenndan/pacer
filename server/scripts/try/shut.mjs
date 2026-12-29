@@ -20,11 +20,11 @@ ok('but by who has just shown who they are', (await bad.ask(`${A}removePasskey`,
 
 // ---- shut out
 await db(`UPDATE sessions SET made_at = made_at - 660000 WHERE user_id = '${id}'`)
-await boss.ask('more/staff/ban', h[0])
+await boss.ask('more/staff/ban', h[0], true, 'Not here')
 const st = await bad.ask(`${A}state`)
 ok('shut out: an old session is nobody’s', st.me === null && !st.shut && await bad.fails('signed-out', `${A}takeOut`) && await bad.fails('signed-out', `${A}close`, h[0], true))
 const back = await as(), r = await enter(back), now = await back.ask(`${A}state`)
-ok('who shows that it is theirs is told so, and is signed in as nobody', r.fresh === false && now.me === null && now.shut?.handle === h[0] && (await back.ask('social/me')) === null)
+ok('who shows that it is theirs is told so, and why, and is signed in as nobody', r.fresh === false && now.me === null && now.shut?.handle === h[0] && now.why === 'Not here' && (await back.ask('social/me')) === null)
 const { odd, of: every } = await asNobody(back, lap.id)
 ok(`every other question (${every}) is answered as to somebody signed out`, !odd.length)
 const line = (who) => new Promise((yes, no) => { const r = request(`${BASE}/api/live`, { headers: { Origin: BASE, Cookie: who.cookie(), Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } }, (x) => { x.resume(); yes(x.statusCode) }); r.on('upgrade', (x, on) => { on.destroy(); yes(101) }); r.on('error', no); r.end() })
@@ -36,7 +36,8 @@ ok('and the account closed', await back.fails('invalid', `${A}close`, 'somebody'
 // ---- and no new one with the same address
 const rows = async () => (await db(`SELECT hash, ends_at FROM shut_out`)), hashes = await rows(), days = (Math.max(...hashes.map((x) => x[1])) - Date.now()) / 864e5
 const plain = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mail)))].map((b) => b.toString(16).padStart(2, '0')).join('')
-ok('of the address a keyed hash is left for 180 days, and nothing else', days > 179.9 && days <= 180 && !hashes.some(([x]) => x === plain) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0 && (await db(`SELECT COUNT(*) FROM outbox WHERE to_email = '${mail}'`))[0][0] === 0)
+ok('the last mail says that a code of the address is kept', (await db(`SELECT text FROM outbox WHERE to_email = '${mail}'`)).every(([x]) => x.includes('A code made from this address is kept for 180 days') && !x.includes('This address is not kept')))
+ok('of the address a keyed hash is left for 180 days, and nothing else', days > 179.9 && days <= 180 && !hashes.some(([x]) => x === plain) && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0 && (await db(`SELECT subject FROM outbox WHERE to_email = '${mail}'`)).map(([x]) => x).join() === 'Your Pacer account is deleted')   // the last mail, kept on a developer's machine alone and for a day
 const no = async (who, what = 'sign-in') => { const of = await who.ask(`${A}sendCode`, mail, what), code = /\d{6}/.exec((await who.ask(`${A}outbox`, mail)).find((m) => /^\d{6} /.test(m.subject)).subject)[0], wrong = await who.raw(`${A}enterCode`, mail, code === '000000' ? '000001' : '000000', what, of); return [wrong.error?.code, (await who.raw(`${A}enterCode`, mail, code, what, of)).error?.code].join() }
 const anew = await as()
 ok('no new account with it, and only who has the code is told', await no(anew) === 'invalid,forbidden' && (await anew.ask('social/me')) === null && (await db(`SELECT COUNT(*) FROM users WHERE email = '${mail}'`))[0][0] === 0)
@@ -52,7 +53,7 @@ ok('who closes without having been shut out leaves nothing', (await rows()).leng
 // ---- shut by two of staff at once, and let in again
 const eve = await as(`sh_eve_${run}`), boss2 = await as(`sh_boss2_${run}`), hers = await eve.ask('social/share', { track: { name: `Shut ${run}e` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
 await db(`UPDATE users SET staff = 1 WHERE handle = 'sh_boss2_${run}'`)
-await Promise.all([boss, boss2, boss, boss2].map((b) => b.ask('more/staff/ban', `sh_eve_${run}`)))
+await Promise.all([boss, boss2, boss, boss2].map((b) => b.ask('more/staff/ban', `sh_eve_${run}`, true, 'Not here')))
 const hid = await bob.fails('not-found', 'social/post', hers.id)
 await boss.ask('more/staff/ban', `sh_eve_${run}`, false)
 ok('shut by two at once and let in again, all of hers is back', hid && (await bob.ask('social/post', hers.id)).id === hers.id)

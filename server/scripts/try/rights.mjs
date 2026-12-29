@@ -52,8 +52,8 @@ asks.push((await author.ask('community/reviews/askReview', { postId: laps.follow
 const { lap } = await author.ask('social/exportPost', laps.private.id)
 laps.file = (await other.ask('social/importPost', { ...lap, caption: `${word('file')} here`, lapTimeS: lap.lapTimeS })).post
 await author.ask('social/block', name('shut'))
-await boss.ask('more/staff/hide', 'lap', laps.hidden.id, true)
-await boss.ask('more/staff/ban', name('banned'))
+await boss.ask('more/staff/hide', 'lap', laps.hidden.id, true, 'Not here')
+await boss.ask('more/staff/ban', name('banned'), true, 'Not here')
 await author.ask('social/remove', laps.deleted.id)
 await stranger.go('/__scheduled?cron=*')
 
@@ -153,7 +153,7 @@ const said = (await follower.ask('social/comments', laps.public.id)).find((x) =>
 ok('a comment nobody deleted is not brought back, nor told again', await other.fails('not-found', 'social/restoreComment', said.id))
 // ---- a club staff has hidden: who is in it does not show by their laps
 const inClub = async () => (await other.ask('more/circle/lapsAt', { club: club.id }).then((r) => JSON.stringify(r), () => '')).includes(laps.public.id), before = await inClub()
-await boss.ask('more/staff/hide', 'club', club.id, true)
+await boss.ask('more/staff/hide', 'club', club.id, true, 'Not here')
 ok('the laps of a hidden club are not asked for by it', before && !(await inClub()))
 // ---- a track nobody named is not shown to others by a lap that was brought as one's own
 const nameless = await share(other, '', 'private', 9, { track: { name: `My track ${Date.now() % 1e9}` } }), widen = () => other.raw('social/setVisibility', nameless.id, 'followers'), tooSoon = await widen()

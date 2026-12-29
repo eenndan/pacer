@@ -121,7 +121,8 @@ You do it yourself, in Settings. From that moment nobody sees your page, laps, f
 
 - a track you named, and a club or challenge you made for others, with its name and words, and its race days;
 - a place in a race. Your name is taken out where it was joined to your account and is like the one on it; a name typed otherwise stays;
-- where somebody else named you in their own words, or has opened a lap of yours out of a file;
+- where somebody else named you in their own words: your username stays in them, and nothing beside it says who that was;
+- a lap of yours that somebody has opened out of a file;
 - that something was reported and that something was decided, without your name.
 
 Write to [[CONTACT]] if you want one of these gone too.
@@ -132,7 +133,7 @@ For <!--NOTED-->31 days after you closed it we keep the number of your account a
 
 - **See and take along what we have**: Settings, "Take everything out". You get a zip file, or several if it is a lot, with your laps, films and words, what others wrote under your laps, and a page to read it. What others wrote to you in messages, or reported about you, is not in it.
 - **Put right** what is wrong: on your page and at each lap.
-- **Delete**: a lap, a comment under a lap, a message, a review, a story; everything you shared at once (laps, comments, comparisons, stories, collections, messages, duels), while your page, likes, clubs, challenges and what you wrote into a club's days and race days stay; or your account. A comment under a comparison or a word in a duel cannot be deleted by itself yet: write to us.
+- **Delete**: a lap, a comment, a message, a review, a story, a word in a duel or on a track day; everything you shared at once (laps, comments, comparisons, stories, collections, messages, duels), while your page, likes, clubs, challenges and what you wrote into a club's days and race days stay; or your account.
 - **Object**, or ask us to stop using something: write to [[CONTACT]].
 - **Complain** to [[AUTHORITY]], or to the authority where you live.
 
@@ -150,7 +151,7 @@ Beside them the app keeps in your browser: the list and the data of recordings y
 
 ## Mails
 
-A code to sign in or to change your e-mail address; that a new device signed in; that your e-mail address was changed; that you closed your account (not if it is deleted at once); that it was shut, and the answer if you object; that we have your report, and what became of it. Our staff also get mails that reports wait or that the server needs somebody. No advertising, no newsletter.
+A code to sign in or to change your e-mail address; that a new device signed in; that your e-mail address was changed; that you closed your account, or that it was deleted; that it was shut, and the answer if you object; that we have your report, and what became of it. Our staff also get mails that reports wait or that the server needs somebody. No advertising, no newsletter.
 
 ## Children
 
@@ -158,4 +159,4 @@ You have to be at least [[AGE]] to have an account. We ask you to say so and can
 
 ## When this page changes
 
-You are asked the next time you sign in, which can be up to <!--SESSION-->90 days after the change. If you do not agree then, you can take what is yours with you and close your account; it is then deleted at once, without days to change your mind.
+You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day; signing in anew, which comes after <!--SESSION-->90 days at the latest, does not go on without. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.

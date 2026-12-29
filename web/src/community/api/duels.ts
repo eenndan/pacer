@@ -313,6 +313,13 @@ export async function sayInDuel(id: string, text: string, key?: string): Promise
   await talk.put(mine, ...(r.sample(rival.user.id) ? [{ id: newId('dw'), duelId: id, by: rival.user.id, at: Math.round(now + (20 + 40 * dice()) * SEC), text: BACK[Math.floor(dice() * BACK.length)]!(standsAt(d, (x) => (x === rival ? 'I' : x.user.id === me.id ? 'You' : x.user.name)).replace(/^I is/, 'I am').replace(/^I has/, 'I have').replace(/^You is/, 'You are').replace(/^You has/, 'You have')) }] : []))
 }
 
+/** One's own words alone. */
+export async function unsayInDuel(word: string): Promise<void> {
+  const r = await reader(), was = await talk.get(word)
+  if (!was || was.by !== signedIn(r).id) throw new SocialError('not-found', "That isn't here any more.")
+  await talk.remove(word)
+}
+
 /** The laps of a duel that are still there, whole. */
 export async function duelLaps(d: Duel): Promise<[LapPost | null, LapPost | null]> {
   const got = await lapsOf([d.from.lap?.id, d.to.lap?.id].flatMap((x) => x ?? []))
