@@ -22,7 +22,7 @@ export async function oldServer(commit) {
     if (!await until(async () => { if (p.exitCode !== null) throw new Error(log); return /Ready on/.test(log) && (await fetch(BASE)).ok }, 300_000)) throw new Error(log.slice(-2000))
   }
   const stop = () => new Promise((yes) => { if (!server || server.exitCode !== null) return yes(); server.once('exit', yes); server.kill('SIGTERM') })
-  const npm = (...a) => { const r = spawnSync('npm', ['run', '-s', 'update', '--', ...a, '--state', state, '--copies', copies], { cwd: join(theirs, 'server'), encoding: 'utf8' }); console.log((r.stdout + r.stderr).trimEnd().replace(/^/gm, '     | ')); return r.status }
+  const npm = (...a) => { const r = spawnSync('npm', ['run', '-s', 'update', '--', ...a, '--state', state, '--copies', copies], { cwd: join(theirs, 'server'), encoding: 'utf8' }); console.log((r.stdout + r.stderr).trimEnd().replace(/^/gm, '     | ')); npm.said = r.stdout + r.stderr; return r.status }
   /** The page that is built there. */
   const built = () => whichBuild(readFileSync(join(theirs, 'web/dist-online/index.html'), 'utf8'))
   /** What a camera would have written, by itself: its laps, in `to`. */

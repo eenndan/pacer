@@ -72,7 +72,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     // terser and not esbuild: 37 KB less of 1,686 gzipped, 3 of them in the first load, for a build of 36 s in place of 17 (SRV-96).
-    minify: 'terser', terserOptions: { ecma: 2020, compress: { passes: 2 } },
+    // inline: 1: a function that has arguments is not written into where it is called; so written, it packs worse, 0.8 KB of it (SRV-96).
+    minify: 'terser', terserOptions: { ecma: 2020, compress: { passes: 2, inline: 1 } },
     // -webkit-user-select, and -webkit-backdrop-filter for Safari 17, wherever the plain one stands (WEB-234).
     cssTarget: ['chrome111', 'safari17'],
     // Keep the entry chunk free of the modulepreload polyfill: the critical path is small

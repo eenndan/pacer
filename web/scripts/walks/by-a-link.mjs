@@ -21,9 +21,11 @@ export default {
     const [asks] = await Promise.all([page.waitForEvent('filechooser'), on('button', 'Add your video').tap()])
     await none(); await says.waitFor()
     step('a film that comes all the same is not behind it; and who has filmed before is told nothing')
+    await page.evaluate(() => { window.__kept = new Promise((ok) => addEventListener('pacer-kept', ok, { once: true })) })
     await asks.setFiles(RECORDING)
     await says.waitFor({ state: 'detached' })
     await on('button', 'Open analysis').waitFor({ timeout: 40_000 })
+    await page.evaluate(() => window.__kept.then(() => {}))   // it is kept a moment after its first page is there
     await page.evaluate(() => { location.hash = '#/me' })
     await page.getByRole('navigation', { name: 'My page' }).waitFor()
     await none()

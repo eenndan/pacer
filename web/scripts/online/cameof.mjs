@@ -43,7 +43,12 @@ try {
   const c4 = await page.evaluate(() => document.querySelector('.db-find')?.textContent ?? '')
   const say = async (first_, text, ago, key) => { const v = await rob.ask('community/reviews/reviewLap', one.id, { key: `cameof-${key}-${salt}`, notes: [{ atM, kind: 'try', text }], first: first_, summary: text }); await db(`UPDATE reviews SET at = ${Date.now() - ago * DAY} WHERE by_id = (SELECT id FROM users WHERE handle = '${h('rob')}') AND at > ${Date.now() - DAY}`); return v }
   await say(4, `@${h('kim')} In C4 brake 5 m later at a fixed mark, then let it roll to the apex and only then go. Leave the others for now, one thing at a time is enough for a Tuesday.`, 14, 'a')
-  await home(); await add(second); await came.locator('.cmn-is').waitFor()
+  // Straight to the recording, and Home has not seen what was advised: its room is there with the page all the same, and nothing that is read moves when it comes (SRV-96). What shows it is held back a while, as a slow line does.
+  await page.goto('about:blank'); await page.goto(`${BASE}#/analyse`)
+  await page.route(/\/CameNow-[\w-]+\.js/, async (r) => { await new Promise((go) => setTimeout(go, 2500)); await r.continue() })
+  await add(second); const room = page.locator('.debrief .db-room'), under = () => page.locator('.debrief').evaluate((d) => { const e = d.querySelector('.db-room, .cmn'); return e ? Math.round(e.getBoundingClientRect().top + d.scrollTop) : null })
+  await line('what is to be said of it has its room before it is there', async () => { await room.waitFor({ timeout: 2000 }); await page.locator('.debrief .db-since:not(.wait)').waitFor(); if (!await room.count()) return 'its room is gone before it is there'; if (await page.locator('.debrief .db-told').count()) return 'what was advised is said in the line above first, and goes from there'; const y = await under(), h = (await room.boundingBox()).height; await came.locator('.cmn-is').waitFor(); const y2 = await under(), h2 = (await came.boundingBox()).height; return (y === y2 && h2 >= h) || `at ${y}, ${h} high; then at ${y2}, ${h2} high` })
+  await came.locator('.cmn-is').waitFor(); await page.unroute(/\/CameNow-[\w-]+\.js/)
   const says = await came.locator('.cmn-is').innerText(), all = await came.innerText()
   await shot('second')
   ok(`the page after the next recording says what came of it (${c4.slice(0, 20)})`, /^C4 0\.\d\d\ss quicker there since$/.test(says), says)
