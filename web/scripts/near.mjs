@@ -8,10 +8,16 @@ const hours = Number(process.argv[2] ?? 24), repo = process.env.GITHUB_REPOSITOR
 let unread = 0
 /** What GitHub said to what it did not give, each with how often: "186 answers missing" was all there was to read, and nobody could tell why (29 December). */
 const why = new Map()
-const gh = (path, jq) => new Promise((ok) => execFile('gh', ['api', path, ...(jq ? ['--jq', jq] : [])], { maxBuffer: 2 ** 28 }, (e, out, err) => {
+/** The `gh` of GitHub's machines gives no log with colours in it unless it is asked to, and an older one does not know that word: it is said where it is asked for. All 195 logs were refused so. */
+const COLOURS = '--allow-escape-sequences'
+const run = (args) => new Promise((ok) => execFile('gh', ['api', ...args], { maxBuffer: 2 ** 28 }, (e, out, err) => ok({ e, out, err })))
+const gh = async (path, jq) => {
+  const args = [path, ...(jq ? ['--jq', jq] : [])]
+  let { e, out, err } = await run(args)
+  if (e && err.includes(COLOURS)) ({ e, out, err } = await run([...args, COLOURS]))
   if (e) { unread++; const said = (err.trim().split('\n').at(-1) || e.message.split('\n')[0]).replace(/\?\S+/g, '?…').replace(/\d{6,}/g, '…').slice(0, 200); why.set(said, (why.get(said) ?? 0) + 1) }
-  ok(e ? '' : out)
-}))
+  return e ? '' : out
+}
 const reasons = () => [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([said, n]) => `${n} × ${said}`).join('; ')
 /** So many runs, the newest: each is some four jobs, and a repository may ask GitHub a thousand things an hour, web.yml's jobs with it. */
 const MOST = 60
