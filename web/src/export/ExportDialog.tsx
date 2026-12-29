@@ -209,7 +209,7 @@ export function ExportDialog({ session: s, files, open, onClose }: { session: Se
           {c.what !== 'data' && (
             <div class="xp-play">
               <button type="button" aria-label={time.playing ? 'Pause' : 'Play'} onClick={() => view.current?.toggle()}><svg viewBox="0 0 24 24" aria-hidden="true">{time.playing ? <path class="f" d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path class="f" d="M8 5l11 7-11 7z" />}</svg></button>
-              <input type="range" aria-label="Preview position" min={0} max={time.length || 1} step={0.02} value={time.at} style={{ '--at': `${time.length ? (100 * time.at) / time.length : 0}%` }} onInput={(e) => { view.current?.pause(); view.current?.seek(Number(e.currentTarget.value)) }} />
+              <input type="range" aria-label="Preview position" aria-valuetext={`${time.at.toFixed(1)} of ${time.length.toFixed(1)} s`} min={0} max={time.length || 1} step={0.02} value={time.at} style={{ '--at': `${time.length ? (100 * time.at) / time.length : 0}%` }} onInput={(e) => { view.current?.pause(); view.current?.seek(Number(e.currentTarget.value)) }} />
               <span class="num">{clock(time.at)}</span>
             </div>
           )}

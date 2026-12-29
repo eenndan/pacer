@@ -62,7 +62,7 @@ export function Threads(props: { all: Thread[] | null; still: readonly Still[]; 
   rows.sort((a, b) => a.sample - b.sample || b.at - a.at)
   return (
     <section class="ms-list" aria-label="Conversations">
-      <header class="k-top ms-head"><Heading title="Messages" class="k-title" /><button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
+      <header class="k-top ms-head">{props.open ? <p class="k-title">Messages</p> /* the page is the conversation then, and it is that whose name one hears first */ : <Heading title="Messages" class="k-title" />}<button type="button" class="k-icon-btn" aria-label="New message" title="New message" onClick={(e) => props.onNew(e.currentTarget)}><Icon name="pencil-simple" /></button></header>
       {asks.length ? <div class="ms-seg"><Segmented label="Which conversations" value={shown === asks ? 'asks' : 'all'} onChange={go} options={[{ value: 'all', label: 'All' }, { value: 'asks', label: `Requests ${asks.length}` }]} /></div> : null}
       <nav class="ms-rows" aria-label="Conversations">
         {props.error ? null : <Starters look="strip" onReady={() => meet(true)} />}
