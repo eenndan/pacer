@@ -1178,7 +1178,7 @@ SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) h
 | SRV-104.46 | What to do where time goes on the way out of a corner | it is said of that corner, first of all: "Out of C3. Get on the throttle sooner"; "throttle" only where speed is gathered 10 m or more later and the corner is left slower; no metres, no cause | default applied 2026-12-29 | Where alone was given, and the cure took 27 of 90 seconds; of 60 made-up recordings with another fault none was told so |
 | SRV-104.47 | One's own laps of two runs | when each was stands on its chip, by twenty-four hours; sentences say "Lap 6" | default applied 2026-12-29 | Which one was the last run cost 11 and 19 seconds; in every sentence it was too much to read |
 | SRV-104.48 | Keeping a corner of a track nobody named | it is kept, on the card "My track", as the recording's first page does | default applied 2026-12-29 | It was refused, with nothing to press |
-| SRV-104.49 | The sentence over the list of losses | gone; a clip, a feed card and a sample's text take the list's first row | default applied 2026-12-29 | It was the fourth place that said the same |
+| SRV-104.49 | The sentence over the list of losses | gone; a clip and a sample's text take the list's first row | default applied 2026-12-29 | It was the fourth place that said the same |
 | SRV-104.50 | The first press on Compare | one's own best, where the last recording's is not it; else the best before it | default applied 2026-12-29 | The last run was held against an earlier lap of itself |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,

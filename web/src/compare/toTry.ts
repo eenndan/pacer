@@ -121,8 +121,10 @@ export function howAt(a: CompareAnswer, [from, to]: readonly [number, number], m
   return { by: `about ${lo === hi ? lo : `${lo} to ${hi}`} ${U.speed}`, where: `${listed(words)} the ${COUNT[n] ?? n} corners`, most: top.by > 0 && Number(kmh(top.by)) > hi + 1 ? `in C${top.n} ${top.says}` : '',
     brakes: same ? 'You brake at the same places.' : later.length && d.every((x) => x <= 0) ? `They brake later in ${listed(later)}.` : '' }
 }
+/** Another lap of one's own. */
+const OWN = /^(your|Lap \d)/
 /** "They" are another driver; of one's own two laps it is said of the lap. */
-const howSays = (h: How | null, name: string): string | undefined => { const own = /^(your|Lap \d)/.test(name); return h ? `You are on average ${h.by} slower ${own ? 'than on your other lap' : 'than they are'} ${h.where}${h.most && `, and ${h.most}`}.${h.brakes && ` ${own ? h.brakes.replace('They brake later', 'There you brake later') : h.brakes}`}` : undefined }
+const howSays = (h: How | null, name: string): string | undefined => { const own = OWN.test(name); return h ? `You are on average ${h.by} slower ${own ? 'than on your other lap' : 'than they are'} ${h.where}${h.most && `, and ${h.most}`}.${h.brakes && ` ${own ? h.brakes.replace('They brake later', 'There you brake later') : h.brakes}`}` : undefined }
 
 /** Where the time is of a lap that is behind and has no corner to begin with (SRV-104.26): several parts together, a way between two corners or a third of the lap, whatever of them GPS can tell; else that it is a
  *  little everywhere. "Nothing for you to try. No corner stands out" stood over 0.9 s behind. `at`: what can be played of it. null: not behind, or nothing certain is known. `name`: "your other lap", "Hopper Hex". */
@@ -167,7 +169,7 @@ export function aheadAt(a: CompareAnswer, me: number, them: number, name: string
   const swap = part ? { where: first ? `in ${trade!.of![0]!.name}` : `on the way out of ${trade!.of![0]!.name}`, says: `${s(part.ms)} s there, which you ${first ? 'win back on the way out' : 'had won in the corner'}` } : null
   if (gap > -limit) return { head: 'Level all along the lap', says: swap ? `As far as GPS can tell, but for ${swap.says.replace(' there,', ` ${swap.where},`)}.` : won ? `As far as GPS can tell, but for ${s(won.ms)} s that you win ${placed(won)}.` : 'No part of it differs by more than GPS can tell.', at: null }
   // Who is ahead may be a coach, and looked for what to say (two of two).
-  const may = swap ? null : mayAt(a, me, them), k = won ? heldCorner(a, won) : null, c = a.corners.find((y) => y.part === k), tip = c && name !== 'your other lap' ? tryAt(a, c, them, me) : '', of = won ? `${s(won.ms)}${Math.abs(won.ms) < -gap + 5 ? ` of the ${s(gap)}` : ''} s` : ''
+  const may = swap ? null : mayAt(a, me, them), k = won ? heldCorner(a, won) : null, c = a.corners.find((y) => y.part === k), tip = c && !OWN.test(name) ? tryAt(a, c, them, me) : '', of = won ? `${s(won.ms)}${Math.abs(won.ms) < -gap + 5 ? ` of the ${s(gap)}` : ''} s` : ''
   const at = won ? { name: plainOf(won), x: won, won: true as const } : null, how = tip ? `For ${name} to try there: ${tip[0]!.toLowerCase()}${tip.slice(1)}` : undefined
   if (theirs && won) return { head: `${Name} loses most ${placed(won)}`, says: `${of} against you. They are quicker ${swap ? `${swap.where}: ${swap.says}` : `nowhere${may ? ' for sure' : ', as far as GPS can tell'}`}.`, at, how }
   return { head: swap ? `${Name} is quicker ${swap.where}` : `${Name} is quicker nowhere${may ? ' for sure' : ''}`, says: `${swap ? `${swap.says}.` : may ? `${may}.` : 'As far as GPS can tell.'} You win ${won ? `most ${placed(won)}, ${of}` : `the ${s(gap)} s a little everywhere`}.`, at, how }

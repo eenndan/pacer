@@ -28,14 +28,14 @@ Four people, so one second more or less says nothing. What is a result: the cure
 | "apex", "C3": words that a rental driver does not have | 2, 2 | "the left-hander" beside C3 | no |
 
 ## What was taken out
-- **The sentence over the list** ("Lap 4 loses the most, 0.27 s, on the way from C3 to C4"). The box on the map, what to try and the first row of the list say it; it was the fourth time. A clip, a feed card and a sample's text had the same sentences: they now take the first row of the list, so what is sent can say nothing else than the page.
+- **The sentence over the list** ("Lap 4 loses the most, 0.27 s, on the way from C3 to C4"). The box on the map, what to try and the first row of the list say it; it was the fourth time. A clip and a sample's text had the same sentences: they now take the first row of the list, so what is sent says what the page says. A feed card does so where no one corner is lost; else it names the dearest corner, as before.
 - **The refusal** over a track without a name.
 - **The same helmet twice**, on the chips of one's own two runs.
 - "My best before" as the first press on Compare, where there is a better lap than the last run's: it held that run against an earlier lap of itself. It says "My best" then.
 
 What two or more people named and is still there: "GPS is sure of that." (four of four; three of three had looked for how sure it is, SRV-104.17), "Slowest Level, Exit Level", "Post lap" and Send between the advice and the reason, "13 more, too close to tell".
 
-All JS and CSS: SIZES.
+All JS and CSS on the same base: 1707.6 KB before, **1706.6 KB** after.
 
 ## When "throttle" is said
 75 made-up recordings (five tracks, three corners, five faults, 0.3 s each), the best lap of a run with the fault against the best of one without. It is said where a kart is 1 m/s over its slowest 10 m or more after the other one, leaves the corner slower by more than GPS leaves open, and by at least twice what it is slower in the middle. Of the 15 that were late on the throttle it was said of nine, always of the right corner; of the 60 with another fault of none (what is said first, that is; a corner that is pressed was not counted). The six others hear of the exit's speed, of the middle or of more than one corner. The metres are not said: they came out a third too many (37 for 23). Seen from either lap it says the same, in all 18 150 pairs of the sample.
