@@ -14,3 +14,4 @@
 - Explore stops for less long while it is scrolled: its lines are drawn beside the page, not in it.
 - A swipe or press in the half second after Back from a lap is no longer lost.
 - A sample film no longer smears where the encoder looks ahead (Firefox on some machines).
+- After a recording, what came of a coach's advice has its room at once: the page no longer moves.

@@ -41,6 +41,7 @@ import { to } from '../social/routes'
 import type { Tried, Thank as ThankView, Worked as WorkedView } from './Worked'
 import type { CameNow } from '../reviews/CameNow'
 import type { Came } from '../reviews/today'
+import { lasts } from '../reviews/last'
 import { numberAt } from './numberAt'
 
 
@@ -127,17 +128,28 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     return () => { live = false; clearTimeout(t) }
   }, [s, demo])
   // What a coach advised last, and what came of it: one figure of a corner, and no other one beside it (SRV-97.31).
-  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null)
+  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null), [room, setRoom] = useState(false)
   useEffect(() => {
-    let live = true, off = (): void => {}
-    setCame(null)
-    const t = setTimeout(() => { if (import.meta.env.VITE_ONLINE && !demo && !driver) void import('../reviews/CameNow').then((m) => { if (live) off = m.watch(s, (of) => setCame(of.length ? { of, View: m.CameNow } : null)) }).catch((e) => console.warn('[debrief]', e)) }, SEEN_MS)
-    return () => { live = false; clearTimeout(t); off() }
+    let live = true, off = (): void => {}, late: ReturnType<typeof setTimeout> | undefined
+    setCame(null); setRoom(false)
+    if (!import.meta.env.VITE_ONLINE || demo || driver) return
+    // Its room at once, where Home knows that something was advised here: it came seconds later, and what was being read moved away (SRV-96). An unnamed track may be the one; its clock comes later.
+    void lasts.list().then((all) => { if (live) setRoom(all.some((x) => x.at < (s.stats?.report?.wall || Date.now()) && (!s.track.name || x.track === s.track.name))) }, () => {})
+    const t = setTimeout(() => void import('../reviews/CameNow').then((m) => {
+      if (live) off = m.watch(s, (of) => {
+        clearTimeout(late)
+        setCame(of.length ? { of, View: m.CameNow } : null)
+        // Which track it is may be found only now, and then there is something.
+        if (of.length || s.track.name || store.get().place?.s === s) setRoom(false); else late = setTimeout(() => setRoom(false), 4000)
+      })
+    }).catch((e) => { console.warn('[debrief]', e); if (live) setRoom(false) }), SEEN_MS)
+    return () => { live = false; clearTimeout(t); clearTimeout(late); off() }
   }, [s, demo, driver])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   // Until it is said whether it rained, nothing came of anything.
   const its = came && !(before && before !== 'wait' && before.rain) ? came : null, of_ = its && its.of !== 'wait' ? its.of.filter((c, i) => !i || c.days.length) : [], nOf = (t: Tried): number | undefined => numberAt(s.corners!, t.c.pair!.here), rest = worked?.all.filter((t) => !of_.some((c) => c.here === nOf(t))) ?? [], thank = of_[0]?.state === 'moved' ? worked?.all.find((t) => nOf(t) === of_[0]!.here && worked.can(t)) : undefined
+  const space = room && !its && !(before && before !== 'wait' && before.rain)
   const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
@@ -241,8 +253,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}{driver ? `, driven by ${driver}` : ''}</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {before ? <SinceRun of={before} s={s} bare={its ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
-        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : null}
+        {before ? <SinceRun of={before} s={s} bare={its || space ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
+        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : space ? <section class="db-room" aria-busy="true" aria-label="Did it work?" /> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
