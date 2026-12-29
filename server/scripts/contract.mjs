@@ -26,11 +26,12 @@ async function at({ seeded, site, tmp, port }) {
   const child = spawn(wrangler, ['dev', seeded.code, '--config', join(here, 'wrangler.jsonc'), '--no-bundle', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--assets', site, '--var', 'STAGE:local', '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: here, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { said = (said + d).slice(-200_000) })
-  const gone = new Promise((ok) => child.once('exit', ok)), url = `http://127.0.0.1:${port}/`
+  const gone = new Promise((ok) => child.once('close', ok)), url = `http://127.0.0.1:${port}/`
   let over = false
   void gone.then(() => { over = true })
-  for (let i = 0; ; i++) {
-    if (over || i > 300) throw new Error(`the server did not start: ${said.slice(-1500)}`)
+  for (const end = Date.now() + 60_000; ;) {
+    if (!over && Date.now() > end) { child.kill('SIGTERM'); await gone }
+    if (over) throw new Error(`the server did not start: ${said.slice(-1500)}`)
     // Its own word first: whoever has its address may answer too, another case's server as well, or take the question and never answer.
     if (new RegExp(`Ready on .*:${port}\\b`).test(said) && await fetch(`${url}scripts/contract/index.html`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) break
     await new Promise((r) => setTimeout(r, 200))

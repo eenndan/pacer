@@ -47,8 +47,10 @@ export default {
     step('a second on, and back')
     const clock = async () => { const [, m, s] = /(\d+):(\d+\.\d+)/.exec(await page.locator('.ls-bar input[type=range]').getAttribute('aria-valuetext')); return m * 60 + Number(s) }, was = await clock()
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
-    for (let i = 0; i < 100 && Math.abs(await clock() - was - 2) >= 0.12; i++) await page.waitForTimeout(50)
-    expect(Math.abs(await clock() - was - 2) < 0.12 && await rests() === 0, `two seconds on: from ${was} to ${await clock()}, the page at ${await up()}`)
+    for (let i = 0; i < 100 && await clock() - was < 1.88; i++) await page.waitForTimeout(50)
+    await page.waitForTimeout(400)   // nothing is to come: the lap does not play on from there, and the page does not move
+    const on2 = await clock()
+    expect(Math.abs(on2 - was - 2) < 0.12 && await up() === 0, `two seconds on: from ${was} to ${on2}, the page at ${await up()}`)
     step('corner by corner')
     await page.keyboard.press('Shift+ArrowDown')
     await page.locator('.ls-chip.on').waitFor({ timeout: 3000 })
