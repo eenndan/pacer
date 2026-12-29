@@ -9,3 +9,4 @@
 .soc a.on-first { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .taste > .on-road { opacity: 1; }
 .inv-says { display: flex; flex-direction: column; gap: var(--s2); width: 100%; text-align: left; font-size: 15px; } .inv-says textarea { field-sizing: content; width: 100%; padding: var(--s3) var(--s4); border: 1px solid var(--hair-2); border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; line-height: 22px; resize: vertical; }
+.si-was { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding-top: var(--s2); text-align: center; } .si-was p { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg-2); overflow-wrap: anywhere; } .pf-body > .si-was { padding: var(--s4); }
