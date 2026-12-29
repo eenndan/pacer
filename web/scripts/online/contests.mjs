@@ -20,7 +20,7 @@ const club = await P.ruth.ask('social/makeClub', { name: `Cup ${run}`, about: ''
 await db(`UPDATE club_members SET joined_at = joined_at - ${30 * DAY} WHERE club_id = '${club.id}'`)
 const make = (title) => P.ruth.ask('social/makeChallenge', { title, trackId: T.id, vehicleClass: 'Rental', endsAt: now + 5 * DAY, clubId: club.id }), old = await make('The old one'), on = await make('The one that runs')
 await db(`UPDATE challenges SET starts_at = ${now - 20 * DAY}, ends_at = ${now - 5 * DAY} WHERE id = '${old.id}'`); await db(`UPDATE challenges SET starts_at = ${now - DAY} WHERE id = '${on.id}'`)
-await share(P.pia, 43.44, T); await share(P.hana, 44.05, T); const shut = await share(P.hana, 43.6, T, 0, 'followers'); await share(P.milo, 42.9, { name: `Loop ${run} long` })
+await share(P.pia, 43.44, T); await share(P.hana, 44.05, T); await share(P.hana, 43.6, T, 0, 'followers'); await share(P.milo, 42.9, { name: `Loop ${run} long` })
 
 const browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(BASE).hostname}`] })
 const open = async (who, hash, size = { width: 390, height: 844 }) => {
@@ -34,14 +34,14 @@ try {
   await r.getByRole('button', { name: 'Tell the club who won' }).click(); const words = r.locator('dialog textarea'); await words.waitFor()
   ok('the club is told it in words that are there', (await words.inputValue()).replace(/\s/g, ' ') === `The old one is over. Pia ${run} won, 0:43.310, 0.210 s ahead of Milo ${run}.`, await words.inputValue())
   await r.locator('dialog').getByRole('button', { name: /^Send to 3 drivers/ }).click(); await r.getByText('Sent to everybody in the club').waitFor()
-  await r.goto(`${BASE}/#/club/${club.id}?tab=results`); ok('one that ended is among the results', await seen(r.locator('main.soc'), 'The old one'))
+  await r.goto(`${BASE}/#/club/${club.id}?tab=results`); ok('one that ended is among the results', await seen(r.locator('section[aria-labelledby="cl-over"]'), 'The old one'))
   await r.goto(`${BASE}/#/challenge/${on.id}`); await r.getByRole('button', { name: 'Edit' }).click(); ok('that its days stay is said, with what can be done', await seen(r, /You can end it now, and make another/))
 
   const h = await open(P.hana, `challenge/${on.id}`)
   ok('a quicker lap that is not in it, and why', await seen(h, 'is not in it: only your followers see it. Let everybody see it before the end, and it counts.')); await shot(h, 'not-in-it')
   ok('who takes part, another layout, and who is told: with nothing pressed', await seen(h, /Nobody signs up/) && await seen(h, /another layout, which is a track of its own/) && await seen(h, /when somebody gets ahead of them/))
-  await P.hana.ask('social/setVisibility', shut.id, 'public'); await h.reload()
-  ok('seen by everybody it is in it, as was said', await seen(h, /You are 2nd of 2/) && !(await h.getByText('is not in it').count()))
+  await h.getByRole('button', { name: 'Who can see it' }).click(); await h.locator('dialog').getByText('Public', { exact: true }).first().click()
+  ok('seen by everybody it is in it, as was said', await seen(h, /You are 2nd of 2, 0\.160/) && await h.getByText('is not in it').waitFor({ state: 'detached' }).then(() => true, () => false))
   const m = await open(P.milo, `challenge/${on.id}`, { width: 1440, height: 900 })
   ok('one of the long layout: said to its driver', await seen(m, `is not in it: it is of Loop ${run} long, which is a track of its own.`)); await shot(m, 'layout')
   const p = await open(P.pia, `challenge/${on.id}`); await p.getByText(/Nobody signs up/).waitFor(); ok('and to nobody else', !(await p.getByText('is not in it').count()))

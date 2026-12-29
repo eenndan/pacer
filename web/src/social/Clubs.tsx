@@ -147,7 +147,7 @@ function OneClub(props: { id: string; q?: string }) {
         {is && !fresh ? <Result {...is} /> : null}
         {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
-        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2></div><ChallengeList list={on} club /></section> : null}
+        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div><ChallengeList list={on} club /></section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
       {tab === 'results' && over.length ? <section aria-labelledby="cl-over"><h2 id="cl-over">Challenges that ended</h2><ChallengeList list={over} club state /></section> : null}

@@ -12,7 +12,7 @@ import {
 import { meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX } from '../../../web/src/community/types'
 import { matches } from '../../../web/src/social/maths'
-import { missed, type Own } from '../../../web/src/social/outOf'
+import { layoutOf, missed, type Own } from '../../../web/src/social/outOf'
 import { plainText } from '../../../web/src/social/outside'
 import { between } from '../between'
 import { boardsIn, idsIn, peopleIn } from '../clubbed'
@@ -404,11 +404,18 @@ export const more = {
     /** The reader's own laps that are quicker than the one that counts, with why they do not: nobody else is told of them, for all may not see them. One that staff has hidden says so on its own page. */
     missed: async (c, id: unknown) => {
       const r = await rowOf(c, id)
-      if (!c.me || c.now < r.starts_at || (r.club_id && !r.member)) return []
+      if (!c.me || c.now < r.starts_at) return []
+      // As `counts` has it: of a club's, who was in it at its end. Whoever was not has another reason than their lap.
+      const over = c.now >= r.ends_at, me = sql`${c.who}`
+      if (r.club_id && !(await c.one(sql`SELECT 1 FROM challenges x WHERE x.id = ${r.id} AND ${over ? wasIn(of('x.club_id'), me, of('x.ends_at - 1')) : isIn(of('x.club_id'), me)}`))) return []
       // Posted a little before or after it, a lap is spoken of only to who has none in it: every record of the year was "not in it".
-      const [best] = await places(c, [r.id], sql`author_id = ${c.who}`, c.now), near = best ? 0 : NEAR_MS, own = await c.all<Own>(sql`SELECT l.id, l.lap_time_s AS lapTimeS, l.track_id AS trackId, t.name AS track, l.vehicle_class AS vehicleClass, l.conditions, l.visibility, l.created_at AS createdAt, l.open_at AS openAt FROM laps l JOIN tracks t ON t.id = l.track_id
-        WHERE l.author_id = ${c.who} AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0 AND l.hidden_at IS NULL AND l.created_at >= ${r.starts_at - near} AND l.created_at < ${r.ends_at + near} ORDER BY l.lap_time_s LIMIT 500`)
-      return missed({ track: { id: r.track_id, name: r.t_name }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}), startsAt: r.starts_at, endsAt: r.ends_at }, own, best?.lap_time_s)
+      const best = (await c.one<{ s: number | null }>(sql`SELECT MIN(l.lap_time_s) AS s FROM challenges x JOIN laps l ON l.author_id = ${me} WHERE x.id = ${r.id} AND ${counts('l', c.now)}`))?.s ?? undefined, near = best === undefined ? NEAR_MS : 0
+      const mine = sql`l.author_id = ${me} AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0 AND l.hidden_at IS NULL AND l.created_at >= ${r.starts_at - near} AND l.created_at < ${r.ends_at + near}`
+      const there = (await c.all<{ id: string; name: string }>(sql`SELECT DISTINCT t.id, t.name FROM laps l JOIN tracks t ON t.id = l.track_id WHERE ${mine}`)).filter((t) => t.id === r.track_id || layoutOf(t.name, r.t_name)).map((t) => t.id)
+      const then = (k: string, now: Sql): Sql => sql`COALESCE((SELECT ${of(`g.value ->> '$[${k}]'`)} FROM json_each(l.tags) g WHERE g.value ->> '$[0]' >= ${r.ends_at} ORDER BY g.key LIMIT 1), ${now})`
+      const own = await c.all<Own>(sql`SELECT l.id, l.lap_time_s AS lapTimeS, l.track_id AS trackId, t.name AS track, l.vehicle_class AS vehicleClass, l.conditions, ${then('1', of('l.vehicle_class'))} AS classThen, ${then('2', of('l.conditions'))} AS conditionsThen, l.visibility, l.created_at AS createdAt, l.open_at AS openAt
+        FROM laps l JOIN tracks t ON t.id = l.track_id WHERE ${mine} AND l.track_id IN ${list(there)} ORDER BY l.lap_time_s LIMIT 500`)
+      return missed({ track: { id: r.track_id, name: r.t_name }, vehicleClass: r.vehicle_class as VehicleClass, ...(r.conditions ? { conditions: r.conditions as Conditions } : {}), startsAt: r.starts_at, endsAt: r.ends_at }, own, best)
     },
     /** The last one like it, of those that are listed, that had a lap in it. */
     like: async (c, id: unknown) => {
