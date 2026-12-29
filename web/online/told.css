@@ -33,4 +33,4 @@
 .to-month { container: month / inline-size; } .to-days > span > span + span { display: none; }
 @container month (max-width: 250px) { .to-days > span > span { display: none; } .to-days > span > span + span { display: inline; } }
 /* The page is read more than it is written on: what one may do about old news waits for a press. */
-.to-reply { align-self: flex-start; } .soc .to-day p > .to-date { color: inherit; font-size: inherit; text-decoration: none; } .soc .to-day p > .to-date:hover { text-decoration: underline; }
+.to-reply { align-self: flex-start; }

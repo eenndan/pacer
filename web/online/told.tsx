@@ -27,6 +27,7 @@ import { clubPeople } from '../src/social/lists'
 import { to } from '../src/social/routes'
 import { Failed, failed, plural, useAsync } from '../src/social/ui'
 import { shortDay, When } from './day'
+import type { Its } from './raceList'
 import { ask } from './wire'
 import './told.css'
 
@@ -162,7 +163,7 @@ function Was({ was, d, yes }: { was: ClubWas; d: NonNullable<ClubPost['day']>; y
   return <p class="to-was"><b>Changed.</b> It was {then} when you said {said}. {yes === undefined ? was.yes ? 'Do you still come?' : 'Can you now?' : 'Does that still hold?'}</p>
 }
 /** `put`: shows it as it was answered, before all are asked for again. */
-function Post({ p, club, me, put, href }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void; /** The page of the day it is about. */ href?: string }) {
+function Post({ p, club, me, put, its }: { p: ClubPost; club: ClubTop; me: string; put: (p: ClubPost) => void; /** The day or race it is about, where there is one. */ its?: Its }) {
   const [yes, press] = useState<boolean | null | undefined>(undefined), [text, type] = useState<string | null>(null), [busy, wait] = useState(false), [sure, ask_] = useState(false)
   const d = p.day, over = !!d && isOver(d.on, d.at), now = yes === undefined ? p.me?.yes : yes ?? undefined, lines = p.answers.filter((a) => a.text), left = d ? club.members - d.yes - d.no - (p.mine && p.me?.yes === undefined ? 1 : 0) : 0, had = (d?.before ?? 0) - (p.mine && p.me?.yes === undefined && p.me?.was?.yes ? 1 : 0)   // who asks waits for nobody's answer but the others'
   // Shown at once, and read again after: of two answers on their way the first may come last, and what it says is old by then.
@@ -182,7 +183,7 @@ function Post({ p, club, me, put, href }: { p: ClubPost; club: ClubTop; me: stri
       {p.attach ? <CompareCard of={p.attach} look="row" class="to-card" /> : null}
       {d ? (
         <div class="to-day">
-          <p>{href ? <a class="to-date" href={href}><b>{dayOf(d.on)}{d.at ? `, ${d.at}` : ''}</b></a> : <b>{dayOf(d.on)}{d.at ? `, ${d.at}` : ''}</b>}{d.track ? <a href={to.track(d.track.id)}>{d.track.name}</a> : null}</p>
+          <p><b>{dayOf(d.on)}{d.at ? `, ${d.at}` : ''}</b>{its ? <a href={its.href}>{its.name}</a> : null}{d.track ? <a href={to.track(d.track.id)}>{d.track.name}</a> : null}</p>
           {over ? null : p.me?.was ? <Was was={p.me.was} d={d} yes={p.me.yes} /> : p.changed ? <p class="k-meta">Changed {ago(p.changed)}</p> : null}
           {over ? null : <div class="to-come" role="group" aria-label="Do you come?"><button type="button" class="k-btn" aria-pressed={now === true} onClick={() => come(true)}>{now === true ? <Icon name="check" size={18} /> : null}I'm coming</button><button type="button" class="k-btn" aria-pressed={now === false} onClick={() => come(false)}>{now === false ? <Icon name="check" size={18} /> : null}I can't</button></div>}
         </div>
@@ -210,7 +211,7 @@ function order(items: readonly ClubPost[], ahead: readonly ClubPost[] = [], aske
 const fewOf = (all: readonly ClubPost[]): number => FEW + all.filter(ahead_).length
 /** `q`: what the page's address says; from Activity it is opened here. */
 /** `children`: what stands between the days that are asked about and what else was said. `up`: it is all shown. `there`: its own answer is here. */
-export function Told({ club, me, q, up, there, children }: { club: ClubTop; me: User | null; q?: string; up: boolean; there: () => void; children: (next: (hrefOf: (on: string) => string | undefined) => ComponentChildren, asked: ReadonlySet<string>) => ComponentChildren }) {
+export function Told({ club, me, q, up, drawn, there, children }: { club: ClubTop; me: User | null; q?: string; up: boolean; /** So are the days it is about. */ drawn: boolean; there: () => void; children: (next: (of: (on: string) => Its | undefined) => ComponentChildren, asked: ReadonlySet<string>) => ComponentChildren }) {
   const asked = q === undefined ? null : new URLSearchParams(q).get('told'), led = useRef<string | null>(null), wanted = useRef<string | null>(null)
   const pages = useRef(1), got = useRef(1), first = useLive(async () => {
     const n = pages.current
@@ -226,12 +227,14 @@ export function Told({ club, me, q, up, there, children }: { club: ClubTop; me: 
     const { items, ahead } = shown.current!, those = order(items, ahead, asked), i = asked ? those.findIndex((p) => p.id === asked) : -1
     if (asked && i < 0 && wanted.current !== asked) return first.retry()
     if (i >= fewOf(those) && !open) return all(true)
+    const it = i < 0 ? null : document.getElementById(`told-${asked}`)
+    if (i >= 0 && !it && !drawn) return   // it stands among the days, and they are not there yet
     led.current = asked
-    const it = i < 0 ? null : document.getElementById(`told-${asked}`), target = it ?? box.current
+    const target = it ?? box.current
     target?.scrollIntoView({ block: it && i ? 'center' : 'start' }); it?.focus({ preventScroll: true })
     // Led there once: whoever looks further and comes back is where they were (SRV-101).
     if (asked) history.replaceState(history.state, '', to.club(club.id))
-  }, [here, up, asked, open, first.data])
+  }, [here, up, drawn, asked, open, first.data])
   const settled = here || !!first.error
   useLayoutEffect(() => { if (settled) there() }, [settled])
   const none = new Set<string>()
@@ -239,9 +242,9 @@ export function Told({ club, me, q, up, there, children }: { club: ClubTop; me: 
   if (!first.data) return <>{children(() => null, none)}</>
   const { next } = first.data, items = order(first.data.items, first.data.ahead, asked), put = (p: ClubPost) => { const now = shown.current, one = (x: ClubPost) => (x.id === p.id ? p : x); if (now) first.set(shown.current = { ...now, items: now.items.map(one), ...(now.ahead ? { ahead: now.ahead.map(one) } : {}) }) }   // among what is there by then: another may have been answered meanwhile
   const more = () => { if (!open) return all(true); pages.current++; first.retry() }
-  const asks = items.filter(ahead_), said = items.slice(0, open ? undefined : fewOf(items)).filter((p) => !ahead_(p)), list = (some: ClubPost[], hrefOf?: (on: string) => string | undefined) => (some.length ? <ul class="to-list">{some.map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} href={p.day && hrefOf?.(p.day.on)} />)}</ul> : null)
+  const asks = items.filter(ahead_), said = items.slice(0, open ? undefined : fewOf(items)).filter((p) => !ahead_(p)), list = (some: ClubPost[], of?: (on: string) => Its | undefined) => (some.length ? <ul class="to-list">{some.map((p) => <Post key={p.id} p={p} club={club} me={me?.id ?? ''} put={put} its={p.day && of?.(p.day.on)} />)}</ul> : null)
   return <>
-    {children((hrefOf) => list(asks, hrefOf), new Set(asks.map((p) => p.day!.on)))}
+    {children((of) => list(asks, of), new Set(asks.map((p) => p.day!.on)))}
     {said.length || club.mine || next ? <section class="to" aria-labelledby="cl-told" ref={box}>
       <div class="bd-top"><h2 id="cl-told">Club news</h2>{club.mine ? <button type="button" class="k-btn small" onClick={() => openSay(club, items)}><Icon name="paper-plane-tilt" size={18} />Tell everybody</button> : null}</div>
       {said.length ? list(said) : items.length ? null : <p class="k-meta">Or ask who comes on Saturday. Only those in the club read it.</p>}
@@ -251,6 +254,8 @@ export function Told({ club, me, q, up, there, children }: { club: ClubTop; me: 
 }
 /** In the menu of the club: what is on or off there once stood as a button over the news. */
 export function Quiet({ club, close }: { club: string; close: () => void }) {
-  const is = useAsync(async () => !!(await ask<ClubPosts>('more/clubs/posts', [club])).quiet, [club], 'still').data
-  return <SheetRow icon={<Icon name={is ? 'bell' : 'speaker-slash'} />} title={is ? 'Hear its news in Activity again' : 'Keep its news out of my Activity'} line="It stays on the club’s page" onClick={() => { if (is === null) return; close(); say('setQuiet', club, !is).then(() => toast(is ? 'Club news is in your Activity again' : 'Club news stays out of your Activity. It is on this page.'), oops) }} />
+  const get = async () => !!(await ask<ClubPosts>('more/clubs/posts', [club])).quiet, is = useAsync(get, [club], 'still').data
+  // Pressed before it is known, or where that failed, it is asked once more: what it did is said.
+  const turn = async () => { close(); const was = is ?? await get(); await say('setQuiet', club, !was); toast(was ? 'Club news is in your Activity again' : 'Club news stays out of your Activity. It is on this page.') }
+  return <SheetRow icon={<Icon name={is ? 'bell' : 'speaker-slash'} />} title={is === null ? 'Its news in my Activity, or not' : is ? 'Hear its news in Activity again' : 'Keep its news out of my Activity'} line="It stays on the club’s page" onClick={() => void turn().catch(oops)} />
 }

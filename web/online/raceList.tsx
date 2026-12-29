@@ -60,6 +60,8 @@ function Which({ club, h: had, close }: { club: ClubTop; h: Here | null; close: 
     </div>
   )
 }
+/** What there is on a day that is asked about: its page and its name. */
+export interface Its { href: string; name: string }
 interface Item { on: string; race?: RaceHead; days: Day[] }
 /** By date, the newest first: what was timed and what was posted from cameras on one day stand together, for it was one day. Only where somebody did post a lap that day: a plan, or a fortnight without one of that date, is a day of its own. */
 export function itemsOf(races: readonly RaceHead[], days: readonly Day[]): Item[] {
@@ -71,11 +73,13 @@ const lapsText = (d: Day, me: string): string => { const first = d.laps[0]?.post
 const Posted = ({ club, d, me }: { club: string; d: Day; me: string }) => <a class="rd-posted" href={to.clubDay(club, d.key)}><Icon name="video-camera" size={18} /><span><b>Laps posted {d.from === d.to ? 'that day' : daysText(d.from, d.to)}</b><span class="k-meta">{d.title ?? d.trackName}: {lapsText(d, me)}{d.conditions === 'Dry' ? '' : ` · ${d.conditions}`} · not the race</span></span><Icon name="caret-right" size={18} /></a>
 
 /** `now`: the last day there was and what is to come; else all of them. */
-export default function ClubDays({ club, me, is, now, wrong, again, there, next: posts, asked }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: () => void; /** What is asked of everybody about a day to come, drawn with the way to that day; and which days those are: they are not listed again. */ next?: (hrefOf: (on: string) => string | undefined) => ComponentChildren; asked?: ReadonlySet<string> }) {
+export default function ClubDays({ club, me, is, now, wrong, again, there, next: posts, asked }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: () => void; /** What is asked of everybody about a day to come, drawn with the way to that day; and which days those are: they are not listed again. */ next?: (of: (on: string) => Its | undefined) => ComponentChildren; asked?: ReadonlySet<string> }) {
   const list = useLive(() => racesOf(club.id), [club.id], ['races']), [more, add] = useState<{ items: RaceHead[]; next: string | null } | null>(null), [many, all] = useState(8), [season, whole_] = useState(false), today = isoOf(Date.now())
   const had = [...(list.data?.items ?? []), ...(more?.items ?? [])], races = [...(list.data?.ahead ?? []), ...had], next = more ? more.next : list.data?.next ?? null
   // What is planned stays to come until two have a lap of it, on its last day too.
-  const items = itemsOf(races, is?.days ?? []), comes = (x: Item): boolean => x.on > today || (!x.race && x.on === today && x.days.every((d) => d.laps.length < 2)), ahead = items.filter(comes).reverse(), past = items.filter((x) => !comes(x)), last = past.find((x) => x.race || x.days.some((d) => d.laps.length > 1))
+  const items = itemsOf(races, is?.days ?? []), comes = (x: Item): boolean => x.on > today || (!x.race && x.on === today && x.days.every((d) => d.laps.length < 2)), ahead = items.filter(comes).reverse(), past = items.filter((x) => !comes(x)), stood = past.filter((x) => x.race || x.days.some((d) => d.laps.length > 1)),
+    // What was last: of today whatever it is, else a race of the last two weeks before laps that some posted since, which four of four who looked for their race found in its place.
+    last = stood.find((x) => x.on === today) ?? stood.find((x) => x.race && x.on >= isoOf(Date.now() - 14 * 864e5)) ?? stood[0]
   // No further back than the races that are known by now: a day beyond them would stand there as if no race had been between.
   const till = next ? had.at(-1)?.on ?? '' : '', shown = past.filter((x) => x.on >= till), further = (): void => { all(many + 8); if (next && many + 8 > shown.length) void racesOf(club.id, next).then((p) => add((was) => ({ items: [...(was?.items ?? []), ...p.items], next: p.next })), oops) }
   const now_ = useAsync(async () => { const r = last?.race; if (r) await fetchRace(r.id).catch(() => {}); return { of: r?.id, race: r ? seen(r.id)?.race ?? null : null } }, [last?.race?.id, list.data], 'still').data, kept = useRef(now_), came = now_ ?? kept.current   // while it is asked again the places stay, and what stands below them
@@ -84,23 +88,25 @@ export default function ClubDays({ club, me, is, now, wrong, again, there, next:
   const settled = !!(list.data || list.error) && !!(is || wrong) && came?.of === last?.race?.id && !!came && (!last || !!last.race || drawn === last.on || !is)
   useLayoutEffect(() => { if (settled) there?.() }, [settled])
   const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New' }, (close) => <Which club={club} h={is?.h ?? null} close={close} />)) }
-  if (!list.data && !list.error && !club.mine) return now ? <>{posts?.(() => undefined)}</> : null
+  if (!now && !list.data && !list.error && !club.mine) return null
   const ever = is && groundsOf(is.h).find((w) => w.drivers > 1), none = <div class="rd-tell"><p class="k-meta">{club.mine ? 'No day yet. A race with karts, heats and results, typed or pasted, without the internet too; or a day at a track.' : 'No day yet. Two of you who post a lap at one track on one day make one.'}</p>{club.mine ? null : <button type="button" class="k-btn small" onClick={shareALap}>Post a lap</button>}</div>
   // Two who were never there on one day have laps to lay over each other all the same.
   const whole = ever && !is.days.some((d) => d.laps.length > 1) ? <a class="rd-posted" href={to.clubDay(club.id, keyOf({ track: ever.track, vehicleClass: ever.vehicleClass, conditions: 'Dry', ...EVER }))}><Icon name="map-trifold" size={18} /><span><b>Best laps at {ever.trackName}</b><span class="k-meta">{ever.vehicleClass} · {plural(ever.drivers, 'driver')} · lay them over each other</span></span><Icon name="caret-right" size={18} /></a> : null
-  const line = (x: Item) => x.race ? <li key={x.race.id}><a href={toRace(x.race.id)}><Icon name="flag-checkered" size={20} /><span><b>{x.race.title}</b><span class="k-meta">{daysText(x.on, x.on)} · Race{x.on > today || x.race.final ? '' : ' · Not final yet'}</span></span></a>{x.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</li>
+  const line = (x: Item) => x.race ? <li key={x.race.id}><a href={toRace(x.race.id)}><Icon name="flag-checkered" size={20} /><span><b>{x.race.title}</b><span class="k-meta">{daysText(x.on, x.on)}{/race/i.test(x.race.title) ? '' : ' · Race'}{x.on > today || x.race.final ? '' : ' · Not final yet'}</span></span></a>{x.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</li>
     : <li key={x.days[0]!.key}><a href={to.clubDay(club.id, x.days[0]!.key)}><Icon name="map-trifold" size={20} /><span><b>{x.days[0]!.title ?? x.days[0]!.trackName}</b><span class="k-meta">{daysText(x.days[0]!.from, x.days[0]!.to)} · {[x.days[0]!.title ? x.days[0]!.trackName : null, x.days[0]!.vehicleClass, x.days[0]!.conditions === 'Dry' ? null : x.days[0]!.conditions, x.days[0]!.to >= today && !x.days[0]!.laps.length ? null : lapsText(x.days[0]!, me)].filter(Boolean).join(' · ')}</span></span></a></li>
   // One that is asked about stands there with who comes to it, and with the way to its page.
-  const hrefOf = (on: string): string | undefined => { const x = ahead.find((y) => y.on === on); return x?.race ? toRace(x.race.id) : x ? to.clubDay(club.id, x.days[0]!.key) : undefined }, rest = ahead.filter((x) => !asked?.has(x.on)), first = [...asked ?? []].sort()[0] ?? '', FEW = 3
+  const its = (on: string): Item | undefined => ahead.find((x) => x.on === on || x.days.some((d) => d.from <= on && on <= d.to)), of = (on: string): Its | undefined => { const x = its(on); return x?.race ? { href: toRace(x.race.id), name: x.race.title } : x ? { href: to.clubDay(club.id, x.days[0]!.key), name: x.days[0]!.title ?? 'The day' } : undefined }
+  // Another thing on that date is still listed.
+  const told = new Set([...asked ?? []].map(its)), rest = ahead.filter((x) => !told.has(x)), first = [...asked ?? []].sort()[0] ?? '', FEW = 3
   const rows = (some: Item[]) => (some.length ? <ul class="rd-old">{some.map(line)}</ul> : null), before = rest.filter((x) => x.on < first), after = rest.filter((x) => x.on >= first)
-  const coming = <>{rows(before)}{posts?.(hrefOf)}{rows(after.slice(0, season ? undefined : FEW))}{after.length > FEW && !season ? <button type="button" class="k-btn small" onClick={() => whole_(true)}>Show all {rest.length} to come</button> : null}</>
+  const coming = <>{rows(before)}{posts?.(of)}{rows(after.slice(0, season ? undefined : FEW))}{after.length > FEW && !season ? <button type="button" class="k-btn small" onClick={() => whole_(true)}>Show all {rest.length} to come</button> : null}</>
   const top = race ? dayOf(race).slice(0, 3) : [], own = race?.drivers.find((d) => d.user === me), mine = own && race ? dayOf(race).find((x) => x.d.id === own.id) : undefined, one = race ? heatsIn(race) : [], times = race && one.length === 1 ? new Map(heatOf(race, one[0]!).map((x) => [x.d.id, x.ms])) : null
   const place = (x: DayRow, name: string) => <li key={x.d.id} class={name === 'You' ? 'me' : undefined}><span>{x.place}</span><b>{name}</b>{times?.has(x.d.id) ? <span class="tnum k-meta">{timeText(times.get(x.d.id)!)}</span> : null}</li>
-  const card = last?.race ? <div class="rd-card"><a href={toRace(last.race.id)}>
-      <span><b>{last.race.title}</b><span class="k-meta">{daysText(last.on, last.on)}{race ? ` · ${plural(race.drivers.length, 'driver')}` : ''}{last.race.final ? '' : ' · Not final yet'}</span></span>
+  const card = last?.race ? <section class="rd-on" aria-labelledby="rd-last"><h2 id="rd-last">{last.on === today ? 'Today' : daysText(last.on, last.on)}</h2><div class="rd-card"><a href={toRace(last.race.id)}>
+      <span><b>{last.race.title}</b><span class="k-meta">{[race && plural(race.drivers.length, 'driver'), last.race.final ? 'Final' : 'Not final yet'].filter(Boolean).join(' · ')}</span></span>
       {top.length ? <ol>{top.map((x) => place(x, x.d.id === own?.id ? 'You' : x.d.name || `Kart ${x.d.kart}`))}{mine && mine.place > 3 ? place(mine, 'You') : null}</ol> : null}
       <Icon name="caret-right" size={20} />
-    </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div> : last && is ? <Result h={is.h} days={last.days} there={() => draw(last.on)} /> : null
+    </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div></section> : last && is ? <Result h={is.h} days={last.days} there={() => draw(last.on)} /> : null
   // On its own day a race is what one comes for; after it, what is next.
   const today_ = last?.on === today, plans = !!(rest.length || asked?.size)
   if (!now) return (
@@ -113,15 +119,16 @@ export default function ClubDays({ club, me, is, now, wrong, again, there, next:
       {whole}
     </section>
   )
-  return (
+  return <>
+    {today_ ? card : null}
     <section class="rd-on" aria-labelledby="rd-on">
-      {today_ ? card : null}
       <div class="bd-top"><h2 id="rd-on">Next</h2>{club.member ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={begin}><Icon name="plus" size={18} />New</button> : null}</div>
       {list.error ? <Failed line={list.error} retry={list.retry} label="The races didn't come" /> : null}
       {coming}
-      {plans || !list.data || !(is || club.mine) ? null : last ? <p class="k-meta">Nothing planned.</p> : none}
-      {today_ ? null : card}
+      {wrong ? <Failed line={wrong} retry={again} /> : null}
+      {plans || !list.data || !is ? null : last ? <p class="k-meta">Nothing planned.</p> : none}
       {whole}
     </section>
-  )
+    {today_ ? null : card}
+  </>
 }

@@ -115,7 +115,7 @@ function OneClub(props: { id: string; q?: string }) {
     }
   }
   /** Another part begins at its top: gone down in the last one, the first rows of the next were out of sight. */
-  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const bar = document.querySelector('.cb-tabs')?.parentElement?.querySelector('.bd-acts'); if (bar && bar.getBoundingClientRect().bottom < 0) bar.scrollIntoView({ block: 'start' }) }
+  const go = (v: Tab) => { location.replace(to.club(club.id, v === 'now' ? '' : `tab=${v}`)); const y = document.querySelector('.cb-cover')?.getBoundingClientRect().bottom ?? 0; if (y < 0) scrollBy(0, y) }
   // Of today or yesterday it is what one comes for; an older one stands under what is to come.
   const fresh = !!is?.days.find((x) => x.laps.length > 1 && x.to >= isoOf(midnight(Date.now()) - 1)), coming = is?.days.filter((x) => x.laps.length < 2 && x.to >= isoOf(Date.now())) ?? []
   if (editing) return (
@@ -152,7 +152,7 @@ function OneClub(props: { id: string; q?: string }) {
         {is && !fresh ? <Result {...is} /> : null}
         {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">Join to see its dates, its news and any race days.</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
-        {on.length ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div><ChallengeList list={on} lines /></section> : null}
+        {on.length || club.member ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>{on.length ? <ChallengeList list={on} lines /> : <p class="k-meta">None running.</p>}</section> : null}
       </> : null}
       {tab === 'results' ? is ? <Days {...is} /> : <Skeleton h={190} radius={18} /> : null}
       {tab === 'results' && over.length ? <section aria-labelledby="cl-over"><h2 id="cl-over">Challenges</h2><ChallengeList list={over} lines /></section> : null}
