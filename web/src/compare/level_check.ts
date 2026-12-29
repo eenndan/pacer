@@ -93,7 +93,7 @@ const LET: Record<string, string> = {
   'reviews/facts.ts': 'which lap to hold it against as well: how far the two are apart is told corner by corner, with its limit',
   'compare/ownLaps.ts': 'whether two of one’s own are the very same lap, shared and as recorded',
   'drivers/words.ts': 'whom it says is behind, and how sure, is social/came.ts’s', 'social/MyTracks.tsx': 'the same', 'social/cameLines.ts': 'finds which pairs are to be read',
-  'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
+  'watch/Lap.tsx': 'whom it says is quicker, and how sure, is social/quicker.ts’s', 'social/Activity.tsx': 'of those that lost something (activityRows.tsx `lost`)', 'social/Left.tsx': 'which of one’s own laps to lead to', 'social/openHero.tsx': 'how far apart, and of nobody that they were quicker',
   'badges/earn.ts': 'the best of a day; that a best is one is celebrated, sure or not (SRV-34.4)', 'boards/lined.ts': 'finds which pairs are to be asked about',
   'community/api/days.ts': 'an order', 'community/api/puzzle.ts': 'pairs to choose from: which is quicker is read off Compare’s answer', 'community/scenes.ts': 'the sample’s drivers', 'community/scenes/analyses.scene.ts': 'the sample’s drivers',
   'community/scenes/messages.scene.ts': 'the sample’s drivers', 'community/scenes/reviews.scene.ts': 'the sample’s drivers', 'community/scenes/threads.ts': 'the sample’s drivers', 'compare/CompareStart.tsx': 'which lap goes first', 'compare/Picker.tsx': 'finds the next one to offer', 'compare/RaceLadder.tsx': 'the figure alone, in Compare',

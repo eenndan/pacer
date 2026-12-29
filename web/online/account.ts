@@ -1,6 +1,6 @@
 // The account as the pages ask for it (server/src/domains/account.ts), and what happens in the page when another person reads.
 import { CHECK_CHANNEL, type CheckFirst } from '../../server/src/checked'
-import type { User } from '../src/social/contracts'
+import { SocialError, type User } from '../src/social/contracts'
 import { tellGone } from '../src/social/gone'
 import { refreshFeed } from '../src/social/kept'
 import { touch } from '../src/community/store'
@@ -8,7 +8,7 @@ import { again } from './live'
 import { ask } from './wire'
 
 /** `fresh`: a new account that has no name of its own yet. `proven`: they showed who they are not ten minutes ago. */
-export interface State { me: User | null; staff: boolean; local: boolean; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Signed out from elsewhere. */ ended?: true; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** They closed it themselves, and can have it back until then. */ leaves?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true; /** What staff wrote as they shut it. */ why?: string; /** They said that it is wrong, and wait for an answer. */ objected?: true; /** To staff: so many reports and objections nobody has decided on. */ waiting?: number }
+export interface State { me: User | null; staff: boolean; local: boolean; /** The owner's texts and the least age, where they are set. */ rules?: Omit<Texts, 'version'>; email?: string | null; fresh?: boolean; passkeys?: number; proven?: boolean; /** Signed out from elsewhere. */ ended?: true; /** Other browsers it was signed in with, also those signed out of. */ others?: number; /** They closed it themselves, and can have it back until then. */ leaves?: number; /** Staff has shut the account of whoever just signed in, or they `refused` a new version of the texts: they may take everything out or close it. */ shut?: User; refused?: true; /** What staff wrote as they shut it. */ why?: string; /** They said that it is wrong, and wait for an answer. */ objected?: true; /** To staff: so many reports and objections nobody has decided on. */ waiting?: number }
 export interface Passkey { id: string; name: string; madeAt: number; usedAt: number | null }
 export interface Device { id: string; device: string; madeAt: number; usedAt: number; here?: true }
 export type What = 'sign-in' | 'email'
@@ -43,6 +43,8 @@ export const refuse = q<[ticket: string], { fresh: boolean }>('refuse')
 export const comeBack = q<[], Entered>('comeBack')
 /** Every other device, and all passkeys. */
 export const lockOut = q<[], null>('lockOut')
+/** What only who has just shown that it is them may do: ten minutes are over while somebody reads what closing an account means, and then a red line stood there with no way on (SRV-101). Asked once more, and done. */
+export const surely = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f() } catch (e) { if (!(e instanceof SocialError) || e.code !== 'forbidden') throw e; const s = await state(); if (!s.me || s.proven || !(await import('./signin').then((m) => m.prove()))) throw e; return f() } }
 export const accept = q<[ticket: string, version: string, age: number], { fresh: boolean }>('accept')
 /** `of`: what `sendCode` answered. It is in no mail. One of twelve digits says so: strangers had many sent there today. */
 export const lengthOf = (of: string): number => (of.startsWith('long-') ? 12 : 6)

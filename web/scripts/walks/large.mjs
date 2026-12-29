@@ -58,7 +58,7 @@ export const stands = (page, most = 10_000) => page.evaluate(async (most) => {
 }, most)
 /** On a pull request a third of the pages, another third with the next one: all of them took 225 and 188 s on GitHub, and everybody waited for that. The batch into main asks all, and so does it by hand. By the number of the run, so one that is
  *  run again looks at the same. `LARGE_THIRD=0`, 1 or 2: that one by hand. */
-const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_BASE_REF !== 'main' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
+export const third = process.env.LARGE_THIRD ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_BASE_REF !== 'main' ? Number(process.env.GITHUB_RUN_NUMBER) % 3 : null)
 export const FEW = third !== null
 /** Which third a page is of: all that begin with the same word together, for they have the same sheets, and were pressed twice where they were torn apart. The nine with most to press are dealt here by what they
  *  cost, and any other by its letters, whatever was met before it: by every third page one third had 75 presses and the others 41 and 51, and was called stuck at 180 s where they took 90 (#1844). */

@@ -103,7 +103,7 @@ export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */
 export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: Pick<Challenge, 'id' | 'title'>[] }
 
-export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
+export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'A child is shown, named or written to', 'Something else'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
 /** The last three on a server alone (SRV-98): 'notice' is one in words, from somebody who may have no account (web/online/notice.tsx). */
 export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge' | 'message' | 'story' | 'analysis' | 'analysis-comment' | 'duel-word' | 'day-word' | 'review' | 'club-post' | 'club-answer' | 'notice'
@@ -723,6 +723,8 @@ export interface ActivityItem {
   /** Its time, 09:00, where one is said. */
   onAt?: string
   asks?: true
+  /** Results that were told, and changed since. */
+  old?: true
   /** It was called off; `had`: the date they had said that they come to, where it was another by then. */
   off?: true
   had?: string

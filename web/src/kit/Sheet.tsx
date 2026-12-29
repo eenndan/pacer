@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { dragDown } from './drag'
 import { Icon } from './Icon'
 import { keyboard } from './modal'
+import { toast } from './toast'
 import './Sheet.css'
 
 export interface SheetProps {
@@ -20,6 +21,8 @@ export interface SheetProps {
   /** Beside the title: one button. */
   end?: ComponentChildren
   class?: string
+  /** Something is typed in it that nothing keeps: a press beside it, or the finger that throws it, does not take that along; its x does (SRV-105). */
+  typed?: boolean
   children: ComponentChildren
 }
 
@@ -33,7 +36,12 @@ export function Sheet(props: SheetProps & { open?: boolean }) {
 function Opened(props: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null), going = useRef(false), gone = useRef(false), now = useRef(props)
   now.current = props
-  const end = () => { if (gone.current) return; gone.current = true; ref.current?.close(); now.current.onClose() }
+  const end = () => { if (gone.current) return; gone.current = true
+    // A sheet that came while this one went has the focus in it: the browser gives it back to what opened this one, which is out of reach by then, and an address that was typed went nowhere (SRV-105).
+    const had = document.activeElement as HTMLElement | null, over = had?.closest('dialog[open]')
+    ref.current?.close(); now.current.onClose()
+    if (over && over !== ref.current && over.isConnected && document.activeElement !== had) had!.focus({ preventScroll: true })
+  }
   const close = () => {
     if (going.current) return
     going.current = true
@@ -41,6 +49,14 @@ function Opened(props: SheetProps) {
     if (d) d.style.transform = ''
     d?.classList.add('going')
     setTimeout(end, EXIT)
+  }
+  const wrote = useRef(false)
+  /** A hand that slipped, not one that chose. */
+  const stays = (key?: boolean): boolean => {
+    if (!props.typed || !wrote.current) return false
+    if (key) wrote.current = false   // asked once: Escape again is meant
+    toast('It is still open: what you typed is not kept yet', { action: { label: 'Close it', run: close } })
+    return true
   }
   useLayoutEffect(() => {
     const d = ref.current!
@@ -53,6 +69,7 @@ function Opened(props: SheetProps) {
     const flat = keyboard(d)
     // Thrown: on from where the finger left it.
     const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
+      if (stays()) { d.style.transform = ''; return }
       going.current = true
       d.classList.add('going', 'thrown')
       d.style.transform = 'translateY(105%)'
@@ -62,7 +79,7 @@ function Opened(props: SheetProps) {
   }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}
-      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} onClick={(e) => { if (e.target === e.currentTarget) close() }}
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); if (!e.isTrusted || !stays(true)) close() } }} onClick={(e) => { if (e.target === e.currentTarget && !stays()) close() }} onInput={() => { wrote.current = true }}
       onKeyDown={(e) => e.stopPropagation()}>
       <div class="k-sheet-in">
         <div class="k-sheet-top">

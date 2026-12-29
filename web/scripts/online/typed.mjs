@@ -14,11 +14,11 @@ const drive = await sampleDrive(), lap = (f) => { const t = structuredClone(driv
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
 
 const plays = async (p) => { const b = p.locator('main.soc').getByRole('button', { name: 'Play', exact: true }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) await b.click({ timeout: 400 }).catch(() => {}) }
-/** The comments are open: on a phone, and in Watch, one presses for them. */
+/** The comments are open: on a phone, and in Watch, one presses for them. Once, and then the field is waited for: pressed again while the sheet was still coming, the button lay under it, and Playwright scrolled Watch to the next lap to get at it; the word went under that one (SRV-101, seen on GitHub twice). */
 async function opened(p, field, after = () => 'nothing') {
   for (const until = Date.now() + 30_000; ;) {
     if (await field.isVisible().catch(() => false)) return
-    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await b.click({ timeout: 1000 }).catch(() => {}) }
+    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await b.click({ timeout: 1000 }).catch(() => {}); await field.waitFor({ timeout: 4000 }).catch(() => {}) }
     if (Date.now() > until) throw new Error(`no field at ${p.url()} after ${after()}: ${(await p.locator('body').innerText()).slice(0, 300)}`)
     await p.waitForTimeout(250)
   }

@@ -124,6 +124,8 @@ export default function Chat(props: { id: string }) {
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
   // What comes, and not all that was said before: opened, the whole conversation was read out.
+  // Blocked from here, they stood there on with "Accept" under them: the conversation is nobody's to ask for any more (SRV-101).
+  const [cut, block] = useState(''), after = (blocked: boolean): void => { block(blocked ? id : ''); if (!blocked) live.retry() }
   const [heard, hear] = useState(false), here_ = !!data, called = data ? nameOf(data.t) : '', head = useRef<HTMLHeadingElement>(null)
   // Back to it from another conversation the focus was on nothing.
   useLayoutEffect(() => { if (live.error) document.title = 'Messages — Pacer' }, [live.error])
@@ -142,9 +144,9 @@ export default function Chat(props: { id: string }) {
         <Back />
         {t ? <>
           {one ? <a class="ms-who" href={to.user(one.handle)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">@{one.handle}{t.sample ? ' · Sample' : ''}</span></span></a>
-            : <button type="button" class="ms-who" aria-haspopup="dialog" onClick={() => void menu(t, live.retry)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">{t.people.length + 1} drivers{t.sample ? ' · Sample' : ''}</span></span></button>}
+            : <button type="button" class="ms-who" aria-haspopup="dialog" onClick={() => void menu(t, after)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">{t.people.length + 1} drivers{t.sample ? ' · Sample' : ''}</span></span></button>}
           {one ? <Against with={one} /> : null}
-          <button type="button" class="k-icon-btn" aria-label="More about this conversation" onClick={() => void menu(t, live.retry)}><Icon name="dots-three" /></button>
+          <button type="button" class="k-icon-btn" aria-label="More about this conversation" onClick={() => void menu(t, after)}><Icon name="dots-three" /></button>
         </> : null}
       </header>
       <div class="ms-scroll" ref={box} onScroll={scrolled}>
@@ -172,8 +174,10 @@ export default function Chat(props: { id: string }) {
           {who ? <div class="ms-typing" role="status"><span class="ms-dots" aria-hidden="true"><i /><i /><i /></span><span class="k-meta">{first(who)} is writing</span></div> : null}
         </div>
       </div>
-      {t?.request ? (
-        <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
+      {t && cut === id ? (
+        <div class="ms-ask"><p class="k-body"><b>{name}</b> is blocked.</p><div><a class="k-btn" href={to.messages()}>All messages</a></div></div>
+      ) : t?.request ? (
+        <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button>{one ? <button type="button" class="k-btn" aria-haspopup="dialog" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, after), (x) => toast(lineOf(x), { bad: true })) }}>Block…</button> : null}<button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
       ) : t?.people.length && t.people.every(byFile) ? (
         <div class="ms-ask"><p class="k-body"><b>{and(t.people.map((u) => u.name))}</b> came in a lap file. Nothing written here reached them.</p><div><button type="button" class="k-btn primary" onClick={(e) => { const from = e.currentTarget; void import('../friends/SendFriend').then((m) => m.sendMine(from, t.people[0]!)).catch((x) => toast(lineOf(x), { bad: true })) }}>Send my lap as a file</button></div></div>
       ) : t ? <Composer key={id} from={from} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
@@ -197,14 +201,14 @@ function Named({ t, close }: { t: Thread; close: () => void }) {
     </form>
   )
 }
-const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the group' }, (close) => <Named t={t} close={close} />)
+const named = (t: Thread): Promise<void> => openSheet({ title: 'Name of the group', typed: true }, (close) => <Named t={t} close={close} />)
 function More({ t, close }: { t: Thread; close: () => void }) {
   const [picked, pick] = useState<string[]>([]), [busy, hold] = useState(false), there = new Set(t.people.map((u) => u.id))
   const go = () => { hold(true); addToThread(t.id, picked).then(() => { close(); toast(picked.length > 1 ? `${picked.length} drivers added` : 'Added') }, (x) => { hold(false); toast(lineOf(x), { bad: true }) }) }
   return <div class="nm"><People caret picked={picked} onPick={pick} max={GROUP_MAX - 1 - t.people.length} only={(u) => (there.has(u.id) ? 'In the group' : byFile(u) ? 'Reads no messages here' : null)} /><div class="nm-foot"><button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Add ${picked.length}` : 'Add'}</button></div></div>
 }
 const more = (t: Thread): Promise<void> => openSheet({ title: 'Add a driver', tall: 0.86 }, (close) => <More t={t} close={close} />)
-function menu(t: Thread, again: () => void): Promise<void> {
+function menu(t: Thread, again: (blocked: boolean) => void): Promise<void> {
   const one = t.group ? null : t.people[0] ?? null
   return openSheet({ title: nameOf(t) }, (close) => <>
     {!t.group || t.request ? null : <>
@@ -214,7 +218,7 @@ function menu(t: Thread, again: () => void): Promise<void> {
     {one ? null : t.people.map((u) => <SheetRow key={u.id} icon={<Faces people={[u]} size={44} />} title={u.name} line={`@${u.handle}`} href={to.user(u.handle)} />)}
     {one && !byFile(one) ? <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: one.handle }), (x) => toast(lineOf(x), { bad: true })), 220) }} /> : null}
     <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted')) }} />
-    {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, () => { close(); again() })) }} /> : null}
+    {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, (blocked) => { close(); again(blocked) })) }} /> : null}
     <SheetRow icon={<Icon name="trash" />} title={one ? 'Delete conversation' : 'Leave conversation'} line="It is back when somebody writes in it" onClick={() => { close(); void leaveThread(t.id).then(() => { location.hash = to.messages(); toast(one ? 'Deleted' : 'Left') }) }} />
   </>)
 }

@@ -98,7 +98,7 @@ function Stage(props: { p: Puzzle; corner: number | null; pick: (n: number) => v
       <div class="pz-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill /></button>
         <button type="button" class="k-icon-btn" aria-label="From the start" onClick={() => { now.s = 0; paint() }}><Icon name="arrow-counter-clockwise" size={20} /></button>
-        <span class="k-meta">{told ? 'Race, by the clock' : 'Both held to the same place'}</span>
+        <span class="k-meta">{told ? 'Race, by the clock' : 'Both at the same place: compare their speeds'}</span>
       </div>
       <div class={told ? 'pz-chart both' : 'pz-chart'} ref={chartRef}><canvas ref={graph.still} role="img" aria-label={`The speed of both laps along the track${told ? ', and the time between them' : ''}`} /><canvas ref={graph.moving} aria-hidden="true" /></div>
     </div>
@@ -164,7 +164,7 @@ export default function PuzzlePage(props: PageProps) {
   const send = () => { wait(true); guess(p!.id, g as PuzzleGuess).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
     <div class="bd">
-      <header class="k-top pz-top"><div><Heading title="Where is the time?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
+      <header class="k-top pz-top"><div><Heading title="Which lap is quicker, and where?" />{p ? <p class="k-meta">{p.track.name} · {p.vehicleClass}</p> : null}</div>
         {days.data && days.data.length > 1 ? <nav class="k-chips" aria-label="Days">{days.data.map((x) => <Chip key={x.day} on={x.day === at} icon={x.done ? 'check' : undefined} href={x.day === day ? to.puzzle() : `${to.puzzle()}/${x.day}`}>{x.day === today() ? 'Today' : DAY.format(dayFrom(x.day))}</Chip>)}</nav> : null}</header>
       {d.error ? <Failed line={d.error} retry={d.retry} /> : !p ? <div class="pz" aria-busy="true" aria-label="Loading the puzzle"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={260} radius={18} /></div> : (
         <div class="pz">

@@ -21,3 +21,4 @@
 @media (max-width: 767px) { .fd-post .an-media, .fd-post .an-live { border-radius: 0; } }
 /* A long name takes a second line; it ran under "Comparison" (SRV-105). */
 .an-half-who { max-width: calc(100% - 2 * var(--s3)); } .an-media:not(.still) .an-half-who { max-width: calc(100% - 144px); } .an-half-who b { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .an-card-what h2 > a { position: relative; display: inline-block; padding-block: 11px; margin-block: -11px; } }

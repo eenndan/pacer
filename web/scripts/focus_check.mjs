@@ -12,6 +12,7 @@ const WAITS = [
   ['src/app/panels.ts', '.steadier .switch', 'another part of the page is drawn first, and it is scrolled to'],
   ['online/signin.tsx', 'focusBack(box.current', 'the field is off until the wrong code is dealt with'],
   ['src/compare/DrawLayer.tsx', 'e.focus()', 'the press that wants the field takes the focus away itself, after it'],
+  ['src/social/Comments.tsx', 'if (by_keys)', 'an answer folded away is drawn first; asked for only while the reader is at the top of the page still'],
   // `useFirst` of online/signin.tsx has its .focus( in a function of its own: beside the effect it is a layout effect too.
 ]
 /** These ask where the reader is themselves, or put it there in the same step. */
