@@ -76,7 +76,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
   }
   return (
     <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
-      {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
+      {card ? <span inert class="rq-card"><CompareCard of={card} look="row" corner={corners.length === 1 ? corners[0] : undefined} /></span> : <Skeleton h={104} radius={12} />}
       {props.since ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea ref={field} rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {/* They stay: gone with the first letter, all under them moved up, and "Anyone" was pressed for C2. */}<div class="rw-hints">{asks.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>

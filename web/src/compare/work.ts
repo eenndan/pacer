@@ -144,6 +144,8 @@ function byFilm(f: Frame | null, { film, ref }: CompareAsk): Frame | null {
  *  recordings show it between them. Of 50 pairs by a steady GPS two lay further apart than the first, m; by 2 to 4 m of drift 2σ of a corner is some 130 ms a metre, and the limits
  *  of the poorest clock are those of the second. */
 const STEADY_M = 1.8, POOR_M = 2.3
+/** Two brakings nearer than this, m, are at one place: a fix and a half of GPS, and a little (types.ts brakeLevel asks for 3 to 4 of steady receivers). */
+const SAME_BRAKE_M = 4
 const FAR_M = 120
 export function compareMany(q: CompareAsk): CompareAnswer {
   // The clock and the holes are read from what the receiver wrote; every speed that is shown is put where the kart had it (WEB-354).
@@ -197,7 +199,18 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
-  const passes = f.list.map((_, k) => ids.map((i) => through(i, k)))
+  /** Of laps that brake at one place, one of them once more after it, that place is told of each: the first braking of the one was held against the second of the other, and "Brake ~31 m later" was to be tried where both had braked together
+   *  (SRV-104.38: 41 of 583 differences between brake points of the sample, 18 of 254 tips). */
+  const together = (all: readonly Through[], k: number): Through[] => {
+    if (all.length !== 2) return [...all]   // of more a third would change what is told of two: spread.ts `differsAt` tells no difference between those
+    const first = Math.max(...all.map((p) => p.brakeM ?? 0))
+    return all.map((p, i) => {
+      if (p.brakeM === null || first - p.brakeM < SAME_BRAKE_M) return p
+      const { apex } = places[i]![k]!, from = channels.get(i)!.events.map((e) => e.onsetDist).find((x) => Math.abs(apex - x - first) < SAME_BRAKE_M)
+      return from === undefined || from > apex - p.brakeM - 1 ? p : { ...p, brakeM: apex - from, offM: releaseM(of[i]!, slowing(i), from, apex) }
+    })
+  }
+  const passes = f.list.map((_, k) => together(ids.map((i) => through(i, k)), k))
   // Those of a corner on each lap's clock, from the same whole milliseconds, so that they are the part's own.
   const upTo = ms.map((v) => { let t = 0; return v.map((x) => (t += x) - x) })
   const inside = (i: number, k: number): Third | null => {
