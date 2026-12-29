@@ -30,7 +30,7 @@ const told = async (who) => (await who.ask('social/activity')).items.filter((i) 
 ok('its author is told, with why and what they can do', (await told(bad)).some((x) => /^A message of yours was taken out of sight/.test(x) && x.includes('Not in this tone') && x.includes('Report a problem')))
 await boss.ask(`${S}undo`, seen.key)
 ok('taken back it is there again', (await inIt(bob)).text === 'Rude words' && !!(await of(rude.id)))
-await boss.ask(`${S}decide`, (await of(rude.id)).key, 'hide'); await boss.ask(`${S}decide`, (await of(tale.id)).key, 'hide'); await boss.ask(`${S}decide`, (await of(pair.id)).key, 'nothing')
+await boss.ask(`${S}decide`, (await of(rude.id)).key, 'hide', 'Not here'); await boss.ask(`${S}decide`, (await of(tale.id)).key, 'hide', 'Not here'); await boss.ask(`${S}decide`, (await of(pair.id)).key, 'nothing')
 ok('a story and a comparison as well', await bob.fails('not-found', 'community/stories/story', tale.id) && (await bad.ask('community/stories/story', tale.id)).id === tale.id && (await bob.ask('community/analyses/analysis', pair.id)).id === pair.id)
 
 // ---- without an account
@@ -59,6 +59,7 @@ await cron()
 ok('and not every quarter of an hour', (await heads()).length === news.length)
 const waits = (await boss.ask(`${A}state`)).waiting
 ok('they see in Settings and among the server’s state how many wait', waits >= 1 && (await boss.ask(`${S}health`)).says.some((s) => /reports? waits? for a decision$/.test(s.line)) && (await bob.ask(`${A}state`)).waiting === undefined)
+ok('nothing is hidden and nobody shut out without a word why, and it all stays as it was', (await Promise.all([[`${S}decide`, lapReport.key, 'hide'], [`${S}decide`, lapReport.key, 'ban', '  '], [`${S}hide`, 'lap', his.id, true], [`${S}hideAt`, `#/lap/${his.id}`], [`${S}ban`, h('bad')]].map((q) => boss.raw(...q)))).every((x) => x.error?.code === 'invalid' && /Write why/.test(x.error.message)) && !(await bob.raw('social/post', his.id)).error)
 await boss.ask(`${S}decide`, lapReport.key, 'hide', 'It shows a child')
 await cron()
 ok('a decision is told only after a while, for it may be taken back', !(await mails(who)).some((m) => m.text.includes('taken out of sight')) && !(await told(bob)).some((x) => /you reported/.test(x)))
@@ -108,7 +109,7 @@ ok('who reported hears that something was done, and of what its author took away
 let odd = 0
 for (let i = 0; i < 6; i++) {
   await bob.ask('social/report', 'lap', l3.id, 'Spam')
-  const { key } = await of(l3.id), two = await Promise.all([boss.raw(`${S}decide`, key, 'nothing'), boss2.raw(`${S}decide`, key, 'hide')]), gone = await bob.fails('not-found', 'social/post', l3.id), is = await of(l3.id, true)
+  const { key } = await of(l3.id), two = await Promise.all([boss.raw(`${S}decide`, key, 'nothing'), boss2.raw(`${S}decide`, key, 'hide', 'Not here')]), gone = await bob.fails('not-found', 'social/post', l3.id), is = await of(l3.id, true)
   if (two.filter((x) => !x.error).length !== 1 || (is.outcome === 'hide') !== gone) odd++
   await boss.ask(`${S}undo`, is.key)
   if (await bob.fails('not-found', 'social/post', l3.id)) odd++
@@ -129,17 +130,17 @@ ok('open again, what was hidden for itself stays so, and the rest is back', awai
 // ---- settled anew, and what cannot be done
 await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'nothing'); await old()
 await db(`UPDATE laps SET caption = 'four, and rude' WHERE id = '${l4.id}'`)   // as it was it is not open again (weapon.mjs)
-await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide'); await old()
+await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide', 'Not here'); await old()
 const lapSaid = (await told(bob)).filter((x) => /lap you reported/.test(x))
 ok('settled another way the second time, whoever reported hears that, and no more the first', lapSaid.filter((x) => /taken out of sight/.test(x)).length >= 1 && !lapSaid.some((x) => /it stays/.test(x)))
 await boss.ask(`${S}undo`, (await of(l4.id, true)).key); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'nothing')
-await boss.ask(`${S}ban`, h('eve'), true); const h2 = await as(); await enter(h2, mail('eve')); await h2.ask(`${A}object`, 'Once more, it was not me.')
+await boss.ask(`${S}ban`, h('eve'), true, 'Not here'); const h2 = await as(); await enter(h2, mail('eve')); await h2.ask(`${A}object`, 'Once more, it was not me.')
 await db(`CREATE TRIGGER nt_no BEFORE UPDATE OF banned_at ON users WHEN NEW.banned_at IS NULL AND NEW.id = '${eid}' BEGIN SELECT RAISE(ABORT, 'no'); END`)
 const ob2 = async () => (await boss.ask(`${S}objections`)).find((o) => o.who.handle === h('eve')), broke = await boss.raw(`${S}answer`, (await ob2()).id, true); await db(`DROP TRIGGER nt_no`)
 ok('an answer that could not be carried out leaves the objection open', !!broke.error && !!(await ob2()) && !(await boss.raw(`${S}answer`, (await ob2()).id, true)).error && (await bob.ask('social/user', h('eve'))).user.handle === h('eve'))
 await db(`UPDATE laps SET caption = 'four, once more' WHERE id = '${l4.id}'`)
-await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide'); const bobs = (await of(l4.id, true)).key; await boss.ask(`${S}hide`, 'lap', l4.id, false); await cat.ask('social/report', 'lap', l4.id, 'Spam')
-await boss.ask(`${S}ban`, h('eve'), true); await boss.ask(`${S}undo`, bobs).catch(() => {}); const cats = (await db(`SELECT done_at FROM reports WHERE about_id = '${l4.id}' AND by_id = '${ids.cat}'`))[0][0]; await boss.ask(`${S}ban`, h('eve'), false)
+await bob.ask('social/report', 'lap', l4.id, 'Spam'); await boss.ask(`${S}decide`, (await of(l4.id)).key, 'hide', 'Not here'); const bobs = (await of(l4.id, true)).key; await boss.ask(`${S}hide`, 'lap', l4.id, false); await cat.ask('social/report', 'lap', l4.id, 'Spam')
+await boss.ask(`${S}ban`, h('eve'), true, 'Not here'); await boss.ask(`${S}undo`, bobs).catch(() => {}); const cats = (await db(`SELECT done_at FROM reports WHERE about_id = '${l4.id}' AND by_id = '${ids.cat}'`))[0][0]; await boss.ask(`${S}ban`, h('eve'), false)
 ok('what cannot be undone settles nobody else’s report', cats === null)
 await boss.ask(`${S}decide`, (await of(l4.id)).key, 'nothing', `Eve of ${h('eve')} explained`); await old()
 ok('(what staff wrote is read by whoever reported)', JSON.stringify(await db(`SELECT data FROM news WHERE user_id = '${ids.cat}'`)).includes(`Eve of ${h('eve')}`))

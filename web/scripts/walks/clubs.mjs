@@ -31,6 +31,21 @@ const news = (at, on, block = 'start') => async ({ page, go, step }) => {
 export default {
   // "Mika Marrow drove 45.504 s in your duel" lay on the bar at the foot for 14 s: it goes where nothing is pressed, or it is not said.
   // A sample opponent's lap is worked out some seconds after a load, as in `undo-outlasts-news`.
+  /** Who goes by keys through a club that still comes in: the week's corner came above the notes, higher than the box that held its place, and what had the focus was under the window's edge (SRV-103). */
+  'focus-stays-as-a-club-comes': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go }) => {
+    await page.addInitScript(() => new MutationObserver(() => { const b = !window.__early && document.querySelector('.k-skel + [aria-labelledby=cl-notes] .k-chip'); if (b) { window.__early = b; b.focus() } }).observe(document, { childList: true, subtree: true }))
+    let early = 0
+    for (let i = 0; i < 4; i++) {
+      await page.goto('about:blank')
+      await go('?social-as=apex_otter#/club/c-six-speed?tab=more')
+      await page.locator('.cb-bench').waitFor()
+      if (!await page.evaluate(() => !!window.__early)) continue   // all at once this time: nothing came above it
+      early++
+      const at = await page.evaluate(() => new Promise((y) => requestAnimationFrame(() => y([window.__early === document.activeElement, window.__early.getBoundingClientRect().bottom, innerHeight]))))
+      expect(!at[0] || at[1] <= at[2], `what has the focus ends at ${at[1]} of ${at[2]}`)
+    }
+    return `${early} of 4 came in two parts`
+  } },
   'news-lies-on-no-button': { as: PHONE, walk: news('#/track/quillmere', '.tp-hero') /* on its picture; since SRV-103 there are words from edge to edge further down, where it is not said */ },
   /** A finger is no smaller on a tablet, and there the line lay on "Send review" (SRV-105). */
   'news-on-a-tablet': { as: { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true }, walk: news('#/review/rq-s8', '.rw-end', 'end') },

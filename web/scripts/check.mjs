@@ -27,6 +27,7 @@ const CHECKS = {
   compare: [tsx, 'src/compare/check.ts'],
   told: [tsx, 'src/analyses/told_check.ts'],
   names: [tsx, 'src/compare/names_check.ts'],
+  tale: [tsx, 'src/compare/tale_check.ts'],
   truth: [tsx, 'src/compare/part_check.ts'],
   inside: [tsx, 'src/compare/inside_check.ts'],
   road: [tsx, 'src/compare/roadCheck.ts'],

@@ -214,7 +214,7 @@ else {
   same('and put back', await sees(p2, ann, ben), 'true,true')
   await answer(ann, p2, { text: 'Nice.' }); await answer(ann, p2, { text: '' }); await answer(ann, p2, { text: 'Nice' })
   same('the answer stays out of sight, whatever its writer makes of it; they see it', [(await posts(boss)).items.find((x) => x.id === p2).of, (await posts(ann)).items.length, (await db(`SELECT hidden_at IS NOT NULL AS h FROM club_answers WHERE post_id = '${p2}'`))[0].results.rows[0][0]], [0, 4, 1])
-  await staff.ask('more/staff/hide', 'club', club, true)
+  await staff.ask('more/staff/hide', 'club', club, true, 'Not here')
   ok('a club that is hidden tells nobody anything', !(await ann.raw(`${K}posts`, club)).value?.items.length && !(await news(ann)).length)
   await staff.ask('more/staff/hide', 'club', club, false)
 }

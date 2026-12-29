@@ -8,7 +8,7 @@ export default Object.fromEntries([['compare-who-and-why'], ['compare-who-and-wh
   step('what to do comes first')
   await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
   await page.locator('.cs-loss li').first().waitFor()
-  const says = one(await tip.locator('p').innerText()), row = page.getByRole('button', { name: /^C2: 0\.35 s lost/ })
+  const says = one(await tip.locator('p').first().innerText()), row = page.getByRole('button', { name: /^C2: 0\.35 s lost/ })
   expect(/^Be done with the brakes ~11 m sooner/.test(says), `to try: "${says}"`)
   expect(/On the brakes ~11 m longer/.test(await row.innerText()), `the row says ${one(await row.innerText())}`)
   expect(/Mika Marrow is done with the brakes ~11 m sooner/.test(one(await page.locator('.cs-say').innerText())), 'the headline has the speed alone')

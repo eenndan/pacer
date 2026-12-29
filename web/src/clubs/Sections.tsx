@@ -135,6 +135,7 @@ function OneNote(props: { n: Note; b: Bench; me: string; on: boolean; tap: () =>
 function Notes({ h }: { h: Here }) {
   const all = groundsOf(h), [key, turn] = useState<string | null>(null), id = (w: (typeof all)[number]) => `${w.track} ${w.vehicleClass}`, home = all.find((w) => w.track === h.club.homeTrack?.id && w.drivers > 1), w = all.find((x) => id(x) === key) ?? home ?? all[0]
   const got = useLive(async () => (w ? benchOf(h, w) : null), [h, w && id(w)]), b = got.data, [at, pick] = useState<number | null>(null), me = h.r.id
+  useSeen(!!b)
   if (!w) return null
   const write = (from: HTMLElement | null, corner: number) => void asMe(from, () => openSheet({ title: 'Pin a note' }, (close) => <NoteForm h={h} b={b!} corner={corner} close={close} />))
   const twice = all.filter((x) => x.track === w.track).length > 1 || new Set(all.map((x) => x.track)).size < all.length, shown = b ? [...b.notes].sort((x, y) => Number(y.corner === at) - Number(x.corner === at)) : []
@@ -155,11 +156,14 @@ function Notes({ h }: { h: Here }) {
 
 /** What is asked for once and shown in several parts of the page. `turn`: changes when somebody joined or left. */
 export const useClub = (id: string, turn: string) => useLive(async () => { const h = await hereOf(id); return { h, days: await daysOf(h) } }, [id, turn], CLUBS)
+/** Who goes by keys through a page that still comes in: what came above pushed it down, and what had the focus was under the window's edge (SRV-103). */
+const useSeen = (came: boolean) => useLayoutEffect(() => { const e = document.activeElement; if (came && e?.matches('main :focus-visible')) e.scrollIntoView({ block: 'nearest' }) }, [came])
 /** The week's corner, and the notes at corners. */
 export function Corners({ h }: { h: Here }) {
   const weeks = useLive(async () => weeksOf(h), [h]), had = useRef<{ of: string; weeks: NonNullable<typeof weeks.data> } | null>(null)
   // What was there stays while the next is worked out: a grey box in its place took the button from under the keys, and the focus went on to the next section (SRV-105).
   if (weeks.data) had.current = { of: h.club.id, weeks: weeks.data }
   const week = weeks.data ?? (had.current?.of === h.club.id ? had.current.weeks : null)
+  useSeen(!!week)
   return <>{weeks.error ? <Failed line={weeks.error} retry={weeks.retry} /> : week ? <Corner h={h} weeks={week} /> : <Skeleton h={300} radius={18} />}<Notes h={h} /></>
 }
