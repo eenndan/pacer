@@ -1,8 +1,8 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
-import { hundredths } from '../app/format'
+import { U, apartM, hundredths, kmh, shownM } from '../app/format'
 import { atFraction } from '../social/maths'
 import { slotLevel } from './level'
-import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
+import { BRAKE_M, type CompareAnswer, type CornerCard, LEVEL_S, type Span, type Through, brakeLevel, partLevel, speedLevel, sumLevel } from './types'
 
 /** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
 export const SPREAD = 'Spread over the lap'
@@ -155,6 +155,47 @@ export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 
     if (Math.abs(d) >= brakeLimit(a, c, first, focus, ref) && (c.laps[late]!.first ?? atFraction(a.laps[late]!.lap.speed, at)) > (c.laps[early]!.onset ?? atFraction(a.laps[early]!.lap.speed, at)) - level && !brakesAt(a, late, at, brakeLimit(a, c, first, focus, ref), c.apex - Math.min(f.brakeM, r.brakeM) / a.laps[0]!.lap.lengthM)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
+}
+export const over = (holes: readonly Span[], from: number, to: number): boolean => holes.some(([a, b]) => a < to && b > from)
+/** Nearer than this, metres, two ends of braking are one place; and the clocks it was measured for (insideTruth.ts, `check -- inside`). */
+export const LONGER_M = 10
+const LONGER_CLOCKS = 3
+/** Metres that the focus lap brakes on for after the reference has stopped (under 0: the other way round), where both begin at about one place; 0: not told. */
+export function longerM(a: Pick<CompareAnswer, 'laps' | 'unsteady' | 'spans'>, c: CornerCard, focus: number, ref = 0): number {
+  const f = c.laps[focus]!, r = c.laps[ref]!, from = c.apex - Math.max(f.brakeM ?? 0, r.brakeM ?? 0) / a.laps[0]!.lap.lengthM
+  if (f.brakeM === null || r.brakeM === null || f.offM === null || r.offM === null || Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0) >= LONGER_CLOCKS) return 0
+  // `differsAt` tells no difference of two brake points that are far apart either, where the later kart had slowed already: those are not one place (SRV-104: "15 m longer", of a braking that was 4 m longer).
+  if (Math.abs(f.brakeM - r.brakeM) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), focus, ref)) return 0
+  if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, c.apex))) return 0
+  // As far apart as the two are shown: 17 and 6 are 11, though 11.6 were measured.
+  return Math.abs(r.offM - f.offM) >= LONGER_M ? (Math.round(r.offM * U.m) - Math.round(f.offM * U.m)) / U.m : 0
+}
+/** How far apart two speeds are, of the figures as they are shown (SRV-55): one difference is one number wherever it stands on the page. */
+export const slower = (f: number, r: number): number => Math.abs(Number(kmh(f)) - Number(kmh(r)))
+/** The first difference that goes with a loss, of the lap that is slower there (`f`) against the other, a few words: "brakes ~9 m earlier"; '': none can be told. One place for it: Compare, a card, a message and the lap's page give the same one (SRV-97.37). */
+export function reasonOf(d: Differs, longer: number, f: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM'>, r: typeof f): string {
+  if (d.brakeM > 0) return `brakes ~${apartM(f.brakeM, r.brakeM)} ${U.dist} earlier`
+  // What was done comes before what came of it (SRV-104): "12 km/h slower" stood first, and the 12 m longer on the brake far below.
+  if (longer > 0) return `on the brakes ~${shownM(longer)} ${U.dist} longer`
+  for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out'], ['entry', 'on the way in']] as const) if (d[k] < 0) return `${slower(f[k], r[k])} ${U.speed} slower ${where}`
+  return ''
+}
+export const isYou = (name: string) => name.toLowerCase() === 'you'
+export const is = (name: string) => (isYou(name) ? 'are' : 'is')
+export const does = (name: string, verb: string) => (isYou(name) ? verb : `${verb}s`)
+/** One corner of two laps, the quicker one first: how that differs from the other, and how long the slower one is on the brakes after it (`longerM`). */
+interface Two { d: Differs; longer: number; q: Pick<Through, 'entry' | 'min' | 'exit' | 'brakeM'>; s: Two['q'] }
+/** What is true of the quicker lap in every one of the corners, at most two things: of Compare's sentences and of the one line under the pages' table. */
+export function sharedOf(cs: readonly Two[], name: string): string[] {
+  const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }, by = (k: 'entry' | 'min' | 'exit') => span(cs.map(({ q, s }) => slower(q[k], s[k]))), all = (k: keyof Differs) => cs.every(({ d }) => d[k] > 0), said: string[] = []
+  if (!cs.length) return said
+  for (const [sign, word] of [[-1, 'later'], [1, 'earlier']] as const) if (cs.every(({ d }) => sign * d.brakeM > 0)) said.push(`${does(name, 'brake')} ~${span(cs.map(({ q, s }) => apartM(q.brakeM, s.brakeM)))} ${U.dist} ${word}`)
+  if (!said.length && cs.every((c) => c.longer > 0)) said.push(`${is(name)} done with the brakes ~${span(cs.map((c) => shownM(c.longer)))} ${U.dist} sooner`)
+  const min = all('min')
+  if (min) said.push(`${is(name)} ${by('min')} ${U.speed} quicker at the slowest point`)
+  if (said.length < 2 && all('exit')) said.push(min ? `${by('exit')} on the way out` : `${is(name)} ${by('exit')} ${U.speed} quicker on the way out`)
+  if (!said.length && all('entry')) said.push(`${is(name)} ${by('entry')} ${U.speed} quicker on the way in`)
+  return said
 }
 /** Under this many ms two laps are level on a stretch: as in the part it touches that is known the least. */
 export const stretchLevel = (a: Pick<CompareAnswer, 'parts' | 'asks'>, [from, to]: Span, i: number, j: number): number =>

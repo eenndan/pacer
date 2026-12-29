@@ -1,8 +1,8 @@
 // Two laps held against each other, in figures (WEB-204): the one place the community's words with a number in them come from. A worker does
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
-import { U, hundredths, kmh } from '../app/format'
+import { hundredths } from '../app/format'
 import { askAs, wandered } from '../compare/ask'
-import { type Run, runsOf } from '../compare/spread'
+import { type Run, reasonOf, runsOf } from '../compare/spread'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
 import { type Aligned, type CompareAnswer, type CompareAsk, type Part, partLevel } from '../compare/types'
@@ -68,20 +68,14 @@ export async function clearest(all: readonly (readonly [LapPost, LapPost])[], mo
 }
 
 export const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare does: 345 ms was 0.34 here and 0.35 there (SRV-104)
-/** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
-export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
-  const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
-  if (is.brakeM > 0) return `brakes ~${Math.round(is.brakeM * U.m)} ${U.dist} earlier`
-  if (is.min < 0) return `is ${more('min')} ${U.speed} slower at the slowest point`
-  if (is.exit < 0) return `leaves ${more('exit')} ${U.speed} slower`
-  return ''
-}
-/** "C4: 0.12 s, brakes 6 m earlier". */
-export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
+/** Why `slow` is slower through a corner than the other, as Compare's list has it; '' where nothing measured stands out. */
+export const why = (r: CornerRow, slow: 'a' | 'b' = 'a'): string => reasonOf(differsIn(r, slow), (slow === 'a' ? 1 : -1) * (r.longer ?? 0), r[slow], r[slow === 'a' ? 'b' : 'a'])
+/** "C4: 0.12 s, brakes ~6 m earlier". */
+export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y}`}` }
 const loses = (who: string, ms: number): string => `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(ms)}`
 /** For a card that is sent with a corner: who loses it, and that it is the corner by itself, as Compare's list has the way out with it (SRV-104.18): "You lose 0.32 s in C5 alone: brakes ~4 m earlier". */
 export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string {
-  const slow = r.dMs > 0 ? 'a' : 'b', y = why(r, slow).replace(/^is /, '')
+  const slow = r.dMs > 0 ? 'a' : 'b', y = why(r, slow)
   return Math.abs(r.dMs) < r.levelMs ? `C${r.n}: level, as far as GPS can tell` : `${loses(names[slow === 'a' ? 0 : 1], r.dMs)} in C${r.n} alone${y && `: ${y}`}`
 }
 /** The same of a way between two corners that was sent; null where it is none, or level. `at`: a place in it, as a part of the lap. */
@@ -93,6 +87,6 @@ export function wayLine(f: Facts, at: number, names: readonly [a: string, b: str
 export function keyLine(f: Facts, x: Lead | null, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string | null {
   if (!x) return null
   // Why, where the corner itself goes the same way: lost there and more than won back after it, its reason would be of the other driver.
-  const r = f.compared.rows.find((c) => c.n === x.n), y = r && Math.abs(r.dMs) >= r.levelMs && (r.dMs > 0) === (x.slow === 0) ? why(r, x.slow ? 'b' : 'a').replace(/^is /, '') : ''
+  const r = f.compared.rows.find((c) => c.n === x.n), y = r && Math.abs(r.dMs) >= r.levelMs && (r.dMs > 0) === (x.slow === 0) ? why(r, x.slow ? 'b' : 'a') : ''
   return `${loses(names[x.slow], x.ms)} ${x.place}${x.alone ? ' alone' : ''}${y && `: ${y}`}`
 }

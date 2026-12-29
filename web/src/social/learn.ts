@@ -2,15 +2,14 @@
 // them. Pure, no DOM; check.mjs holds it.
 
 import { slotLevel } from '../compare/level'
-import { U, kmh } from '../app/format'
-import { type Differs, differsAt, restOn, runName, runsOf, within } from '../compare/spread'
+import { type Differs, differsAt, longerM, restOn, runName, runsOf, sharedOf, within } from '../compare/spread'
 import { type CompareAnswer, partLevel, sumLevel } from '../compare/types'
 
 /** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
 export interface Corner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
 /** One lap's way through a corner: m/s, and metres before the apex where it began to brake (null: it didn't). */
 export interface Pass { entry: number; min: number; exit: number; brakeM: number | null }
-export interface CornerRow extends Corner { /** This lap minus the other through the corner. */ dMs: number; /** Under this the two are level there (compare/types.ts partLevel). */ levelMs: number; a: Pass; b: Pass; /** How this lap differs from the other, what GPS cannot tell left at 0 (compare/spread.ts differsAt, SRV-63). */ is?: Differs }
+export interface CornerRow extends Corner { /** This lap minus the other through the corner. */ dMs: number; /** Under this the two are level there (compare/types.ts partLevel). */ levelMs: number; a: Pass; b: Pass; /** How this lap differs from the other, what GPS cannot tell left at 0 (compare/spread.ts differsAt, SRV-63). */ is?: Differs; /** How much longer it is on the brakes, where both begin at about one place, m (longerM). */ longer?: number }
 const NONE: Differs = { brakeM: 0, entry: 0, min: 0, exit: 0 }
 /** How the lap in `of` differs from the other there: above 0 it brakes earlier, is quicker. A row without it tells nothing. */
 export const differsIn = ({ is = NONE }: Pick<CornerRow, 'is'>, of: 'a' | 'b' = 'a'): Differs => (of === 'a' ? is : { brakeM: -is.brakeM, entry: -is.entry, min: -is.min, exit: -is.exit })
@@ -20,7 +19,7 @@ export interface Compared { rows: CornerRow[]; straightsMs: number; /** Under th
 /** Two laps of an answer as the pages' table has them (WEB-205): its reference against the lap in slot `other`; alone, against itself. */
 export function comparedOf(w: Pick<CompareAnswer, 'laps' | 'parts' | 'corners' | 'unsteady' | 'asks' | 'spans'>, other = 0): { corners: Corner[]; compared: Compared } {
   const d = (k: number) => w.parts[k]!.ms[0]! - w.parts[k]!.ms[other]!, corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }): Corner => ({ n, enter, apex, exit, left, turnDeg }))
-  const rows = w.corners.map((c, i): CornerRow => ({ ...corners[i]!, dMs: d(c.part), levelMs: partLevel(w.parts[c.part]!, 0, other), a: c.laps[0]!, b: c.laps[other]!, ...(other ? { is: differsAt(w, c, 0, other) } : {}) })), lapMs = w.parts.reduce((s, _, k) => s + d(k), 0), run = runsOf(w, 0, other).filter((r) => r.ms * lapMs > 0).sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms))[0]
+  const rows = w.corners.map((c, i): CornerRow => ({ ...corners[i]!, dMs: d(c.part), levelMs: partLevel(w.parts[c.part]!, 0, other), a: c.laps[0]!, b: c.laps[other]!, ...(other ? { is: differsAt(w, c, 0, other), longer: longerM(w, c, 0, other) } : {}) })), lapMs = w.parts.reduce((s, _, k) => s + d(k), 0), run = runsOf(w, 0, other).filter((r) => r.ms * lapMs > 0).sort((p, q) => Math.abs(q.ms) - Math.abs(p.ms))[0]
   return { corners, compared: { rows, straightsMs: lapMs - rows.reduce((s, r) => s + r.dMs, 0), straightsLevelMs: sumLevel(w, 'ways', 0, other), lapMs, lapLevelMs: Math.round(1000 * slotLevel(w, 0, other)), rest: restOn(w, 0, other), ...(run ? { run: { name: runName(run), ms: Math.abs(run.ms) } } : {}) } }
 }
 
@@ -37,21 +36,9 @@ const COUNT = ['', 'one corner', 'two corners', 'three corners']
 const list = (a: string[]) => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 const s2 = (hundredths: number) => `${(hundredths / 100).toFixed(2)} s`
 
-/** What is true in every one of `rows` of the quicker lap there, in the figures the table prints. */
+/** What is true in every one of `rows` of the quicker lap there, in Compare's own words. */
 function causes(rows: readonly CornerRow[], who: Learner): string {
-  const quick = (r: CornerRow) => (who.is === 'a' ? r.b : r.a), slow = (r: CornerRow) => (who.is === 'a' ? r.a : r.b)
-  const span = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return lo === hi ? `${lo}` : `${lo}–${hi}` }
-  const said: string[] = [], shown = (m: number) => Math.round(m * U.m), is = rows.map((r) => differsIn(r, who.is === 'a' ? 'b' : 'a'))
-  const brakes = rows.map((r) => [quick(r).brakeM, slow(r).brakeM] as const)
-  if (brakes.every(([q, s]) => q !== null && s !== null)) {
-    for (const [sign, word] of [[1, 'later'], [-1, 'earlier']] as const) {
-      if (is.every((d) => sign * d.brakeM < 0)) said.push(`brakes ${span(brakes.map(([q, s]) => sign * (shown(s!) - shown(q!))))} ${U.dist} ${word}`)
-    }
-  }
-  const more = (k: 'min' | 'exit') => rows.map((r) => Number(kmh(quick(r)[k])) - Number(kmh(slow(r)[k])))
-  const apex = more('min'), exit = more('exit')
-  if (is.every((d) => d.min > 0)) said.push(`is ${span(apex)} ${U.speed} quicker at the slowest point`)
-  if (said.length < 2 && is.every((d) => d.exit > 0)) said.push(`leaves ${span(exit)} ${U.speed} quicker`)
+  const said = sharedOf(rows.map((r) => (who.is === 'a' ? { d: differsIn(r, 'b'), longer: r.longer ?? 0, q: r.b, s: r.a } : { d: differsIn(r), longer: -(r.longer ?? 0), q: r.a, s: r.b })), who.other)
   return said.length ? `: there ${who.other} ${said.join(' and ')}` : ''
 }
 
@@ -64,7 +51,7 @@ export function takeaway({ rows, straightsMs, straightsLevelMs, lapMs, lapLevelM
   for (const r of lost) if (top.length < MOST && ms < SHARE * all) { top.push(r); ms += lossOf(who, r.dMs) }
   const straights = lossOf(who, straightsMs), onStraights = straights > all && straights >= straightsLevelMs
   if (onStraights) ms = straights
-  const p = Math.round(ms / 10), lap = Math.round(lossOf(who, lapMs) / 10)
+  const whole = (v: number) => Math.sign(v) * Math.round(Math.abs(v) / 10) /* -345 is -34 by itself, and Compare said 0.35 */, p = whole(ms), lap = whole(lossOf(who, lapMs))
   const where = onStraights ? 'on the straights, the braking for the corners included' : `in ${COUNT[top.length]}, ${list(top.map((r) => `C${r.n}`))}`
   const why = onStraights ? '' : causes(top, who)
   if (lap <= 0) {

@@ -1,4 +1,5 @@
 // "Ask for a review" (WEB-220): one of my own laps, one question, some of its corners, and whom.
+import { hundredths } from '../app/format'
 import { readMine } from './mine'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useCaret } from '../kit/caret'
@@ -83,7 +84,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
       {props.since ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea ref={field} rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {/* They stay: gone with the first letter, all under them moved up, and "Anyone" was pressed for C2. */}<div class="rw-hints">{asks.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>
-      {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to {ASKED_MOST}</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length >= ASKED_MOST} onClick={() => about(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
+      {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to {ASKED_MOST}</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length >= ASKED_MOST} onClick={() => about(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{hundredths(s.dMs)}</small> : null}</button> })}</div></section> : null}
       <section><h3 class="k-head">Whom to ask</h3>
         <Segmented label="Whom to ask" value={whom} onChange={setWhom} options={[{ value: 'anyone', label: 'Anyone' }, { value: 'drivers', label: 'Drivers' }, ...(clubs.length ? [{ value: 'club' as const, label: 'My club' }] : [])]} />
         {whom === 'anyone' ? <p class="k-meta">Every driver finds it under Reviews and can answer, whatever they drive.</p> : null}

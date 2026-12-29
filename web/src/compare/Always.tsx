@@ -109,7 +109,7 @@ function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base
         {odd ? <p class="hb-odd">{unusualSays(name, odd, d.there)}.</p> : null}
         <Traces st={props.st} c={c} passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} />
         <Strip passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} baseName={than} play={play} />
-        {says ? <><Count n={says.faster} of={n}>{`faster than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}
+        {says ? <><Count n={says.faster} of={n}>{`quicker than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}
         <p class="k-meta">{s.level ? `About ${kmh((s.lo + s.hi) / 2)} ${U.speed} at the slowest point each time` : `${kmh(s.lo)} to ${kmh(s.hi)} ${U.speed} at the slowest point`}{own ? ` · ${NEAR(passes, own)}` : ''}</p>
         <Passes passes={passes} on={on} ref_={passOf(t, 0, c)} name={name} play={play} />
       </>}
@@ -125,7 +125,7 @@ function Quicker(props: { t: Table; c: CornerCard; i: number }) {
   return (
     <section class="hb-part" aria-label={`Quicker laps in C${c.n}`}>
       <header><h3>Quicker laps</h3><span class="k-meta">{x.post.vehicleClass}, {x.post.conditions.toLowerCase()}, one lap per driver{d.there > DRIVERS_MOST ? `, the ${of} nearest` : ''}</span></header>
-      <Count n={n} of={of}>{`faster than ${name === 'You' ? 'yours' : `${name}'s`} at the slowest point`}</Count>
+      <Count n={n} of={of}>{`quicker than ${name === 'You' ? 'yours' : `${name}'s`} at the slowest point`}</Count>
       <Strip passes={all} base={own} baseInk={i} baseName={name} />
       <p class="k-meta">{NEAR(all, own)}</p>
       <ul class="hb-list">{all.slice(0, open ? of : FIRST).map((p) => {

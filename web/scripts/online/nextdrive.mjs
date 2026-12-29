@@ -38,7 +38,7 @@ try {
   const find = page.getByRole('region', { name: 'Where to start' })
   await find.getByText(/^On lap 5 you /).waitFor()
   const said = await find.innerText()
-  ok('one figure of the corner and its way out, and what the best lap did there', /^Corner 4 and the way out of it cost you 0\.[3-7]\d s a lap/.test(said) && /braked ~\d+ m later and were \d+ km\/h faster at the slowest point/.test(said), said)
+  ok('one figure of the corner and its way out, and what the best lap did there', /^Corner 4 and the way out of it cost you 0\.[3-7]\d s a lap/.test(said) && /braked ~\d+ m later and were \d+ km\/h quicker at the slowest point/.test(said), said)
   await shot('first')
   await on('button', 'Keep this for next time').click()
   await find.getByText('Kept for next time.').waitFor()
@@ -66,7 +66,7 @@ try {
   const since = page.getByRole('region', { name: 'Beside your last time here' })
   await since.waitFor()
   const now = await since.innerText()
-  ok('the next recording says what became of it, in the words it was kept in', /last time here \((\d+ \w+|\w+ \d+)\)/.test(now) && /You wanted to try in corner 4: brake ~\d+ m later/.test(now) && /This time you braked ~\d+ m later and were \d+ km\/h faster at the slowest point, and gained about 0\.\d s there/.test(now), now)
+  ok('the next recording says what became of it, in the words it was kept in', /last time here \((\d+ \w+|\w+ \d+)\)/.test(now) && /You wanted to try in corner 4: brake ~\d+ m later/.test(now) && /This time you braked ~\d+ m later and were \d+ km\/h quicker at the slowest point, and gained about 0\.\d s there/.test(now), now)
   await shot('second')
   // "No video on this lap: a clip of its map." stood under the video that had come that moment (SRV-101's second week, two of two).
   let go = () => {}

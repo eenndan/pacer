@@ -4,7 +4,9 @@ import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { across, againstSaid, becameSaid, dated, daysIn, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
 import type { LapPost } from '../social/contracts'
-import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
+import { beginsAt, cornersAt, factsIn, namedAll, topOf } from '../reviews/facts'
+import { nearer } from '../compare/say'
+import type { CornerRow } from '../social/learn'
 import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
@@ -98,6 +100,9 @@ const b_ = (kind: string, mine: boolean, who: string, at_ = 1, sample = false): 
 same([does([], 0), does([b_('ask', false, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'a')], 0), does([b_('ask', true, 'a'), b_('ask', true, 'b'), b_('review', false, 'a')], 2)], [false, false, false, false], 'who asks, or is asked by one friend, looks after nobody')
 same([does([b_('review', true, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'b')], 0), does([], 3), does([b_('review', true, 'a', 1, true)], 0)], [true, true, true, false], 'who reviewed, was asked by two, or held others against each other does; of the sample none')
 same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review', true, 'c', 3), b_('duel', true, 'd')]).map((u) => u.id), ['c', 'b', 'a'], 'those reviewed first')
+// SRV-97.36: of one measurement, 39.36 m and 31.81 m before the apex, Compare said 7 m and the review 8.
+{ const p = (brakeM: number) => ({ entry: 30, min: 20, exit: 25, brakeM }), r = { n: 5, enter: .5, apex: .55, exit: .6, left: true, turnDeg: 90, dMs: 300, levelMs: 100, a: p(39.36), b: p(31.81), is: { brakeM: 7.55, entry: 0, min: 0, exit: 0 } } as CornerRow
+  same([factsIn(r)[1]!.text, nearer(r.a.brakeM, r.b.brakeM)], ['Brakes ~7 m earlier', 7], 'one brake point against another is one figure, in the review and in Compare') }
 // SRV-97.33: whom a coach looks at first
 {
   const NOW = new Date(2026, 5, 20, 21).getTime(), l = (id: string, day: number, s: number, hour = 12) => lap(id, s, day, 'Dry', hour), d = (id: string, laps: DayLap[], more: object = {}): MyDriver => ({ ...driver(id, best('q', laps)), ...more }) as MyDriver, at = (day: number, hour: number) => new Date(2026, 5, day, hour).getTime(), of = (x: MyDriver) => { const n = nowOf(x, 'q Senior', NOW); return [n.lap, n.due] }
