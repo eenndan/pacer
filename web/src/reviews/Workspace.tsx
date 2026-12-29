@@ -105,7 +105,6 @@ export default function Workspace(props: WorkspaceProps) {
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
       <section class="rw-new" aria-label="New note">
-        <p class="soc-sr" role="status">{told}</p>
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
         <div class="rw-place"><label class="rw-chip"><Icon name="map-pin" size={16} fill /><select aria-label="Where this note stands" value={here !== null ? '' : corner ?? ''} onChange={(e) => pick(Number(e.currentTarget.value))}>{here !== null || corner === null ? <option value="">{said}</option> : null}{laps.rows.map((r) => <option key={r.n} value={r.n}>C{r.n}</option>)}</select><Icon name="caret-down" size={16} /></label><button type="button" class="k-chip rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; const n = cornerAt(laps, f)?.n ?? null; setHere({ f, lit: n }); props.onLit(n); tell(`The note is at ${n === null ? '' : `C${n}, `}${Math.round(f * laps.lengthM)} m`) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
         <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
@@ -114,6 +113,7 @@ export default function Workspace(props: WorkspaceProps) {
         {other ? <button type="button" class="k-chip rw-other" onClick={() => { setHere(null); props.onLit(other) }}>You write of C{other}: put it there</button> : null}
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}
         <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name={mending ? 'check' : 'plus'} size={18} />{mending ? 'Put back' : 'Add note'} at {said}</button>
+        <p class="rw-kept" role="status">{told}</p>{/* The field emptied, and two of two looked whether the note was lost: in sight now, in room that is there before. */}
       </section>
       <section class="rw-end">
         <input type="text" class="rw-sum" maxLength={NOTE_MAX} placeholder="One sentence over it all (optional)" aria-label="The review in one sentence" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />

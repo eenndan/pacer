@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium, devices } from 'playwright'
 
 process.env.PACER_SERVER ??= 'http://localhost:8787'
@@ -96,7 +97,7 @@ try {
   now('the laps out of the file')
   await p.go('#/'); await p.go('#/me?privacy')
   const pick = async (path) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), p.button('Bring laps from a file').click()]); await c.setFiles(path) }
-  await pick(new URL(import.meta.url).pathname)
+  await pick(fileURLToPath(import.meta.url))
   ok('another file is none, and which it is is said', await p.page.getByText('Choose the zip whose name begins with pacer-').waitFor().then(() => true, () => false))
   await pick(zip)
   await p.page.getByText('2 laps are in the file.').waitFor(); await p.shot('bring')
@@ -113,7 +114,16 @@ try {
   await p.button('Add a passkey').click(); await p.acc.getByText('Passkey: ').first().waitFor()
   const next = await phone('next'); await enter(next, mail('anew')); await next.page.getByText(`@${me}`).first().waitFor()
   await next.go('#/me?privacy'); await next.button('Lock out every other device').click(); await next.button('Lock them out').waitFor(); await next.shot('lost')
-  await next.button('Lock them out').click(); await next.page.getByText('Every other device is locked out. From now on a code to your e-mail gets you in').waitFor(); await next.shot('locked')
+  // On the lost one lies what was open (SRV-101): one page as it is, and one asleep, whose line comes back a moment after.
+  const page2 = await p.ctx.newPage(), shows = (q) => q.evaluate((x) => document.body.innerText.includes(x), me), waitsFor = async (f) => { for (let i = 0; i < 200; i++) { if (await f().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 100)) } return false }
+  await p.go('#/me'); await page2.goto(`${BASE}/#/me`); ok('both pages of the lost one show whose they are', await waitsFor(() => shows(p.page)) && await waitsFor(() => shows(page2)))
+  const line = await p.ctx.newCDPSession(page2), asleep = (offline) => line.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await line.send('Network.enable'); await asleep(true)
+  await next.button('Lock them out').click(); await next.sheet.getByText(/: locked out$|^Every other device is locked out$/).waitFor(); await next.shot('locked')
+  ok('it says what is still on it, and asks after the mail', /Still on it: recordings/.test(await next.sheet.innerText()) && /password of /.test(await next.sheet.innerText()))
+  ok('what lay open there is gone, with nothing pressed', await waitsFor(async () => !(await shows(p.page))))
+  await asleep(false); await page2.evaluate(() => dispatchEvent(new Event('online'))); ok('also where it was asleep', await waitsFor(async () => !(await shows(page2)))); await page2.close()
+  await next.button('See what was done in your name').click(); await next.sheet.getByText(/the last seven days, from any device/).waitFor(); ok('what was done in their name is told', /Posted a lap at/.test(await next.sheet.innerText()), await next.sheet.innerText()); await next.shot('lately'); await next.page.keyboard.press('Escape')
+  await next.button('What is still on the lost one').click(); ok('and what is still on it can be read again', await next.sheet.getByText('Still on it:').waitFor().then(() => true, () => false)); await next.shot('again'); await next.page.keyboard.press('Escape')
   ok('the lost one is signed out', (await p.ask('social/me')) === null && (await next.ask('social/me'))?.handle === me)
   await p.page.reload(); await p.go('#/me')
   if (await p.button('Use a passkey').isVisible().catch(() => false)) await p.button('Use a passkey').click()

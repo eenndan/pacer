@@ -164,3 +164,5 @@
 :root[data-big] .lib-day { display: flow-root; } :root[data-big] .lib-day a { float: none; display: block; } :root[data-big] .lib-grid { grid-template-columns: minmax(0, 1fr); }
 :root[data-big] .recent-list { max-height: none; } :root[data-big] .recent-row { height: auto; } :root[data-big] .recent-open { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 6px; } :root[data-big] .recent-open .r-best { text-align: left; }
 :root[data-big] .card-looks { display: flex; flex-wrap: wrap; } :root[data-big] .card-looks > button { flex: 1 1 auto; } /* "Wipe" ran out of the sheet of a clip */
+/* How far a driver came, beside a request: its two lines are up to seven of such letters, and lay on what stands over and under them. */
+:root[data-big] .cm-far > summary { height: auto; min-height: 4.5rem; padding-block: var(--s3); }

@@ -256,6 +256,10 @@ instead, in under a minute (`.github/workflows/web-python.yml`): `ruff`, the pub
 files of `tests/unbuilt.txt`. `python tests/_unbuilt.py` runs those anywhere with Python and numpy,
 and `--find` names files that could join. The Mac stays the gate and asks them again.
 
+**A CI run that got no Mac** is asked for again by itself, at most six times
+(`.github/workflows/ci-again.yml`, from `main` alone). `python tests/_ask_again.py --look <run>` says
+what it makes of a run, and why it leaves one as it is.
+
 To iterate on one test, `pixi run python -m pytest tests/test_<name>.py -k <part>` (add
 `--durations=5` for timings): [conftest.py](conftest.py) jails it and makes it run what the file's
 runner runs. Why pytest is not the gate: `studio/docs/refused-2026-09.md` §18. CMake registers every

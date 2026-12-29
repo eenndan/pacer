@@ -2,6 +2,7 @@
 // missing in turn, then with all there. A state and settings of its own in a temporary folder; its secret is made up for the run; no mail leaves (wrangler
 // keeps it in a file). What is missing may be read in the log and nowhere else.
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { done, ok } from './client.mjs'
 import { RELEASE as ALL, own } from './own.mjs'
 import { TURNSTILE, standin } from './standin.mjs'
@@ -49,7 +50,7 @@ try {
   // ---- the line it is asked over (SRV-91): at an address of the world only https is answered; plain http is sent there, and no session is ever begun or read over it.
   const world = { Host: 'pacer.example', Origin: 'http://pacer.example' }, [plain, file, asked, live] = await Promise.all([ask('/?x=1', world), ask('/media/x', world), ask('/api/social/feed', { ...world, method: 'POST', body: '{}' }), ask('/api/live', world)])
   // Where to is asked of the function itself: `wrangler dev` writes the scheme of its own line over it.
-  const to = spawnSync(new URL('../../web/node_modules/.bin/tsx', import.meta.url).pathname, ['-e', "import('./src/ready.ts').then(({ inTheClear: f }) => console.log(...['http://pacer.example/?x=1', 'https://pacer.example/', 'http://127.0.0.1:1/'].map((u) => f(new Request(u))?.headers.get('location') ?? null)))"], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' }).stdout
+  const to = spawnSync(fileURLToPath(new URL('../../web/node_modules/.bin/tsx', import.meta.url)), ['-e', "import('./src/ready.ts').then(({ inTheClear: f }) => console.log(...['http://pacer.example/?x=1', 'https://pacer.example/', 'http://127.0.0.1:1/'].map((u) => f(new Request(u))?.headers.get('location') ?? null)))"], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }).stdout
   ok('plain http at an address of the world: the page is sent to https, nothing else is answered', plain.status === 308 && to.trim() === 'https://pacer.example/?x=1 null null' && [file, asked, live].every((r) => r.status === 403 && !r.headers['set-cookie']))
   ok('a browser that was there once asks for https by itself, and lends the page nothing it does not use', /^max-age=\d{8}$/.test(page.headers['strict-transport-security'] ?? '') && /geolocation=\(\)/.test(page.headers['permissions-policy'] ?? '') && /microphone=\(self\)/.test(page.headers['permissions-policy'] ?? ''))
   await start({ STAGE: 'local', mail: false }, ['--upstream-protocol', 'https'])

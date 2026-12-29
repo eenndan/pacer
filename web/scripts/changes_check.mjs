@@ -2,8 +2,9 @@
 // That test, by way of `parse_fragment` in studio/dev/changelog.py, is the authority; this mirrors it. Another directory may be named.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const dir = process.argv[2] ?? new URL('../../changes', import.meta.url).pathname
+const dir = process.argv[2] ?? fileURLToPath(new URL('../../changes', import.meta.url))
 const GROUPS = ['Added', 'Changed', 'Fixed'], WIDTH = 100, LINES = 2
 
 /** [line, what is wrong] of one fragment. */

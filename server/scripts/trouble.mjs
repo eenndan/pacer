@@ -5,12 +5,13 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { getPlatformProxy } from 'wrangler'
 import { jpeg, mp4 } from './files.mjs'
 import { RELEASE, own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
-const here = new URL('.', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-trouble-')), at = (x) => join(dir, x), DAY = 864e5
+const here = fileURLToPath(new URL('.', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-trouble-')), at = (x) => join(dir, x), DAY = 864e5
 const node = (script, ...a) => spawnSync(process.execPath, [join(here, script), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } }), must = (r) => { if (r.status) throw new Error(`${r.stdout}\n${r.stderr}`); return r.stdout }, rest = (ms) => new Promise((r) => setTimeout(r, ms))
 let bad = 0, server = null, state = at('one')
 const ok = (what, is, why) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`); if (!is && why) console.log(`     ${String(typeof why === 'function' ? why() : why).slice(0, 1500)}`) }
