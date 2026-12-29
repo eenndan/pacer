@@ -59,6 +59,8 @@ export interface SectorsRequest {
   local?: TrackSeed['start'][]
   /** SRV-35: answer with its passes of the start line, the receiver's drift taken out. */
   steady?: boolean
+  /** SRV-100: Session.out, always as it is to be. */
+  out?: number[]
   /** WEB-154: answer with the Session as that line cuts it, too. */
   retime?: boolean
   lines?: SectorLine[]
@@ -108,7 +110,7 @@ export type ScanWorkerMessage =
  *  null when there is nothing to time. */
 /** WEB-154: what of a Session hangs on its start/finish line. */
 export type Cut = Pick<Session, (typeof CUT)[number]>
-const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
+const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats', 'out'] as const
 export type SectorsWorkerMessage =
   | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[]; steady?: Session['steady'] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
@@ -325,14 +327,14 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
     // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
     held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home }) }
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home, out: r.out }) }
   }
-  const at = r.start ? `${r.start} ${r.confirmed}` : ''
+  const at = r.start ? `${r.start} ${r.confirmed} ${r.out}` : ''
   if (r.asTrack || r.local) {
     postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: 0, ...(r.local ? { local: held.analysis.toLocal(r.local) } : { circuit: held.analysis.asTrack(r.start!, r.lines ?? []) }) })
     return
   }
-  if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
+  if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed, r.out ?? []) }
   const a = held.analysis
   if (r.steady) return postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: performance.now() - t0, steady: a.steady() })
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null

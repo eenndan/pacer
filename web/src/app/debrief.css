@@ -9,6 +9,7 @@
 .debrief :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .db-top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 16px var(--pad) 0; }
 .db-top h2 { font-size: 20px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.db-name { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; color: #ff9a5c; font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; } .db-line a { min-height: 44px; display: inline-flex; align-items: center; color: #ff9a5c; font-weight: 650; }
 .db-tag { padding: 2px 8px; border-radius: 999px; background: #ffffff1f; font-size: 11px; font-weight: 700; }
 .db-x { margin-left: auto; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 999px; background: #ffffff14; }
 .db-x:hover { background: #ffffff29; }

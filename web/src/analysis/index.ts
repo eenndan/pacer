@@ -26,7 +26,7 @@ import { sessionCorners } from './corners'
 import { phaseReport } from './levers'
 import type { CornerTip } from '../contracts'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
-import { classifyLaps, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
+import { classifyLaps, type Exclusion, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
 import { lagOf, pathReference, rotationInputs, yawRateSeries, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
 import { RULES } from './rules'
@@ -79,6 +79,8 @@ export interface AnalyzeOptions {
   kept?: { imu?: Kept; g?: Session['g']; thetaB?: number }
   /** WEB-36: leave the g-meter to `analysis.late()`, run after the session is posted. */
   deferG?: boolean
+  /** SRV-100: Session.out. */
+  out?: readonly number[] | undefined
   /** WEB-172: the tracks the user saved: known as the built-in ones are. */
   tracks?: readonly TrackSeed[]
   /** WEB-172: a Session that was opened before is told where its line was put then, and by which track: the track may have been saved,
@@ -103,7 +105,7 @@ export interface Analysis {
   clock: MediaClock
   /** The gyro measurement behind clock.gpsLag; null when not measured (no IMU, or refused). */
   lag: LagMeasure | null
-  reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
+  reasons: Map<number, Exclusion>  // keyed by Lap.n
   /** WEB-32: the whole coaching ranking behind Session.coaching (which keeps three rows). */
   opportunities: Opportunities | null
   /** WEB-33: the brake threshold and every valid lap's brake / coast channels. */
@@ -130,7 +132,7 @@ export interface Analysis {
   rotation?: () => RotationCheck | null
   /** WEB-154: Session.set_timing_lines — the laps cut by this start/finish line instead, and all that comes of them, on the
    *  same fixes, clock and measurements (`confirmed`: the user placed it). For a held analysis: it frees nothing. */
-  recut: (line: Line, confirmed: boolean) => { session: Session; analysis: Analysis }
+  recut: (line: Line, confirmed: boolean, /** Session.out from now on; absent: as it is. */ out?: readonly number[]) => { session: Session; analysis: Analysis }
   /** SRV-35: the crossings with the receiver's drift taken out (./steady.ts); null: too few laps. About a
    *  second for an hour, so asked for once the page can be used. */
   steady: () => Steady | null
@@ -243,7 +245,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   const laps = core.createLaps()
   let disposeLaps = true
   try {
-    const again = (line: Line, confirmed: boolean) => { laps.setLines(line); return cut(line, confirmed) }
+    let hand: readonly number[] = opts.out ?? []
+    const again = (line: Line, confirmed: boolean, out = hand) => { hand = out; laps.setLines(line); return cut(line, confirmed) }
     laps.setPoints({ lat: f.lat, lon: f.lon, alt: f.alt, fullSpeed: f.speed3d, t: times,
       groundSpeed: f.speed2d })
     const origin = laps.centreOrigin()
@@ -307,7 +310,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const provisional = !(confirmed || (seed && near(line, fitted0)))
     const cols = laps.trackColumns()
     const info = laps.laps()
-    const { valid, reasons } = classifyLaps(laps)
+    const { valid, reasons } = classifyLaps(laps, hand)
     const validSet = new Set(valid)
     // WEB-41, Session.chapter_gap_notes: a valid lap holding a join across a missing chapter is
     // short by that chapter. The join sits at the next chapter's media start, on the telemetry
@@ -345,6 +348,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // Session.lap_warnings: the chapter gap wins (it says why the time is wrong), then the
       // off-line sentence over the dropout one.
       if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
+      if (reasons.get(i) === 'hand') lap.hand = true
       if (off || (drop && within(lc.t, made))) lap.offLine = true   // nor is one the best whose start or end the receiver made up
       if (drop && unsure(lc.t)) lap.unsure = true
       const cs = sc.corners?.stats.get(i)
@@ -379,7 +383,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const session: Session = {
       key: meta.key, name: meta.name, bytes: meta.bytes, rules: RULES,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
-      laps: out,
+      laps: out, ...(hand.length ? { out: [...hand] } : {}),
       track,
       summary,
       raw: rawNoImu,
@@ -519,7 +523,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       } catch (e) { console.error(e) }
       return rot
     }
-    const byN = new Map<number, 'open' | 'band' | 'stopped'>()
+    const byN = new Map<number, Exclusion>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
     // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
     // is built once the meter is (with the late message when deferred).
@@ -602,7 +606,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-82: the holed strip, for the bar under the seek bar (drawn in the video chunk)
       const qbar = qualityBar(strip, holesOf())
       const excl = [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
-        let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r
+        let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r === 'hand' ? 'left out by you' : r
         if (r === 'open') {
           const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
           if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)

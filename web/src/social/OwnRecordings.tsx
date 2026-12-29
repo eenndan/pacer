@@ -79,7 +79,7 @@ export default function OwnProgress(props: { /** Nothing is shared: what to say 
     <section class="own-recs" aria-labelledby="own-p">
       <h2 class="k-head" id="own-p">From your recordings<Mine /></h2>
       {[...by].map(([track, recs]) => <OnTrack key={track} track={track} recs={recs} all={all} />)}
-      {open.length ? <p class="own-open"><span>{open.length === 1 ? 'One session is' : `${open.length} sessions are`} {at.length === 1 && at[0] ? `at ${at[0]}, timed by a start line that Pacer guessed. Confirm the line on the recording and it counts here.` : 'on a track with no name yet. Name it and it counts here.'}</span><a class="k-btn small" href="#/library">Library</a></p> : null}
+      {open.length ? <p class="own-open"><span>{open.length === 1 ? 'One session is' : `${open.length} sessions are`} {at.length === 1 && at[0] ? `at ${at[0]}, timed by a start line that Pacer guessed. Confirm the line on the recording and it counts here.` : 'on a track with no name yet. Name it and it counts here.'}</span>{at.length === 1 && at[0] ? <a class="k-btn small" href="#/library">Library</a> : <button type="button" class="k-btn small" onClick={() => void import('../app/nameIt').then((m) => m.nameIt(open.sort(newest)[0]!.rec)).catch(console.error)}>Name it</button>}</p> : null}
     </section>
   )
 }
@@ -94,7 +94,7 @@ function OnTrack(props: { track: string; recs: SessionRecord[]; all: Kept[]; way
       {recs.length > 1 ? null : <h3>{track}{way ? `, ${wayWord(way)}` : ''}</h3>}{/* the chart says it */}
       {recs.length > 1 ? <Later key={recs.length} load={logbook} with={{ what: 'chart' as const, recs, track, onDone: () => {} }} /> : null}
       <ul class="own-rows">{recs.slice(0, whole ? undefined : 12).map((r) => (
-        <li key={r.id}><span><b>{day(drivenAt(r))}</b><small>{plural(r.lapCount, 'lap')}</small></span><LapTime s={r.fastestS} />
+        <li key={r.id}><button type="button" class="own-day" aria-label={`Open ${day(drivenAt(r))}, ${plural(r.lapCount, 'lap')}`} onClick={() => void openIt(r)}><b>{day(drivenAt(r))}</b><small>{plural(r.lapCount, 'lap')}</small></button><LapTime s={r.fastestS} />
           {recs.length < 2 ? null : !best || r === best ? <span class="own-best">{best ? 'Best' : ''}</span> : !r.cached || !best.cached ? null : <a class="k-btn small" href={to.mine(key(best), key(r))} aria-label={`Compare ${day(drivenAt(r))} with your best`}>Compare</a>}</li>
       ))}</ul>
       {recs.length > 12 && !whole ? <button type="button" class="k-btn small" onClick={() => setWhole(true)}>All {recs.length} runs</button> : null}
