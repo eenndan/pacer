@@ -87,7 +87,10 @@ async function person(server, k) {
       return { paint: Math.round(paint), there: Math.round(read), pressed: Math.round(await now()) }
     }, true)
     await step('lap', async () => { await plays('.ls-pic video'); const there = Math.round(await now()); return { there, ...await films('.ls-pic video', 6) } })
-    await step('compare', async () => { const there = await press('main a[href^="#/compare/"]', '.cmp .now'); await page.evaluate((h) => { if (!location.hash.startsWith(h)) location.hash = h }, `#/compare/${b}/${a}`); await plays('.cmp-film video', 2); return { there, ...await films('.cmp-film video', 5) } })
+    await step('compare', async () => {
+      // The lap's own link where it leads to that pair (which one it is held to is for the store to say); one pair put in the place of another while it runs stands still.
+      const pair = `#/compare/${b}/${a}`, from = await now(), there = await page.locator(`main a[href^="${pair}"]`).count() ? await press(`main a[href^="${pair}"]`, '.cmp .now') : (await page.evaluate((h) => { location.hash = h }, pair), await page.locator('.cmp .now').first().waitFor(), Math.round((await now()) - from))
+      await plays('.cmp-film video', 2); return { there, ...await films('.cmp-film video', 5) } })
     await wait(3000)
     await step('home', async () => {
       const there = await press('#nav a[href="#/"]:not(.nav-brand), #topbar a[href="#/"]', 'article .fd-facts')

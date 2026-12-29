@@ -34,7 +34,9 @@ const main = document.querySelector('main'), put = (tag, css) => { const e = doc
       put('div', { height: '1600px' })
       for (let i = 0; i < 40; i++) put('button', { display: 'block', width: '100%', height: '44px', margin: '16px 0' })
     })
-    await page.waitForTimeout(500)   // until the page keeps still under what was put there
+    // Until the page keeps still under what was put there, and draws: beside heavy walks that begin with it, a machine without a graphics chip drew no frame for 2.4 s, two seconds in, and the line could not go (SRV-103).
+    await page.waitForTimeout(3000)
+    await page.evaluate(async () => { for (let n = 0; n < 20;) { n = 0; const end = performance.now() + 1000; while (performance.now() < end) { await new Promise(requestAnimationFrame); n++ } } })
     await page.evaluate(() => {
       scrollTo({ top: 300, behavior: 'instant' })
       sayLine('Somebody drove', { news: () => true, action: { label: 'Open', run() {} } })

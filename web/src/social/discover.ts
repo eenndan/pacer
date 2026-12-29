@@ -5,7 +5,7 @@
 import { isLevel, lapLevel } from '../compare/level'
 import { SAVES_TOLD, VEHICLE_CLASSES, type Comment, type Explore, type LapPost, type Regular, type SharedTrack, type TrackPage, type UserProfile } from './contracts'
 import { feedOf, rankLaps, ranked, recordBook } from './maths'
-import { besideSaid } from './quicker'
+import { NEAR_S, besideSaid } from './quicker'
 
 /** Of a list on Explore. */
 const SHORT = 6
@@ -67,8 +67,6 @@ export function nearest(shared: readonly SharedTrack[]): Apart | null {
   return t ? { ...t, byS: by(t), level: isLevel(by(t), lapLevel(t.a, t.b)) } : null
 }
 export interface Suggested { profile: UserProfile; why: string }
-/** Whoever is this near is told so, by how much. */
-export const NEAR_S = 2
 /** Everyone with a lap whom the reader does not follow, each with one reason that is a fact of the laps there are; the most telling first. */
 export function suggest(w: { posts: readonly LapPost[]; me: string | null; home: string | null; drivers: readonly UserProfile[]; now: number }): Suggested[] {
   const { posts, me } = w

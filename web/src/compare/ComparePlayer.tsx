@@ -33,6 +33,8 @@
 //
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
+import { focusBack } from '../kit/back'
+import { ofName } from './names'
 import { inWords } from '../kit/inWords'
 import { dragDown, thrown } from '../kit/drag'
 import type { ComponentChildren } from 'preact'
@@ -79,7 +81,7 @@ export interface ComparePlayerProps {
   a: PlayerSide; b: PlayerSide | null; fallback?: ComponentChildren
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
-  window?: Span; onWindow?: (w: Span) => void
+  window?: Span; onWindow?: (w: Span) => void; /** Where it begins in a new one; not said: at its start. */ begins?: (w: Span) => number
   /** A corner's name under the films plays the corner: where that begins before it (SRV-102). */ names?: boolean
   /** Under this many ms the two are level through the window (spread.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
@@ -244,7 +246,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       say(p.querySelector('small'), all !== null ? `${even ? '' : `${(all < 0) === (focus === 1) ? b.name : a.name} quicker `}${/ to /.test(part!.name) ? '' : 'in '}${part!.name}${even ? ', too close to tell' : ''}` : first === null ? (text === '0.000' ? 'so far' : 'level so far') : `${first ? b.name : a.name} ahead on the lap so far`)   /* a corner's own stands right under it on a phone, or beside it: seven of seven read the two as one (SRV-97.7) */   // by here, that is: read as who was quicker over the lap, beside another figure for that (SRV-104.17)
     }
     // Read out when it is asked for: the bar's own words.
-    inWords(r, `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
+    const on = now.props.marks?.find((m) => aim >= m.from && aim <= m.to)
+    inWords(r, `${on ? `${on.name}, ` : ''}${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
     // How B's rate differs, a few times a second at the most: it is read, not watched.
     const tag = chipB.current?.querySelector('.r'), v = vb.current, t = performance.now(), slowed = chipA.current?.querySelector('.r')
     if (tag && t - now.painted > 250) {
@@ -352,7 +355,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (!e) return
     e.loops = loop && !ends
     e.keep(partOf(span))
-    if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(span[0])
+    if (moved && partOf(span) && !(span[0] <= 0 && span[1] >= 1)) go(props.begins?.(span) ?? span[0])
     if (e.standing && !(loop && ends)) e.toggle()   // it is not to go round any more
     paint()
   }, [span[0], span[1], loop, ends])
@@ -546,11 +549,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- full screen ----
   const enter = async () => {
+    const el = root.current!
     try {
-      await root.current!.requestFullscreen({ navigationUI: 'hide' })
+      el.dataset.going = ''
+      await el.requestFullscreen({ navigationUI: 'hide' }).finally(() => { delete el.dataset.going })
       setFull('native')
       if (phone) await (screen.orientation as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('landscape').catch(() => {})
-    } catch { setFull('fixed') }   // iPhone: only a <video> alone may
+    } catch { delete el.dataset.going; setFull('fixed') }   // iPhone: only a <video> alone may
   }
   const leave = () => { if (document.fullscreenElement === root.current && root.current) void document.exitFullscreen(); setFull(false) }
   useEffect(() => {
@@ -600,6 +605,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     if (d) props.onSave?.(d, text)
     else if (text) props.onSave?.({ v: 1, at: now.aim, layers: [], holdS: HOLD_S }, text)   // words alone are a note of that place
   }
+  const drew = useRef(false)
+  useLayoutEffect(() => { if (drew.current && !drawing) focusBack(root.current?.querySelector(`[aria-label="Draw on the picture"]`)); drew.current = !!drawing }, [!!drawing])
   useEffect(() => { props.onDrawing?.(inked()) }, [drawing?.shapes])
   const touch = () => { if (engine.current?.playing) engine.current.toggle() }
   const inks_ = (i: 0 | 1) => (s: Shape) => { if (talking) inkedAt.current = now.aim; setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s }] }) }
@@ -760,7 +767,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const lineUp = <button type="button" class="cmp-t" title="Key A" disabled={talking} onClick={startLining}><Ico is="lineup" />Line up</button>
   const tune = !two || lining || grid ? null : view === 'ghost' && films ? (
     <div class="cmp-tune">
-      <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => put({ mix: Number(e.currentTarget.value) })} /><span>{names[1]}</span></label>
+      <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} aria-valuetext={`${Math.round(100 * look.mix)}% ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => { put({ mix: Number(e.currentTarget.value) }); e.currentTarget.setAttribute('aria-valuetext', `${Math.round(100 * look.mix)}% ${names[1]}`) /* `look` draws nothing anew */ }} /><span>{names[1]}</span></label>
       <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
         onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone || compact ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
       {compact ? null : lineUp}
@@ -769,7 +776,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     <div class="cmp-tune"><button type="button" class="cmp-t" aria-label="Turn" title="Key X" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />{phone || compact ? null : 'Turn'}</button>{button(axis === 'x' ? 'left' : 'up', axis === 'x' ? 'Seam left' : 'Seam up', () => seamBy(-0.1))}<button type="button" class="cmp-t" onClick={() => seamBy(0, 0.5)}>Centre</button>{button(axis === 'x' ? 'right' : 'down', axis === 'x' ? 'Seam right' : 'Seam down', () => seamBy(0.1))}{compact ? null : lineUp}</div>
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune">{compact ? button('swap', 'Swap', swap) : <button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button>}{view === 'pip' ? button('pip', 'Move the small picture', moveSmall) : null}</div> : null
   const zooms = (
-    <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
+    <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom: ${ofName(names[hot.current]!, 'picture')}` : 'Zoom'}>
       {two && films && !grid && !LAID.includes(view) ? button('both', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
       {button('minus', 'Zoom out', () => zoomBy(1 / 1.5), { disabled: k <= 1 })}
       <button type="button" class="cmp-t" aria-label={`Zoom ${k.toFixed(1)} times; back to 1`} disabled={k <= 1} onClick={() => zoom(LOOK.zoom)}>{k.toFixed(1)}×</button>
@@ -796,7 +803,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const allPins = useMemo((): Pin[] => [...pins, ...placed.map(({ at }, i) => ({ id: `drawing-${i}`, at, label: `Drawing ${i + 1}`, kind: 'drawing' as const }))], [pins, placed])
   const on = playing || held, won = finish && b ? gapTold(a.t, b.t, 1, props.focus ?? 0, level) : null
   return (
-    <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-compact={compact} data-bare={bare || undefined}
+    <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : ofName(names[0], 'lap')} data-full={full || undefined} data-phone={phone || undefined} data-compact={compact} data-bare={bare || undefined}
       data-idle={(idle && playing && !drawing && !lining) || undefined} data-lining={lining ? (lining.points ? 'points' : 'hand') : undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
       {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{!phone && two && props.more && !lining ? <button type="button" class="cmp-t cmp-all" aria-pressed={!!grid} onClick={props.more.turn}>{grid ? 'Two laps' : `All ${props.more.laps}`}</button> : null}{phone ? null : tune}<span class="cmp-gap" />{compact === 'tall' && !drawing && !lining ? halts : null}{phone || compact || !film ? null : zooms}{props.actions}</div>}
       <div class="cmp-view">
