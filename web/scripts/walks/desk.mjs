@@ -15,6 +15,7 @@ const walk = (width, height) => async ({ page, go, step }) => {
   await now.locator('table').waitFor()
   step('films, map, curves and figures in one window')
   await all('as it opens')
+  expect(await page.locator('.cs-fold .cmp-parts').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'a corner is cut off in the row of them')
   expect(await title.innerText() === 'C2', `the figures are of ${await title.innerText()}, and C2 costs the most`)
   step('by keys: the next corner is the one after the one that is lit, and all of them follow')
   await now.locator('header span').click()

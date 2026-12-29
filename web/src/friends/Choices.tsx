@@ -15,7 +15,7 @@ import { lineOf, useAsync } from '../social/ui'
 import { alone, choicesFor, myLatest, type Choice, type ChoiceKind } from './choose'
 import './choices.css'
 
-const ICON: Record<Exclude<ChoiceKind, 'friend'>, IconName> = { best: 'trophy', previous: 'arrow-counter-clockwise', usual: 'rows', day: 'clock' }
+const ICON: Record<Exclude<ChoiceKind, 'friend'>, IconName> = { best: 'trophy', second: 'trophy', previous: 'arrow-counter-clockwise', usual: 'rows', day: 'clock' }
 /** The quicker one is the reference, and mine is the one looked at. */
 export const hrefTo = (x: Slot, c: Slot): string => (c.post.lapTimeS <= x.post.lapTimeS || !c.post.mine ? to.compare(c.key, x.key) : to.compare(x.key, c.key))
 
@@ -32,7 +32,7 @@ export function Rows(props: { of: Slot; all: Choice[]; onGo?: () => void }) {
       <li key={c.slot.key}><a href={hrefTo(props.of, c.slot)} onClick={props.onGo}>
         <span class="fc-pic">{c.kind === 'friend' ? <Avatar user={c.slot.post.author} size={40} /> : <Icon name={ICON[c.kind]} size={22} />}</span>
         <span class="fc-what"><b>{c.title}</b><small>{c.line}</small></span>
-        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><Apart s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : ownLevel(props.of.post, c.slot.post) || undefined} size="s" title="This lap against it" /></span>
+        <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><Apart s={c.slot.post.lapTimeS - props.of.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : ownLevel(props.of.post, c.slot.post) || undefined} size="s" title="It against this lap" /></span>
         <Icon name="caret-right" size={18} />
       </a></li>
     ))}</ul>

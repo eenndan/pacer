@@ -7,6 +7,7 @@ import type { Session } from '../contracts'
 import { clockOf, FILTERS, merged, rowsOf, shown, sorted, type Row } from '../analysis/ownMarks'
 import { plainOut } from '../analysis/joined'
 import { Icon } from '../kit/Icon'
+import { NoteButton } from './NoteButton'
 import { Card } from './statsParts'
 import { line, shortNote, words } from '../video/marksBand'
 import { add, edit, extend, goTo, now, putBack, remove, select, subscribe } from './myMarks'
@@ -31,6 +32,7 @@ export default function Marks({ session: s }: { session: Session }) {
       <button type="button" class="mark-add" disabled={!st.drives} onClick={() => void add()} title="Add a mark at the playhead (B): the video pauses while you say what happened"><Icon name="plus" size={18} />Mark this moment</button>
       <button type="button" disabled={!st.undo} hidden={!st.undo} data-do="undo" onClick={() => { want.current = 'delete'; void putBack() }} title="Bring back the mark deleted last"><Icon name="arrow-counter-clockwise" size={18} />Undo delete</button>
     </div>
+    <NoteButton session={s} />
     {all.length > 1 ? <div class="mark-bar">
       <div class="seg" role="group" aria-label="Which marks">{FILTERS.map(([v, l]) => <button key={v} type="button" aria-pressed={v === filter} onClick={() => setFilter(v)}>{l.replace(' marks', '').replace('Found by ', 'By ')}</button>)}</div>
       <button type="button" class="mark-order" aria-label={late ? 'Latest first' : 'Earliest first'} title={late ? 'Latest first' : 'Earliest first'} onClick={() => setLate(!late)}><Icon name={late ? 'caret-down' : 'caret-up'} size={18} /></button>

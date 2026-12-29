@@ -185,8 +185,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
       {from}
       <div class="cs-fold">
         <div class="cs-bar"><Tray st={st} /><Share st={st} /></div>
-        <div class="cs-main">{stage}{under}<Charts st={st} /></div>
-        <aside class="cs-side"><First st={st} />{map}{tip}<Later key="desk" quiet load={corner} with={{ st }} /></aside>
+        <div class="cs-main">{stage}<Charts st={st} /></div>
+        {/* Without films they are driven on the track, close by: the whole of it is here, and with it the race and who leads. */}
+        <aside class="cs-side"><First st={st} /><QuickMap st={st} race={!both} />{tip}<Later key="desk" quiet load={corner} with={{ st }} /></aside>
       </div>
       <div class="cs-below"><div class="cs-main"><CornerCards st={st} /></div><aside class="cs-side"><Setups st={st} /><Headline st={st} first={false} />{losses}</aside></div>
     </div>

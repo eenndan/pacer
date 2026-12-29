@@ -27,10 +27,11 @@ import type { ActivityItem, LapPost } from './contracts'
 import { follow } from './kept'
 import { onGone, spared, standing } from './gone'
 import { to } from './routes'
-import { Failed, Heading, failed, lineOf, plural } from './ui'
+import { Failed, Heading, Later, failed, lineOf, plural } from './ui'
 import { showUnread, showWaits, waitingOf } from './unread'
 import { secs } from './quicker'
 
+const waits = () => import('../drivers/Waits')
 const DAY = 864e5, /** Rows that fill a page; pages turned for them. */ FEW = 8, TURNS = 6
 const SHELVES: [Shelf | 'all', string][] = [['all', 'All'], ['race', 'Racing'], ['talk', 'Talk'], ['laps', 'Likes'], ['who', 'Followers']]
 const newest = (a: ActivityItem, b: ActivityItem) => b.at - a.at || (a.id < b.id ? 1 : -1)
@@ -95,6 +96,7 @@ export default function Activity() {
       {error ? <Failed line={error} retry={() => void more(null)} /> : null}
       <AwayLine />
       {open.length ? <section class="ac-asks" aria-labelledby="ac-asks"><h2 class="k-head" id="ac-asks">Waiting for your answer</h2><ol>{rowsOf(open).map((r) => row(r))}</ol></section> : null}
+      {all && shelf === 'all' ? <Later load={waits} with={{ others: open.length }} hold={<div style={{ minHeight: 'calc(20px + var(--s5))' }} />} /> : null}
       {all?.length ? <>
         <Week items={loud} now={now} laps={laps} made={made} />
         <div class="k-chips ac-shelves" role="group" aria-label="Show">{SHELVES.map(([v, label]) => <Chip key={v} on={shelf === v} onClick={() => pick(v)}>{label}</Chip>)}</div>

@@ -8,7 +8,7 @@
 .cs-desk .cs-fold .cs-first { margin: 0; } .cs-desk .cs-fold .cs-first b { font-size: 18px; line-height: 22px; }
 .cs-desk .cs-fold .cs-map { flex: 1 1 0; min-height: 110px; } .cs-fold :is(.ti, .cs-now) { flex: none; } .cs-desk .cs-fold .cs-map-box { flex: 1; aspect-ratio: auto; min-height: 0; } .cs-desk .cs-fold .cs-map-line { flex: none; align-content: start; height: 37px; gap: 0 10px; overflow: hidden; font-size: 12px; line-height: 17px; }
 .cs-desk .cs-fold .cs-map { position: relative; } .cs-desk .cs-fold .cs-map-foot { position: absolute; } .cs-desk .cs-fold .cs-map-foot > .k-btn { min-height: 36px; }
-.cs-desk .cs-fold .ti { gap: 6px; align-content: start; min-height: 116px; } .cs-desk .cs-fold .ti h2 { font-size: 17px; line-height: 24px; } .cs-desk .cs-fold .ti p:not(.ti-why) { font-size: 15px; line-height: 20px; } .cs-desk .cs-fold .ti .k-btn { min-height: 36px; font-size: 14px; } .cs-desk .cs-fold .ti-why { display: none; }
+.cs-desk .cs-fold .ti { gap: 6px; align-content: start; min-height: 138px; } .cs-desk .cs-fold .ti h2 { font-size: 17px; line-height: 24px; } .cs-desk .cs-fold .ti p:not(.ti-why) { font-size: 15px; line-height: 20px; } .cs-desk .cs-fold .ti .k-btn { min-height: 36px; font-size: 14px; }
 .cs-now { display: grid; gap: 4px; align-content: start; min-height: 328px; } .cs-now > header { display: flex; align-items: center; gap: var(--s2); border-top: 1px solid var(--hair); padding-top: 4px; } .cs-now > header > b { font-size: 17px; font-weight: 800; } .cs-now > header > span { flex: 1; font-size: 13px; color: var(--fg-2); } .cs-now > header > .k-icon-btn { width: 36px; height: 32px; }
 .cs-now table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 17px; } .cs-now :is(td, th) { padding: 3px 0 3px 6px; text-align: right; font-weight: 600; white-space: nowrap; } .cs-now :is(thead td, tbody th) { width: 44%; padding-left: 0; text-align: left; font-weight: 450; color: var(--fg-2); }
 .cs-now tbody tr + tr > * { border-top: 1px solid var(--hair); } .cs-now small { margin-left: 5px; font-size: 12px; font-weight: 700; } .cs-now small[data-is=gain] { color: var(--gain); } .cs-now small[data-is=loss] { color: var(--loss); } .cs-now small[data-is=level] { color: var(--fg-3); }
@@ -21,11 +21,11 @@
 .cs-desk .cs-fold > .cs-bar { grid-column: 1 / -1; } .cs-desk .cs-fold .cs-stage .cmp:not([data-full]) { --c-h: clamp(190px, calc((100dvh - 330px) * .47), 420px); } .cs-desk .cs-fold .cmp:not([data-full]) .cmp-scrub:not(:has(.cmp-pin)) { display: none; }
 .cs-desk .cs-fold .cmp:not([data-full]) .cmp-bar { padding-top: 6px; }
 /* The map's own button is out of the way of the karts, and its name with it: it is told as the mouse rests on it. */
-.cs-desk .cs-fold .cs-map-foot { inset: 6px 6px auto auto; } .cs-desk .cs-fold .cs-map-foot > .k-btn[aria-haspopup] { width: 36px; min-width: 36px; padding: 0; gap: 0; font-size: 0; justify-content: center; }
+.cs-desk .cs-fold .cs-map-foot { inset: 6px 6px auto auto; } .cs-desk .cs-fold .cs-map-foot > .k-btn { width: 36px; min-width: 36px; padding: 0; gap: 0; font-size: 0; justify-content: center; }
 .cs-desk .cs-fold .cmp:not([data-full]) .cmp-controls > * { flex: none; } .cs-desk .cs-fold .cmp-controls > .cmp-gap { flex: 1 1 0 !important; }
 .cs-now td > span { white-space: normal; } .cs-now[data-many] :is(thead td, tbody th) { width: 28%; } .cs-now[data-many] small { display: block; margin: 0; line-height: 13px; }
 /* A low or narrow window: what they were driven with goes under it, and two words on the bar are their signs alone. */
-@media (max-height: 799px) { .cs-desk .cs-fold :is(.cs-setup, .cs-map-line) { display: none; } .cs-now { min-height: 312px; } .cs-now table { line-height: 15px; } .cs-desk .cs-fold > .cs-side { gap: 6px; } .cs-desk .cs-fold .cs-first small { display: none; } }
+@media (max-height: 799px) { .cs-desk .cs-fold .ti { min-height: 116px; } .cs-desk .cs-fold :is(.cs-setup, .cs-map-line) { display: none; } .cs-now { min-height: 312px; } .cs-now table { line-height: 15px; } .cs-desk .cs-fold > .cs-side { gap: 6px; } .cs-desk .cs-fold .cs-first small { display: none; } }
 @media (max-width: 1559px) { .cs-desk .cs-fold .cmp:not([data-full]) .cmp-seg[aria-label=Lock] button { font-size: 0; gap: 0; padding: 0 9px; } .cs-desk .cs-fold .cmp:not([data-full]) > .cmp-parts button { --part: 32px; --part-in: 4px; } .cs-desk .cs-fold .cmp:not([data-full]) > .cmp-parts { gap: 0; } }
 @media (max-height: 799px) { .cs-desk .cs-fold .cs-stage .cmp:not([data-full]) { --c-h: clamp(190px, calc((100dvh - 300px) * .5), 420px); } }
 .cs-now .cs-longer { display: none; } .cs-now .cs-in { margin: 0 0 2px; } .cs-now .cs-in i { height: 5px; margin-bottom: 2px; }
@@ -33,3 +33,4 @@
 @media (min-height: 800px) { .cs-below .cs-setup { display: none; } }
 /* All three or four laps at once are no taller than the two. */
 .cs-desk .cs-fold > .cs-main .cs-stage .cmp:has([data-grid]):not([data-full]) { --c-h: clamp(190px, calc((100dvh - 320px) * .62), 420px); }
+@media (max-width: 1399px) { .cs.cs-desk .cs-fold .cmp:not([data-full], [data-phone]) { column-gap: 4px; } .cs-desk .cs-fold .cmp:not([data-full]) .cmp-zoom .cmp-t { min-width: 36px; padding: 0 2px; } }

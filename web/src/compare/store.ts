@@ -34,7 +34,6 @@ export interface Slot {
   /** Put here to play one pass of a corner (WEB-333): the next one takes its place. */
   pass?: boolean
 }
-export interface Holds { name: string; from: number; to: number; span: Span }
 export interface State {
   slots: Slot[]
   outline: Track['outline']
@@ -49,8 +48,8 @@ export interface State {
   odd: Record<number, string>
   /** What the driver in focus mostly loses here (Usual.tsx, WEB-333); null: not known, or too few laps. `by`: what the list and the headline are of. */
   usual: Usually | null; by: 'lap' | 'usual'
-  /** Of which laps it is settled which list opens; and what plays by itself on arrival, the first of the ranking (Arrive.tsx). */
-  ranked: { of: CompareAnswer; focus: number } | null; holds: Holds | null
+  /** Of which laps it is settled which list opens; and that a line over the films names the first of the ranking, on arrival (Arrive.tsx). */
+  ranked: { of: CompareAnswer; focus: number } | null; names: boolean
   sync: Lock
   /** The films are read to lay the laps by them (SRV-63): said until it is done and shown. */ matching: boolean
   playing: boolean; rate: number; loop: boolean
@@ -85,7 +84,7 @@ const NEAR_M = 12
 /** From how much a corner's time that has changed is told of: it shows in the tenths. */
 const TOLD_MS = 50
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, holds: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), tab: null, shows: null, far: false, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, odd: NONE, usual: null, by: 'lap', ranked: null, names: false, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', matching: false, playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), tab: null, shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is: a second, thin line. */
   hover: number | null = null
@@ -94,7 +93,7 @@ export class Studio {
   /** "Save a picture", the player's too: on a phone it was behind the sliders alone, where three of three did not look. */
   readonly shoot: { current: (() => void) | null } = { current: null }
   get engine(): CompareEngine | null { return this.sync.current }
-  /** The films go round the biggest loss by themselves (Arrive.tsx): nobody chose that place, and no address says it. */
+  /** The films play by themselves (Arrive.tsx): nobody chose the place they are at, and no address says it. */
   held = false
   /** The place an address names inside the corner it names: a new stretch is begun at its start, and every such link lost it (SRV-95). */
   stay: number | null = null
@@ -315,6 +314,12 @@ export class Studio {
   }
   /** The whole lap again. */
   whole(): void { this.wanted = null; this.set({ ...(this.s.part === null ? {} : { shows: null }), part: null, window: WHOLE, stretch: WHOLE, rate: 1 }) }
+  /** The same, from the line and playing: who pressed "Lap" stood at rest in the middle of it, and looked for the way to its start (SRV-104.33). */
+  fromLine(): void {
+    const { engine: e, s: { stretch } } = this, play = !reducedMotion()
+    this.whole()
+    if (stretch === WHOLE) { this.seek(0); if (play && e && !e.playing) e.toggle() } else { this.stay = 0; this.start = play }
+  }
   private resting: ReturnType<typeof setTimeout> | undefined
   /** A hand on a chart or the map. */
   zoom(window: Span): void {

@@ -10,7 +10,7 @@ import type { LapPost } from '../social/contracts'
 import { sourcesOf } from '../social/mine'
 import { bestOfEach, friendLaps } from './letters'
 
-export type ChoiceKind = 'best' | 'previous' | 'usual' | 'day' | 'friend'
+export type ChoiceKind = 'best' | 'second' | 'previous' | 'usual' | 'day' | 'friend'
 export interface Choice { kind: ChoiceKind; slot: Slot; title: string; line: string }
 
 const ms = (x: { post: LapPost }): number => Math.round(x.post.lapTimeS * 1000)
@@ -47,6 +47,9 @@ export async function choicesFor(x: Slot): Promise<Choice[]> {
   const own = [...mine.map(fromPost), ...library, ...open.slice(0, 1)].filter((s) => fits(x, s) === null).sort((a, b) => ms(a) - ms(b))
   if (own[0] && ms(own[0]) < ms(x)) add('best', own[0], 'My best', own[0].local ? 'From my recordings' : 'Shared')
   if (here) {
+    // SRV-100: where it is the day's best, the one next to it is what one asks for first (two of two).
+    const next = [...here.laps].sort((a, b) => a.timeS - b.timeS).find((l) => l.n !== here.n && Math.round(l.timeS * 1000) >= ms(x))
+    if (next && here.laps.every((l) => Math.round(l.timeS * 1000) >= ms(x))) add('second', await slotOf(here.name(next.n)), here.laps.every((l) => l.n !== here.n) ? 'My best clean lap' : own[0] && ms(own[0]) < ms(x) ? 'Second best of the day' : 'My second best', `Lap ${next.n}, same day`)
     // The best there was before this lap was driven, if it was one; and the middle one of the day.
     const before = here.laps.filter((l) => l.n < here.n).sort((a, b) => a.timeS - b.timeS)[0], mid = median(here.laps)
     const days = library.filter((s) => s.post.createdAt < at).sort((a, b) => ms(a) - ms(b))[0]

@@ -8,6 +8,7 @@ import { withCircle } from '../community/reader'
 import { threads } from '../community/api/messages'
 import type { Thread, User } from '../community/types'
 import { byFile } from '../friends/names'
+import { api } from '../social/api'
 import { clubPeople, myClubs } from '../social/lists'
 import { matches } from '../social/maths'
 import { Faces, first, nameOf } from './faces'
@@ -64,6 +65,8 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
     void import('../../online/find').then((m) => { if (on) off = m.finding(q, (more) => add(more.map((user) => ({ user, line: lineFor(user) })))) }, () => {})
     return () => { on = false; off?.() }
   }, [q, !all])
+  // Who was chosen as this opened need be nobody one knows: they would have been asked, and nothing here said so (SRV-97.16).
+  useEffect(() => { if (all) for (const h of props.picked) if (!all.some((x) => 'user' in x && x.user.handle === h)) void api.user(h).then(({ user }) => add([{ user, line: lineFor(user) }]), () => {}) }, [!all])
   const { picked, max, groups } = props, many = picked.length + (groups?.length ?? 0), full = max > 1 && many >= max
   const shown = useMemo(() => { const near = new Set(props.near?.map((u) => u.id)); return (all ?? []).filter((x) => (props.onGroup || 'user' in x) && found(x, q)).sort((a, b) => +near.has(idOf(b)) - +near.has(idOf(a)) || (q ? +named(b, q) - +named(a, q) : 0)) }, [all, q, props.near, !props.onGroup])
   // Whoever is found is chosen, and the next one looked for: the last name had to be taken out by hand.
