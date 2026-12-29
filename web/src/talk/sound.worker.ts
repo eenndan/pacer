@@ -7,16 +7,17 @@ import { readVoice, writeVoice } from './opus'
 
 /** The shortest packets there are last 2.5 ms. */
 const PACKETS_MAX = 25_000, MOST_S = (TALK_MAX_MS + 2000) / 1000
-export type SoundTold = { bytes: Blob; type: SoundType } | { line: string }
+/** `ms`: how long it is. */
+export type SoundTold = { bytes: Blob; type: SoundType; ms: number } | { line: string }
 const no = (why: string): never => { throw new Error(why) }
 
-async function clean(b: Blob): Promise<{ bytes: Blob; type: SoundType }> {
+async function clean(b: Blob): Promise<{ bytes: Blob; type: SoundType; ms: number }> {
   const type = (b.size > 0 && b.size <= SOUND_MAX ? soundKind(new Uint8Array(await b.slice(0, 16).arrayBuffer())) : null) ?? no('not a sound')
   if (type !== 'audio/mp4') {
     const v = readVoice(new Uint8Array(await b.arrayBuffer()))
     if (!v.packets.length) no('empty')
     if (v.packets.length > PACKETS_MAX || v.end > MOST_S * 1000) no('longer than a minute')
-    return { bytes: new Blob([writeVoice(v, type)], { type }), type }
+    return { bytes: new Blob([writeVoice(v, type)], { type }), type, ms: v.end }
   }
   const input = new Input({ source: new BlobSource(b), formats: [MP4] })
   try {
@@ -25,14 +26,14 @@ async function clean(b: Blob): Promise<{ bytes: Blob; type: SoundType }> {
     const target = new BufferTarget(), output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target }), to = new EncodedAudioPacketSource(codec)
     output.addAudioTrack(to)
     await output.start()
-    let n = 0
+    let n = 0, end = 0
     for await (const p of new EncodedPacketSink(track).packets()) {
       if (++n > PACKETS_MAX || p.timestamp + p.duration > MOST_S) no('longer than a minute')
-      if (p.timestamp >= 0) await to.add(p, { decoderConfig: config })
+      if (p.timestamp >= 0) { await to.add(p, { decoderConfig: config }); end = p.timestamp + p.duration }
     }
     if (!n) no('empty')
     await output.finalize()
-    return { bytes: new Blob([target.buffer!], { type }), type }
+    return { bytes: new Blob([target.buffer!], { type }), type, ms: 1000 * end }
   } finally { input.dispose() }
 }
 
