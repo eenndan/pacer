@@ -17,7 +17,14 @@ export function workerPlugin() {
     },
     generateBundle: { order: 'post', handler(_, bundle) {
       const files = Object.values(bundle).filter((c) => c.type === 'chunk'), page = files.find((c) => c.facadeModuleId?.endsWith('index.html'))
-      for (const c of files) c.code = c.code.replaceAll(`${LAZY}(`, 'import(')
+      // Each file is asked for once the one that names it is there: five rounds for an export's, half a second of a slow line. Asked for all at once here, but for those that lead in a circle, whose order is theirs.
+      const under = (f, all = new Set()) => { for (const d of bundle[f]?.imports ?? []) if (!all.has(d)) { all.add(d); under(d, all) } return all }
+      const round = (f) => [f, ...under(f)].some((d) => under(d).has(d))
+      for (const c of files) c.code = c.code.replace(new RegExp(`${LAZY}\\((new URL\\("([^"]+)",\\s*import\\.meta\\.url\\)\\.href)\\)`, 'g'), (_, at, to) => {
+        const all = [...under(`assets/${to}`)].filter((f) => !round(f)).map((f) => f.split('/').pop())
+        return `(${JSON.stringify(all.join(' '))}.split(" ").map(f=>f&&import("./"+f).catch(()=>{})),import(${at}))`   // what fails is said by the import that needs it
+      })
+      if (files.some((c) => c.code.includes(LAZY))) this.error('worker-plugin: an import() of the worker is not as it was')
       for (const ref of refs.values()) {
         const all = new Set(), take = (f) => { if (!all.has(f)) { all.add(f); for (const d of bundle[f]?.imports ?? []) take(d) } }
         take(this.getFileName(ref))

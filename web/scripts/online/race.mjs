@@ -2,6 +2,7 @@
 // and what a driver of the club, and somebody who is not in it, reads of it. PACER_SERVER=http://localhost:8787 node scripts/online/race.mjs [folder for pictures]
 import { chromium } from 'playwright'
 import { BASE, as, monthOld } from '../../../server/scripts/client.mjs'
+import { answers } from '../wait-guard.mjs'
 
 const shots = process.argv[2], run = Math.random().toString(36).slice(2, 8), h = (x) => `rw_${x}_${run}`, [ruth, hana, far, ben] = await Promise.all(['ruth', 'hana', 'far', 'ben'].map((x) => as(h(x)))); await monthOld(ruth, hana, far, ben)
 let bad = 0
@@ -18,7 +19,7 @@ try {
   const part = (n) => main.getByRole('button', { name: n, exact: true }).or(main.getByRole('tab', { name: n, exact: true })).or(main.getByRole('radio', { name: n, exact: true })).first().click(), kart = () => main.getByLabel('Kart', { exact: true }), at = () => main.getByLabel('Time', { exact: true }), row = (k) => main.locator('.rd-rows button').filter({ has: page.getByLabel(`Kart ${k}`, { exact: true }) }), line = () => main.locator('.rd-line')
   /** As a phone's keyboard does it: the number, on, the time, on. */
   const type = async (k, t) => { await kart().fill(k); await page.keyboard.press('Enter'); await page.waitForTimeout(50); ok(`kart ${k}: the cursor goes on to the time`, await at().evaluate((el) => el === document.activeElement)); await page.keyboard.type(t); await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.querySelector('.rd-entry input').value) }
-  await main.getByRole('button', { name: 'New day' }).click(); await sheet.getByRole('button', { name: /^A race/ }).click(); await sheet.getByRole('button', { name: 'Begin' }).click(); await page.waitForURL(/#\/race\//)
+  await main.getByRole('button', { name: 'New', exact: true }).click(); await sheet.getByRole('button', { name: /^A race/ }).click(); await sheet.getByRole('button', { name: 'Begin' }).click(); await page.waitForURL(/#\/race\//)
   await main.getByLabel('The drivers').fill(names.map((x) => x.join(' ')).join('\n')); await main.getByRole('button', { name: 'Put in 40 drivers' }).click(); await main.getByRole('button', { name: 'Type the times of heat 1' }).click()
   await type('31', time(31, 1)); await type('5', time(5, 1)); ok('each is said as it was understood', await seen(main.locator('.rd-said'), /Kart 5, Guest.*so far/))
   await kart().evaluate((el, t) => { const d = new DataTransfer(); d.setData('text', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) }, `Kart Driver Time\n${list(1, ['31', '5'])}`)
@@ -51,8 +52,8 @@ try {
   await part('Heat 1'); await row(17).click(); await sheet.getByLabel('Name', { exact: true }).fill('John Smith'); await sheet.getByRole('button', { name: 'Save the change' }).click(); await page.keyboard.press('Escape'); await row(17).getByText('John Smith').waitFor()
   await row(8).click(); await sheet.getByRole('button', { name: 'Strike out' }).first().click(); await shot(page, 'why'); await sheet.getByRole('button', { name: 'Cut the track' }).click(); await sheet.getByLabel(/time in heat 1/).fill('47.905'); await page.keyboard.press('Enter'); await sheet.getByText('47.905').waitFor(); await shot(page, 'struck'); await page.keyboard.press('Escape')
   ok('struck out: another won, and what it was and why stands there', !(await main.locator('.rd-rows li').first().innerText()).includes('42.118') && await row(8).getByText('struck out: Cut the track').count() === 1); await shot(page, 'heat')
-  await part('Day'); await main.getByRole('button', { name: 'Make these results final' }).click(); await seen(main, /Final since/); await main.getByRole('button', { name: 'For those without an account' }).click(); await shot(page, 'out'); await sheet.getByRole('button', { name: 'Copy it' }).click(); await page.waitForTimeout(500)
-  const text = await page.evaluate(() => navigator.clipboard.readText()); ok('all of it as text, for who has no account', /John Smith/.test(text) && !/Jon Smyth/.test(text) && /Heat 2, wet/.test(text) && /Struck out: .*42\.118: Cut the track/.test(text) && text.includes(`${nine}, kart 9, from heat 3 on 10`) && text.includes(`/#/club/`) && (text.match(/^\d+\. /gm) ?? []).length === 40 + 40 + 40 + 38, text.slice(0, 200))
+  await part('Day'); await main.getByRole('button', { name: 'Make these results final' }).click(); await seen(main, /Final since/); await main.getByRole('button', { name: 'For those without an account' }).click(); await shot(page, 'out'); await page.evaluate(() => navigator.clipboard.writeText('')); await sheet.getByRole('button', { name: 'Copy it' }).click()
+  const text = await answers(page, () => navigator.clipboard.readText(), undefined, { what: 'the day is copied' }); ok('all of it as text, for who has no account', /John Smith/.test(text) && !/Jon Smyth/.test(text) && /Heat 2, wet/.test(text) && /Struck out: .*42\.118: Cut the track/.test(text) && text.includes(`${nine}, kart 9, from heat 3 on 10`) && text.includes(`/#/club/`) && (text.match(/^\d+\. /gm) ?? []).length === 40 + 40 + 40 + 38, text.slice(0, 200))
   await main.getByRole('button', { name: 'Tell the club' }).click(); await sheet.getByRole('button', { name: /^Send to|^Put it on/ }).click(); await page.waitForTimeout(800); await shot(page, 'day')
 
   // ---- a driver of the club, and who is not in it

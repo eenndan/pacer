@@ -24,6 +24,7 @@
 // has a lap, so that one ⌘Z takes back a line that leaves none; such a line is never kept. Revert puts the loader's line
 // back. Unconfirmed on an unknown track, the map says so: the desktop's dashed line, its caption and its amber sentence.
 //
+import { RULES } from '../analysis/rules'
 import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
@@ -233,7 +234,8 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   delete s.drifted
   delete s.steady   // SRV-35: of the line before
   delete s.film
-  if (st.view) store.set({ view: null })
+  s.rules = RULES   // SRV-100: the worker reads by those of today, and what there was to ask is answered
+  if (st.view || st.older) store.set({ view: null, older: undefined })
   setTables(s, tables)
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best
   const at = i === null ? undefined : s.laps.find((l) => l.valid && i >= l.startIdx && i < l.endIdx)

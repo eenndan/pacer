@@ -1,7 +1,8 @@
 // The page of one's own recording: how soon it is there, whether a press is answered, what the playing film costs it (SRV-100). Loaded by ../smoke.mjs.
 
-import { readFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { answers } from '../wait-guard.mjs'
 import { otherKart } from '../../src/demux/otherKart.ts'
 import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
@@ -262,6 +263,123 @@ export default {
     await open(run(3, -7200))
     await page.waitForTimeout(1500)
     expect(await since.count() === 0, 'a run is held against one that came after it')
+  } },
+  // A day of six files, of two cameras by the same names and two drivers, one of them cut off in the copy: one opened, and the three other good ones were gone with the page (SRV-100).
+  'day-of-six-files': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
+    const made = (n, chapter, lateS, by = 0, part = 1) => { const b = otherKart(new Uint8Array(readFileSync(RECORDING[chapter - 1])), lateS, by); return { name: `GX0${chapter}${n}.MP4`, mimeType: 'video/mp4', buffer: Buffer.from(b.subarray(0, Math.floor(b.length * part))) } }
+    const day = [made('0101', 1, 0), made('0101', 2, 0), made('0102', 1, 5400), made('0103', 1, 7200, 2e-5), made('0105', 1, 1800, 2e-5), made('0104', 1, 9000, 2e-5, 0.6)], sheet = page.locator('dialog.debrief')
+    const rows = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache']), r = t.objectStore('sessions').getAll(), c = t.objectStore('cache').getAll(); t.oncomplete = () => { o.result.close(); ok(r.result.map((x) => ({ key: x.key, files: x.chapters.length, laps: x.lapTimes, g: !!c.result.find((y) => y.id === x.id)?.session.g })).sort((x, y) => (x.key < y.key ? -1 : 1))) } } }))
+    step('what is of no use is named, and what to do')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(day)
+    await sheet.getByText('Left out: GX010104.MP4 (incomplete copy). Copy it from the card again.').waitFor({ timeout: 40_000 })
+    step('the others are kept by a press')
+    const best = await sheet.locator('.db-time').innerText()
+    await sheet.getByRole('button', { name: 'Keep all 3 in the library' }).click()
+    await sheet.getByText('They are in your library too.').waitFor({ timeout: 60_000 })
+    const kept = await rows()
+    expect(`${kept.map((k) => `${k.key}:${k.files}:${k.laps.length > 0}:${k.g}`)}` === 'GX0101:2:true:true,GX0102:1:true:true,GX0103:1:true:true,GX0105:1:true:true', `kept: ${JSON.stringify(kept)}`)
+    expect(await sheet.locator('.db-time').innerText() === best, 'the open one is another now')
+    step('as if each had been opened')
+    await sheet.getByRole('button', { name: /^Open recording 0101/ }).click()
+    await sheet.getByText(/^These laps are of GX010101\.MP4 \+1/).waitFor({ timeout: 40_000 })
+    await sheet.getByText('They are in your library too.').waitFor()
+    const after = await rows()
+    expect(JSON.stringify(after) === JSON.stringify(kept), `opened, it is ${JSON.stringify(after)}; it was kept as ${JSON.stringify(kept)}`)
+    await page.goto('about:blank')
+    await go('#/library')
+    await page.getByText('4 recordings').waitFor()
+    step('another day is chosen while the first is read, and one of it is opened meanwhile')
+    await go('#/analyse')
+    // On the disk, for their dates: the newest is the one that opens.
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-day-')), dated = (files) => files.map((f, k) => { const p = join(dir, f.name); writeFileSync(p, f.buffer); utimesSync(p, 1_780_300_000 - k, 1_780_300_000 - k); return p })
+    const other = [made('0201', 1, 90000), made('0202', 1, 97200), made('0203', 1, 99000), made('0203', 2, 99000, 0, 0.6)]
+    const chosen = async (files) => { await page.goto('about:blank'); await go('#/analyse'); await page.locator('input[type=file]').first().setInputFiles(dated(files)) }
+    await chosen([made('0209', 1, 180000), ...other])
+    await sheet.getByText('3 of them are not kept yet. Are they yours too?').waitFor({ timeout: 40_000 })
+    for (let i = 0; i < 80 && !(await rows()).some((r) => r.key === 'GX0209'); i++) await page.waitForTimeout(100)
+    await sheet.getByRole('button', { name: 'Keep all 3 in the library' }).dblclick()
+    await page.waitForFunction(() => document.activeElement?.classList.contains('keep-says'), null, { timeout: 5000 }).catch(() => { throw new Error('the focus went with the button') })
+    await page.evaluate(async (all) => { const t = new DataTransfer(); for (const [n, b] of all) t.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], n)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, [made('0401', 1, 270000), made('0402', 1, 277200), made('0403', 1, 279000)].map((f) => [f.name, f.buffer.toString('base64')]))
+    await sheet.getByText(/^These laps are of GX01040\d\.MP4/).waitFor({ timeout: 40_000 })
+    for (let i = 0; i < 80 && (await rows()).filter((r) => /GX020[123]/.test(r.key)).length < 3; i++) await page.waitForTimeout(250)
+    await until(page, () => document.querySelector('dialog.debrief .keep-says')?.textContent === '2 of them are not kept yet. Are they yours too?', 'of another day it says that it is kept')
+    const keys = (await rows()).map((r) => r.key).join()
+    expect(keys.includes('GX0201,GX0202,GX0203,GX0209') && !/GX040[12]/.test(keys), `kept: ${keys}`)
+    step('a part that is cut off is named')
+    await chosen([made('0209', 1, 180000), ...other])
+    await page.getByRole('main').getByText('1 of them is not kept yet. Is it yours too?').waitFor({ timeout: 40_000 })
+    await page.getByRole('main').getByRole('button', { name: 'Keep it in the library' }).click()
+    await page.getByRole('main').getByText("GX020203.MP4 couldn't be read: copy it from the card again. 3 are in your library.").waitFor({ timeout: 40_000 })
+    rmSync(dir, { recursive: true, force: true })
+  } },
+  // Kept by an older build, whose best lap was several in one: what the rules of today would change is said, once, and a press does it. What the driver set and wrote stays, and what was posted keeps its time (SRV-100).
+  'kept-laps-read-again': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await page.addInitScript(() => { for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) delete window[k] })
+    const grid = page.getByRole('grid', { name: 'Laps' }), laps = async () => (await grid.locator('tbody tr').allInnerTexts()).map((x) => /\d:\d\d\.\d{3}/.exec(x)?.[0]), asks = page.getByText(/^Pacer times laps better than when you kept this recording/)
+    /** As the older build kept it: the first laps in one, no word of the rules, and what the driver wrote. */
+    const old = () => page.evaluate(async () => {
+      const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) }), of = (q) => new Promise((ok) => { q.onsuccess = () => ok(q.result) }), tx = db.transaction(['sessions', 'cache'], 'readwrite')
+      const [r] = await of(tx.objectStore('sessions').getAll()), c = await of(tx.objectStore('cache').get(r.id)), s = c.session, a = s.laps[0], z = s.laps[2]
+      if (z) s.laps = [{ ...a, valid: true, endT: z.endT, endIdx: z.endIdx, endMediaT: z.endMediaT, timeS: z.endT - a.startT, distanceM: a.distanceM * 3 }]
+      s.summary = { ...s.summary, lapCount: 1, fastestN: 1, fastestS: s.laps[0].timeS }
+      delete s.rules; delete r.rules; delete r.asked; delete r.stale
+      tx.objectStore('sessions').put({ ...r, title: 'The wet evening', lapCount: 1, lapTimes: [s.laps[0].timeS], fastestS: s.laps[0].timeS, fastestN: 1 }); tx.objectStore('cache').put(c)
+      await new Promise((ok) => { tx.oncomplete = ok })
+      db.close()
+    })
+    const row = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const r = o.result.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => { o.result.close(); ok(r.result.map(({ title, rules, stale, lapCount }) => ({ title, rules, stale, lapCount }))[0]) } } }))
+    const again = async () => { await page.goto('about:blank'); await go('#/analyse'); await page.locator('#recent .recent-open').click(); await on('tab', 'Laps').click({ timeout: 15_000 }) }
+    step('a recording of today is asked nothing')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('button', 'Open analysis').click({ timeout: 40_000 })
+    await on('tab', 'Laps').click()
+    const right = await laps()
+    await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
+    await again()
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
+    expect(await asks.count() === 0 && (await row()).rules === 1, 'a recording of today is asked about')
+    step('one of an older build is told what would change')
+    await old()
+    await again()
+    await asks.waitFor()
+    const wrong = await laps(), says = await asks.innerText(), best = [...right].sort()[0]
+    expect(says.includes(`Your best lap, ${wrong[0]}, would be ${best}`) && wrong.length === 1, `it says "${says}"; its laps are ${wrong}, they were ${right}`)
+    step('its lap is posted, and it is left as it is')
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first().click()
+    await on('menuitem', /^Post lap/).click()
+    await page.getByRole('dialog').filter({ hasText: 'Post a lap' }).getByRole('button', { name: 'Post', exact: true }).click()
+    await on('group', 'Your new post').waitFor({ timeout: 20_000 })
+    await page.evaluate(() => { location.hash = '#/analyse' })
+    await on('button', 'Leave it').click()
+    await asks.waitFor({ state: 'detached' })
+    await again()
+    await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
+    expect(await asks.count() === 0 && (await laps())[0] === wrong[0], 'left as it is, it is asked about again, or is another')
+    step('and read again')
+    await old()
+    await again()
+    await on('button', 'Read it again').focus()
+    await page.keyboard.press('Enter')
+    await until(page, () => !!document.activeElement?.closest('main.session'), 'the focus is nowhere on the page that was read again')
+    const stands = page.getByText(new RegExp(`^You posted ${wrong[0].replace('.', '\\.')} from this recording, and it still stands there with that time`))
+    await stands.waitFor({ timeout: 20_000 })
+    await on('tab', 'Laps').click()
+    const now = await laps(), kept = await row()
+    expect(`${now}` === `${right}` && kept.title === 'The wet evening' && kept.lapCount === right.length, `its laps are ${now}, they were ${right}; kept: ${JSON.stringify(kept)}`)
+    expect(await asks.count() === 0 && await on('button', `Post ${best}`).count() === 1, 'the lap that is right cannot be posted from there')
+    step('the post has its old time')
+    await on('link', 'See the post').click()
+    await page.getByRole('main').getByText(wrong[0]).first().waitFor()
+    await again()
+    await stands.waitFor()
+    await on('button', 'Leave it').click()
+    await stands.waitFor({ state: 'detached' })
+    await again()
+    await page.waitForTimeout(2000)   // nothing is to come: a line that must stay away
+    expect(await stands.count() === 0 && await asks.count() === 0, 'what was answered is said again')
   } },
   // The next day the app had the recording by name, all its laps with it, and asked for the film before it showed one of them: a phone's browser keeps no link to a file (SRV-100).
   'own-next-day': { as: PHONE, walk: async ({ page, go, on, step }) => {

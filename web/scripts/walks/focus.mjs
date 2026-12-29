@@ -1,6 +1,7 @@
 // A pressed button that goes, and the key after it (SRV-105). Loaded by ../smoke.mjs, which says how to run them. What the source says of it is asked by scripts/focus_check.mjs.
 import { addresses, oneHour } from '../addresses.mjs'
 import { expect, RECORDING, until } from '../smoke-kit.mjs'
+import { stands } from '../wait-guard.mjs'
 
 /** In the page, before all of its own: `went`: where the focus is as soon as what had it is gone, before the browser has drawn: there a key pressed at once goes. */
 const watch = () => {
@@ -32,7 +33,7 @@ export default {
         // Back to the page as it is, where the last press led away or opened something.
         const away = turn && await page.evaluate((r) => (location.hash !== r ? 'gone' : document.querySelector('dialog[open], .k-sheet') ? 'sheet' : ''), r).catch(() => 'gone')
         if (!turn) await go(`?social-as=apex_otter${r}`)
-        else if (away) { if (away === 'sheet') await page.keyboard.press('Escape'); await page.evaluate((r) => { if (location.hash !== r) location.hash = r }, r).catch(() => {}); await page.waitForTimeout(250); if (await page.evaluate(() => !!document.querySelector('dialog[open]')).catch(() => true)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`) } }
+        else if (away) { if (away === 'sheet') await page.keyboard.press('Escape'); await page.evaluate((r) => { if (location.hash !== r) location.hash = r }, r).catch(() => {}); if (!await page.waitForFunction((r) => location.hash === r && !document.querySelector('dialog[open]'), r, { timeout: 2000 }).then(() => stands(page, () => [document.querySelector('main h1, main h2')?.textContent, document.querySelector('main')?.innerHTML.length])).then(() => true, () => false)) { await page.goto('about:blank'); await go(`?social-as=apex_otter${r}`) } }
         if (!turn || away) { await page.waitForFunction(() => document.querySelector('main h1, main h2') && !document.querySelector('main [aria-busy=true]'), null, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(150) }
         // Found and given the focus in one go: on a slow machine a card that was marked first was gone before it was pressed (Home draws those near the window alone).
         await page.keyboard.press('Shift')
@@ -53,13 +54,14 @@ export default {
         seen.add(next.k)
         await page.keyboard.press('Enter')
         pressed++
-        await page.waitForTimeout(200)
-        if (await page.evaluate(() => window.__went.length).catch(() => 0)) await page.waitForTimeout(150)   // a second mover comes a step behind
+        // Until no more goes on, and not after a fixed time: a second mover comes a step behind.
+        const goes = () => { const a = document.activeElement; return [window.__went.length, location.hash, document.querySelectorAll('dialog[open]').length, `${a?.tagName} ${a?.className} ${(a?.ariaLabel ?? a?.textContent ?? '').slice(0, 60)}`] }
+        if ((await stands(page, goes, undefined, { ms: 200 }).catch(() => null))?.[0]) await stands(page, goes, undefined, { ms: 200 }).catch(() => {})
         const w = await page.evaluate(() => { const say = (e) => (e === 'waits' ? 'what loads' : !e || e === document.body ? 'nothing' : `${e.tagName.toLowerCase()} "${(e.ariaLabel ?? e.textContent).trim().slice(0, 30)}"`), [first] = window.__went; return first === undefined ? null : { first: say(first), then: say(document.activeElement), same: first === document.activeElement || !!document.activeElement?.closest('dialog, aside'), there: !!first?.isConnected } }).catch(() => null)
         // Another page has its own heading, once it is there; and a sheet, or the comments beside a film, take the focus as they open, on a slow machine that of the press before.
         if (!w || await page.evaluate((r) => location.hash.split('?')[0] !== r.split('?')[0], r)) continue
         gone++
-        if (w.then === 'nothing' && w.first === 'what loads') { await page.waitForTimeout(2300); if (await page.evaluate(() => document.activeElement === document.body)) wrong.add(`${r}, "${next.name}": the focus is on nothing, also once all has loaded`) }
+        if (w.then === 'nothing' && w.first === 'what loads') { if (!await page.waitForFunction(() => document.activeElement !== document.body, null, { timeout: 8000 }).then(() => true, () => false)) wrong.add(`${r}, "${next.name}": the focus is on nothing, also once all has loaded`) }
         else if (w.first === 'nothing' || (!w.same && w.there)) wrong.add(`${r}, "${next.name}": a key pressed at once is on ${w.first}, and the focus then goes to ${w.then}`)
       }
     }
@@ -148,7 +150,7 @@ export default {
       await page.goBack()
       await until(page, () => !document.querySelector('dialog[open]'), `${what} stays over the page before`)
       await until(page, (to) => document.activeElement?.matches(to), `after ${what} the focus is not where the page has it`, to)
-      await page.waitForTimeout(300)
+      await page.waitForTimeout(300)   // nothing is to come: a second hand that takes it back
       expect(await page.evaluate((to) => document.activeElement?.matches(to), to), `${what} took the focus back from the page`)
     }
     step('mute, block or report')

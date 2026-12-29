@@ -62,7 +62,7 @@ try {
   ok('from one lap to a collection of two, and at its page', page.url().includes('#/collection/'))
   // A club's page begins with asking somebody in, and its address goes to a driver from there.
   await go(`#/club/${club.id}`)
-  await on('button', 'Invite a friend').click()
+  await on('button', /^More about/).click(); await on('button', 'Invite a friend').click()
   await on('button', 'Send it to a driver').click()
   await page.getByRole('searchbox', { name: 'Search drivers' }).fill(`bert_${salt}`)
   await page.getByRole('group', { name: 'Drivers' }).getByRole('button', { name: new RegExp(`bert_${salt}`) }).click()

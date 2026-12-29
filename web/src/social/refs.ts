@@ -7,7 +7,7 @@ import type { Aligned } from '../compare/types'
 import type { Lap, Session } from '../contracts'
 import { boardNear } from '../boards/places'
 import { api } from './api'
-import { driver, postOf } from './kept'
+import { driver, knownLap, postOf, sawLap } from './kept'
 import type { LapPost, LapStanding, LapTelemetry, Track, User, UserProfile } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
@@ -52,9 +52,15 @@ const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTi
 
 /** `first` has the lap itself, two rounds of questions before the rest; `most` all but the lap that holds the record, one round before: what is pressed under the picture needs no more (SRV-99). */
 export async function loadRefs(id: string, first?: (post: LapPost) => void, most?: (d: Refs) => void): Promise<Refs> {
+  // From a list one knows the lap already: it is shown as it was there, and what goes by its track is asked beside its newest and not after it (SRV-96).
+  const had = first && knownLap(id), rest = (p: LapPost) => Promise.all([api.track(p.track.id), api.recordBook(p.track.id), api.myLaps(p.track.id), api.me(), openLaps(p), api.challengesOf(id).catch(() => []), driver(p.author.handle).catch(() => null)])
+  if (had) first(had)
+  const asked = had && rest(had)
+  asked?.catch(() => {})   // the lap's own answer says what is wrong
   const post = await postOf(id)
+  sawLap(post)
   first?.(post)
-  const [track, book, shared, me, open, counts, who] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => []), driver(post.author.handle).catch(() => null)])
+  const [track, book, shared, me, open, counts, who] = await (asked && post.track.id === had!.track.id ? asked : rest(post))
   const d: Refs = { post, outline: track.track.outline, record: null, first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id, who: me?.id === post.author.id ? null : who,
     mine: shared.filter((p) => p.id !== post.id).map((p) => refOf(p, day(p.createdAt))) }
   const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap

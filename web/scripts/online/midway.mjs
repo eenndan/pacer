@@ -94,7 +94,7 @@ try {
     const id = await lapOf(); await write(page, id, old); await row(page, id, old)
     await ctx.clearCookies()
     await page.evaluate(() => window.T.send.resume())
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(1500)   // nothing is to come: its end
     ok('signed out meanwhile: the film of a private lap is kept', (await kept(page, id)).file === old.b.length, await kept(page, id))
     await signIn()
     if (!(await until(async () => (await kept(page, id)).row === null, 3000))) await page.evaluate(() => window.T.send.resume())

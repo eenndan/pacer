@@ -12,6 +12,7 @@ import type { OnRoad } from '../compare/motion'
 import type { Aside } from './refusals'
 import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
+import type { Old } from '../analysis/newer'
 import type { TrackSeed } from '../analysis/track'
 import { summarize } from '../analysis/stats'
 import { loadCore, type Line } from '../core/index'
@@ -33,6 +34,8 @@ export interface ScanRequest {
    *  Session's GPS) once, then answers every later request for the same key from memory. */
   sectors?: SectorsRequest
   /** SRV-90: what the camera felt of the road, read from `files` for these laps (compare/road.ts): motion.ts onRoad's own arguments. */
+  /** SRV-100: a kept Session, to be read again by the rules of today (analysis/newer.ts). */
+  older?: Old
   road?: { laps: { m: ArrayLike<number>; at: ArrayLike<number> }[]; ref: number; on: (ArrayLike<number> | null)[] }
 }
 
@@ -81,6 +84,8 @@ export type ScanWorkerMessage =
       chapters: number[]
       /** WEB-151: with several recordings handed over, which one opened and what was set aside, and why. */
       aside?: string
+      /** SRV-100: of those the ones that could not be read, and what to do. */
+      left?: string
       /** WEB-313: the videos without telemetry that came with one that was opened as such, by names like its own (as `chapters`). */
       plain?: number[]
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
@@ -89,11 +94,12 @@ export type ScanWorkerMessage =
       cutOff?: boolean
       /** SRV-103: when the opened one began, where another has its name. */
       began?: string
-      /** SRV-103: those of them that can be opened, by what the line above calls them, and their files (as `chapters`). */
+      /** SRV-103: those of them that can be opened (of many the later ones were not looked into), by what the line above calls them, and their files (as `chapters`). */
       others?: [name: string, files: number[]][]
     }
   | { type: 'error'; line: string }
   | { type: 'road'; laps: (OnRoad | null)[] }
+  | { type: 'newer'; session: Session | null }
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
@@ -242,10 +248,10 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
         : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
     session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw, more.length) : err.message)
   }
-  const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began))
+  const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began)), left = asides && (await words()).left(asides, failed)
   // Of two by one name: when each began, or the folder it lay in.
   const apart = (r: Recording): string => when(r, began) || (r.chapters[0]!.dir && recs.some((x) => x !== r && x.key === r.key) ? `, in ${r.chapters[0]!.dir.split('/').pop()}` : '')
-  const openable = asides?.filter(([r, codes], k) => !codes && k < ASIDES && !failed.has(r)).slice(0, 8).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
+  const openable = asides?.filter(([r, codes]) => !codes && !failed.has(r)).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -257,6 +263,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       // WEB-74: the chained chapters only — the video's clock skips an unread one as the laps do
       chapters: rec.chapters.flatMap((c) => names.includes(c.name) ? [files.indexOf(c)] : []),
       ...(said ? { aside: said } : {}),
+      ...(left ? { left } : {}),
       ...(more.length ? { plain: more.flatMap((r) => r.chapters.map((c) => files.indexOf(c))) } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
       ...(failed.size || raw.unreadChapters?.some(([, why]) => why === 'unreadable' || why === 'gone' || why === 'no_permission') ? { cutOff: true } : {}),
@@ -295,6 +302,14 @@ export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'split
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
 let held: { key: string; session: Session; analysis: Analysis; at: string } | null = null
 
+function tablesOf(a: Analysis, lines: readonly SectorLine[]): SectorStats | null {
+  if (!a.sectors || !lines.length) return null
+  const t = a.sectors(lines)
+  return { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
+    ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}),
+    ...(t.quickest ? { quickestS: t.quickest } : {}) }
+}
+
 async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   const t0 = performance.now()
   if (held?.key !== r.key) {
@@ -314,13 +329,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   if (r.steady) return postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: performance.now() - t0, steady: a.steady() })
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
   const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
-  let tables: SectorStats | null = null
-  if (a.sectors && lines.length) {
-    const t = a.sectors(lines)
-    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
-      ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}),
-      ...(t.quickest ? { quickestS: t.quickest } : {}) }
-  }
+  const tables = tablesOf(a, lines)
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
     ...(r.retime || lines.length ? { circuit: a.asTrack(r.start ?? held!.session.track.line, lines) } : {}),   // WEB-179: kept with them
@@ -331,6 +340,14 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
 async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanRequest['road']>): Promise<void> {
   const [{ onRoad, stripped }, { imu }] = await Promise.all([import('../compare/motion'), readRecording(groupRecordings(files)[0]!, undefined, { imu: true })]), felt = imu && stripped(imu)
   post({ type: 'road', laps: felt ? onRoad(felt, laps, ref, on) : laps.map(() => null) })
+}
+
+/** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
+async function again(old: Old, coreUrl: string): Promise<void> {
+  const [{ newer }, core] = await Promise.all([import('../analysis/newer'), loadCore(coreUrl)]), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
+  if (lines) s.sectorLines = lines
+  if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
+  post({ type: 'newer', session: s })
 }
 
 /** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */
@@ -354,6 +371,7 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     return
   }
   if (e.data.road) return road(e.data.files, e.data.road).catch((err) => { console.warn('[road]', err); post({ type: 'road', laps: e.data.road!.laps.map(() => null) }) })
+  if (e.data.older) return again(e.data.older, e.data.coreUrl).catch((err) => { console.error(err); post({ type: 'newer', session: null }) })
   if (e.data.demo) {
     try {
       await scanDemo(e.data.demo, e.data.coreUrl)
