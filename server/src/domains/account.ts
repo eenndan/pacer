@@ -7,7 +7,7 @@ import { USER, userOf, type UserRow } from '../dress'
 import { limit } from '../limit'
 import { isLocal, lastMails, mailer } from '../mail'
 import { RECENT, WithCookie, begin, browserOf, cookie, forgetOld, hashOf, know } from '../session'
-import { inSight } from '../see'
+import { ANALYSES, inSight, seesAnalysis, seesLap } from '../see'
 import { and, sql, Sql } from '../sql'
 import { knowsTrack } from '../tracks'
 import { accountOf, emailOf, isOut, knownAt, outOf, sendCode, shutOut, useCode, whatOf } from './account/codes'
@@ -167,16 +167,16 @@ export const more = {
       await c.env.LIVE.get(c.env.LIVE.idFromName(c.who)).end()
       return null
     },
-    /** What was done in the reader's name in the last week, newest first (SRV-101): whoever's phone was taken knew of the one word somebody had answered. What they take back is in it no more. Of each kind the newest twenty; somebody who is out of sight is not named. */
+    /** What was done in the reader's name in the last week, newest first (SRV-101): whoever's phone was taken knew of the one word somebody had answered. What they take back is in it no more. Of each kind the newest twenty; somebody who is out of sight is not named, and what lies on a lap that is, is left out. */
     lately: async (c) => {
       const me = need(c).id, since = c.now - 7 * 864e5, most = 20
       const rows = (await Promise.all([
         c.all<Done>(sql`SELECT 'message' AS what, m.at, m.text, t.id, COALESCE(CASE WHEN ${listed(c)} THEN t.name END, (SELECT GROUP_CONCAT(u.name, ', ') FROM thread_people o JOIN users u ON u.id = o.user_id WHERE o.thread_id = t.id AND o.user_id <> ${me} AND ${inSight(c, sql`u.id`)})) AS whom FROM thread_people p JOIN threads t ON t.id = p.thread_id JOIN messages m ON m.thread_id = t.id WHERE p.user_id = ${me} AND t.last_at > ${since} AND m.at > ${since} AND m.by_id = ${me} AND m.gone_at IS NULL ORDER BY m.at DESC LIMIT ${most}`),
-        c.all<Done>(sql`SELECT 'comment' AS what, k.created_at AS at, k.text, k.lap_id AS id, CASE WHEN ${inSight(c, sql`u.id`)} THEN u.name END AS whom FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = l.author_id WHERE k.author_id = ${me} AND k.created_at > ${since} AND k.gone_at IS NULL AND l.gone_at IS NULL ORDER BY k.created_at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'comment' AS what, k.created_at AS at, k.text, k.lap_id AS id, CASE WHEN ${inSight(c, sql`u.id`)} THEN u.name END AS whom FROM comments k JOIN laps l ON l.id = k.lap_id JOIN users u ON u.id = l.author_id WHERE k.author_id = ${me} AND k.created_at > ${since} AND k.gone_at IS NULL AND ${seesLap(c)} ORDER BY k.created_at DESC LIMIT ${most}`),
         c.all<Done>(sql`SELECT 'lap' AS what, l.created_at AS at, l.caption AS text, l.id, t.name AS whom FROM laps l JOIN tracks t ON t.id = l.track_id WHERE l.author_id = ${me} AND l.created_at > ${since} AND l.gone_at IS NULL AND l.kept_by IS NULL ORDER BY l.created_at DESC LIMIT ${most}`),
         c.all<Done>(sql`SELECT 'follow' AS what, x.at, '' AS text, u.handle AS id, u.name AS whom FROM ties x JOIN users u ON u.id = x.to_id WHERE x.kind = 'follow' AND x.by_id = ${me} AND x.at > ${since} AND ${inSight(c, sql`u.id`)} ORDER BY x.at DESC LIMIT ${most}`),
         c.all<Done>(sql`SELECT 'club' AS what, m.joined_at AS at, '' AS text, k.id, k.name AS whom FROM club_members m JOIN clubs k ON k.id = m.club_id WHERE m.user_id = ${me} AND m.joined_at > ${since} AND m.left_at IS NULL ORDER BY m.joined_at DESC LIMIT ${most}`),
-        c.all<Done>(sql`SELECT 'analysis' AS what, a.created_at AS at, a.text, a.id, a.title AS whom FROM analyses a WHERE a.author_id = ${me} AND a.created_at > ${since} ORDER BY a.created_at DESC LIMIT ${most}`),
+        c.all<Done>(sql`SELECT 'analysis' AS what, x.created_at AS at, x.text, x.id, x.title AS whom FROM ${ANALYSES} WHERE x.author_id = ${me} AND x.created_at > ${since} AND ${seesAnalysis(c)} ORDER BY x.created_at DESC LIMIT ${most}`),
       ])).flat()
       return rows.sort((a, b) => b.at - a.at)
     },
