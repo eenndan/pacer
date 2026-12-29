@@ -14,7 +14,8 @@ import { deviceOf } from './account/device'
 import { close, comeBack, gone, leave, leftAgain, takeOut } from './account/leave'
 import * as passkeys from './account/passkeys'
 import { object } from './people/notices'
-import { accepted, keepAccepted, lacking, noTickets, refused } from './account/texts'
+import { accepted, agree, anotherWording, keepAccepted, lacking, noTickets, refused } from './account/texts'
+import { textsOf } from '../ready'
 
 /** Names that would be taken for the app or its people, or mean something in it. */
 const RESERVED = /^_*(pacer|admin|administrator|moderator|mod|staff|support|help|security|official|system|root|team|owner|api|media|about|settings|you|me|null|undefined|anonymous|deleted|everyone|here|all|driver_.*)_*$/
@@ -84,6 +85,8 @@ async function tellNew(c: Ctx, id: string): Promise<void> {
   if (to) await mailer(c).send({ to, subject: 'A new device signed in to Pacer', text: `${deviceOf(c)} signed in to your account on ${new Date(c.now).toISOString().slice(0, 16).replace('T', ' at ')} UTC.\n\nIf that was you, there is nothing to do. If not, open Settings in Pacer, "Signed in on", and sign that device out. Then look after your e-mail: whoever can read it can sign in.` })
 }
 /** Closed by its own person, who can have it back until then: not where staff has shut it as well. */
+/** What staff wrote as they shut it. */
+const whyShut = async (c: Ctx, id: string): Promise<{ why?: string }> => { const r = await c.one<{ why: string | null }>(sql`SELECT (SELECT why FROM staff_log WHERE who_id = u.id AND did = 'ban' ORDER BY id DESC LIMIT 1) AS why FROM users u WHERE u.id = ${id} AND u.banned_at IS NOT NULL AND (u.leaves_at IS NULL OR u.staff_shut = 1)`); return r?.why ? { why: r.why } : {} }
 const leavesAt = async (c: Ctx, id: string): Promise<{ leaves: number } | null> => { const u = await c.one<{ at: number }>(sql`SELECT leaves_at AS at FROM users WHERE id = ${id} AND leaves_at IS NOT NULL AND staff_shut = 0`); return u && { leaves: u.at } }
 const freshOf = async (c: Ctx, id: string): Promise<{ fresh: boolean }> => ({ fresh: !!(await c.one<{ fresh: number }>(sql`SELECT fresh FROM users WHERE id = ${id}`))?.fresh })
 /** Ends these sessions of the reader. Open lines are cut; a page that is still signed in comes back by itself. */
@@ -105,7 +108,7 @@ export const more = {
     /** Who asks, and what this server is. `local`: a developer may sign in by name. `fresh`: a new account that has no name yet. `proven`: it was shown just now who it is. `others`: so many other browsers are known, signed out ones too. `shut`: who asks is shut out by staff, or `refused` a new version of the texts, and may take everything out or close the account. `leaves`: who asks has closed it, and can have it back until then. */
     state: async (c) => {
       const r = c.me && (await c.one<{ email: string | null; fresh: number; keys: number; others: number }>(sql`SELECT email, fresh, (SELECT COUNT(*) FROM passkeys WHERE user_id = users.id) AS keys, (SELECT COUNT(*) FROM known WHERE user_id = users.id AND hash IS NOT ${c.me && await browserOf(c)}) AS others FROM users WHERE id = ${c.who}`))
-      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await leavesAt(c, c.shut.who)) ?? ((await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {})) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
+      return { me: c.me?.user ?? null, staff: c.me?.staff ?? false, local: isLocal(c), ...(c.shut ? { shut: c.shut.me!.user, ...((await c.one(sql`SELECT 1 FROM users WHERE id = ${c.shut.who} AND banned_at IS NULL`)) ? { refused: true } : (await leavesAt(c, c.shut.who)) ?? ((await c.one(sql`SELECT 1 FROM objections WHERE user_id = ${c.shut.who} AND done_at IS NULL`)) ? { objected: true } : {})), ...(await whyShut(c, c.shut.who)) } : {}), ...(c.me?.staff ? { waiting: (await c.one<{ n: number }>(sql`SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT kind, about_id FROM reports WHERE done_at IS NULL)) + (SELECT COUNT(*) FROM objections WHERE done_at IS NULL) AS n`))!.n } : {}), ...(r ? { email: r.email, fresh: !!r.fresh, passkeys: r.keys, others: r.others, proven: await recent(c) } : {}) }
     },
     /** The answer goes along with the code. `what`: 'sign-in', or 'email' for a new address of the account that is signed in. It says nothing about the address. */
     sendCode: async (c, email: unknown, what?: unknown, token?: unknown) => { const w = whatOf(what); if (w === 'email') await proven(c); return sendCode(c, emailOf(email), w, token) },
@@ -141,6 +144,9 @@ export const more = {
       await keepAccepted(c, id)
       return enter(c, id, await freshOf(c, id), { at: by.at })
     },
+    /** The wording there is, for who is signed in and accepted another; null: nothing to be asked. `agree` accepts it. */
+    texts: async (c) => (anotherWording(c) ? textsOf(c.env) : null),
+    agree: async (c, version: unknown, age: unknown) => { await agree(c, version, age); return null },
     /** Not accepted: signed in as somebody shut out is, for taking everything out or closing the account. */
     refuse: async (c, ticket: unknown) => { const by = await refused(c, ticket); return enter(c, by.id, { fresh: false }, { at: by.at, narrow: true }) },
     passkeys: async (c) => passkeys.mine(c),

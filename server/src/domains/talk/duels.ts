@@ -197,6 +197,13 @@ export const duels = {
     await c.run(sql`INSERT INTO duel_words (id, duel_id, by_id, text, at) SELECT ${word}, d.id, ${c.who}, ${line}, ${c.now} FROM duels d WHERE d.id = ${d.id} AND ${shown(c)} ON CONFLICT (id) DO NOTHING`)
     tell(c, [d.from_id, d.to_id], { names: ['duel-talk'] })
   },
+  /** One's own words alone, also in a duel that is over. */
+  unsayInDuel: async (c, word: unknown): Promise<void> => {
+    need(c)
+    const w = await c.one<{ duel_id: string }>(sql`DELETE FROM duel_words WHERE id = ${idIn(word)} AND by_id = ${c.who} RETURNING duel_id`), d = w && await c.one<{ from_id: string; to_id: string }>(sql`SELECT from_id, to_id FROM duels WHERE id = ${w.duel_id}`)
+    if (!w) throw lost('That')
+    if (d) tell(c, [d.from_id, d.to_id], { names: ['duel-talk'] })
+  },
 } satisfies Table
 
 /** For people/reports.ts: words of a duel as the reader has them before them. */

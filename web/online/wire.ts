@@ -98,7 +98,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   if (!is) {
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => { first(r); return r.text() }).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) {
       const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
       going.set(key, q)
@@ -108,6 +108,15 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   const text = await is
   // Each has its own: a page may change what it was given.
   try { return text === null ? null : answerIn(JSON.parse(text) as Answer) } catch { return null }
+}
+/** The first answer after Pacer was opened says whether the terms have another wording than this person accepted (server/src/domains/account/texts.ts): then they are asked, once. A later one
+ *  does not: nobody is asked in the middle of something. An app on a phone is not opened for weeks, only come back to: after a while away that is an opening too. */
+let opened = false, away = Infinity
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (Date.now() - away >= 5 * 60_000) opened = false })
+function first(r: Response): void {
+  if (opened || !r.ok) return
+  opened = true
+  if (r.headers.get('x-texts') && !AS) void import('./signin').then((m) => m.newWording()).catch((e: unknown) => console.warn('[texts]', e))
 }
 const bodyOf = async (args: readonly unknown[]): Promise<string> => JSON.stringify(Object.fromEntries((await Promise.all(args.map(packed))).flatMap((v, i) => (v === undefined ? [] : [[i, v]]))))
 const files = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === 'object' && Object.values(v).some(files))
