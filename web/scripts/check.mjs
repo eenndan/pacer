@@ -16,6 +16,7 @@ const CHECKS = {
   text: ['node', 'scripts/text_check.mjs'],
   texts: ['node', 'scripts/texts_check.mjs'],   // the drafts of the privacy text and the rules say what the code does
   paths: ['node', 'scripts/paths_check.mjs'],
+  new: ['node', 'scripts/new_check.mjs'],
   focus: ['node', 'scripts/focus_check.mjs'],
   said: ['node', 'scripts/said_check.mjs'],
   look: ['node', 'scripts/look_check.mjs'],

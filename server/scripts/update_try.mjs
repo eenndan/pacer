@@ -29,18 +29,18 @@ try {
   git('checkout', '-q', '-B', 'mine', commit)
   for (const p of ['web', 'server']) cpSync(join(root, p, 'node_modules'), join(theirs, p, 'node_modules'), { recursive: true, verbatimSymlinks: true })
   await start()
-  node('-e', `import('./scripts/client.mjs').then(({ as }) => as('ties_staff'))`); node('scripts/staff.mjs', 'ties_staff')
+  node('-e', `import('${root}server/scripts/client.mjs').then(({ as }) => as('ties_staff'))`); node('scripts/staff.mjs', 'ties_staff')
   const short = [], parts = ['laps', 'films', 'talk', 'groups', 'clubbed', 'day', 'study', 'voices', 'race', 'left'].filter((f) => existsSync(join(at, `scripts/try/${f}.mjs`)))
   for (const f of parts) if (node(`scripts/try/${f}.mjs`).status) short.push(f)
   // Films as people have them: the parts above take theirs away again.
-  const filmed = node('--input-type=module', '-e', `const { as, sampleDrive } = await import('${at}/scripts/client.mjs'), { mp4, jpeg } = await import('${at}/scripts/files.mjs'), g = await sampleDrive()
+  const filmed = node('--input-type=module', '-e', `const { as, sampleDrive } = await import('${root}server/scripts/client.mjs'), { mp4, jpeg } = await import('${root}server/scripts/files.mjs'), g = await sampleDrive()
     for (const h of ['update_ann', 'update_ben']) { const w = await as(h); for (let i = 0; i < 3; i++) { const s = g.lapTimeS + 0.5 + i, b = mp4({ s }), l = await w.ask('social/share', { track: { name: 'Update' }, lapTimeS: g.lapTimeS, trace: g.trace, telemetry: g.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Lap ' + i, visibility: 'public', video: true })
       await w.ask('social/setMedia', l.id, { state: 'preparing', poster: await w.put(jpeg()) }); if (i < 2) await w.ask('social/setMedia', l.id, { state: 'ready', video: await w.put(b), bytes: b.length, width: 640, height: 360, durationS: s, t: g.trace.t }) } }
     const ann = await as('update_ann'), club = await ann.ask('social/makeClub', { name: 'Update club', about: '', homeTrackId: null }), on = new Date().toISOString().slice(0, 10)
     if (${existsSync(join(at, 'migrations/0110_race.sql'))}) await ann.ask('more/races/put', club.club?.id ?? club.id, 'rc-update-try-0001', [{ k: 'day', title: 'A race', on, heats: 2 }, { k: 'driver', id: 'd1', kart: '7', name: 'Ann' }, { k: 'time', driver: 'd1', heat: 1, ms: 45123 }], 'update-try-1')`)
   if (filmed.status) throw new Error(filmed.stderr)
   // Somebody named by others, and somebody whom staff shut out without a word, as they could until 2026-12-29 (SRV-102.36, .39).
-  const words = node('--input-type=module', '-e', `const { as } = await import('./scripts/client.mjs'), [ann, ben, cy, dan, staff] = await Promise.all(['update_ann', 'update_ben', 'update_cy', 'update_dan', 'ties_staff'].map((x) => as(x)))
+  const words = node('--input-type=module', '-e', `const { as } = await import('${root}server/scripts/client.mjs'), [ann, ben, cy, dan, staff] = await Promise.all(['update_ann', 'update_ben', 'update_cy', 'update_dan', 'ties_staff'].map((x) => as(x)))
     const lap = await ben.ask('social/userLaps', 'update_ben').then((r) => (r.items ?? r)[0].id)
     await ann.ask('social/comment', lap, 'Ask @update_cy or @update_ben'); await ben.ask('social/editPost', lap, { caption: 'With @update_cy' }); await staff.ask('more/staff/ban', 'update_dan', true)
     console.log(lap)`)
@@ -81,7 +81,7 @@ try {
   console.log(r.said.trimEnd().replace(/^/gm, '     | '))
   ok('a second time there is nothing to do', (() => { const x = run(); return x.code === 1 && /up to date/i.test(x.said) })())
   await start('--no-build'); ok('its server runs on it', await fetch(`${BASE}/api/social/post`, { method: 'POST', headers: { Origin: BASE, 'Content-Type': 'application/json' }, body: '{"0":"s1"}' }).then((x) => x.ok))
-  const since = node('--input-type=module', '-e', `const { as } = await import('./scripts/client.mjs'), [ann, cy, dan] = [await as('update_ann'), await as('update_cy'), await as()], A = 'more/account/', lap = '${named}'
+  const since = node('--input-type=module', '-e', `const { as } = await import('${root}server/scripts/client.mjs'), [ann, cy, dan] = [await as('update_ann'), await as('update_cy'), await as()], A = 'more/account/', lap = '${named}'
     const see = async () => { const c = (await ann.ask('social/comments', lap)); return [(c.items ?? c).find((x) => x.text === 'Ask @update_cy or @update_ben')?.mentions?.map((m) => m.handle) ?? [], ((await ann.ask('social/post', lap)).mentions ?? []).map((m) => m.handle)] }
     const before = await see(); await cy.ask(A + 'close', 'update_cy', true)
     const of = await dan.ask(A + 'sendCode', 'dan@example.test'), code = (await dan.ask(A + 'outbox', 'dan@example.test')).map((m) => /^\\d{6}/.exec(m.subject)?.[0]).find(Boolean)
