@@ -122,6 +122,14 @@ function share(bundle) {
   home[0].code = home[0].code.replace(TABLE, table)
 }
 
+/** A module's own styles come after those of what it is made of, for of two rules that are as strong the later one holds. Between files `share` sees to that; within `page`, the one file every page opens with, it is
+ *  the order of the imports: with its styles named first, the lap time on every card of Home was 40 px and not 44 (SRV-100). A file of styles that something under the module names too stands with that. */
+function ordered(bundle, info) {
+  const css = (id) => /\.css($|\?)/.test(id), page = Object.values(bundle).find((c) => c.name === 'page'), at = new Map(page?.moduleIds.filter(css).map((id, i) => [id, i]))
+  const under = (id, got = new Set()) => { for (const i of info(id)?.importedIds ?? []) if (!got.has(i)) { got.add(i); under(i, got) } return got }, name = (id) => id.replace(/.*\/src\//, '')
+  const wrong = (page?.moduleIds ?? []).flatMap((id) => { const below = [...under(id)], own = (info(id)?.importedIds ?? []).filter((c) => css(c) && !below.some((m) => info(m)?.importedIds.includes(c))), all = below.filter((c) => css(c) && !own.includes(c)); return own.flatMap((o) => all.filter((c) => at.get(c) > at.get(o)).map((c) => `${name(id)}: ${name(o)} before ${name(c)}`)) })
+  if (wrong.length) throw new Error(`chunk-plugin: import a module's own styles last, or theirs hold over them:\n  ${wrong.join('\n  ')}`)
+}
 export const chunkPlugin = () => ({
   name: 'pacer-chunks',
   apply: 'build',
@@ -130,10 +138,12 @@ export const chunkPlugin = () => ({
   // The report's style sheet is a string, kept word for word as the desktop app has it (analysis/reportHtml.ts), and no minifier looks into one: what is said there to whoever reads the source went out with the page and with every report.
   transform: (code, id) => (/\/analysis\/reportHtml\.ts$/.test(id) ? { code: code.replace(/(const REPORT_CSS = `)((?:\\.|[^`\\])*)(?=`)/, (_, a, css) => a + css.replace(/ *\/\*[\s\S]*?\*\/\n?/g, '')), map: null } : undefined),
   // Said here too: Vite goes on to its last step, and that one's failure, of a page not written, is all it prints.
-  generateBundle: { order: 'post', handler: (_, bundle) => { try { share(bundle) } catch (e) { console.error(e.message); throw e } } },
+  generateBundle: { order: 'post', handler(_, bundle) { try { ordered(bundle, (id) => this.getModuleInfo(id)); share(bundle) } catch (e) { console.error(e.message); throw e } } },
   // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
   // named here would count as one that is there (`fetched`).
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
+    // The page's own first lines are there at once, and a style sheet named here would hold them back until it has come: 0.3 s of a slow line (SRV-100). The entry has none of its own.
+    if (/<link[^>]+rel="?stylesheet[^>]+assets\//.test(html)) { const why = 'chunk-plugin: a style sheet stands in index.html, and nothing is painted before it is there: what does main.ts import?'; console.error(why); throw new Error(why) }
     return [...boot(bundle)].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${f}` }, injectTo: 'head' }))
   } },
 })

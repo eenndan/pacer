@@ -20,7 +20,7 @@ export type DuoShape = keyof typeof DUO_SHAPES
 export type DuoLayout = 'stack' | 'split' | 'wipe' | 'ghost' | 'pip' | 'map'
 
 /** Who drove a lap, as the clip says it. */
-export interface DuoWho { name: string; seed: number; lapTimeS: number; /** By an invented driver, or of the demo: it cannot be left out. */ sample: boolean }
+export interface DuoWho { name: string; seed: number; lapTimeS: number; /** Instead of the lap time: "32.5 s", where a hand took it. */ took?: string; /** By an invented driver, or of the demo: it cannot be left out. */ sample: boolean }
 export interface DuoWords { track: string; /** Class and conditions; ''. */ about: string; stretch: string; where: string; says: readonly [string, string] }
 export interface DuoAsk {
   answer: CompareAnswer; slots: Pair<number>; who: Pair<DuoWho>; faces: Pair<CanvasImageSource>; words: DuoWords
@@ -28,6 +28,7 @@ export interface DuoAsk {
   at: Pair<number[] | null>
   shape: DuoShape; layout: DuoLayout; map: boolean; crops: Pair<number>
   span: Span; slow: Span | null; level: number
+  /** The second was lined up by hand: on a map it is not driven, nothing between its marks being known (SRV-104.44). */ hand?: boolean
   /** How the second was lined up with the first in the player (compare/pictureAlign.ts): for wipe and ghost. */ align?: Align
 }
 
@@ -113,7 +114,7 @@ function plate(c: C, w: DuoWho, img: CanvasImageSource, x: number, y: number, mo
   c.shadowColor = '#000a'
   c.shadowBlur = 10
   line(c, w.name, tx, y + 40, room, 42, THEME.fg, 700, align)
-  const t = line(c, lapTime(w.lapTimeS), tx, y + 88, room, 42, THEME.fg, 700, align)
+  const t = line(c, w.took ?? lapTime(w.lapTimeS), tx, y + 88, room, 42, THEME.fg, 700, align)
   c.shadowBlur = 0
   if (!w.sample) return
   // Beside the time where there is room, under it where there is not.
@@ -152,9 +153,9 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
       else panes.push({ ...b, lap: i, crop, alpha: i && layout === 'ghost' ? 0.5 : 1, ...(i && layout === 'wipe' ? { cut: { ...b, x: b.x + b.w / 2, w: b.w / 2 } } : {}), ...(laid ? { align: q.align } : {}) })
     } else if (!over || !i) {
       c.clearRect(b.x, b.y, b.w, b.h)
-      const of = <T,>(v: readonly T[]): T[] => q.slots.map((k) => v[k]!), w = Math.min(300, b.w * 0.36), h = w * 0.62
+      const seen = q.hand ? q.slots.slice(0, 1) : q.slots, of = <T,>(v: readonly T[]): T[] => seen.map((k) => v[k]!), w = Math.min(300, b.w * 0.36), h = w * 0.62
       drives.push({ ...b, head: over ? 0.14 : 0.24, foot: over ? 0.16 : 0.2, inset: b.w > 700 ? { x: b.x + b.w - w - 32, y: b.y + 190, w, h } : null,
-        drive: driveOf({ laps, ink: { ...ink, fg3: THEME.dim, speed: [] }, parts: q.answer.parts.map((p) => ({ ...p, ms: of(p.ms), level: of(p.level) })), corners: q.answer.corners.map((k) => ({ ...k, laps: of(k.laps) })) }) })
+        drive: driveOf({ laps: q.hand ? laps.slice(0, 1) : laps, ink: { ...ink, fg3: THEME.dim, speed: [] }, parts: q.hand ? [] : q.answer.parts.map((p) => ({ ...p, ms: of(p.ms), level: of(p.level) })), corners: q.answer.corners.map((k) => ({ ...k, laps: of(k.laps) })) }) })
     }
     if (!over || !i) { shade(c, b, b.y, b.y + 220); shade(c, b, b.y + b.h, b.y + b.h - 200, 0.6) }
   }
@@ -217,7 +218,7 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
     const x = mid + (i ? off : -off), w = q.who[i]
     face(e, q.faces[i], x, y0 + R, R, ink.slots[i], i + 1)
     line(e, w.name, x, y0 + 2 * R + 60, 2 * off - 24, 46, THEME.fg, 700, 'center')
-    line(e, lapTime(w.lapTimeS), x, y0 + 2 * R + 116, 2 * off - 24, 46, THEME.fg, 700, 'center')
+    line(e, w.took ?? lapTime(w.lapTimeS), x, y0 + 2 * R + 116, 2 * off - 24, 46, THEME.fg, 700, 'center')
     if (w.sample) tag(e, x, y0 + 2 * R + 176, 'center')
   }
   const big = tall ? 170 : 130, gy = y0 + 2 * R + 210 + big * 0.95

@@ -162,7 +162,7 @@ export const FIELDS: Record<string, string> = {
   lap: 'across alone along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo drift durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kartType kind lapTimeS laps lengthM levelS line logger maxSpeed media mentions minSpeed n name of off offRecord open openMs post poster savedByMe sectorsS session setup source speed stands state t tags telemetry timeS toRecordS trace trackId tyres vehicleClass video visibility weightFor weightKg width x y',
   recording: 'air_temp_c asked at axle by byFilm bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir driver earth fastestN fastestS fileDate film first handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode mark marks name note notes of on out outline pressure_unit provisional rules savedAt seat sectorFrame sectorLines sectors shape sigma size sprocket_front sprocket_rear stale start startLine steadier stint sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
   best: 'date files key laps openMs rows sessionId startMs timeS track way',
-  film: 'at frame id lap marks name size t turn',
+  film: 'at bare files frame id lap lapS lastModified marks name post size t took track turn who',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments compare id messages privacy since visibility',
   seen: 'at id',
@@ -245,5 +245,7 @@ export const film = (v: unknown): Kept | null => held(() => {
   const k = obj(v), marks = list(k.marks, 200, (x) => { const m = obj(x); return { id: key(m.id, /^[\w-]{1,20}$/), at: num(m.at, 0, 1), t: num(m.t, 0, FAR_M), frame: num(m.frame, 0, 60) } })
   const inOrder = [...marks].sort((a, b) => a.at - b.at)
   if (!marks.length || new Set(marks.map((m) => m.id)).size < marks.length || inOrder.some((m, i) => i && m.t < inOrder[i - 1]!.t)) no()
-  return { lap: key(k.lap, /^\d{1,6}\.\d{3} \d{1,6}$/), name: key(k.name, /^[^\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,400}$/u), size: int(k.size, 0, 1e14), turn: int(k.turn, 0, 3) as 0 | 1 | 2 | 3, marks }
+  return { lap: key(k.lap, /^\d{1,6}\.\d{3} \d{1,6}$/), name: key(k.name, /^[^\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,400}$/u), size: int(k.size, 0, 1e14), turn: int(k.turn, 0, 3) as 0 | 1 | 2 | 3, marks,
+    ...maybe('post', k.post, (p) => key(p, /^[\w:.-]{1,120}$/)), ...maybe('who', k.who, (w) => text(w, 80, 1)), ...maybe('track', k.track, (w) => text(w, 120, 1)), ...maybe('lapS', k.lapS, (s) => num(s, 0.001, DAY_S)),
+    ...maybe('took', k.took, (t) => { const [s, off] = list(t, 2, (x) => num(x, 0, DAY_S)); return [s ?? no(), off ?? no()] as [number, number] }) }
 })
