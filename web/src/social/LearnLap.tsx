@@ -95,7 +95,7 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
 function Three(props: { row: Step; other: string | null }) {
   const { row, other } = props, brake = (m: number | null) => (m === null ? 'None' : `~${metres(m)}`)
   const tile = (what: string, a: string, b: string, unit = '') => <div><dt>{what}</dt><dd>{a}{unit ? <i>{unit}</i> : null}</dd>{other ? <dd class="b" title={other}>{other.split(' ')[0]} {b}</dd> : null}</div>
-  return <dl class="lrn-three">{tile('Brakes before apex', brake(row.a.brakeM), brake(row.b.brakeM))}{tile('Slowest point', kmh(row.a.min), kmh(row.b.min), U.speed)}{tile('Exit', kmh(row.a.exit), kmh(row.b.exit), U.speed)}</dl>
+  return <dl class="lrn-three">{tile('Brakes before apex', row.a.brakeM === null ? 'None' : `~${Math.round(row.a.brakeM * U.m)}`, brake(row.b.brakeM), row.a.brakeM === null ? '' : U.dist)}{tile('Slowest point', kmh(row.a.min), kmh(row.b.min), U.speed)}{tile('Exit', kmh(row.a.exit), kmh(row.b.exit), U.speed)}</dl>
 }
 const PHONE = '(max-width: 767px)'
 
