@@ -58,7 +58,7 @@ export default function DriversPage({ q }: PageProps) {
   // Nothing is said of who came how far before the lines of those laps are read: what is level in Compare is level here.
   const held = rows.flatMap(({ way }) => (way ? [...heldIn(way, 1), ...(first && way !== first ? [[first.top.best, way.top.best] as const] : [])] : [])), of = held.map(([a, b]) => `${a.id} ${b.id}`).join(), [read, done] = useState<string | null>(null)
   useEffect(() => { let on = true; void lined(held).then(() => { if (on) done(of) }); return () => { on = false } }, [of])
-  const told = useLive(() => toldAt(all ?? [], place?.key ?? ''), [all?.flatMap((d) => d.told?.map((t) => `${t.id} ${t.since}`) ?? []).join(), place?.key]).data
+  const told = useLive(() => toldAt(all ?? [], place?.key ?? ''), [all?.flatMap((d) => d.told?.map((t) => `${t.id} ${t.since} ${t.other}`) ?? []).join(), all?.flatMap((d) => d.bests.map((b) => `${b.laps.length} ${b.laps.at(-1)?.id}`)).join(), place?.key]).data
   const write = async () => (await import('../drivers/Write')).writeTo(all!.map((d) => d.user), new Map(all!.flatMap((d) => { const t = told?.get(d.user.id)?.[0]; return t ? [[d.user.id, `C${t.n}, told ${dayOf({ createdAt: t.at }).on}: ${t.says}`] as const] : [] })))
   /** The two that are ticked, the quicker one first. */
   const tick = (id: string) => { const now = two!.includes(id) ? two!.filter((x) => x !== id) : [...two!, id], [a, b] = rows.flatMap((r) => (r.way && now.includes(r.d.user.id) ? r.way.top.best.id : [])); if (!a || !b) return pick(now); pick(null); location.hash = to.compare(a, b) }

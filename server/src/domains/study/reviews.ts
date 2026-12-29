@@ -1,5 +1,5 @@
 // Reviews: a question about a lap of one's own, and the answers to it (web/src/community/api/reviews.ts).
-import type { Review, ReviewNote, ReviewRequest } from '../../../../web/src/community/types'
+import { NOTE_MAX, type Review, type ReviewNote, type ReviewRequest } from '../../../../web/src/community/types'
 import { CORNERS_MAX, SocialError, type Page } from '../../../../web/src/social/contracts'
 import type { Talk } from '../../../../web/src/talk/clock'
 import { Ctx, cursorIn, cursorOf, lost, mayNot, need, no } from '../../ctx'
@@ -52,7 +52,7 @@ const corner = (v: unknown): v is number => Number.isInteger(v) && (v as number)
 const NAMES = ['review-asks', 'reviews', 'activity']
 function notesIn(v: unknown): Omit<ReviewNote, 'id'>[] {
   if (!Array.isArray(v) || v.length > 20) throw no('20 notes at most.')
-  return (v as unknown[]).map((x) => { const n = only(x, 'atM', 'toM', 'kind', 'text'); if (n.kind !== 'keep' && n.kind !== 'try' && n.kind !== 'question') throw no('That could not be read.'); return { ...placeIn(n), kind: n.kind, text: text(n.text, 280) } })
+  return (v as unknown[]).map((x) => { const n = only(x, 'atM', 'toM', 'kind', 'text'); if (n.kind !== 'keep' && n.kind !== 'try' && n.kind !== 'question') throw no('That could not be read.'); return { ...placeIn(n), kind: n.kind, text: text(n.text, NOTE_MAX) } })
 }
 
 /** The asker's own marks on an answer: a note done, a review that helped. */

@@ -23,6 +23,8 @@ async function load(id: string, vsId: string | null): Promise<Laps> {
   return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!, vs.author.id === lap.author.id) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
     marks: answer.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })) }
 }
+/** Of the lap alone, while the two are read, or where they cannot be: no corner of it is known (SRV-97.28). */
+export const bareOf = (lap: LapPost): Laps => ({ lap, vs: null, rows: [], lengthM: lap.trace.lengthM } as unknown as Laps)
 /** `vsId` undefined: it is still looked for which one. */
 export function useLaps(id: string, vsId: string | null | undefined): { laps: Laps | null; error: string | null } {
   const [s, set] = useState<{ laps: Laps | null; error: string | null }>({ laps: null, error: null })
