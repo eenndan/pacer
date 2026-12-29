@@ -31,8 +31,10 @@ export default {
     const keep = page.locator('.ti').getByRole('button', { name: 'Keep for next session' }).first()
     if (await keep.count()) { await keep.tap(); await page.getByText(/^C\d+ is kept for your next session/).waitFor() }
     const names = await chips.allInnerTexts()
+    const ten = await chips.first().evaluate((b) => { const was = b.textContent; b.textContent = was.replace(/\d+/, '10'); const of = [b.scrollWidth, b.clientWidth, was.replace(/\d+/, '10')]; b.textContent = was; return of })
+    expect(ten[0] <= ten[1], `a lap of two figures is cut: ${ten}`)
     expect(names[0] !== names[1] && !(await chips.evaluateAll((all) => all.some((b) => b.scrollWidth > b.clientWidth))), `the chips read ${names}, ${await chips.evaluateAll((all) => all.map((b) => [b.scrollWidth, b.clientWidth]))}`)
-    return `${names.join(' v ')}; ${(await page.locator('.ti').innerText()).replace(/\s+/g, ' ')}`
+    return `${names.join(' v ')} (${ten}); ${(await page.locator('.ti').innerText()).replace(/\s+/g, ' ')}`
   } },
   'myday': { as: PHONE, walk: async ({ page, go, on, step }) => {
     const run = (n, s) => RECORDING.map((f) => ({ name: basename(f).replace('9001', `900${n}`), mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(f)), s, 0)) })), runs = page.locator('.md-runs li')
