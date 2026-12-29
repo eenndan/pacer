@@ -27,13 +27,13 @@
 import { RULES } from '../analysis/rules'
 import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import type { Session } from '../contracts'
+import type { Lap, Session } from '../contracts'
 import { suggestFromSession, type Line4 } from '../analysis/sectorSuggest'
 import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingState } from '../analysis/retime'
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { type Earth, earthOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, earthOf, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
 import { mapSectors, markerIdx, setMarker } from './marker'
@@ -92,7 +92,7 @@ function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
 
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
-let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; /** The driver moved it, just now. */ hand?: boolean; seq?: number; req?: Lines } | null = null
+let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; /** The driver moved it, just now. */ hand?: boolean; /** Session.out before it. */ out?: number[] | undefined; seq?: number; req?: Lines } | null = null
 type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean; steady?: boolean; local?: Earth['sectors']; /** Not one for lines to draw: its answer's own number, below 0. */ at?: number }
 /** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
 const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
@@ -129,7 +129,7 @@ function ask(s: Session, req: Lines, warm = false): void {
     }
   }
   const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 }, home: { name: s.track.name, line: s.track.fitted ?? s.track.line, ...(s.track.unlike ? { unlike: s.track.unlike } : {}), ...(s.track.unpassed ? { unpassed: s.track.unpassed } : {}) } } : {}),
-    ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...r } }
+    ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...(s.out?.length ? { out: s.out } : {}), ...r } }
   w.postMessage(msg)
 }
 
@@ -183,6 +183,8 @@ async function fromEarth(s: Session): Promise<void> {
   if (!e || !untouched()) return
   const { local } = await inquire(s, { local: [...(e.start ? [e.start] : []), ...e.sectors] })
   if (!local || !untouched()) return
+  s.out ??= await outOf(s, st.files)
+  if (!untouched()) return
   const had = s.sectorLines, lines = local.map((l) => [...l] as unknown as Line4), start = e.start && lines.shift()
   if (!start) return lines.length ? setLines(s, lines) : had?.length ? clear(s) : undefined
   s.sectorLines = lines
@@ -218,9 +220,10 @@ const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && (!s.t
 
 /** The line goes back to where it was: it leaves no lap, or no answer came. */
 function refuse(s: Session): void {
-  const { was, done } = cutting!
+  const { was, done, out } = cutting!
   cutting = null
   s.track = was
+  s.out = out
   bump()
   mapSectors.current?.rebuild()
   done?.(false)
@@ -239,7 +242,7 @@ function take(s: Session, cut: Cut, tables: Tables | null): void {
   setTables(s, tables)
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best
   const at = i === null ? undefined : s.laps.find((l) => l.valid && i >= l.startIdx && i < l.endIdx)
-  const n = sameLaps(was, s.laps) && st.selectedLapN !== null ? st.selectedLapN : at?.n ?? s.summary.fastestN
+  const n = sameLaps(was, s.laps) && s.laps.some((l) => l.valid && l.n === st.selectedLapN) ? st.selectedLapN : at?.n ?? s.summary.fastestN
   passes?.hold(n)
   store.set({ selectedLapN: n, refLapN: null, late: (st.late ?? 0) + 1, sectorsRev: (st.sectorsRev ?? 0) + 1 })
   const best = refLapOf(store.get())
@@ -256,14 +259,22 @@ function warm(s: Session): void {
 }
 
 /** Draws the line at once and has the laps cut by it. */
-function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done?: (ok: boolean) => void, hand = false): void {
+function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done?: (ok: boolean) => void, hand = false, /** What was out before. */ out = s.out): void {
   const t = s.track, was = cutting?.s === s ? cutting.was : t
-  cutting = { s, was, guard, done, hand }
+  cutting = { s, was, guard, done, hand, out: cutting?.s === s ? cutting.out : out }
   s.track = { ...t, line, fitted: t.fitted ?? t.line, confirmed, due: true }
   if (store.get().refLapN != null) store.set({ refLapN: null })   // the pair goes before its laps do
   bump()
   mapSectors.current?.rebuild()
   whenSettled(s, () => { if (cutting?.s === s) ask(s, cutting.req ?? { lines: s.sectorLines ?? [] }) })
+}
+
+/** SRV-100: lap `l` does not count, or does again: the driver knows of the kart that lay across the track. Every figure is of the others then, the best too. */
+export function leaveOut(s: Session, l: Lap, on: boolean, done: (ok: boolean) => void): void {
+  if (busy(s)) return done(false)
+  const was = s.out, rest = (was ?? []).filter((t) => !(t > l.startT && t < l.endT))
+  s.out = on ? [...rest, (l.startT + l.endT) / 2] : rest
+  retime(s, s.track.line, !!s.track.confirmed, true, done, false, was)
 }
 
 /** Session.revert_timing_to_fitted: the loader's start line, unconfirmed; the sector lines stay. */
@@ -383,8 +394,9 @@ function clear(s: Session): void {
 
 /** A fresh scan of a recording whose Recent record has lines: draw them, then time them. A start line that leaves no lap is
  *  refused, and the sector lines kept with it (apply_timing_lines_latlon). */
-export function restore(s: Session, { start, sectors }: StoredLines): void {
+export function restore(s: Session, { start, sectors, out }: StoredLines): void {
   if (store.get().session !== s || s.sectorLines?.length || s.track.fitted) return
+  if (out) s.out ??= out
   if (sectors.length) { s.sectorLines = sectors; bump() }
   if (!start) return ask(s, { lines: sectors })
   retime(s, [start[0], start[1], start[2], start[3]], !!start[4], true, (ok) => {

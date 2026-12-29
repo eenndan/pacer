@@ -50,6 +50,9 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
   const { picker } = usePanels(), driver = useStore((x) => x.driver)
   const wide = useMemo(() => (est ? 0 : wanderLevel(s)), [s, s.laps, useStore((x) => x.late)]), second = u.gapToSecondS !== null && Math.round(1000 * u.gapToSecondS) < 1000 * wide   // SRV-30: no more is claimed than its GPS can tell
+  // SRV-100: with another lap open the best one's time over it was read as that lap's (four of four).
+  const one = est ? undefined : laps.find((l) => l.n === sel && l.n !== u.fastestN && l.valid), off = one && u.fastestS !== null ? gapTo(one.timeS, u.fastestS) : ''
+  const name = (e: MouseEvent): void => { const b = e.currentTarget as HTMLElement; void import('./saveTrack').then((m) => m.saveAsTrack(s, b, true)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) }) }
   const prov = s.track.provisional, place = usePlace(s)
   return (
     <header class="head">
@@ -57,19 +60,20 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <h1 class="track-name" ref={props.heading} tabIndex={-1} title={demo ? 'Generated, not filmed: a simulated kart on a fictional circuit' : undefined}>{place}</h1>
         <div class="head-sub">
           {demo ? null : <span class="file" title={s.name}>{s.name}</span>}
+          {demo || s.track.name || !timed ? null : <button type="button" class="chip" onClick={name}>Name the track</button>}
           {driver ? <span class="chip">Driven by {driver}</span> : null}
           {prov ? <span class="chip" title="The start line was placed by Pacer, not known: drag it on the map">Provisional timing</span> : null}
           {demo ? null : <LazyConditions session={s} />}
         </div>
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
-        <div class="head-line">{place}{timed ? ` · lap ${best} of ${laps.length}` : ''}</div>
-        <div class="head-time" title={timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} to={top?.dp ?? est} sure={film && top?.by !== 'drift'} /> : 'No timed lap'}</div>
+        <div class="head-line">{place}{timed ? ` · lap ${one?.n ?? best} of ${laps.length}` : ''}</div>
+        <div class="head-time" title={one ? `Lap ${one.n}, the one that is open. Your best is lap ${best}` : timed ? `Fastest lap: lap ${best} of ${laps.length}` : undefined}>{one ? <Time s={one.timeS} /> : timed ? <Time s={u.fastestS} to={top?.dp ?? est} sure={film && top?.by !== 'drift'} /> : 'No timed lap'}</div>
         <div class={timed && !est ? 'head-of has-debrief' : 'head-of'}>
-          <span>{timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
+          <span>{one ? `Lap ${one.n} of ${laps.length}, ${off} to your best` : timed ? `Lap ${best} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
           {est || (wide && s.steady) ? <button type="button" class="chip drifted" title={film ? 'The times are read off the film where it is sure' : est ? 'GPS drifted here: the times are estimated without the drift' : 'How far the times can be trusted here, and steadier ones'} onClick={toSteadier}>{film ? 'Times from the film' : est ? 'Steadier times' : 'GPS drifted'}</button> : null}
           {est ? null : <Pb />}
-          {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" />{/* SRV-100: on a phone it stands over the time, which was taken for that of the lap that plays (three of five) */}<span>Debrief</span><span class="head-lap">Best lap {best}</span></button> : null}
+          {timed && !est ? <button type="button" class="chip debrief-btn" title="The session in one page: the best lap, what to work on, every lap" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon n="race" />{/* SRV-100: on a phone it stands over the time, which was taken for that of the lap that plays (three of five) */}<span>Debrief</span><span class="head-lap">{one ? `Lap ${one.n}, ${off}` : `Best lap ${best}`}</span></button> : null}
         </div>
       </div>
       <div class="head-facts">

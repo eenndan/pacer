@@ -64,7 +64,7 @@ export interface AppState {
   /** WEB-54: bumped when Session.sectorLines or its SECTORS / SPLITS tables change, in place. */
   sectorsRev?: number
   /** WEB-308: the track here that `s` was driven on, by its line, where the recording has no name for it. To be read, and no more: its start line stays a guess. */
-  place?: { s: Session; name: string }
+  place?: { s: Session; name: string; id?: string }
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }

@@ -51,6 +51,16 @@ for (const name of ['nothing wrong', 'an older camera, 18 a second', 'a roof ove
   is([n.track.name, n.track.unpassed, stays(n).startsWith('GPS hardly ever caught the start line of Mine: laps would begin elsewhere')], [null, 'Mine', true], 'a line in the dark')
   is(newer({ ...s, kept: { lag: null, cross: null, coverage: null, axis: null } }, core).session.kept !== undefined, true, 'what was measured with its sensors')
 }
+{ // A lap that the driver left out: every figure is as if it had not been, wherever the line lies, and back again
+  const { session: s, analysis } = read('nothing wrong'), best = s.laps.find((l) => l.n === s.summary.fastestN)!, mid = (best.startT + best.endT) / 2, line = s.track.line, rest = s.laps.filter((l) => l.clean && l !== best)
+  const cut = analysis.recut(line, false, [mid]), o = cut.session, lap = (x: Session) => x.laps.find((l) => mid > l.startT && mid < l.endT)!
+  is([lap(o).valid, lap(o).clean, lap(o).hand, o.out, o.summary.fastestS], [false, false, true, [mid], Math.min(...rest.map((l) => l.timeS))], 'left out')
+  is(o.stats?.lapsTbl?.excl?.map((e) => e[3]), ['left out by you'], 'and why')
+  const x = o.x, y = o.y, i = best.startIdx + 60, dx = x[i + 1]! - x[i]!, dy = y[i + 1]! - y[i]!, k = 12 / Math.hypot(dx, dy), on = cut.analysis.recut([x[i]! - dy * k, y[i]! + dx * k, x[i]! + dy * k, y[i]! - dx * k], true).session
+  is([lap(on).hand, on.laps.filter((l) => l.hand).length], [true, 1], 'by another line it is the lap that has its middle')
+  is(newer({ ...o }, core).session.laps.filter((l) => l.hand).map((l) => l.n), [lap(o).n], 'read again it is out still')
+  is(lapsOf(cut.analysis.recut(line, false, []).session), lapsOf(s), 'and counted again')
+}
 const of = (...t: number[]) => ({ laps: t.map((timeS, i) => ({ n: i + 1, timeS, valid: true })), summary: { fastestN: t.length ? t.indexOf(Math.min(...t)) + 1 : null } }) as unknown as Session
 is([changes(of(316.179), of(43.9, 44)), changes(of(), of(43.9)), changes(of(43.9), of()), changes(of(43.9, 44), of(43.92, 44)), changes(of(43.9, 44, 45), of(43.9, 44)), changes(of(), of()), changes(of(43, 44), of(43.5, 44))],
   ['Your best lap, 5:16.179, would be 0:43.900, and it would have 2 laps, not 1.', 'It has no lap time now. It would have 1 lap, the best 0:43.900.', 'Your best lap, 0:43.900, would go, and no other would take its place.', '',

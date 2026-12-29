@@ -140,6 +140,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     void import('./Sectors').then((m) => m.setLine(s, x.line, (ok) => { pickLine(ok === null ? 'pick' : ''); if (ok) return; void import('../kit/toast').then(({ toast }) => toast(ok === null ? 'The laps are still being timed. Try again in a moment.' : "Laps couldn't be timed from there. The line stays where it was.", { bad: true })) })).catch((e) => { pickLine(''); lost(e) })
   }
   // Said by the driver, it holds for this recording; under a name it holds for the next ones here too.
+  const at = useStore((x) => (x.place?.s === s ? x.place : null))
   const name = (e: { currentTarget: HTMLElement }): void => { const from = e.currentTarget.closest('dialog')!.querySelector<HTMLElement>('.db-x')!; void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch(lost) }
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -204,7 +205,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     <>
       <header class="db-top">
         <h2 id="db-h">{usePlace(s)}</h2>
-        {demo ? <span class="db-tag">Sample</span> : null}
+        {demo ? <span class="db-tag">Sample</span> : s.track.name ? null : <button type="button" class="db-name" onClick={name}>{at ? 'Rename' : 'Name it'}</button>}
         <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>
       {film ? <DebriefFilm film={next?.film ?? null} n={best.n} gone={() => noFilm(true)} now={now}><KeepSlot files={files} /></DebriefFilm> : null}
@@ -233,11 +234,12 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         <div role="status"><LazyNewer class="db-weak db-line" close={close} /></div>
-        {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
+        {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
-        {s.track.unlike && !s.track.name ? <p class="db-weak db-line">Not the layout of {s.track.unlike}, though it is there: its best times stay apart from these.</p> : null}
+        {s.track.unlike && !s.track.name ? <p class="db-why">Another layout than {s.track.unlike}, which lies here too. Times of the two are not held against each other{before ? '' : `: ${lapTime(best.timeS)} is your best on this one`}.</p> : null}
+        {at?.id && !demo ? <p class="db-weak db-line">{s.track.name && s.track.name !== at.name ? `Others here call it ${at.name}.` : `Others drive here, and call it ${at.name}.`} <a href={`#/track/${encodeURIComponent(at.id)}`}>See their laps</a></p> : null}
         {s.track.unpassed && !s.track.name ? <p class="db-weak db-line">GPS hardly ever caught the start line of {s.track.unpassed}, or this is another layout of it. Laps begin elsewhere here, and its best times stay apart from these.</p> : null}
-        {s.track.provisional && !demo && !before && !s.track.unlike && !s.track.unpassed ? <Elsewhere /> : null}
+        {s.track.provisional && !demo && !before && !s.track.unlike && !s.track.unpassed ? <Elsewhere s={s} best={lapTime(best.timeS)} /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (

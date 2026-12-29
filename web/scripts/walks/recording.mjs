@@ -199,7 +199,7 @@ export default {
     await flags.nth(1).click()
     await db.getByRole('button', { name: 'Change it' }).waitFor()
     step('and its name')
-    await db.getByRole('button', { name: 'Name the track' }).click()
+    await db.getByRole('button', { name: 'Name it' }).click()
     await on('textbox', 'Track name').fill('Harbour Loop')
     await on('button', 'Save').click()
     await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
@@ -374,6 +374,39 @@ export default {
     await page.getByRole('region', { name: 'Remove' }).getByRole('button', { name: 'Remove' }).click()
     await page.getByRole('dialog').getByText(/^Goes6 recordings of 9 Aug 2026, with laps/).waitFor()
   } },
+  // The track is named from Progress, which led to a list that names nothing; a lap is left out by the driver, stays out, and counts again (SRV-100).
+  'named-and-left-out': async ({ page, go, on, step }) => {
+    const head = page.locator('.head-time'), says = (t) => until(page, (t) => document.querySelector('.head-best')?.innerText.replace(/\s+/g, ' ').includes(t), `the head does not say ${t}`, t)
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await page.locator('dialog.debrief').getByRole('button', { name: 'Name it' }).waitFor({ timeout: 40_000 })
+    await page.locator('dialog.debrief').getByRole('button', { name: 'Open analysis' }).click()
+    step('named from Progress')
+    await page.evaluate(() => { location.hash = '#/me?progress' })
+    await on('button', 'Name it').click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
+    step('the head is of the lap that is open')
+    const best = Number(await page.locator('section.laps tr.fastest .n').innerText()), other = best === 1 ? 2 : 1
+    await page.locator(`#lap${other}`).click()
+    await says(`Lap ${other} of 3, +`)
+    expect((await page.locator(`#lap${other}`).innerText()).replace(/\s/g, '').includes((await head.innerText()).replace(/\s/g, '')), 'its time is another')
+    step('the best one does not count')
+    await page.locator(`#lap${best}`).getByRole('button', { name: /^More|menu|Lap/ }).last().click()
+    await page.getByRole('menuitem', { name: /leave it out/ }).click()
+    await page.locator('.k-toast').filter({ hasText: `Lap ${best} doesn't count any more` }).waitFor({ timeout: 20_000 })
+    await until(page, (n) => !document.getElementById(`lap${n}`), 'it is in the list still', best)
+    step('nor on another day')
+    await go('#/library')
+    await page.reload()
+    await on('button', /^Open /).first().click()
+    await on('grid', 'Laps').waitFor()
+    expect(!(await page.locator(`#lap${best}`).count()), 'it counts again by itself')
+    await page.getByRole('button', { name: /1 excluded of 3/ }).click()
+    await on('button', 'Count it again').click()
+    await page.locator(`#lap${best}.fastest`).waitFor({ timeout: 20_000 })
+  },
   // Clear library takes the recordings and nothing else, and Undo brings all of them back (WEB-263).
   'library-clear': async ({ page, go, on, step }) => {
     await go('#/u/apex_otter')

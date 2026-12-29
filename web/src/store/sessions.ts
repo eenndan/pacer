@@ -64,6 +64,8 @@ export interface SessionRecord {
   sectorFrame?: [number, number, number]
   /** WEB-154: the start/finish line he moved, in the same frame, and 1 where that confirmed the timing. */
   startLine?: [number, number, number, number, 0 | 1]
+  /** SRV-100: the laps that the driver left out (Session.out). */
+  out?: number[]
   /** WEB-179: the lines last set on it, whichever of its chapters were open then (the desktop's sidecar.py): on the Earth, as another set of
    *  chapters has another local frame. `by` is the frame they were set in: opened in that one, the fields above are the same lines. No start: it
    *  was never moved. Never shared: it says where. */
@@ -244,7 +246,7 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.driver ? { driver: prev.driver } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}),
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(session.out ?? prev?.out ? { out: session.out ?? prev!.out! } : {}), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.driver ? { driver: prev.driver } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}),
       ...(prev?.asked ? { asked: prev.asked } : {}), ...(prev && (prev.stale || (r.rules ?? 0) > (prev.rules ?? 0)) ? { stale: 1 as const } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
@@ -344,7 +346,7 @@ const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was
 export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
   chapters = wholeOf(chapters)
   const sum = await sumOf(session)
-  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined, ...((session.rules ?? 0) > (was.rules ?? 0) ? { rules: session.rules!, stale: 1 as const } : {}) } : {}) }))
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), out: session.out, ...lapsOf(session), sum, lib: undefined, ...((session.rules ?? 0) > (was.rules ?? 0) ? { rules: session.rules!, stale: 1 as const } : {}) } : {}) }))
 }
 
 /** SRV-100: it was read again by the rules of today: its laps, and what the driver set on it where that lies now. */
@@ -390,7 +392,12 @@ export async function earthOf(session: Session, chapters: ChapterFile[]): Promis
   return e && `${e.by}` !== `${frameOf(session)}` ? e : null
 }
 
-export interface StoredLines { start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
+export interface StoredLines { out?: number[] | undefined; start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
+/** SRV-100: what the driver had left out of this very recording, all its files together. */
+export async function outOf(session: Session, chapters: ChapterFile[]): Promise<number[] | undefined> {
+  const refs = refsOf(chapters), rec = homeOf(await getAll<SessionRecord>('sessions').catch(() => []), session.key, refs)
+  return rec?.chapters.length === refs.length ? rec.out : undefined
+}
 /** WEB-54: the lines a fresh scan of these files should get back, or null. `alone`: nothing else will give it those of `earthOf`. */
 export async function storedSectors(session: Session, chapters: ChapterFile[], alone = false): Promise<StoredLines | null> {
   const first = wholeOf(chapters)[0]?.file
@@ -400,7 +407,7 @@ export async function storedSectors(session: Session, chapters: ChapterFile[], a
   const f = rec?.sectorFrame, now = frameOf(session), own = session.track.sectors
   if (own && !rec?.sectorLines && !rec?.startLine) return { start: undefined, sectors: own }   // WEB-172: those saved with the track
   if (!(rec?.startLine || rec?.sectorLines?.length) || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
-  return { start: rec.startLine, sectors: rec.sectorLines ?? [] }
+  return { start: rec.startLine, sectors: rec.sectorLines ?? [], out: rec.out }
 }
 
 /** WEB-59: after a pick of the map line's mode. */

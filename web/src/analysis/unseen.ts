@@ -57,7 +57,7 @@ export function unseen(raw: RawTelemetry, laps: readonly Pick<Lap, 'n' | 'valid'
 const STOOD_S = 20
 /** SRV-103: a lap with a stop in the pits is in no list, and its number was missing without a word: 1, 2, 3, 5. */
 export function stops(s: Pick<Session, 't' | 'speed' | 'laps'>): string[] {
-  const of = s.laps.flatMap((l) => { const a = l.startIdx, b = l.endIdx + 1, stop = l.valid ? 0 : longestStoppedS(s.t.subarray(a, b), s.speed.subarray(a, b)); return stop >= MAX_STOPPED_S ? [[l.n, stop] as const] : [] })
+  const of = s.laps.flatMap((l) => { const a = l.startIdx, b = l.endIdx + 1, stop = l.valid || l.hand ? 0 : longestStoppedS(s.t.subarray(a, b), s.speed.subarray(a, b)); return stop >= MAX_STOPPED_S ? [[l.n, stop] as const] : [] })
   if (!of.length) return []
   const [n, stop] = of[0]!, long = stop < STOOD_S ? `${Math.round(stop)} seconds` : stop < 90 ? `${Math.round(stop / 5) * 5} seconds` : minutes(stop)
   return [of.length > 1 ? `${of.length > 4 ? `${of.length} laps` : `Laps ${list(of.map(([k]) => k))}`} are not counted: you stopped, or nearly, in them.` : `Lap ${n} is not counted: you ${stop < STOOD_S ? 'all but stopped' : 'stopped'} for ${long}.`]
@@ -72,7 +72,7 @@ export function unalike(s: Pick<Session, 't' | 'speed' | 'laps'> & { raw?: Pick<
   const usualS = median(of.map((l) => l.timeS)), usualM = median(of.map((l) => l.distanceM)), slow: Lap[] = [], quick: Lap[] = [], astray: Lap[] = [], lost: Lap[] = []
   const inPart = s.raw?.absentChapters?.length || s.raw?.cutChapters?.length
   for (const [k, l] of s.laps.entries()) {
-    if (l.valid || several.has(l.n) || longestStoppedS(s.t.subarray(l.startIdx, l.endIdx + 1), s.speed.subarray(l.startIdx, l.endIdx + 1)) >= MAX_STOPPED_S) continue
+    if (l.valid || l.hand || several.has(l.n) || longestStoppedS(s.t.subarray(l.startIdx, l.endIdx + 1), s.speed.subarray(l.startIdx, l.endIdx + 1)) >= MAX_STOPPED_S) continue
     const m = l.distanceM / usualM, t = l.timeS / usualS
     if (m >= LAP_DIST_BAND_LO && m <= LAP_DIST_BAND_HI && t > 1.3) slow.push(l)
     else if (m >= LAP_DIST_BAND_LO && m <= LAP_DIST_BAND_HI && t < QUICK) quick.push(l)
