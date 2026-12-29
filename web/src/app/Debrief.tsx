@@ -3,7 +3,7 @@
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
 import { focusBack } from '../kit/back'
-import { MORE, NONE } from './lead'
+import { MORE, NONE, usually } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -107,7 +107,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   }, [pb, s, late])
 
   const best = s.laps.find((l) => l.n === s.summary.fastestN)!, { lead, none, fades } = leadOf(s), first = lead?.row, look = useFocus(s)
-  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = [...new Set(mine.length ? mine : lead ? [lead.n, ...topOf(s)] : [])]   // those in focus, else those to start with
+  const mine = look?.items.flatMap((i) => cornersOver(i, look.ctx.corners) ?? []) ?? [], ringed = [...new Set(mine.length ? mine : lead ? [lead.n, ...topOf(s)] : usually(s)?.at ?? [])]   // those in focus, else those to start with
   // The film and the next step come once the page is there: they are asked of the social pages, which a recording does not wait for (WEB-289).
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
@@ -189,7 +189,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   }).catch(() => {}); return () => { live = false } }, [s, best, demo])
   const sends = posted ? 'Send to a driver' : import.meta.env.VITE_ONLINE ? 'Send as a file' : 'Send to a friend'
   const send = () => close(() => posted ? void import('../community/send').then((m) => m.openSend({ kind: 'lap', postId: posted }, document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch(lost) : void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
-  const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
+  const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.includes(NONE)
   const note = (): void => void import('./NoteNext').then((m) => m.openNote(s)).catch(lost)
   const keepIt = async (): Promise<void> => {
     const from = document.activeElement, m = await import('./keepNext').catch(lost)
@@ -253,7 +253,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
             <p class="db-kept" role="status" hidden={!keeps}>{keeps ? <><Icon name="check" size={20} /><span>Kept for next time.</span> <a href={to.card(keeps)}>See it</a></> : null}</p>
             {keeps ? null : <button type="button" class="db-keep-it" onClick={() => void keepIt()}><Icon name="steering-wheel" size={20} />Keep this for next time</button>}
           </section>
-        ) : none || s.coaching?.empty ? <p class="db-why db-none">{before && before !== 'wait' && none.startsWith(NONE) ? `Nothing else stands out: no corner is weak beside your own best lap. ${MORE}` : none || s.coaching!.empty!.title}</p> : null}
+        ) : none || s.coaching?.empty ? <p class="db-why db-none">{before && before !== 'wait' && none.includes(NONE) ? `Nothing else stands out: no corner is weak beside your own best lap. ${MORE}` : none || s.coaching!.empty!.title}</p> : null}
         {!lead && !demo && s.corners ? <button type="button" class="db-keep-it" onClick={note}><Icon name="steering-wheel" size={20} />Write a note for next time</button> : null}
         <Focus session={s} of={look} top={topOf(s)} told={told} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}

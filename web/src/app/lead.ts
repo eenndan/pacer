@@ -2,6 +2,7 @@
 // "get on the throttle sooner", one who was late out of a corner nothing at all, and most of those with nothing to mend were sent to the corner where their best lap had been
 // luckiest. The figures and their order are analysis/coaching.ts's, as the desktop has them; here is which of them is said, and in what words. Held by `npm run check -- lead`.
 import { MIN_LAPS } from '../analysis/coaching'
+import { LEVEL_S } from '../analysis/quickest'
 import type { Session } from '../contracts'
 import { plainWhy, whole } from './plain'
 import { type Phases, phasesOf } from './PhaseBar'
@@ -9,6 +10,8 @@ import { type Phases, phasesOf } from './PhaseBar'
 /** Under this a corner is not where to start: over ten drivers with nothing to mend the largest of a lap's gaps to the best was 0.08 s in the middle, for the best lap is
  *  the lucky one somewhere. It hides nothing: the corner is named with its figure, as not worth starting with. */
 export const FLOOR_S = 0.1
+/** Under this a corner is no place where time goes. */
+const LITTLE_S = 0.03
 /** An uneven corner: the middle half of its passes lie further apart than this, and than the loss is by so much. */
 const UNEVEN_S = 0.15, UNEVEN = 1.2
 /** So much longer on the brakes than on the best lap is said before the speed at the apex, which comes of it (SRV-103). Of 113 and 180 made-up drivers those who are too slow there and nothing
@@ -94,13 +97,15 @@ export const recast = (s: Session, rows: readonly Row[]): boolean => rows.some((
 /** With no corner to name: "No corner stands out" left somebody with one heat to go with nothing to do (SRV-101). */
 export const NONE = 'No corner is weak beside your own best lap.'
 export const MORE = 'Compare with a friend’s lap to find more.'
-/** SRV-100: how far a usual lap is off the best, and in which corners most: with none to work on, "keep driving like this" was read as "nothing to find" (six of six asked where it goes). The Corners table's own figures. '': not known. */
-export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners'>): string {
+/** SRV-100: how far a usual lap is off the best, and in which corners most: with none to work on, "keep driving like this" was read as "nothing to find" (four of four asked where it goes). The Corners table's own figures. null: not known. */
+export function usually(s: Pick<Session, 'laps' | 'summary' | 'corners'>): { says: string; at: number[] } | null {
   const best = s.laps?.find((l) => l.n === s.summary?.fastestN), usual = s.summary?.spreadS, clean = s.laps?.filter((l) => l.clean && l !== best && l.corners) ?? []
-  if (!best?.corners || !usual || usual < 0.02 || clean.length < MIN_LAPS - 1) return ''
-  const lost = (s.corners?.list ?? []).map((c, k) => { const all = clean.flatMap((l) => l.corners![k]?.timeS ?? []).sort((a, b) => a - b), m = all.length >> 1; return { n: c.n, near: all.filter((t) => t - (best.corners![k]?.timeS ?? NaN) < 0.07).length, s: all.length ? (all.length % 2 ? all[m]! : (all[m - 1]! + all[m]!) / 2) - (best.corners![k]?.timeS ?? NaN) : NaN } }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
-  const top = lost.filter((x) => lost[0]!.s - x.s < 0.01).slice(0, 3).sort((a, b) => a.n - b.n), names = top.map((x) => x.n)
-  return `Your usual lap is ${usual.toFixed(2)} s off it${lost.length && lost[0]!.s >= 0.03 ? `. Most of that goes in corner${names.length > 1 ? 's' : ''} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}, ${lost[0]!.s.toFixed(2)} s${names.length > 1 ? ' each' : ''}${lost[0]!.s < FLOOR_S ? ': no more than one lucky lap makes' : lost[0]!.near ? `, and ${lost[0]!.near} other ${lost[0]!.near === 1 ? 'lap' : 'laps'} came near your best there` : ', and no other lap came near your best there: it may have been luck'}. ` : ', a little in every corner. '}`
+  if (!best?.corners || !usual || usual < 0.02 || clean.length < MIN_LAPS - 1) return null
+  const lost = (s.corners?.list ?? []).map((c, k) => { const was = best.corners![k]?.timeS ?? NaN, all = clean.flatMap((l) => l.corners![k]?.timeS ?? []).sort((a, b) => a - b), m = all.length >> 1; return { n: c.n, near: all.filter((t) => t - was < LEVEL_S).length, s: all.length ? (all.length % 2 ? all[m]! : (all[m - 1]! + all[m]!) / 2) - was : NaN } }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
+  const says = `Your usual lap is ${usual.toFixed(2)} s off your best, `, [most] = lost
+  if (!most || most.s < LITTLE_S) return { says: `${says}a little in every corner. `, at: [] }
+  const at = lost.filter((x) => most.s - x.s < 0.01).slice(0, 3).map((x) => x.n).sort((a, b) => a - b), many = at.length > 1
+  return { at, says: `${says}most of it in corner${many ? 's' : ''} ${many ? `${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : at[0]}: ${most.s.toFixed(2)} s${many ? ' each' : ''}. ${most.s < FLOOR_S ? 'One lucky lap makes as much. ' : most.near ? `On ${most.near} other ${most.near === 1 ? 'lap' : 'laps'} you came near your best there. ` : 'No other lap came near your best there, so it may have been luck. '}` }
 }
 export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const tip = (n: number): number | null => s.stats?.cellTip?.crn?.[s.stats.corners.findIndex((r) => r.n === n)]?.[2] ?? null
@@ -115,10 +120,11 @@ export function firstOf(s: Session, rows: readonly Row[], mph = false): First {
   const valid = s.laps?.filter((l) => l.valid) ?? [], late = valid.length > 0 && valid.findIndex((l) => l.n === s.summary?.fastestN) >= (2 * valid.length) / 3
   const fades = late ? '' : s.stats?.pace?.rows?.find((r) => r.caption === 'trend · fading')?.value.replace('+', '').replace('/lap', '') ?? ''
   if (most && most.lostS >= FLOOR_S) return { lead: both ? { ...most, lostS: both, lost: `${both.toFixed(2)} s`, whole: true } : most, none: '', fades }
+  const even = usually(s)
   // One it does not rank may have lost more than any that it does: it is said for what it is.
   const [left] = rows.filter((r) => !r[4] && secs(r[1]) >= FLOOR_S).sort((x, y) => secs(y[1]) - secs(x[1])), l = left?.[1].replace('+', '')
   return { lead: null, fades, none: left ? /^Not ranked: only your best lap/.test(left[3]) ? `${NONE} Once, on your best lap, you were ${l} quicker than usual in corner ${left[0]}; no other lap came near that. ${MORE}` : `You usually lose ${l} in corner ${left[0]}, but ${/could be matched/.test(left[3]) ? 'too few laps could be followed there' : 'your laps there differ too much'} to say why.`
-    : usually(s) ? `${NONE} ${usually(s)}${MORE}`
+    : even ? `${even.says}${NONE} ${MORE}`
     : most ? `${NONE} The most you lose is ${most.lost}, ${most.exit ? `on the straight after corner ${most.n}` : `in corner ${most.n}`}: one lucky lap makes as much. ${MORE}`
     : rows.length ? `${NONE} ${fades ? '' : 'Keep driving like this. '}${MORE}` : '' }
 }
