@@ -6,14 +6,15 @@ import { useRef } from 'preact/hooks'
 import { hundredths } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
+import { litIn } from './lit'
 import { nameIn } from './names'
 import { PickCorner } from './PickCorner'
 import { sides, tryable } from './names'
 import { signed } from './say'
 import { type Studio, useStudio } from './store'
-import { aheadAt, beginAt, lostAt, noneAt, noneIn, startAt, tryAt, whereAt } from './toTry'
+import { aheadAt, lostAt, noneAt, noneIn, tryAt, whereAt } from './toTry'
 import { partLevel } from './types'
-import { first, goTo, isOn, isThird, rowsOf } from './walk'
+import { goTo, isOn, isThird, rowsOf } from './walk'
 import { Later } from '../social/ui'
 import './TryIt.css'
 
@@ -23,10 +24,7 @@ export default function TryIt({ st }: { st: Studio }) {
   const answer = useStudio(st, (s) => s.answer), slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), named = useStudio(st, (s) => s.names), usual = useStudio(st, (s) => (s.by === 'usual' ? s.usual : null)), stretch = useStudio(st, (s) => s.stretch), who = sides(slots, focus), went = useRef(-Infinity)
   if (!who || !tryable(slots, focus)) return null
   if (!answer || answer.laps.length !== slots.length) return <div class="ti wait" aria-busy="true" />
-  const own = slots[who.own]!, vs = slots[who.vs]!, most = beginAt(answer, who.own, who.vs, usual && who.own === focus ? first(answer, focus, usual) : null)
-  // A corner that plays with the way out of it, or several parts together, is one row of the list and no part by itself: "Try in C2" stood there while C8 played, and would have been kept (SRV-104).
-  const inRow = part !== null || (stretch[0] <= 0 && stretch[1] >= 1) ? [] : answer.corners.filter((k) => k.apex >= stretch[0] && k.apex <= stretch[1])
-  const there = inRow.length ? startAt({ ...answer, corners: inRow }, who.own, who.vs)?.c ?? (inRow.length === 1 ? inRow[0]! : null) : null
+  const own = slots[who.own]!, vs = slots[who.vs]!, { most, there } = litIn(answer, { slots, focus, part, stretch, by: usual ? 'usual' : 'lap', usual })!
   const name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap'), where = most ? null : whereAt(answer, who.own, who.vs, name) ?? aheadAt(answer, who.own, who.vs, name, focus === who.vs && !vs.post.mine), way = where?.at
   // What is played may be a corner with the way to it, where the corner alone is level: "C1. Level here" stood under "You lose most in C1 with the way to it". So that is told as it is, also once it was pressed.
   const held = way && isOn(st, way.x) ? null : part ?? there?.part ?? null, c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null

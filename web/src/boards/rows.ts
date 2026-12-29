@@ -1,6 +1,7 @@
 // What the long lists of boards are made of, a page at a time (SRV-75): shared by the page (pages.ts) and the server (server/src/pages.ts), so it imports only types.
 import type { Kept } from '../compare/level'
-import type { ClassRecord, LapPost, LapRef, LeaderboardEntry, Page, SharedTrack, Track, TrackPage, TrackRecords, User, UserProfile, VehicleClass } from '../social/contracts'
+import type { Middle } from '../social/shape'
+import type { Club, ClassRecord, LapPost, LapRef, LeaderboardEntry, Page, SharedTrack, Track, TrackPage, TrackRecords, User, UserProfile, VehicleClass } from '../social/contracts'
 
 /** A record: `post` its lap, `mine` the reader's own best of that class there. */
 export interface RecordRow { track: TrackRecords['track']; r: ClassRecord; post?: LapPost; mine?: string }
@@ -16,7 +17,7 @@ export const classToShow = (all: readonly VehicleClass[], picked?: VehicleClass 
   picked ?? (own && all.includes(own) ? own : all.includes('Senior') ? 'Senior' : all[0] ?? null)
 
 /** A leaderboard: `total` drivers are on it, the last of them `slowestS` behind the first. `own`: where the reader's place is not among the items, who is just ahead of it, and it. */
-export interface BoardPage extends Page<Placed> { total: number; slowestS: number; own: Placed[] }
+export interface BoardPage extends Page<Placed> { total: number; slowestS: number; own: Placed[]; /** Of one that is longer than a page: social/shape.ts. */ middle?: Middle | null }
 /** A place without its line: `levelS` and `openMs` say of its clock what that would (compare/level.ts). */
 export interface Placed extends Omit<LeaderboardEntry, 'post'> { post: Omit<LapPost, 'trace'> & Kept & Partial<Pick<LapPost, 'trace'>> }
 /** Which places: the first so many, those around a lap time, around a driver's own, the reader's own always; `q`: those of a name instead. A short leaderboard is all there. */
@@ -31,3 +32,5 @@ export interface Gaps { a: { user: User }; b: { user: User }; tracks: { track: P
 export type GapLap = Pick<LapPost, 'id' | 'vehicleClass' | 'lapTimeS'> & Kept & Pick<LapRef, 'beside'>
 /** The first few of a name; `total` of both. */
 export interface Found { drivers: UserProfile[]; tracks: TrackPage[]; total: number }
+/** What a track's page says of the place itself (SRV-103). `days`: those there from yesterday on, the first first: planned in the club, for whoever may read the club; and what the club told its people, for them alone. Both ends of one that is longer than a day. */
+export interface Here { clubs: { club: Club; days?: { on: string; at?: string }[] }[]; others: Pick<Track, 'id' | 'name' | 'lengthM'>[] }

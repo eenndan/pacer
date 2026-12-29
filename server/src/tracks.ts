@@ -1,6 +1,7 @@
 // Tracks and their records, for whoever answers with them (tracks, search, Explore, profiles). Counted in SQL from the laps there are, as maths.ts `honoursOf`,
 // `recordBook` and localApi.ts `trackPage` count them; whole laps are fetched only for the ids that are answered.
-import { VEHICLE_CLASSES, type LapRef, type RecordStep, type TrackPage, type TrackRecords, type VehicleClass } from '../../web/src/social/contracts'
+import { VEHICLE_CLASSES, type LapRef, type RecordStep, type Track, type TrackPage, type TrackRecords, type VehicleClass } from '../../web/src/social/contracts'
+import { firstOf, nearBy, OTHERS, placeOf } from '../../web/src/boards/layout'
 import { type Between, lined } from '../../web/src/boards/lined'
 import { placeFor } from '../../web/src/compare/level'
 import { between } from './between'
@@ -118,4 +119,11 @@ function bookOf(steps: readonly Step[], seconds: readonly Step[], tracks: { id: 
     const history = book.get(`${t.id}|${vehicleClass}`), after = next.get(`${t.id}|${vehicleClass}`), second = after && ref(after)
     return history ? [{ vehicleClass, lap: history[0]!.lap, marginS: second ? less(second.lapTimeS, history[0]!.lap.lapTimeS) : null, ...(second ? placeFor(history[0]!.lap, second, by(history[0]!.lap, second)) : {}), second: second?.author ?? null, history }] : []
   }) }))
+}
+/** The other layouts of the place (web/src/boards/layout.ts): found by how the name begins, and only then asked whether the reader knows of them. */
+export async function othersOf(c: Ctx, id: string): Promise<Pick<Track, 'id' | 'name' | 'lengthM'>[]> {
+  const its = await c.one<{ name: string; country: string }>(sql`SELECT name, country FROM tracks WHERE id = ${id}`), place = its && placeOf(its.name), first = its && firstOf(its.name)
+  if (!place || !first) return []   // `name_key` is the name without capitals and accents, as `firstOf` is
+  const alike = (await c.all<{ id: string; name: string; country: string }>(sql`SELECT id, name, country FROM tracks WHERE name_key >= ${first} AND name_key < ${`${first}\u{10ffff}`} AND id <> ${id} LIMIT 2000`)).filter((t) => placeOf(t.name) === place && nearBy(t.country, its.country)).slice(0, 200)
+  return alike.length ? (await c.all<{ id: string; name: string; length_m: number }>(sql`SELECT t.id, t.name, t.length_m FROM tracks t WHERE t.id IN ${list(alike.map((t) => t.id))} AND ${seesTrack(c)} ORDER BY t.name LIMIT ${OTHERS}`)).map((t) => ({ id: t.id, name: t.name, lengthM: t.length_m })) : []
 }
