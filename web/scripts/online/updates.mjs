@@ -50,7 +50,7 @@ try {
   await ask('more/account/local', `ben_${salt}`); const { trace, lapTimeS } = await ask('social/post', 's1'); delete trace.openMs
   const share = (caption, visibility = 'public') => ask('social/share', { track: { name: 'Updates' }, lapTimeS, trace, vehicleClass: 'Senior', conditions: 'Dry', caption, visibility }), his = await share('Ben\'s')
   await ask('more/account/local', `ann_${salt}`); await page.reload(); const ann = (await ask('social/me')).id
-  await page.waitForFunction((x) => localStorage.getItem('pacer.online.who') === x, ann); await wait(1500)
+  await page.waitForFunction((x) => localStorage.getItem('pacer.online.who') === x, ann)
   ok('the old app is the one that answers from the browser\'s own store', await until(() => page.evaluate(() => !!navigator.serviceWorker.controller), 60_000) && await shown() === first, [await shown(), first])
   const files = execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1])\nfrom studio.dev import synth_gopro as sg\nimport os\nf = sys.argv[3]\nif not f:\n import imageio_ffmpeg; f = imageio_ffmpeg.get_ffmpeg_exe()\nfor p in sg.generate(sys.argv[2], laps=3, chapters=1, ffmpeg=f).paths: print(p)', root, join(dir, 'films'), process.env.PACER_FFMPEG ?? ''], { encoding: 'utf8' }).trim().split('\n')
   await go('#/analyse'); await page.locator('input[type=file]').first().setInputFiles(files)
@@ -62,7 +62,7 @@ try {
   await ask('community/messages/send', thread.id, { text: 'sent in the old one', key: crypto.randomUUID() })
   await go('#/me?privacy'); await page.getByRole('radio', { name: 'Light', exact: true }).click(); await wait(500)
   await go(`#/lap/${his.id}`); await word().fill('half a comment, of the old one')
-  await go(`#/messages/${thread.id}`); await box().fill('half a message, of the old one'); await wait(1500)
+  await go(`#/messages/${thread.id}`); await box().fill('half a message, of the old one'); await until(() => page.evaluate((id) => sessionStorage.getItem(`pacer.typed.${id}`)?.includes('of the old one'), thread.id))
   const looks = () => page.evaluate(() => ({ theme: localStorage.getItem('pacer.theme') })), was = await looks(), id0 = JSON.stringify((await kept()).map((x) => [x.id, x.laps]))
 
   // ---- stopped, with things under way
@@ -88,9 +88,12 @@ try {
   const said = async () => (await ask('community/messages/messages', thread.id)).items.map((m) => m.text)
   ok('in it the half message can be sent', await until(async () => (await said()).includes('half a message, of the old one')))
   for (const [h, what] of [['#/', 'its first page'], ['#/activity', 'what is new'], ['#/tracks', 'the tracks'], ['#/clubs', 'the clubs'], ['#/library', 'the library'], [`#/lap/${mine.id}`, 'a lap']]) {
-    await go(h); await wait(1500)
-    const text = await page.getByRole('main').innerText().catch(() => '')
-    ok(`in it ${what} opens`, text.trim().length > 20 && !/no such question|went wrong|could not/i.test(text), text.slice(0, 300))
+    await go(h)
+    let text = ''
+    const opens = await until(async () => { text = await page.getByRole('main').innerText(); return text.trim().length > 60 })
+    await wait(1500)   // nothing is to come: no word that it did not work
+    text = await page.getByRole('main').innerText()
+    ok(`in it ${what} opens`, opens && !/no such question|went wrong|could not/i.test(text), text.slice(0, 300))
   }
   await go(`#/lap/${his.id}`)
   ok('in it the half comment is there', await until(async () => await word().inputValue() === 'half a comment, of the old one'))
@@ -101,12 +104,12 @@ try {
     await page.reload(); await page.getByRole('main').waitFor()
     const t = Date.now(), were = await shown(), here = await page.evaluate(() => new Promise((yes) => { navigator.serviceWorker.addEventListener('controllerchange', () => yes(true), { once: true }); setTimeout(yes, 90_000, false) }))   // asked nothing meanwhile: that alone holds it up (sw.js `quiet`)
     const s = ((Date.now() - t) / 1000).toFixed(0)
-    await page.reload(); await page.getByRole('main').waitFor(); await wait(1500)
+    await page.reload(); await page.getByRole('main').waitFor(); await until(async () => !!await shown())
     ok(`loaded anew once it is still the other one; ${s} s later, loaded anew again, it is the ${name}`, here && were !== to && await shown() === to, [were, await shown(), to])
   }
   const holds = async (when) => {
     ok(`${when}: the recording kept here is as it was`, JSON.stringify((await kept()).map((x) => [x.id, x.laps])) === id0)
-    await go('#/library'); await wait(1500); ok(`${when}: and stands in the library`, (await page.locator('.lib-dots').count()) > 0)
+    await go('#/library'); ok(`${when}: and stands in the library`, await until(async () => (await page.locator('.lib-dots').count()) > 0))
     ok(`${when}: her choices are hers`, JSON.stringify(await looks()) === JSON.stringify(was), await looks())
     ok(`${when}: she is signed in`, (await ask('social/me'))?.id === ann)
   }
