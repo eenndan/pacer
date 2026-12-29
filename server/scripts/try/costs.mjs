@@ -59,10 +59,11 @@ ok('laps too, and a library brought along stops there instead of trying on', (aw
 // ---- what questions cost
 const before = await has(`cost|${id}`)
 await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 12000) SELECT 'u-cost${run}-' || i, 'cs' || i || '_${run}', 'Cost', 1, 1 FROM s`)
-await amy.ask('social/search', 'ost')
-let cost = 0
-for (let i = 0; i < 20 && !(cost = await has(`cost|${id}`) - before); i++) await new Promise((r) => setTimeout(r, 100))
-ok(`a question that reads much is counted by what it read (${cost})`, cost > 10_000 && (await has(`cost-new|${ip}`)) >= cost && (await has(`cost-all|${ip}`)) >= cost)
+// By chance, in steps of a quarter of a million (SRV-99.32): of so many the sum is what they cost (limit.ts: a row written as a thousand read, a request as 300), a fifth more or less; asked for until some twenty-five of them are written down, twice and half of it is far outside.
+let cost = 0, read = 0
+while (read < 6e6) for (const r of await Promise.all(Array.from({ length: 8 }, () => amy.go('/api/social/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"0":"ost"}' })))) { if (!r.ok) throw new Error(`a search is ${r.status}`); const [rows, wrote] = JSON.parse(r.headers.get('x-cost')).reduce((n, x) => [n[0] + x[0], n[1] + x[1]], [0, 0]); read += rows + 1000 * Math.min(wrote, 100) + 300 }
+for (let i = 0; i < 20 && (cost = await has(`cost|${id}`) - before) < read / 2; i++) await new Promise((r) => setTimeout(r, 100))
+ok(`questions that read much are counted by what they cost (${(cost / 1e6).toFixed(1)} of ${(read / 1e6).toFixed(1)} million)`, cost > read / 2 && cost < read * 2 && (await has(`cost-new|${ip}`)) >= cost && (await has(`cost-all|${ip}`)) >= cost)
 await db(`DELETE FROM users WHERE id LIKE 'u-cost${run}-%'`)
 await fill(`cost|${id}`, 60 * M)
 const over = await amy.once('social/feed')

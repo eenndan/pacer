@@ -196,7 +196,7 @@ export default function MapLine(props: { session: Session }) {
         : colour?.kind === 'painted' && mode !== 'off' ? (
           <p class="line-key" ref={keyRef} data-line-legend={`${colour.loText}|${colour.hiText}`} title={keyTip || undefined}>
             <span>{lo}</span>
-            <i aria-hidden="true" style={{ background: `linear-gradient(90deg, ${(HEATED.has(mode) ? heat() : RAMP).map((c, k) => `${c} ${(k / RAMP.length) * 100}% ${((k + 1) / RAMP.length) * 100}%`).join(', ')})` }} />
+            <i aria-hidden="true" data-way={!HEATED.has(mode) || undefined} style={{ background: `linear-gradient(90deg, ${(HEATED.has(mode) ? heat() : RAMP).map((c, k) => `${c} ${(k / RAMP.length) * 100}% ${((k + 1) / RAMP.length) * 100}%`).join(', ')})` }} />
             <span>{hi}</span>
           </p>
         ) : null}
