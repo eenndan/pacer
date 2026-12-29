@@ -2,6 +2,7 @@
 import { CAPTION_MAX, CONDITIONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type LapPost, type LapSetup, type PostEdit, type Visibility } from '../../../../web/src/social/contracts'
 import { changed, sameSetup, unweighed } from '../../../../web/src/social/setup'
 import { need, no, type Ctx } from '../../ctx'
+import { shown } from '../../hears'
 import { tell } from '../../live'
 import { limit } from '../../limit'
 import { sql } from '../../sql'
@@ -41,7 +42,7 @@ export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<Lap
     ])
     if (!done) continue
     tell(c, await hears(c, r.id), { names: ['activity'] })
-    if (tagged) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+    if (tagged && shown(r, false)) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
     return whole(c, r.id)
   }
   throw new SocialError('unavailable', 'Another page is changing the same lap. Try again.')
@@ -61,9 +62,9 @@ export async function setVisibility(c: Ctx, postId: string, visibility: Visibili
     sql`UPDATE laps SET open_at = ${visibility === 'public' ? sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END, ${c.now})` : sql`COALESCE(open_at, CASE visibility WHEN 'public' THEN created_at END)`}, visibility = ${visibility} WHERE id = ${r.id}`,
     ...told(c, { ...atOf(r), opens: r.visibility === 'private' }),
   ])
-  if (closes) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
+  if (closes && r.hidden_at === null) tell(c, who.filter((id) => id !== c.who), { names: ['activity'], gone: { all: [r.id] } })
   else tell(c, await hears(c, r.id), { names: ['activity'] })
-  tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
+  if (shown({ ...r, visibility }, false) || shown(r, false)) tell(c, await rivalsOf(c, r.track_id), { names: ['duels'] })
   return whole(c, r.id)
 }
 

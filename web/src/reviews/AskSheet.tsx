@@ -14,6 +14,7 @@ import { People } from '../messages/People'
 import { spotsOf, type Spot } from '../messages/places'
 import { api } from '../social/api'
 import type { Club, Visibility } from '../social/contracts'
+import { dayOf } from '../social/dayOf'
 import { requestKey } from '../social/kept'
 import { myClubs } from '../social/lists'
 import { shareALap } from '../social/shareALap'
@@ -30,9 +31,9 @@ function Laps(props: { onPick: (p: LapPost) => void; close: () => void }) {
   return <div>{laps ? laps.map((p) => <LapRow key={p.id} post={p} onClick={() => props.onPick(p)} />) : [0, 1, 2].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}</div>
 }
 
-function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
+function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]; done: (id: string) => void; file: (f: { lap: string; vs: string | null; to: string[]; note: string }) => void; close: () => void }) {
   const [lap, setLap] = useState<LapPost | null>(null), [vs, setVs] = useState<string | null>(props.vs ?? null), [card, setCard] = useState<Attached | null>(null), [spots, setSpots] = useState<Spot[]>([])
-  const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>([]), [whom, setWhom] = useState<Whom>('anyone'), [people, pick] = useState<string[]>([]), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null), key = useRef(requestKey()).current
+  const [ask, write] = useState(''), [corners, setCorners] = useState<number[]>(props.corners ?? []), [whom, setWhom] = useState<Whom>(props.to ? 'drivers' : 'anyone'), [people, pick] = useState<string[]>(props.to ? [props.to] : []), [clubs, setClubs] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null), [busy, hold] = useState(false), [seen, setSeen] = useState<Visibility | null>(null), key = useRef(requestKey()).current
   useEffect(() => { if (props.lap) void api.post(props.lap).then(setLap, () => {}); void myClubs().then((mine) => { setClubs(mine); setClub(mine[0]?.id ?? null) }, () => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
@@ -65,6 +66,7 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; fil
   return (
     <form class="rq" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void go() }}>
       {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
+      {props.to ? <p class="k-meta">Your quickest since, of {dayOf(lap).on}</p> : null}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {ask && !QUESTIONS.includes(ask) ? null : <div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} on={ask === q} onClick={() => write(q)}>{q}</Chip>)}</div>}
       {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to three</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length > 2} onClick={() => setCorners(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= s.levelMs ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
@@ -78,7 +80,8 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; fil
     </form>
   )
 }
-export function openAsk(o: { lap?: string; vs?: string } = {}): Promise<void> {
+/** `to`: whom, by handle, and `corners`: which, where that is known as it opens. */
+export function openAsk(o: { lap?: string; vs?: string; to?: string; corners?: number[] } = {}): Promise<void> {
   let id = '', file: { lap: string; vs: string | null; to: string[]; note: string } | null = null as never
   return openSheet({ title: 'Ask for a review', tall: 0.92 }, (close) => <Ask {...o} close={close} file={(f) => { file = f }} done={(x) => { id = x; close() }} />).then(async () => {
     if (file) await import('../friends/SendFriend').then(async (m) => { const vs = file!.vs && await api.post(file!.vs); return m.openSendFriend(null, { post: await api.post(file!.lap), vs: vs || null, analysis: null, to: file!.to, note: file!.note }) }).catch((e) => toast(lineOf(e), { bad: true }))

@@ -1,5 +1,6 @@
 // What a lap does to others' Activity: a record or a best that was beaten, a goal reached (strive.ts, items.ts have the rules). Laid down when the lap comes, and
 // set right when it goes, is opened, closed, hidden or put into another class.
+import { whoSee } from '../../hears'
 import type { Ctx } from '../../ctx'
 import { rework } from '../../held'
 import { counts, ranks } from '../../see'
@@ -80,5 +81,5 @@ export function told(c: Ctx, p: LapAt): Sql[] {
 export const firsts = async (c: Ctx, author: string): Promise<LapAt[]> => (await c.all<{ id: string; track_id: string; vehicle_class: string; at: number }>(sql`SELECT id, track_id, vehicle_class, MIN(created_at) AS at FROM laps WHERE author_id = ${author} AND kept_by IS NULL GROUP BY track_id, vehicle_class`))
   .map((r) => ({ id: r.id, author, track: r.track_id, vehicleClass: r.vehicle_class, at: r.at }))
 /** Who has something about this lap in their Activity; whom it is about before those who only follow its driver. And who was told in this very question that the driver shared. */
-export const hears = async (c: Ctx, id: string): Promise<string[]> => (await c.all<{ user_id: string }>(sql`SELECT user_id FROM (SELECT * FROM (SELECT user_id, MIN(json_extract(data, '$.followed') IS NOT NULL) AS late FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id)
-  UNION ALL SELECT n.user_id, 1 FROM laps l JOIN news n ON n.key = 'posted:' || l.id AND n.at = ${c.now} WHERE l.id = ${id}) GROUP BY user_id ORDER BY MIN(late) LIMIT 200`)).map((r) => r.user_id)
+export const hears = async (c: Ctx, id: string): Promise<string[]> => whoSee(c, id, (await c.all<{ user_id: string }>(sql`SELECT user_id FROM (SELECT * FROM (SELECT user_id, MIN(json_extract(data, '$.followed') IS NOT NULL) AS late FROM news WHERE json_extract(data, '$.lap') = ${id} OR json_extract(data, '$.by') = ${id} GROUP BY user_id)
+  UNION ALL SELECT n.user_id, 1 FROM laps l JOIN news n ON n.key = 'posted:' || l.id AND n.at = ${c.now} WHERE l.id = ${id}) GROUP BY user_id ORDER BY MIN(late) LIMIT 200`)).map((r) => r.user_id))

@@ -1,5 +1,5 @@
 // What the page of one's own drivers says, and where a review begins (SRV-97.9, SRV-97.10): npm run check -- mine
-import type { BesideRow, MyBest, MyDriver, Thread, Review } from '../community/types'
+import type { BesideRow, MyBest, MyDriver, Thread, Review, ReviewRequest } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { becameSaid, otherOf, saidThere, sinceOf } from '../reviews/since'
@@ -9,7 +9,7 @@ import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
 import { does, withWhom } from './does'
-import { waiting, type Still } from './waiting'
+import { askedBack, waiting, type Still } from './waiting'
 
 let bad = 0
 const same = (is: unknown, should: unknown, what: string): void => { if (JSON.stringify(is) !== JSON.stringify(should)) { bad++; console.log(`FAIL ${what}: ${JSON.stringify(is)}, not ${JSON.stringify(should)}`) } }
@@ -59,6 +59,10 @@ same(waiting([], [t('The soft ones.', {}, { id: 'v', mine: true, at: 13 })], [])
 same(waiting([x('review', true, 14)], [t('Training at ten.', {}, { id: 'w', mine: true, at: 12 })], all_).length, 0, 'nor waits what a review answered since')
 same(waiting([x('ask', false, 12, 'me'), x('ask', true, 3, 'them')], [t('Hm?')]).map((o) => o.says), ['Asked you', 'Asks for your review'], 'the oldest first, and not what waits for them')
 
+{ const D = 864e5, by = (id: string) => ({ id, handle: id, name: id }), v = (id: string, who: string, days: number, ...notes: [string, string, boolean?][]) => ({ id, by: by(who), at: 100 * D - days * D, notes: notes.map(([kind, text, done]) => ({ id: text, kind, text, atM: 1, ...(done ? { done } : {}) })) }), q = (id: string, ...reviews: object[]) => ({ id, reviews }) as unknown as ReviewRequest, now = 100 * D
+  same(askedBack([q('q1', v('a', 'rob', 8, ['try', 'Later'], ['question', 'Which mark?'], ['question', 'Which gear?', true])), q('q2', v('b', 'rob', 20, ['question', 'Older?'])), q('q3', v('c', 'eve', 40, ['question', 'Long ago?'])), q('q4', v('d', 'ida', 9, ['question', 'And you?']))], now).all.map((o) => [o.of, o.text, o.note!.q]), [['ida', 'And you?', 'q4'], ['rob', 'Which mark?', 'q1']], 'what a review asks back: of each reviewer the newest, not what was answered, nor of last season')
+  same([askedBack([q('q3', v('c', 'eve', 40, ['question', 'Long ago?']))], now).left, askedBack([q('q1', v('a', 'rob', 8, ['question', 'So?']))], now, (id) => id === 'rob'), askedBack([q('q1', v('a', 'rob', 8, ['try', 'Later']))], now).left], [true, { left: true, all: [] }, false], 'and what is left out is known, so that nobody reads "nothing"')
+  same([t('“Which mark?” The board.'), t('“Which mark?” The board. Right?')].map(asked), [false, true], 'an answer that quotes the question asks nothing by it') }
 const rows = [1, 2, 9].map((n) => ({ n })), at = (tips: number[], summary = '', chosen?: number, itself: number[] = []) => beginsAt({ tips: [...tips.map((corner) => ({ corner, said: true })), ...itself.map((corner) => ({ corner }))], summary, chosen }, rows)
 same(namedAll('Turn 2, then C9, and T2 again, corner 12', rows), [2, 9], 'the corners words name, each once, and none that is not there')
 same([at([]), at([1]), at([1, 1]), at([1, 2]), at([1], '', 9)], [null, 1, 1, null, 9], 'by the tips, or by what was pressed')
