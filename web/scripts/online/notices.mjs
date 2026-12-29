@@ -30,8 +30,8 @@ async function open(who, [width, height, theme] = VIEWS[0]) {
   p.on('pageerror', (e) => errors.push(String(e)))
   return p
 }
-/** The same place in both sizes and both looks. */
-const look = async (name, who, hash, ready) => { if (!shots) return; for (const v of VIEWS) { const p = await open(who, v); await p.goto(`${BASE}/${hash}`); await ready(p); await p.evaluate((x) => { document.documentElement.dataset.theme = x }, v[2]); await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${name}-${v[0]}-${v[2]}.png` }); await p.context().close() } }
+/** The same place in both sizes and both looks: that it is there, and a picture of it for whoever wants one. */
+const look = async (name, who, hash, ready) => { for (const v of VIEWS) { const p = await open(who, v); await p.goto(`${BASE}/${hash}`); await ready(p); await p.evaluate((x) => { document.documentElement.dataset.theme = x }, v[2]); if (shots) { await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${name}-${v[0]}-${v[2]}.png` }) } await p.context().close() } }
 const button = (p, name, exact = true) => p.getByRole('button', { name, exact })
 try {
   // ---- without an account
