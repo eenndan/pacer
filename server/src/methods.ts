@@ -17,7 +17,7 @@ export const COMMUNITY = {
   beside: { beside: 'reads' },
   drivers: { myPeople: 'reads', myDrivers: 'reads', keepDriver: 'writes' },
   places: { placeReactions: 'reads', reactAt: 'writes', commentsAt: 'reads', threadAt: 'reads', gistAt: 'reads', commentAt: 'writes', reactToComment: 'writes', markAnswered: 'writes' },
-  puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', puzzleDays: 'reads' },
+  puzzle: { waiting: 'reads', puzzle: 'reads', guess: 'writes', answer: 'reads', puzzleDays: 'reads' },
   reviews: { reviews: 'reads', reviewRequest: 'reads', askReview: 'writes', closeReview: 'writes', sendReview: 'writes', changeReview: 'writes', reviewLap: 'writes', noteDone: 'writes', markHelped: 'writes', helped: 'reads' },
   stories: { stories: 'reads', rings: 'reads', row: 'reads', some: 'reads', story: 'reads', addStory: 'writes', removeStory: 'writes', seenStory: 'writes', reactToStory: 'writes', vote: 'writes', highlights: 'reads', putHighlight: 'writes', removeHighlight: 'writes' },
 } as const

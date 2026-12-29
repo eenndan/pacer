@@ -86,6 +86,8 @@ export interface SessionRecord {
   film?: { at: number; by: 'hand' | 'clocks'; mark?: number }
   /** WEB-172: what the driver wrote down of the day (analysis/diary.ts). Private, as the marks are. */
   diary?: import('../analysis/diary').Diary
+  /** SRV-100: who drove it, where that was somebody else: it counts for none of one's own bests, days and next steps. Private, as the diary is. */
+  driver?: string
   /** SRV-103: when it was first opened here, ms: what its page said was not known to anybody before. Absent on an older build's record. */
   first?: number
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
@@ -232,7 +234,7 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}),
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.driver ? { driver: prev.driver } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}),
       ...(prev?.asked ? { asked: prev.asked } : {}), ...(prev && (prev.stale || (r.rules ?? 0) > (prev.rules ?? 0)) ? { stale: 1 as const } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened

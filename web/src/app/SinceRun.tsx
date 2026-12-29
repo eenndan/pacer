@@ -17,12 +17,12 @@ const LOOKED = 4
 export const clockOf = (ms: number): string => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' })
 const lead = (s: Session) => firstOf(s, rowsOf(s), U.mph).lead
 const rest = (): Promise<unknown> => new Promise((ok) => setTimeout(ok))
-export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true; /** Much slower than that, and nobody wrote down why. */ rain?: true }
+export interface Before { says: Says; /** Its record. */ id: string; at: string; /** It was on another day. */ day?: true; /** Much slower than that, and nobody wrote down why. */ rain?: true; /** A coach's word is spoken of. */ told?: true }
 const dayOf = (ms: number): string => new Date(ms).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })
 export async function beforeOf(s: Session, live: () => boolean, wait: () => void): Promise<Before | null> {
   const from = s.stats?.report?.wall ?? 0, day = isoDay(from)
   if (!day) return null
-  const all = await listSessions(), mine = all.find((r) => r.wall === from), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : alike(daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here), mine?.diary)).slice(0, LOOKED)
+  const kept = await listSessions(), mine = kept.find((r) => r.wall === from), all = kept.filter((r) => r.driver === mine?.driver), at_ = store.get().place, ran = runsBefore(all, from, isoDay), here = s.track.name ?? (at_?.s === s ? at_.name : mine && trackAt(mine)), of = (ran.length ? ran : alike(daysBefore(all, from, isoDay).filter((r) => !here || !trackAt(r) || trackAt(r) === here), mine?.diary)).slice(0, LOOKED)
   if (of.length) wait()
   for (const r of of) {
     const then = (await loadCached(r.id))?.session, d = then?.raw?.mediaT
@@ -30,7 +30,7 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     // A camera that still ran as this one began is another kart's.
     if (!then || !d || r.wall + 1000 * (d[d.length - 1] ?? 0) + BREAK_MS > from) continue
     // What the driver wrote down since that day, or else what a coach said, comes before what the app had said: it is what one went out with (SRV-97.24, .25).
-    const day = !ran.length, first = lead(then), plan = day ? await import('./keepNext').then((m) => m.planned(then, s, trackAt(r), r.wall, from)).catch(() => null) : null, told = plan || !day ? null : await import('./toldHere').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null), went = plan ?? told, f = await factsOf(then, s, went && !(plan?.app && plan.n === first?.n) ? { n: went.n, why: '', kind: kindSaid(went.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
+    const day = !ran.length, first = lead(then), plan = day ? await import('./keepNext').then((m) => m.planned(then, s, trackAt(r), r.wall, from)).catch(() => null) : null, told = plan || !day ? null : await import('./keepNext').then((m) => m.toldHere(then, trackAt(r) ?? here ?? null, r.wall, from)).catch(() => null), went = plan ?? told, f = await factsOf(then, s, went && !(plan?.app && plan.n === first?.n) ? { n: went.n, why: '', kind: kindSaid(went.words) } : first, rest), at = day ? dayOf(r.wall) : clockOf(r.wall)
     if (!live()) return null
     // By an older build it is not known when it was first read.
     if (!f) continue
@@ -40,8 +40,8 @@ export async function beforeOf(s: Session, live: () => boolean, wait: () => void
     // In the words it was kept in: what somebody set out to do is what they look for (SRV-100).
     const own = told || !says.advice || !n || was === undefined ? '' : plan ? plan.words : await import('./keepNext').then((m) => m.setOut(then, s, was, from)).catch(() => '')
     if (!live()) return null
-    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, ...(day ? { day } : {}) }
-    return { says: own ? { ...saysOf(x, at, false, day), advice: plan?.by ? `You kept for corner ${n} what ${plan.by} said: “${own}”` : `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(day ? { day } : {}) }
+    if (told && says.advice && n) return { says: { ...saysOf(x, at, false, day), advice: `${told.by} said to begin in corner ${n}${told.words ? `: “${told.words}”${/[.!?…]$/.test(told.words) ? '' : '.'}` : '.'}` }, id: r.id, at, told: true, ...(day ? { day } : {}) }
+    return { says: own ? { ...saysOf(x, at, false, day), advice: plan?.by ? `You kept for corner ${n} what ${plan.by} said: “${own}”` : `You wanted to try in corner ${n}: ${own[0]!.toLowerCase()}${own.slice(1).replace(/[.!]$/, '')}.` } : says, id: r.id, at, ...(plan?.by || told ? { told: true as const } : {}), ...(day ? { day } : {}) }
   }
   return null
 }
@@ -56,7 +56,7 @@ export function SinceRun({ of, s }: { of: Before | 'wait'; s: Session }) {
       {x.advice ? <p class="db-told"><b>{x.advice}</b> {x.came}</p> : null}
       {x.where ? <p class="db-why">{x.where}</p> : null}
       {of.rain ? <><p class="db-why">That is more than a driver loses. Was the track wet?</p><div class="db-sky" role="group" aria-label="Was the track wet?">{(['wet', 'damp', 'dry'] as const).map((k) => <button key={k} type="button" class="k-btn small" onClick={() => void import('../store/weather').then((m) => m.weatherWas(s, k)).catch((e) => console.warn('[weather]', e))}>{{ wet: 'Wet', damp: 'Damp', dry: 'No, dry' }[k]}</button>)}</div></>
-        : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
+        : of.day ? <p class="db-why">On another day the track, the tyres and the weather have a part in it.{of.told ? <> <a href="#/me?progress">All you were told, and what came of it</a></> : null}</p> : <a class="db-day" href={`#/myday/${tokenOf(s)}`}>Your day so far</a>}
     </section>
   )
 }

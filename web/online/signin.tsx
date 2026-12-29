@@ -197,7 +197,6 @@ const FOR: Record<string, string> = {
   'social/joinClub': 'To join the club: then its next dates and its news are on its page, and you can say that you come.',
   'social/follow': 'To follow a driver: then their new laps are on your Home.',
   'social/like': 'A like is from somebody: sign in, and yours is given.', 'social/comment': SENT, 'community/places/commentAt': SENT, 'social/save': 'To save it: then you find it under Me, on any device.',
-  'community/puzzle/guess': 'Your answer is kept: sign in, and you see how it was.',
 }
 async function way(out: boolean, path: string): Promise<boolean | null> {
   const was = owner(), other = (): boolean => { const is = !!was && !!who() && who() !== was; if (is) turnOver(); return is }, s = await state()

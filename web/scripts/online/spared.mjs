@@ -43,11 +43,12 @@ try {
   // The one that has to be measured is, by one file.
   await until(() => held[1][1].page.evaluate(() => Number(localStorage.getItem('pacer.line.slow')) > 0))
   for (const [name, v] of held) ok(`not for ${name}`, await put(v) === 0 && v.asked.filter((q) => LATER.test(q) && !/scan\.worker/.test(q)).length === 0 && v.n(/scan\.worker/) <= (v.cdp ? 2 : 0))
-  // A slow machine on a good line is not a slow line: four old phones at once, their processors six times slower. A hundred small files said it was, here and on GitHub.
-  const old = await Promise.all([1, 2, 3, 4].map(async () => { const v = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false }); await (await v.ctx.newCDPSession(v.page)).send('Emulation.setCPUThrottlingRate', { rate: 6 }); await v.page.goto(`${BASE}/#/tracks`, { timeout: 90_000 }); return v }))
-  const theirs = await Promise.all(old.map((v) => until(() => put(v), 120_000)))
+  // A slow machine on a good line is not a slow line: four old phones, their processors six times slower. A hundred small files said it was, here and on GitHub.
+  // Two at a time, and none open that is done with: with four of them, five other pages and the server on one machine it was the server that was slow, 104 KB in 0.4 to 1.4 s, and rightly said to be (SRV-94: red 2 of 3 after merges).
+  for (const v of [wide, home]) await v.ctx.close()
+  const old = [], theirs = [], anOldPhone = async () => { const v = await visitor({ serviceWorkers: 'allow' }, line, { is: good, app: false }); await (await v.ctx.newCDPSession(v.page)).send('Emulation.setCPUThrottlingRate', { rate: 6 }); await v.page.goto(`${BASE}/#/tracks`, { timeout: 90_000 }); old.push(v); theirs.push(await until(() => put(v), 120_000)) }
+  for (let i = 0; i < 2; i++) { await Promise.all([anOldPhone(), anOldPhone()]); for (const v of old) await v.ctx.close() }
   ok(`and for an old phone on a good line it is (${theirs.filter(Boolean).length} of 4)`, theirs.every(Boolean))
-  for (const v of old) await v.ctx.close()
   const again = await held[1][1].ctx.newPage(); await again.addInitScript(line, { is: good, app: false }); await again.goto(`${BASE}/#/tracks`); await again.getByRole('main').waitFor(); await wait(6000)   // nothing is to come: found slow in these hours, it is not measured again
   ok('nor the next time, in the same hours: it is not even measured', await again.evaluate(() => window.__put || performance.getEntriesByType('resource').some((e) => /scan\.worker/.test(e.name))) === false); await again.close()
   // But for four hours: who was at a track then is at home now.
@@ -65,7 +66,7 @@ try {
   ok('where a recording is opened its reader comes on any line, and nothing else', await until(() => own.n(/scan\.worker/)) && (await wait(1500), await put(own)) === 0 && !own.n(/\/demo[\w.-]*\.bin/))
   await held[0][1].go('#/analyse')
   ok('from another page of the app too', await until(() => held[0][1].n(/scan\.worker/)) && await put(held[0][1]) === 0)
-  for (const v of [wide, home, own, ...held.map(([, x]) => x)]) await v.ctx.close()
+  for (const v of [own, ...held.map(([, x]) => x)]) await v.ctx.close()
 
   // ---- What a lap asks.
   const v = await visitor(), other = await visitor(), feed = (await v.ask('social/feed')).items.filter((p) => p.author.id !== v.me?.id), [a, b] = feed.map((p) => p.id)

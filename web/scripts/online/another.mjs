@@ -170,7 +170,7 @@ try {
   await sheet.getByText('was shut by our staff').waitFor()
   await shot('4-no-new-one')
   ok('and no new one is made with the same address', (await ask('social/me')).value === null)
-} catch (e) { ok(String(e).split('\n').slice(0, 4).join(' '), false); await shot('failed') }
+} catch (e) { ok(String(e).split('\n').slice(0, 16).join(' '), false); await shot('failed') }
 ok(`no error in the page ${errors.join(' | ')}`, !errors.length)
 await browser.close()
 process.exit(bad ? 1 : 0)
