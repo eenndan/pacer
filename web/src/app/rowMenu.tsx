@@ -91,7 +91,7 @@ export async function count(s: Session, of: Lap | readonly Lap[], yes: boolean):
     const t = document.querySelector('.laps table')
     focusBack(t, t)   // its row goes, and with it the button that was pressed
     // Pressed in a line that says of which laps the page is (DayLine.tsx), it goes once that is drawn anew: to what stands there then (SRV-103).
-    if (line) requestAnimationFrame(() => setTimeout(() => focusBack(document.querySelector(`${line} .db-day-line button`) ?? document.querySelector(`${line} .db-x`) ?? t)))
+    if (line) queueMicrotask(() => focusBack(document.querySelector(`${line} .db-day-line button`) ?? document.querySelector(`${line} .db-x`) ?? t))
     toast(yes ? `${Name} ${one ? 'counts' : 'count'} again` : `${Name} ${one ? "doesn't" : "don't"} count any more`, yes ? {} : { ms: 10000, action: { label: 'Undo', run: () => { const now = s.laps.filter((x) => n.has(x.n)); if (now.length) void count(s, now, true) } } })
   })
 }
