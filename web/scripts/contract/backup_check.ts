@@ -7,6 +7,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { PlainMark } from '../../src/compare/plain'
 import type { Kept } from '../../src/compare/plainKept'
 
@@ -81,7 +82,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   for (const k of ['days', 'club-days', 'club-corners', 'club-notes', 'club-covers', 'duels']) { const v = JSON.stringify(KEPT[k]); if (went(KEPT[k] as object) !== v.replace(/"[qt]"/, '"q2"').replace('"q~', '"q2~')) fail(`${k}: not at the track that is here`) }
   if (!days.day.startsWith('q~') || went(KEPT['club-guests'] as object) !== JSON.stringify(KEPT['club-guests'])) fail('a record with no track is changed')
   if (shaped({ c: 'later-kind', v: {} }, by) !== undefined || shaped({ c: '__proto__', v: {} }, by) !== null) fail('a collection nobody knows')
-  const used = new Set(readdirSync(new URL('../../src', import.meta.url).pathname, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => { const s = readFileSync(join(new URL('../../src', import.meta.url).pathname, f), 'utf8'); return [...s.matchAll(/\bcollection<.*?>\(('[a-z-]+'|[A-Z]+)\)/g)].map(([, n]) => (n!.startsWith("'") ? n!.slice(1, -1) : new RegExp(`${n} = '([a-z-]+)'`).exec(s)![1]!)) }))
+  const used = new Set(readdirSync(fileURLToPath(new URL('../../src', import.meta.url)), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => { const s = readFileSync(join(fileURLToPath(new URL('../../src', import.meta.url)), f), 'utf8'); return [...s.matchAll(/\bcollection<.*?>\(('[a-z-]+'|[A-Z]+)\)/g)].map(([, n]) => (n!.startsWith("'") ? n!.slice(1, -1) : new RegExp(`${n} = '([a-z-]+)'`).exec(s)![1]!)) }))
   // Which badges are hidden says nobody's `by`, so no backup has it.
   for (const c of used) if (c !== 'badge-off' && !SHAPES[c]) fail(`${c}: the community keeps it and a restore does not know its shape (community/shape.ts)`)
   if (used.size < 20) fail(`only ${used.size} collections found in the source`)
@@ -114,7 +115,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   for (const [what, got, want] of [['none here', does(h, []), `${one.name}  0`], ['the same here', does(h, [one]), '  0'], ['others here', does(h, [moved]), ' the marks on a video without telemetry 0'], ["the backup's taken", does(h, [moved], true), `${one.name} the marks on a video without telemetry 0`], ['no room', does(h, Array.from({ length: MOST }, (_, i) => more(i))), '  1']]) if (got !== want) fail(`marks on a video, ${what}: '${got}' and not '${want}'`)
 }
 
-const src = new URL('../../src', import.meta.url).pathname, kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)
+const src = fileURLToPath(new URL('../../src', import.meta.url)), kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)
 for (const [f, s] of files) {
   for (const [, arg] of s.matchAll(/(?:local|session)Storage\.setItem\(([^,]+),/g)) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)

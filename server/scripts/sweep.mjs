@@ -4,11 +4,12 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { mp4 } from './files.mjs'
 import { own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
-const DAY = 864e5, dir = mkdtempSync(join(tmpdir(), 'pacer-sweep-')), state = join(dir, 'state'), made = spawnSync(process.execPath, [new URL('many.mjs', import.meta.url).pathname, '--state', state, '--people', '100', '--laps', '300', '--tracks', '5'], { encoding: 'utf8' })
+const DAY = 864e5, dir = mkdtempSync(join(tmpdir(), 'pacer-sweep-')), state = join(dir, 'state'), made = spawnSync(process.execPath, [fileURLToPath(new URL('many.mjs', import.meta.url)), '--state', state, '--people', '100', '--laps', '300', '--tracks', '5'], { encoding: 'utf8' })
 if (made.status) throw new Error(made.stderr)
 const server = await own(state), rest = (ms) => new Promise((r) => setTimeout(r, ms)), on = (file, t, a) => { const db = open(file); try { return /^\s*SELECT/i.test(t) ? db.prepare(t).all(...a) : db.prepare(t).run(...a) } finally { db.close() } }
 const sql = (t, ...a) => on(databaseAt(state), t, a), r2 = join(state, 'v3/r2'), bucket = (t, ...a) => { const at = join(r2, 'miniflare-R2BucketObject'); return on(readdirSync(at).filter((x) => x.endsWith('.sqlite')).map((x) => join(at, x)).find((x) => tables(x).includes('_mf_objects')), t, a) }

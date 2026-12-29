@@ -102,7 +102,7 @@ try {
   await go('#/library'); await page.locator('.lib-dots').first().waitFor()
   await go(`#/messages/${thread.id}`); await box().fill('half a message, of the new one'); await wait(1000)
   // An app from before SRV-102 has half a comment only for as long as the page is open: that one goes. This one keeps it.
-  await go(`#/lap/${his.id}`); await word().fill('half a comment, of the new one'); await page.reload()
+  await go(`#/lap/${his.id}?talk`); await word().fill('half a comment, of the new one'); await page.reload()
   const half = () => until(async () => await word().inputValue() === 'half a comment, of the new one')
   ok('half a comment is there after the page is loaded anew', await half())
 

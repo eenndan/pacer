@@ -4,9 +4,10 @@
 import { fork } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 
-const web = new URL('../..', import.meta.url).pathname, here = join(web, 'scripts/reference')
+const web = fileURLToPath(new URL('../..', import.meta.url)), here = join(web, 'scripts/reference')
 /** Modules of src/, by what stands in their place. */
 const instead = (map) => {
   const to = new Map(Object.entries(map).map(([a, b]) => [join(web, 'src', a), join(here, b)]))
