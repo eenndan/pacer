@@ -24,7 +24,7 @@ import { Heading, Later, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
 import { Choose, First, More } from '../reviews/Answer'
 import type { Draft } from '../reviews/drafts'
-import { named } from '../reviews/facts'
+import { ADVICE, named } from '../reviews/facts'
 import { Stage, type StageHandle } from '../reviews/Stage'
 import { reducedMotion } from '../kit/theme'
 import { readAsked } from '../reviews/mine'
@@ -41,7 +41,7 @@ async function unasked(id: string): Promise<ReviewRequest> {
   const lap = await api.post(id.slice(OF.length))
   if (lap.mine) throw new Error('That is your own lap.')
   // Asked for after all, or written already: that one is meant, and no second beside it.
-  const had = (await readAsked()).filter((q) => q.lap.id === lap.id), one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
+  const had = (await readAsked()).filter((q) => q.lap.id === lap.id && !(q.offered && q.reviews.some((v) => v.id.includes(ADVICE)))) /* a comment that was kept is no whole one */, one = had.find((q) => q.offered) ?? had.find((q) => q.state !== 'closed')
   if (one) return one
   if (lap.commentsFor) throw new Error("This driver doesn't take reviews from everyone.")
   return { id, lap, ask: '', corners: [], to: {}, at: lap.createdAt, state: 'open', reviews: [], offered: true }
@@ -87,7 +87,7 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
   const head = <>
     {own && import.meta.env.VITE_ONLINE ? <p class="k-meta rv-went" ref={went} tabIndex={-1}><Icon name="check" size={16} />Sent to {q.lap.author.name}. {q.offered ? 'Nobody else reads it.' : q.to.users?.some((u) => u.id === me) ? 'It stands in your messages with them.' : 'New reviews show in their Activity.'}</p> : null}
     {!q.mine && may ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-    {q.reviews.length ? <Later load={next} with={{ q }} quiet /> : null}
+    {q.reviews.length ? <div class="rv-since" data-held={(!!q.after && !error) || undefined}><Later load={next} with={{ q }} quiet /></div> : null}
     {answers.length > 1 ? <Choose all={answers} on={open!.id} pick={pick} /> : null}
     {with_ ? <First key={open!.id} {...with_} /> : null}
   </>, tabs = may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={(m) => { go(m); itself(true) /* the corner that is lit is another's, who answered */ }} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null
@@ -111,15 +111,13 @@ function One(props: { q: ReviewRequest; me: string; /** One came for that note (
         {phone && (tabs || with_ || q.after) ? <div key="head" class="rv-head">{tabs}{writing ? null : head}</div> : null}
         <div key="films" class="rv-stage" ref={films}>{error ? <Empty title={error} icon="warning-circle" /> : laps ? <Stage laps={laps} window={window_} lit={lit} pins={pins} fold={phone && !writing && !!open} says={phone && here ? <p class="rv-says"><b>{lit === null ? `${Math.round(here.atM)} m` : `C${lit}`}</b> {here.text}</p> : null} onCorner={show} onAt={() => {}} onWindow={(w) => { zoom(w); const r = laps.rows.find((x) => Math.abs(x.enter - w[0]) < 1e-4 && Math.abs(x.exit - w[1]) < 1e-4); if (r) { light(r.n); itself(false) } }} handle={stage} /> : <Skeleton ratio="16 / 9" radius={18} />}</div>
         <aside key="side" class="rv-side">
-          {laps ? <>
-            {phone ? null : tabs}
-            {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
-            {writing ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
-            {writing ? <Later key={right?.id ?? 'new'} load={write} with={{ q, laps, lit, stage, ...(right ? { was: right, onLeave: () => { put_(null); show(open?.first ?? null) } } : {}), chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: (sent?: ReviewRequest) => { if (sent && q.id.startsWith(OF)) return location.replace(to.review(sent.id)); sent_.current = !right; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent_.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; put_(null); go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : <>
-              {phone ? null : head}
-              {with_ ? <More {...with_} /> : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
-            </>}
-          </> : <>{phone || writing ? null : head}{with_ && !writing ? <More {...with_} /> : null /* where the laps cannot be read at all the words are what there is */}{error ? null : <Skeleton h={420} radius={18} />}</>}
+          {/* One tree before the laps and after them: as two, the words were drawn anew in another place as these came, and what was under a finger or had the focus was gone (SRV-104). */}
+          {phone ? null : tabs}
+          {/* Under the films on a phone: over them it pushed them out of sight, and away from under a finger as it came. */}
+          {writing && laps ? <Later load={way} with={{ q, me }} hold={<Skeleton h="4.5rem" radius={18} />} /> : null}
+          {phone || writing ? null : head}
+          {writing || !with_ ? null : <More {...with_} /> /* where the laps cannot be read at all the words are what there is */}
+          {!laps ? (error ? null : <Skeleton h={420} radius={18} />) : writing ? <Later key={right?.id ?? 'new'} load={write} with={{ q, laps, lit, stage, ...(right ? { was: right, onLeave: () => { put_(null); show(open?.first ?? null) } } : {}), chosen: !auto, onLit: (n: number | null, by = false) => { light(n); itself(by) }, onDraft: setDraft, onSent: (sent?: ReviewRequest) => { if (sent && q.id.startsWith(OF)) return location.replace(to.review(sent.id)); sent_.current = !right; for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { sent_.current = false }, { once: true, capture: true }) /* gone on to something else meanwhile */; put_(null); go('read'); pick(null); show(null) } }} hold={<Skeleton h={420} radius={18} />} /> : with_ ? null : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
         </aside>
       </div>
     </div>

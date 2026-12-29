@@ -55,7 +55,7 @@ export function First(props: AnswerProps) {
       {props.own && became(q, v) ? <p class="k-meta ra-became">{became(q, v)}</p> : v.helped && !q.mine ? <p class="ra-helped"><Icon name="heart" size={16} fill />{q.lap.author.name} says it helped</p> : null}
       {v.summary ? <p class="ra-sum">{v.summary}</p> : null}
       {v.spoken ? <Later load={voice} with={{ id: v.id, ...v.spoken }} /> : null}
-      <div class="ra-first">
+      <div class="ra-first" data-late={props.late || quick === undefined ? (q.mine ? 'own' : 'other') : undefined}>
         <button type="button" class="ra-first-go" aria-label={`Play C${v.first} on the film`} disabled={props.late} onClick={() => props.onPlay({ corner: v.first })}><span class="ra-first-c">C{v.first}</span><b>Work on this first</b><Icon name="play" size={24} fill /></button>
         {said.map((n) => <div key={n.id} class="ra-first-w"><p>{n.text}</p><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>)}
         <Facts row={q.vs ? row : undefined} who={`${whoOf(laps)}${q.after ? ', on the lap asked about' : ''}`} />
@@ -82,7 +82,7 @@ export function More(props: AnswerProps) {
           return (
             <li key={n.id} class={`rn-one ${n.done && (q.mine || props.own) ? 'done' : ''} ${c && c.n === props.lit ? 'lit' : ''}`}>
               <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{placed(n.atM, c, laps.lengthM)}<Icon name="play" size={14} fill /></button>
-              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} /><Tick n={n} q={q} v={v} laps={laps} own={props.own} /></div>
+              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={q.vs ? c : undefined} who={whoOf(laps)} />{props.late && n.kind === 'try' ? null /* it may yet go up to the corner to begin with */ : <Tick n={n} q={q} v={v} laps={laps} own={props.own} />}</div>
             </li>
           )
         })}

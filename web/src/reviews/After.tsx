@@ -1,5 +1,4 @@
 // What became of it (WEB-220): the asker's quickest lap since, against the one it was about, over the lap and in the corners that were named (SRV-97.8).
-import { LANG } from '../kit/lang'
 import { useEffect, useState } from 'preact/hooks'
 import { factsOf, type Facts as Pair } from '../community/facts'
 import { lapsOf } from '../community/reader'
@@ -9,6 +8,7 @@ import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
+import { dayOf } from '../social/dayOf'
 import { thanSaid } from '../social/quicker'
 import { to } from '../social/routes'
 import { chartOf } from '../social/strive'
@@ -40,7 +40,7 @@ export default function After(props: { q: ReviewRequest }) {
   return (
     <section class="rb" aria-label="Did it work?">
       <h2 class="k-head">Did it work?</h2>
-      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {new Date(is.droveOn ? `${is.droveOn}T12:00` : is.createdAt).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap{was.id === q.lap.id ? '' : `, beside ${new Date(was.droveOn ? `${was.droveOn}T12:00` : was.createdAt).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}: the lap asked about was driven in the ${q.lap.conditions.toLowerCase()}`}.</p>
+      <p>{q.mine ? 'Your' : `${q.lap.author.name}’s`} quickest here since, {is.droveOn ? 'on' : 'shared'} {dayOf(is).on}: <b>{thanSaid(is.lapTimeS - was.lapTimeS, lapLevel(is, was))}</b> over the lap{was.id === q.lap.id ? '' : `, beside ${dayOf(was).on}: the lap asked about was driven in the ${q.lap.conditions.toLowerCase()}`}.</p>
       <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{((x) => x[0]!.toUpperCase() + x.slice(1))(gapSaid(r))}</span></li> })}</ul>
       {/* A lap a third of a second quicker over "C8: too close to tell" left three of three not knowing what that says of the advice. */}
       {rows.length && rows.every((r) => Math.abs(r.dMs) < r.levelMs) && was.lapTimeS - is.lapTimeS >= lapLevel(is, was) ? <p class="k-meta">So the time came from elsewhere on the lap, as far as GPS can tell.</p> : null}

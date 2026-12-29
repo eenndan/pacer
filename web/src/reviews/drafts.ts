@@ -12,8 +12,6 @@ const timers = new Map<string, { t: number; now: () => void }>()
 export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(id)?.t); timers.delete(id); return kept.remove(id) }
 // Reloaded or closed right after a word, or while a slow computer still sends it: what waits is written now (WEB-280).
 addEventListener('pagehide', () => { for (const { now } of [...timers.values()]) now() })
-/** One note more, before the page of it is open. */
-export const begin = (id: string, n: Omit<NoteDraft, 'key'>): Promise<unknown> => kept.change(id, (was) => ({ ...(was ?? { id, ...NONE }), notes: [...(was?.notes ?? []), { key: crypto.randomUUID(), ...n }] }))
 /** `drafted`: which requests have one, for the board. */
 export const drafted = async (): Promise<Set<string>> => new Set((await kept.list()).map((d) => d.id))
 /** The draft of a change: of that version alone, or one that was begun before would write over a newer one. */
