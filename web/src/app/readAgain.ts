@@ -74,7 +74,7 @@ export async function readAgain(o: Older): Promise<string | null> {
   const rec = await saveNewer(now, files)
   if (!rec) return "It couldn't be kept. It stays as it was."
   const { name } = was.track
-  if (name && name !== now.track.name) await import('../store/pbs').then((m) => m.leavePb(now, name, rec.id, rec.date)).catch((e) => console.warn('[newer] its best stays:', e))
+  if (name && name !== now.track.name) await import('../store/pbs').then((m) => m.leavePb(rec, name)).catch((e) => console.warn('[newer] its best stays:', e))
   if (was.corners) await import('./keepNext').then((k) => k.moved(now, was.corners!)).catch((e) => console.warn('[newer] what was kept for the next session has its old place:', e))
   if (store.get().session !== was) return null
   await openAgain(rec)
