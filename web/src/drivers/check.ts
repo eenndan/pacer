@@ -2,7 +2,7 @@
 import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
-import { across, becameSaid, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
+import { across, againstSaid, becameSaid, dated, daysIn, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
 import type { LapPost } from '../social/contracts'
 import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
@@ -54,6 +54,9 @@ same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2
     ['no gain there in 3 dry days since', '0.09 s quicker on the whole; GPS can tell from 0.15 s there.', 'none'], ['no gain there in 4 dry days since', '0.04 s slower on the whole; GPS can tell from 0.15 s there.', 'none'], ['0.15 s quicker there since', '', 'moved']], 'not sure says from how much on it is and what would make it so; from the third day on nothing came of it')
   const over = (...d: number[]) => { const v = verdictOf(d.map((x) => day('', x)))!; return [v.dMs, becameSaid({ since: true, n: d.length, row: v }).state] }
   same([over(-120, -120, -120), over(-300, -20, -190), over(-20, -30, -300, -290), over(-20, 10, -40), over(-200, -10, -210), over(-160, 40)], [[-120, 'moved'], [-170, 'moved'], [-295, 'moved'], [-17, 'none'], [-140, 'moved'], [-60, 'unsure']], 'three small gains are one, what came late is not hidden by the first weeks, and no gain rests on all the days')
+  same([daysIn([day('a', -300), day('b', -300), day('c', -300)]), daysIn([day('a', -120), day('b', -120), day('c', -120)]), daysIn([day('a', -300)]), daysIn([])], [2, 3, 1, 0], 'how many days the figure is of goes with the verdict')
+  same([againstSaid({ n: 1, today: true, sky: 'Dry', was: '1 Dec', by: 'Robin' }), againstSaid({ n: 2, today: true, sky: 'Dry', was: '1 Dec' }), againstSaid({ n: 1, today: false, sky: 'Dry', was: '1 Dec' }), dated('Today against your lap of 1 Dec.', '8 Dec'), dated('It was wet today, which says nothing of it.', '8 Dec')],
+    ['Today against your lap of 1 Dec, which Robin began with.', 'Your last 2 dry days here against your lap of 1 Dec.', 'Your last dry day here against your lap of 1 Dec.', 'On 8 Dec against your lap of 1 Dec.', 'It was wet on 8 Dec, which says nothing of it.'], 'a figure says what it is held against, and on another day which day it was')
   same([gapSaid({ dMs: -149, levelMs: 149.5 }), gapSaid({ dMs: 0, levelMs: 140 }), gapSaid({ dMs: 160, levelMs: 150 })].map(plain), ['0.14 s quicker, not sure: GPS can tell from 0.15 s there', 'as quick as before, not sure: GPS can tell from 0.14 s there', '0.16 s slower'], 'what is not sure is cut and not rounded')
   same([turned([day('8 Dec', -200), day('22 Dec', -10)]), turned([day('8 Dec', -200), day('22 Dec', -210), day('29 Dec', -190)]), turned([day('8 Dec', -100), day('22 Dec', -300)], ['other tyres']), turned([day('8 Dec', -200)]), turned([])].map(plain),
     ['Until 8 Dec it was said to be quicker: 0.20 s quicker that day, and 0.01 s quicker on 22 Dec.', '', 'Until 8 Dec it was not sure: 0.10 s quicker that day, and 0.30 s quicker on 22 Dec, with other tyres.', '', ''], 'a verdict that turns says why, one that stays does not') }
