@@ -7,8 +7,8 @@ import type ClubDays from './raceList'
 const LONG = 6e3, load = () => import('./raceList')
 /** Its head and one line, which who runs the club always has there: what stands under it stays where it is (SRV-101). */
 export function Races(props: ComponentProps<typeof ClubDays>) {
-  // What stands below waits for these days, but not for ever: not for a part that did not load, nor for an answer that takes longer than this.
-  useEffect(() => { const { there } = props; if (!there) return; const end = setTimeout(there, LONG); load().catch(there); return () => clearTimeout(end) }, [props.club.id])
+  // What stands below waits for these days, but not for ever: not for a part that did not load, nor for an answer that takes longer than this. Gone and back (another tab, Edit), they are waited for again.
+  useEffect(() => { const { there } = props; if (!there) return; const on = () => there(true), end = setTimeout(on, LONG); load().catch(on); return () => { clearTimeout(end); there(false) } }, [props.club.id, !props.there])
   return <Later load={load} with={props} quiet={!props.club.mine} hold={props.club.mine ? <div style={{ height: '84px' }} aria-hidden="true" /> : undefined} />
 }
 const one = () => import('./raceOf')

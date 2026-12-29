@@ -1,5 +1,5 @@
 // The days of a club (SRV-98), races and days at a track in one list: the last one with who won it, what is to come, and where one begins. They stood side by side as "Race days" and "Track days", with two winners for one Monday.
-import { useLayoutEffect, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../src/app/format'
 import { groundsOf, type Day, type Here } from '../src/clubs/data'
 import { DayForm } from '../src/clubs/Forms'
@@ -68,16 +68,18 @@ const lapsText = (d: Day, me: string): string => { const first = d.laps[0]?.post
 const Posted = ({ club, d, me }: { club: string; d: Day; me: string }) => <a class="rd-posted" href={to.clubDay(club, d.key)}><Icon name="video-camera" size={18} /><span><b>Laps posted {d.from === d.to ? 'that day' : daysText(d.from, d.to)}</b><span class="k-meta">{d.title ?? d.trackName}: {lapsText(d, me)}{d.conditions === 'Dry' ? '' : ` · ${d.conditions}`} · not the race</span></span><Icon name="caret-right" size={18} /></a>
 
 /** `now`: the last day there was and what is to come; else all of them. */
-export default function ClubDays({ club, me, is, now, wrong, again, there }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: () => void }) {
+export default function ClubDays({ club, me, is, now, wrong, again, there }: { club: ClubTop; me: string; is: { h: Here; days: Day[] } | null; now?: boolean; /** What went wrong with the days, where nothing else on the page says so. */ wrong?: string | null; again?: () => void; /** All of it is drawn that will be: what stands below it comes now, and is not pushed away from under a thumb. */ there?: (is: boolean) => void }) {
   const list = useLive(() => racesOf(club.id), [club.id], ['races']), [more, add] = useState<{ items: RaceHead[]; next: string | null } | null>(null), [many, all] = useState(8), [season, whole_] = useState(false), today = isoOf(Date.now())
   const had = [...(list.data?.items ?? []), ...(more?.items ?? [])], races = [...(list.data?.ahead ?? []), ...had], next = more ? more.next : list.data?.next ?? null
   // What is planned stays to come until two have a lap of it, on its last day too.
   const items = itemsOf(races, is?.days ?? []), comes = (x: Item): boolean => x.on > today || (!x.race && x.on === today && x.days.every((d) => d.laps.length < 2)), ahead = items.filter(comes).reverse(), past = items.filter((x) => !comes(x)), last = past.find((x) => x.race || x.days.some((d) => d.laps.length > 1))
   // No further back than the races that are known by now: a day beyond them would stand there as if no race had been between.
   const till = next ? had.at(-1)?.on ?? '' : '', shown = past.filter((x) => x.on >= till), further = (): void => { all(many + 8); if (next && many + 8 > shown.length) void racesOf(club.id, next).then((p) => add((was) => ({ items: [...(was?.items ?? []), ...p.items], next: p.next })), oops) }
-  const came = useAsync(async () => { const r = last?.race; if (r) await fetchRace(r.id).catch(() => {}); return { of: r?.id, race: r ? seen(r.id)?.race ?? null : null } }, [last?.race?.id, list.data], 'still').data, race = came?.of === last?.race?.id ? came?.race ?? null : null
-  const settled = !!(list.data || list.error) && !!(is || wrong) && came?.of === last?.race?.id && !!came
-  useLayoutEffect(() => { if (settled) there?.() }, [settled])
+  const now_ = useAsync(async () => { const r = last?.race; if (r) await fetchRace(r.id).catch(() => {}); return { of: r?.id, race: r ? seen(r.id)?.race ?? null : null } }, [last?.race?.id, list.data], 'still').data, kept = useRef(now_), came = now_ ?? kept.current   // while it is asked again the places stay, and what stands below them
+  if (now_) kept.current = now_
+  const [drawn, draw] = useState(''), race = came?.of === last?.race?.id ? came?.race ?? null : null
+  const settled = !!(list.data || list.error) && !!(is || wrong) && came?.of === last?.race?.id && !!came && (!last || !!last.race || drawn === last.on || !is)
+  useLayoutEffect(() => { if (settled) there?.(true) }, [settled])
   const begin = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New day' }, (close) => (club.mine ? <Which club={club} h={is?.h ?? null} close={close} /> : is ? <DayForm h={is.h} close={close} /> : null))) }
   if (!list.data && !list.error && !club.mine) return null
   const ever = is && groundsOf(is.h).find((w) => w.drivers > 1), none = <div class="rd-tell"><p class="k-meta">{club.mine ? 'No day yet. A race with karts, heats and results, typed or pasted, without the internet too; or a day at a track.' : 'No day yet. Two of you who post a lap at one track on one day make one.'}</p>{club.mine ? null : <button type="button" class="k-btn small" onClick={shareALap}>Post a lap</button>}</div>
@@ -104,7 +106,7 @@ export default function ClubDays({ club, me, is, now, wrong, again, there }: { c
           <span><b>{last.race.title}</b><span class="k-meta">{daysText(last.on, last.on)}{race ? ` · ${plural(race.drivers.length, 'driver')} · ${plural(race.heats.length, 'heat')}` : ''} · {last.race.final ? 'Final' : 'Not final yet'}</span></span>
           {top.length ? <ol>{top.map((x) => place(x, x.d.id === own?.id ? 'You' : x.d.name || `Kart ${x.d.kart}`))}{mine && mine.place > 3 ? place(mine, 'You') : null}</ol> : null}
           <Icon name="caret-right" size={20} />
-        </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div> : last && is ? <Result h={is.h} days={last.days} /> : null}
+        </a>{last.days.map((d) => <Posted key={d.key} club={club.id} d={d} me={me} />)}</div> : last && is ? <Result h={is.h} days={last.days} there={() => draw(last.on)} /> : null}
         {coming}
         {!last && !ahead.length && list.data && (is || club.mine) ? none : null}
         {whole}

@@ -37,14 +37,22 @@ try {
   await boss.page.waitForTimeout(800)
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
   // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
-  const old = `rc-told-${salt}-aaaaaa`; let late = 0
-  for (const [what, path] of [['the races', 'more/races/of'], ['the days', 'more/clubs/days'], ['the last race', 'more/races/at']]) {
-    if (path === 'more/races/at') await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: new Date(Date.now() - 864e5).toISOString().slice(0, 10), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
-    late = 0; await boss.go('#/clubs'); await boss.page.route(`**/api/${path}`, async (r) => { late++; await new Promise((ok_) => setTimeout(ok_, 1500)); await r.continue().catch(() => {}) }); await boss.go(`#/club/${club.id}`)
-    const seen = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) seen.push(Math.round(b.y)); await boss.page.waitForTimeout(100) }
-    ok(`${what} come late: it is there, and stays where it is`, late && seen.length > 3 && Math.max(...seen) - Math.min(...seen) < 30, `asked ${late}: ${seen.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
+  const old = `rc-told-${salt}-aaaaaa`, iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), here = `#/club/${club.id}`
+  const still = async (what, path, open) => {
+    let late = 0
+    await boss.page.route(`**/api/${path}`, async (r) => { late++; await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}) }); await open()
+    const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
+    ok(`${what} late: it is there, and stays where it is`, late && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${late}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
   }
-  await boss.ask('more/races/drop', old)
+  const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
+  await still('the races', 'more/races/of', fresh)
+  await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
+  await still('the days', 'more/clubs/days', fresh)
+  await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: iso(-1), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
+  await still('the last race', 'more/races/at', fresh)
+  await still('back from Results, the races', 'more/races/of', async () => { await part('Results'); await boss.page.waitForTimeout(300); await part('Now') })
+  await still('something of a race is new, and its places', 'more/races/at', () => boss.page.evaluate(() => new BroadcastChannel('pacer.community').postMessage(['races'])))
+  await boss.ask('more/races/drop', old); for (const d of await boss.ask('more/clubs/days', club.id)) await boss.ask('more/clubs/drop', d.id)
   // One that never comes takes the news with it for a while only.
   await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
   ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
