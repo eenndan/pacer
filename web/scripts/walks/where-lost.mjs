@@ -86,7 +86,10 @@ export default {
       await go(`?social-as=velvet_vole#/compare/${pair}`)
       await page.locator('.cs-most').waitFor()
       const [most, h, w] = [flat(await page.locator('.cs-most > button > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
-      expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
+      // The film says what to do, in the same corner as what stands under it (SRV-104.52); where the most is lost, the list.
+      await page.locator('.cs-loss li').first().waitFor()
+      const first = flat(await page.locator('.cs-loss li .what b').first().innerText()).replace(' – ', ' to ')
+      expect(most.startsWith(`${head.replace('Try in', 'In')}: `) && / 0\.\d\d s lost$/.test(most) && first === film && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
       expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
     }
     step('nowhere')
