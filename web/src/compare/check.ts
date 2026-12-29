@@ -34,7 +34,7 @@ import type { Corner } from '../store/card'
 import { focused } from '../store/focused'
 import { titleOf } from '../analyses/model'
 import { nameIn } from './names'
-import { didAt, noneAt, noneIn, beginAt, startAt, tryAt, whereAt } from './toTry'
+import { aheadAt, alongAt, didAt, howAt, noneAt, noneIn, beginAt, startAt, tryAt, whereAt } from './toTry'
 import { factsIn, starters } from '../reviews/facts'
 import { type CornerRow, comparedOf } from '../social/learn'
 import { factsOf } from '../social/lesson'
@@ -243,7 +243,7 @@ eq('more won back in one place than over the rest, and what went elsewhere', [su
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back over the rest of the lap.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
-eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
+eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap, C3.'])
 { // The third to look at when every part is level (WEB-272), whichever way it goes; none where GPS cannot tell.
   const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
   eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
@@ -292,7 +292,7 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   eq('...not by little, than one of them, lost again on the way out, on the way, by another clock, with no GPS', [named([[0, -150, 0, 0, 0, 0, 0]]), named([[0, -340, 0, 0, 0, 0, 0]], [none, [0, -300, 0, 0, 0, 0, 0]]), named([[0, -340, 300, 0, 0, 0, 0]]), named([[0, 0, -340, 0, 0, 0, 0]]), named([[0, -340, 0, 0, 0, 0, 0]], undefined, 1), named([[0, null, 0, 0, 0, 0, 0]])], [null, null, null, null, null, null])
   eq('usually, a corner and out of it; and quicker', [says([1, 2, 3, 4].map((v) => [0, 200 + v, 90, 0, 0, -300, 0])), opens(usually(a, [1, 2, 3, 4].map(() => lapIn([0, -300, 0, 0, 0, 0, 0])))), opens(null)], [[['C1 and out of it', 293, 4, 4], ['C3', -300, 4, 4]], 'lap', 'lap'])
 }
-eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
+eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap, C3.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
 const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
@@ -323,6 +323,14 @@ eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind
   eq('why there is nothing to try', [noneAt(lost, corner(lost), 0, 1), noneAt({ ...lost, parts: lost.parts.map((p) => ({ ...p, level: [0, 500] })) }, corner(lost), 1, 0), noneAt(gone, corner(gone), 1, 0)].map((x) => x.replace(/0\.\d\d/, 'x')), ['You are x s quicker here.', 'Level here, as far as GPS can tell.', 'GPS says nothing certain here.'])
   { const slow = (exit: number, next: number) => { const a = typed([none, [0, 20, next, 0, 0, 0, 0]], [[{ exit: 16 }], [{ exit }]]); return noneAt(a, corner(a), 1, 0) }   // SRV-104.32: level in the corner, and the way after it lost
     eq('...and what is lost right after it', [slow(13, 200), slow(16, 200), slow(13, 20)], ['Carry 11 km/h more at the exit: 58 km/h. Level in C1 itself, but you lose 0.20 s right after it.', 'Level in C1 itself, as far as GPS can tell, but you lose 0.20 s right after it.', 'Level here, as far as GPS can tell.']) }
+  { // SRV-104.34: what is lost through several corners, each level by itself, and what is alike in them; not where one of them goes the other way.
+    const by = (exit: number[]) => typed([none, [0, 90, 10, 90, 10, 90, 0]], [[{ exit: 18.8 }, { exit: 18.8 }, { exit: 18.8 }], exit.map((x) => ({ exit: x }))]), a = by([18, 18.1, 18]), b = by([18, 18.1, 19.2])
+    eq('what they do otherwise all through it', [howAt(a, [0, 1], 1, 0), howAt(b, [0, 1], 1, 0), howAt(a, [0, 0.2], 1, 0)], [{ by: 'about 3 km/h', where: 'out of the three corners', most: '', brakes: 'You brake at the same places.' }, null, null])
+    eq('...by a clock that is off a mean asks for as much as one corner', howAt({ ...a, unsteady: [0, 2] }, [0, 1], 1, 0), null)
+    eq('lost all along', [alongAt(typed([none, [90, 90, 90, 90, 90, 90, 90]]), 1, 0)?.length ?? 0, alongAt(typed([none, [0, 0, 10, 20, 0, 90, 60]]), 1, 0)], [3, null])
+    const won = typed([[0, 180, 0, 0, 0, 0, 0], none])
+    eq('who is ahead is told where the other is quicker: nowhere', aheadAt(won, 1, 0, 'Owl')?.head, 'Owl is quicker nowhere')
+  }
   eq('nor of all of them, and a third of the lap is no corner', [noneIn(lost, 1, 0), noneIn({ ...lost, laps: [lost.laps[0]!, { ...lost.laps[1]!, real: false }] }, 1, 0), heldCorner(lost, { name: 'C1', from: 1, to: 1 }), heldCorner(lost, { name: 'The middle third', from: 0, to: 1 })], ['No corner stands out, as far as GPS can tell.', 'GPS says nothing certain of these two.', 1, null])
   eq('what is done otherwise', [didAt(lost, corner(lost), 0, 1), didAt(lost, corner(lost, 1), 0, 1), didAt(lost, corner(lost), 1, 0)], ['You now brake ~9 m later and carry 11 km/h more at the slowest point.', '', 'You now brake ~9 m earlier and carry 11 km/h less at the slowest point.'])
   // SRV-63: by a poor clock the speeds and the brake points are known less well too: 4 km/h and 8 m are told of two good laps, and of no other; 11 km/h and 15 m of all.

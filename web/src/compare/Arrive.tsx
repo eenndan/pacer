@@ -9,16 +9,19 @@ import { Icon } from '../kit/Icon'
 import type { Studio } from './store'
 import { nameIn, nameOf } from './names'
 import { elsewhere, gapOf } from './say'
+import { alongAt } from './toTry'
 import { partLevel } from './types'
 import { type Item, first, goTo, isThird, shown } from './walk'
 import './Arrive.css'
 
-interface Most { name: string; most: string; says: string; it: Item }
+interface Most { name: string; most: string; says: string; /** What it leads to; null: nowhere. */ it: Item | null }
 /** What the ranking puts first, by the list that is open (walk.ts `first`): the film, its line, the row under it, the headline and the list name one part.
  *  null: level in every part. */
 function mostOf(st: Studio): Most | null {
   const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
   if (!x || !answer) return null
+  // Lost alike all round the lap, no part of it is where the most is: the same is said under the films (SRV-104.34).
+  if (!usual && (x.ms > 0 ? alongAt(answer, focus, 0) : alongAt(answer, 0, focus))) { const me = nameIn(st.s.slots, st.s.slots[focus]!); return { it: null, name: 'all along the lap', most: `${me} ${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'}`, says: `${hundredths(gapOf(answer, focus))} s` } }
   // Who, too: "Most lost: C8, 0.20 s, won back" was understood by none of five (SRV-104.23).
   const me = usual ? nameOf(st.s.slots[focus]!.post) : nameIn(st.s.slots, st.s.slots[focus]!)   // what is usual is the driver's: "Lap 5 usually loses most in C4" (SRV-104.29). Else not "beside the first": that made "Your other lap" of the slower of one's own two, and the quicker one is called that
   // The film is of this lap: its own figure, where GPS can tell it; else what is usual, as that is why this part plays (SRV-69).
@@ -57,7 +60,8 @@ export default function Arrive({ st }: { st: Studio }) {
         st.set({ names: true })
         stage.append(line)
         // All of it is the way there: pressed beside its sign, the films only stopped (two of two).
-        render(<button type="button" aria-label={`${m.most} ${m.name}, ${m.says}. Watch it`} onClick={() => { end(); goTo(st, m.it) }}><span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span><i><Icon name="play" size={16} fill /><span>Watch it</span></i></button>, line)
+        const it = m.it, words = <span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span>
+        render(it ? <button type="button" aria-label={`${m.most} ${m.name}, ${m.says}. Watch it`} onClick={() => { end(); goTo(st, it) }}>{words}<i><Icon name="play" size={16} fill /><span>Watch it</span></i></button> : <p>{words}</p>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
