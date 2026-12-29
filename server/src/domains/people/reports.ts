@@ -1,6 +1,6 @@
 // Reports, and what staff do about them. A report is kept as the thing was then: it outlives what it is about. That somebody reported is told to staff alone.
 import { recountAnalyses } from '../study/counted'
-import { REPORT_REASONS, SocialError, type LapPost, type Report, type User } from '../../../../web/src/social/contracts'
+import { NOTE_LONG, NOTE_MAX, REPORT_REASONS, SocialError, type LapPost, type Report, type User } from '../../../../web/src/social/contracts'
 import { plainText } from '../../../../web/src/social/outside'
 import { type Ctx, cursorIn, cursorOf, lost, need, newId, no } from '../../ctx'
 import { lapsBy, peopleOf, USER, userOf, type UserRow } from '../../dress'
@@ -80,9 +80,11 @@ const stored = async (c: Ctx, r: Pick<Row, 'kind' | 'about_id'>): Promise<{ was:
 /** Changed since it was settled, also in what a report does not say: its notes, its film. `reports`: the row. */
 const changed = (kind: Report['kind']): Sql => new Sql(kind === 'lap' ? 'EXISTS (SELECT 1 FROM laps WHERE id = about_id AND (edited_at > done_at OR media_at > done_at))' : kind === 'comment' || kind === 'analysis' ? `EXISTS (SELECT 1 FROM ${kind === 'comment' ? 'comments' : 'analyses'} WHERE id = about_id AND edited_at > done_at)` : kind === 'club-post' ? 'EXISTS (SELECT 1 FROM club_posts WHERE id = about_id AND changed_at > done_at)' : kind === 'review' ? 'EXISTS (SELECT 1 FROM reviews WHERE id = about_id AND changed_at > done_at)' : '0', [])
 export const social = {
-  report: async (c, kind, id, reason) => {
+  report: async (c, kind, id, reason, said) => {
     const me = need(c).id
     if (!REPORT_REASONS.includes(reason)) throw no('Pick a reason from the list.')
+    const note = said === undefined || said === null ? null : plainText(text(said, NOTE_LONG)) || null
+    if (note && note.length > NOTE_MAX) throw no(NOTE_LONG)
     const t = await thing(c, kind, text(id))
     if (t.by === me) throw no(kind === 'club' || kind === 'challenge' ? `You can't report a ${kind} of your own.` : "You can't report yourself.")
     await limit(c, 'report', 30, 36e5)
@@ -90,14 +92,16 @@ export const social = {
     // Settled, and it is as it was: pressed again and again it would be before staff for good (SRV-102). With why that is wrong it can be told once more (notices.ts).
     if (await c.one(sql`SELECT 1 FROM reports WHERE by_id = ${me} AND kind = ${kind} AND about_id = ${t.id} AND done_at > ${c.now - AGAIN} AND was = ${was} AND unseen IS NULL AND NOT ${changed(kind)}`)) throw no(kind === 'driver' || kind === 'club' ? 'A person looked at that already. If there is something new, report that itself, or tell us at “Report a problem”.' : 'A person looked at that already, and it is as it was. If you think they were wrong, tell us why at “Report a problem”.')
     // Said again it is the same report with the new reason, and has waited as long as before; one that was settled is open again.
-    await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was})
-      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL`)
-    return reportOf({ kind, about_id: t.id, reason, at: c.now, was })
+    // Why is a word to the reason, and goes with it; to a letter of theirs (`ref`: notices.ts) it is put, and never in its place.
+    await c.run(sql`INSERT INTO reports (id, by_id, kind, about_id, reason, at, was, words) VALUES (${newId('rep')}, ${me}, ${kind}, ${t.id}, ${reason}, ${c.now}, ${was}, ${note})
+      ON CONFLICT (by_id, kind, about_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, since = CASE WHEN done_at IS NULL THEN COALESCE(since, at) END, was = excluded.was, done_at = NULL, done_by = NULL, outcome = NULL, why = NULL, told_at = NULL, undone_at = NULL, unseen = NULL,
+        words = CASE WHEN ref IS NULL OR words IS NULL THEN excluded.words WHEN excluded.words IS NULL OR instr(words, excluded.words) OR length(words) > 4000 THEN words ELSE words || char(10) || excluded.words END`)
+    return { ...reportOf({ kind, about_id: t.id, reason, at: c.now, was }), ...(note ? { note } : {}) }
   },
   // Of what was taken away, closed, or shut to the reader since, that they reported it and no more: else to report something would be a way to keep it (SRV-102).
   reports: async (c) => {
     const all = c.me ? await c.all<Row>(sql`SELECT * FROM reports WHERE by_id = ${c.who} AND undone_at IS NULL ORDER BY at DESC LIMIT 500`) : [], now = await Promise.all(all.slice(0, SHOWN).map((r) => (r.kind === 'notice' ? JSON.parse(r.was) as Was : stored(c, r).then((t) => t.was, () => null))))
-    return all.map((r, i) => reportOf({ ...r, was: JSON.stringify(now[i] ?? {}) }))
+    return all.map((r, i) => ({ ...reportOf({ ...r, was: JSON.stringify(now[i] ?? {}) }), ...(r.words && !r.ref ? { note: r.words } : {}) }))
   },
   unreport: async (c, id) => {
     const me = need(c).id, [kind, ...rest] = text(id).split(':'), about = rest.join(':')
@@ -241,11 +245,12 @@ export function leadsTo(where: string): { kind: Report['kind']; id: string } | n
   const m = /#\/([a-z]+)\/([^/?#\s]{1,200})/.exec(where), kind = m && Object.hasOwn(KINDS, m[1]!) ? KINDS[m[1]!]! : null
   try { return kind && { kind, id: decodeURIComponent(m![2]!) } } catch { return null }
 }
+/** A word why beside a reason (`note`) is no letter, and puts nothing first: else every "Not a real lap" with one would stand before a child that waits longer. */
 /** These stand first, whatever else waits (SRV-98): a threat, a child, somebody who did not agree, and what was told in words, for whoever has no account can tell of a child or a threat in no other way. In their order as all: the longest first. Two of two found a girl of 14 last of 38. */
-const FIRST = sql`(words IS NOT NULL OR reason IN ('Threatens somebody', 'A child is shown, named or written to', 'Shows someone who did not agree to it'))`
+const FIRST = sql`((words IS NOT NULL AND ref IS NOT NULL) OR reason IN ('Threatens somebody', 'A child is shown, named or written to', 'Shows someone who did not agree to it'))`
 /** Whose the thing was that was reported. */
 const whose = (r: Pick<Row, 'was'>): string | null => (JSON.parse(r.was) as Was).who?.id ?? null
-const saidOf = (x: { ref: string; words: string; name: string | null; mail: string | null }, own: boolean): StaffReport['said'][number] => ({ words: x.words, ref: x.ref, ...(x.name && !own ? { name: x.name } : {}), ...(x.mail && !own ? { mail: x.mail } : {}) })
+const saidOf = (x: { ref: string | null; reason: string; words: string; name: string | null; mail: string | null }, own: boolean): StaffReport['said'][number] => ({ words: x.words, ...(x.ref ? { ref: x.ref } : { of: x.reason }), ...(x.name && !own ? { name: x.name } : {}), ...(x.mail && !own ? { mail: x.mail } : {}) })
 /** What is about oneself another of staff decides, or takes back, where there is one. */
 const notOwn = async (c: Ctx, whose: string | null): Promise<void> => { if (whose === c.who && await c.one(sql`SELECT 1 FROM users WHERE staff = 1 AND banned_at IS NULL AND id <> ${c.who}`)) throw no('That is about you: somebody else of staff decides it.') }
 /** What staff wrote to those it is about. */
@@ -263,7 +268,7 @@ export const staffTable: Table = {
       WHERE ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} GROUP BY r.kind, r.about_id ${at ? sql`HAVING ${done === true ? sql`` : sql`rank > ${at[2]} OR (rank = ${at[2]} AND (`}last ${after} ${at[0]} OR (last = ${at[0]} AND r.about_id ${after} ${at[1]})${done === true ? sql`` : sql`))`}` : sql``} ORDER BY rank, last ${way}, r.about_id ${way} LIMIT ${size + 1}`)
     const on = rows.slice(0, size), end = on.at(-1), now = await asNow(c, on), open = done === true ? null : await c.one<{ n: number; f: number }>(sql`SELECT COUNT(*) AS n, COALESCE(SUM(f), 0) AS f FROM (SELECT MAX(${FIRST}) AS f FROM reports WHERE done_at IS NULL GROUP BY kind, about_id)`)
     // Of each thing the first ten and the last ten, by themselves: all that everybody wrote of one could be more than one answer holds. With the last alone whoever wrote twenty times buried what others had said (SRV-102); the rest is `said`.
-    const said = await c.all<{ kind: string; about_id: string; words: string; name: string | null; mail: string | null; ref: string }>(sql`SELECT kind, about_id, words, name, mail, ref FROM (SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at DESC, r.id DESC) AS nth, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at, r.id) AS first FROM json_each(${JSON.stringify(on.map((r) => [r.kind, r.about_id]))}) j JOIN reports r ON r.kind = json_extract(j.value, '$[0]') AND r.about_id = json_extract(j.value, '$[1]')
+    const said = await c.all<{ kind: string; about_id: string; words: string; name: string | null; mail: string | null; ref: string | null; reason: string }>(sql`SELECT kind, about_id, words, name, mail, ref, reason FROM (SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at DESC, r.id DESC) AS nth, ROW_NUMBER() OVER (PARTITION BY r.kind, r.about_id ORDER BY r.at, r.id) AS first FROM json_each(${JSON.stringify(on.map((r) => [r.kind, r.about_id]))}) j JOIN reports r ON r.kind = json_extract(j.value, '$[0]') AND r.about_id = json_extract(j.value, '$[1]')
       WHERE r.words IS NOT NULL AND ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`}) WHERE nth <= 10 OR first <= 10 ORDER BY at DESC, id DESC`), wrote_ = new Map((await c.all<{ of: string; n: number }>(sql`SELECT kind || ':' || about_id AS of, COUNT(*) AS n FROM reports r WHERE r.words IS NOT NULL AND ${done === true ? sql`r.done_at IS NOT NULL` : sql`r.done_at IS NULL`} AND r.about_id IN ${list(on.map((r) => r.about_id))} GROUP BY kind, about_id`)).map((r) => [r.of, r.n])), more = done === true ? new Map<string, never>() : await beside(c, on.map((r) => ({ ...r, words: said.filter((x) => x.kind === r.kind && x.about_id === r.about_id).map((x) => x.words).join(' ') })))
     return { items: on.map((r): StaffReport => {
       // Of what is said of oneself staff read the words, and not by whom.
@@ -278,7 +283,7 @@ export const staffTable: Table = {
     const r = await c.one<Row>(sql`SELECT * FROM reports WHERE id = ${text(key)}`), at = cursorIn(cursor as string | null, 2)
     if (!r) throw lost('That report')
     const rows = await c.all<Row>(sql`SELECT * FROM reports WHERE kind = ${r.kind} AND about_id = ${r.about_id} AND words IS NOT NULL AND ${r.done_at ? sql`done_at IS NOT NULL` : sql`done_at IS NULL`} ${at ? sql`AND (at, id) > (${at[0]}, ${at[1]})` : sql``} ORDER BY at, id LIMIT 51`), on = rows.slice(0, 50), last = on.at(-1)
-    return { items: on.map((x) => saidOf({ ref: x.ref ?? '', words: x.words!, name: x.name, mail: x.mail }, whose(r) === c.who)), next: rows.length > 50 && last ? cursorOf(last.at, last.id) : null }
+    return { items: on.map((x) => saidOf({ ref: x.ref, reason: x.reason, words: x.words!, name: x.name, mail: x.mail }, whose(r) === c.who)), next: rows.length > 50 && last ? cursorOf(last.at, last.id) : null }
   },
   /** Settles every open report about the same thing: nothing is wrong with it, it is hidden, or whoever made it is shut out. `key`: a report's, as `reports` has it. */
   decide: async (c: Ctx, key: unknown, outcome: unknown, words?: unknown) => {
