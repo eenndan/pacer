@@ -29,7 +29,7 @@ try {
   await server.start({ STAGE: 'local', mail: false, PUSH_KEY }, ['--test-scheduled'])
   const at = `${process.env.PACER_SERVER}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
   const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message); return a.result.at(-1).results.rows }
-  const free = () => db('UPDATE pushes SET sent_at = 0'), rows = async () => (await db('SELECT COUNT(*) FROM pushes'))[0][0]
+  const free = () => db('UPDATE pushes SET sent_at = 0, looked_at = 0'), rows = async () => (await db('SELECT COUNT(*) FROM pushes'))[0][0]
   const { key } = await ann.ask(`${P}key`)
   ok('the key is said, its public half alone', Buffer.from(key, 'base64url').length === 65 && !key.includes(JSON.parse(PUSH_KEY).d))
   const wrong = ['https://evil.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com:8443/x', 'https://a:b@fcm.googleapis.com/x', 'https://web.push.apple.com@evil.example/', 'http://169.254.169.254/', 'file:///etc/passwd', `https://fcm.googleapis.com/${'x'.repeat(1000)}`, '', null, 5, {}]
@@ -51,7 +51,7 @@ try {
   ok('the device asks what it is: who, and nothing that was written', said.title.includes('shared new laps') && !JSON.stringify(said).includes('Secret') && said.more === 0, said)
   await ben.ask('social/like', lap.id, true).catch(() => {}); await cid.ask('social/follow', h('ann'))
   ok('within the hour it is not rung again', await heard(2) === 1)
-  await db(`UPDATE pushes SET sent_at = sent_at - 3600000`); await db(`UPDATE pushes SET at = at - 7200000`); await db(`UPDATE news SET at = at - 1800000 WHERE kind = 'posted'`)
+  await db(`UPDATE pushes SET sent_at = sent_at - 3600000, looked_at = 0`); await db(`UPDATE pushes SET at = at - 7200000`); await db(`UPDATE news SET at = at - 1800000 WHERE kind = 'posted'`)
   await cron()
   ok('after it the clean-up tells what came meanwhile, once', await heard(2) === 2 && (await cron(), await heard(3)) === 2, got.length)
   await free(); await ann.ask('social/seen', Date.now()); await cron()
@@ -68,6 +68,27 @@ try {
   await ann.ask('social/seen', Date.now()); await put({ away: null }); await ann.ask('social/block', h('ben'), true); await free(); await share(ben)
   ok('nor one they blocked', await heard(3) === 2, got.length)
 
+  // ---- many, of whom most have nothing to hear
+  {
+    const T = Date.now(), N = 130, old = `${T - 9e6}`
+    await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${N}) SELECT 'a-push' || printf('%04d', i), 'pushm' || i || '_${run}', 'Many', 1, 1 FROM s`)
+    await db(`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow) SELECT 'sp' || id, id, 1, 1, ${T + 1e9}, '', 0 FROM users WHERE id LIKE 'a-push%'`)
+    await db(`INSERT INTO pushes (id, user_id, session_id, endpoint, at, sent_at) SELECT 'p' || id, id, 'sp' || id, '${M}/many' || id, 1, 0 FROM users WHERE id LIKE 'a-push%'`)
+    // All but the last put away who follows them: something new is there, and nothing of it rings.
+    await db(`INSERT INTO kept (user_id, c, id, v, at) SELECT id, 'my-look', 'quiet', '{"id":"quiet","ver":1,"v":"who"}', 1 FROM users WHERE id LIKE 'a-push%' AND id < 'a-push0${N}'`)
+    await db(`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT id, 'follow', (SELECT id FROM users WHERE handle = '${h('ben')}'), ${old}, 'follow:x', '{}' FROM users WHERE id LIKE 'a-push%'`)
+    const before = got.length; await cron(); await heard(before); await cron(); await heard(before + 1)
+    ok('of a hundred and thirty with something new, of whom one wants to hear it, that one is rung at the second round', got.length === before + 1 && got.at(-1).at === `/manya-push0${N}`, got.slice(before).map((g) => g.at))
+    await db(`DELETE FROM users WHERE id LIKE 'a-push%'`); got.length = before
+  }
+  {
+    const before = got.length
+    await ann.ask(`${P}on`, `${M}/ann2`); await db(`UPDATE pushes SET at = at - 7200000, sent_at = 0, looked_at = 0 WHERE endpoint = '${M}/ann'`); await db(`UPDATE news SET at = at - 60000 WHERE user_id = (SELECT id FROM users WHERE handle = '${h('ann')}')`)
+    await ann.ask('social/unread'); await db(`UPDATE users SET seen_at = 0 WHERE handle = '${h('ann')}'`); await cron(); await heard(before + 1)
+    ok('a device that was just switched on takes nothing from another: that one is rung, and it is not', got.length === before + 1 && got.at(-1).at === '/ann', got.slice(before).map((g) => g.at))
+    await ann.ask(`${P}off`, `${M}/ann2`); await ann.ask('social/seen', Date.now()); got.length = before
+  }
+
   // ---- whose device it is
   await cid.ask(`${P}on`, `${M}/ann`)
   ok('another signs in there and switches it on: it is theirs, and the first is told no more', await rows() === 1 && !(await ann.ask(`${P}key`, `${M}/ann`)).on)
@@ -77,6 +98,8 @@ try {
   ok('one that its maker says is gone is forgotten', got.length === 3 && await rows() === 0, [got.length, await rows()])
   says = 500; await cid.ask(`${P}on`, `${M}/cid`); await free(); await (await as(h('fay'))).ask('social/follow', h('cid')); await heard(4)
   ok('one whose maker has trouble is kept, and not asked again and again', got.length === 4 && await rows() === 1 && (await cron(), await heard(5)) === 4, got.length)
+  says = 403; await free(); await cid.ask('social/seen', Date.now()); await (await as(h('gus'))).ask('social/follow', h('cid')); await heard(5)
+  ok('one that was made for another key is forgotten, so that its switch is off', await rows() === 0, await rows())
   says = 201
   for (let i = 0; i < 12; i++) await cid.ask(`${P}on`, `${M}/cid${i}`)
   ok('ten devices a person', await rows() === 10)

@@ -27,7 +27,7 @@ const open = async (who, { none = false, deny = false, size = [390, 844], theme 
     PushManager.prototype.getSubscription = async () => { const k = localStorage.getItem(K); return k ? made(k) : null }
     PushManager.prototype.subscribe = async (o) => { if (!o.userVisibleOnly) throw new DOMException('x', 'NotAllowedError'); const k = JSON.stringify([...new Uint8Array(o.applicationServerKey)]); localStorage.setItem(K, k); return made(k) }
   }, [none, deny, `http://127.0.0.1:${maker.address().port}/${h('ann')}`, theme])
-  const p = await c.newPage(); p.setDefaultTimeout(20_000)
+  const p = await c.newPage(); p.setDefaultTimeout(20_000); p.on('pageerror', (e) => console.log('     page:', String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && console.log('     says:', m.text().slice(0, 200)))
   return { c, p, shot: async (n) => { if (shots) { await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${n}-${size[0]}-${theme}.png` }) } } }
 }
 try {
@@ -43,7 +43,7 @@ try {
     const bell = p.getByRole('switch', { name: /Tell me of new laps/ })
     await bell.click(); await p.getByText('Pacer sends no notices to your phone.').waitFor()
     ok('without a key it is said that there are none, and nothing can be switched on', !(await p.getByRole('switch', { name: /Notices on this device/ }).count()))
-    await shot('none'); await bell.click(); await c.close()
+    await shot('none'); await bell.click(); await p.getByText(/^No more word of/).waitFor(); await c.close()
   }
   await start({ STAGE: 'local', mail: false, PUSH_KEY })
 
@@ -87,8 +87,15 @@ try {
   await click()
   ok('pressed, the page that is open goes there, and the notice is gone', await until(async () => p.url().includes(`#/club/${club.id}`) && (await shown()).length === 0), p.url())
   await shot('club')
+  // Somebody who is writing is asked first.
+  await p.goto(`${BASE}/#/u/${h('ben')}`); await sw.waitFor(); await p.evaluate(() => { const t = document.createElement('textarea'); document.querySelector('main').append(t); t.focus() }); await p.keyboard.type('half a sentence'); await ring(); await until(async () => (await shown()).length); await click()
+  ok('pressed while something is being written: the page stays, and says where to go', await p.getByRole('button', { name: 'Go to it' }).waitFor().then(() => p.url().includes('#/u/'), () => false), p.url())
+  await p.reload()
   await ann.ask('social/seen', Date.now()); await ring()
   ok('with nothing new it says no more than that', await until(async () => (await shown())[0]?.[0] === 'Something new in Pacer'), await shown())
+
+  await p.evaluate(() => localStorage.setItem('test.sub', JSON.stringify([4, ...Array(64).fill(7)]))); await p.goto(driver); await p.reload(); await sw.waitFor(); await p.waitForTimeout(1500)
+  ok('with another key than the host has now the switch is off, and on again it works', !(await sw.isChecked())); await sw.click(); await p.getByText('This device tells you, also while Pacer is closed').waitFor()
 
   // ---- in Activity's own settings, and off
   await p.goto(`${BASE}/#/me?privacy`); const there = p.getByRole('switch', { name: /Notices on this device/ }); await there.scrollIntoViewIfNeeded()

@@ -108,10 +108,11 @@ const known = (p: { on: string | null; at: string | null; track: string | null; 
 const sayingOf = (p: Row): Saying => ({ text: p.text, on: p.on_date, at: p.at_time, track: p.track_id, attach: p.attach })
 
 /** Whoever comes in is told of the club's next day as everybody was who was in it when it was asked about: they came for the date, and found the bell empty, or strangers in it (SRV-99.36). A piece of the batch that lets them in, after
- *  it. That day alone, not all that was ever said; and nothing twice to who was in before.
+ *  it. That day alone, not all that was ever said, and of what they find there; who comes back is asked once more, unless they had answered.
  *  Yesterday's may still be on, west of here, and comes last. */
 export const nextFor = (c: Ctx, club: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT ${c.who}, 'club', p.by_id, ${c.now}, 'club-post:' || p.id, json_object('post', p.id, 'asks', 1)
-  FROM club_posts p WHERE p.id = (SELECT n.id FROM club_posts n WHERE n.club_id = ${club} AND n.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)} ORDER BY n.on_date < ${new Date(c.now).toISOString().slice(0, 10)}, n.on_date, n.at_time, n.at, n.id LIMIT 1) AND ${hears(sql`${c.who}`)} ON CONFLICT (user_id, key) DO NOTHING`
+  FROM club_posts p WHERE p.club_id = ${club} AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)} AND p.hidden_at IS NULL AND ${hears(sql`${c.who}`)} ORDER BY p.on_date < ${new Date(c.now).toISOString().slice(0, 10)}, p.on_date, p.at_time, p.at, p.id LIMIT 1
+  ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at WHERE NOT EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = substr(news.key, 11) AND a.user_id = news.user_id AND a.yes IS NOT NULL)`
 
 export const posts = {
   /** Newest first. `asked`: this one too, however far down (Activity leads to it). `quiet`: the reader wants none of it in Activity. */

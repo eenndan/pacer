@@ -11,7 +11,7 @@ import { localAt } from './ready'
 import { hashOf } from './session'
 import { list, sql, Sql } from './sql'
 
-const HOUR = 36e5, /** Of one person. */ DEVICES = 10, /** Asked and told by one question, or one round of the clean-up. */ PEOPLE = 40
+const HOUR = 36e5, /** Of one person. */ DEVICES = 10, /** Asked and told by one question, or one part of a round of the clean-up. */ PEOPLE = 40
 /** A device hears no more than once in so long, whatever happens; what came meanwhile is told by the clean-up after it. */
 export const QUIET_MS = HOUR
 const url64 = (b: ArrayBuffer | Uint8Array): string => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/[+/=]/g, (x) => ({ '+': '-', '/': '_', '=': '' })[x]!)
@@ -37,30 +37,39 @@ async function signed(c: Ctx, k: NonNullable<ReturnType<typeof keyIn>>, to: stri
   return `vapid t=${said}.${url64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, e.encode(said)))}, k=${publicOf(k)}`
 }
 
-/** After an answer, or by the clean-up: of these people those with a device that may hear again, and something new they have not seen. It looks as each of them does, so nothing rings that their bell does not count: not a part they put away, nor while they are away. */
+type Device = UserRow & { created_at: number; push: string; endpoint: string; since: number }
+/** After an answer, or by the clean-up: of these people those with a device that may hear again, and something new they have not seen. It looks as each of them does, so nothing rings that their bell does not count: not a part they put away, nor while they are away.
+ *  Each device by itself: one that was just switched on takes nothing from another. */
 export async function nudge(c: Ctx, who: Iterable<string>): Promise<void> {
   const key = keyIn(c.env), all = [...new Set(who)].slice(0, 200)
   if (!key || !all.length) return
-  const people = await c.all<UserRow & { created_at: number; sent: number }>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.created_at, MAX(MAX(p.sent_at, p.at)) AS sent FROM pushes p JOIN sessions s ON s.id = p.session_id AND s.ends_at > ${c.now} AND s.narrow = 0 JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL
-    WHERE p.user_id IN ${list(all)} AND p.sent_at <= ${c.now - QUIET_MS} GROUP BY u.id LIMIT ${PEOPLE}`)
-  await Promise.all(people.map(async (r) => {
-    const me: Me = { id: r.id, user: userOf(r), staff: false, since: r.created_at }, new_ = await newest(c.as(me), r.sent)
-    if (!new_.n) return
+  const devices = await c.all<Device>(sql`SELECT ${new Sql(USER.split(', ').map((x) => `u.${x}`).join(', '), [])}, u.created_at, p.id AS push, p.endpoint, MAX(p.sent_at, p.at) AS since FROM pushes p JOIN sessions s ON s.id = p.session_id AND s.ends_at > ${c.now} AND s.narrow = 0 JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL
+    WHERE p.user_id IN ${list(all)} AND p.sent_at <= ${c.now - QUIET_MS} ORDER BY p.looked_at, p.user_id LIMIT ${PEOPLE * 2}`)
+  const by = new Map<string, Device[]>()
+  for (const d of devices) by.set(d.id, [...by.get(d.id) ?? [], d])
+  const people = [...by.values()].slice(0, PEOPLE)
+  if (people.length) await c.run(sql`UPDATE pushes SET looked_at = ${c.now} WHERE id IN ${list(people.flat().map((d) => d.push))}`)
+  await Promise.all(people.map(async (own) => {
+    const r = own[0]!, me: Me = { id: r.id, user: userOf(r), staff: false, since: r.created_at }, { item } = await newest(c.as(me), Math.min(...own.map((d) => d.since))), those = item ? own.filter((d) => d.since < item.at).map((d) => d.push) : []
+    if (!those.length) return
     // Marked before it is sent: two at once are one notice, and one that fails is not tried again and again.
-    const to = await c.all<{ id: string; endpoint: string }>(sql`UPDATE pushes SET sent_at = ${c.now} WHERE user_id = ${r.id} AND sent_at <= ${c.now - QUIET_MS} RETURNING id, endpoint`)
+    const to = await c.all<{ id: string; endpoint: string }>(sql`UPDATE pushes SET sent_at = ${c.now} WHERE id IN ${list(those)} AND user_id = ${r.id} AND sent_at <= ${c.now - QUIET_MS} RETURNING id, endpoint`)
     await Promise.all(to.map(async (p) => {
       try {
         const a = await fetch(p.endpoint, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { TTL: '43200', Urgency: 'normal', 'Content-Length': '0', Authorization: await signed(c, key, p.endpoint) } })
-        // The browser is gone, or its owner took it back there.
-        if (a.status === 404 || a.status === 410) await c.run(sql`DELETE FROM pushes WHERE id = ${p.id}`)
-        else if (!a.ok) c.failed('push', new Error(`the maker said ${a.status}`))
+        // The browser is gone, its owner took it back there, or it was made for another key than the host has now: it is switched on anew, or never.
+        if ([401, 403, 404, 410].includes(a.status)) await c.run(sql`DELETE FROM pushes WHERE id = ${p.id}`)
+        if (!a.ok && a.status !== 404 && a.status !== 410) c.failed('push', new Error(`the maker said ${a.status}`))
       } catch (e) { c.failed('push', e) }
     }))
   }))
 }
-/** What came within the hour after a notice, and whatever the clean-up itself told. */
+/** What came within the hour after a notice, whatever the clean-up itself told, and whoever was more than one question could ring. Twice so many a round, those first who were looked at the longest ago: 320 people an hour. */
 export async function late(c: Ctx): Promise<void> {
-  if (keyIn(c.env)) await nudge(c, (await c.all<{ id: string }>(sql`SELECT DISTINCT p.user_id AS id FROM pushes p JOIN users u ON u.id = p.user_id WHERE p.sent_at <= ${c.now - QUIET_MS} AND EXISTS (SELECT 1 FROM news n WHERE n.user_id = p.user_id AND n.at > MAX(p.sent_at, p.at, u.seen_at, ${c.now - 24 * HOUR})) ORDER BY p.sent_at LIMIT 200`)).map((r) => r.id))
+  if (!keyIn(c.env)) return
+  const who = await c.all<{ id: string }>(sql`SELECT p.user_id AS id FROM pushes p JOIN users u ON u.id = p.user_id WHERE p.sent_at <= ${c.now - QUIET_MS}
+    AND EXISTS (SELECT 1 FROM news n WHERE n.user_id = p.user_id AND n.at > MAX(p.sent_at, p.at, p.looked_at, u.seen_at, ${c.now - 24 * HOUR})) GROUP BY p.user_id ORDER BY MIN(p.looked_at) LIMIT ${2 * PEOPLE}`)
+  for (let i = 0; i < who.length; i += PEOPLE) await nudge(c, who.slice(i, i + PEOPLE).map((r) => r.id))
 }
 
 const day = (on: string): string => new Date(`${on}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })

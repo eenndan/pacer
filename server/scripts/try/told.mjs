@@ -299,6 +299,9 @@ same('and its words', [(await db(`SELECT COUNT(*) AS n FROM club_posts WHERE by_
   await come(fay, false); await come(fay)
   same('answered, gone and back again it asks no more, and stands there once', (await told(fay)).map((i) => [i.text, i.asks]), [['The next one', undefined]])
   same('who was in it before has each as it was said, once', (await told(eve)).map((i) => i.text).filter((t) => t !== 'Yesterday').sort(), ['Only a word', 'The next one', 'The one after'])
+  await fay.ask('social/joinClub', k, false); await fay.ask('social/joinClub', k)
+  await db(`UPDATE club_posts SET hidden_at = 1 WHERE id = '${next.id}'`); const hal = await as(h('hal')); await come(hal)
+  same('a day that staff hid is passed over, and the one after it is told', (await told(hal)).map((i) => i.text), ['The one after'])
   await gil.ask('social/block', h('lea'), true); await come(gil).catch(() => {})
   same('with a block between them, nothing', await told(gil), [])
 }

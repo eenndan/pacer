@@ -1,6 +1,7 @@
 // Stands in for src/community/news.ts in the online build. What others did is in the server's one list (`api.activity`); here is only what this page works out by
 // itself, which no server knows: laps that came as files, badges, corners lost.
 import type { ActivityItem } from '../src/social/contracts'
+import { collection } from '../src/community/store'
 import { cornersLost } from '../src/community/api/corners'
 import badges from '../src/community/news/badges.news'
 import friends from '../src/community/news/friends.news'
@@ -14,13 +15,15 @@ const STAYS = 6 * 36e5, AT = ['more/circle/badges', 'told'] as const
 async function found(r: Reader, of: string): Promise<ActivityItem[]> {
   const was = await last(...AT), v = was?.v as { of: string; is: ActivityItem[] } | undefined
   if (v?.of === of && Date.now() - was!.at < STAYS) return v.is
-  const is = await badges(r)
-  void keep(...AT, { of, is }, r.id)
+  const { missed } = await import('./badges'), n = missed.n, is = await badges(r)
+  if (missed.n === n) void keep(...AT, { of, is }, r.id)
   return is
 }
+/** Which of them the reader shows none of. */
+const hides = async (r: Reader): Promise<string> => (await collection<{ id: string; off: string[] }>('badge-off').get(r.id).catch(() => undefined))?.off.join(' ') ?? ''
 let had: { of: string; at: number; is: Promise<ActivityItem[]> } | null = null
-function badged(r: Reader): Promise<ActivityItem[]> {
-  const of = `${r.id} ${r.posts.length} ${r.posts[0]?.id}`
+async function badged(r: Reader): Promise<ActivityItem[]> {
+  const of = `${r.id} ${r.posts.length} ${r.posts[0]?.id} ${await hides(r)}`
   if (had?.of !== of || Date.now() - had.at > 5 * 6e4) { const x = { of, at: Date.now(), is: found(r, of) }; had = x; x.is.catch(() => { if (had === x) had = null }) }
   return had!.is
 }

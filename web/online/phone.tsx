@@ -19,17 +19,23 @@ const subscribed = async (): Promise<PushSubscription | null> => (can ? (await n
 /** Asked once for each who signs in, however many switches stand on the page. */
 let is: Promise<Is> | null = null
 onWho(() => { is = null })
-const state = (): Promise<Is> => (is ??= subscribed().catch(() => null).then((s) => ask<Is>(`${P}key`, s ? [s.endpoint] : [])).catch((e) => { is = null; throw e }))
 const bytes = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0))
+/** Made for the key the host has now: with another one its maker refuses all that is sent. */
+const fits = (s: PushSubscription, key: string): boolean => new Uint8Array(s.options.applicationServerKey ?? new ArrayBuffer(0)).join() === bytes(key).join()
+const state = (): Promise<Is> => (is ??= (async () => { const s = await subscribed().catch(() => null), a = await ask<Is>(`${P}key`, s ? [s.endpoint] : []); return { key: a.key, on: a.on && !!s && !!a.key && fits(s, a.key) } })().catch((e) => { is = null; throw e }))
+/** On a slow line the app's own files come first, and a worker that never gets them is never ready. */
+const READY_MS = 20_000
 
 async function on(key: string): Promise<string | null> {
   if ((await Notification.requestPermission()) !== 'granted') return 'This browser keeps notices from Pacer. Allow them in its settings for this page, then switch it on here.'
   await keepApp()
-  const r = await navigator.serviceWorker.ready, had = await r.pushManager.getSubscription(), k = bytes(key)
+  const r = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((ok) => setTimeout(() => ok(null), READY_MS))])
+  if (!r) return 'Pacer is still being saved on this device, which notices need. Try again in a few minutes.'
+  const had = await r.pushManager.getSubscription()
   // One made for another key is of no use: the host has a new one.
-  const same = had && new Uint8Array(had.options.applicationServerKey ?? new ArrayBuffer(0)).join() === k.join()
+  const same = had && fits(had, key)
   if (had && !same) await had.unsubscribe()
-  const s = same ? had : await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k })
+  const s = same ? had : await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
   await ask(`${P}on`, [s.endpoint])
   return null
 }

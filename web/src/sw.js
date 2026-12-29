@@ -208,9 +208,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const to = new URL(scope.pathname + (/^#\//.test(event.notification.data) ? event.notification.data : '#/activity'), scope).href
   event.waitUntil((async () => {
-    const [page] = await self.clients.matchAll({ type: 'window' })
-    // A page that is open goes there itself: what is written in it stays (a change of what is behind # loads nothing).
-    if (page) try { await page.navigate(to); await page.focus().catch(() => {}); return } catch { /* not ours to move: a new one */ }
+    const all = await self.clients.matchAll({ type: 'window' }), page = all.find((c) => c.visibilityState === 'visible') ?? all[0]
+    // A page that is open is told, and goes there itself, or asks first where something is being written (social/installed.ts `launched`).
+    if (page) { page.postMessage({ pacerOpen: to }); await page.focus().catch(() => {}); return }
     await self.clients.openWindow(to)
   })())
 })

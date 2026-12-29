@@ -35,6 +35,8 @@ export async function takeOut(c: Ctx): Promise<Response> {
     ['account', sql`SELECT id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart, email, created_at, visibility_first, comments_for, compare_for, messages_for, texts_at, texts_version, texts_age FROM users WHERE id = ${me}`],
     ['passkeys', sql`SELECT id, name, transports, made_at, used_at FROM passkeys WHERE user_id = ${me}`],
     ['sessions', sql`SELECT made_at, used_at, ends_at, device FROM sessions WHERE user_id = ${me}`],
+    // Devices that are told of news while Pacer is closed there, and whose service carries it; not the address, which is a key to that device.
+    ['notices', sql`SELECT substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS via, at, sent_at FROM pushes WHERE user_id = ${me}`],
     ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
     ['ties', sql`SELECT kind, to_id, CASE WHEN NOT EXISTS (SELECT 1 FROM ties o WHERE o.kind = 'block' AND o.by_id = ties.to_id AND o.to_id = ${me}) THEN ${handle('to_id')} END AS handle, at FROM ties WHERE by_id = ${me}`],
     // Who has closed the account and still can have it back: what they did at others' (`leave`).
