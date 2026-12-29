@@ -48,6 +48,7 @@ const WALKS = {
   felt: { s: 150, empty: true },
   filed: { s: 25 },
   'film-gone': { s: 45, empty: true },
+  filmless: { s: 35 },
   first: { s: 205, empty: true },
   halfway: { s: 45, bare: true },
   heard: { s: 35 },

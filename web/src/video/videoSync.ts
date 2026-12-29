@@ -326,6 +326,8 @@ export class VideoSync {
     this.stopAtT = null
     this.wantPlay = false
     this.video.pause()
+    // A seek that landed while it still played, and no frame of it was told before this: nobody asked after it any more, and no step by one frame went out until the next seek (SRV-94).
+    if (this.firstFrameAim) this.lookLater()
   }
 
   toggle(): void {
@@ -515,6 +517,11 @@ export class VideoSync {
     // frame last reported is not the one on screen (paused: the frame covering currentTime) or the
     // seek still waits for its frame, report the landing from currentTime; a late rVFC frame then
     // only refines the time.
+    this.lookLater()
+  }
+
+  /** Whether the picture that stands is the one that was reported, once it has had its time to be. */
+  private lookLater(): void {
     clearTimeout(this.seekFallback)
     if (this.seekBusy || this.loading || !this.video.paused) return
     this.seekFallback = window.setTimeout(() => {
@@ -634,7 +641,7 @@ export class VideoSync {
     // WEB-197: playing on, WebKit stamps the seek's own frame before the seek too, and the next can come 0.3 s of film later: outside a
     // fixed window, so the seek never had its frame and a looped pass played on past its end. Landed, the window is what play can have covered.
     const ran = v.paused || v.seeking || this.seekBusy ? 0 : (v.playbackRate * (now - this.seekIssuedAt)) / 1000
-    if (this.firstFrameT0 && aim && !this.rest && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25 + ran) {
+    if (this.firstFrameT0 && aim && !this.rest && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && (!presented || off < 0.25 + ran)) {   // not told of: it is where the film stands, however far it had run on before it was stopped
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
       this.firstFrameT0 = 0

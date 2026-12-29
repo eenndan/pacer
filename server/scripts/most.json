@@ -44,6 +44,7 @@
   "community/places/placeReactions \"many-6164\"": {"most":29,"few":29,"nobody":27},
   "community/places/reactAt, react at a place": {"read":159,"wrote":12},
   "community/places/threadAt \"many-1\",\"top\",null": {"most":286,"few":284,"nobody":282},
+  "community/puzzle/answer today,{\"quicker\":\"a\"}": {"most":"refused, 400","few":"refused, 400","nobody":23},
   "community/puzzle/puzzle": {"most":25,"few":25,"nobody":23},
   "community/puzzle/puzzleDays": {"most":14,"few":14,"nobody":12},
   "community/puzzle/waiting 1": {"most":7,"few":7,"nobody":5},
