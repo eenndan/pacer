@@ -65,7 +65,7 @@ Then sign in with your own mail address, and choose your name. No code after fiv
 npx wrangler d1 execute pacer --remote --config .release/pacer.wrangler.json --command "UPDATE users SET staff = 1 WHERE handle = 'yourname'"
 ```
 
-Reload, open Settings, Reports, Server: "The clean-up has never run" goes within half an hour, "There is no backup" after step 9.
+Reload, open Settings, Reports, Server: "The clean-up has never run" goes within half an hour, the line about the backup after step 9.
 
 **9. The first backup, read back** (theirs, and here): section 7, "Every day". Do it before the first guest, not after.
 
@@ -92,7 +92,7 @@ The server tells staff itself, by a mail with the subject "Pacer: the server nee
 | "The clean-up ran, but not all of it: ..." | One step failed; the others went on. It is tried again each time | `npx wrangler tail`, wait for the next quarter of an hour, read what stands after its name. Gone in the next hour: nothing |
 | "The database is 80% full" | 10 GB is all it can hold, and nobody can buy more. From 90 % on new accounts can save nothing, from 95 % on nobody can share a lap: they are told why, and signing in, words, taking everything along and leaving go on | Nothing to type. Settings, Reports, Server says how full it is and what there is. At 80 % there are months left (section 5): that is the time to ask for the laps to be put into several databases, which is work on the program, for Claude in this repository. Deleting makes room at once |
 | Nothing can be saved at all, "There is no room on this server" | It is full to the brim. All can be read still, and an account be deleted at once; closing it for 14 days, and new codes, need room | Whoever looks after it deletes what can be spared, then as above |
-| "There is no backup", "No backup for more than a day" | Nobody noted one (section 7) | Make one |
+| The line about the backup: that there is none, or none for more than a day | Nobody noted one (section 7) | Make one |
 | "... files do not go with the rows there are" | Files and database are not of one another. Nothing was touched | Is `bucket_name` in `.release/pacer.wrangler.json` the right one? After reading back a backup: were the files put back too? |
 | A migration failed | That one is undone, those before it stay, and the program that is out goes on as it was, for it does not know the new tables | Type `d1 migrations apply` again: it goes on where it stopped. The same failure again: deploy nothing, and show its text as in step 2. Where the newer program was sent already, everybody reads "not open yet": `npx wrangler rollback --config .release/pacer.wrangler.json` takes the one of before |
 | "Pacer is not open yet." | Something it needs is missing (section 0), or its tables | `npx wrangler tail`, open the page, read "missing". It opens by itself within a minute once it is there |
