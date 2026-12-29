@@ -8,12 +8,13 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { stands } from '../wait-guard.mjs'
 
 process.env.PACER_SERVER ??= 'http://localhost:8879'
 const { as } = await import('../../../server/scripts/client.mjs')
-const BASE = process.env.PACER_SERVER, wide = process.argv.includes('--wide'), shots = process.argv.slice(2).find((a) => a !== '--wide'), web = new URL('../..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
+const BASE = process.env.PACER_SERVER, wide = process.argv.includes('--wide'), shots = process.argv.slice(2).find((a) => a !== '--wide'), web = fileURLToPath(new URL('../..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-newcomer-')), salt = Math.random().toString(36).slice(2, 7)
 const MAKE = `import sys, datetime as dt; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/scripts']
 import make_line_film as ml
 from studio.dev import synth_gopro as sg

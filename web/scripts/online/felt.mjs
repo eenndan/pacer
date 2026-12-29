@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', [shots, given] = process.argv.slice(2), salt = Math.random().toString(36).slice(2, 7), made = mkdtempSync(join(tmpdir(), 'pacer-felt-')), dir = given ?? join(made, 'rec')
@@ -39,7 +40,7 @@ const rows = (p, of) => p.page.evaluate(async (of) => {
 const settled = async (p, line) => { await p.page.getByText(line).first().waitFor({ timeout: 240_000 }); await p.page.waitForFunction(() => !/films are being (matched|read)/.test(document.querySelector('main').innerText), null, { timeout: 240_000 }); await p.page.waitForTimeout(500) }
 const FELT = 'in some corners by what the camera felt of the road'
 try {
-  if (!given) execFileSync(process.env.PACER_PYTHON ?? 'python3', [new URL('../make_line_film.py', import.meta.url).pathname, dir, '--laps', '12', '--chapters', '1', '--drift', '4', '--bumps'], { stdio: ['ignore', 'ignore', 'inherit'] })
+  if (!given) execFileSync(process.env.PACER_PYTHON ?? 'python3', [fileURLToPath(new URL('../make_line_film.py', import.meta.url)), dir, '--laps', '12', '--chapters', '1', '--drift', '4', '--bumps'], { stdio: ['ignore', 'ignore', 'inherit'] })
   const dana = await person('dana'), { page } = dana, main = page.getByRole('main'), sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' }), track = page.getByRole('textbox', { name: "Track's name" })
   await dana.go('#/analyse')
   await page.locator('input[type=file]').first().setInputFiles(readdirSync(dir).filter((f) => f.endsWith('.MP4')).map((f) => join(dir, f)))

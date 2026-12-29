@@ -2,8 +2,9 @@
 // waited for (`until`, a locator's waitFor, answers of wait-guard.mjs). That something does NOT come takes a fixed time: the line then says so, `// nothing is to come: <what>`.
 // What stood here on 29 December is counted by file and not looked through: most of it asks that nothing comes. A file may have fewer, not more.
 import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
-const here = new URL('.', import.meta.url).pathname
+const here = fileURLToPath(new URL('.', import.meta.url))
 /** One such look: the wait, and what is asked right after it, on the same line or the next that is no comment. A wait in a loop that asks again is no such wager, nor is one of less than a tenth of a second. */
 const LOOKS = /^(?:expect\(|ok\(|if \(!?\(?await |return !?\(?await |(?:(?:const|let) )?[^=(]*= .*\b(?:evaluate|evaluateAll|count|boundingBox|innerText|allInnerTexts|inputValue|isVisible|getAttribute|textContent)\()/
 const WAIT = /(?:\bwaitForTimeout|(?<![.\w])wait)\((?!\d{1,2}\))(?:[\d_]+(?: \* [\w.]+)?|[A-Z][A-Z_\d]+)\)\s*;?\s*/g, LOOP = /\b(?:for|while) \(.*?\)\s*\{|\bdo \{/g

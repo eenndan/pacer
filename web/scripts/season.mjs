@@ -11,9 +11,10 @@ import { mkdtempSync, rmSync, writeFileSync, cpSync, existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2), after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args[i + 1] }
+const web = fileURLToPath(new URL('..', import.meta.url)), args = process.argv.slice(2), after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args[i + 1] }
 const dist = after('--dist', join(web, 'dist')), CPU = after('--cpu', '1,4').split(',').map(Number), ROUNDS = Number(after('--rounds', 3)), only = after('--only', '').split(',').filter(Boolean), traces = after('--trace', ''), pictures = after('--pictures', ''), empty = args.includes('--empty')
 const OWN = 300, RECORDINGS = 100, LAPS = 15, COMPARISONS = 50, CHATS = 30, SAID = 20, DAY = 864e5
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))
