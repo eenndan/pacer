@@ -200,13 +200,13 @@ self.addEventListener('push', (event) => {
     const open = await self.clients.matchAll({ type: 'window' }), icon = new URL('icons/icon-192.png', scope).href
     // One at a time: the next takes its place. Without a sound where Pacer is being looked at, for the bell there says it.
     await self.registration.showNotification(is ? is.title : 'Something new in Pacer', {
-      body: is && is.more > 0 ? `And ${is.more} more in Activity` : '', tag: 'pacer', icon, silent: open.some((c) => c.visibilityState === 'visible'), data: is ? is.href : '#/activity',
+      body: is && is.more > 0 ? `And ${is.more} more in Activity` : '', tag: 'pacer', icon, silent: open.some((c) => c.visibilityState === 'visible'), data: { href: is ? is.href : '#/activity', to: is ? is.to : '' },
     })
   })())
 })
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const to = new URL(scope.pathname + (/^#\//.test(event.notification.data) ? event.notification.data : '#/activity'), scope).href
+  const to = new URL(scope.pathname + (/^#\//.test(event.notification.data?.href) ? event.notification.data.href : '#/activity'), scope).href
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window' }), page = all.find((c) => c.visibilityState === 'visible') ?? all[0]
     // A page that is open is told, and goes there itself, or asks first where something is being written (social/installed.ts `launched`).

@@ -78,7 +78,7 @@ try {
   const cdp = await c.newCDPSession(p), regs = []
   cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => regs.push(...e.registrations)); await cdp.send('ServiceWorker.enable')
   const reg = await until(() => regs.find((r) => r.scopeURL.startsWith(BASE) && !r.isDeleted)), ring = () => cdp.send('ServiceWorker.deliverPushMessage', { origin: BASE, registrationId: reg.registrationId, data: '' })
-  const shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data, n.tag]))
+  const shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data.href, n.tag]))
   await ring()
   const [n] = await until(async () => { const all = await shown(); return all.length ? all : null }) ?? [[]]
   ok('it shows which club and which day, and not what was written', n?.[0]?.startsWith(`Phone ${run}: do you come on `) && n[1] === '' && !JSON.stringify(n).includes('lies about'), n)
@@ -97,6 +97,19 @@ try {
 
   await p.evaluate(() => localStorage.setItem('test.sub', JSON.stringify([4, ...Array(64).fill(7)]))); await p.goto(driver); await p.reload(); await sw.waitFor()
   ok('with another key than the host has now the switch is off, and on again it works', !(await sw.isChecked())); await sw.click(); await p.getByText('This device tells you, also while Pacer is closed').waitFor()
+
+  // ---- and whose screen it is
+  await ben.ask('more/clubs/tell', club.id, { text: 'x', on: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10) }); await ring(); await until(async () => (await shown()).some((n) => /do you come on/.test(n[0])))
+  {
+    const signed = await c.cookies(); await p.goto(`${BASE}/#/me?privacy`); await p.reload(); await p.waitForTimeout(1500)   // nothing is to come: it stays for who it is of
+    ok('a notice stays while its owner is signed in', (await shown()).length === 1, await shown())
+    const eli = await as(h('eli')), [n, v] = eli.cookie().split('='); await c.addCookies([{ name: n, value: v.split(';')[0], url: BASE }]); await p.goto(`${BASE}/#/`); await p.reload()
+    ok('with somebody else signed in it goes from the screen', await until(async () => (await shown()).length === 0), await shown())
+    await ben.ask('social/follow', h('eli')); await ring()
+    ok('and a ring that comes late says nothing of theirs either', await until(async () => (await shown())[0]?.[0] === 'Something new in Pacer'), await shown())
+    await c.clearCookies(); await p.reload(); ok('signed out, none lies there', await until(async () => (await shown()).length === 0), await shown())
+    await c.addCookies(signed); await p.goto(driver); await p.reload(); await sw.waitFor()
+  }
 
   // ---- in Activity's own settings, and off
   await p.goto(`${BASE}/#/me?privacy`); const there = p.getByRole('switch', { name: /Notices on this device/ }); await there.scrollIntoViewIfNeeded()

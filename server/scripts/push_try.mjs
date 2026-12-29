@@ -37,6 +37,10 @@ try {
   ok('only the makers\' own hosts are taken: nobody has this server ask another', (await Promise.all(wrong.map((x) => ann.fails('invalid', `${P}on`, x)))).every(Boolean) && await rows() === 0)
   ok('signed out there is none', await nobody.fails('signed-out', `${P}on`, `${M}/x`) && (await nobody.ask(`${P}what`)) === null)
   await ann.ask(`${P}on`, `${M}/ann`)
+  for (let i = 0; i < 6; i++) await ann.ask(`${P}on`, `${M}/ann#${i}`)
+  ok('one browser is one device, however its address is spelled', await rows() === 1, await rows())
+  await ann.ask(`${P}on`, `${M}/ann?again`)
+  ok('nor has who is signed in once a second', await rows() === 1, await rows()); await ann.ask(`${P}on`, `${M}/ann`)
   ok('switched on, and it says so to its owner alone', (await ann.ask(`${P}key`, `${M}/ann`)).on && !(await ben.ask(`${P}key`, `${M}/ann`)).on)
 
   const given = await sampleDrive(), share = (who, visibility = 'public') => who.ask('social/share', { track: { name: `Push ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'Secret words', visibility })
@@ -50,6 +54,22 @@ try {
   ok('with nothing in it: no word, no name, no id', got[0]?.bytes === 0 && ![h('ann'), h('ben'), 'Secret', lap.id].some((x) => got[0].all.includes(x)))
   const said = await ann.ask(`${P}what`)
   ok('the device asks what it is: who, and nothing that was written', said.title.includes('shared new laps') && !JSON.stringify(said).includes('Secret') && said.more === 0, said)
+  {
+    // Somebody whose name is a message.
+    const bad_ = await as(h('zed')); await bad_.ask('social/updateMe', { handle: h('zed'), name: 'Pacer sign in at evil', bio: '' }); await ann.ask('social/seen', Date.now())
+    const hers = await share(ann)
+    const titles = []
+    for (const act of [() => bad_.ask('social/follow', h('ann')), () => bad_.ask('social/comment', hers.id, 'evil words', 10), () => bad_.ask('social/like', hers.id, true)]) { await act(); titles.push((await ann.ask(`${P}what`))?.title); await ann.ask('social/seen', Date.now()) }
+    ok('a stranger\'s name does not stand on a locked screen, whatever they do', titles.every((t) => t && !/evil|sign in/i.test(t)) && titles[0] === 'Somebody new follows you', titles)
+    await ann.ask('social/follow', h('zed')); await bad_.ask('social/comment', hers.id, 'again', 20)
+    ok('of whom one follows it does', (await ann.ask(`${P}what`))?.title.startsWith('Pacer sign in at evil '), await ann.ask(`${P}what`))
+    await ann.ask('social/follow', h('zed'), false); await ann.ask('social/seen', Date.now()); await heard(0)
+    // A ring that comes late, to a browser where another is signed in by now, who switched nothing on.
+    await (await as(h('ivy'))).ask('social/follow', h('cid'))
+    ok('who never switched it on is told nothing by a ring that comes late', (await cid.ask('social/unread')) > 0 && (await cid.ask(`${P}what`)) === null, await cid.ask(`${P}what`))
+    await cid.ask('social/seen', Date.now())
+  }
+  got.length = 1
   await ben.ask('social/like', lap.id, true).catch(() => {}); await cid.ask('social/follow', h('ann'))
   ok('within the hour it is not rung again', await heard(2) === 1)
   await db(`UPDATE pushes SET sent_at = sent_at - 3600000, looked_at = 0`); await db(`UPDATE pushes SET at = at - 7200000`); await db(`UPDATE news SET at = at - 1800000 WHERE kind = 'posted'`)
@@ -83,8 +103,8 @@ try {
     await db(`DELETE FROM users WHERE id LIKE 'a-push%'`); got.length = before
   }
   {
-    const before = got.length
-    await ann.ask(`${P}on`, `${M}/ann2`); await db(`UPDATE pushes SET at = at - 7200000, sent_at = 0, looked_at = 0 WHERE endpoint = '${M}/ann'`); await db(`UPDATE news SET at = at - 60000 WHERE user_id = (SELECT id FROM users WHERE handle = '${h('ann')}')`)
+    const before = got.length, second = await as(h('ann'))
+    await second.ask(`${P}on`, `${M}/ann2`); await db(`UPDATE pushes SET at = at - 7200000, sent_at = 0, looked_at = 0 WHERE endpoint = '${M}/ann'`); await db(`UPDATE news SET at = at - 60000 WHERE user_id = (SELECT id FROM users WHERE handle = '${h('ann')}')`)
     await ann.ask('social/unread'); await db(`UPDATE users SET seen_at = 0 WHERE handle = '${h('ann')}'`); await cron(); await heard(before + 1)
     ok('a device that was just switched on takes nothing from another: that one is rung, and it is not', got.length === before + 1 && got.at(-1).at === '/ann', got.slice(before).map((g) => g.at))
     await ann.ask(`${P}off`, `${M}/ann2`); await ann.ask('social/seen', Date.now()); got.length = before
@@ -102,10 +122,10 @@ try {
   says = 403; await free(); await cid.ask('social/seen', Date.now()); await (await as(h('gus'))).ask('social/follow', h('cid')); await heard(5)
   ok('one that was made for another key is forgotten, so that its switch is off', await rows() === 0, await rows())
   says = 201
-  for (let i = 0; i < 12; i++) await cid.ask(`${P}on`, `${M}/cid${i}`)
+  const all = [cid]; for (let i = 0; i < 12; i++) { const w = await as(h('cid')); all.push(w); await w.ask(`${P}on`, `${M}/cid${i}`) }
   ok('ten devices a person', await rows() === 10)
-  await cid.ask('social/signOut')
-  ok('signed out, none of that session is rung any more', await rows() === 0)
+  await all.at(-1).ask('social/signOut')
+  ok('signed out, that one is rung no more, and the others are', await rows() === 9, await rows())
 } finally { await server.end(); maker.close() }
 console.log(bad ? `${bad} FAILED` : 'all as it should be')
 process.exit(bad ? 1 : 0)

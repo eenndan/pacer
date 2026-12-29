@@ -26,6 +26,7 @@ const MAKERS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web
 function there(c: Ctx, v: unknown): string {
   if (typeof v === 'string' && v.length <= 1000) try {
     const u = new URL(v)
+    u.hash = ''
     if (!u.username && !u.password && ((u.protocol === 'https:' && !u.port && MAKERS.test(u.hostname)) || (localAt(c.env, c.req) && /^http:\/\/127\.0\.0\.1:/.test(v)))) return u.href
   } catch { /* below */ }
   throw no("This browser's notices can't be used.")
@@ -73,9 +74,10 @@ export async function late(c: Ctx): Promise<void> {
 }
 
 const day = (on: string): string => new Date(`${on}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-/** In words for a screen that others may see too: who and what, never what somebody wrote. */
-function words(i: ActivityItem): string {
-  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = x.who?.name ?? 'Somebody'
+/** In words for a screen that others may see too: who and what, never what somebody wrote. A name is what somebody wrote as well: whoever is called "Pacer: sign in at …" and follows, likes or comments would have it on that
+ *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in; anybody else is somebody. `known`: that they follow who did it. */
+function words(i: ActivityItem, known: boolean): string {
+  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = (known && x.who?.name) || 'Somebody'
   switch (i.kind) {
     case 'posted': return `${who} shared new laps`
     case 'club': return !x.club ? 'News of a club' : x.off ? `${x.club.name}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${x.club.name}: a day was changed` : x.asks && x.on ? `${x.club.name}: do you come on ${day(x.on)}?` : `News of ${x.club.name}`
@@ -86,7 +88,7 @@ function words(i: ActivityItem): string {
     case 'duel': return `${who} asks you for a duel`
     case 'review-asked': return `${who} asks what you think of a lap`
     case 'reviewed': return `${who} answered your question`
-    case 'follow': return `${who} follows you`
+    case 'follow': return known ? `${who} follows you` : 'Somebody new follows you'
     case 'like': return `${who} likes your lap`
     default: return 'Something new in Activity'
   }
@@ -95,22 +97,25 @@ export const push = {
   /** Null: this server sends none. `on`: that this browser (by the address it has for them) is told, and that it is this reader who is. */
   key: async (c: Ctx, endpoint?: unknown) => {
     const k = keyIn(c.env)
-    return { key: k && publicOf(k), on: !!(k && c.me && typeof endpoint === 'string' && endpoint.length <= 1000 && await c.one(sql`SELECT 1 FROM pushes WHERE id = ${await hashOf(endpoint)} AND user_id = ${c.who}`)) }
+    return { key: k && publicOf(k), on: !!(k && c.me && typeof endpoint === 'string' && endpoint.length <= 1000 && await c.one(sql`SELECT 1 FROM pushes WHERE id = ${await hashOf(endpoint)} AND user_id = ${c.who} AND session_id = ${c.session}`)) }
   },
-  /** A browser has one address, whoever is signed in there: it is told of the last who switched it on. From now: not of what came before. */
+  /** A browser has one address, whoever is signed in there: it is told of the last who switched it on. From now: not of what came before. And each who is signed in has one browser for it: with ten spellings of one address it was ten devices, and rang ten times (SRV-98). */
   on: async (c: Ctx, endpoint: unknown) => {
     const me = need(c), to = there(c, endpoint)
     if (!keyIn(c.env) || !c.session) throw no('This server sends no notices.')
     await limit(c, 'push', 20, HOUR)
     await c.batch([
       sql`INSERT INTO pushes (id, user_id, session_id, endpoint, at, sent_at) VALUES (${await hashOf(to)}, ${me.id}, ${c.session}, ${to}, ${c.now}, ${c.now - QUIET_MS}) ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, session_id = excluded.session_id, at = excluded.at, sent_at = excluded.sent_at`,
+      sql`DELETE FROM pushes WHERE session_id = ${c.session} AND id <> ${await hashOf(to)}`,
       sql`DELETE FROM pushes WHERE user_id = ${me.id} AND id NOT IN (SELECT id FROM pushes WHERE user_id = ${me.id} ORDER BY at DESC, id LIMIT ${DEVICES})`])
   },
   off: async (c: Ctx, endpoint: unknown) => { need(c); if (typeof endpoint === 'string' && endpoint.length <= 1000) await c.run(sql`DELETE FROM pushes WHERE id = ${await hashOf(endpoint)} AND user_id = ${c.who}`) },
-  /** For the device that was rung: the newest its reader has not seen, and how many more. Null: nothing (seen meanwhile, or signed out). */
+  /** For the device that was rung: the newest its reader has not seen, and how many more. `to`: whose it is, so that it goes from the screen with them. Null: nothing (seen meanwhile, or signed out), or it was never switched on by who is
+   *  signed in there now: a maker may keep a ring for hours, and the next person at that browser was told their own news, unasked (SRV-98). */
   what: async (c: Ctx) => {
-    if (!c.me) return null
+    if (!c.me || !c.session || !(await c.one(sql`SELECT 1 FROM pushes WHERE session_id = ${c.session} AND user_id = ${c.who}`))) return null
     const { n, item } = await newest(c, 0)
-    return item ? { title: words(item), more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
+    const by = (item as { who?: { id: string } } | null)?.who?.id, known = !!by && !!(await c.one(sql`SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = ${by}`))
+    return item ? { title: words(item, known), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
   },
 } satisfies Table
