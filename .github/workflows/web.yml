@@ -75,6 +75,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: for c in changes css quiet plain text; do node "web/scripts/${c}_check.mjs" || bad=1; done; exit "${bad:-0}"
+      # Of the public pages, which each stream writes on: a Mac asked it hours later, at the pull request into main.
+      - run: python3 web/scripts/public_check.py
 
   # SRV-14: the backend on the runner itself, as `npm run dev` has it on a Mac: no secret, no account, nothing deployed.
   server:
@@ -116,7 +118,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.rest == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -300,12 +302,12 @@ jobs:
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     # Dealt out by the seconds each walk takes: with two machines, and the contract after the first, this was what 76 of 95 runs waited for (SRV-94).
-    # Four since there are 200 walks: each of three took 420 to 576 s, and on a slow one the 10 minutes were over before the walks were (four runs on 28 December). No more than it
+    # Four since there are 200 walks: each of three took 420 to 576 s, and on a slow one the 10 minutes were over before the walks were (four runs on 28 December). Five since 215: it came again. No more than it
     # needs: several sessions share the machines there are, and a run waits longer for a machine than it saves by one.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     timeout-minutes: 10
     defaults:
       run:
@@ -372,7 +374,7 @@ jobs:
     needs: what
     if: ${{ needs.what.outputs.web == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
