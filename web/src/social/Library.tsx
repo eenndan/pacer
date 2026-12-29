@@ -147,6 +147,7 @@ function Sheet(props: SheetOf) {
       {shared.map((s) => <SheetRow key={s.href} icon={<Icon name="share-network" />} title={`Shared: ${s.label}`} href={s.href} />)}
       <SheetRow icon={<Icon name="sun" />} title="Session record" line={[written, note?.replace(/\s+/g, ' ')].filter(Boolean).join(' · ') || 'Weather, tyres, a note'} onClick={record} />
       <SheetRow icon={<Icon name="steering-wheel" />} title="Who drove it" line={rec.driver ?? 'You'} onClick={() => set('driver')} />
+      {!rec.track && rec.fastestN !== null ? <SheetRow icon={<Icon name="map-pin" />} title="Name the track" line="Then its laps count for your best there" onClick={() => { close(); void import('../app/nameIt').then((m) => m.nameIt(rec)).catch(failed) }} /> : null}
       <SheetRow icon={<Icon name="pencil-simple" />} title="Rename" line={rec.title ? rec.name : undefined} onClick={() => set('name')} />
       <SheetRow icon={<Icon name="trash" />} title="Remove" line="Its laps and times go. Laps you posted stay" onClick={() => set('remove')} />
     </>

@@ -289,6 +289,7 @@ const PHRASE: Record<string, [string, string]> = {
   open: ["doesn't end where it started", "don't end where they started"],
   band: ['off the session median', 'off the session median'],
   stopped: ['with a stop', 'with a stop'],
+  hand: ['left out by you', 'left out by you'],
 }
 
 /** _signal.too_brief_note */
@@ -329,7 +330,7 @@ export interface TrustInput {
 export function exclusionSummary(excluded: ReadonlyMap<number, string>): string {
   const counts = new Map<string, number>()
   for (const why of excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
-  const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
+  const order = ['open', 'band', 'stopped', 'hand', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
   return order.filter((k) => counts.has(k)).map((k) => {
     const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
     return `${c} ${c === 1 ? ph[0] : ph[1]}`

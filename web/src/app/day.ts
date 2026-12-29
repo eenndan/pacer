@@ -72,7 +72,7 @@ export function saysOfDay(d: Day, runs: readonly Run[]): DaySays {
   const none = runs[last]!.none ?? ''
   // Of 60 made-up days three of four that were sent to a corner for nothing had it named by one run alone, for 0.10 to 0.12 s; of 17 sent to the right one, two.
   const n = x && 'n' in x ? x : null, full = runs.filter((r) => r.clean >= MIN_LAPS).length, little = !!n && n.said.length < 2 && full > 2 && parseFloat(n.lost) < 0.15 && !d.moved.some((m) => m.n === n.n), what = !n ? '' : n.kind === 'none' ? `look at corner ${n.n}` : `${TO[n.kind]} ${n.kind === 'exit' ? 'of' : 'in'} corner ${n.n}`
-  const next: DaySays['next'] = !x ? ['No one corner to start with', none && !none.startsWith(NONE) ? none : runs[last]!.clean < MIN_LAPS ? 'Your last run was too short to name one.' : MORE]
+  const next: DaySays['next'] = !x ? ['No one corner to start with', none && !none.includes(NONE) ? none : runs[last]!.clean < MIN_LAPS ? 'Your last run was too short to name one.' : MORE]
     : 'learned' in x ? [`Drive corner ${x.learned.n} as you did at ${at(x.learned.run)}`, `${x.learned.how ? `${cap(x.learned.how)}, and that` : 'That'} brought you ${about(x.learned.s)} a lap there. ${x.learned.lost ? 'By your last run it was gone again.' : 'Do it from the first lap.'}`]
     : [`${little ? 'Maybe ' : ''}${little ? what : cap(what)}`, `${x.kind === 'exit' ? 'It' : 'The corner'} cost you ${x.lost} a lap against your best there, in your run at ${at(x.said.at(-1)!)}${x.said.length > 1 ? `, and it was the first thing to do after ${x.said.length} of your ${runs.length} runs` : ''}.${little ? ` That is little, and only one run of ${full} says so: it may be chance. Try it for a few laps.` : ''}`]
   // Readers asked why the example is not the run with the best lap.
