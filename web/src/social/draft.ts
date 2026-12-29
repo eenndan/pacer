@@ -5,15 +5,17 @@ import { useLayoutEffect, useState } from 'preact/hooks'
 const drafts = new Map<string, string>(), fields = new Map<string, Set<() => void>>()
 /** In the tab alone, and in no backup (scripts/contract/backup_check.ts). */
 const PRE = 'pacer.words.', read = (key: string): string => { try { return sessionStorage.getItem(PRE + key) ?? '' } catch { return '' } }
-function keep(key: string, v: string): void {
+export function keep(key: string, v: string): void {
   drafts.set(key, v)
   try { if (v) sessionStorage.setItem(PRE + key, v); else sessionStorage.removeItem(PRE + key) } catch { /* storage off or full: for as long as the page is open */ }
 }
 /** What stands there now, also for a page that was left as it was sending. */
 export const draftOf = (key: string): string => drafts.get(key) ?? read(key)
+/** Online: who the drafts of this tab are of (online/seen.ts). Somebody else may be here by the time it is known whether words got there. */
+export const whose = (): string | null => { try { return sessionStorage.getItem('pacer.online.last') } catch { return null } }
 /** `ask`, those words on their way: the tab forgets them till it is known that they did not get there. A page closed meanwhile is finished by what waits for its answer (online/due.ts), and they would stand here as if they had never gone. */
 export function going<T>(key: string, ask: Promise<T>): Promise<T> {
-  const whose = (): string | null => { try { return sessionStorage.getItem('pacer.online.last') } catch { return null } }, was = whose()   // online/seen.ts: somebody else may be here by the time it is known
+  const was = whose()
   try { sessionStorage.removeItem(PRE + key) } catch { /* it was never there */ }
   ask.catch(() => { if (whose() === was) keep(key, draftOf(key)) })
   return ask

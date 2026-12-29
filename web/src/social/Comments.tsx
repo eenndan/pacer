@@ -26,7 +26,7 @@ import { More } from './grow'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
 import { draftOf, useDraft } from './draft'
-import { Rewrite } from './Rewrite'
+import { isChanging, Rewrite } from './Rewrite'
 import { to } from './routes'
 import { useTalk } from './talk'
 import { Edited, Failed, Later, Words, failed, plural } from './ui'
@@ -79,7 +79,7 @@ export default function Comments(props: CommentsProps) {
   useEffect(() => { api.me().then(setMe, () => {}) }, [])
   const [text, setText, sent] = useDraft(post.id)
   const [waiting, wait] = useState<Comment | null>(null), [error, say] = useState<string | null>(null)
-  const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
+  const [answered, answer] = useState<Comment | null>(null), [{ id: rewriting }, change] = useState<{ id: string | null }>({ id: null }), rewrite = (id: string | null) => change({ id })   // drawn also where it was none already: one that stood there from before is done
   const [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
   const [felt, setFelt] = useState<Record<string, Partial<Comment>>>({})   // shown at the press, before it is kept
   const [key] = useState(() => requestKey(`comment ${post.id}`)), box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
@@ -266,7 +266,7 @@ export default function Comments(props: CommentsProps) {
             <time dateTime={new Date(c.createdAt).toISOString()} title={when(c.createdAt)}>{pending ? 'Posting' : ago(c.createdAt)}</time><Edited at={c.editedAt} />
             {c.answered && isQuestion(c) ? <span class="cm-ok"><Icon name="check" size={12} />Answered</span> : null}</p>
           {c.atM === undefined ? null : <Chip post={post} c={c} corners={corners} onPlace={c.drawing && props.onDrawn ? () => props.onDrawn!(c.drawing!) : props.onPlace} shared={c.vs === props.vs ? beside : null} />}
-          {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) { put(c.id, { text: now.text, mentions: now.mentions, editedAt: now.editedAt }); saidOne() } }} />
+          {rewriting === c.id || (own && isChanging(c)) ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) { put(c.id, { text: now.text, mentions: now.mentions, editedAt: now.editedAt }); saidOne() } }} />
             : <p class="cm-text"><Words {...c} /></p>}
           {c.drawing && c.atM !== undefined ? (() => {
             const pic = <Later quiet load={picture} with={{ post, drawing: c.drawing }} />, where = momentOf(post, corners, c.atM).text
