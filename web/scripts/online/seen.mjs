@@ -131,7 +131,7 @@ try {
   await page.waitForTimeout(800)
   ok('nobody unknown stands over the conversations', !(await page.getByRole('list', { name: 'Write to' }).getByRole('button').count()))
   await go(`#/club/${club.id}`)
-  await on('button', 'Invite a friend').click()
+  await on('button', /^More about/).click(); await on('button', 'Invite a friend').click()
   await page.getByRole('img', { name: `A code that opens Seen ${salt}` }).waitFor()
   ok('a club has a code for whoever stands beside one', await page.locator('.inv-code').evaluate((e) => e.getBoundingClientRect().width >= 200))
   await shot('code')

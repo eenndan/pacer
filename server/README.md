@@ -11,8 +11,9 @@ What it is and why: [docs/BACKEND-PLAN.md](../docs/BACKEND-PLAN.md). It runs on 
 - A copy of the state, database and files, while the server is stopped: `node scripts/keep.mjs save <folder>`, `restore <folder> [--over]`. It has everybody's e-mails and messages in it.
 - `npm run recover` proves that such a copy comes back (three minutes, a store and a server of its own): many people and films lost and restored, the server struck down in the
   middle of an upload, a deletion and a migration, and a database and files of two different days.
-- `npm run older -- <commit>` proves that a folder of an older version goes through every migration since with nothing lost (a minute and a half): run it with the commit the running server is at, before the
-  step to a newer one. The steps for a folder in use are in [DEPLOY.md](../docs/DEPLOY.md), section 7.
+- `npm run older -- <commit>` proves that a folder of an older version goes through every migration since with nothing lost (a minute and a half): run it with the commit the running server is at.
+- `npm run update` after a `git pull`: a folder in use brought to this version. A copy first, the update on a second copy, which is held against the first and opened, and only then the folder itself; `npm run update -- back` undoes it, version
+  and all ([DEPLOY.md](../docs/DEPLOY.md), section 7). `node scripts/update_try.mjs <older commit>` proves both, with updates that go wrong (six minutes); `node ../web/scripts/online/updates.mjs <older commit>` with a browser that had the old app open.
 - `npm run release -- new <name> | check <name> | look <https://address>`: the settings of a release out of a sheet in `.release/`, tried here as they would be sent; and a server that is out there, looked at as a stranger would. It deploys nothing.
 - `npm run away -- <export.sql> [--files <folder>] --state <new folder>`: a backup taken off Cloudflare, read back here and held against itself.
 - `npm run trouble` (four minutes): what goes wrong after opening, made to happen: a backup read back with what people did since, no clean-up for three days, a store nearly full and full, half of the migrations.

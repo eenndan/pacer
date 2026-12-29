@@ -32,7 +32,7 @@ import { type Step, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import type { Walk } from './lessonWork'
 import { atFraction, warped } from './maths'
 import { MentionInput } from './MentionInput'
-import { useDraft } from './draft'
+import { going, useDraft } from './draft'
 import { Rewrite, Undo, typing, type Gone } from './Rewrite'
 import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
@@ -157,7 +157,7 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
     say(null)
     try {
       const atM = row.apex * post.trace.lengthM
-      props.onSaid(await api.comment(post.id, text, atM, key.of([post.id, text, atM])))
+      props.onSaid(await going(`${post.id} ${row.n}`, api.comment(post.id, text, atM, key.of([post.id, text, atM]))))
       key.forget()
       sent(text)
     } catch (err) {
