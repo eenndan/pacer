@@ -31,6 +31,7 @@ export function waiting(): () => void {
   const t = setTimeout(() => { on = true; if (++slow === 1) draw() }, 7000)
   return () => { clearTimeout(t); if (on && !--slow) draw() }
 }
+window.pacerWaits = waiting
 /** Something the driver sent has no answer yet (due.ts): said before one has put the phone away. */
 export function unsent(): () => void {
   let on = false

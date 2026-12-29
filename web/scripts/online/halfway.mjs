@@ -2,6 +2,7 @@
 // By itself two pages in two ways, for each pull request; `--all`: each page in every way, four minutes.
 // Each page in a browser that was never here, as from a link that somebody sent. The line goes after a part of what it asks for, app files too, for ten seconds. Meanwhile it has to say
 // what it waits for; and once the line is back it has to have, by itself, all that it has on a good line.
+// A part is one of what the page asks for itself, and not of what the app fetches for other pages once this one is there (later.ts): half of it all lay behind the page, where there is nothing to say (SRV-96).
 import { chromium } from 'playwright'
 
 const BASE = process.env.PACER_SERVER ?? 'http://127.0.0.1:8787', [, , asked = '', onlyWay = ''] = process.argv, few = process.argv.length < 3, only = few ? 'home,lap' : asked === '--all' ? '' : asked, AWAY = 10_000
@@ -26,13 +27,15 @@ try {
   await Promise.all(Object.entries(PAGES).filter(([n]) => only.split(',').some((o) => n.includes(o))).map(async ([name, at]) => {
     const url = `${BASE}/${at.replace('{track}', track)}`, good = await turn(async () => {
       const { ctx, page } = await open(state)
-      let n = 0
+      let n = 0, own = 0
+      await ctx.exposeFunction('__later', () => { own ||= n })
+      await ctx.addInitScript(() => new PerformanceObserver((l) => { if (l.getEntriesByName('pacer:later').length) window.__later() }).observe({ type: 'mark', buffered: true }))
       await ctx.route('**/*', (r) => { if (!/\/media\//.test(r.request().url())) n++; return r.continue() })
       await page.goto(url)
       // All of it: what is written there has stayed the same for a while.
       let was = '', since = Date.now()
       await until(async () => { const now = [...await words(page)].sort().join(); if (now !== was || await page.locator('main [aria-busy=true]').count()) { was = now; since = Date.now() } return now && Date.now() - since > 3000 }, 25_000)
-      const is = { n, words: await words(page) }
+      const is = { n: own || n, words: await words(page) }
       await ctx.close()
       return is
     })
@@ -85,6 +88,38 @@ try {
     const well = there && loads === 1 && asks > 3
     if (!well) bad++
     console.log(`${well ? 'ok  ' : 'FAIL'} a page that has come up is not loaded again for one file${well ? '' : `: there ${there}, loaded ${loads} times, the file asked ${asks} times`}`)
+    await ctx.close()
+  }
+  // The file of a page hangs, and nothing else: the way there stood empty without a word, for a question that hangs says so and a file did not (SRV-96).
+  if (!asked || asked === '--all') {
+    const { ctx, page } = await open(state), held = []
+    await page.goto(`${BASE}/#/`)
+    await page.locator('.fd-feed').waitFor(); await wait(1000)
+    await ctx.route(/\/assets\/Clubs-[^/]*\.js/, (r) => void held.push(r))
+    await page.evaluate(() => { location.hash = '#/clubs' })
+    const says = await until(async () => held.length && await page.getByText('The server is slow. Still waiting').isVisible(), 9500)
+    for (const r of held) await r.continue().catch(() => {})
+    await ctx.unroute(/\/assets\/Clubs-[^/]*\.js/)
+    const there = await until(async () => await page.locator('main h1').filter({ hasText: /clubs/i }).isVisible() && !(await page.getByText('Still waiting').count()), 12_000)
+    if (!says || !there) bad++
+    console.log(`${says && there ? 'ok  ' : 'FAIL'} a page whose own file hangs says so, and no more once it is there${says ? '' : ': it says nothing'}${there ? '' : ': it is not there, or says it still'}${held.length ? '' : ' (the file was not asked for)'}`)
+    await ctx.close()
+  }
+  // One question of Explore's list has no answer: the rest was shown and kept, and shown again once the line was back, and that question was never asked again (10 of its 57 words never came, SRV-96).
+  if (!asked || asked === '--all') {
+    const { ctx, page } = await open(state)
+    let dead = false, cut = false, again = 0
+    await ctx.route('**/api/**', (r) => {
+      const near = /"sort":"pace"/.test(r.request().postData() ?? '')
+      if (near && !cut) { cut = dead = true; setTimeout(() => { dead = false }, AWAY) }
+      if (dead) return r.abort()
+      if (near) again++
+      return r.continue()
+    })
+    await page.goto(`${BASE}/#/explore`)
+    const there = await until(async () => again, 40_000)
+    if (!there) bad++
+    console.log(`${there ? 'ok  ' : 'FAIL'} a question of Explore's list that had no answer is asked again once the line is back${cut ? '' : ' (it was not asked at all)'}`)
     await ctx.close()
   }
   // The corners of a lap are worked out beside the page, by a file of its own. Where that did not come twice they were left out for good, on a phone without a word (red on main, 29 December: 19 of 83 words).
