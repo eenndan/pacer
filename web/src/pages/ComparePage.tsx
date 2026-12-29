@@ -25,18 +25,26 @@ import { TEXT } from '../kit/textSize'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { postOf } from '../social/kept'
-import { to } from '../social/routes'
+import { parseRoute, to } from '../social/routes'
 import { Later } from '../social/ui'
 import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 import '../compare/Desk.css'
 
+const keyOf = (args: readonly string[], q: string): string => `${args.join(' ')}?${q}`
+/** Of the address as it stands; one that is no comparison is like none. */
+const keyNow = (): string => { const r = parseRoute(location.hash); return r.page === 'more' ? keyOf(r.args, r.q) : '\0' }
 /** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {
   const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
   useEffect(() => { if (!phone.matches) inSight() }, [])
+  // The very address the page was given last, gone to once more after it wrote its own over it: to the app that is no other page, and here it was lost (SRV-104.42).
+  const [again, more] = useState(0), given = useRef('')
+  given.current = keyOf(args, q)
+  useEffect(() => { const on = (): void => { if (keyNow() === given.current) { st.read = ''; more((n) => n + 1) } }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on) }, [])
   useEffect(() => {
+    const key = keyOf(args, q)
     refuse(null)
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
@@ -48,9 +56,11 @@ export default function ComparePage({ args, q }: PageProps) {
         restore(st, p)
       }
       if (/(^|&)post\b/.test(q) && attachOf(st)) post(st, true)
+      st.read = key
       return
     }
     let live = true
+    st.read = ''
     const p = new URLSearchParams(q), of = p.get('of') ?? ''
     void (async () => {
       const got = await Promise.all(args.map((x) => slotOf(x, postOf))), here = got.flatMap((x) => x ?? [])
@@ -73,10 +83,11 @@ export default function ComparePage({ args, q }: PageProps) {
       st.setSlots(slots, focus > 0 && focus < slots.length ? focus : undefined)
       st.base = p.get('on') ?? ''   // it asks once this is done
       restore(st, p)
+      st.read = key
       say('ready')
     })()
     return () => { live = false }
-  }, [args.join(' '), q])
+  }, [args.join(' '), q, again])
   if (no) return <Empty icon="path" title="These laps can't be compared" line={no} action={{ label: 'Compare other laps', href: to.compare() }} />
   if (state === 'none') return <Empty icon="lock-simple" title="This lap isn't shared with you" line="Or it is gone." action={{ label: 'Compare other laps', href: to.compare() }} />
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
@@ -126,7 +137,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { if (talk.current && answer && st.s.focus) { talk.current = false; aimAt(st, new URLSearchParams(q)); openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus), low = useRef(innerHeight <= 700).current   // as it was come to: a browser's bars leave as one scrolls, and the page would jump
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
-  useAddress(st, q)
+  useAddress(st)
   useKeys(st)
   // An address that names a place is obeyed; else the films play the biggest loss over and over (WEB-329).
   const named = useRef(/(^|&)(p|at|w|race|sync|post|talk)\b/.test(q)).current
@@ -207,16 +218,15 @@ function Table({ st, q }: { st: Studio; q: string }) {
 }
 
 /** The whole state, in the address: said when it rests, never as a step to go back over. */
-function useAddress(st: Studio, q: string): void {
-  // An address that was gone to and that the page has not read yet: between the two is a drawing of the page, and on a slow machine what was about to be written came first, over the link (SRV-104).
-  const unread = useRef(false)
-  useEffect(() => { unread.current = false }, [q])
+function useAddress(st: Studio): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, was = -1, known = location.hash
+    /** The address that was gone to last. Until the page has read it and its laps are on the table (`st.read`), the ones before them were written over it on a busy machine, however long one waited, and the link was lost (SRV-104.42). */
+    let asked: string | null = keyNow()
     // A link was followed and the page has not heard of it yet: its own address written over that one would lose the link (WEB-315).
-    const heard = (): void => { known = location.hash }, gone = (): void => { heard(); unread.current = true; soon() }
+    const heard = (): void => { known = location.hash }, gone = (): void => { heard(); asked = keyNow(); soon() }
     const write = (): void => {
-      if (unread.current) { unread.current = false; return soon() }   // once more is enough, where the address says no other thing
+      if (asked !== null) { if (asked !== st.read) return soon(); asked = null }
       // The options of the player have an entry of their own while they are open (ComparePlayer.tsx): written over that one, what was chosen there would go with it.
       if ((history.state as { sheet?: true } | null)?.sheet) return soon()
       const href = hrefOf(st)
