@@ -3,7 +3,7 @@
 import { DRIVER, RACE, RACE_ID, goodOp, tidy, type Race, type RaceHead, type RaceOp } from '../../../../web/src/clubs/race'
 import { KEY_RE, SocialError, type Conditions, type Page } from '../../../../web/src/social/contracts'
 import { cursorIn, cursorOf, lost, mayNot, need, no, wordIn, type Ctx } from '../../ctx'
-import { limit } from '../../limit'
+import { counted, limit } from '../../limit'
 import { tell } from '../../live'
 import { inSight } from '../../see'
 import { NONE, and, sql, Sql } from '../../sql'
@@ -16,8 +16,8 @@ const of = (s: string): Sql => new Sql(s, []), PAGE = 6, HOUR = 36e5
 const HOLDS = 1000, HANDS = 10, DAY = 864e5
 /** "For that day alone" (SRV-98.18): till the end of the third day after it, or after it was begun where it is written down later. Whoever helps can neither move the day nor lengthen it. */
 const isOver = (r: { on_date: string; at: number }, now: number): boolean => now > Math.max(Date.parse(r.on_date) + 4 * DAY, r.at + 3 * DAY)
-/** So often somebody says of one who stands there that it is them. */
-const CLAIMS = 3
+/** So often whoever keeps the day says of somebody that it is not them, before they can say it no more themselves: once may be a slip. */
+const NOES = 2
 interface Row { id: string; club_id: string; at: number; title: string; on_date: string; heats: string; final_at: number | null; out_n: number; out_at: number | null; sees: number; by_id: string | null; name: string | null; handle: string | null }
 /** In it, or the club has nothing of the kind to show. */
 async function member(c: Ctx, id: unknown) { need(c); const k = await clubRow(c, id); if (!k.member) throw mayNot('Join the club first.'); return k }
@@ -48,16 +48,16 @@ function laid(id: string, k: RaceOp['k'], ops: readonly RaceOp[], now: number, /
   const all = JSON.stringify(ops), v = (s: string): Sql => of(`o.value ->> '$.${s}'`)
   switch (k) {
     case 'driver': return [sql`INSERT INTO race_drivers (race_id, id, kart, name) SELECT ${id}, ${v('id')}, ${v('kart')}, ${v('name')} FROM json_each(${all}) o WHERE 1 ORDER BY o.key
-      ON CONFLICT (race_id, id) DO UPDATE SET kart = excluded.kart, name = excluded.name, user_id = CASE WHEN name = excluded.name THEN user_id END, looked = CASE WHEN name = excluded.name THEN looked ELSE 0 END WHERE excluded.name <> ''`]
+      ON CONFLICT (race_id, id) DO UPDATE SET kart = excluded.kart, name = excluded.name, user_id = CASE WHEN name = excluded.name THEN user_id END, looked = CASE WHEN name = excluded.name THEN looked ELSE 0 END WHERE excluded.name <> '' ${hand === null ? NONE : sql`AND (race_drivers.name IN ('', excluded.name) OR EXISTS (SELECT 1 FROM races WHERE id = ${id} AND final_at IS NULL))`}`]   // two names changed about is two results: not by who helps, once it is final
     case 'out': {
-      // With a driver go their times, without a trace. Whoever helps takes out those alone who have none that somebody else typed; or a kart without a name, once each of its times stands with another (`joined`). Else it comes to nothing (SRV-102).
-      const others = (more: Sql): Sql => sql`NOT EXISTS (SELECT 1 FROM race_times t WHERE t.race_id = race_drivers.race_id AND t.driver_id = race_drivers.id AND t.by_id IS NOT ${hand} ${more})`
-      const may = hand === null ? sql`1` : sql`(${others(NONE)} OR (name = '' AND ${others(sql`AND NOT EXISTS (SELECT 1 FROM race_times w WHERE w.race_id = t.race_id AND w.driver_id <> t.driver_id AND w.heat = t.heat AND w.ms = t.ms)`)}))`
+      // With a driver go their times, without a trace. Whoever helps takes out nobody who has a name: only a kart without one, once each of its times, struck out ones too, stands with somebody who has one (`joined`). Else it comes to nothing (SRV-102).
+      const out = sql`(SELECT ${v('id')} FROM json_each(${all}) o)`, twin = sql`SELECT 1 FROM race_times w JOIN race_drivers e ON e.race_id = w.race_id AND e.id = w.driver_id WHERE w.race_id = t.race_id AND w.heat = t.heat AND w.ms = t.ms AND e.name <> '' AND e.id NOT IN ${out}`
+      const may = hand === null ? sql`1` : sql`(name = '' AND NOT EXISTS (SELECT 1 FROM race_times t WHERE t.race_id = race_drivers.race_id AND t.driver_id = race_drivers.id AND NOT EXISTS (${twin})))`
       return [sql`UPDATE races SET out_n = out_n + x.n, out_at = ${now} FROM (SELECT COUNT(*) AS n FROM race_drivers WHERE race_id = ${id} AND id IN (SELECT ${v('id')} FROM json_each(${all}) o) AND ${may}) x WHERE id = ${id} AND final_at IS NOT NULL AND x.n > 0`, sql`DELETE FROM race_drivers WHERE race_id = ${id} AND id IN (SELECT ${v('id')} FROM json_each(${all}) o) AND ${may}`]
     }
     case 'time': return [sql`INSERT INTO race_times (race_id, driver_id, heat, ms, at, by_id, kart) SELECT d.race_id, d.id, ${v('heat')}, ${v('ms')}, ${now}, ${hand}, ${v('kart')} FROM json_each(${all}) o JOIN race_drivers d ON d.race_id = ${id} AND d.id = ${v('driver')} WHERE 1 ON CONFLICT DO UPDATE SET kart = excluded.kart WHERE excluded.kart IS NOT NULL`]
     case 'kart': return [sql`INSERT INTO race_karts (race_id, driver_id, heat, kart) SELECT d.race_id, d.id, ${v('heat')}, ${v('kart')} FROM json_each(${all}) o JOIN race_drivers d ON d.race_id = ${id} AND d.id = ${v('driver')} WHERE 1 ORDER BY o.key ON CONFLICT DO UPDATE SET kart = excluded.kart`]
-    case 'strike': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'strike' }>; return sql`UPDATE race_times SET back_at = ${x.why === null ? sql`CASE WHEN struck_at IS NULL THEN back_at ELSE ${now} END` : null}, struck_at = ${x.why === null ? null : sql`COALESCE(struck_at, ${now})`}, why = ${x.why}, struck_by = ${hand} WHERE race_id = ${id} AND driver_id = ${x.driver} AND heat = ${x.heat} AND ms = ${x.ms} AND CASE WHEN struck_at IS NOT NULL THEN why END IS NOT ${x.why}` })
+    case 'strike': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'strike' }>; return sql`UPDATE race_times SET back_at = ${x.why === null ? sql`CASE WHEN struck_at IS NULL THEN back_at ELSE ${now} END` : null}, struck_at = ${x.why === null ? null : sql`COALESCE(struck_at, ${now})`}, why = ${x.why}, struck_by = ${hand} WHERE race_id = ${id} AND driver_id = ${x.driver} AND heat = ${x.heat} AND ms = ${x.ms} AND CASE WHEN struck_at IS NOT NULL THEN why END IS NOT ${x.why} ${hand === null || x.why === null ? NONE : sql`AND (struck_at IS NULL OR struck_by IS ${hand})`}` })
     case 'heat': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'heat' }>; return sql`UPDATE races SET heats = (SELECT json_group_array(COALESCE(CASE WHEN n = ${x.heat} THEN ${x.is} END, json_extract(heats, '$[' || (n - 1) || ']'), 'Dry')) FROM (WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < MAX(${x.heat}, json_array_length(heats))) SELECT n FROM s)) WHERE id = ${id}` })
     case 'day': return ops.map((o) => { const x = o as Extract<RaceOp, { k: 'day' }>; return sql`UPDATE races SET title = ${x.title}, on_date = ${x.on}, heats = (SELECT json_group_array(COALESCE(json_extract(heats, '$[' || (n - 1) || ']'), 'Dry')) FROM (WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < MAX(${x.heats}, json_array_length(heats))) SELECT n FROM s)) WHERE id = ${id}` })
     case 'final': return ops.map((o) => sql`UPDATE races SET out_n = CASE WHEN final_at IS NULL THEN 0 ELSE out_n END, out_at = CASE WHEN final_at IS NULL THEN NULL ELSE out_at END, final_at = ${(o as Extract<RaceOp, { k: 'final' }>).on ? sql`COALESCE(final_at, ${now})` : null} WHERE id = ${id}`)
@@ -84,10 +84,10 @@ export const races = {
     await limit(c, 'race', 1200, HOUR)
     const had = await rowAt(c, id), first = steps[0]!
     if (had && had.club_id !== k.id) throw lost('That race day')
-    if (!runs_ && had && isOver(had, c.now)) throw mayNot('That race day is over. Who runs the club can still change it: ask them.')
     if (!had && first.k !== 'day') throw lost('That race day')
     const been = async (): Promise<boolean> => typeof key === 'string' && !!(await c.one(sql`SELECT 1 FROM race_sent WHERE race_id = ${id} AND key = ${key}`))
     if (had && await been()) return whole(c, had)
+    if (!runs_ && had && isOver(had, c.now)) throw mayNot('That race day is over. Who runs the club can still change it: ask them.')
     // Refused before anything is laid in: the page asks the same of itself, and none of those who are there make room for one more.
     if (had) {
       const news = JSON.stringify(steps.flatMap((o) => (o.k === 'driver' ? [o.id] : []))), n = (await c.one<{ d: number; t: number }>(sql`SELECT (SELECT COUNT(*) FROM race_drivers WHERE race_id = ${id} AND id NOT IN (SELECT value FROM json_each(${news}))) AS d, (SELECT COUNT(*) FROM race_times WHERE race_id = ${id}) AS t`))!
@@ -113,11 +113,16 @@ export const races = {
     const r = await raceAt(c, id), me = need(c)
     if (typeof driver !== 'string' || !DRIVER.test(driver) || typeof on !== 'boolean') throw no('That could not be read.')
     await limit(c, 'race-me', 60, HOUR)
-    if (!on) await c.run(sql`UPDATE race_drivers SET user_id = NULL WHERE race_id = ${r.id} AND id = ${driver} AND (user_id = ${me.id} OR ${r.by_id === me.id ? 1 : 0} OR EXISTS (SELECT 1 FROM race_hands WHERE race_id = ${r.id} AND user_id = ${me.id} AND off = 0))`)
-    else {
+    const said = (who: string): string => `${who}|${r.id}|${driver}`
+    if (!on) {
+      // Of whoever keeps the day it is counted, and of nobody else: a helper could have kept somebody from their own place by it.
+      const was = r.by_id === me.id ? (await c.one<{ u: string | null }>(sql`SELECT user_id AS u FROM race_drivers WHERE race_id = ${r.id} AND id = ${driver}`))?.u : null
+      if (was && was !== me.id) await limit(c, 'race-no', 1e6, 30 * DAY, said(was))
+      await c.run(sql`UPDATE race_drivers SET user_id = NULL WHERE race_id = ${r.id} AND id = ${driver} AND (user_id = ${me.id} OR ${r.by_id === me.id ? 1 : 0} OR ${isOver(r, c.now) ? 0 : 1} = 1 AND EXISTS (SELECT 1 FROM race_hands WHERE race_id = ${r.id} AND user_id = ${me.id} AND off = 0))`)
+    } else {
       if (await c.one(sql`SELECT 1 FROM race_drivers WHERE race_id = ${r.id} AND user_id = ${me.id} AND id <> ${driver}`)) throw new SocialError('taken', 'You stand there already, with another kart.')
       // Whoever keeps the day said that it is not them, and they said it again, as often as they liked (SRV-102).
-      if (!(await c.one(sql`SELECT 1 FROM race_drivers WHERE race_id = ${r.id} AND id = ${driver} AND user_id = ${me.id}`))) await limit(c, 'race-is', CLAIMS, 30 * DAY, `${me.id}|${r.id}|${driver}`, { line: 'You said so before. Ask who runs the club.', over: true })
+      if ((await counted(c, 'race-no', 30 * DAY, said(me.id))) >= NOES) throw mayNot('Who runs the club said that it is not you. Ask them.')
       if (!(await c.run(sql`UPDATE OR IGNORE race_drivers SET user_id = ${me.id} WHERE race_id = ${r.id} AND id = ${driver} AND (user_id IS NULL OR user_id = ${me.id})`))) throw new SocialError('taken', 'Somebody else says that is them. Ask who runs the club.')
     }
     await heard(c, r.club_id)

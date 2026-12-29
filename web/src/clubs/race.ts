@@ -88,8 +88,8 @@ export const strays = (r: Race, heat: number): { t: RaceTime; is: RaceDriver; ot
 export const doubles = (r: Race, heat: number): { kart: string; all: RaceDriver[] }[] => { const by = new Map<string, RaceDriver[]>(); for (const d of r.drivers) { const k = kartAt(r, d, heat); by.set(k, [...(by.get(k) ?? []), d]) } return [...by].flatMap(([kart, all]) => (all.length > 1 ? [{ kart, all: all.sort((a, b) => Number(!a.name) - Number(!b.name)) }] : [])) }
 /** It is the other's time after all: here it is struck out, and says whose it was. */
 export const moved = (t: RaceTime, to: RaceDriver): RaceOp[] => [{ k: 'strike', driver: t.driver, heat: t.heat, ms: t.ms, why: `It was ${to.name || `kart ${to.kart}`}’s`.slice(0, RACE.why) }, { k: 'time', driver: to.id, heat: t.heat, ms: t.ms, ...(t.kart ? { kart: t.kart } : {}) }]
-/** A kart that was typed before anybody knew whose it was now is put with its driver. */
-export const joined = (r: Race, bare: RaceDriver, to: RaceDriver): RaceOp[] => [...r.times.filter((t) => t.driver === bare.id && !t.struck).map((t): RaceOp => ({ k: 'time', driver: to.id, heat: t.heat, ms: t.ms, kart: kartAt(r, to, t.heat) })), { k: 'out', id: bare.id }]
+/** A kart that was typed before anybody knew whose it was now is put with its driver, with what was struck out of it and why: nothing goes without a trace. */
+export const joined = (r: Race, bare: RaceDriver, to: RaceDriver): RaceOp[] => [...r.times.filter((t) => t.driver === bare.id).flatMap((t): RaceOp[] => [{ k: 'time', driver: to.id, heat: t.heat, ms: t.ms, kart: kartAt(r, to, t.heat) }, ...(t.struck ? [{ k: 'strike' as const, driver: to.id, heat: t.heat, ms: t.ms, why: t.struck.why }] : [])]), { k: 'out', id: bare.id }]
 /** Times that count beside a quicker one of the same driver: two who typed, or a slip. */
 export const besides = (r: Pick<Race, 'times'>, driver: string, heat: number): RaceTime[] => r.times.filter((t) => t.driver === driver && t.heat === heat && !t.struck).sort((a, b) => a.ms - b.ms).slice(1)
 
