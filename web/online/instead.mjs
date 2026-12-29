@@ -188,10 +188,10 @@ export const WORDS = [
   ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
   // Who is in it has the last result and what is to come with its days: here it is for who is not.
   // The news is asked for at once and shown when the days over it are all there: their answers may come later than its own, and pushed "Tell everybody" away from under the thumb.
-  ['social/Clubs.tsx', "[turn, setTurn] = useState(0), [editing, edit]", "[turn, setTurn] = useState(0), [settled_, settle] = useState(''), [editing, edit]"],
+  ['social/Clubs.tsx', "[turn, setTurn] = useState(0), [editing, edit]", "[turn, setTurn] = useState(0), [settled_, settle] = useState(''), asked_ = useRef(''), [editing, edit]"],
   ['social/Clubs.tsx', '{on.length ? <section aria-labelledby="cl-on">', '{on.length && !quiet ? <section aria-labelledby="cl-on">'],
-  // Come from Activity to answer, what was asked stands first: the days pushed it out of the window.
-  ['social/Clubs.tsx', "  const go = (v: Tab) =>", "  const asked = new URLSearchParams(props.q).has('told'), quiet = club.member && !asked && settled_ !== club.id\n  const go = (v: Tab) =>"],
+  // Come from Activity to answer, what was asked stands first: the days pushed it out of the window. It stays so when the address says it no more (told.tsx), until another part is gone to: put in its place again it lost the focus.
+  ['social/Clubs.tsx', "  const go = (v: Tab) =>", "  if (new URLSearchParams(props.q).has('told')) asked_.current = club.id; else if (tab !== 'now') asked_.current = ''\n  const asked = asked_.current === club.id, quiet = club.member && !asked && settled_ !== club.id\n  const go = (v: Tab) =>"],
   ['social/Clubs.tsx', ': !is ? (club.boards.length ?', ': !is ? (club.boards.length && !club.member ?'],
   ['social/Clubs.tsx', ': fresh ? <Result {...is} /> : null}', ': fresh && !club.member ? <Result {...is} /> : null}'],
   ['social/Clubs.tsx', '{is && !is.days.some((x) => x.laps.length > 1) ?', '{club.member ? null : is && !is.days.some((x) => x.laps.length > 1) ?'],

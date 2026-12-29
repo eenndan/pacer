@@ -1,9 +1,11 @@
-// A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures]
+// A club is told something, in four browsers on one server, with real clicks (SRV-99): PACER_SERVER=http://localhost:8787 node scripts/online/told.mjs [folder for pictures] [--late]
+// --late: that alone which stands above the news on the club's page and comes late, one answer after another; it is a walk of its own (told-late).
 // Its organiser, on a phone, asks who comes on Saturday over a line that loses the first answer; Ann says yes from her Activity, Ben cannot and says why, Cid wants none of it there, and Dee, who is not in the club, sees none of it.
 import { chromium } from 'playwright'
 
-const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
+const BASE = process.env.PACER_SERVER ?? 'http://localhost:8787', late = process.argv.includes('--late'), shots = process.argv.slice(2).find((a) => !a.startsWith('--')), salt = Math.random().toString(36).slice(2, 7), PHONE = { width: 390, height: 844 }, WIDE = { width: 1440, height: 900 }
 let bad = 0
+const DONE = new Error('done')
 const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is ? '' : `: ${saw}`}`) }
 const host = new URL(BASE).hostname, browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${host}`] }), errors = []
 /** Somebody signed in. Their page is opened when it is their turn: five on Home at once, films and all, left a small machine no time for a picture of the first. */
@@ -36,27 +38,29 @@ try {
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
   await boss.page.waitForTimeout(800)
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
-  // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
-  const old = `rc-told-${salt}-aaaaaa`, iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), here = `#/club/${club.id}`
-  const still = async (what, path, open) => {
-    let late = 0
-    await boss.page.route(`**/api/${path}`, async (r) => { late++; await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}) }); await open()
-    const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
-    ok(`${what} late: it is there, and stays where it is`, late && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${late}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
+  if (late) {
+    // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
+    const old = `rc-told-${salt}-aaaaaa`, iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), here = `#/club/${club.id}`
+    const still = async (what, path, open) => {
+      let held = 0
+      await boss.page.route(`**/api/${path}`, async (r) => { held++; await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}) }); await open()
+      const at = []; for (let i = 0; i < 48; i++) { const b = await say.isVisible() ? await say.boundingBox() : null; if (b) at.push(Math.round(b.y + await boss.page.evaluate(() => scrollY))); await boss.page.waitForTimeout(100) }
+      ok(`${what} late: it is there, and stays where it is`, held && at.length > 3 && Math.max(...at) - Math.min(...at) < 30, `asked ${held}: ${at.join(' ')}`); await boss.page.unroute(`**/api/${path}`)
+    }
+    const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
+    await still('the races', 'more/races/of', fresh)
+    await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
+    await still('the days', 'more/clubs/days', fresh)
+    await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: iso(-1), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
+    await still('the last race', 'more/races/at', fresh)
+    await still('back from Results, the races', 'more/races/of', async () => { await part('Results'); await boss.page.waitForTimeout(300); await part('Now') })
+    await still('something of a race is new, and its places', 'more/races/at', () => boss.page.evaluate(() => new BroadcastChannel('pacer.community').postMessage(['races'])))
+    await boss.ask('more/races/drop', old); for (const d of await boss.ask('more/clubs/days', club.id)) await boss.ask('more/clubs/drop', d.id)
+    // One that never comes takes the news with it for a while only.
+    await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
+    ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
+    throw DONE
   }
-  const fresh = async () => { await boss.go('#/clubs'); await boss.go(here) }, part = (name) => boss.page.locator('.cb-tabs').getByText(name, { exact: true }).click()
-  await still('the races', 'more/races/of', fresh)
-  await boss.ask('more/clubs/planDay', club.id, { day: `${home.id}~Senior~Dry~${iso(5)}~${iso(5)}`, title: 'Practice' })
-  await still('the days', 'more/clubs/days', fresh)
-  await boss.ask('more/races/put', club.id, old, [{ k: 'day', title: 'Race day', on: iso(-1), heats: 1 }, ...[1, 2, 3].flatMap((n) => [{ k: 'driver', id: `${n}`, kart: `${n}`, name: `Driver ${n}` }, { k: 'time', driver: `${n}`, heat: 1, ms: 42000 + n }])], `told-${salt}-key-1`)
-  await still('the last race', 'more/races/at', fresh)
-  await still('back from Results, the races', 'more/races/of', async () => { await part('Results'); await boss.page.waitForTimeout(300); await part('Now') })
-  await still('something of a race is new, and its places', 'more/races/at', () => boss.page.evaluate(() => new BroadcastChannel('pacer.community').postMessage(['races'])))
-  await boss.ask('more/races/drop', old); for (const d of await boss.ask('more/clubs/days', club.id)) await boss.ask('more/clubs/drop', d.id)
-  // One that never comes takes the news with it for a while only.
-  await boss.go('#/clubs'); await boss.page.route('**/api/more/races/of', () => {}); await boss.go(`#/club/${club.id}`)
-  ok('no answer at all to the races: the news is there all the same', await say.waitFor({ timeout: 12_000 }).then(() => true, () => false)); await boss.page.unroute('**/api/more/races/of')
-  await boss.go('#/clubs'); await boss.go(`#/club/${club.id}`); await say.waitFor()
   await boss.shot('1-club')
   await say.click()
   await boss.page.getByLabel('What should everybody know?').fill('Practice day. Who has room in the van?')
@@ -262,7 +266,7 @@ try {
   await ann.news.getByText('New colours').waitFor({ state: 'detached' })
   ok('for everybody', !(await dee.news.getByText('New colours').count()) || await dee.news.getByText('New colours').waitFor({ state: 'detached' }).then(() => true))
   ok('no page is wider than its window', (await Promise.all([boss, ann, ben, cid, dee].map((p) => p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)))).every(Boolean))
-} catch (e) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) }
+} catch (e) { if (e !== DONE) { bad++; console.log(`FAIL ${step}: ${e.message.split('\n').slice(0, 14).join(' | ')}`) } }
 if (errors.length) { bad++; console.log(`FAIL errors: ${errors.join('\n')}`) }
 await browser.close()
 console.log(bad ? `${bad} failed` : 'all is well')
