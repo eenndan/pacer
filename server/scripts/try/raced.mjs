@@ -2,11 +2,12 @@
 // memory, where the write lands before the first statement, before the second and so on to the last, once in passing and once with that statement held back until the others are through.
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual as eq } from 'node:util'
 import { build } from 'esbuild'
 import { done, ok } from '../client.mjs'
 
-const here = new URL('../..', import.meta.url).pathname, { outputFiles } = await build({ stdin: { contents: "export { more } from './src/domains/circle'\nexport { Ctx } from './src/ctx'\nexport { userOf } from './src/dress'\nexport { rework } from './src/held'\nexport { Sql } from './src/sql'", resolveDir: here, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error',
+const here = fileURLToPath(new URL('../..', import.meta.url)), { outputFiles } = await build({ stdin: { contents: "export { more } from './src/domains/circle'\nexport { Ctx } from './src/ctx'\nexport { userOf } from './src/dress'\nexport { rework } from './src/held'\nexport { Sql } from './src/sql'", resolveDir: here, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error',
   plugins: [{ name: 'workers', setup: (b) => { b.onResolve({ filter: /^cloudflare:/ }, () => ({ path: 'w', namespace: 'w' })); b.onLoad({ filter: /./, namespace: 'w' }, () => ({ contents: 'export class DurableObject {}' })) } }] })
 const { more, Ctx, userOf, rework, Sql } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 const db = new DatabaseSync(':memory:'), run = (q, ...a) => db.prepare(q).run(...a), held = () => { for (const s of rework(new Sql('1', []))) run(s.text, ...s.args) }

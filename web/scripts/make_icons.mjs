@@ -2,9 +2,10 @@
 // again only when the mark changes: node scripts/make_icons.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const out = join(new URL('..', import.meta.url).pathname, 'public/icons')
+const out = join(fileURLToPath(new URL('..', import.meta.url)), 'public/icons')
 const line = (d, c, w) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`
 // A little smaller than in the page and in the middle of its ground.
 const MARK = `<g transform="translate(16 16) scale(.78) translate(-16.5 -16)">${line('M8 27V12a7 7 0 0 1 7-7h3a7 7 0 0 1 0 14h-5', 'url(#h)', 4.5)}<circle cx="13" cy="19" r="3.4" fill="#fff"/></g>`

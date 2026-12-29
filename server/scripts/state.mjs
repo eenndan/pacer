@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const server = new URL('..', import.meta.url).pathname, spot = (port) => join(server, `.wrangler/state-at-${port}`)
+const server = fileURLToPath(new URL('..', import.meta.url)), spot = (port) => join(server, `.wrangler/state-at-${port}`)
 export const STATE = join(server, '.state')
 /** What a Mac lays into a folder that somebody looked at, or on a disk that is not its own: it is nobody's. */
 export const BESIDE = /^(\.DS_Store|\._.*)$/
@@ -29,7 +30,7 @@ export const lastOn = (state) => { try { return JSON.parse(readFileSync(join(sta
 /** The file of the one database in `state`: the folder also has the simulator's own. */
 export function databaseAt(state) {
   const dir = join(state, 'v3/d1/miniflare-D1DatabaseObject')
-  return (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.sqlite')).map((f) => join(dir, f)).find((f) => tables(f).includes('users')) ?? null
+  return (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.sqlite') && !BESIDE.test(f)).map((f) => join(dir, f)).find((f) => tables(f).includes('users')) ?? null
 }
 export function open(file, readOnly = false) {
   const db = new DatabaseSync(file, { readOnly })

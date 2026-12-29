@@ -2,8 +2,9 @@
 // import, so what brings the module brings them, and they are there before it runs. Too many is harmless (a word that is a name by chance); too few cannot be, for a name is written out somewhere.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const kit = new URL('../src/kit/', import.meta.url).pathname, web = join(kit, '../..')
+const kit = fileURLToPath(new URL('../src/kit/', import.meta.url)), web = join(kit, '../..')
 const namesIn = (file) => [...readFileSync(join(kit, file), 'utf8').matchAll(/^  '([a-z0-9-]+)': \[/gm)].map((m) => m[1])
 
 export function iconPlugin() {

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { cutCss } from '../../scripts/cut-plugin.mjs'
 import { handleOf } from '../social/handle'
 import { readTime } from '../social/strive'
 
-const web = new URL('../..', import.meta.url).pathname, wrong: string[] = []
+const web = fileURLToPath(new URL('../..', import.meta.url)), wrong: string[] = []
 for (const f of ['src', 'online'].flatMap((d) => (readdirSync(join(web, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/lang(_check)?\.ts$/.test(f)).map((f) => join(d, f))))
   readFileSync(join(web, f), 'utf8').split('\n').forEach((l, i) => { if (/(DateTimeFormat|toLocale(Date|Time)String)\(\s*(\)|undefined|navigator)|new Date\([^)]*\)\.toLocaleString\(\s*(\)|undefined)/.test(l)) wrong.push(`${f}:${i + 1} writes a date in the machine's language: LANG of kit/lang.ts in place of undefined`) })
 if (wrong.length) { console.error(wrong.map((w) => `FAIL  ${w}`).join('\n')); process.exit(1) }

@@ -2,8 +2,9 @@
 // before the browser draws; after a state is set, queueMicrotask runs right behind the drawing of it. It reads a `.focus(` where it stands, not one in a function that is called there: walks/focus.mjs presses.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const web = new URL('..', import.meta.url).pathname
+const web = fileURLToPath(new URL('..', import.meta.url))
 /** By file, the word in it, and why it waits. */
 const WAITS = [
   ['src/app/Debrief.tsx', '.map-ask button', 'another part of the page is drawn first, and it is scrolled to'],

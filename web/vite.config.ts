@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { swPlugin } from './scripts/sw-plugin.mjs'
@@ -42,7 +43,7 @@ const BOOT = ['social/SocialApp.tsx', 'social/nav.ts']
 let opens: Set<string> | null = null
 function opening(info: (id: string) => { importedIds: readonly string[] } | null): Set<string> {
   if (opens) return opens
-  const src = new URL('src/', import.meta.url).pathname, of = (from: readonly string[], got = new Set<string>()): Set<string> => { for (const id of from) if (!got.has(id)) { got.add(id); of(info(id)?.importedIds ?? [], got) } return got }
+  const src = fileURLToPath(new URL('src/', import.meta.url)), of = (from: readonly string[], got = new Set<string>()): Set<string> => { for (const id of from) if (!got.has(id)) { got.add(id); of(info(id)?.importedIds ?? [], got) } return got }
   const work = of([...WORKERS, 'main.ts'].map((f) => src + f)), roots = BOOT.map((f) => src + f)
   // The helper of every import() is in the entry, whose name covers the table in it.
   return (opens = new Set([...of(roots)].filter((id) => !work.has(id) && !roots.includes(id) && !id.startsWith('\0vite/'))))

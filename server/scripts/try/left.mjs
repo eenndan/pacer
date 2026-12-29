@@ -96,8 +96,13 @@ const [x, y] = [await as(), await as()]; await code(x); await code(y)
 const both = await Promise.all([x, y].map((p) => p.raw(`${A}close`, h('kim'))))
 ok('closed in two places at once: once, and nothing of what she did is lost', both.filter((r) => !r.error).length === 1 && (await db(`SELECT COUNT(*) FROM set_aside WHERE user_id = '${id}' AND what = 'tie'`))[0][0] === 2)
 ok('whom she follows and who follow her take nothing of her along', told_(where(new Map([['fan takeOut', JSON.stringify(await fan.ask(`${A}takeOut`))]]), [h('kim'), WORD])))
-const late = await as(); await code(late); await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
+const late = await as(); await code(late)
+/** What is noted of it beside the database, and when. */
+const notes = async () => JSON.stringify((await (await fetch(`${BASE}/cdn-cgi/local/explorer/api/r2/buckets/pacer-media/objects?prefix=left/${id}/`)).json()).result.map((o) => [o.key, o.last_modified])), noted = await notes()
+await db(`UPDATE users SET leaves_at = ${Date.now() - 1} WHERE id = '${id}'`)
 ok('a moment after its days there is no way back', await late.fails('invalid', `${A}comeBack`))
+// It was taken away and put back: a clean-up of another part that came between the two found none, and gave fourteen days more (batch 69).
+ok('and what is noted of it lay there all the while', noted.includes(id) && await notes() === noted)
 await db(`UPDATE users SET leaves_at = ${until} WHERE id = '${id}'`); await late.ask(`${A}comeBack`)
 ok('within them there is, and all is there', (await db(`SELECT COUNT(*) FROM ties WHERE by_id = '${id}' AND kind = 'follow'`))[0][0] === 2 && (await counts()) === had)
 

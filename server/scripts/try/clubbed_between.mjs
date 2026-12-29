@@ -4,10 +4,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { done, ok } from '../client.mjs'
-const here = new URL('../../', import.meta.url).pathname, files = readdirSync(`${here}migrations`).filter((f) => f.endsWith('.sql')).sort(), sqlOf = (f) => readFileSync(`${here}migrations/${f}`, 'utf8')
+const here = fileURLToPath(new URL('../../', import.meta.url)), files = readdirSync(`${here}migrations`).filter((f) => f.endsWith('.sql')).sort(), sqlOf = (f) => readFileSync(`${here}migrations/${f}`, 'utf8')
 const dir = mkdtempSync(join(tmpdir(), 'pacer-')), out = join(dir, 'src.mjs')
 await build({ stdin: { contents: "export { boardsIn, idsIn, newestIn, peopleIn } from './src/clubbed'; export { gapsOf, regulars, versusPage } from './src/few'; export { Ctx } from './src/ctx'", resolveDir: here }, bundle: true, format: 'esm', platform: 'node', external: ['cloudflare:*'], outfile: out, logLevel: 'error' })
 const S = await import(pathToFileURL(out)); rmSync(dir, { recursive: true })

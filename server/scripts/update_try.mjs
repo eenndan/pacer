@@ -6,9 +6,10 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { databaseAt, open, tables } from './state.mjs'
 
-const root = new URL('../..', import.meta.url).pathname, commit = process.argv[2], dir = mkdtempSync(join(tmpdir(), 'pacer-update-')), theirs = join(dir, 'pacer'), at = join(theirs, 'server'), state = join(at, '.state'), copies = join(dir, 'copies')
+const root = fileURLToPath(new URL('../..', import.meta.url)), commit = process.argv[2], dir = mkdtempSync(join(tmpdir(), 'pacer-update-')), theirs = join(dir, 'pacer'), at = join(theirs, 'server'), state = join(at, '.state'), copies = join(dir, 'copies')
 if (!commit) { console.error('node scripts/update_try.mjs <commit> [--keep]'); process.exit(1) }
 let bad = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`); if (!is && more) console.log(String(more).trimEnd().replace(/^/gm, '     ')) }
@@ -38,8 +39,16 @@ try {
     const ann = await as('update_ann'), club = await ann.ask('social/makeClub', { name: 'Update club', about: '', homeTrackId: null }), on = new Date().toISOString().slice(0, 10)
     if (${existsSync(join(at, 'migrations/0110_race.sql'))}) await ann.ask('more/races/put', club.club?.id ?? club.id, 'rc-update-try-0001', [{ k: 'day', title: 'A race', on, heats: 2 }, { k: 'driver', id: 'd1', kart: '7', name: 'Ann' }, { k: 'time', driver: 'd1', heat: 1, ms: 45123 }], 'update-try-1')`)
   if (filmed.status) throw new Error(filmed.stderr)
+  // Somebody named by others, and somebody whom staff shut out without a word, as they could until 2026-12-29 (SRV-102.36, .39).
+  const words = node('--input-type=module', '-e', `const { as } = await import('./scripts/client.mjs'), [ann, ben, cy, dan, staff] = await Promise.all(['update_ann', 'update_ben', 'update_cy', 'update_dan', 'ties_staff'].map((x) => as(x)))
+    const lap = await ben.ask('social/userLaps', 'update_ben').then((r) => (r.items ?? r)[0].id)
+    await ann.ask('social/comment', lap, 'Ask @update_cy or @update_ben'); await ben.ask('social/editPost', lap, { caption: 'With @update_cy' }); await staff.ask('more/staff/ban', 'update_dan', true)
+    console.log(lap)`)
+  if (words.status) throw new Error(words.stderr)
+  const named = words.stdout.trim()
   const refused = run()
   await stop()
+  { const db = open(databaseAt(state)); db.exec("UPDATE users SET email = 'dan@example.test' WHERE handle = 'update_dan'"); db.close() }
   const was = held(), db = open(databaseAt(state), true), count = (t) => (tables(databaseAt(state)).includes(t) ? db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n : 0)
   console.log(`     ${git('log', '-1', '--format=%h of %cs')}, filled by ${parts.length} of its own trials${short.length ? ` (not to their end: ${short.join(', ')})` : ''}: ${count('laps')} laps, ${db.prepare('SELECT COUNT(*) AS n FROM laps WHERE clip_key IS NOT NULL').get().n} films, ${count('messages')} messages, ${count('clubs')} clubs, ${count('races')} race days`); const raced = count('races'); db.close()
   ok('the older version has no such command yet, or it refuses while its server runs', refused.code !== 0, refused.said)
@@ -72,6 +81,14 @@ try {
   console.log(r.said.trimEnd().replace(/^/gm, '     | '))
   ok('a second time there is nothing to do', (() => { const x = run(); return x.code === 1 && /up to date/i.test(x.said) })())
   await start('--no-build'); ok('its server runs on it', await fetch(`${BASE}/api/social/post`, { method: 'POST', headers: { Origin: BASE, 'Content-Type': 'application/json' }, body: '{"0":"s1"}' }).then((x) => x.ok))
+  const since = node('--input-type=module', '-e', `const { as } = await import('./scripts/client.mjs'), [ann, cy, dan] = [await as('update_ann'), await as('update_cy'), await as()], A = 'more/account/', lap = '${named}'
+    const see = async () => { const c = (await ann.ask('social/comments', lap)); return [(c.items ?? c).find((x) => x.text === 'Ask @update_cy or @update_ben')?.mentions?.map((m) => m.handle) ?? [], ((await ann.ask('social/post', lap)).mentions ?? []).map((m) => m.handle)] }
+    const before = await see(); await cy.ask(A + 'close', 'update_cy', true)
+    const of = await dan.ask(A + 'sendCode', 'dan@example.test'), code = (await dan.ask(A + 'outbox', 'dan@example.test')).map((m) => /^\\d{6}/.exec(m.subject)?.[0]).find(Boolean)
+    await dan.ask(A + 'enterCode', 'dan@example.test', code, 'sign-in', of); const st = await dan.ask(A + 'state')
+    console.log(JSON.stringify([before, await see(), st.shut?.handle, st.why ?? null]))`)
+  ok('who was named in the older one is still named, and after they leave their words stay without them', since.stdout.trim().startsWith(JSON.stringify([[['update_cy', 'update_ben'], ['update_cy']], [['update_ben'], []]]).slice(0, -1)), since.stdout + since.stderr)
+  ok('whom the older one shut out without a word gets in to take everything out, and reads no reason', /,"update_dan",null\]$/.test(since.stdout.trim()), since.stdout + since.stderr)
   ok('while it runs neither goes', (() => { const x = run('back'); return x.code === 1 && /Stop it first/.test(x.said) })())
   await stop()
   writeFileSync(join(theirs, 'web/index.html'), `${readFileSync(join(theirs, 'web/index.html'), 'utf8')}\n`)
@@ -88,8 +105,10 @@ try {
   git('switch', '-q', 'mine')
   { // Struck down as it has begun with the folder itself: what is there is half of either.
     const p = spawn(process.execPath, ['scripts/update.mjs', '--copies', copies], { cwd: at, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); let said = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (b) => (said += b))
-    while (!/4  The same/.test(said) && p.exitCode === null) await new Promise((r) => setTimeout(r, 20))
-    await new Promise((r) => setTimeout(r, 2500)); process.kill(-p.pid, 'SIGKILL'); await new Promise((yes) => (p.exitCode !== null || p.signalCode ? yes() : p.once('exit', yes)))
+    // By its own word, and not by the clock: where there is nothing to change it was done before it was struck.
+    const touched = () => readdirSync(copies).some((d) => { try { return JSON.parse(readFileSync(join(copies, d, 'update.json'), 'utf8')).step === 'touched' } catch { return false } })
+    while (!touched() && p.exitCode === null) await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 700)); process.kill(-p.pid, 'SIGKILL'); await new Promise((yes) => (p.exitCode !== null || p.signalCode ? yes() : p.once('exit', yes)))
     const again = run(), back = run('back')
     ok('struck down at the folder itself: another update sends to the way back first', again.code === 1 && /First back/.test(again.said), said + again.said)
     ok('  and that puts all of it back', back.code === 0 && held() === was, back.said)
