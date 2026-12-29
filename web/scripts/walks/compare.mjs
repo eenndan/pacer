@@ -231,8 +231,8 @@ export default {
       expect((await on('button', /^Race/).count()) === 1, 'Race is there twice, or not at all')
       await on('button', /^Race/).click()
       await page.locator('.cs-ladder').waitFor()
-      const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
-      expect(!over, 'the ranking lies over the map')
+      const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 && r.left < d.right - 1 && r.right > d.left + 1 }) })   // at a computer it stands beside it
+      expect(!over && await page.locator('.cs-ladder').count() === 1, 'the ranking lies over the map, or is there twice')
       await on('button', 'End race').first().click()
     }
     step('drawn on')
@@ -481,7 +481,7 @@ export default {
   },
   // Where in a corner the time goes, and who brakes longer (WEB-335): the thirds add up to the corner's figure, and what GPS can't tell is grey.
   'compare-inside-corner': async ({ page, go, on, step }) => {
-    const panel = (n) => on('region', `C${n} in full`), bar = (n) => panel(n).getByRole('img', { name: /^By thirds of the corner/ })
+    const panel = (n) => on('region', `C${n} in full`), bar = (n) => page.getByRole('region', { name: new RegExp(`^C${n} in f`) }).getByRole('img', { name: /^By thirds of the corner/ })   // beside the films in a wide window, in the panel elsewhere, and once in both
     const adds = async (n) => {
       const [said, was, is] = [await bar(n).getAttribute('aria-label'), await panel(n).locator('header .k-delta').innerText(), await bar(n).locator('span').evaluateAll((v) => v.map((x) => x.dataset.is))]
       const v = [...said.matchAll(/(−|\+)?(\d\.\d\d) s/g)].map((m) => Math.round(100 * Number(m[2])) * (m[1] === '−' ? -1 : 1)), sum = v.reduce((a, b) => a + b, 0), all = /(−|\+)?(\d\.\d+)/.exec(was)
@@ -492,7 +492,7 @@ export default {
     await panel(2).getByText(/Mika Marrow is done with the brakes ~11 m sooner/).waitFor()
     expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
     step('a level corner')
-    await on('button', 'Next corner').click()
+    await panel(2).getByRole('button', { name: 'Next corner' }).click()
     await bar(3).waitFor()
     expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
     expect(!(await panel(3).getByText(/longer|done with the brakes/).count()), 'somebody is said to brake longer where nobody does')
