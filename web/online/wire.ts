@@ -6,7 +6,7 @@ import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/c
 import { again, carry, finish, isDue, isGone, kept, Left } from './due'
 import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
-import { keep, keeps, last, missed as isLeft, says, turn, turnOver, who } from './seen'
+import { keep, keeps, last, missed as isLeft, noMore, noRaces, says, turn, turnOver, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
@@ -130,7 +130,11 @@ async function once<T>(path: string, args: readonly unknown[], nth = 0): Promise
     const a = await send(path, body, (then = turn()))
     if (!a) { const was = await last(path, body); if (was) { old = true; reached(false); fromHere(); return was.v } }
     return told(a)
-  }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => { if (missed(e) && !BESIDE.test(path)) gaveUp(); throw e }) as T
+  }, missed, isRead(path) ? readMs : 0).catch((e: unknown) => {
+    if (missed(e)) { if (!BESIDE.test(path)) gaveUp() } else if (/^(social\/(post|user)|more\/clubs\/top)$/.test(path) && e instanceof SocialError && e.code === 'not-found') noMore(args[0] as string)
+    throw e
+  }) as T
+  if (path === 'more/clubs/top' && !(v as { member: boolean }).member) noRaces(args[0] as string)
   // Three answers say who reads; signing out is api.ts `clean`.
   const tells = path === 'social/me' || path === 'more/account/state' || path === 'more/circle/known'
   if (tells && !says((path === 'social/me' ? v as { id: string } | null : (v as { me: { id: string } | null }).me)?.id ?? '', then)) {

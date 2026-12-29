@@ -18,6 +18,8 @@ export const WORDS = [
   // (With offline.ts: a page with a recording open is not loaded again for a file, SRV-94.)
   ['app/boot.ts', 'import scanWorkerUrl from', "import '../../online/offline'\nimport { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/reference.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
+  // Another person signed in while a day was read: the rest of it is not put with theirs (SRV-98).
+  ['app/keepOthers.ts', 'const begun = (): (() => boolean) => () => true', "import { owner } from '../../online/seen'\nconst begun = (): (() => boolean) => { const by = owner(); return () => owner() === by }"],
   ['app/reference.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],
   ['app/Sectors.tsx', "new Worker(scanWorkerUrl, { type: 'module' })", "new Worker(scanWorkerUrl, { type: 'module', name: home() })"],
   ['app/Sectors.tsx', 'import scanWorkerUrl from', "import { home } from '../../online/home'\nimport scanWorkerUrl from"],

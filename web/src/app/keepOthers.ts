@@ -16,6 +16,8 @@ let now: { files: ChapterFile[]; others: One[] } = { files: [], others: [] }, ru
 const partly = new WeakSet<File>(), no = new WeakMap<File, string>()
 const fileOf = (o: One): File => o.chapters[0]!.file as File
 const SILENT_MS = 60_000
+/** Whether whoever began it is still the one whose library this is (instead.mjs). */
+const begun = (): (() => boolean) => () => true
 
 const inLibrary = (all: SessionRecord[], o: One): boolean => partly.has(fileOf(o)) || all.some((r) => o.chapters.every(({ name, file }) => r.chapters.some((c) => c.name === name && c.size === file.size && c.lastModified === file.lastModified)))
 const has = async (o: One): Promise<boolean> => inLibrary(await getAll<SessionRecord>('sessions'), o)
@@ -56,6 +58,7 @@ export async function keepOthers(dir?: FileSystemDirectoryHandle): Promise<void>
   const { files, others } = now
   running = files
   let says: string | null = null
+  const same = begun()
   try {
     const all = await getAll<SessionRecord>('sessions'), todo = others.filter((o) => !inLibrary(all, o) && !no.get(fileOf(o)))
     for (const [at, o] of todo.entries()) {
@@ -64,6 +67,7 @@ export async function keepOthers(dir?: FileSystemDirectoryHandle): Promise<void>
       const m = await read(files, files.indexOf(o.chapters[0]!))
       if (m === 'silent') { says = 'The browser stopped reading. Try again, and leave this page open.'; break }
       if (!m) { no.set(fileOf(o), `${o.name} is not kept: it can't be read, or has no GPS.`); continue }
+      if (!same()) return
       if (await has(o)) continue
       const chapters = m.chapters.map((n) => files[n]!), missing = o.chapters.filter((c) => !chapters.includes(c)).map((c) => c.name)
       let full = false

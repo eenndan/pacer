@@ -114,7 +114,7 @@ export async function lapsBy(c: Ctx, ids: Iterable<string>, whole = false, bare 
     EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = ${c.who} AND to_id = l.author_id) AS follows,
     EXISTS (SELECT 1 FROM marks WHERE what = 'lap-like' AND of_id = l.id AND by_id = ${c.who}) AS liked, EXISTS (SELECT 1 FROM marks WHERE what = 'lap-save' AND of_id = l.id AND by_id = ${c.who}) AS saved,
     (SELECT id FROM goals WHERE user_id = ${c.who} AND lap_id = l.id AND vehicle_class = l.vehicle_class LIMIT 1) AS goal, ${ranks('l')} AS ranks,
-    (SELECT b.drivers FROM boards b WHERE b.track_id = l.track_id AND b.vehicle_class = l.vehicle_class) AS others,
+    (SELECT CASE WHEN b.drivers < 2 OR NOT EXISTS ${cut(c)} THEN b.drivers ELSE 1 + EXISTS (SELECT 1 FROM laps e WHERE ${same} AND e.author_id <> l.author_id) END FROM boards b WHERE b.track_id = l.track_id AND b.vehicle_class = l.vehicle_class) AS others,
     ${own(sql`json_array(e.lap_time_s, e.level_s, e.open_ms, e.id)`, before)} AS own_was, ${own(sql`e.lap_time_s`)} AS own_best, ${few ? stepsHere(c) : new Sql('h.steps', [])} AS steps, h.track_id IS NOT NULL AS booked
     FROM laps l LEFT JOIN held h ON h.track_id = l.track_id AND h.vehicle_class = l.vehicle_class JOIN tracks t ON t.id = l.track_id ${new Sql(bare ? '' : 'JOIN lap_data d ON d.lap_id = l.id', [])} JOIN users u ON u.id = l.author_id ${new Sql(whole ? 'LEFT JOIN films f ON f.lap_id = l.id' : '', [])} WHERE l.id IN ${list(all)} AND ${seesLap(c)}`), few ? NONE : goneFor(c)])
   await stoodAt(c, rows, gone, same)

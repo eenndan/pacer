@@ -87,10 +87,28 @@ export async function forget(id: string): Promise<void> {
   if (!id) return
   for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k === `pacer.online.of:${id}` || k === `pacer.online.brought:${id}`) s.removeItem(k)
   await new Promise<void>((ok) => { const q = indexedDB.deleteDatabase(of(id)); q.onsuccess = q.onerror = q.onblocked = () => ok() })
+  await records([[`${id}|`], [`${id}|\uffff`]], [[`~${id}|`], [`~${id}|\uffff`]])
+}
+/** Out of what the pages keep of a person (store.ts), from one key to another. */
+async function records(...of: [string[], string[]][]): Promise<void> {
   const db = await there('pacer-community')
   if (!db) return
-  const tx = db.transaction('records', 'readwrite'), s = tx.objectStore('records')
-  for (const p of [`${id}|`, `~${id}|`]) s.delete(IDBKeyRange.bound([p], [`${p}\uffff`]))
+  const tx = db.transaction('records', 'readwrite')
+  for (const [from, to] of of) tx.objectStore('records').delete(IDBKeyRange.bound(from, to))
   await new Promise<void>((ok) => { tx.oncomplete = tx.onabort = () => ok() })
   db.close()
+}
+/** They sign out: half a message goes from this browser (SRV-102.30). What the server has of it comes again with them, for all is read anew then; and that it is gone here is not said there. */
+export const noDrafts = (id = owner()): Promise<void> => records([[`${id}|my-drafts`], [`${id}|my-drafts\uffff`]], [[`~${id}|%due`, 'my-drafts|'], [`~${id}|%due`, 'my-drafts|\uffff']], [[`~${id}|%read`], [`~${id}|%read\uffff`]])
+/** The recordings of everybody else in this browser, whose films no clean-up may take for nobody's; null: this browser does not say who there is. */
+export async function otherRecordings(): Promise<SessionRecord[] | null> {
+  const all = await indexedDB.databases?.().catch(() => null), out: SessionRecord[] = []
+  if (!all) return null
+  for (const { name = '' } of all) {
+    if (!/^pacer(@|$)/.test(name) || name === home()) continue
+    const db = await there(name)
+    if (db?.objectStoreNames.contains('sessions')) out.push(...await done<SessionRecord[]>(db.transaction('sessions').objectStore('sessions').getAll()))
+    db?.close()
+  }
+  return out
 }
