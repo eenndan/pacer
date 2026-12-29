@@ -73,6 +73,7 @@ const WALKS = {
   nextdrive: { s: 70 },
   cameof: { s: 70 },
   notices: { s: 44 },
+  organiser: { s: 35 },
   outlasts: { s: 82 },
   outside: { s: 45 }, race: { s: 75 }, clubdays: { s: 40 }, contests: { s: 15 }, 'laid-out': { s: 20 }, person: { s: 45, own: true },
   pictures: { s: 116 },
