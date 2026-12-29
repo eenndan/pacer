@@ -10,7 +10,7 @@ import { Empty } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { atRest, ready } from '../watch/begin'
-import { type Around, loadAround, rowsOf, forYou } from '../watch/around'
+import { type Around, loadAround, rowsOf } from '../watch/around'
 import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
 import { usePrefs } from '../watch/prefs'
 import { Settings } from '../watch/Settings'
@@ -18,10 +18,11 @@ import { TwoItem } from '../watch/Two'
 import { askUntil } from '../watch/askUntil'
 import { WIDE, useMatch } from '../watch/use'
 import { api } from './api'
-import type { FeedPage, FeedScope, LapPost } from './contracts'
+import type { FeedScope, LapPost } from './contracts'
 import { onGone, standing } from './gone'
 import { keepWatching, patchFeed, postOf, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { to } from './routes'
+import { mixed } from './forYou'
 import { Later, lineOf } from './ui'
 
 const comments = () => import('../watch/Talk')
@@ -29,12 +30,6 @@ const comments = () => import('../watch/Talk')
 const GLIDE = 260, REST = 140
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
-/** For you: a page of the laps with a video and a page of all of them, together; each has its own cursor. */
-const mixed = async (c: string | null): Promise<FeedPage> => {
-  const [video, all] = c ? (JSON.parse(c) as (string | null)[]) : ['', '']
-  const none: FeedPage = { items: [], next: null }, [v, a] = await Promise.all([video == null ? none : api.feed(video || null, { video: true }), all == null ? none : api.feed(all || null)])
-  return { items: forYou([...v.items, ...a.items.filter((p) => !v.items.some((q) => q.id === p.id))]), next: v.next === null && a.next === null ? null : JSON.stringify([v.next, a.next]) }
-}
 const fresh = (scope: FeedScope): Watching & { scope: FeedScope } => ({ items: [], next: null, done: false, home: null, scope, load: scope === 'following' ? (c) => api.feed(c, { scope }) : mixed })
 /** The laps to go through: those handed over (kept.ts), else the lap asked for and then everyone's. */
 function lapsFrom(id: string | null): Watching {

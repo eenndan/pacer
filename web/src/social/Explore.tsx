@@ -19,16 +19,18 @@ import './explore.css'
 import { standing } from './gone'
 import { More } from './grow'
 import { byFile } from '../friends/names'
+import { mixed } from './forYou'
 import { follow } from './kept'
 import { clubsPage, fewChallenges, seen } from './lists'
 import { to } from './routes'
 import { Grid, Pic, Tile, Waiting } from './Tile'
-import { Failed, Heading, failed, useAsync } from './ui'
+import { ownLap } from './ownLap'
+import { Failed, Heading, failed, useAsync, whose } from './ui'
 
-const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['new', 'Latest', {}], ['near', 'Close to a record', { sort: 'pace' }], ['film', 'Video', { video: true }], ['wet', 'Wet', { conditions: 'Wet' }], ['damp', 'Damp', { conditions: 'Damp' }],
+const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['you', 'For you', {}], ['new', 'Latest', {}], ['near', 'Close to a record', { sort: 'pace' }], ['film', 'Video', { video: true }], ['wet', 'Wet', { conditions: 'Wet' }], ['damp', 'Damp', { conditions: 'Damp' }],
   ...(['Rental', 'Junior', 'Senior', 'Shifter'] as const).map((c): [string, string, FeedQuery] => [c, c, { vehicleClass: c }])]
 /** What was being looked at, for Back. */
-const was = { sort: 'new', shown: new Map<string, FeedPage>() }
+const was = { sort: 'you', shown: new Map<string, FeedPage & { sort: string }>() }
 
 /** In each six the first is large: one with a video, if there is one among them. */
 function sixes(laps: readonly LapPost[]): LapPost[] {
@@ -41,20 +43,22 @@ function sixes(laps: readonly LapPost[]): LapPost[] {
 }
 
 function Laps() {
-  const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false)
-  const page = useAsync(async () => was.shown.get(sort) ?? (await api.feed(null, q)), [sort], 'feed')
-  useEffect(() => { was.sort = sort; if (page.data) was.shown.set(sort, page.data) }, [sort, page.data])
+  const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false), load = (c: string | null) => (sort === 'you' ? mixed(c) : api.feed(c, q)).then((p) => ({ ...p, sort }))
+  const page = useAsync(async () => was.shown.get(sort) ?? (await load(null)), [sort], 'feed')
+  // At a press the page before is here for a moment still: it is kept as what it is.
+  useEffect(() => { was.sort = page.data && !page.data.items.length ? 'you' : sort; if (page.data) was.shown.set(page.data.sort, page.data) }, [sort, page.data])
   const more = () => {
     const next = page.data?.next
     if (!next || busy.current) return
     busy.current = true
-    standing(() => api.feed(next, q)).then((p) => page.set((old) => { const had = new Set(old.items.map((x) => x.id)); return { items: [...old.items, ...p.items.filter((x) => !had.has(x.id))], next: p.next } }), () => {}).finally(() => (busy.current = false))
+    standing(() => load(next)).then((p) => page.set((old) => { if (old.sort !== p.sort) return old; const had = new Set(old.items.map((x) => x.id)); return { items: [...old.items, ...p.items.filter((x) => !had.has(x.id))], next: p.next, sort } }), () => {}).finally(() => (busy.current = false))
   }
-  const laps = page.data ? sixes(page.data.items) : [], tile = (p: LapPost, i: number) => <Tile key={p.id} post={p} by={i % 6 === 0} big={i % 6 === 0} class={i % 12 === 6 ? 'right' : ''} />
+  const laps = page.data ? sixes(page.data.items) : [], tile = (p: LapPost, i: number) => <Tile key={p.id} post={p} by={i % 6 === 0} /* One track looks alike in all of them: who drove it tells them apart (SRV-101). */ under={whose(p)} big={i % 6 === 0} class={i % 12 === 6 ? 'right' : ''} />
   return (
     <>
       <div class="k-chips ex-chips" role="group" aria-label="Which laps">{SORTS.map(([id, name]) => <Chip key={id} on={sort === id} onClick={() => pick(id)}>{name}</Chip>)}</div>
-      {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} mosaic /> : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show the latest', onClick: () => pick('new') }} /> : (
+      {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} mosaic /> : !laps.length && sort === 'film' ? <Empty icon="film-slate" title="Nobody has put up a film yet" line="Laps with their video play here. The first can be yours." action={{ label: 'What do I need?', onClick: ownLap }} />
+        : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show all', onClick: () => pick('you') }} /> : (
         <>
           <Grid class="mosaic" label="Laps">{laps.slice(0, 12).map(tile)}</Grid>
           <Shelf id="ex-col" class="ex-shelf" head="k-head" others />

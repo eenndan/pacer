@@ -19,7 +19,8 @@ const page = await ctx.newPage(), errors = [], wrote = []; page.setDefaultTimeou
 page.on('request', (r) => { if (r.headers()['x-as'] === undefined && page.url().includes('?as=') && r.url().includes('/api/')) wrote.push(r.url()) })
 const main = page.locator('main.soc'), sheet = page.locator('dialog.k-sheet').last(), bar = page.locator('#as'), shot = async (n) => { if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/${n}.png` }) } }
 const has = (text, on = main) => on.getByText(text).first().waitFor().then(() => true, () => false), tile = (p) => page.locator(`main a[href*="${p.id}"]`).first()
-const kept = (p) => p.evaluate(async () => JSON.stringify([Object.entries(localStorage).filter(([k]) => !/visit|example/.test(k)).sort(), (await indexedDB.databases()).map((d) => d.name).sort()]))
+// Not that the line here was a slow one (src/later.ts): the page measures it by itself, and a busy machine finds it slow in the middle of this.
+const kept = (p) => p.evaluate(async () => JSON.stringify([Object.entries(localStorage).filter(([k]) => !/visit|example|line\.slow/.test(k)).sort(), (await indexedDB.databases()).map((d) => d.name).sort()]))
 try {
   await page.goto(`${BASE}/#/me`); await has(new RegExp(`@${h('me')}`))
   const other = await ctx.newPage(); await other.goto(`${BASE}/#/me?laps`); await other.locator(`main a[href*="${own.id}"]`).first().waitFor(); await other.waitForTimeout(2500)

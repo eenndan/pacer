@@ -1,9 +1,11 @@
 // Where no lap has a film: both karts driven on the track, large, with a camera that goes along (WEB-290). It paints at every frame and renders for
 // nothing that moves; the painter is driveDraw.ts, and a clip is painted by it too.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks'
 import { TEXT } from '../kit/textSize'
 import type { LapTrace } from '../social/contracts'
+import type { Corner } from '../social/learn'
+import type { Ticker } from '../social/watchHud'
 import { type Drive, type Seen, paintDrive, seenAt } from './driveDraw'
 import { type DriveAsk, type DriveShows, driveOf } from './drive'
 import { partAt } from './mapDraw'
@@ -21,6 +23,8 @@ export function DriveMap(props: {
   /** Of the height, kept free of the whole lap: what lies over it. */ head?: number; foot?: number
   lit?: Span | null
   /** So many times nearer (driveDraw.ts). */ near?: number
+  /** Not turned to lie well in a wide picture: beside a map that is not. */ north?: boolean
+  /** false: no small map of all of it, where one stands elsewhere. */ inset?: boolean
   /** A press on a part of the road, while the whole lap is shown. */ onPart?: (part: number) => void
   label: string; children?: ComponentChildren
 }) {
@@ -29,9 +33,9 @@ export function DriveMap(props: {
   const box = useRef<HTMLDivElement>(null)
   /** Full screen, the player's controls lie over the foot of the picture. */
   const under = () => (box.current?.closest('.cmp[data-full]') ? 130 : 0)
-  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
+  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: props.inset === false || w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
   const c = useCanvas(() => {}, (ctx, { w, h }, ink) => {
-    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, outs: props.outs, corners, focus: props.focus, shows: props.shows }) }
+    if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, runs: props.runs, outs: props.outs, corners, focus: props.focus, shows: props.shows, north: props.north }) }
     s.seen = paintDrive(ctx, { x: 0, y: 0, w, h }, s.drive!, s.f, look(h, w))
   }, [make, head, foot, props.lit])
   // The way in and out of the drive takes a moment; while it is on, it paints by itself.
@@ -72,4 +76,13 @@ export function DriveMap(props: {
       {props.children}
     </div>
   )
+}
+
+/** A lap without a film, in Watch: driven on its track with a camera that goes along, and beside it the lap it is held against (SRV-101, docs/walks/2026-12-29-without-films.md).
+ *  The whole line with a dot on it was one picture for every lap of a track. Here, not in a file of its own, as it is only ever loaded with the painter. */
+export default function Ride(props: { lap: LapTrace; other: LapTrace | null; corners: readonly Corner[]; tick: Ticker; tall: boolean }) {
+  const { lap, other, corners, tick } = props, laps = useMemo(() => (other ? [lap, other] : [lap]), [lap, other])
+  const cards = useMemo(() => corners.map(({ n, enter, apex, exit }) => ({ n, enter, apex, exit, part: -1, laps: [] }) as unknown as CornerCard), [corners])
+  const join = useCallback<Join>((move) => tick.on((_, seen) => move(seen)), [tick])
+  return <DriveMap laps={laps} corners={cards} join={join} near={props.tall ? 1.5 : 1} north inset={false} label="The lap driven again on its track" />
 }

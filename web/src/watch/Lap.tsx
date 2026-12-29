@@ -12,8 +12,9 @@ import { TrackArt } from '../kit/TrackArt'
 import { ClipSync } from '../social/clipSync'
 import type { LapPost, UserProfile } from '../social/contracts'
 import { to } from '../social/routes'
-import { Poster, Words, preparing, useMedia } from '../social/ui'
-import { Replay, Ticker, against, comet, hud, levelWith } from '../social/watchHud'
+import { Later, Poster, Words, preparing, useMedia } from '../social/ui'
+import { ride } from './toRide'
+import { Replay, Ticker, against, hud, levelWith } from '../social/watchHud'
 import { Acts, useLike } from './Acts'
 import type { Around } from './around'
 import { beginNow } from './begin'
@@ -72,6 +73,7 @@ export function Blur({ url }: { url: string }) {
   return <canvas ref={c} class="w-blur" width={24} height={14} aria-hidden="true" />
 }
 
+const NONE: Around['corners'] = []
 export function LapItem(props: ItemProps & { post: LapPost; around: Around | null; talking: boolean; onWho: (p: UserProfile) => void; onTalk: () => void; onHidden: () => void; drawn: () => void }) {
   const { post, now, play, sound, around, rate } = props, lap = post.trace, held = useRef(beginNow(post))
   if (!now) held.current = beginNow(post)   // what is learnt of the lap in sight waits until it comes again
@@ -81,11 +83,11 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
   const [bad, spoilt] = useState(false), [shown, show] = useState<string | null>(null)
   const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, live = !!url && shown === url
   const first = usePoster(media && !media.posterUrl ? post : null, '16:9', begin?.s ?? 'start'), still = !bad ? media?.posterUrl ?? first : null, soon = media?.state === 'ready' && !bad
-  const film = useRef<HTMLVideoElement>(null), src = useFilm(url, film), figures = useRef<HTMLCanvasElement>(null), trail = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
+  const film = useRef<HTMLVideoElement>(null), src = useFilm(url, film), figures = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
   const clip = useRef<ClipSync | null>(null), replay = useRef<Replay | null>(null), latest = useRef({ now, live })
   latest.current = { now, live }
   const box = useSize(stage)
-  const rival = around?.rival, corners = around?.corners ?? []
+  const rival = around?.rival, corners = around?.corners ?? NONE
   const along = useAlong(post, now && !!around)
 
   // ---- what moves -----------------------------------------------------------------------------------
@@ -142,7 +144,6 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
     return () => { clearTimeout(later); off?.() }
   }, [lap, rival, show_])
   const room = props.talking && !props.wide ? { head: 0, foot: 0, side: 0 } : props.wide ? { head: 0.1, foot: 0.14, side: 0 } : { head: HEAD, foot: FOOT, side: SIDE }
-  useEffect(() => { if (art && box && trail.current) return comet(trail.current, tick, lap, room, null) }, [art, !box, room.head, room.foot, room.side, lap])
 
   // ---- what is done --------------------------------------------------------------------------------
   const like = useLike(post, props.drawn), vs = around?.refs.mine.length ? against(rival)?.id ?? null : null
@@ -163,7 +164,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
       <div class="w-stage" ref={stage}>
         <div class="w-pic" ref={pic} {...taps}>
           {still ? <Blur url={still} /> : null}
-          {live ? null : still ? <Poster url={still} /> : box ? <><TrackArt line={lap} {...room} label="The lap driven again on its track" /><canvas ref={trail} class="w-trail" /></> : null}
+          {live ? null : still ? <Poster url={still} /> : box ? props.film || now ? <Later load={ride} with={{ lap, other: against(rival)?.line ?? null, corners, tick, tall: !props.wide && !props.talking }} hold={<TrackArt line={lap} {...room} label="The lap driven again on its track" />} /> : <TrackArt line={lap} {...room} /> : null}
           {url ? <video disableRemotePlayback key={url} ref={film} class={live ? 'seen' : ''} src={src} preload="auto" loop playsInline disablePictureInPicture tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />

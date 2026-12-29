@@ -26,7 +26,7 @@ export async function loadAround(post: LapPost, tell: (a: Around) => void): Prom
   tell(first)
   const [a, b] = await Promise.all([api.telemetry(post.id), vs && vs !== 'own' ? telemetryOf(vs.ref) : null])
   const { corners, b: laid } = await askCorners({ a, b, outline: refs.outline })
-  tell({ ...first, corners, rival: laid && vs && vs !== 'own' ? { id: vs.ref.id, name: vs.name, short: vs.short, lapTimeS: vs.ref.lapTimeS, ...levelFor(post, vs.ref), t: laid.lap.t, speed: laid.lap.speed } : first.rival })
+  tell({ ...first, corners, rival: laid && vs && vs !== 'own' ? { id: vs.ref.id, name: vs.name, short: vs.short, lapTimeS: vs.ref.lapTimeS, ...levelFor(post, vs.ref), t: laid.lap.t, speed: laid.lap.speed, line: laid.lap } : first.rival })
 }
 
 export interface Two { a: LapPost; b: LapPost; against: Against; warp: readonly number[]; corners: readonly Corner[]; compared: Compared; outline: Track['outline'] }
@@ -41,7 +41,7 @@ export async function loadTwo(a: LapPost): Promise<Two | null> {
   const said = await askCorners({ a: ta, b: tb, outline: page.track.outline })
   if (!said.b || !said.compared) return null
   return { a: pa, b: pb, warp: said.b.warp, corners: said.corners, compared: said.compared, outline: page.track.outline,
-    against: { id: pb.id, name: pb.author.name, short: pb.mine ? 'You' : pb.author.name, lapTimeS: pb.lapTimeS, ...levelFor(pa, pb), t: said.b.lap.t, speed: said.b.lap.speed } }
+    against: { id: pb.id, name: pb.author.name, short: pb.mine ? 'You' : pb.author.name, lapTimeS: pb.lapTimeS, ...levelFor(pa, pb), t: said.b.lap.t, speed: said.b.lap.speed, line: said.b.lap } }
 }
 
 /** What is watched, one screen each: laps, and after every fifth a comparison of one of those five. */
@@ -60,13 +60,4 @@ export function rowsOf(items: readonly LapPost[]): Row[] {
     rows.push({ kind: 'two', key: `two ${pick.id}`, post: pick })
   })
   return rows
-}
-/** For you: those with a video first, and not one driver twice running where that can be helped. */
-export function forYou(page: readonly LapPost[]): LapPost[] {
-  const left = [...page].sort((a, b) => Number(b.media?.state === 'ready') - Number(a.media?.state === 'ready')), out: LapPost[] = []
-  while (left.length) {
-    const last = out[out.length - 1], i = left.findIndex((p) => p.author.id !== last?.author.id && p.track.id !== last?.track.id), j = i >= 0 ? i : left.findIndex((p) => p.author.id !== last?.author.id)
-    out.push(...left.splice(Math.max(0, j), 1))
-  }
-  return out
 }
