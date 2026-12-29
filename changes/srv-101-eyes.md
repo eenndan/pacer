@@ -7,7 +7,7 @@
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
 - Write yourself a note on a corner of your lap: only you see it, under Next session.
 - A lap's page takes keys: Space plays, arrows go a second, Shift and an arrow a corner, 1–9 to one.
-- "A lap of your own": what you need, that it is free, and what to do at the track.
+- "A lap of your own": what you need, and what to do at the track.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.

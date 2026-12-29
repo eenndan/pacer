@@ -44,7 +44,7 @@ export function openCreate(): void {
         {/* Three of three coaches looked for it here (SRV-101); it was under Me, Saved. */}
         <SheetRow icon={<Icon name="bookmark-simple" />} title="Put laps together" line="A collection, for you or for others" onClick={row(() => setTimeout(() => void asMe(from(), () => import('./Collect').then((m) => m.newWithLaps())).catch(lost), 220))} />
         <SheetRow icon={<Icon name="file-arrow-up" />} title="Open a lap file" line="From a friend" onClick={row(chooseLapFile)} />
-        {hasRecordings() ? null : <SheetRow icon={<Icon name="info" />} title="What do I need?" line="For a lap of your own. It is free" onClick={row(() => setTimeout(ownLap, 220))} />}
+        {hasRecordings() ? null : <SheetRow icon={<Icon name="info" />} title="What do I need?" line="For a lap of your own" onClick={row(() => setTimeout(ownLap, 220))} />}
         {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
       </>
     )

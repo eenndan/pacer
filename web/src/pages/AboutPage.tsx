@@ -50,7 +50,7 @@ export default function AboutPage() {
         <li><Icon name="folder-open" size={28} /><b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span></li>
         <li><Icon name="film-slate" size={28} /><b>Untouched</b><span>Your video files stay where they are</span></li>
       </ul>
-      <SheetRow icon={<Icon name="film-slate" />} title="A lap of your own" line="What you need, and what to do at the track. Pacer is free" onClick={ownLap} />
+      <SheetRow icon={<Icon name="film-slate" />} title="A lap of your own" line="What you need, and what to do at the track" onClick={ownLap} />
       <SheetRow icon={<Icon name="folder-open" />} title="Library" line="Back up, restore, remove" href="#/library" />
       {import.meta.env.VITE_ONLINE ? <SheetRow icon={<Icon name="eye" />} title="Who sees what" onClick={() => void openSheet({ title: 'Who sees what' }, () => <Sees />)} /> : <SheetRow icon={<Icon name="eye" />} title="Who sees what" href="#/me?privacy" />}
       {lasting === false ? <SheetRow icon={<Icon name="lock-simple" />} title="Ask the browser to keep it" line="It may clear data when the disk is full" onClick={persist} /> : null}

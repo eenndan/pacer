@@ -1,5 +1,5 @@
 // How one comes to a lap of one's own: what it takes, what it costs, and what to do at the track (SRV-101, docs/walks/2026-12-29-by-a-link.md). Four people who came by a friend's link would have
-// tried it, and gave up: "Add your video" opened their files, the cameras stood in one line with CSV and VBO, and nobody said what to switch on, or that it is free.
+// tried it, and gave up: "Add your video" opened their files, the cameras stood in one line with CSV and VBO, and nobody said what to switch on.
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
@@ -14,7 +14,7 @@ function Film(props: { close: () => void; here: (close: () => void) => void }) {
   const go = (run: () => void) => () => { run(); props.close() }   // a file dialog opens only within the press itself
   return (
     <div class="flm">
-      <p>Pacer is free. It needs a file that knows where your kart was, all the way round. One of these makes it:</p>
+      <p>You can open a file here without signing in. It has to know where your kart was, all the way round. One of these makes it:</p>
       <ul>
         <Way icon="film-slate" title="A GoPro with GPS">Hero 5 to 11, or 13. The Hero 12 has none. Borrowed for one drive is enough.</Way>
         <Way icon="gauge" title="Only your phone">A timing app in your pocket, such as RaceChrono. Afterwards it saves a file, called CSV or VBO. That gives your times and corners, without a film. Saving the file may need the app's paid version.</Way>

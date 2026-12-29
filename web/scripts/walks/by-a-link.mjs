@@ -8,7 +8,7 @@ export default {
     step('asked for beside the button')
     await go('#/me')
     await on('button', 'What you need, and what to do at the track').tap()
-    await says.getByText('Pacer is free.').waitFor()
+    await says.getByText('You can open a file here without signing in.').waitFor()
     for (const t of ['Hero 5 to 11, or 13.', 'RaceChrono', 'Switch GPS on', 'in a hall there is no GPS']) expect(await says.getByText(t).count() === 1, `it does not say: ${t}`)
     step('who has the file goes on from there')
     await Promise.all([page.waitForEvent('filechooser'), says.getByRole('button', { name: 'I have such a file' }).tap()])
