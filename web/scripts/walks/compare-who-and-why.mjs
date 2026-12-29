@@ -12,7 +12,7 @@ export default Object.fromEntries([['compare-who-and-why'], ['compare-who-and-wh
   expect(/^Be done with the brakes ~11 m sooner/.test(says), `to try: "${says}"`)
   expect(/On the brakes ~11 m longer/.test(await row.innerText()), `the row says ${one(await row.innerText())}`)
   expect(/Mika Marrow is done with the brakes ~11 m sooner/.test(one(await page.locator('.cs-say').innerText())), 'the headline has the speed alone')
-  if (!as) expect(/Done with the brakes\s*~17 m\s*~\d m/.test(one(await page.getByRole('region', { name: 'C2 in full' }).innerText())), 'the table has nothing of what is to be tried')
+  if (!as) expect(/Done with the brakes\s*~17 m\s*~\d m/.test(one(await page.getByRole('region', { name: 'C2 in figures' }).innerText())), 'the table has nothing of what is to be tried')
   step('where')
   await page.locator('.cs-head').getByRole('link', { name: 'Quillmere Park' }).waitFor()
   step('a bar that is no brake point')
@@ -24,7 +24,7 @@ export default Object.fromEntries([['compare-who-and-why'], ['compare-who-and-wh
     expect(/Brakes ~35/.test(line), `under the films: ${line}`)
     await on('radio', 'Corners').click()
   }
-  const brakes = one(await page.getByRole('region', { name: 'C8 in full' }).getByRole('row', { name: /^Brakes before the apex/ }).innerText())
+  const brakes = one(await page.getByRole('region', { name: as ? 'C8 in full' : 'C8 in figures' }).getByRole('row', { name: /^Brakes before the apex/ }).innerText())
   expect(/brief, ~3\d m/.test(brakes) && /~35 m/.test(brakes), `the card says ${brakes}`)
   step('two drivers at one corner')
   await page.goto('about:blank')

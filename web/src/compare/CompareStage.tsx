@@ -41,18 +41,18 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
   const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
   const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
   const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to, stops: stopsOf(c, pair, answer.laps[0]!.lap.lengthM, answer.laps.map((l) => l.lap.speed), (i) => noBrakeSays(answer, c, i)) } }) ?? [], [answer, pair])
-  // After the player's own effect, which goes to the start of a new stretch: back to where the cursor was, if a hand only zoomed.
+  /** Where a new stretch begins: at its start, or where the cursor was, if a hand only zoomed or an address names a place in it. The player asks as it goes there: put right after it, by an effect here, the place
+   *  was lost where a slow page ran the two the other way round, and a message opened at the corner's beginning (SRV-99). */
+  const begins = useRef((w: Span): number => { const { stay } = st; st.stay = null; return stay !== null && stay >= w[0] && stay <= w[1] ? stay : w[0] }).current
   const was = useRef<Span>(stretch)
   useEffect(() => {
     const e = st.engine, moved = was.current !== stretch, play = st.start
     was.current = stretch
     st.start = false
     if (!e || (!moved && !play)) return
-    const { stay } = st
-    st.stay = null
-    if (stay !== null && stay >= stretch[0] && stay <= stretch[1]) st.seek(stay)
-    else st.moveTo(e.place)
-    if (play && !e.playing) e.toggle()
+    st.moveTo(e.place)
+    // To the whole lap the player goes nowhere, nor to a stretch it is at already.
+    queueMicrotask(() => { const { stay } = st; st.stay = null; if (stay !== null && stay >= stretch[0] && stay <= stretch[1]) st.seek(stay); if (play && st.engine === e && !e.playing) e.toggle() })
   }, [stretch, lock])
   const onWindow = (w: Span) => {
     const c = answer?.corners.find((x) => { const s = st.stretchOf(x.part); return s[0] === w[0] && s[1] === w[1] })
@@ -77,7 +77,7 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide'; /**
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={bare ? 0 : 1}>
       <ComparePlayer compact={props.compact} pinned={!!props.onCorners} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} shoot={st.shoot} at={st.at}
         more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? ownLevel : lapLevel)(slots[0]?.post, slots[i]?.post)} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
-        window={stretch} onWindow={onWindow} names marks={marks} finish={!talk} lock={lock} onLock={(sync) => (sync === 'moment' && chosen === null && stretch[0] <= 0 && stretch[1] >= 1 ? st.runRace(true) : st.s.race ? st.runRace(false) : st.set({ sync }))} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
+        window={stretch} onWindow={onWindow} begins={begins} names marks={marks} finish={!talk} lock={lock} onLock={(sync) => (sync === 'moment' && chosen === null && stretch[0] <= 0 && stretch[1] >= 1 ? st.runRace(true) : st.s.race ? st.runRace(false) : st.set({ sync }))} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={(bothMine(st) ? ownLevel : lapLevel)(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
         part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} own={own} sameCamera={bothMine(st)} why={props.onCorners && !alone && pair[0] === 0 && pair[1] ? <div class="cs-why"><Later quiet load={why} with={{ st, lap: pair[1], open: props.onCorners }} /></div> : undefined} pencil={pencil} onPen={talk?.pen} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>

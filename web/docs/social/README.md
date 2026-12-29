@@ -202,11 +202,10 @@ picture against the clock over it, times the press to the next lap's first frame
 A film that is ready only after its lap has been driven on the map goes on from there: the map stays over the `<video>`, at rest, until a frame of that place has
 been told of, and the clock takes that frame's time (WEB-139; `watch-film-late`, which also goes round the end of a film: `loop` is a seek of the browser's own).
 
-**The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
-`cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `cornerAsk.ts`, by the code of the corner table. The edges are whole
-milliseconds, so every lap's parts are its time, and the least of each is the total shown, exactly; `check.mjs` holds that for every class at every track, and
-`social-best-of-all` on the page. `segments.ts` says whose each part is, what the record and the reader's own best parts lose to it, and what their best lap
-loses to their own best parts.
+**What a track is** (`Place.tsx` in `TrackPage.tsx`'s chunk; `shape.ts`, `toFind.ts`, `boards/layout.ts`; SRV-103). Five rows before the lists: how it goes, a usual lap, the reader's
+place, the corner to work on, who drives there and when. Direction and corners come of the outline (`turnsOf`; `cornerWork.ts` `partsOf`), a usual lap and the place of the leaderboard's
+own answer, the corner of Compare. Clubs, their days and the other layouts are one question online, `more/clubs/at`. `partsOf` cuts a lap's time at the edges of the track's corners in
+whole milliseconds, so its parts are the lap; `check.mjs` holds that for every class at every track.
 
 **Head to head** (`Versus.tsx`, its own chunk) opens the page of a lap against *any* lap of the track: `/vs/:id` in a lap's address was one of mine only
 (`refs.ts` `useOther`). A lap of mine and another's is that of the other's lap, as before.

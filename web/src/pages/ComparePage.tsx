@@ -13,12 +13,15 @@ import { noteCompared } from '../messages/compared'
 import { attachOf, post } from '../compare/attachOf'
 import { Share, Setups, Tray } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
+import { isSlow } from '../kit/slow'
+import { breath } from '../social/localApi'
 import { laid } from '../compare/laid'
 import { copyLink } from '../compare/CopyLink'
 import { openRows } from '../compare/Rows'
 import { tryable } from '../compare/names'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { soon } from '../kit/soon'
+import { TEXT } from '../kit/textSize'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { postOf } from '../social/kept'
@@ -27,6 +30,7 @@ import { Later } from '../social/ui'
 import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
+import '../compare/Desk.css'
 
 /** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {
@@ -84,16 +88,26 @@ const Waiting = () => (
 
 const list = () => import('../compare/LossList'), arrive = () => import('../compare/Arrive'), friend = () => import('../friends/StudioHead'), aim = () => import('../compare/TryIt')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
-const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
-function useMedia(m: MediaQueryList): boolean {
-  const [on, set] = useState(m.matches)
-  useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
-  return on
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), desk = matchMedia('(min-width: 1200px) and (min-height: 700px) and (pointer: fine)'), upright = matchMedia('(max-width: 959px)')
+const corner = () => import('../compare/Desk')
+/** All of them asked at once: each heard by itself, a window that grew was another page on its way, and who had begun to draw lost it (SRV-103).
+ *  The desk neither comes nor goes while a film has the whole screen: that is taller than the window, and the page made anew for it took the film out of it. `data-going`: the window has grown for the film and does not say yet that it has it (ComparePlayer.tsx). */
+const layout = (was?: string): string => { const full = !!document.fullscreenElement || !!document.querySelector('.cmp[data-going]'); return [phone, small, upright].map((m) => +m.matches).join('') + (full && was ? was[3] : +desk.matches) }
+function useLayout(): [boolean, boolean, boolean, boolean] {
+  const [is, set] = useState(() => layout())
+  useEffect(() => {
+    const f = () => set(layout), all = [phone, small, upright, desk]
+    f()
+    for (const m of all) m.addEventListener('change', f)
+    document.addEventListener('fullscreenchange', f)
+    return () => { for (const m of all) m.removeEventListener('change', f); document.removeEventListener('fullscreenchange', f) }
+  }, [])
+  return [is[0] === '1', is[1] === '1', is[2] === '1', is[3] === '1']
 }
 const sends = () => import('../compare/SendTop'), tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), [isPhone, isSmall, isTall, wide] = useLayout(), isDesk = wide && TEXT < 1.2 /* larger letters need a page that is as long as they are */, pressed = useStudio(st, (s) => s.tab), tab = pressed ?? 'losses', turned = pressed !== null, two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -121,6 +135,9 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // Keyed: a `Later` keeps what it first loaded, and another layout has another of them in its place.
   const both = st.s.pair.every((i) => slots[i] && awaits(slots[i]!.post))
   const map = <QuickMap st={st} race={film && !both} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} onCorners={isPhone ? () => show('corners') : undefined} />, losses = <Later key="losses" load={list} with={{ st }} />, under = film ? null : <Later key="tools" hold={<div style={{ height: 44 }} />} load={tools} with={{ st }} />, alone = slots.length < 2, tips = two && tryable(slots, focus), tip = tips ? <Later key="try" quiet hold={isPhone ? <div class="ti" /> : undefined} load={aim} with={{ st }} /> : null
+  // A slow phone has the laps and their pictures first, and what is under them in the next task (SRV-99): all in one it stood still for a quarter of a second.
+  const [under_, more] = useState(() => !isSlow())
+  useEffect(() => { const t = requestAnimationFrame(() => void breath().then(() => more(true))); return () => cancelAnimationFrame(t) }, [])
   const from = <>{slots.some((x) => x.post.source) ? <Later key="friend" quiet load={friend} with={{ st }} /> : null}{two && !named ? <Later key="arrive" quiet load={arrive} with={{ st }} /> : null}</>
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -131,11 +148,11 @@ function Table({ st, q }: { st: Studio; q: string }) {
         <Tray st={st} bare />
         {two ? <div class="cs-top" data-send={!slots.some((x) => x.local) || undefined}><First st={st} /><Later key="send" quiet load={sends} with={{ st }} /></div> : null}
         <div class="cs-pin" data-wait={(!answer && st.wanted !== null) || undefined}>{stage}</div>
-        {under}
+        {under_ ? <>{under}
         {tip}
         {/* Right under what to try, before anything that grows as it comes in (SRV-95): what else there is was 300 px under the first screen. What is told of the laps comes first as one arrives; once a tab is pressed, what that one holds. */}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={show} />
-        {on === 'losses' && !turned ? [told, held] : [held, told]}
+        {on === 'losses' && !turned ? [told, held] : [held, told]}</> : null}
       </div>
     )
   }
@@ -162,6 +179,19 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
         <aside class="cs-side">{two ? <Headline st={st}><Share st={st} /></Headline> : null}{tip}{alone ? null : losses}{film ? map : null}</aside></div>
+    </div>
+  )
+  // A computer's window holds the films, the map, the curves and the corner's figures together (SRV-103); the rest is under it.
+  if (isDesk && two) return (
+    <div class="cs cs-desk">
+      {from}
+      <div class="cs-fold">
+        <div class="cs-bar"><Tray st={st} /><Share st={st} /></div>
+        <div class="cs-main">{stage}<Charts st={st} /></div>
+        {/* Without films they are driven on the track, close by: the whole of it is here, and with it the race and who leads. */}
+        <aside class="cs-side"><First st={st} /><QuickMap st={st} race={!both} />{tip}<Later key="desk" quiet load={corner} with={{ st }} /></aside>
+      </div>
+      <div class="cs-below"><div class="cs-main"><CornerCards st={st} beside /></div><aside class="cs-side"><Setups st={st} /><Headline st={st} first={false} />{losses}</aside></div>
     </div>
   )
   // What is told of it stands over all that comes in later: under the map and the losses it went 430 px down while the page came in, and a press on Send
@@ -207,8 +237,8 @@ function useKeys(st: Studio): void {
     const on = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
-      const loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
-      const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
+      const corner = (by: 1 | -1) => void import('../compare/lit').then((m) => m.nextCorner(st, by), console.error), loss = (by: 1 | -1) => void import('../compare/walk').then((m) => m.step(st, by), console.error)
+      const run = ({ ArrowDown: () => (e.shiftKey ? corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void keys().then((m) => m.openKeys(), console.error) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return
       e.preventDefault()

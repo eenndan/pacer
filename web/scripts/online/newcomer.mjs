@@ -110,7 +110,12 @@ try {
     const seen = (await told.innerText()).replace(/\s+/g, ' ')
     ok(`Compare stands before the corner with the gain that was promised (${seen})`, !!promised && /^still(,still)*$/.test(now.films) && now.part === promised[1].toLowerCase() && seen.endsWith(`in ${promised[1]}`) && Math.abs(Number(/^(\d\.\d+) s quick\S* quicker in /.exec(seen)?.[1]) - Number(promised[2])) < 0.006, `${promised?.[0]} | ${JSON.stringify(now)}`)
     await p.shot('compared')
-    ok('and says what the way back and the way on are', await page.getByRole('link', { name: 'Back to the recording' }).isVisible() && await on('Keep for next session').isVisible() && (phone || /Recording/.test(await page.getByRole('link', { name: 'Back to the recording' }).innerText())) && !/\bcard\b/i.test(await p.says(p.main)))
+    // Each waited for, and which one is missing is said: at one look it was red once on GitHub, and nobody knew of what (SRV-99).
+    const back = page.getByRole('link', { name: 'Back to the recording' }), missing = []
+    for (const [what, it] of [['the way back', back], ['"Keep for next session"', on('Keep for next session')]]) await it.waitFor({ timeout: 20_000 }).catch(() => missing.push(what))
+    if (!phone && !missing.length && !/Recording/.test(await back.innerText())) missing.push('the word on the way back')
+    if (/\bcard\b/i.test(await p.says(p.main))) missing.push('another word for "card"')
+    ok('and says what the way back and the way on are', !missing.length, missing.join(', '))
     step('posts the lap with its film')
     const words = `First one ${me}`, sheet = await post(p, words)
     ok('the sheet begins with the words, for the lap was named', !/Lap 1 0:/.test(sheet) && /Who can see it Public/.test(sheet), sheet)

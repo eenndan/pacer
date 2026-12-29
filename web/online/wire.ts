@@ -81,13 +81,17 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
 }
 /** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write, nor across a signing in or out. */
 const going = new Map<string, Promise<string | null>>()
+/** What the parts of one page ask a moment after each other, as their files come (SRV-99): a lap asked for its reader three times, for its comments, faces and telemetry twice. The answer is good for
+ *  this long, or until the next write or word of the server. What failed is not kept. */
+const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeReactions))$/, AGAIN_MS = 3000
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
 export const changed = (): void => going.clear()
+addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back
 /** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
 const keptAt = new Map<string, number>()
 let turns = 0
 const newest = (key: string, nth: number): boolean => { if ((keptAt.get(key) ?? 0) > nth) return false; keptAt.set(key, nth); return true }
-const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
+export const isRead = (path: string): boolean => { const [kind = '', a = '', b] = path.split('/'); return (b === undefined ? ALL[kind]?.['']?.[a] : ALL[kind]?.[a]?.[b]) === 'reads' }
 async function send(path: string, body: string, then = turn()): Promise<Answer | null> {
   const read = isRead(path), key = `${then} ${path} ${body}`
   let is = read ? going.get(key) : undefined
@@ -95,7 +99,11 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
     is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => r.text()).catch(() => null).finally(() => { clearTimeout(end); over() })
-    if (read) { going.set(key, is); void is.then(() => { if (going.get(key) === is) going.delete(key) }) } else { going.clear(); void is.then(() => going.clear()) }
+    if (read) {
+      const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
+      going.set(key, q)
+      void q.then((t) => { if (AGAIN.test(path) && t?.startsWith('{"value"')) setTimeout(over, AGAIN_MS); else over() })
+    } else { going.clear(); void is.then(() => going.clear()) }
   }
   const text = await is
   // Each has its own: a page may change what it was given.
