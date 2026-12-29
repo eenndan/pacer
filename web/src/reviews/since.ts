@@ -64,3 +64,8 @@ export function turned(rows: readonly { on: string; dMs: number; levelMs: number
 /** What a review says of the corner to begin with: what to do there, or else its one line. The first tip of the whole lap stood there, wherever it was said: "let the kart run to the outside kerb", of C1, beside C2.
  *  `corner`: where that one is on the lap, as parts of it. */
 export const saidThere = (v: Pick<Review, 'notes' | 'summary'>, corner: { enter: number; exit: number } | undefined, lengthM: number): string => (corner && v.notes.find((n) => n.kind === 'try' && n.atM / lengthM >= corner.enter && n.atM / lengthM <= corner.exit)?.text) || v.summary
+/** What a figure of an advice is held against, for the page after a recording (SRV-97.31): of one evening it had 0.1, 0.22 and 0.30 s for one corner, each against another lap, and only one said which. `n`: of so many of the last days it is
+ *  the middle; `today`: whether the lap of now is one of them; `by`: whose advice began with that very lap. */
+export const againstSaid = (o: { n: number; today: boolean; sky: string; was: string; by?: string | undefined }): string => `${o.n > 1 ? `Your last ${o.n} ${o.sky.toLowerCase()} days here` : o.today ? 'Today' : `Your last ${o.sky.toLowerCase()} day here`} against your lap of ${o.was}${o.by ? `, which ${o.by} began with` : ''}.`
+/** Of how many days `verdictOf` speaks. */
+export const daysIn = (rows: readonly Gap[]): number => { const late = across(rows.slice(-LATE)); return late && sure(late) ? Math.min(LATE, rows.length) : rows.length }

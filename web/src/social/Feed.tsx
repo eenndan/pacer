@@ -24,7 +24,7 @@ import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
+const aside = () => import('./Aside'), lastSaid = () => import('../reviews/LastSaid'), aDay = () => import('../days/Line'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** A friend's lap that waits. Without a letter of theirs none does, and most have none: what it takes to say so is not fetched then (SRV-38). */
 const CARDS = 'session-cards'   // store/card.ts, which the first screen does not fetch for its name
@@ -45,7 +45,7 @@ function Kept({ me }: { me: string }) {
   const by = import.meta.env.VITE_ONLINE ? 'me' : me, c = useLive(() => collection<Card>(CARDS).list(), [], [CARDS]).data?.map((k) => ({ ...k, corners: k.corners.filter((n) => !n.auto).sort((a, b) => b.at - a.at) /* what was put there last is for next time: C4, done with for two weeks, stood before it with the words of a rainy day */ })).filter((k) => k.by === by && k.corners.length).sort((a, b) => b.at - a.at)[0]
   // With a helmet on, what it says and not only where (SRV-101).
   const said = c?.corners.find((k) => k.words) ?? c?.corners.find((k) => k.tip)
-  return c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span class="fd-kept"><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span>{said ? <small>{c.corners.length > 1 ? `C${said.n}: ` : ''}{said.words ?? said.tip}</small> : null}</span><Icon name="caret-right" size={16} /></a> : null
+  return <>{import.meta.env.VITE_ONLINE && me !== 'me' && hasRecordings() ? <Later quiet load={lastSaid} with={{ kept: c?.corners[0]?.at ?? 0 }} /> : null}{c ? <a class="fd-open" href={to.card(c.name)}><Icon name="steering-wheel" size={20} /><span class="fd-kept"><span><b>{c.corners.map((k) => `C${k.n}`).join(', ')}</b> for your next session at {c.name}</span>{said ? <small>{c.corners.length > 1 ? `C${said.n}: ` : ''}{said.words ?? said.tip}</small> : null}</span><Icon name="caret-right" size={16} /></a> : null}</>
 }
 
 /** The filters in use, each taken away by a tap. */
