@@ -21,7 +21,19 @@ const who = 'lift_n_coast', lap = (await ask('social/userLaps', who)).items[0], 
 for (const [name, handle] of [['somebody new', `pic_${salt}`], ['a driver with laps', who]]) {
   await signIn(handle)
   const pages = ['#/', '#/me', '#/me?videos', '#/me?progress', '#/me?goals', '#/me?saved', '#/explore', '#/tracks', '#/records', `#/track/${lap.track.id}`, `#/user/${who}`, `#/lap/${lap.id}`, '#/watch', '#/compare', '#/activity', '#/clubs', '#/challenges', '#/duels', '#/reviews', '#/collections', '#/puzzle', '#/messages', `#/search?q=${encodeURIComponent(lap.track.name)}`, `#/recap/${month}`], was = errors.length
-  for (const h of pages) { await page.goto(`${BASE}/${h}`); await page.reload(); await page.waitForTimeout(h === '#/me' ? 5000 : 2200) }
+  // Until all has come that the page asks for, and nothing on it says that it still waits; then a key, at which it brings what it had put off (kit/soon.ts), and that too. By the clock, 2.2 s each, it was
+  // 105 of this walk's 128 s, and on a slow machine a page was left before it had thrown (SRV-94).
+  const never = []
+  for (const h of pages) {
+    await page.goto(`${BASE}/${h}`)
+    await page.reload()
+    const quiet = () => Promise.all([page.waitForLoadState('networkidle', { timeout: 20_000 }), page.waitForFunction(() => document.querySelector('main') && ![...document.querySelectorAll('main :is([aria-busy=true], .k-skel)')].some((e) => e.checkVisibility()), null, { timeout: 20_000 })])
+    try { await quiet(); await page.keyboard.press('Shift'); await page.waitForTimeout(100); await quiet() } catch { never.push(h) }
+    if (h === '#/me' && await page.locator('.fst-dusk').count()) await page.locator('.fst-dusk.on').waitFor({ timeout: 20_000 }).catch(() => never.push(`${h}, its picture`))
+    await page.waitForTimeout(200)
+  }
+  ok(`${name}: each page comes to rest`, !never.length)
+  if (never.length) console.log(`     not in 20 s: ${never.join(' ')}`)
   if (errors.length > was) console.log([...new Set(errors.slice(was))].map((e) => `     ${e}`).join('\n'))
   ok(`${name}: ${pages.length} pages, nothing thrown`, errors.length === was)
 }
@@ -34,6 +46,7 @@ page.on('requestfailed', (r) => r.failure()?.errorText === 'net::ERR_ABORTED' ||
 await page.goto(`${BASE}/#/me`)
 const drawn = await page.locator('.fst-dusk.on').waitFor({ timeout: 45_000 }).then(() => true, () => false)
 ok(`and somebody new has a picture at the head of their page${drawn ? ` (after ${after()})` : ''}`, drawn)
+ok('and nothing was thrown by then', !errors.length)
 if (!drawn) {
   console.log(`     its place is ${await page.locator('.fst-dusk').count() ? 'there, and empty' : 'not there'}; said: ${said.slice(0, 14).join(' · ') || 'nothing'}`)
   console.log(`     there stands: ${await page.evaluate(() => `${location.hash} ${document.querySelector('main')?.innerText.slice(0, 200).replace(/\s+/g, ' ')}`)}`)

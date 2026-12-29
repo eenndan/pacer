@@ -82,6 +82,8 @@ try {
     const with_ = boss.news.locator('.to-one', { hasText: 'Look where' })
     await with_.getByRole('button', { name: 'Take it back' }).click(); await with_.getByRole('button', { name: 'Take it back for everybody?' }).click(); await with_.waitFor({ state: 'detached' })
     await boss.button('Write it again').click(); await boss.page.locator('.to-with .cc').waitFor()
+    // The sheet comes up on a spring, and stands still for two frames where that turns: a click was sent to where the button was, and nothing was left out (SRV-94).
+    await boss.page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.closest?.('dialog') && Number.isFinite(a.effect.getComputedTiming().endTime)) && document.querySelector('.to-with .cc-line')?.textContent.trim())   // and the card has its line, which may take two
     await boss.button('Leave it out').click(); await boss.page.locator('.to-with').waitFor({ state: 'detached' })
     ok('taken back it can be written again with its laps, and without', (await boss.page.getByLabel('What should everybody know?').inputValue()) === 'Look where the second one loses it')
     await boss.page.getByLabel('What should everybody know?').fill(''); await boss.page.keyboard.press('Escape'); await boss.button('Write it again').waitFor({ state: 'detached' })

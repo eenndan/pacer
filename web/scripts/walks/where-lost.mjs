@@ -42,7 +42,7 @@ export default {
   'the-whole-lap-in-one-list': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await page.addInitScript(() => { window.__drawn = ''; const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { window.__drawn += t; return was.call(this, t, ...at) } })
     await go('?social-as=velvet_vole#/compare/s88/s127?t=map')
-    await page.locator('.cs-map-line').getByText('you are slower: between C1 and C2, C4, C6 and out of it').waitFor()
+    await page.locator('.cs-map-line').getByText(/ quicker: between C1 and C2, C4, C6 and out of it/).waitFor()
     await page.locator('.cs-map-line').getByText(/you are quicker: C1$/).waitFor()
     await page.waitForFunction(() => /C6 and out\+0\.48/.test(window.__drawn) && /C1−0\.41/.test(window.__drawn)   /* digit by digit (ink.ts figures) */)
     expect(!(await page.evaluate(() => window.__drawn.includes('+0.29'))), 'the map has the corner alone as well')
@@ -88,6 +88,31 @@ export default {
     await sheet.waitFor({ state: 'hidden' })
     await page.waitForURL((u) => !u.hash.includes('#/compare/s88/') && !/[?&]on=/.test(u.hash))
     await page.locator('.cs-loss li').first().waitFor()
+  } },
+  // Asked out of a stretch that plays, it is about its corners and goes to the driver one compares with; of the whole lap about none (SRV-104.35). And Send is at the top.
+  'asked-about-that-place': { as: PHONE, walk: async ({ page, go, on }) => {
+    await go('?social-as=marshal_mallow#/compare/s16/s121')
+    await page.locator('.cs-most button').click()
+    await page.locator('.cs-most').waitFor({ state: 'detached' })
+    const sheet = on('dialog', 'Ask for a review'), chosen = async () => (await sheet.locator('.k-chip[aria-pressed=true]').allInnerTexts()).filter((t) => /^C\d/.test(t))
+    await page.locator('.cs-share').getByRole('button', { name: 'Ask for a review' }).click()
+    await sheet.getByRole('button', { name: /^C4/ }).waitFor()
+    expect((await chosen()).map((t) => t.slice(0, 2)).join() === 'C2,C3,C4', `about ${await chosen()}`)
+    expect((await sheet.locator('.rq-people [aria-pressed=true]').allInnerTexts()).join().startsWith('Bram Brakes'), 'the driver is not chosen')
+    await sheet.getByRole('button', { name: 'What could I do better there?' }).click()
+    const go_ = await sheet.getByRole('button', { name: 'Ask Bram Brakes', exact: true }).boundingBox()
+    expect(go_ && go_.y + go_.height <= page.viewportSize().height, 'the button is under the list of drivers')
+    await sheet.getByRole('button', { name: 'Ask Bram Brakes', exact: true }).click()
+    await page.waitForURL(/#\/review\//)
+    await page.getByText(/^You asked Bram Brakes · C2, C3, C4 ·/).first().waitFor()
+    await page.goto('about:blank')
+    await go('?social-as=marshal_mallow#/compare/s16/s121')
+    const send = page.getByRole('button', { name: 'Send this comparison' })
+    await send.waitFor()
+    const [a, b] = await Promise.all([send.boundingBox(), page.locator('.cs-pin').boundingBox()])
+    expect(a.y + a.height <= b.y + 1, 'Send is not over the films')
+    await send.click()
+    await on('dialog', 'Send').waitFor()
   } },
   // Said in words, not left to be put together (SRV-104.34): what the other does through several corners of which none is lost by itself; that they are quicker nowhere, and where they may be; what a coach may tell them.
   'said-in-words': { as: PHONE, walk: async ({ page, go }) => {
