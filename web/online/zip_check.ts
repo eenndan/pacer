@@ -16,5 +16,9 @@ for (const f of ['a.zip', 'b.zip']) {
   const got = (await unzip(new Blob([readFileSync(join(dir, f))])))!
   ok(`${f}: every file is as it was`, got.size === 3 && (await Promise.all(files.map(async ({ name, body }) => Buffer.from(await (await got.get(name)!()).arrayBuffer()).equals(Buffer.from(await body.arrayBuffer()))))).every(Boolean))
 }
+// One that was made to do harm: 200 MB of nothing in 200 KB, which says that it is 10 bytes long; and one that says how long it is, and is more than there may be.
+py("import zipfile, struct; z = zipfile.ZipFile('c.zip', 'w', zipfile.ZIP_DEFLATED); z.writestr('films/x.mp4', bytes(200_000_000)); z.close(); b = bytearray(open('c.zip', 'rb').read()); i = b.rfind(b'PK\\x01\\x02'); struct.pack_into('<I', b, i + 24, 10); open('c.zip', 'wb').write(b)")
+py("import zipfile; z = zipfile.ZipFile('d.zip', 'w', zipfile.ZIP_DEFLATED)\nwith z.open('films/x.mp4', 'w') as f:\n  for _ in range(600): f.write(bytes(1_000_000))\nz.close()")
+for (const [f, what] of [['c.zip', 'larger than it says'], ['d.zip', 'larger than anything of ours']] as const) ok(`a file that is ${what} is not blown up`, await (await unzip(new Blob([readFileSync(join(dir, f))])))!.get('films/x.mp4')!().then(() => false, () => true))
 ok('what is no zip is none', (await unzip(new Blob(['{"value":1}']))) === null)
 process.exit(bad ? 1 : 0)

@@ -30,6 +30,13 @@ export async function zip(files: readonly { name: string; body: Blob }[], at = n
   end.setUint32(0, END, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, off, true)
   return new Blob([...parts, ...list, end], { type: 'application/zip' })
 }
+/** The most one file of it may be, whatever it says of itself: a film is 100 MB. A thousandth of that, pressed, else fills all the memory there is (SRV-102). */
+const MOST = 512e6
+/** No more than it says it is, and no more than that. */
+function upTo(size: number): TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>> {
+  let n = 0
+  return new TransformStream({ transform(part, to) { if ((n += part.length) > Math.min(size, MOST)) to.error(new Error('larger than it says')); else to.enqueue(part) } })
+}
 /** The files of one that `zip` made, or that a phone made anew of it: also those it pressed. Null: no zip. */
 export async function unzip(z: Blob): Promise<Map<string, () => Promise<Blob>> | null> {
   const from = Math.max(0, z.size - 65_557), tail = new DataView(await z.slice(from).arrayBuffer())
@@ -38,10 +45,10 @@ export async function unzip(z: Blob): Promise<Map<string, () => Promise<Blob>> |
   if (i < 0) return null
   const n = tail.getUint16(i + 10, true), at = tail.getUint32(i + 16, true), list = new DataView(await z.slice(at, at + tail.getUint32(i + 12, true)).arrayBuffer()), out = new Map<string, () => Promise<Blob>>()
   for (let k = 0, o = 0; k < n && o + 46 <= list.byteLength && list.getUint32(o, true) === ENTRY; k++) {
-    const how = list.getUint16(o + 10, true), size = list.getUint32(o + 20, true), l = list.getUint16(o + 28, true), off = list.getUint32(o + 42, true), name = new TextDecoder().decode(new Uint8Array(list.buffer, o + 46, l))
+    const how = list.getUint16(o + 10, true), size = list.getUint32(o + 20, true), whole = list.getUint32(o + 24, true), l = list.getUint16(o + 28, true), off = list.getUint32(o + 42, true), name = new TextDecoder().decode(new Uint8Array(list.buffer, o + 46, l))
     out.set(name, async () => {
       const h = new DataView(await z.slice(off, off + 30).arrayBuffer()), begin = off + 30 + h.getUint16(26, true) + h.getUint16(28, true), b = z.slice(begin, begin + size)
-      return how === 0 ? b : new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()
+      return how === 0 ? b : new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(upTo(whole))).blob()
     })
     o += 46 + l + list.getUint16(o + 30, true) + list.getUint16(o + 32, true)
   }
