@@ -11,12 +11,12 @@ const last = (): string => { try { return localStorage.getItem(KEY) ?? '' } catc
 export async function send(from: HTMLElement, q: Omit<Lined, 'name'>): Promise<void> {
   const make = (name: string): void => void Promise.all([import('./plainClip'), import('../cards/DuoClip')]).then(([p, m]) => m.duoLater(from, () => p.clipOf({ ...q, name }), 'A film of both')).catch((e) => toast(lineOf(e), { bad: true }))
   // "You" is nobody to who gets it.
-  const me = (await api.me().catch(() => null))?.name, known = last() || (me === 'You' ? '' : me)
-  if (known) return make(known)
+  const me = (await api.me().catch(() => null))?.name
+  if (me && me !== 'You') return make(me)
   await openSheet({ title: 'Your name in the film' }, (close) => <Name done={(name) => { try { localStorage.setItem(KEY, name) } catch { /* asked again */ } close(); make(name) }} />)
 }
 function Name(props: { done: (name: string) => void }) {
-  const [name, set] = useState('')
+  const [name, set] = useState(last)   // the last one stands there, to be changed
   return <form class="plain-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) props.done(name.trim()) }}>
     <input type="text" autofocus autocomplete="given-name" maxLength={30} aria-label="Your name" placeholder="Your name" value={name} onInput={(e) => set(e.currentTarget.value)} />
     <p class="k-meta">It stands over your picture, for whoever gets the film. Nothing is sent before you send it yourself.</p>

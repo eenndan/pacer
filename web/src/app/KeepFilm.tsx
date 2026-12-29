@@ -9,10 +9,10 @@ import { Busy, canKeep, copying, dropFilm, keepFilm, onCopying, ownFilm, stopCop
 
 /** The film was chosen again: that it is wanted on a later day needs no question any more, and on the first nobody knew (SRV-100: four of four passed the offer by). Not where it would take a tenth of
  *  what the browser allows, nor over 4 GB; there it is offered as before. */
-export async function keepAgain(files: ChapterFile[], /** Lined up by hand, and in no library: somebody has worked on it (SRV-104.44). */ marked = false): Promise<void> {
+export async function keepAgain(files: ChapterFile[], /** Lined up by hand, and in no library: somebody has worked on it (SRV-104.44). `out`: it was taken out again. */ marked?: { out: () => void }): Promise<void> {
   const bytes = files.reduce((n, f) => n + f.file.size, 0), { quota = 0, usage = 0 } = await navigator.storage.estimate()
   if (copying() || bytes > 4e9 || bytes > (quota - usage) / 10 || !(marked ? canWriteFiles() && !files.some((f) => f.handle) && !(await ownFilm(files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })))) : await canKeep(files)) || !(await keepFilm(files))) return
-  toast(`Kept in Pacer, so that you need not choose it again: ${size(bytes)}`, { ms: 10_000, action: { label: 'Take out', run: () => void dropFilm(files).catch(() => toast("It wasn't taken out. Settings, Storage does it too", { bad: true })) } })
+  toast(`Kept in Pacer, so that you need not choose it again: ${size(bytes)}`, { ms: 10_000, action: { label: 'Take out', run: () => void dropFilm(files).then(marked?.out).catch(() => toast("It wasn't taken out. Settings, Storage does it too", { bad: true })) } })
 }
 
 export default function KeepFilm({ files }: { files: ChapterFile[] }) {

@@ -10,8 +10,8 @@ export interface Kept {
   post?: string; who?: string; track?: string; lapS?: number
   /** From Start to Finish by hand, and what that may be off by, s. */
   took?: [number, number]
-  /** Its files, for the copy of them here. Not in a backup. */
-  files?: { name: string; size: number; lastModified: number }[]
+  /** Its files, for the copy of them here; `bare`: the copy was taken out by hand, and is not made again. Neither is in a backup. */
+  files?: { name: string; size: number; lastModified: number }[]; bare?: true
 }
 const KEY = 'pacer.compare.films'
 /** So many are kept, the last ones used. */
@@ -31,15 +31,21 @@ export function read(): Kept[] {
 }
 /** The videos marked for this lap, the last one first. */
 export const keptFor = (lap: string): Kept[] => read().filter((k) => k.lap === lap && k.marks.length > 0)
+/** What a row says of the lap and the files goes on where the new one does not know it: the same lap out of the library, or out of a backup. What came out belongs to the marks. */
+const after = (was: Kept | undefined, k: Kept): Kept => { if (!was) return k; const { post, who, track, lapS, files, bare } = was; return { ...JSON.parse(JSON.stringify({ post, who, track, lapS, files, bare })) as Partial<Kept>, ...k } }
 export function keep(k: Kept): void {
-  const rest = read().filter((x) => keyOf(x) !== keyOf(k))
-  try { localStorage.setItem(KEY, JSON.stringify((k.marks.length ? [k, ...rest] : rest).slice(0, MOST))) } catch { /* no storage: until the sheet is closed */ }
+  const all = read(), rest = all.filter((x) => keyOf(x) !== keyOf(k)), next = (k.marks.length ? [after(all.find((x) => keyOf(x) === keyOf(k)), k), ...rest] : rest).slice(0, MOST)
+  try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { return /* no storage: until the sheet is closed */ }
+  // The copy of a film that has no marks any more goes, some minutes later: that can be taken back.
+  if (all.some((x) => x.files?.length && !next.some((y) => keyOf(y) === keyOf(x)))) void import('../social/libraryWork').then((m) => m.films()).catch(console.error)
+  dispatchEvent(new Event('pacer-lined'))
 }
 /** What can be gone on with from Compare's first page (OldFilms.tsx). */
 export const goesOn = (): Kept[] => read().filter((k) => k.post && k.who && k.marks.length)
 export const forget = (k: Kept): void => keep({ ...k, marks: [] })
 /** Out of a backup: in the place of those for the same lap and video, or after all that are here. False: there was no room. */
 export function takeIn(more: readonly Kept[]): boolean {
-  const by = new Map([...read(), ...more].map((k) => [keyOf(k), k]))
+  const by = new Map(read().map((k) => [keyOf(k), k]))
+  for (const k of more) by.set(keyOf(k), after(by.get(keyOf(k)), k))
   try { localStorage.setItem(KEY, JSON.stringify([...by.values()].slice(0, MOST))); return true } catch { return false }
 }

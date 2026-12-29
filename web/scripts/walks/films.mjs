@@ -100,6 +100,32 @@ export default {
     await on('region', 'Lined up by you').waitFor({ state: 'detached' })
     return said
   },
+  // Beside a lap that has no film the track is drawn, and on it the first kart alone: the second one's place between two marks is nobody's to know, and stood there with a gap at each corner (SRV-104.44).
+  'old-film-beside-a-lap-without-one': async ({ page, ctx, go, on, step, url }) => {
+    const sheet = on('dialog', 'Line up a video'), [file] = await dansFiles(ctx, url, [[1, 2]])
+    await go('#/compare')
+    await take(page, file, 'one.pacerlap')
+    await page.waitForURL(/#\/compare\/f-/)
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Your own film beside Dan/).click()])
+    await asked.setFiles(join(web, 'src/demo/demo.mp4'))
+    for (const [name, s] of [['Start', 5], ['Finish', 54]]) {
+      await sheet.getByRole('button', { name: `${name} is here` }).waitFor()
+      await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s)
+      await page.waitForTimeout(900)
+      await sheet.getByRole('button', { name: `${name} is here` }).click()
+    }
+    step('the clip')
+    await sheet.getByRole('button', { name: /film of both/ }).click()
+    await on('textbox', 'Your name').fill('Theo')
+    await on('button', 'Go on').click()
+    const clip = on('dialog', 'A film of both')
+    await clip.locator('.card-go').waitFor({ timeout: 40_000 })
+    await page.waitForTimeout(2500)
+    const seen = await clip.locator('canvas').first().evaluate((c) => { const k = c.width / 1080, d = c.getContext('2d').getImageData(0, Math.round(215 * k), c.width, Math.round(560 * k)).data; let one = 0, two = 0; for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (r > 200 && g > 90 && g < 170 && b < 90) one++; if (b > 200 && g > 150 && r < 100) two++ } return { one, two } })
+    expect(seen.one > 200, `the first kart is not driven on the track: ${JSON.stringify(seen)}`)
+    expect(seen.two === 0, `the second kart is, with a place that nobody knows: ${JSON.stringify(seen)}`)
+    if (process.env.SHOT) await clip.locator('canvas').first().screenshot({ path: process.env.SHOT })
+  },
   // WEB-313: what a phone and a helmet camera write (scripts/make_plain_films.py): each picture says its number, so the one on the screen is held to the one
   // that was due at that time, by picture. FILMS=DIR: other such films, all their pictures (HEVC, HDR and more, which no CI machine need play).
   'compare-phone-films': async ({ page, go, on, step }) => {
@@ -136,7 +162,7 @@ export default {
       step(name)
       await add([name])
       if (name === 'prores.mov') { await sheet.getByRole('alert').filter({ hasText: 'can’t show ProRes video' }).waitFor(); await close(); continue }
-      await sheet.getByText('Stop where the kart crosses the line and the lap begins').waitFor()
+      await sheet.getByText('Stop at the first picture where the line is gone under the kart, as the lap begins').waitFor()
       await until(page, () => { const v = document.querySelector('dialog figure[data-turn] video'); return v?.readyState >= 2 && !v.seeking }, 'no picture')
       const near = new Set(), key = (i) => { for (let k = i - 3; k <= i + 1; k++) near.add(k) }
       for (let i = 0; i < f.n.length; i++) if (process.env.FILMS) near.add(i); else if (f.n[i] % 60 === 0) key(i)   // round each whole picture, where Chrome goes wrong

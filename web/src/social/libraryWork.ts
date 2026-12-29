@@ -104,7 +104,7 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
 
 export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** SRV-100: the films kept here go with their recordings, some minutes later: a removal can be taken back. With the page closed by then, the next visit does it (later.ts). */
-const films = (): void => { for (const s of [1, 180]) setTimeout(() => void sweepFilms().catch(() => {}), s * 1000) }
+export const films = (): void => { for (const s of [1, 180]) setTimeout(() => void sweepFilms().catch(() => {}), s * 1000) }
 /** Out of the store, and what is needed to put it back. */
 export async function remove(rec: SessionRecord): Promise<Removed> {
   let out: Removed = { rec }
