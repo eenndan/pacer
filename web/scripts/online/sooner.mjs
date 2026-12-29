@@ -77,6 +77,30 @@ try {
   await wait(1500)   // nothing is to come: the lap as it was before
   ok('the lap that is opened then is liked', (await liked.getAttribute('aria-pressed')) === 'true', await liked.evaluate((e) => e.outerHTML.slice(0, 200)))
 
+  // On a slow phone the app writes down its own settings between the press and the page (more/kept/put), and the server says so to all of that person's pages: of a lap that says nothing, and it is not asked for again.
+  const settled = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-GB' })
+  const [n2, v2] = (await as(h('zoe'))).cookie().split('=')   // new here: nothing of hers is written down yet
+  await settled.addCookies([{ name: n2, value: v2, url: BASE }])
+  const slow = await settled.newPage(), posts = []
+  let puts = 0, let_, heard
+  const until = new Promise((go) => (let_ = go)), echo = new Promise((go) => (heard = go))
+  slow.on('websocket', (w) => w.on('framereceived', (f) => { if (String(f.payload).includes('"kept"')) heard() }))
+  await slow.route('**/api/more/kept/put', async (r) => { puts++; await until; await r.continue() })
+  await slow.route('**/api/social/post', async (r) => { if (r.request().postData()?.includes(his.id)) posts.push(1); await r.continue() })
+  await slow.goto(`${BASE}/#/`)
+  const pressed = slow.locator(`article[data-lap="${his.id}"] .k-media-hit`)
+  await pressed.waitFor()
+  for (let i = 0; i < 100 && !puts; i++) await wait(100)
+  await pressed.dispatchEvent('pointerup')
+  for (let i = 0; i < 40 && !posts.length; i++) await wait(100)
+  let_()
+  ok('its settings are written after the press, and the page hears of it', puts > 0 && posts.length === 1 && await Promise.race([echo.then(() => true), wait(8000).then(() => false)]), `${puts} written, ${posts.length} asked`)
+  await wait(300)
+  await slow.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`)
+  await slow.locator('main .lp-acts button[aria-pressed]').first().waitFor(); await wait(1500)   // nothing is to come: a second question for the lap
+  ok('and the lap that is opened then is still asked for once', posts.length === 1, `${posts.length} times`)
+  await settled.close()
+
   // A lap that is no more: what Home knew of it does not stay.
   await page.evaluate(() => { location.hash = '#/' }); await card.waitFor(); await rob.ask('social/remove', his.id)
   // The server may have told Home already, and the card is off it: by its address then.
