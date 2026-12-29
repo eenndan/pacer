@@ -159,11 +159,14 @@ function Main(props: AppProps & { session: Session; view?: Session | null | unde
   useEffect(() => {
     const look = (): void => {
       const el = box.current!, v = el.querySelector('.pane-video')!, r = v.getBoundingClientRect()
+      if (!r.height) return   // another page is shown, and it is that one's scroll (SRV-100)
       el.toggleAttribute('data-mini', phone.matches && !v.querySelector('.fs') && r.bottom <= 97)
     }
+    const back = new ResizeObserver(look)   // shown again
+    back.observe(box.current!.querySelector('.pane-video')!)
     addEventListener('scroll', look, { passive: true })
     addEventListener('resize', look)
-    return () => { removeEventListener('scroll', look); removeEventListener('resize', look) }
+    return () => { back.disconnect(); removeEventListener('scroll', look); removeEventListener('resize', look) }
   }, [])
   useEffect(() => void dispatchEvent(new Event('resize')), [max]) // the small video in the corner goes, or may come (inSight.ts)
   useEffect(() => {

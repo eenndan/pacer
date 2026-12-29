@@ -11,7 +11,7 @@ import type { LapAt } from './told'
 
 export interface OwnRow {
   id: string; author_id: string; track_id: string; lap_time_s: number; created_at: number; vehicle_class: string; conditions: string; visibility: string; caption: string; mentions: string | null; setup: string | null; weight_kg: number | null; weight_for: string
-  media_state: string | null; poster_key: string | null; clip_key: string | null; tele_key: string | null; kept_by: string | null; demo: number; tags: string | null; open_at: number | null
+  media_state: string | null; poster_key: string | null; clip_key: string | null; tele_key: string | null; kept_by: string | null; demo: number; tags: string | null; open_at: number | null; hidden_at: number | null
 }
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** What was typed, as it is kept. */

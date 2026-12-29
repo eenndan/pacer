@@ -54,15 +54,15 @@ function notesOf(v: unknown, laps: readonly string[]): AnalysisNote[] {
 const seenBy = (v: unknown): Visibility => { if (!VISIBILITIES.includes(v as Visibility)) throw no("That can't be chosen here."); return v as Visibility }
 /** Whose laps these are, without the reader; and which of them may see the comparison, who alone are told of it. */
 async function toldOf(c: Ctx, id: string): Promise<{ all: string[]; may: string[] }> {
-  const r = await c.all<{ who: string; may: number }>(sql`SELECT u.id AS who, ('private' NOT IN (x.visibility, a.visibility, b.visibility) AND a.kept_by IS NULL AND b.kept_by IS NULL AND ('followers' NOT IN (x.visibility, a.visibility, b.visibility) OR EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = u.id AND to_id = x.author_id))) AS may
+  const r = await c.all<{ who: string; may: number }>(sql`SELECT u.id AS who, ('private' NOT IN (x.visibility, a.visibility, b.visibility) AND a.kept_by IS NULL AND b.kept_by IS NULL AND x.hidden_at IS NULL AND a.hidden_at IS NULL AND b.hidden_at IS NULL AND ('followers' NOT IN (x.visibility, a.visibility, b.visibility) OR EXISTS (SELECT 1 FROM ties WHERE kind = 'follow' AND by_id = u.id AND to_id = x.author_id))) AS may
     FROM ${ANALYSES} JOIN users u ON u.id IN (a.author_id, b.author_id) WHERE x.id = ${id} AND u.id <> ${c.who}`)
   return { all: r.map((x) => x.who), may: r.filter((x) => x.may).map((x) => x.who) }
 }
 const NAMES = ['analyses', 'activity']
-async function spread(c: Ctx, id: string): Promise<void> {
+async function spread(c: Ctx, id: string, /** Who could see it before. */ had: readonly string[] = []): Promise<void> {
   const { all, may } = await toldOf(c, id)
   await c.batch(all.map((to) => (may.includes(to) ? say(c, { to, kind: 'analysis', key: `analysis:${id}`, data: { analysis: id } }) : unsay(`analysis:${id}`, to))))
-  tell(c, [c.who, ...all], { names: NAMES })
+  tell(c, [c.who, ...may, ...had], { names: NAMES })
 }
 /** One's own to change. */
 async function mine(c: Ctx, id: string): Promise<{ a_id: string; b_id: string }> {
@@ -100,7 +100,7 @@ export const analyses = {
     return x
   },
   editAnalysis: async (c, of: unknown, v: unknown): Promise<Analysis> => {
-    const id = idIn(of), { a_id, b_id } = await mine(c, id)
+    const id = idIn(of), { a_id, b_id } = await mine(c, id), { may } = await toldOf(c, id)
     const d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
     // Its author may have lost one of the laps: what they cannot see any more they cannot write on, but close it, or take their voice away, though nothing can be shown for it.
     if ((['title', 'text', 'notes'].some((k) => d[k] !== undefined) || d.talk || (d.visibility !== undefined && d.visibility !== 'private')) && !(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
@@ -109,16 +109,16 @@ export const analyses = {
       ...(d.talk === undefined ? [] : d.talk === null ? [sql`talk = NULL, sound_key = NULL`] : [sql`talk = json_set(talk, '$.words', ${text((d.talk as { words?: unknown }).words, 1000)})`])]
     await c.batch([...(d.talk === null ? [sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key = (SELECT sound_key FROM analyses WHERE id = ${id} AND author_id = ${c.who})`] : []),
       sql`UPDATE analyses SET ${set.reduce((p, s) => sql`${p}, ${s}`)} WHERE id = ${id} AND author_id = ${c.who}`])
-    await spread(c, id)
+    await spread(c, id, may)
     return one(c, id)
   },
   /** Its sound, its likes and what was told of it go with it (migrations/0008). */
   removeAnalysis: async (c, of: unknown): Promise<void> => {
     const id = idIn(of)
     await mine(c, id)
-    const { all } = await toldOf(c, id)
+    const { may } = await toldOf(c, id)
     await c.run(sql`DELETE FROM analyses WHERE id = ${id} AND author_id = ${c.who}`)
-    tell(c, [c.who, ...all], { names: NAMES })
+    tell(c, [c.who, ...may], { names: NAMES })
   },
   likeAnalysis: async (c, of: unknown, on: unknown = true): Promise<Pick<Analysis, 'likedByMe' | 'likeCount'>> => {
     need(c)

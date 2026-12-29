@@ -201,3 +201,12 @@ html:has(.cmp[data-full=fixed]) :is(#nav, #topbar) { visibility: hidden; }
 @media (orientation: portrait) { .cmp[data-full][data-phone]:not([data-idle]) .cmp-stage { --rim: 16px; } }
 /* The second lap had another seat on the table than the second (analyses/seat.ts, SRV-104). */
 [data-seat="2"] .cmp { --c-rival: #f5f5f7; } [data-seat="3"] .cmp { --c-rival: #ff8ad8; }
+/* The finish (SRV-104.33): in the middle of both pictures, said once, for as long as they stand at the line. */
+.cmp-finish { position: absolute; z-index: 6; left: 50%; top: 50%; translate: -50% -50%; margin: 0; max-width: calc(100% - 24px); display: grid; justify-items: center; padding: 10px 22px 12px; border-radius: 18px; background: #0b0b0df0; box-shadow: 0 6px 28px #000a; color: #fff; text-align: center; pointer-events: none; }
+.cmp-finish small { font-size: 12px; line-height: 16px; font-weight: 600; color: #d0d0d8; } .cmp-finish b { max-width: 100%; overflow-wrap: anywhere; font-size: 22px; line-height: 27px; font-weight: 800; letter-spacing: -.02em; } .cmp-finish span { font-size: 16px; line-height: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmp-stage:has(.cmp-finish) :is(.cmp-delta, .cmp-big, .cs-most) { visibility: hidden; }
+/* Beside the small picture, as the line before it, and not on it: whose it is and how fast they crossed was half under it (two of two). */
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] .cmp-finish { left: 8px; top: auto; bottom: 9px; translate: 0 0; max-width: calc(64% - 30px); padding: 8px 14px 10px; border-radius: 14px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip][data-corner=bl] .cmp-finish { left: auto; right: 8px; } .cmp[data-phone]:not([data-full]) [data-view=pip] .cmp-finish b { font-size: 19px; line-height: 22px; }
+.cmp-told { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* Side by side on a phone the pictures are 110 px high. */
+.cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-finish { padding: 6px 14px 8px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-finish b { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 21px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-finish span { font-size: 14px; line-height: 18px; }

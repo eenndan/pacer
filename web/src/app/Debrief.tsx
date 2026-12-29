@@ -185,6 +185,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const sends = posted ? 'Send to a driver' : import.meta.env.VITE_ONLINE ? 'Send as a file' : 'Send to a friend'
   const send = () => close(() => posted ? void import('../community/send').then((m) => m.openSend({ kind: 'lap', postId: posted }, document.querySelector<HTMLElement>('.track-name') ?? document.body)).catch(lost) : void import('../friends/SendFriend').then((m) => m.sendKey(document.querySelector<HTMLElement>('.track-name'), `open-${best.n}`)).catch(lost))
   const pair = () => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch(lost)), /** With no corner to name it is the next thing to do. */ pairs = !demo && !!next && !next.rival && none.startsWith(NONE)
+  const note = (): void => void import('./NoteNext').then((m) => m.openNote(s)).catch(lost)
   const keepIt = async (): Promise<void> => {
     const m = await import('./keepNext').catch(lost)
     if (!m || !lead) return
@@ -228,7 +229,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {others ? <p class="db-weak db-line">{others} <Others class="" /></p> : null}
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button> <button type="button" onClick={name}>Name the track</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
           : <p class="db-weak db-line">Laps begin at a line that Pacer chose. <button type="button" onClick={line}>See it</button></p>}
-        {s.track.provisional && !demo && !before ? <Elsewhere /> : null}
+        {s.track.unlike && !s.track.name ? <p class="db-weak db-line">Not the layout of {s.track.unlike}, though it is there: its best times stay apart from these.</p> : null}
+        {s.track.provisional && !demo && !before && !s.track.unlike ? <Elsewhere /> : null}
         {worked ? <worked.View all={worked.all} close={close} /> : null}
         {fades ? <p class="db-why db-fades">Your laps got slower towards the end, each by about {fades}.</p> : null}
         {lead ? (
@@ -243,6 +245,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
             {keeps ? null : <button type="button" class="db-keep-it" onClick={() => void keepIt()}><Icon name="steering-wheel" size={20} />Keep this for next time</button>}
           </section>
         ) : none || s.coaching?.empty ? <p class="db-why db-none">{before && before !== 'wait' && none.startsWith(NONE) ? `Nothing else stands out: no corner is weak beside your own best lap. ${MORE}` : none || s.coaching!.empty!.title}</p> : null}
+        {!lead && !demo && s.corners ? <button type="button" class="db-keep-it" onClick={note}><Icon name="steering-wheel" size={20} />Write a note for next time</button> : null}
         <Focus session={s} of={look} top={topOf(s)} told={told} />
         {missed ? <p class="db-weak db-missed">{missed}</p> : null}
         <div class="db-acts">
@@ -251,14 +254,15 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
             : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
-            : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : <button type="button" onClick={send}>{sends}</button>}
+            : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : posted ? <button type="button" onClick={send}>{sends}</button> : <button type="button" onClick={pair}>Compare this lap</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
           <button type="button" class="db-more" aria-expanded={more} aria-label={more ? 'Fewer' : 'More'} title={more ? 'Fewer' : 'More'} onClick={() => setMore(!more)}><Icon name={more ? 'caret-up' : 'dots-three'} size={22} /></button>
           {more ? <>
             {demo && next && !next.rival ? null : <button type="button" onClick={() => close(openWhere)}>Where the time is</button>}
-            {!demo && (next?.rival || pairs) ? <button type="button" onClick={send}>{sends}</button> : null}
+            {!demo && (next?.rival || pairs || !posted) ? <button type="button" onClick={send}>{sends}</button> : null}
             {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
-            {pairs ? null : <button type="button" onClick={pair}>Compare this lap</button>}
+            {pairs || (!posted && next && !next.rival) ? null : <button type="button" onClick={pair}>Compare this lap</button>}
+            {demo || !lead ? null : <button type="button" onClick={note}>Write a note for next time</button>}
             <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
             {demo ? <button type="button" onClick={post}>Share</button> : null}
           </> : null}
