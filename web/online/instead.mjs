@@ -125,6 +125,9 @@ export const WORDS = [
   // "How do they get to my page?" (SRV-103): the code and the link stood in the menu alone.
   ['social/Profile.tsx', "Edit profile</button>{best", "Edit profile</button><button type=\"button\" class=\"k-btn small\" onClick={() => invite(undefined, 'Share your page')}>Share page</button>{best"],
   ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { Bell } from '../../online/bell'\nimport { invite } from '../../online/first'"],
+  ['social/Profile.tsx', ': own && !tab ? <>', ': own && !tab ? <>\n              {nameless(user) ? <Before /> : wasAway() ? <Later quiet key="since" load={since} with={{ line: true }} /> : null}'],
+  ['social/Profile.tsx', "import { nearest, type Apart } from './discover'", "import { nearest, type Apart } from './discover'\nimport { Before, nameless } from '../../online/nameless'\nimport { wasAway } from './visit'"],
+  ['social/Profile.tsx', 'export function Me(', "const since = () => import('../../online/since')\nexport function Me("],
   ['social/Profile.tsx', '<Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}', '<><Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} /><Bell p={p.data} set={p.set} /></>}'],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
@@ -158,6 +161,9 @@ export const WORDS = [
   ['messages/Chat.tsx', 'line="It is back when somebody writes in it"', "line={one ? 'It is back when somebody writes in it' : 'You get nothing more of it, until somebody adds you again'}"],
   // ---- nobody and nothing here yet (SRV-16): each empty page says what to do and offers it
   ['social/Feed.tsx', 'line="The first lap here can be your own." action={{ label: \'Post a lap\', onClick: shareALap }} />', 'line="The first lap here can be your own." action={{ label: \'Post a lap\', onClick: shareALap }}><Invite /></Empty>'],
+  ['social/Feed.tsx', '{who ? <Kept me=', '{who?.me && wasAway() ? <Later quiet load={since} with={{ line: false }} /> : null}\n        {who ? <Kept me='],
+  ['social/Feed.tsx', "let last: Who | null = null", "let last: Who | null = null\nconst since = () => import('../../online/since')"],
+  ['social/Feed.tsx', "import { onGone } from './gone'", "import { onGone } from './gone'\nimport { wasAway } from './visit'"],
   ['social/Feed.tsx', "import { shareALap } from './shareALap'", "import { shareALap } from './shareALap'\nimport { Invite } from '../../online/first'"],
   ['social/NobodyYet.tsx', "import { useAsync } from './ui'", "import { useAsync } from './ui'\nimport { Invite } from '../../online/first'"],
   ['social/NobodyYet.tsx', 'onFollow={props.onFollow} /> : null}</Empty>', 'onFollow={props.onFollow} /> : null}{r.data || r.error ? <Invite main={!r.data?.length} /> : null}</Empty>'],

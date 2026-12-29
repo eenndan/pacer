@@ -60,6 +60,8 @@ await me.ask('social/block', h('shut')); await foe.ask('social/block', h('me'));
 const [f2, n2] = [await text('follower'), await text('anybody')]
 ok('whom they blocked, and who blocked them, is in neither look', [h('shut'), h('foe'), `foe lap ${run}`].every((x) => !(f2 + n2).includes(x)) && (f + n).includes(h('shut')) && (f + n).includes(h('foe')))
 ok('nor by asking for them', (await Promise.all(['follower', 'anybody'].flatMap((w) => [looks(me, w, 'social/user', h('foe')), looks(me, w, 'social/post', laps.foe.id)]))).every((x) => x.error?.code === 'not-found' || x.value === null))
+const said = await Promise.all(['follower', 'anybody'].map(async (w) => (await looks(me, w, 'social/post', laps.open.id)).value.commentCount))
+ok('nor is what those two said counted at a lap, signed in or out (SRV-99)', said.every((x) => x === 3), said.join())
 ok('whom they only muted others still read', f2.includes(h('quiet')) && n2.includes(h('quiet')))
 
 // ---- it costs what a real one costs, or a little more: each tie is looked up, and not all there are gone through
