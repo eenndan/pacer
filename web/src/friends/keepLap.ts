@@ -1,5 +1,6 @@
 // A lap of a recording, never shared, becomes a lap of mine that only I see (WEB-229): what goes to a friend is a post, with its telemetry, its video
 // and its page, so that the answer finds it again. Nothing is published by it.
+import { asYours } from '../social/asYours'
 import { covers } from '../analysis/beside'
 import { store } from '../app/store'
 import type { Lap, Session } from '../contracts'
@@ -36,6 +37,7 @@ export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; cond
   if (had) return had
   const trace = traceOfLap(s, lap)
   if (!trace) throw new Error('This lap has no line that can be compared.')
+  if ((await asYours(s)) === null) throw new Error('Not posted: somebody else drove it.')
   const tracks = await api.tracks(), track = tracks.find((t) => t.id === slot.post.track.id) ?? trackOfLine(trace, tracks), open = store.get()
   const film = video && open.session === s && open.files.length > 0 && covers(s, lap) && canClip()
   const post = await api.share({ key: key.of([slot.key, is]), track: track ? { id: track.id } : { name: named(s.track.name, tracks) }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(s, lap) ?? undefined, visibility: 'private', ...is, caption: '', video: film, ...(open.session === s && open.demo ? { demo: true as const } : {}) })

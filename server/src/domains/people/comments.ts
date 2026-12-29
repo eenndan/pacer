@@ -130,9 +130,11 @@ export function cleanDrawing(v: unknown): Drawing {
 }
 
 /** Who hears of a comment: the lap's driver, else whom it answers, else whom it names. One item a person, whatever they are of these (`key` is the comment). */
+/** Who hears of it: not whose account is closed for good, of whom only the place is left (leave.ts). */
+const told = (names: readonly Named[]): string[] => names.map((n) => n.user.id).filter((u) => u !== 'gone')
 const heard = (x: { id: string; lap_id: string; lap_by: string; author_id: string }, top: string | null, names: readonly Named[]): ['comment' | 'reply' | 'mention', string][] => {
   const to = new Map<string, 'comment' | 'reply' | 'mention'>([[x.lap_by, 'comment']])
-  for (const [kind, id] of [...(top ? [['reply', top] as const] : []), ...names.map((n) => ['mention', n.user.id] as const)]) if (!to.has(id)) to.set(id, kind)
+  for (const [kind, id] of [...(top ? [['reply', top] as const] : []), ...told(names).map((n) => ['mention', n] as const)]) if (!to.has(id)) to.set(id, kind)
   to.delete(x.author_id)
   return [...to].map(([id, kind]) => [kind, id])
 }
@@ -182,7 +184,7 @@ export const social = {
     await reach(c, was.lap_by, 'comments')
     if (s === was.text) return commentAt(c, id)
     await limit(c, 'comment', 120, 36e5)
-    const names = await namesIn(c, s, was.mentions ? JSON.parse(was.mentions) as Named[] : []), key = `comment:${was.id}`, now = names.map((n) => n.user.id).filter((u) => u !== me)
+    const names = await namesIn(c, s, was.mentions ? JSON.parse(was.mentions) as Named[] : []), key = `comment:${was.id}`, now = told(names).filter((u) => u !== me)
     await c.batch([
       sql`UPDATE comments SET text = ${s}, edited_at = ${c.now}, mentions = ${names.length ? JSON.stringify(names) : null} WHERE id = ${was.id} AND author_id = ${me} AND gone_at IS NULL`,
       sql`DELETE FROM news WHERE key = ${key} AND kind = 'mention' AND user_id NOT IN ${list(now)}`,

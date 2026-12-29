@@ -70,6 +70,7 @@ export default {
     await page.keyboard.press('0'); await page.locator('.ls-chip.on').waitFor({ state: 'detached', timeout: 3000 })
     step('in a field they are letters')
     const field = page.getByRole('combobox', { name: 'Add a comment' }).or(page.getByRole('textbox', { name: 'Add a comment' })).first()
+    await page.getByRole('radio', { name: /comments?$/ }).click()   // beside the corners, in a computer's window (SRV-103)
     await field.click(); await page.keyboard.type('In 3 it slid')
     expect(await field.inputValue() === 'In 3 it slid' && !(await page.locator('.ls-chip.on').count()), `the field has ${await field.inputValue()}`)
   },

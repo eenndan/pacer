@@ -223,7 +223,7 @@ export default {
       expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
       // Every other figure of seconds on the first screen says of what it is.
       const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > button > span').innerText()])
-      expect(/so far/.test(gap) && /^You lose most in C\d+ and out of it\s+\d\.\d\d s, (but win more|and win (most|some) of it back) elsewhere$/.test(most), `on the film: ${gap} | ${most}`)
+      expect(/so far/.test(gap) && /^You lose most in C\d+ with the way out\s+\d\.\d\d s, (but win more elsewhere|and win about as much elsewhere|and are \d\.\d\d s behind over the lap)$/.test(most), `on the film: ${gap} | ${most}`)
     }
     step('in a post')
     await page.goto('about:blank')
@@ -242,7 +242,7 @@ export default {
   // Nor is the line under a phone's film of the corner before it.
   'compare-line-of-what-plays': { as: PHONE, walk: async ({ page, go, on }) => {
     await go('?social-as=apex_otter#/compare/s156/s1')
-    await on('button', /^C8 and out of it/).click()
+    await on('button', /^C8 with the way out/).click()
     await until(page, () => document.querySelector('.cmp-scrub input').min > 500, 'it plays nothing of its own')
     if (await on('button', 'Pause').first().isVisible()) await on('button', 'Pause').first().click()
     // It begins before the corner, where the one before it is still the nearer.
@@ -254,7 +254,7 @@ export default {
   // What plays is what is offered to be tried and kept.
   'compare-try-what-plays': async ({ page, go, on }) => {
     await go('?social-as=apex_otter#/compare/s156/s1')
-    await on('button', /^C8 and out of it/).click()
+    await on('button', /^C8 with the way out/).click()
     await page.getByRole('region', { name: /^To try in C8|^C8: nothing to try/ }).waitFor({ timeout: 4000 }).catch(async () => { throw new Error(`C8 plays with the way out of it, and beside it is: ${(await page.locator('.ti').innerText()).slice(0, 60)}`) })
   },
 }

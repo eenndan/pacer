@@ -81,6 +81,8 @@ try {
   const told = desk.getByRole('listitem', { name: 'Problem · In their own words' })
   await button(told, 'Hide by its link…').click()
   await desk.getByRole('textbox', { name: 'Link' }).fill(`${BASE}/#/lap/${hers.id}`)
+  ok('nothing is hidden without a reason', await button(desk, 'Hide it').isDisabled())
+  await desk.getByLabel(/Why\?/).fill('A child is in it.')
   if (shots) { await desk.waitForTimeout(400); await desk.screenshot({ path: `${shots}/bylink.png` }) }
   await button(desk, 'Hide it').click()
   await button(desk, 'Undo').click()
@@ -92,6 +94,7 @@ try {
   ok('what was told in words: a link hides what it names, with a way back, and it is settled as done', (await bob.ask('social/post', hers.id)).id === hers.id)
   await look('staff', boss, '#/staff', (p) => p.getByRole('listitem', { name: 'Lap · Eve Marsh' }).waitFor())
   await button(one('Message · Eve Marsh'), 'Hide…').click()
+  ok('of a message staff are told not to say what was reported, or by whom', await desk.getByText('Name the rule, not what was reported or by whom.').isVisible() && !(await desk.getByLabel(/Why\?/).getAttribute('placeholder')) && await button(desk, 'Hide it').isDisabled())
   await desk.getByLabel(/Why\?/).fill('Not in this tone, please.')
   if (shots) { await desk.waitForTimeout(400); await desk.screenshot({ path: `${shots}/why.png` }) }
   await button(desk, 'Hide it').click()
@@ -106,6 +109,9 @@ try {
   await out.goto(`${BASE}/#/me`)
   await out.getByLabel('E-mail').fill(mail); await out.keyboard.press('Enter')
   await button(out, 'Fill in').click()
+  await button(out, 'Object to it').waitFor()
+  ok('somebody shut out reads why', await out.getByText('Films of children, more than once.').isVisible())
+  if (shots) { await out.waitForTimeout(400); await out.screenshot({ path: `${shots}/shut.png` }) }
   await button(out, 'Object to it').click()
   await out.getByLabel('Why is that wrong?').fill('Her father was standing beside me and said yes.')
   if (shots) { await out.waitForTimeout(400); await out.screenshot({ path: `${shots}/object.png` }) }

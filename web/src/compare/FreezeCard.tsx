@@ -12,6 +12,7 @@ import { keep } from '../export/saveTo'
 import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { Told } from './gapTold'
+import { inWords, isWay } from './spread'
 import type { Align } from './types'
 
 export interface Frozen {
@@ -21,6 +22,7 @@ export interface Frozen {
   /** Both from the line at once, not the same place. */ clock: boolean
   sides: { name: string; n: number; ink: string; sample: boolean; pic: ImageBitmap | null; s: number | null; speed: number | null; /** "Braked 42 m before the apex". */ says: string }[]
   gap: Told | null
+  /** The gap is that of a part, and this is its name: before it is played the film says what it comes to, and no gap so far (SRV-82, SRV-104.37). */ part?: string
   /** Not one place: each at its own (OwnBrakes.tsx, up to four of them). What is said of that, two lines, where the gap would be. */ apart?: readonly [string, string]
   align: Align
 }
@@ -62,7 +64,7 @@ function plate(c: C, s: Frozen['sides'][number], x: number, y: number, w: number
 }
 
 /** Whose, and of what: it is the lap up to here, and not this corner's (SRV-97.7). */
-const soFar = (q: Frozen, g: Told): [string, string] => { const tail = q.clock ? 'On the lap so far, started together' : 'On the lap so far'; return g.text === '0.000' ? ['Side by side', tail] : g.first === null ? ['Level so far', 'Too close for GPS to be sure'] /* the film's own words */ : [`${q.sides[g.first]!.name} ahead`, tail] }
+const soFar = (q: Frozen, g: Told): [string, string] => { if (q.part) { const way = isWay(q.part), its = inWords(q.part); return g.first === null ? [`Level ${way ? 'from' : 'in'} ${its}`, 'Too close for GPS to be sure'] : [`${q.sides[g.first]!.name} quicker`, `${way ? 'From' : 'In'} ${its}`] } const tail = q.clock ? 'On the lap so far, started together' : 'On the lap so far'; return g.text === '0.000' ? ['Side by side', tail] : g.first === null ? ['Level so far', 'Too close for GPS to be sure'] /* the film's own words */ : [`${q.sides[g.first]!.name} ahead`, tail] }
 export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
   const filmed = q.sides.filter((s) => s.pic), many = q.sides.length > 2, over = !many && kind !== 'both' && filmed.length === 2, one = over || (!many && filmed.length < 2)
   c.setTransform(1, 0, 0, 1, 0, 0)

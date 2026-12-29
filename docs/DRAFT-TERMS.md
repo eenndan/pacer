@@ -64,7 +64,7 @@ In force from [[DATE]]. Pacer is run by [[NAME]], [[ADDRESS]], [[COUNTRY]]. Writ
 - Anybody can report something: at the lap, comment or message itself, or without an account at [[SITE]]/#/notice.
 - **A person decides, no program**, within [[HOURS]]. Until then what was reported stays where it is: reports hide nothing by themselves, however many there are.
 - Staff can: leave it; take a lap, comment, message, comparison, story, review, club, challenge or club news out of sight; or shut an account. They can take this back; but of an account that is opened again, whom it followed and what it liked does not come back. They cannot change what you wrote or write in your name.
-- You are told: in Activity if something of yours was hidden, by mail if your account was shut. We say why where we can, but not where that would show who reported it.
+- You are told: in Activity if something of yours was hidden, by mail, and where you sign in, if your account was shut. Whoever decided writes why, and you read it. We do not say who reported it; of a message in a small conversation you may guess it all the same.
 - If you reported it with an address or an account, you hear what was decided.
 - **You can object.** Where your account was shut: sign in, and write why it is wrong. Where something of yours was hidden: [[SITE]]/#/notice, with the reason. A person looks at it again. You can also go to a court.
 - With an account that was shut you can still sign in to take everything out and to delete it.
@@ -83,4 +83,4 @@ It costs nothing. We try to keep it running and to lose nothing, and we promise 
 
 ## When these rules change
 
-You are asked the next time you sign in, which can be up to <!--SESSION-->90 days after the change. If you do not agree then, you can take what is yours with you and close your account; it is then deleted at once, without days to change your mind.
+You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day; signing in anew, which comes after <!--SESSION-->90 days at the latest, does not go on without. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.

@@ -14,7 +14,7 @@ First after a recording, under the lap time, and on Home: **the one thing that w
 | | the two drivers before | C4 helps, then C2 | C4 never helps |
 |---|---|---|---|
 | dear halts | 6 and 5 | **2** | **1** |
-| all halts | 16 (the last) | 23 | 14 |
+| all halts | 16 (the last) | 19 | 14 |
 | presses, scrolls | 111, 30 (the last) | 67, 12 | 68, 9 |
 | was the evening's figure one, and with its lap? | no, on two evenings | yes, but for one (below) | yes |
 

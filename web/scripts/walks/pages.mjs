@@ -124,7 +124,7 @@ export default {
   'letters-and-sliders': { as: { viewport: { width: 1440, height: 900 } }, walk: async ({ page, go, on }) => {
     await go('#/lap/s1')
     const field = page.getByLabel('Add a comment').first(), has = () => field.evaluate((e) => e === document.activeElement)
-    await field.waitFor()
+    await field.waitFor({ state: 'attached' })   // under the corners in a computer's window: C brings it up (SRV-103)
     await page.waitForTimeout(800)
     await page.keyboard.press('c')
     await page.waitForTimeout(200)
@@ -134,7 +134,7 @@ export default {
     await go('#/me?privacy')
     await on('checkbox', /^Letter keys/).uncheck()
     await go('#/lap/s1')
-    await field.waitFor()
+    await field.waitFor({ state: 'attached' })
     await page.waitForTimeout(800)
     await page.evaluate(() => document.activeElement?.blur())
     await page.keyboard.press('c')

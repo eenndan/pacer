@@ -5,7 +5,8 @@ import { askAs, wandered } from '../compare/ask'
 import { type Run, runsOf } from '../compare/spread'
 import { isLevel, lapLevel } from '../compare/level'
 import { nameOf } from '../compare/names'
-import type { Aligned, CompareAnswer, CompareAsk, Part } from '../compare/types'
+import { type Aligned, type CompareAnswer, type CompareAsk, type Part, partLevel } from '../compare/types'
+import type { Lead } from '../compare/walk'
 import { outlineOf } from './reader'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
@@ -28,7 +29,7 @@ export interface Facts {
   lost: CornerRow[]
   /** And where it gains that much. */
   won: CornerRow[]
-  /** What it is all worked out of, for `firstCorner` (compare/walk.ts). */ answer: CompareAnswer
+  /** What it is all worked out of, for `leadCard` (compare/walk.ts). */ answer: CompareAnswer
   /** In one sentence. */
   line: string
 }
@@ -70,20 +71,28 @@ export const s2 = (ms: number) => `${hundredths(ms)} s`   // rounded as Compare 
 /** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
 export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
   const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], is = differsIn(r, slow), more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
-  if (is.brakeM > 0) return `brakes ${Math.round(is.brakeM * U.m)} ${U.dist} earlier`
+  if (is.brakeM > 0) return `brakes ~${Math.round(is.brakeM * U.m)} ${U.dist} earlier`
   if (is.min < 0) return `is ${more('min')} ${U.speed} slower at the slowest point`
   if (is.exit < 0) return `leaves ${more('exit')} ${U.speed} slower`
   return ''
 }
 /** "C4: 0.12 s, brakes 6 m earlier". */
 export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
-/** For a card of the two: who loses it, and that it is the corner by itself, as Compare's list has the way out with it (SRV-104.18): "You lose 0.32 s in C5 alone: brakes 4 m earlier". */
+const loses = (who: string, ms: number): string => `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(ms)}`
+/** For a card that is sent with a corner: who loses it, and that it is the corner by itself, as Compare's list has the way out with it (SRV-104.18): "You lose 0.32 s in C5 alone: brakes ~4 m earlier". */
 export function lossLine(f: Facts, r: CornerRow, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string {
-  const slow = r.dMs > 0 ? 'a' : 'b', who = names[slow === 'a' ? 0 : 1], y = why(r, slow).replace(/^is /, '')
-  return `${who} ${who === 'You' ? 'lose' : 'loses'} ${s2(r.dMs)} in C${r.n} alone${y && `: ${y}`}`
+  const slow = r.dMs > 0 ? 'a' : 'b', y = why(r, slow).replace(/^is /, '')
+  return Math.abs(r.dMs) < r.levelMs ? `C${r.n}: level, as far as GPS can tell` : `${loses(names[slow === 'a' ? 0 : 1], r.dMs)} in C${r.n} alone${y && `: ${y}`}`
 }
-/** The corner that says most, in a few words for a card, whichever of the two is ahead; null when no corner stands out. Of a lap that is ahead only what it lost was looked at, and its card said that it is spread. */
-export function keyCorner(f: Facts, /** The one Compare puts first for `a` (compare/walk.ts firstCorner): a card named another one than the page it was sent from (SRV-104.26). */ first: number | undefined, names?: readonly [string, string]): string | null {
-  const r = (f.dS < 0 && f.won[0]) || (f.lost.find((x) => x.n === first) ?? f.lost[0]), { run } = f.compared
-  return r ? lossLine(f, r, names) : !f.level && run ? `${run.name[0]!.toUpperCase()}${run.name.slice(1)}: ${s2(run.ms)}` : null
+/** The same of a way between two corners that was sent; null where it is none, or level. `at`: a place in it, as a part of the lap. */
+export function wayLine(f: Facts, at: number, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string | null {
+  const p = f.parts.find((x) => at >= x.from && at <= x.to), ms = p ? p.ms[0]! - p.ms[1]! : 0, way = p?.name.replace(/\bline\b/i, 'the line')
+  return !p || p.corner ? null : Math.abs(ms) < partLevel(p, 0, 1) ? `From ${way}: level, as far as GPS can tell` : `${loses(names[ms > 0 ? 0 : 1], ms)} on the way from ${way}`
+}
+/** What Compare's list has first of the slower one (compare/walk.ts `leadCard`: given by who shows it, as a review asks for facts and has no list), in a few words for a card; null when nothing stands out. */
+export function keyLine(f: Facts, x: Lead | null, names: readonly [a: string, b: string] = [nameOf(f.a), nameOf(f.b)]): string | null {
+  if (!x) return null
+  // Why, where the corner itself goes the same way: lost there and more than won back after it, its reason would be of the other driver.
+  const r = f.compared.rows.find((c) => c.n === x.n), y = r && Math.abs(r.dMs) >= r.levelMs && (r.dMs > 0) === (x.slow === 0) ? why(r, x.slow ? 'b' : 'a').replace(/^is /, '') : ''
+  return `${loses(names[x.slow], x.ms)} ${x.place}${x.alone ? ' alone' : ''}${y && `: ${y}`}`
 }
