@@ -41,7 +41,8 @@ import { to } from '../social/routes'
 import type { Tried, Thank as ThankView, Worked as WorkedView } from './Worked'
 import type { CameNow } from '../reviews/CameNow'
 import type { Came } from '../reviews/today'
-import { lasts } from '../reviews/last'
+import { onKept } from '../community/store'
+import { LAST, lasts } from '../reviews/last'
 import { numberAt } from './numberAt'
 
 
@@ -134,16 +135,19 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
     setCame(null); setRoom(false)
     if (!import.meta.env.VITE_ONLINE || demo || driver) return
     // Its room at once, where Home knows that something was advised here: it came seconds later, and what was being read moved away (SRV-96). An unnamed track may be the one; its clock comes later.
-    void lasts.list().then((all) => { if (live) setRoom(all.some((x) => x.at < (s.stats?.report?.wall || Date.now()) && (!s.track.name || x.track === s.track.name))) }, () => {})
-    const t = setTimeout(() => void import('../reviews/CameNow').then((m) => {
+    let seen = false
+    const known = (): void => void lasts.list().then((all) => { if (live && !seen) setRoom(all.some((x) => x.at < (s.stats?.report?.wall || Date.now()) && (!s.track.name || x.track === s.track.name))) }, () => {})
+    known()
+    const heard = onKept((names) => { if (names.includes(LAST)) known() })   // it was asked for while the recording was read (reviews/said.ts)
+    const t = setTimeout(() => { seen = true; void import('../reviews/CameNow').then((m) => {
       if (live) off = m.watch(s, (of) => {
         clearTimeout(late)
         setCame(of.length ? { of, View: m.CameNow } : null)
         // Which track it is may be found only now, and then there is something.
         if (of.length || s.track.name || store.get().place?.s === s) setRoom(false); else late = setTimeout(() => setRoom(false), 4000)
       })
-    }).catch((e) => { console.warn('[debrief]', e); if (live) setRoom(false) }), SEEN_MS)
-    return () => { live = false; clearTimeout(t); clearTimeout(late); off() }
+    }).catch((e) => { console.warn('[debrief]', e); if (live) setRoom(false) }) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t); clearTimeout(late); heard(); off() }
   }, [s, demo, driver])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])

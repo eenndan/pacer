@@ -127,6 +127,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
   if (!navigator.serviceWorker?.controller) for (const f of [firstBest, debrief]) void f().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after; and with the worker's, not once that is there (SRV-96)
+  if (import.meta.env.VITE_ONLINE && !demo) void import('../reviews/said').then((x) => x.askSaid()).catch(() => {})   // whether its first page needs room for what came of it
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
     const m = e.data
     // A part or a recording that was refused while the page was away is left out, and the rest shown: that is no answer yet either.

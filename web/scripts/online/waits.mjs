@@ -1,9 +1,10 @@
 // What one waits for (SRV-96): ten ways through the app that people go most, each from the press to what it was made for, on a middling phone: NOT a phone, but Chrome of this machine `--cpu` times slower, behind
 // a line of 1.5 Mbit/s and 150 ms (line.mjs) that speaks HTTP/2 (front.mjs). `new`: a browser that was never here, the way gone from the page before it once that is at rest. `kept`: the app is on the phone already.
-//   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/waits.mjs [--only lap,chat] [--times 5] [--cpu 4] [--mbit 1.5] [--as new,kept] [--json <file>] [--look <folder>] [--detail]
+//   PACER_SERVER=before=http://127.0.0.1:8801,after=http://127.0.0.1:8800 npx tsx scripts/online/waits.mjs [--only lap,chat] [--times 5] [--cpu 4] [--mbit 1.5] [--as new,kept] [--json <file>] [--look <folder>] [--detail] [--files <folder>] [--memory]
+//   --files: a recording in a folder (../make_big_gopro.py writes one of many GB), read cold from the disk. --memory: what the page has of it, Linux only.
 //   --detail: of the first time also what was asked for on the way, ms from the press: when it went out, when it was all there, KB. The server is one that quick.mjs has filled; what is missing for these ways is put there at the first start.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +13,7 @@ import { front } from './front.mjs'
 import { line } from './line.mjs'
 
 const args = process.argv.slice(2), has = (k) => args.includes(k), of = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), web = fileURLToPath(new URL('../..', import.meta.url))
-const times = Number(of('--times', 5)), cpu = Number(of('--cpu', 4)), mbit = Number(of('--mbit', 1.5)), kinds = of('--as', 'new,kept').split(','), look = of('--look', ''), DAY = 864e5
+const times = Number(of('--times', 5)), cpu = Number(of('--cpu', 4)), mbit = Number(of('--mbit', 1.5)), kinds = of('--as', 'new,kept').split(','), look = of('--look', ''), own = of('--files', ''), DAY = 864e5
 const servers = (process.env.PACER_SERVER ?? 'http://127.0.0.1:8787').split(',').map((s) => { const [, name = 'now', url] = /^(?:(\w+)=)?(.+)$/.exec(s); return { name, url: url.replace(/\/$/, '').replace('127.0.0.1', 'localhost') } })
 const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
 
@@ -61,6 +62,8 @@ const ways = (s) => ({
   recording: { from: '#/analyse', file: [6, 1], pause: 3000, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
   straight: { from: '#/', file: [6, 1], pause: 0, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
   hour: { from: '#/analyse', file: [80, 4], pause: 3000, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' },
+  // `--files <folder>`: a recording of one's own choosing, as make_big_gopro.py writes one of many GB. Each time from the disk, not from what the system still has of it.
+  ...(own ? { files: { from: '#/analyse', own, pause: 3000, there: '#ack-best, dialog.debrief[open] .db-lead', seen: 'dialog.debrief[open] .db-lead' } } : {}),
   chat: { from: '#/messages', press: 'main a[href^="#/messages/"]', there: '.ms-chat li, .ms-chat .ms-b' },
   board: { from: '#/tracks', press: `main :has(> a[href="#/track/${s.track}"])`, there: '.bd-podium li, .bd-rows li' },
   me: { from: '#/', press: '#nav a[href="#/me"]', there: 'section:has(#myt-h) a' },
@@ -68,6 +71,10 @@ const ways = (s) => ({
   review: { from: '#/reviews', press: 'main a[href^="#/review/"]', there: '.rn-one, .rn-what, .ra' },
   race: { from: `#/club/${s.club?.id}`, press: 'main a[href^="#/race/"]', there: '.rd-rows li' },
 })
+/** The files of a folder, with nothing of them kept in memory by the system. */
+const cold = (dir) => { const all = readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).sort().map((f) => join(dir, f)); execFileSync(process.env.PACER_PYTHON ?? 'python3', ['-c', 'import os, sys\nfor p in sys.argv[1:]:\n    f = os.open(p, os.O_RDONLY); os.fsync(f); os.posix_fadvise(f, 0, 0, os.POSIX_FADV_DONTNEED)', ...all]); return all }
+/** What a process has of the memory for itself, MB; of what it shares its part. */
+const has_ = (pid) => { try { return +/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))[1] / 1024 } catch { return 0 } }
 const only = of('--only', ''), names = Object.keys(ways({ film: {}, club: {} })).filter((n) => !only || only.split(',').includes(n))
 
 /** In each page from its first line on: when what was wanted was first there to be seen, from the press. */
@@ -123,10 +130,16 @@ async function go(server, name, kind, k) {
     const want = { there: w.there, seen: w.seen, start: !w.from }
     if (!w.from) await page.addInitScript((x) => { window.__w.want = x }, want)
     await page.goto(`${l.url}${w.from ?? '#/'}`, { waitUntil: 'commit' })
-    if (w.file) {
+    let pids = [], base = 0, most = 0, last = 0, sampler
+    const size = () => pids.reduce((n, p) => n + has_(p), 0)
+    if (w.file || w.own) {
       await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); await page.waitForFunction(() => performance.getEntriesByType('mark').some((m) => m.name === 'pacer:interactive'))
-      const files = recording(...w.file)
+      const files = w.own ? cold(w.own) : recording(...w.file)
       await wait(w.pause)   // no look after it: so long somebody is about finding the file
+      if (has('--memory')) {
+        pids = (await (await browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.filter((p) => p.type === 'renderer').map((p) => p.id)
+        base = size(); sampler = setInterval(() => { last = size(); most = Math.max(most, last) }, 50)
+      }
       if (whole) {
         const all = (await (await browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.filter((p) => p.type === 'renderer').map((p) => `${p.id}`)
         brake = spawn(process.env.PACER_PYTHON ?? 'python3', ['-c', SLOW, `${cpu}`, ...all], { stdio: 'ignore' })
@@ -145,10 +158,12 @@ async function go(server, name, kind, k) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p }); await wait(50); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     const end = await page.waitForFunction((s) => __w.there && (!s || __w.seen), !!w.seen, { polling: 50, timeout: 45_000 }).then(() => true, () => false)
+    if (sampler) { await wait(12_000); clearInterval(sampler) }   // the rest of it is worked out, and its film plays
     const r = await page.evaluate(() => ({ there: Math.round(__w.there), seen: Math.round(__w.seen), zero: performance.timeOrigin + __w.from, at: location.hash,
       busy: __w.busy.map(([a, n]) => [Math.round(a - __w.from), Math.round(n)]).filter(([a, n]) => a + n > 0), marks: performance.getEntriesByType('mark').filter((m) => m.startTime > __w.from).map((m) => [Math.round(m.startTime - __w.from), m.name]) }))
     if (look) { mkdirSync(look, { recursive: true }); await page.screenshot({ path: join(look, `${name}-${kind}-${server.name}-${k + 1}.png`) }) }
     if (!end) console.log(`FAIL ${name} ${kind} ${server.name}: ${r.there ? 'its picture' : 'what was wanted'} is not there after 45 s, at ${r.at}`)
+    if (sampler) r.mb = [base, most, last].map(Math.round)
     r.over = over.map((x) => ({ ...x, from: x.from - r.zero, to: x.to - r.zero })).filter((x) => x.to > 0 && x.from < r.there)
     r.asked = all.map((x) => ({ url: x.url, body: x.body, from: Math.round(x.from - r.zero), to: Math.round(x.from - r.zero + x.ms), kb: Math.round(x.kb * 10) / 10 })).filter((x) => x.to > 0 && x.from < Math.max(r.there, r.seen)).sort((a, b) => a.from - b.from)
     return r
@@ -165,6 +180,7 @@ for (const name of names) for (const kind of kinds) {
     const cell = (k) => { const x = all.map((r) => r[k]).filter(Boolean); return x.length ? `${middle(x)} (${Math.min(...x)}–${Math.max(...x)})` : '' }
     rows.push(`| ${name}, ${kind}${servers.length > 1 ? `, ${s.name}` : ''} | ${cell('there')} | ${cell('seen')} | ${middle(all.map((r) => r.asked.length))} | ${middle(all.map((r) => Math.round(r.asked.reduce((n, x) => n + x.kb, 0))))} |`)
     console.error(rows.at(-1)); kept.push({ name, kind, server: s.name, all })
+    if (all.some((r) => r.mb)) console.log(`   memory of the page, MB (before, at most, at the end): ${all.map((r) => r.mb?.join(' ')).join(' · ')}`)
     if (has('--detail')) console.log(`   busy ${all[0].busy.map((x) => x.join('+')).join(' ')}\n   ${all[0].marks.map((x) => x.join(' ')).join(' · ')}`)
     if (has('--detail')) for (const x of all[0].over) if (!all[0].asked.some((y) => y.url === x.url)) console.log(`   ${String(Math.round(x.from)).padStart(6)} ${String(Math.round(x.to)).padStart(6)} ${x.kb.toFixed(1).padStart(7)}  ${x.url.slice(0, 70)} (not the page's)`)
     if (has('--detail')) for (const x of all[0].asked) console.log(`   ${String(x.from).padStart(6)} ${String(x.to).padStart(6)} ${String(x.kb).padStart(7)}  ${x.url.slice(0, 70)} ${x.url.includes('api/') ? x.body : ''}`)
