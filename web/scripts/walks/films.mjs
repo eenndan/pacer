@@ -155,7 +155,7 @@ export default {
     await page.reload()
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('region', 'From a friend').getByRole('button', { name: 'Add my video' }).tap()])
     await asked.setFiles(film)
-    await page.getByText('trimmed.mov: a video without telemetry').waitFor()
+    await page.getByText('trimmed.mov: this video does not know where the kart was').waitFor()
     expect(!(await page.locator('.fs-read:visible').count()), 'a speed over a film that has none')
     step("Dan's lap")
     await on('link', 'Line it up with a lap').tap()

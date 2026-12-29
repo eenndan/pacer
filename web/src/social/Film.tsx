@@ -1,6 +1,7 @@
 // How one comes to a lap of one's own: what it takes, what it costs, and what to do at the track (SRV-101, docs/walks/2026-12-29-by-a-link.md). Four people who came by a friend's link would have
 // tried it, and gave up: "Add your video" opened their files, the cameras stood in one line with CSV and VBO, and nobody said what to switch on, or that it is free.
 import type { ComponentChildren } from 'preact'
+import { useEffect } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { demoHere } from './shareFirst'
@@ -9,6 +10,8 @@ import './film.css'
 const Way = (props: { icon: Parameters<typeof Icon>[0]['name']; title: string; children: ComponentChildren }) => <li><Icon name={props.icon} size={24} /><span><b>{props.title}</b>{props.children}</span></li>
 
 function Film(props: { close: () => void }) {
+  // A film that comes all the same, dropped or chosen, is not behind this.
+  useEffect(() => { const off = new AbortController(); addEventListener('drop', props.close, { signal: off.signal }); document.getElementById('file')?.addEventListener('change', props.close, { signal: off.signal }); return () => off.abort() }, [])
   const go = (run: () => void) => () => { run(); props.close() }   // a file dialog opens only within the press itself
   return (
     <div class="flm">

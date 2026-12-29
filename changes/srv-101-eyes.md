@@ -7,6 +7,7 @@
 - "Invite a friend" shows a code: whoever stands beside you scans it and joins.
 - Write yourself a note on a corner of your lap: only you see it, under Next session.
 - A lap's page takes keys: Space plays, arrows go a second, Shift and an arrow a corner, 1–9 to one.
+- "A lap of your own": what you need, that it is free, and what to do at the track.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
@@ -47,6 +48,8 @@
 - On a lap that is not its driver's best, the top says what their best is and where it ranks.
 - Activity shows six drivers to follow in full on a computer, where the fourth was cut in half.
 - Who can see a lap is told in plainer words.
+- "Add your video" first says what kind of video it takes, where you have none here yet.
+- Signing in says what it is for: to join the club, to follow a driver, to send your comment.
 
 ### Fixed
 - Compare finds every driver of a long leaderboard, not just the first forty.
@@ -102,3 +105,4 @@
 - The top of a club stands still while it loads: its buttons no longer jump under your thumb.
 - A duel whose leader wins no single corner says so and where the lead is, not "quicker in 0".
 - Picking the first of two laps to compare no longer moves the next one from under your thumb.
+- Lining up a film without GPS no longer takes the other driver's lap time for your own.
