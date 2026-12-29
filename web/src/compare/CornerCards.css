@@ -22,3 +22,5 @@
 .cs-all thead th { padding-block: var(--s2); color: var(--fg-2); font-size: 13px; } .cs-all thead .cs-dot { margin-left: auto; } .cs-all :is(tbody, tfoot) tr > * { border-top: 1px solid var(--hair); } .cs-all tfoot :is(td, th) { padding-block: var(--s3); font-weight: 750; }
 .cs-all tbody button { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg-2); font: inherit; font-weight: 500; text-align: left; } .cs-all [data-corner] button { color: var(--fg); font-weight: 750; } .cs-all tr[data-on] { background: var(--sf2); }
 .cs-all [data-is=gain] { color: var(--gain); } .cs-all [data-is=loss] { color: var(--loss); } .cs-all [data-is=level] { color: var(--fg-3); }
+/* Too close to tell, not by its grey alone (SRV-105): "+0.356" and "+0.080" were alike to who sees no colours. */
+.cs-card small[data-is=level]::before, .cs-panel small[data-is=level]::before, .cs-all td[data-is=level]:not([colspan])::before { content: "\2248\00a0"; }

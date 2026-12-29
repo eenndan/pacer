@@ -56,6 +56,7 @@ const WALKS = {
   keep: { s: 69, alone: true },
   keys: { s: 16 },
   laid: { s: 57 },
+  large: { s: 110 },
   late: { s: 25, bare: true },
   linked: { s: 25 },
   learn: { s: 47, empty: true },
