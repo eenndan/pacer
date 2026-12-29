@@ -28,7 +28,7 @@ try {
   const n = asked.filter((x) => x.startsWith('social/feed')).length
   free()
   const card = page.locator(`article[data-lap="${his.id}"]`)
-  await card.waitFor(); await wait(1500)
+  await card.waitFor(); await wait(1500)   // nothing is to come: a second question for the laps
   ok('and once', n === 1 && asked.filter((x) => x.startsWith('social/feed {"0":null')).length === 1, asked.filter((x) => x.startsWith('social/feed')).join(' | '))
 
   free = hold()
@@ -36,19 +36,21 @@ try {
   await page.locator('.ls-foot').waitFor().then(() => ok('a lap from Home stands there without an answer: as Home had it', true), () => ok('a lap from Home stands there without an answer: as Home had it', false, 'after 15 s it does not'))
   await has('what goes by its track is asked beside the lap', ['social/post', his.id], ['social/track'], ['social/recordBook'])
   free()
-  await page.locator('main .lp-acts button[aria-pressed]').first().waitFor(); await wait(1500)
+  await page.locator('main .lp-acts button[aria-pressed]').first().waitFor(); await wait(1500)   // nothing is to come: a second question for the lap
   ok('the lap itself is asked for once', asked.filter((x) => x.startsWith('social/post') && x.includes(his.id)).length === 1, asked.filter((x) => x.startsWith('social/post')).join(' | '))
 
   free = hold()
   await page.locator('#nav a[href="#/me"]').tap()
   await has('one’s own page asks for all of its parts at once', ['social/user ', h('mia')], ['social/userFront', h('mia')], ['social/progress', h('mia')], ['social/goals'])
   free()
-  await page.locator('section:has(#myt-h) a').first().waitFor(); await wait(1000)
+  await page.locator('section:has(#myt-h) a').first().waitFor(); await wait(1000)   // nothing is to come: a second question for any of them
   for (const what of ['social/userFront', 'social/progress', 'social/goals']) ok(`${what} is asked once`, asked.filter((x) => x.startsWith(what)).length === 1, asked.join(' | '))
 
   await page.evaluate((x) => { location.hash = x }, `#/lap/${his.id}`)
   const way = page.locator('main a[href^="#/compare/"]').first()
-  await way.waitFor(); await wait(1500)
+  await way.waitFor()
+  // The lap's page at rest: whom it leads to is known once all is answered.
+  for (let n = -1; n !== asked.length; await wait(700)) n = asked.length
   const href = await way.getAttribute('href')
   free = hold()
   await way.tap()
