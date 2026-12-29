@@ -32,6 +32,9 @@ const walk = (width, height) => async ({ page, go, step }) => {
   await all('at C8')
   expect(!(await now.locator('td, tbody th').evaluateAll((l) => l.some((e) => e.scrollWidth > e.clientWidth + 1))), 'a cell of the figures runs over')
   step('and what else is told of the laps is under it')
+  // Beside the films and once more in the panel under them, a reader of the screen heard the same table and the same thirds twice.
+  await page.getByRole('region', { name: 'C8 in full' }).getByRole('button', { name: 'Next corner' }).waitFor()
+  expect(await page.getByRole('rowheader', { name: 'Brakes before the apex' }).count() === 1 && await page.getByRole('img', { name: /^By thirds of the corner/ }).count() <= 1, 'the figures of the corner are in the page twice')
   expect(await page.locator('.cs-below .cs-corners').count() === 1 && await page.locator('.cs-below .cs-head').count() === 1, 'the cards or the words are gone')
 }
 const same = (page, what) => until(page, () => { const n = document.querySelector('.cs-now header b')?.textContent, t = document.querySelector('.ti')?.ariaLabel ?? ''; return !!n && new RegExp(`${n}(?!\\d)`).test(t) }, `${what}: the figures are of another corner than what to try`)

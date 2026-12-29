@@ -186,7 +186,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
         {/* Without films they are driven on the track, close by: the whole of it is here, and with it the race and who leads. */}
         <aside class="cs-side"><First st={st} /><QuickMap st={st} race={!both} />{tip}<Later key="desk" quiet load={corner} with={{ st }} /></aside>
       </div>
-      <div class="cs-below"><div class="cs-main"><CornerCards st={st} /></div><aside class="cs-side"><Setups st={st} /><Headline st={st} first={false} />{losses}</aside></div>
+      <div class="cs-below"><div class="cs-main"><CornerCards st={st} beside /></div><aside class="cs-side"><Setups st={st} /><Headline st={st} first={false} />{losses}</aside></div>
     </div>
   )
   // What is told of it stands over all that comes in later: under the map and the losses it went 430 px down while the page came in, and a press on Send

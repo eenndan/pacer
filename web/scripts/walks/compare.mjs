@@ -481,7 +481,7 @@ export default {
   },
   // Where in a corner the time goes, and who brakes longer (WEB-335): the thirds add up to the corner's figure, and what GPS can't tell is grey.
   'compare-inside-corner': async ({ page, go, on, step }) => {
-    const panel = (n) => on('region', `C${n} in full`), bar = (n) => panel(n).getByRole('img', { name: /^By thirds of the corner/ })
+    const panel = (n) => on('region', `C${n} in full`), bar = (n) => page.getByRole('region', { name: new RegExp(`^C${n} in f`) }).getByRole('img', { name: /^By thirds of the corner/ })   // beside the films in a wide window, in the panel elsewhere, and once in both
     const adds = async (n) => {
       const [said, was, is] = [await bar(n).getAttribute('aria-label'), await panel(n).locator('header .k-delta').innerText(), await bar(n).locator('span').evaluateAll((v) => v.map((x) => x.dataset.is))]
       const v = [...said.matchAll(/(−|\+)?(\d\.\d\d) s/g)].map((m) => Math.round(100 * Number(m[2])) * (m[1] === '−' ? -1 : 1)), sum = v.reduce((a, b) => a + b, 0), all = /(−|\+)?(\d\.\d+)/.exec(was)
