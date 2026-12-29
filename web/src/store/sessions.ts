@@ -201,7 +201,7 @@ export async function remember(
   session: Session,
   chapters: ChapterFile[],
   /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
-  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void },
+  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean },
 ): Promise<SessionRecord | null> {
   chapters = wholeOf(chapters)   // now: what follows waits, and another recording may be open by then
   const first = chapters[0]?.file
@@ -257,6 +257,7 @@ export async function remember(
       // WEB-127: over quota, the oldest kept Session makes room, and the next, until this one fits. In a transaction of its own:
       // what one deletes is room only once it has ended.
       let freed = false
+      if (extra.whole) { if ((e as DOMException)?.name === 'QuotaExceededError') extra.short?.(); return null }
       if ((e as DOMException)?.name === 'QuotaExceededError') {
         await change(both, [['sessions', null]], (all: SessionRecord[]) => {
           const ops = uncache(all, Math.max(0, all.filter((r) => r.cached && r.id !== id).length - 1), id)

@@ -87,6 +87,8 @@ export type ScanWorkerMessage =
       chapters: number[]
       /** WEB-151: with several recordings handed over, which one opened and what was set aside, and why. */
       aside?: string
+      /** SRV-100: of those the ones that could not be read, and what to do. */
+      left?: string
       /** WEB-313: the videos without telemetry that came with one that was opened as such, by names like its own (as `chapters`). */
       plain?: number[]
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
@@ -95,7 +97,7 @@ export type ScanWorkerMessage =
       cutOff?: boolean
       /** SRV-103: when the opened one began, where another has its name. */
       began?: string
-      /** SRV-103: those of them that can be opened, by what the line above calls them, and their files (as `chapters`). */
+      /** SRV-103: those of them that can be opened (of many the later ones were not looked into), by what the line above calls them, and their files (as `chapters`). */
       others?: [name: string, files: number[]][]
     }
   | { type: 'error'; line: string }
@@ -254,10 +256,10 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
         : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
     session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw, more.length) : err.message)
   }
-  const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began))
+  const asides = await rest, said = asides && (await words()).opened(names, asides, failed, (r) => when(r ?? rec, began)), left = asides && (await words()).left(asides, failed)
   // Of two by one name: when each began, or the folder it lay in.
   const apart = (r: Recording): string => when(r, began) || (r.chapters[0]!.dir && recs.some((x) => x !== r && x.key === r.key) ? `, in ${r.chapters[0]!.dir.split('/').pop()}` : '')
-  const openable = asides?.filter(([r, codes], k) => !codes && k < ASIDES && !failed.has(r)).slice(0, 8).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
+  const openable = asides?.filter(([r, codes]) => !codes && !failed.has(r)).map(([r]): [string, number[]] => [label(r) + apart(r), r.chapters.map((c) => files.indexOf(c))])
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -269,6 +271,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
       // WEB-74: the chained chapters only — the video's clock skips an unread one as the laps do
       chapters: rec.chapters.flatMap((c) => names.includes(c.name) ? [files.indexOf(c)] : []),
       ...(said ? { aside: said } : {}),
+      ...(left ? { left } : {}),
       ...(more.length ? { plain: more.flatMap((r) => r.chapters.map((c) => files.indexOf(c))) } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
       ...(failed.size || raw.unreadChapters?.some(([, why]) => why === 'unreadable' || why === 'gone' || why === 'no_permission') ? { cutOff: true } : {}),
