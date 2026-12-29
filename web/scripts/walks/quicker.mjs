@@ -70,7 +70,7 @@ export default {
     await go('?social-as=apex_otter#/review/rq-s9')
     await page.getByText(/^Hopper Hex was 0\.205\ss quicker than Gravel Gecko\.$/).waitFor()
     await page.getByText('Gravel Gecko, against Hopper Hex, in C2 alone').waitFor()
-    await page.locator('.rn-facts').getByText(/^0\.\d\d s slower$/).waitFor()
+    await page.locator('.rn-facts').first().getByText(/^0\.\d\d s slower$/).waitFor()
     expect(!(await page.getByRole('main').getByRole('button', { name: /^Send to/ }).count()), 'a second button to send with, at the top')
     // By there, and with a name: no sign beside it.
     await page.locator('input[type=range]').first().evaluate((e) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, String(Number(e.max) * 0.2)); e.dispatchEvent(new Event('input', { bubbles: true })) })

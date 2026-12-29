@@ -1,0 +1,62 @@
+// A review that was sent is put right and says so, and one that nobody asked for is read by its driver alone (SRV-97.20, .21; docs/walks/2026-12-29-write-a-review.md). At a desk. Half a minute.
+// PACER_SERVER=http://localhost:8802 npx tsx scripts/online/righted.mjs [folder for pictures]
+import { chromium } from 'playwright'
+
+const BASE = process.env.PACER_SERVER ??= 'http://localhost:8802', shots = process.argv[2], salt = Math.random().toString(36).slice(2, 7)
+const { as, monthOld, sampleDrive } = await import('../../../server/scripts/client.mjs')
+let bad = 0, n = 0
+const ok = (what, is, saw = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || saw === '' ? '' : `: ${saw}`}`) }, errors = []
+/** One may fail and the next are asked all the same. */
+const line = async (what, f) => { try { const r = await f(); ok(what, r === true || r === undefined, r) } catch (e) { ok(what, false, e.message.split('\n').slice(0, 3).join(' ')) } }
+const drive = await sampleDrive(), h = (x) => `${x}_${salt}`, [rob, mia, eve] = await Promise.all(['rob', 'mia', 'eve'].map((x) => as(h(x))))
+await monthOld(rob, mia, eve)
+const lap = (who, f) => {
+  const trace = structuredClone(drive.trace)
+  trace.t = trace.t.map((x) => Math.round(x * f * 1000) / 1000); trace.speed = trace.speed.map((v) => v / f); trace.minSpeed = Math.min(...trace.speed); trace.maxSpeed = Math.max(...trace.speed)
+  return who.ask('social/share', { key: `righted-${salt}-${Math.round(f * 100000)}`, track: { id: drive.track.id }, lapTimeS: trace.t.at(-1), trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'public' })
+}
+const [own, hers, other] = await Promise.all([lap(rob, 1.2), lap(mia, 1.22), lap(mia, 1.25)]), M = drive.trace.lengthM
+const q = await mia.ask('community/reviews/askReview', { postId: hers.id, ask: 'Is my line right?', corners: [], to: { handles: [h('rob')] }, key: `righted-ask-${salt}` })
+await rob.ask('community/reviews/sendReview', q.id, { key: `righted-rv-${salt}`, notes: [{ atM: Math.round(0.165 * M), kind: 'try', text: 'Brake later.' }, { atM: Math.round(0.165 * M), kind: 'keep', text: 'Good exit.' }], first: 1, summary: '' })
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] })
+try {
+  const desk = async (who) => {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+    page.setDefaultTimeout(8_000); page.on('pageerror', (e) => errors.push(e.message)); await page.goto(BASE)
+    await page.evaluate((x) => fetch('/api/more/account/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: x }) }), h(who)); await page.reload()
+    return { page, on: (role, name) => page.getByRole(role, { name }), go: (x) => page.evaluate((y) => { location.hash = y }, x), shot: async (what) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${++n}-${what}.png` }) } } }
+  }
+  const r = await desk('rob'), m = await desk('mia'), of = async () => (await mia.ask('community/reviews/reviewRequest', q.id)).reviews
+  await line('who wrote it opens it again with all that was said, and leaves it as it was', async () => {
+    await r.go(`#/review/${q.id}`); await r.on('button', 'Change it').click(); await r.page.locator('.rn-one').nth(1).waitFor(); await r.on('button', 'Leave it as it was').click(); await r.on('button', 'Change it').waitFor(); return !(await of())[0].changed || 'it says changed'
+  })
+  await line('a note goes back into the field, with the keys on it, and is put right', async () => {
+    await r.on('button', 'Change it').click(); await r.page.locator('.rn-one', { hasText: 'Brake later.' }).getByRole('button', { name: /^Change this note/ }).click()
+    const f = r.on('textbox', /^Note at C1/); if (await f.inputValue() !== 'Brake later.' || !(await f.evaluate((e) => e === document.activeElement))) return 'not in the field'
+    await f.fill('Brake earlier, and let go sooner.'); await r.on('button', /^Put back at C1/).click(); await r.shot('changing'); await r.on('button', 'Save the changes').click(); await r.page.getByText('changed just now').waitFor(); await r.shot('changed')
+    const [v, more] = await of(); return (!more && v.notes.length === 2 && v.notes.some((x) => x.text === 'Brake earlier, and let go sooner.') && v.notes.some((x) => x.text === 'Good exit.')) || JSON.stringify(v.notes)
+  })
+  await line('its driver reads that it was changed, on the page and in Activity', async () => {
+    await m.go(`#/review/${q.id}`); await m.page.getByText('changed just now').waitFor(); await m.page.getByText('Brake earlier, and let go sooner.').first().waitFor(); if (await m.on('button', 'Change it').count()) return 'its driver may change it'
+    await m.go('#/activity'); await m.page.getByText('changed their review').first().waitFor(); await m.shot('activity')
+  })
+  await line('the button to send lies over no field', async () => {
+    await r.go(`#/review/lap:${other.id}`); const f = r.on('textbox', /^Note at C/); await f.click(); await f.fill('Look up'); await r.page.waitForTimeout(400)
+    const [a, b] = await Promise.all([f.boundingBox(), r.page.locator('.rw-send').boundingBox()]); return a.y + a.height <= b.y + 1 || a.y >= b.y + b.height || `field ${JSON.stringify(a)}, button ${JSON.stringify(b)}`
+  })
+  await line('a lap whose driver did not ask is reviewed from its own page', async () => {
+    await r.page.reload(); await r.go(`#/lap/${other.id}`); await r.page.getByRole('link', { name: 'Review this lap' }).first().click(); await r.page.waitForURL(/#\/review\/lap/)
+    await r.on('textbox', /^Note at C/).fill('Look up at the exit.'); await r.page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click(); await r.shot('unasked'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor()
+  })
+  await line('its driver is told what it is, and reads it', async () => { await m.page.reload(); await m.go('#/activity'); await m.page.getByText('reviewed your lap').first().waitFor(); await m.page.getByText('reviewed your lap').first().click(); await m.page.getByText('Look up at the exit.').first().waitFor(); await m.shot('read') })
+  await line('and nobody else', async () => {
+    const at = m.page.url().split('#')[1]; if (!/^\/review\/(?!lap)/.test(at)) return `its driver is at ${at}`
+    const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
+    await e.go(`#/lap/${other.id}`); await e.page.getByRole('link', { name: 'Review this lap' }).first().waitFor(); return !(await e.page.locator('body').innerText()).includes('Look up at the exit.') || 'it stands under the lap'
+  })
+  await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
+} catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
+ok('no page error', !errors.length, errors.join(' | '))
+await browser.close()
+process.exit(bad ? 1 : 0)

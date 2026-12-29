@@ -13,7 +13,7 @@ export async function clean(env: Env, exec: Pick<ExecutionContext, 'waitUntil'>)
   const c = new Ctx(env, null, new Request(CRON), exec), at = c.now
   const steps: [string, () => Promise<unknown>][] = [
     ['short lived', () => c.batch([sql`DELETE FROM sessions WHERE ends_at < ${at}`, sql`DELETE FROM codes WHERE ends_at < ${at - 864e5}`, sql`DELETE FROM limits WHERE ends_at < ${at}`, sql`DELETE FROM news WHERE at < ${at - 180 * 864e5}`, sql`DELETE FROM rung WHERE at < ${at - 864e5}`, sql`DELETE FROM health WHERE hour < ${at / 36e5 - 14 * 24}`])],
-    ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - UNDO_S * 1000}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`])],
+    ['deleted', () => c.batch([sql`DELETE FROM comments WHERE gone_at < ${at - UNDO_S * 1000}`, sql`DELETE FROM reviews WHERE gone_at < ${at - 3e5}`, sql`DELETE FROM review_asks WHERE offered = 1 AND at < ${at - 3e5} AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.ask_id = review_asks.id)`])],
     ['files', async () => {
       // One without a type is still on its way (media.ts `takeBlob`), or broke off.
       // A thousand are what one deletion takes. Six times at most, so that a day's end is not one round's work: 576,000 a day, where one account may send 4,000 (limit.ts).
