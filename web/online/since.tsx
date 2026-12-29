@@ -1,6 +1,6 @@
 // What is still unread of somebody who was away for weeks (SRV-101, web/docs/walks/2026-12-29-seven-weeks.md): on Home and on their own page, before what others drove today. The number on the bell said that there
 // was something and not what, and on one's own page there is no bell on a phone. In November's words with November's dates; who comes every few days never sees it, and it is nowhere twice: what was looked at goes.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { threads } from '../src/community/api/messages'
 import type { Thread } from '../src/community/types'
 import { Avatar } from '../src/kit/Avatar'
@@ -17,7 +17,7 @@ import { plural, useAsync } from '../src/social/ui'
 import { askUnread } from '../src/social/unread'
 import './since.css'
 
-const FAR = 14 * 864e5, MANY = 3
+const FAR = 14 * 864e5, MANY = 3, AWAY = 20e3
 /** Shut by the reader, or looked at from here: for as long as the page is open. */
 const seen = new Set<string>()
 let shut = false
@@ -37,7 +37,9 @@ async function left(): Promise<Kept | null> {
 }
 
 export default function Since(props: { /** On one's own page, whose best times it would push out of sight: that there is something, and the way to it. */ line?: boolean }) {
-  const { data } = useAsync(left, [], 'still'), [, again] = useState(0)
+  const { data, set } = useAsync(left, [], 'still'), [, again] = useState(0)
+  // It quotes others, who may have taken it back since, or have blocked one: come back to, the page asks again, as the feed below it does (SRV-98).
+  useEffect(() => { let at = Date.now(); const turned = () => { if (!document.hidden && Date.now() - at > AWAY) { at = Date.now(); void left().then((v) => set(v ?? { since: 0, talks: [], rows: [], at: [], whole: true }), () => {}) } }; document.addEventListener('visibilitychange', turned); return () => document.removeEventListener('visibilitychange', turned) }, [])
   const talks = data?.talks.filter((t) => !seen.has(t.id)) ?? [], rows = data?.rows.filter((r) => !seen.has(r.key)) ?? [], n = talks.length + rows.length
   if (!data || shut || !n) return null
   /** Back before this page was gone, it stood there still. */
