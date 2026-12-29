@@ -44,7 +44,7 @@ export function failure(chapters: UnreadError['chapters'] | null): string {
 /** A recording with nothing to time whose video plays: no GoPro track at all, or one with no GPS in it. */
 export function noGps(name: string, raw: RawTelemetry & { video: { hasGpmf: boolean }[] }, more = 0): string {
   // A phone's or a helmet camera's is a film as good as any, and has its own way on (WEB-313); `more`: of such, with it.
-  if (!raw.video.some((v) => v.hasGpmf)) return lib.parseGoProName(name) ? `${name}: ${NO_TELEMETRY} The video still plays.` : more ? `${name} and ${more} more: videos without telemetry, so no lap can be timed from them.` : `${name}: a video without telemetry, so no lap can be timed from it. A GoPro’s laps are in the file the camera wrote.`
+  if (!raw.video.some((v) => v.hasGpmf)) return lib.parseGoProName(name) ? `${name}: ${NO_TELEMETRY} The video still plays.` : more ? `${name} and ${more} more: videos without telemetry, so no lap can be timed from them.` : `${name}: this video does not know where the kart was, so no lap can be timed from it.`
   return `${name}: This recording has no GPS, so no lap can be timed; the video still plays. ${raw.gps === 'none'
     ? 'Check that the camera\'s GPS was switched on, and note that some models carry no receiver at all.'
     : 'The camera never got a good GPS fix: next time, wait for its GPS signal before you drive.'}`
@@ -76,6 +76,12 @@ const quiet = ([rec, codes]: Aside): boolean =>
 export function opened(loaded: string[], asides: Aside[], failed: Set<Recording>, when: (r?: Recording) => string = () => ''): string | null {
   const named = asides.filter((a) => !quiet(a))
   return named.length ? `Opened ${label(loaded)}${when()}; set aside ${clause(named, failed, lib.parseGoProName(loaded[0]!)?.recording, when)}.` : null
+}
+
+/** SRV-100: those that are no use as they are, for the first page, which names the others with a way to each; '': none. */
+export function left(asides: Aside[], failed: Set<Recording>): string {
+  const bad = asides.filter((a) => !quiet(a) && (a[1] || failed.has(a[0]))), copy = bad.filter(([, codes]) => codes?.some((c) => c === 'incomplete' || c === 'unreadable')).length
+  return bad.length ? `Left out: ${clause(bad, failed)}.${copy ? ` Copy ${copy > 1 ? 'them' : copy < bad.length ? 'the incomplete one' : 'it'} from the card again.` : ''}` : ''
 }
 
 /** chapters.none_opened_message */

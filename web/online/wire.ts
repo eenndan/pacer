@@ -68,7 +68,7 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path) || isLeft()) throw e
     // Not 'signed-out' again: the pages would leave for one's own page, and the person has just said no.
     // The one who types a code from a mail may lose this page to it.
-    const there = await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).enters(!!was), was)
+    const there = await kept(path, args.some(files) ? '' : await bodyOf(args), !args.some(files), async () => (await import('./signin')).enters(!!was, path), was)
     // What one person meant to do is not done in the name of another who signed in instead.
     if (there === null) return new Promise(() => {})
     if (was && who() && who() !== was) { turnOver(); return new Promise(() => {}) }
@@ -85,7 +85,7 @@ const going = new Map<string, Promise<string | null>>()
  *  this long, or until the next write or word of the server. What failed is not kept. */
 const AGAIN = /^(social\/(me|telemetry|track)|community\/places\/(gistAt|placeReactions))$/, AGAIN_MS = 3000
 /** The server says that something is another way now (live.ts): what is on its way was asked before that, and a page that asks for the new gets a question of its own. Of two marks right after each other the second did not show. */
-export const changed = (): void => going.clear()
+export const changed = (): void => { going.clear(); dispatchEvent(new Event('pacer:changed')) }   // and what was asked ahead for a page to come goes too (social/kept.ts, SRV-96)
 addEventListener('pacer:again', changed)   // pulled down for what is new, or the line is back
 /** Two of the same may be on their way then, and the older come last: it is not kept over the newer for when there is no line (SRV-102). By question, the turn of the one kept. */
 const keptAt = new Map<string, number>()
@@ -103,7 +103,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
       const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
       going.set(key, q)
       void q.then((t) => { if (AGAIN.test(path) && t?.startsWith('{"value"')) setTimeout(over, AGAIN_MS); else over() })
-    } else { going.clear(); void is.then(() => going.clear()) }
+    } else { changed(); void is.then(changed) }
   }
   const text = await is
   // Each has its own: a page may change what it was given.

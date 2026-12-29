@@ -250,13 +250,14 @@ export default {
     await page.keyboard.type('Sunday lot')
     await enter(page, on('button', 'Make the club'))
     await until(page, () => document.activeElement?.matches('main h1') && document.activeElement.textContent.includes('Sunday lot'), 'the focus is not on the name of the new club')
-    await enter(page, on('radio', 'More'))   // the corners are under it (SRV-101)
+    await enter(page, on('radio', 'Laps'))   // the corners are under it (SRV-101)
     for (const [open, then, line] of [['Choose the corner', on('button', 'Use this corner'), ' this week'], ['Change the cover', on('dialog', 'Cover').getByRole('button', { name: 'Corrie Pass' }), 'Cover changed']]) {
       step(open)
+      if (open === 'Change the cover') await enter(page, on('button', /^More about/))
       await enter(page, on('button', open))
       await enter(page, then)
       await says(page, line)
-      await has(page, open, `after "${open}" the focus is not where it was`)
+      await has(page, open === 'Change the cover' ? 'More about Sunday lot' : open, `after "${open}" the focus is not where it was`)
     }
   },
   // Pressed with a mouse, gone on with by the keys: what opened the sheet is gone when it closes, for the club has a corner by then and its button stands elsewhere. The focus was on
@@ -267,7 +268,7 @@ export default {
     await on('textbox').first().focus()
     await page.keyboard.type('Sunday lot')
     await enter(page, on('button', 'Make the club'))
-    const use = on('button', 'Use this corner'), open = async () => { await on('radio', 'More').click(); await on('button', 'Choose the corner').click(); await use.click({ trial: true }) }, gone = () => page.locator('dialog').waitFor({ state: 'detached' })
+    const use = on('button', 'Use this corner'), open = async () => { await on('radio', 'Laps').click(); await on('button', 'Choose the corner').click(); await use.click({ trial: true }) }, gone = () => page.locator('dialog').waitFor({ state: 'detached' })
     const tab = async () => { for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); if (await use.evaluate((b) => b === document.activeElement)) return } throw new Error('Tab does not come to "Use this corner"') }
     const club = page.url()
     step('by the keys, after a press on the title of the sheet too')

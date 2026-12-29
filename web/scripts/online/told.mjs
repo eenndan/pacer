@@ -19,7 +19,7 @@ async function person(name, viewport, theme = 'light') {
   const ask = async (path, ...args) => { const a = await (await ctx.request.post(`${BASE}/api/${path}`, { headers: { Origin: BASE }, data: Object.fromEntries(args.map((v, i) => [i, v])) })).json(); if (a.error) throw new Error(`${name} ${path}: ${a.error.message}`); return a.value }
   await ask('more/account/local', handle)
   const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/${n}.png` }) }
-  return { page, ask, handle, news: page.getByRole('region', { name: 'Club news' }), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
+  return { page, ask, handle, news: page.locator('main.soc'), go: (h) => page.goto(`${BASE}/${h}`), button: (n) => page.getByRole('button', { name: n }).first(), shot }
 }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(`${a.errors[0].message}: ${sql}`) }
@@ -36,7 +36,7 @@ try {
   await say.waitFor()
   const box = await say.boundingBox()
   ok('in sight on a phone without a scroll', box.y + box.height < PHONE.height - 60)
-  await boss.page.waitForTimeout(800)
+  await boss.page.waitForTimeout(800)   // nothing is to come: anything above it
   ok('...and it does not jump under the thumb', Math.abs((await say.boundingBox()).y - box.y) < 30)
   if (late) {
     // Each of the answers that stand above it late in turn: so it is asked every time, and not by luck.
@@ -198,8 +198,9 @@ try {
 
   now('Cid wants none of it in Activity')
   await cid.go(`#/club/${club.id}`)
-  await cid.button('Mute').click()
-  await cid.button('Muted').waitFor()
+  const menu = async () => { await cid.button(/^More about Kerb/).click(); return cid.page.getByRole('dialog') }
+  await (await menu()).getByRole('button', { name: /^Keep its news out of my Activity/ }).click(); await cid.page.getByText('Club news stays out of your Activity').waitFor()
+  await (await menu()).getByRole('button', { name: /^Hear its news in Activity again/ }).waitFor(); await cid.page.keyboard.press('Escape')
   await boss.button('Tell everybody').click()
   await boss.page.getByLabel('What should everybody know?').fill('New colours for the club')
   await boss.button(/^Send to 3 drivers$/).dblclick()
@@ -219,7 +220,7 @@ try {
   now('Dee is not in it')
   await dee.go(`#/club/${club.id}`)
   await dee.button('Join the club').waitFor(); await dee.page.getByText('Join to see its dates, its news and any race days').waitFor()
-  ok('and sees none of it, until she is', !(await dee.news.count()))
+  ok('and sees none of it, until she is', !(await dee.news.locator('.to-one').count()))
   await dee.button('Join the club').click()
   await dee.news.getByText('New colours').waitFor()
   ok('then all of it', (await dee.news.locator('.to-one').count()) === 2)
@@ -230,9 +231,9 @@ try {
   let nth = 0
   await ben.page.route('**/api/more/clubs/answer', async (r) => { const wait = ++nth === 1 ? 300 : 900; await new Promise((f) => setTimeout(f, wait)); await r.continue() })
   const colours = ben.news.locator('.to-one', { hasText: 'New colours' })
-  await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
+  await colours.getByRole('button', { name: 'Answer', exact: true }).click(); ok('the field that a press opens has the cursor', await colours.getByRole('textbox', { name: 'Answer' }).evaluate((e) => e === document.activeElement)); await colours.getByRole('textbox', { name: 'Answer' }).fill('Green, please')
   await ben.button("I'm coming").click(); await colours.getByRole('button', { name: 'Send' }).click()
-  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.page.waitForTimeout(800)
+  await colours.locator('.to-lines').getByText('Green, please').waitFor(); await ben.news.getByText('2 coming').waitFor(); await ben.page.waitForTimeout(800)   // nothing is to come: the first answer over the second
   ok('and both stay as they were answered', await ben.button("I'm coming").getAttribute('aria-pressed') === 'true' && await ben.news.getByText('2 coming').count() === 1 && await colours.locator('.to-lines').getByText('Green, please').count() === 1)
   await ben.page.unrouteAll({ behavior: 'wait' })
   ok('Ann, whose page is open, is told nothing of it', await ann.news.getByText("1 coming · 1 can't").count() === 1)
@@ -245,7 +246,7 @@ try {
   const day = ann.news.locator('.to-one', { hasText: 'Practice day' })
   await day.getByRole('textbox', { name: 'Answer' }).fill('My kart is sold')
   await ann.button("I can't").click(); await ann.page.waitForTimeout(300); await day.getByRole('button', { name: 'Send' }).click()
-  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)
+  await day.locator('.to-lines').getByText('My kart is sold').waitFor(); await ann.page.waitForTimeout(2500)   // nothing is to come: the first answer over the second
   ok('two answers to one stay, though the first is heard of last', held === 2 && await ann.button("I can't").getAttribute('aria-pressed') === 'true' && await day.locator('.to-lines').getByText('My kart is sold').count() === 1)
   await ann.page.unrouteAll({ behavior: 'wait' })
 
@@ -257,8 +258,8 @@ try {
   await ann.button('Show earlier news').waitFor({ state: 'detached' }).catch(() => {})
   ok('is there when it is asked for', (await ann.news.locator('.to-one').count()) === 8 && !(await ann.button('Show earlier news').count()))
   const oldest = ann.news.locator('.to-one', { hasText: 'Long ago 1' })
-  await oldest.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await oldest.getByRole('button', { name: 'Send' }).click()
-  await oldest.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)
+  await oldest.getByRole('button', { name: 'Answer', exact: true }).click(); await oldest.getByRole('textbox', { name: 'Answer' }).fill('I was there'); await oldest.getByRole('button', { name: 'Send' }).click()
+  await oldest.locator('.to-lines').getByText('I was there').waitFor(); await ann.page.waitForTimeout(800)   // nothing is to come: the news without it
   ok('and answered like any other', await oldest.locator('.to-lines').getByText('I was there').count() === 1)
 
   now('taken back')

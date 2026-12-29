@@ -75,10 +75,11 @@ const mineAt = async (track: string): Promise<Mine> => {
   const laps = track === NEW ? [] : (await api.myLaps(track)).filter(driven)
   return { track, laps, from: await sourcesOf(laps.map((p) => p.id)) }
 }
-/** The class and the conditions as they were at the last lap shared there. */
+/** The class as it was at the last lap shared there; and the conditions, of the same day: a week after the rain a dry lap was about to go up as wet (SRV-97.24). */
+const SAME_DAY_MS = 12 * 36e5
 const startAt = (m: Mine, start: Answers, day?: Conditions): Answers => {
   const p = newest(m.laps)
-  return { ...start, ...(p ? { vehicleClass: p.vehicleClass, conditions: p.conditions } : {}), ...(day ? { conditions: day } : {}) }
+  return { ...start, conditions: 'Dry', ...(p ? { vehicleClass: p.vehicleClass, ...(Date.now() - p.createdAt < SAME_DAY_MS ? { conditions: p.conditions } : {}) } : {}), ...(day ? { conditions: day } : {}) }
 }
 
 const loadClips = () => import('./clips')
@@ -254,6 +255,8 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
       await remember(session, lap.n, p.id, p.track.id)
+      // Chosen, and not only left as it stood: the next recording is held against a day of the same weather.
+      if (own.conditions && !demo) void import('../store/weather').then((m) => m.weatherWas(session, own.conditions!.toLowerCase() as 'dry')).catch((e) => console.warn('[share] the weather is not in the record:', e))
       void import('../app/findPlace').then((m) => m.placed(session, p.track.name)).catch((e) => console.warn('[share] the recording keeps its old name:', e))
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
       else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
@@ -325,8 +328,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
         {row('map-pin', 'Track', where, 'track')}
         {row('steering-wheel', 'Class', v.vehicleClass, 'class')}
         {demo ? null : row(SIGN[v.visibility], 'Who can see it', WHO[v.visibility], 'who')}
-        {more ? <>{row('sun', 'Conditions', v.conditions, 'sky')}
-        {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}</>
+        {/* A first lap has nothing to be held against (SRV-79). */}
+        {more || mine?.laps.length ? row('sun', 'Conditions', v.conditions, 'sky') : null}
+        {more ? <>{row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}</>
           : <button type="button" class="mk-row" aria-expanded="false" onClick={() => unfold(true)}><Icon name="dots-three" size={20} /><span>More details</span><Icon name="caret-down" size={16} /></button>}
       </div>
       {aged && !ownSetup ? <p class="k-meta mk-from"><span>Tyre age from your session record</span><button type="button" class="k-btn small" onClick={() => { const { tyres: _, ...rest } = offered; setSetup(rest) }}>Leave it out</button></p> : null}

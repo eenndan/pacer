@@ -17,6 +17,7 @@ import { LazyNewer, LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
 import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { unseen } from '../analysis/unseen'
 import { useStore } from './store'
+import { ownLap } from '../social/ownLap'
 
 export interface AppProps {
   mapSlot: VNode
@@ -248,6 +249,7 @@ export function App(props: AppProps) {
       {session?.videoOnly ? (
         <div class="notice video-only-line">
           <span>{session.notice}</span>
+          <button type="button" class="again" onClick={ownLap}>What does it take?</button>
           <a class="act go" href="#/compare?video">Line it up with a lap</a>
           <button type="button" class="again" onClick={() => location.reload()}>
             Choose another file
