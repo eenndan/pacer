@@ -467,7 +467,7 @@ export default {
     await panel(2).getByText(/Mika Marrow is done with the brakes ~11 m sooner/).waitFor()
     expect(await adds(2) === 'level loss loss', 'the thirds of C2 are other ones')
     step('a level corner')
-    await on('button', 'Next corner').click()
+    await panel(2).getByRole('button', { name: 'Next corner' }).click()
     await bar(3).waitFor()
     expect(await adds(3) === 'level level level', 'a level corner has a third that is not')
     expect(!(await panel(3).getByText(/longer|done with the brakes/).count()), 'somebody is said to brake longer where nobody does')

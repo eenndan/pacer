@@ -28,6 +28,7 @@ import { Later } from '../social/ui'
 import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
+import '../compare/Desk.css'
 
 /** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {

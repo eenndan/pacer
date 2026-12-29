@@ -6,7 +6,6 @@ import { sides } from './names'
 import { type Studio, useStudio } from './store'
 import { beginAt } from './toTry'
 import { heldCorner } from './walk'
-import './Desk.css'
 
 /** The corner that was chosen, else the one that plays, else the one that costs the most: as what to try has it, which stands over it. */
 export function DeskCorner({ st }: { st: Studio }) {
