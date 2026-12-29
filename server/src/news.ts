@@ -43,7 +43,7 @@ export interface NewsData {
 export interface Say { to: string; kind: ActivityItem['kind']; key: string; at?: number; who?: string; /** Ids alone: lap, by, comment, club, challenge, analysis ... */ data?: Record<string, unknown>; /** Only where this holds, in the same batch. */ on?: Sql }
 /** Never to oneself, unless `who` is given; never where one of the two blocked or `to` muted the other. Their open pages are told by themselves, once the question
  *  is answered (index.ts, cron.ts); whoever writes such rows with SQL of their own tells them 'activity'. */
-export const say = (c: Ctx, n: Say): Sql => { c.told.add(n.to); return sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT ${n.to}, ${n.kind}, ${n.who ?? c.who}, ${n.at ?? c.now}, ${n.key}, ${JSON.stringify(n.data ?? {})}
+export const say = (c: Ctx, n: Say): Sql => { c.told.add(n.to); if (n.at !== undefined && n.at !== c.now) c.surely.add(n.to); return sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT ${n.to}, ${n.kind}, ${n.who ?? c.who}, ${n.at ?? c.now}, ${n.key}, ${JSON.stringify(n.data ?? {})}
   WHERE (${n.to} <> ${n.who ?? c.who} OR ${n.who !== undefined}) AND NOT EXISTS (SELECT 1 FROM ties WHERE (kind = 'block' AND by_id = ${n.who ?? c.who} AND to_id = ${n.to}) OR (kind IN ('block', 'mute') AND by_id = ${n.to} AND to_id = ${n.who ?? c.who})) AND ${n.on ?? TRUE}
   ON CONFLICT (user_id, key) DO NOTHING` }
 export const unsay = (key: string, to?: string): Sql => (to ? sql`DELETE FROM news WHERE key = ${key} AND user_id = ${to}` : sql`DELETE FROM news WHERE key = ${key}`)
