@@ -55,6 +55,11 @@ try {
     const e = await desk('eve'); await e.go(`#${at}`); await e.page.waitForTimeout(2500); if ((await e.page.locator('body').innerText()).includes('Look up at the exit.')) return 'another one reads it'
     await e.go(`#/lap/${other.id}`); await e.page.getByRole('link', { name: 'Review this lap' }).first().waitFor(); return !(await e.page.locator('body').innerText()).includes('Look up at the exit.') || 'it stands under the lap'
   })
+  await line('a comment that names a corner can go as a review instead, with its words and its corner', async () => {
+    const next = await lap(mia, 1.27); await r.page.reload(); await r.go(`#/lap/${next.id}`); const f = r.page.getByRole('combobox', { name: 'Add a comment' }); await f.fill('Brake five metres later in C1 and let it roll.'); await r.page.getByRole('button', { name: /^Send it as a review: you both see what comes of it in C1$/ }).click(); await r.page.waitForURL(/#\/review\/lap/)
+    await r.page.locator('.rn-one', { hasText: 'Brake five metres later in C1' }).waitFor(); await r.shot('from-comment'); await r.on('button', 'Send review, 1 note').click(); await r.page.locator('.rv-went').waitFor(); await r.go(`#/lap/${next.id}`); await r.page.waitForTimeout(1500)
+    return !(await r.page.locator('.cm-list').innerText()).includes('Brake five metres') || 'it is a comment as well'
+  })
   await line('from a comparison with one who is behind there is a way to it', async () => { await r.go(`#/compare/${own.id}/${other.id}`); const a = r.page.getByRole('link', { name: /^Review mia_.* lap$/ }); await a.waitFor(); return (await a.getAttribute('href')) === `#/review/${encodeURIComponent(`lap:${other.id}`)}` || await a.getAttribute('href') })
 } catch (e) { ok(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`, false) }
 ok('no page error', !errors.length, errors.join(' | '))

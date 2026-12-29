@@ -6,8 +6,9 @@ import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
 import { went } from '../social/went'
 import { asMe } from '../community/asMe'
+import { whoReads } from '../community/reader'
 import { changeReview, reviewLap, sendReview } from '../community/api/reviews'
-import type { NoteKind, Review, ReviewRequest } from '../community/types'
+import { NOTE_MAX, type NoteKind, type Review, type ReviewRequest } from '../community/types'
 import type { LapPost } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { Later, lineOf, plural } from '../social/ui'
@@ -17,6 +18,7 @@ import { changing, forget, useDraft, type Draft } from './drafts'
 import { beginsAt, namedAll, starters } from './facts'
 import { Facts, KINDS, Kind, Losses, placed } from './Notes'
 import type { StageHandle } from './Stage'
+import { readAsked } from './mine'
 import { useQuickest, whomSaid } from './quickest'
 import { cornerAt, myBest, nearest, whoOf, type Laps } from './useLaps'
 
@@ -27,6 +29,9 @@ export default function Workspace(props: WorkspaceProps) {
   const { q, laps, lit } = props, [d, change] = useDraft(props.was ? changing(props.was) : q.id, props.was && (() => ({ notes: props.was!.notes.map((n) => ({ key: n.id, kind: n.kind, atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM }), corner: cornerAt(laps, n.atM / laps.lengthM)?.n ?? null, text: n.text, said: true as const })), chosen: props.was!.first, summary: props.was!.summary }))), [kind, setKind] = useState<NoteKind>('try'), [put, setHere] = useState<{ f: number; lit: number | null } | null>(null), here = put && put.lit === lit ? put.f : null /* until another corner is chosen, here or under the films */, [all, showAll] = useState(false), [busy, set] = useState(false), key = useMemo(() => requestKey(`review ${q.id}`), [q.id]), field = useRef<HTMLTextAreaElement>(null), [told, tell] = useState('')
   const quick = useQuickest(laps.lap, laps.vs), top = quick && whomSaid(quick), askedOf = [...new Set([...q.corners, ...namedAll(q.ask, laps.rows)])], theirs = quick?.rows.find((r) => r.n === lit)
   useEffect(() => props.onDraft(d), [d])
+  // The corner one coaches stands there, however little it costs today: on the one evening it was asked after, in the rain, it lay behind "All corners" (SRV-97.26).
+  const [named, know] = useState<readonly number[]>([])
+  useEffect(() => { let on = true; void Promise.all([readAsked(), whoReads()]).then(([all, me]) => { if (on) know([...new Set(all.filter((x) => x.lap.author.id === q.lap.author.id && x.lap.track.id === q.lap.track.id && x.id !== q.id).flatMap((x) => x.reviews.filter((v) => v.by.id === me.id).map((v) => ({ at: v.at, first: v.first }))).sort((a, b) => b.at - a.at).map((v) => v.first))].slice(0, 2)) }, () => {}); return () => { on = false } }, [q.id])
   const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
   useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
   // The answerer's own quickest lap there that others may see, of the class asked about first.
@@ -96,7 +101,7 @@ export default function Workspace(props: WorkspaceProps) {
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
         {laps.vs ? <p class="k-meta rw-of">{whoOf(laps)}: + is time lost in that corner alone, − is time won.{top ? ` Beside it against ${top}, as ${q.lap.author.name.split(' ')[0]}’s own page has it.` : ''}</p> : top ? <p class="k-meta rw-of">Against {top}: + is time lost in that corner alone, − is time won.</p> : null}
-        <Losses rows={laps.rows} lit={lit} asked={askedOf} alone={!laps.vs} all={all} onPick={pick} quick={quick} who={laps.vs ? (laps.vs.mine ? 'You' : laps.vs.author.id === laps.lap.author.id ? 'Theirs' : laps.vs.author.name.split(' ')[0]) : undefined} />
+        <Losses rows={laps.rows} lit={lit} asked={askedOf} told={named} alone={!laps.vs} all={all} onPick={pick} quick={quick} who={laps.vs ? (laps.vs.mine ? 'You' : laps.vs.author.id === laps.lap.author.id ? 'Theirs' : laps.vs.author.name.split(' ')[0]) : undefined} />
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
       <section class="rw-new" aria-label="New note">
@@ -105,13 +110,13 @@ export default function Workspace(props: WorkspaceProps) {
         <div class="rw-place"><label class="rw-chip"><Icon name="map-pin" size={16} fill /><select aria-label="Where this note stands" value={here !== null ? '' : corner ?? ''} onChange={(e) => pick(Number(e.currentTarget.value))}>{here !== null || corner === null ? <option value="">{said}</option> : null}{laps.rows.map((r) => <option key={r.n} value={r.n}>C{r.n}</option>)}</select><Icon name="caret-down" size={16} /></label><button type="button" class="k-chip rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; const n = cornerAt(laps, f)?.n ?? null; setHere({ f, lit: n }); props.onLit(n); tell(`The note is at ${n === null ? '' : `C${n}, `}${Math.round(f * laps.lengthM)} m`) }}>{laps.a.clip || laps.b?.clip ? 'Move to where the film is' : 'Move to where the dot is'}</button></div>
         <Facts row={laps.vs ? row : undefined} who={whoOf(laps)} />
         <Facts row={corner === lit ? theirs : undefined} who={`${q.lap.author.name}, against ${top}`} />
-        <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
+        <textarea ref={field} rows={3} maxLength={NOTE_MAX} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {other ? <button type="button" class="k-chip rw-other" onClick={() => { setHere(null); props.onLit(other) }}>You write of C{other}: put it there</button> : null}
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}
         <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name={mending ? 'check' : 'plus'} size={18} />{mending ? 'Put back' : 'Add note'} at {said}</button>
       </section>
       <section class="rw-end">
-        <input type="text" class="rw-sum" maxLength={280} placeholder="One sentence over it all (optional)" aria-label="The review in one sentence" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />
+        <input type="text" class="rw-sum" maxLength={NOTE_MAX} placeholder="One sentence over it all (optional)" aria-label="The review in one sentence" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />
         <h2 class="k-head" id="rw-first">First thing to work on</h2>
         {!laps.rows.length ? <p class="k-meta">No corner was found on this lap, and a review says where to begin: this one can only be answered in a message.</p> : first !== null ? <p class="k-meta rw-of" role={ask ? 'status' : undefined}>{q.lap.author.name} reads “C{first}: work on this first” above your notes{d.chosen !== undefined ? '' : namedAll(d.summary, laps.rows).length ? ', as your line says' : ', where your tip is'}.{ask && d.chosen !== undefined ? ' Press Send again, or choose another.' : ''}</p> : ask && (count || spoken) ? <p class="rw-ask" role="alert">Where should {q.lap.author.name} begin? Choose a corner, then send.</p> : null}
         <div ref={chips} class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ chosen: n })}>C{n}</button>)}</div>

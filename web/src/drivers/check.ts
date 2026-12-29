@@ -2,7 +2,7 @@
 import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest } from '../community/types'
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
-import { across, becameSaid, heldOf, heldTo, saidThere } from '../reviews/since'
+import { across, becameSaid, heldOf, heldTo, saidThere, turned } from '../reviews/since'
 import type { LapPost } from '../social/contracts'
 import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
 import { keepLines } from '../compare/apart'
@@ -48,7 +48,12 @@ same(daysOf([lap('n1', 40, 3, 'Dry', 23), lap('n2', 39, 4, 'Dry', 0)]).length, 2
   same([list({ since: 's1' }, [...all, lap('old', 39.1, 19)]), list({ since: 'gone' }), list({ since: 's1', from: undefined, weather: undefined })], [['q', 's1,s2'], ['q', 'gone'], ['q', 's1']], 'a quicker one that the server does not count was driven before; and what an older server says is enough')
   same([across([]), across([{ dMs: -160, levelMs: 140 }]), across([{ dMs: -160, levelMs: 140 }, { dMs: -138, levelMs: 140 }])].map((x) => x && [x.dMs, Math.round(x.levelMs)]), [undefined, [-160, 140], [-149, 121]], 'what one day showed is not taken back by the next, a few hundredths off')
   const said = (since: boolean, row?: [number, number], other?: 'Wet') => plain(becameSaid({ since, other, row: row && { dMs: row[0], levelMs: row[1] } }).says)
-  same([said(true, [-352, 100]), said(true, [140, 100]), said(true, [-90, 100]), said(true), said(false, undefined, 'Wet'), said(false)], ['0.35 s quicker there since', '0.14 s slower there since', 'no quicker there yet, as far as GPS can tell', 'no telling: GPS was not good enough there', 'here since only in the wet', 'no lap you can see here since'], 'what became of an advice, and that rain is no answer') }
+  same([said(true, [-352, 100]), said(true, [140, 100]), said(true, [-90, 100]), said(true), said(false, undefined, 'Wet'), said(false)], ['0.35 s quicker there since', '0.14 s slower there since', 'not sure yet: 0.09 s quicker there', 'no telling: GPS was not good enough there', 'here since only in the wet', 'no lap you can see here since'], 'what became of an advice, and that rain is no answer') }
+{ const of = (n: number, dMs: number, levelMs = 145) => { const x = becameSaid({ since: true, n, weather: 'Dry', row: { dMs, levelMs } }); return [plain(x.says), plain(x.more), x.state] }, day = (on: string, dMs: number, levelMs = 145) => ({ on, dMs, levelMs })
+  same([of(1, -90), of(2, 3), of(3, -90), of(4, 40), of(5, -150)], [['not sure yet: 0.09 s quicker there', 'GPS can tell from 0.15 s there. One more dry day says more.', 'unsure'], ['as quick as before there so far', 'GPS can tell from 0.15 s there. One more dry day says more.', 'unsure'],
+    ['no gain there in 3 dry days since', '0.09 s quicker of late; GPS can tell from 0.15 s there.', 'none'], ['no gain there in 4 dry days since', '0.04 s slower of late; GPS can tell from 0.15 s there.', 'none'], ['0.15 s quicker there since', '', 'moved']], 'not sure says from how much on it is and what would make it so; from the third day on nothing came of it')
+  same([turned([day('8 Dec', -200), day('22 Dec', -210), day('29 Dec', -10)]), turned([day('8 Dec', -200), day('22 Dec', -210), day('29 Dec', -190)]), turned([day('8 Dec', -100), day('22 Dec', -300)], ['other tyres']), turned([day('8 Dec', -200)]), turned([])].map(plain),
+    ['Until 22 Dec it was said to be quicker: 0.21 s quicker that day, and 0.01 s quicker on 29 Dec.', '', 'Until 8 Dec it was not sure: 0.10 s quicker that day, and 0.30 s quicker on 22 Dec, with other tyres.', '', ''], 'a verdict that turns says why, one that stays does not') }
 { const n = (atM: number, text: string, kind = 'try') => ({ id: text, atM, kind, text }) as Review['notes'][number], c2 = { enter: 0.4, exit: 0.5 }, says = (notes: Review['notes'], summary = '') => saidThere({ notes, summary }, c2, 1000)
   same([says([n(100, 'kerb'), n(450, 'later')]), says([n(100, 'kerb')], 'C2 first'), says([n(100, 'kerb')]), says([n(450, 'well done', 'keep'), n(500, 'later')]), saidThere({ notes: [n(100, 'kerb')], summary: 'C2 first' }, undefined, 1000)], ['later', 'C2 first', '', 'later', 'C2 first'], 'beside a corner stands what was said of it, or the review’s line, and no tip of another') }
 same(plain(daySaid(way(lap('1', 39), lap('2', 40, 12)).days[0]!, way(lap('1', 39), lap('2', 40, 12)).days[1]!, false)), `1.000 s quicker than on ${d2}`, 'a day against another')

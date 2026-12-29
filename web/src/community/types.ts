@@ -218,6 +218,8 @@ export interface ClubPosts { items: ClubPost[]; next: string | null; quiet?: tru
 export interface ClubPostDraft { text: string; on?: string; at?: string; trackId?: string; attach?: Attach }
 
 
+/** Of one note of a review, and of its line: at 280 a tip ended in the middle of a word (SRV-97.26). */
+export const NOTE_MAX = 500
 export const CLUB_NOTE_MAX = 280
 
 // ---- 13 a day at a track (SRV-46; docs/BACKEND-PLAN.md) ----------------------------------------------------
