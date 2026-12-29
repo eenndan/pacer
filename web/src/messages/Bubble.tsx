@@ -1,9 +1,10 @@
 // One message (WEB-220): the words, what is attached, the reactions, and what can be done with it.
+import { focusBack } from '../kit/back'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { CompareCard } from '../community/CompareCard'
 import { REACTIONS, REACTION_WORD, type Message, type Reaction } from '../community/types'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { linked } from '../social/linked'
 import { to } from '../social/routes'
 import { Voice } from '../talk/Voice'
@@ -33,9 +34,12 @@ function At(props: { m: Message }) {
 export function Bubble(props: BubbleProps) {
   const cannot = useCannot(props.m.mine && !props.m.deleted ? props.m.attach ?? null : null)(props.to)
   const { m, of, open } = props, does = m.reacted ? REACTIONS.filter((k) => m.reacted!.counts[k]) : [], pinned = m.attach && !m.attach.gone && (m.attach.ref.kind === 'compare' || m.attach.ref.kind === 'lap')
+  // Its emoji go as one is chosen, or by Escape: back to what opened them, and not on to the next message.
+  const box = useRef<HTMLLIElement>(null), was = useRef(open)
+  useLayoutEffect(() => { if (was.current && !open) focusBack(box.current?.querySelector('[aria-expanded]')); was.current = open }, [open])
   const pressed = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a, button')) props.onOpen(!open) }
   return (
-    <li class={`ms-m ${m.mine ? 'mine' : ''} ${props.head ? 'begins' : ''} ${props.tail ? 'ends' : ''} ${does.length ? 'does' : ''}`} id={`m-${m.id}`}>
+    <li ref={box} class={`ms-m ${m.mine ? 'mine' : ''} ${props.head ? 'begins' : ''} ${props.tail ? 'ends' : ''} ${does.length ? 'does' : ''}`} id={`m-${m.id}`}>
       {m.mine ? null : props.tail ? <a class="ms-face" href={to.user(m.from.handle)} aria-label={m.from.name}><Avatar user={m.from} size={28} /></a> : <span class="ms-face" />}
       <div class="ms-col">
         {props.group && props.head && !m.mine ? <span class="ms-by">{first(m.from)}</span> : null}

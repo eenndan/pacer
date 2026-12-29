@@ -10,7 +10,7 @@ export const SOCIAL = {
 /** By the file in web/src/community/api whose functions they stand for. What is not named there runs in the page, as before. */
 export const COMMUNITY = {
   analyses: { analysis: 'reads', analyses: 'reads', postAnalysis: 'writes', editAnalysis: 'writes', removeAnalysis: 'writes', likeAnalysis: 'writes', answersTo: 'reads', analysisComments: 'reads', commentAnalysis: 'writes' },
-  collections: { collections: 'reads', shelf: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes' },
+  collections: { collections: 'reads', shelf: 'reads', collectionOf: 'reads', putCollection: 'writes', removeCollection: 'writes', collect: 'writes', orderLaps: 'writes', looked: 'writes' },
   days: { days: 'reads', day: 'reads', dayNear: 'reads', makeDay: 'writes', joinDay: 'writes', askToDay: 'writes', dayLink: 'writes', putInDay: 'writes', dayTalk: 'reads', sayInDay: 'writes', unsayInDay: 'writes' },
   duels: { duels: 'reads', duel: 'reads', askDuel: 'writes', answerDuel: 'writes', dropDuel: 'writes', grounds: 'reads', duelTalk: 'reads', sayInDuel: 'writes' },
   messages: { threads: 'reads', thread: 'reads', messages: 'reads', startThread: 'writes', nameThread: 'writes', addToThread: 'writes', send: 'writes', reactToMessage: 'writes', readThread: 'writes', muteThread: 'writes', leaveThread: 'writes', answerRequest: 'writes', unreadThreads: 'reads', writing: 'reads', typing: 'writes' },

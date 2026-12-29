@@ -1,5 +1,6 @@
 // What to put in a message (WEB-220): the laps of the two who talk, my own, those saved, those compared last. One lap, or two to four of one track: then
 // it is a comparison, the slowest, or mine, being the one that learns.
+import { Said } from '../kit/Said'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { openSheet } from '../kit/Sheet'
 import { Icon } from '../kit/Icon'
@@ -51,7 +52,7 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
   const one = props.people.length === 1 ? props.people[0]! : null
   const [me, setMe] = useState<User | null>(null), [tab, go] = useState<Tab>('mine'), [got, set] = useState<Offer | null>(null), [picked, pick] = useState<LapPost[]>(props.had), [q, find] = useState(''), [clubs, mine] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null)
   // One too many took the place of the last and nothing said so (SRV-101): it is refused, and why.
-  const [full, setFull] = useState(false), toggle = (p: LapPost) => { const on = picked.some((x) => x.id === p.id), no = !on && picked.length >= MOST; setFull(no); if (!no) pick(on ? picked.filter((x) => x.id !== p.id) : [...picked, p]) }
+  const [full, setFull] = useState(false), [taps, tap] = useState(0), toggle = (p: LapPost) => { tap((n) => n + 1); const on = picked.some((x) => x.id === p.id), no = !on && picked.length >= MOST; setFull(no); if (!no) pick(on ? picked.filter((x) => x.id !== p.id) : [...picked, p]) }
   useEffect(() => { void whoReads().then((r) => { setMe(r.me); if (r.me) void myClubs().then((l) => { mine(l); setClub(l[0]?.id ?? null) }, () => {}) }) }, [])
   useEffect(() => {
     if (!me) return
@@ -79,6 +80,8 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
   const called = tab === 'all' && q.trim().length > 1 ? clubs.filter((c) => matches(c.name, q)) : [], box = useRef<HTMLDivElement>(null)
   return (
     <div class="ap" ref={box}>
+      <Said n={taps} text={full ? `${MOST} laps are the most: not chosen` : apart ? 'Laps of two tracks go one by one' : taps ? (picked.length ? `${picked.length === 1 ? '1 lap' : `${picked.length} laps`} chosen` : 'None chosen') : ''} />
+      <Said wait={600} text={tab === 'all' && q.trim().length > 1 && shown && !seeks ? (shown.length ? `${shown.length === 1 ? '1 lap' : `${shown.length} laps`} found` : none) : ''} />
       {/* Every coach who wanted to challenge somebody looked behind this plus (SRV-101). */}
       {one && !byFile(one) ? <button type="button" class="k-btn wide" onClick={() => props.duel(one)}><Icon name="flag-checkered" size={20} />Challenge {one.name.split(' ')[0]} to a duel</button> : null}
       <Segmented options={tabs} value={tab} onChange={go} label="Which laps" look="tabs" />
@@ -94,7 +97,7 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
         {shown?.map((p) => <LapRow key={p.id} post={p} who={p.author.id !== me?.id} n={picked.findIndex((x) => x.id === p.id) + 1} onClick={() => toggle(p)} />)}
         {got && !shown!.length && seeks ? <p class="k-meta" role="status">Looking for it</p> : asks && far?.q === asks && far.bad ? <Failed line={far.bad} retry={() => { setFar(null); retry(again + 1) }} /> : got && !shown!.length && !got.pairs.length && !called.length ? <Empty title={none} icon="path" action={tab === 'all' ? undefined : { label: 'Find a lap', onClick: () => go('all') }} /> : null}
       </div>
-      {a ? <div class="ap-foot"><span class="k-meta" role="status">{full ? `${MOST} laps are the most. ` : apart ? 'Laps of two tracks go one by one. ' : b ? `${picked.length} laps, compared` : picked === props.had ? 'Attached already. Tick another to add it. ' : ''}{full || apart || picked === props.had ? <button type="button" class="link" onClick={() => { pick([]); setFull(false) }}>Choose again</button> : null}</span><button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? `Attach ${picked.length === 2 ? 'both' : `all ${picked.length}`}` : 'Attach lap'}</button></div> : null}
+      {a ? <div class="ap-foot"><span class="k-meta">{full ? `${MOST} laps are the most. ` : apart ? 'Laps of two tracks go one by one. ' : b ? `${picked.length} laps, compared` : picked === props.had ? 'Attached already. Tick another to add it. ' : ''}{full || apart || picked === props.had ? <button type="button" class="link" onClick={() => { pick([]); setFull(false) }}>Choose again</button> : null}</span><button type="button" class="k-btn primary" disabled={apart} onClick={use}>{b ? `Attach ${picked.length === 2 ? 'both' : `all ${picked.length}`}` : 'Attach lap'}</button></div> : null}
     </div>
   )
 }

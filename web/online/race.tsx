@@ -2,7 +2,7 @@
 // what a timekeeper said, and counts for no board or record.
 import { LANG } from '../src/kit/lang'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { besides, changedAt, doubles, joined, moved, strays, heatOf, heatsIn, dayOf, driverId, otherNames, KART, kartAt, kartOf, linesOf, msOf, opsOf, RACE, sinceFinal, step, type DayRow, type Race, type RaceDriver, type RaceOp, type RaceTime, withKart } from '../src/clubs/race'
 import { tellClub } from '../src/clubs/tell'
 import { daysOf, hereOf } from '../src/clubs/data'
@@ -13,6 +13,7 @@ import { onKept as onTouched } from '../src/community/store'
 import { Chip, Empty, Segmented, Skeleton } from '../src/kit/controls'
 import { Avatar } from '../src/kit/Avatar'
 import { Icon } from '../src/kit/Icon'
+import { Said } from '../src/kit/Said'
 import { openSheet } from '../src/kit/Sheet'
 import { toast } from '../src/kit/toast'
 import type { PageProps } from '../src/pages/index'
@@ -35,7 +36,7 @@ const named = (d: RaceDriver): string => d.name || `Kart ${d.kart}`
 const oops = (e: unknown): void => { toast(failed(e), { bad: true }) }
 const whenText = (ms: number): string => new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms)
 /** What was just opened to be written in has the cursor, after what stands there: `autofocus` is heard only as a page loads, and the first words went nowhere. */
-const begins = (el: HTMLTextAreaElement | HTMLInputElement | null): void => { if (el && !el.dataset.at) { el.dataset.at = '1'; el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }
+const begins = (el: HTMLTextAreaElement | HTMLInputElement | null): void => { if (el && !el.dataset.at) { el.dataset.at = '1'; el.setAttribute('autofocus', ''); /* a sheet that opens with it goes by this (kit/Sheet.tsx) */ el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }
 /** By whom something was typed or struck out: `n` as the sheet has it. Said only where it was somebody else than who runs the club, or where it matters. */
 const byWhom = (r: Race, n: number | undefined): string => { const h = n === undefined ? undefined : r.hands[n]; return n === undefined ? (r.mine ? 'You' : r.by?.name ?? '') : !h ? 'Somebody else' : h.id === who() ? 'You' : h.name }
 const url = (id: string): string => new URL(`#/race/${encodeURIComponent(id)}`, location.href).href
@@ -76,17 +77,29 @@ function Sheet_({ s, tab }: { s: Seen; tab: string }) {
 
 /** Whether all that was typed has got there: the one thing somebody asks themselves in a paddock before they put the phone away. */
 function Going({ s }: { s: Seen }) {
+  return <><Stands s={s} /><Late due={s.due} /></>
+}
+function Stands({ s }: { s: Seen }) {
   const r = s.race
   if (s.wrong) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>The server did not take the last {plural(s.due, 'entry', 'entries')}</b><span class="k-meta">{s.wrong}</span></span><button type="button" class="k-btn small" onClick={() => void sends(true)}>Try again</button><button type="button" class="k-btn small" onClick={() => forget(r.id)}>Throw them away</button></div>
   if (s.out) return <div class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span><b>You are signed out</b><span class="k-meta">{plural(s.due, 'entry', 'entries')} kept on this phone until you sign in again.</span></span><button type="button" class="k-btn small primary" onClick={() => void import('./signin').then((m) => m.enters(true)).then((there) => { if (there) void sends(true) }, oops)}>Sign in</button></div>
   if (unwritten(r.id)) return <p class="rd-line bad" role="alert"><Icon name="warning-circle" size={20} /><span>This browser keeps nothing: leave this page open until all is sent.</span></p>
-  return <p class="rd-line" role="status"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when the phone has internet` : 'All of it is sent'}</span></p>
+  const says = s.due ? `${plural(s.due, 'entry', 'entries')} not sent yet: kept on this phone, and sent when the phone has internet` : 'All of it is sent'
+  return <p class="rd-line"><Icon name={s.due ? 'clock' : 'check'} size={18} /><span>{says}</span></p>
+}
+/** Heard only where it does not go by itself within some seconds, and then that it went: with each time that was typed both were said, over the time. */
+function Late({ due }: { due: number }) {
+  const [late, is] = useState(false), n = useRef(due)
+  n.current = due
+  useEffect(() => { if (!due || late) return; const t = setTimeout(() => is(true), 5000); return () => clearTimeout(t) }, [!!due, late])
+  useEffect(() => { if (due || !late) return; const t = setTimeout(() => { if (!n.current) is(false) }, 3000); return () => clearTimeout(t) }, [!!due, late])
+  return <Said text={late ? (due ? 'Not sent yet: kept on this phone, and sent when the phone has internet' : 'All of it is sent') : ''} />
 }
 
 /** Who types: said where it is typed, for one who waits for a helper looks for it there. */
 function Hands({ r }: { r: Race }) {
   const on = r.hands.filter((h) => !h.off), me = who(), names = [...(r.mine ? ['You'] : r.by ? [r.by.name] : []), ...on.map((h) => (h.id === me ? 'you' : h.name))]
-  return <div class="rd-hands"><span class="k-meta">{names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} type` : r.mine ? 'You alone type' : ''}</span>{r.mine ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Who types too?' }, () => <Let id={r.id} />)}><Icon name="users" size={18} />{on.length ? 'Change' : 'Let somebody help'}</button> : null}</div>
+  return <div class="rd-hands"><span class="k-meta">{names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} type` : r.mine ? 'You alone type' : ''}</span>{r.mine ? <button type="button" class="k-btn small" aria-haspopup="dialog" aria-label={on.length ? 'Change who types' : undefined} onClick={() => void openSheet({ title: 'Who types too?' }, () => <Let id={r.id} />)}><Icon name="users" size={18} />{on.length ? 'Change' : 'Let somebody help'}</button> : null}</div>
 }
 function Let({ id }: { id: string }) {
   const r = useRace(id), all = useAsync(async () => (r ? clubPeople(r.club) : []), [id]), [q, find] = useState(''), [busy, wait] = useState<string | null>(null), me = who()
@@ -97,7 +110,7 @@ function Let({ id }: { id: string }) {
     <div class="rd-one">
       <p class="k-meta">On this race day alone, each from their own phone: drivers, times, what is struck out. Every time says who typed it. They open it on the club’s page.</p>
       {(all.data?.length ?? 0) > 8 ? <div class="rd-next"><input aria-label="Find somebody in the club" placeholder="Find somebody" value={q} onInput={(e) => find(e.currentTarget.value)} /></div> : null}
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <Skeleton h={120} radius={12} /> : some.length ? <ul class="cb-friends">{some.slice(0, 40).map((u) => <li key={u.id}><Avatar user={u} size={44} /><b>{u.name}</b><button type="button" class={`k-btn small ${is(u.id) ? '' : 'tonal'}`} aria-pressed={is(u.id)} aria-label={is(u.id) ? `${u.name} types: stop that` : `Let ${u.name} type`} disabled={!!busy} onClick={() => void flip(u)}>{is(u.id) ? 'Types' : 'Let type'}</button></li>)}</ul> : <p class="k-meta">{q ? 'Nobody of that name is in the club.' : 'Nobody else is in the club yet. Who helps you joins it first.'}</p>}
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <Skeleton h={120} radius={12} /> : some.length ? <ul class="cb-friends">{some.slice(0, 40).map((u) => <li key={u.id}><Avatar user={u} size={44} /><b>{u.name}</b><button type="button" class={`k-btn small ${is(u.id) ? '' : 'tonal'}`} aria-pressed={is(u.id)} aria-label={`Let ${u.name} type`} disabled={!!busy} onClick={() => void flip(u)}>{is(u.id) ? 'Types' : 'Let type'}</button></li>)}</ul> : <p class="k-meta">{q ? 'Nobody of that name is in the club.' : 'Nobody else is in the club yet. Who helps you joins it first.'}</p>}
     </div>
   )
 }
@@ -115,18 +128,18 @@ function Heat({ r, heat, act, open }: { r: Race; heat: number; act: Act; open: (
         <div class="bd-top"><h2 id="rd-h">Heat {heat}</h2><span class="k-meta">{surface}{rows.length ? ` · ${plural(rows.length, 'time')}` : ''}</span></div>
         {r.may ? <Look r={r} heat={heat} act={act} /> : null}
         {r.may && more.length ? <p class="rd-two" role="status"><Icon name="info" size={18} /><span>More than one time: kart {more.map((x) => kartAt(r, x.d, heat)).join(', ')}. The quickest counts. Is it a slip, press the row and strike it out.</span></p> : null}
-        {rows.length ? <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} kart={kartAt(r, x.d, heat)} me={me} place={x.place} open={open} under={struck(x.d)} also={besides(r, x.d.id, heat).map((t) => `also ${timeText(t.ms)}${t.by === undefined ? '' : `, typed by ${byWhom(r, t.by)}`}`)}><b class="tnum">{timeText(x.ms)}</b><span class="k-meta tnum">{x.ms === rows[0]!.ms ? '' : `+${timeText(x.ms - rows[0]!.ms)}`}</span></Row>)}</ol>
+        {rows.length ? <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} kart={kartAt(r, x.d, heat)} me={me} place={x.place} open={open} under={struck(x.d)} says={`${timeText(x.ms)}${x.ms === rows[0]!.ms ? '' : `, ${timeText(x.ms - rows[0]!.ms)} behind`}`} also={besides(r, x.d.id, heat).map((t) => `also ${timeText(t.ms)}${t.by === undefined ? '' : `, typed by ${byWhom(r, t.by)}`}`)}><b class="tnum">{timeText(x.ms)}</b><span class="k-meta tnum">{x.ms === rows[0]!.ms ? '' : `+${timeText(x.ms - rows[0]!.ms)}`}</span></Row>)}</ol>
           : <p class="k-meta">{r.may ? 'No time yet. Type one, or paste the list.' : 'No time of this heat yet.'}</p>}
       </section>
       {rows.length && without.length ? <section aria-labelledby="rd-w"><h2 id="rd-w">No time in this heat</h2><ul class="rd-rows">{without.map((d) => <Row key={d.id} d={d} kart={kartAt(r, d, heat)} me={me} open={open} under={struck(d)} />)}</ul></section> : null}
     </>
   )
 }
-function Row(props: { d: RaceDriver; /** Where it is another than at the start. */ kart?: string; also?: readonly string[]; me: string; place?: number; open: (d: RaceDriver) => void; under?: readonly RaceTime[]; children?: ComponentChildren }) {
+function Row(props: { d: RaceDriver; /** Where it is another than at the start. */ kart?: string; also?: readonly string[]; /** Its figures in words: "3" and "1 + 2" side by side said nothing to who hears them. */ says?: string; me: string; place?: number; open: (d: RaceDriver) => void; under?: readonly RaceTime[]; children?: ComponentChildren }) {
   const { d } = props, own = !!d.user && d.user === props.me
   return (
     <li class={own ? 'me' : undefined}>
-      <button type="button" onClick={() => props.open(d)}>
+      <button type="button" data-spot={d.id} aria-label={[props.place ? nth(props.place) : '', `Kart ${props.kart ?? d.kart}`, `${named(d)}${own ? ' (you)' : ''}`, props.says, ...(props.also ?? []), ...(props.under ?? []).map((t) => `${timeText(t.ms)} struck out: ${t.struck!.why}`)].filter(Boolean).join(', ')} onClick={() => props.open(d)}>
         <span class="rd-pos">{props.place ?? ''}</span><span class="rd-kart" aria-label={`Kart ${props.kart ?? d.kart}`}>{props.kart ?? d.kart}</span>
         <span class="rd-who"><b>{named(d)}{own ? ' (you)' : ''}</b>{props.also?.map((x) => <span key={x} class="k-meta">{x}</span>)}{props.under?.map((t) => <span key={t.ms} class="k-meta"><s class="tnum">{timeText(t.ms)}</s> struck out: {t.struck!.why}</span>)}</span>
         <span class="rd-fig">{props.children}</span>
@@ -149,50 +162,58 @@ function Look({ r, heat, act }: { r: Race; heat: number; act: Act }) {
 
 /** One time after another: kart, Next, time, Done, and the cursor is at the kart again. */
 function Entry({ r, heat, act }: { r: Race; heat: number; act: Act }) {
-  const [kart, setKart] = useState(''), [time, setTime] = useState(''), [wrong, say] = useState(''), [last, did] = useState<{ d: string; ms: number } | null>(null), [list, paste] = useState<string | null>(null), a = useRef<HTMLInputElement>(null), b = useRef<HTMLInputElement>(null)
+  const [kart, setKart] = useState(''), [time, setTime] = useState(''), [wrong, tell] = useState(''), [again, more] = useState(0), /** What was done is said once, and not again as something else was begun and left. */ [past, passed] = useState(false), [last, did] = useState<{ d: string; ms: number } | null>(null), [list, paste] = useState<string | null>(null), a = useRef<HTMLInputElement>(null), b = useRef<HTMLInputElement>(null)
   // Come to a heat that has nothing in it yet one is there to type: the first number went nowhere.
-  useLayoutEffect(() => { if (!heatOf(r, heat).length) a.current?.focus() }, [])
-  const k = kartOf(kart), d = k ? withKart(r, k, heat) : undefined, had = k && !d ? r.drivers.find((x) => x.kart === k) : undefined, rows = heatOf(r, heat), l = last && rows.find((x) => x.d.id === last.d), there = last && r.drivers.find((x) => x.id === last.d)
+  // Not whoever goes from part to part by the arrows: they were thrown out of the row at the first empty heat.
+  useLayoutEffect(() => { if (!heatOf(r, heat).length && !document.activeElement?.matches('[role=radio]:focus-visible, [role=tab]:focus-visible')) a.current?.focus() }, [])
+  const k = kartOf(kart), d = k ? withKart(r, k, heat) : undefined, had = k && !d ? r.drivers.find((x) => x.kart === k) : undefined, rows = heatOf(r, heat), l = last && rows.find((x) => x.d.id === last.d), there = last && r.drivers.find((x) => x.id === last.d), out = last && r.times.find((t) => t.driver === last.d && t.heat === heat && t.ms === last.ms)?.struck
+  const say = (x: string) => { tell(x); if (x) more((n) => n + 1) }
+  /** What was refused is typed over by the next, and not gone on with: "abc45.001" was refused as well, and six times were lost that way. */
+  const over = () => { b.current?.focus(); b.current?.select() }
   const add = (e: Event) => {
     e.preventDefault()
     if (!k) { say('Which kart?'); return a.current?.focus() }
     if (!time.trim()) return b.current?.focus()
     const ms = msOf(time)
-    if (ms === null) { say('A time looks like 43.512 or 1:03.250'); return b.current?.focus() }
+    if (ms === null) { say('A time looks like 43.512 or 1:03.250'); return over() }
     const old = d && r.times.find((t) => t.driver === d.id && t.heat === heat && t.ms === ms)
-    if (old) { say(old.struck ? `Kart ${k}: that time is struck out` : `Kart ${k} has that time already`); return b.current?.select() }
+    if (old) { say(old.struck ? `Kart ${k}: that time is struck out` : `Kart ${k} has that time already`); return over() }
     const id = d?.id ?? driverId(r, k)
     act(...(d ? [] : [{ k: 'driver' as const, id, kart: k, name: '' }]), { k: 'time', driver: id, heat, ms, kart: k })
-    did({ d: id, ms }); setKart(''); setTime(''); say(''); a.current?.focus()
+    did({ d: id, ms }); passed(false); setKart(''); setTime(''); say(''); a.current?.focus()
   }
+  const says = k ? (d ? `Kart ${k}: ${named(d)}` : had ? `${named(had)} has kart ${kartAt(r, had, heat)} in this heat. ${k} is added as somebody else` : `No kart ${k} yet: it is added without a name`) : !last || !there ? '' : out ? `Kart ${kartAt(r, there, heat)}, ${named(there)}, ${timeText(last.ms)} is struck out: ${out.why}` : l ? `Kart ${kartAt(r, there, heat)}, ${named(there)}, ${timeText(last.ms)}: ${nth(l.place)} so far${besides(r, last.d, heat).length ? `. It has ${timeText(l.ms === last.ms ? besides(r, last.d, heat)[0]!.ms : l.ms)} too` : ''}` : ''
   // A whole list put into the small field is the list.
-  const pasted = (e: ClipboardEvent) => { const t = e.clipboardData?.getData('text') ?? ''; if (t.trim().includes('\n')) { e.preventDefault(); paste(t) } }
+  const pasted = (e: ClipboardEvent) => { const t = e.clipboardData?.getData('text') ?? ''; if (t.trim().includes('\n')) { e.preventDefault(); paste(t); passed(true) } }
   return (
     <section class="rd-entry" aria-label={`Times of heat ${heat}`}>
+      {r.final ? <p class="k-meta">These results are final. What is typed now stands under “Changed since it was final”.</p> : null}<Said text={r.final ? 'These results are final' : ''} />
       <div class="rd-few" role="group" aria-label="The track in this heat"><span>Track</span><div>{CONDITIONS.map((c) => <Chip key={c} on={r.heats[heat - 1] === c} onClick={() => act({ k: 'heat', heat, is: c })}>{c}</Chip>)}</div></div>
       {list !== null ? <List r={r} heat={heat} act={act} start={list} close={() => paste(null)} /> : <>
         <form onSubmit={add} autocomplete="off">
-          <label>Kart<input ref={a} value={kart} inputMode="numeric" enterkeyhint="next" maxLength={6} onPaste={pasted} onInput={(e) => { setKart(e.currentTarget.value); say('') }} /></label>
+          <label>Kart<input ref={a} value={kart} inputMode="numeric" enterkeyhint="next" maxLength={6} onPaste={pasted} onInput={(e) => { setKart(e.currentTarget.value); say(''); passed(true) }} /></label>
           <label>Time<input ref={b} value={time} inputMode="decimal" enterkeyhint="done" maxLength={10} placeholder="43.512" onPaste={pasted} onInput={(e) => { setTime(e.currentTarget.value); say('') }} /></label>
           <button type="submit" class="k-btn primary">Add</button>
         </form>
-        <p class="rd-said" role="status">{wrong ? <span class="bd-err">{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : had ? `${named(had)} has kart ${kartAt(r, had, heat)} in this heat. ${k} is added as somebody else` : `No kart ${k} yet: it is added without a name`) : last && there && l ? <><span>Kart {kartAt(r, there, heat)}, <b>{named(there)}</b>, {timeText(last.ms)}: {nth(l.place)} so far{besides(r, last.d, heat).length ? `. It has ${timeText((l.ms === last.ms ? besides(r, last.d, heat)[0]!.ms : l.ms))} too` : ''}</span><button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); did(null) }}>Typed wrong</button></> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
-        <div class="bd-acts"><button type="button" class="k-btn small" onClick={() => paste('')}><Icon name="list" size={18} />Paste a list</button><button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: `A kart was changed for heat ${heat}` }, (close) => <Changed id={r.id} heat={heat} act={act} close={close} />)}><Icon name="swap" size={18} />A kart was changed</button></div>
+        <p class="rd-said">{wrong ? <span class="bd-err">{wrong}</span> : k ? (d ? <>Kart {k}: <b>{named(d)}</b></> : says) : last && there && (l || out) ? <><span>{says}</span>{out ? null : <button type="button" class="k-btn small" onClick={() => { act({ k: 'strike', driver: last.d, heat, ms: last.ms, why: 'Typed wrong' }); passed(false); a.current?.focus() }}>Typed wrong</button>}</> : 'The quickest time counts; a second one of a kart is kept beside it.'}</p>
+        <Said text={wrong || (k || !past ? says : '')} n={again} wait={k && !wrong ? 700 : 0} />
+        <div class="bd-acts"><button type="button" class="k-btn small" onClick={() => { paste(''); passed(true) }}><Icon name="list" size={18} />Paste a list</button><button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: `A kart was changed for heat ${heat}` }, (close) => <Changed id={r.id} heat={heat} act={act} close={close} />)}><Icon name="swap" size={18} />A kart was changed</button></div>
       </>}
     </section>
   )
 }
 /** A list out of a mail or a table, and what was read in it before it goes in. `heat` null: the drivers alone. */
 function List({ r, heat, act, start = '', close }: { r: Race; heat: number | null; act: Act; start?: string; close?: () => void }) {
-  const [text, write] = useState(start), { rows, bad } = useMemo(() => linesOf(text), [text]), ops = useMemo(() => opsOf(r, rows, heat), [r, rows, heat]), other = useMemo(() => otherNames(r, rows, heat), [r, rows, heat]), times = ops.filter((o) => o.k === 'time').length, news = ops.filter((o) => o.k === 'driver').length, n = heat ? times || news : news
+  const [text, write] = useState(start), { rows, bad } = useMemo(() => linesOf(text), [text]), ops = useMemo(() => opsOf(r, rows, heat), [r, rows, heat]), other = useMemo(() => otherNames(r, rows, heat), [r, rows, heat]), times = ops.filter((o) => o.k === 'time').length, news = ops.filter((o) => o.k === 'driver').length, n = heat ? times || news : news, hint = useId()
   const after = useMemo(() => ops.reduce((x, o) => step(x, o, 0), r), [r, ops]), none = heat && times ? after.drivers.filter((d) => !after.times.some((t) => t.driver === d.id && t.heat === heat && !t.struck)).map((d) => (heat ? kartAt(after, d, heat) : d.kart)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : []
-  const go = (e: Event) => { e.preventDefault(); for (let i = 0; i < ops.length; i += RACE.ops) act(...ops.slice(i, i + RACE.ops)); toast(heat && times ? `${plural(times, 'time')} in heat ${heat}` : `${plural(news, 'driver')} in it`); write(''); close?.() }
+  const go = (e: Event) => { e.preventDefault(); for (let i = 0; i < ops.length; i += RACE.ops) act(...ops.slice(i, i + RACE.ops)); toast(heat && times ? `${plural(times, 'time')} in heat ${heat}` : `${plural(news, 'driver')} added`); write(''); close?.() }
   return (
     <form class="cb-form rd-list" onSubmit={go}>
-      <textarea ref={begins} rows={6} aria-label={heat ? `The list of heat ${heat}` : 'The drivers'} placeholder={heat ? '12 Hana Ito 43.512\n8 44.105' : '12 Hana Ito\n8 Milo Hart'} value={text} onInput={(e) => write(e.currentTarget.value)} />
-      <p class="k-meta" role="status">{!text.trim() ? `One a line: the kart, ${heat ? 'the time, with or without the name between' : 'then the name'}.` : `Read: ${heat ? `${plural(times, 'new time')}${news ? `, ${plural(news, 'new driver')}` : ''}` : plural(news, 'new driver')}${!ops.length && rows.length ? '. All of it is there already' : ''}.${none.length ? ` No time yet for kart ${none.slice(0, 12).join(', ')}${none.length > 12 ? ` and ${none.length - 12} more` : ''}.` : ''}`}</p>
-      {other.length ? <div class="rd-bad" role="alert"><b>{plural(other.length, 'kart')} {other.length === 1 ? 'has' : 'have'} another name in the list than here:</b>{other.slice(0, 5).map((x) => <span key={x.kart}>{x.kart} {x.list}: {heat ? 'the time goes to' : 'here it is'} {x.to}{x.toKart === x.kart ? '' : `, who has kart ${x.toKart}`}</span>)}{other.length > 5 ? <span>and {other.length - 5} more</span> : null}</div> : null}
-      {bad.length ? <div class="rd-bad" role="alert"><b>{plural(bad.length, 'line')} could not be read for certain, and {bad.length === 1 ? 'is' : 'are'} left out:</b>{bad.slice(0, 5).map((l, i) => <span key={i}>{l}</span>)}{bad.length > 5 ? <span>and {bad.length - 5} more</span> : null}</div> : null}
+      <textarea ref={begins} rows={6} aria-label={heat ? `The list of heat ${heat}` : 'The drivers'} aria-describedby={hint} placeholder={heat ? '12 Hana Ito 43.512\n8 44.105' : '12 Hana Ito\n8 Milo Hart'} value={text} onInput={(e) => write(e.currentTarget.value)} />
+      <p class="k-meta" id={hint}>{!text.trim() ? `One a line: the kart, ${heat ? 'the time, with or without the name between' : 'then the name'}.` : `Read: ${heat ? `${plural(times, 'new time')}${news ? `, ${plural(news, 'new driver')}` : ''}` : plural(news, 'new driver')}${!ops.length && rows.length ? '. All of it is there already' : ''}.${none.length ? ` No time yet for kart ${none.slice(0, 12).join(', ')}${none.length > 12 ? ` and ${none.length - 12} more` : ''}.` : ''}`}</p>
+      <Said wait={1500} text={text.trim() ? `Read: ${heat ? plural(times, 'new time') : plural(news, 'new driver')}.${other.length ? ` ${plural(other.length, 'kart')} with another name than here.` : ''}${bad.length ? ` ${plural(bad.length, 'line')} could not be read: ${bad.slice(0, 2).join('; ')}.` : ''}` : ''} />
+      {other.length ? <div class="rd-bad"><b>{plural(other.length, 'kart')} {other.length === 1 ? 'has' : 'have'} another name in the list than here:</b>{other.slice(0, 5).map((x) => <span key={x.kart}>{x.kart} {x.list}: {heat ? 'the time goes to' : 'here it is'} {x.to}{x.toKart === x.kart ? '' : `, who has kart ${x.toKart}`}</span>)}{other.length > 5 ? <span>and {other.length - 5} more</span> : null}</div> : null}
+      {bad.length ? <div class="rd-bad"><b>{plural(bad.length, 'line')} could not be read for certain, and {bad.length === 1 ? 'is' : 'are'} left out:</b>{bad.slice(0, 5).map((l, i) => <span key={i}>{l}</span>)}{bad.length > 5 ? <span>and {bad.length - 5} more</span> : null}</div> : null}
       <div class="bd-acts"><button type="submit" class="k-btn primary" disabled={!n}>{heat ? (times ? `Put in ${plural(times, 'time')}` : `Put in ${plural(news, 'driver')}`) : `Put in ${plural(news, 'driver')}`}</button>{close ? <button type="button" class="k-btn" onClick={close}>Cancel</button> : null}</div>
     </form>
   )
@@ -230,6 +251,7 @@ function Out({ r, close }: { r: Race; close: () => void }) {
 
 /** One heat: what somebody took and how far behind, and no place added up of one. */
 const Took = ({ all, id }: { all: readonly { d: RaceDriver; ms: number }[]; id: string }) => { const x = all.find((y) => y.d.id === id); return x ? <><b class="tnum">{timeText(x.ms)}</b><span class="k-meta tnum">{x.ms > all[0]!.ms ? `+${timeText(x.ms - all[0]!.ms)}` : ''}</span></> : null }
+const tookText = (all: readonly { d: RaceDriver; ms: number }[], id: string): string => { const x = all.find((y) => y.d.id === id); return x ? `${timeText(x.ms)}${x.ms > all[0]!.ms ? `, ${timeText(x.ms - all[0]!.ms)} behind` : ''}` : '' }
 /** What was posted from cameras that day: the other measure of it, which counts for no place here. */
 function Beside({ r }: { r: Race }) {
   const days = useAsync(async () => (await daysOf(await hereOf(r.club))).filter((d) => d.laps.some((l) => l.on === r.on)), [r.club, r.on]).data
@@ -241,7 +263,7 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
   return (
     <>
       {r.may && rows.length ? <section class="rd-out" aria-label="Give out the results">
-        {r.final ? <p><b>Final since {whenText(r.final)}</b></p> : <button type="button" class="k-btn primary big wide" onClick={() => { act({ k: 'final', on: true }); toast('Final. It can be taken back under the three dots') }}><Icon name="flag-checkered" size={20} />Make these results final</button>}
+        {r.final ? <p><b>Final since {whenText(r.final)}</b></p> : <button type="button" class="k-btn primary big wide" onClick={() => { act({ k: 'final', on: true }); toast('Final. It can be taken back under “More”, at the top') }}><Icon name="flag-checkered" size={20} />Make these results final</button>}
         <div class="bd-acts">{r.mine ? <button type="button" class="k-btn" onClick={() => void tellClub(r.club, shortText(r), url(r.id)).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club</button> : null}<button type="button" class="k-btn" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'For those without an account' }, (close) => <Out r={r} close={close} />)}><Icon name="share-network" size={18} />For those without an account</button></div>
         <p class="k-meta">The club reads it here. To anybody else it goes as text, with every name, place and time: you choose whom you send it to.</p>
       </section> : null}
@@ -251,7 +273,7 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
       {!own && !r.may ? <Which r={r} done={say} /> : null}
       {rows.length ? <section aria-labelledby="rd-r">
         <div class="bd-top"><h2 id="rd-r">{alone ? (r.final ? 'Result' : 'Result so far') : r.final ? 'The day' : 'The day so far'}</h2><span class="k-meta">{alone ? (r.heats.length > 1 ? `Heat ${heats[0]} alone` : 'By the quickest lap') : `Places in heat ${heats.join(' + ')}, added up`}</span></div>
-        <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} me={me} place={x.place} open={open} also={kartsOf(r, x.d) === x.d.kart ? [] : [`kart ${kartsOf(r, x.d)}`]}>{alone ? <Took all={alone} id={x.d.id} /> : <><b class="tnum">{x.sum}</b><span class="k-meta tnum">{sumText(x)}</span></>}</Row>)}</ol>
+        <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} me={me} place={x.place} open={open} says={alone ? tookText(alone, x.d.id) : `${x.sum} in all: ${x.places.map((p, i) => (p ? `${nth(p)} in heat ${heats[i]}` : `no time in heat ${heats[i]}, counts ${x.counts[i]}`)).join(', ')}`} also={kartsOf(r, x.d) === x.d.kart ? [] : [`kart ${kartsOf(r, x.d)}`]}>{alone ? <Took all={alone} id={x.d.id} /> : <><b class="tnum">{x.sum}</b><span class="k-meta tnum">{sumText(x)}</span></>}</Row>)}</ol>
         {alone ? null : <details class="rd-rule"><summary>How the day is counted</summary><p class="k-meta">{RULE}</p></details>}
         <Beside r={r} />
       </section> : <section aria-labelledby="rd-n"><div class="bd-top"><h2 id="rd-n">Who drives</h2></div>{r.may ? <button type="button" class="k-btn primary" onClick={() => go(1)}>Type the times of heat 1</button> : null}<ul class="rd-rows">{[...r.drivers].sort((a, b) => parseInt(a.kart, 10) - parseInt(b.kart, 10)).map((d) => <Row key={d.id} d={d} me={me} open={open} />)}</ul></section>}
@@ -276,15 +298,17 @@ function useRace(id: string): Race | null {
 }
 const WHY = ['Cut the track', 'Typed wrong', 'Not a whole lap'] as const
 function Driver({ id, driver, act, close }: { id: string; driver: string; act: Act; close: () => void }) {
-  const r = useRace(id), d = r?.drivers.find((x) => x.id === driver), me = who(), [name, setName] = useState(d?.name ?? ''), [kart, setKart] = useState(d?.kart ?? ''), [asks, ask] = useState<string | null>(null), [other, write] = useState(''), [next, setNext] = useState<Record<number, string>>({}), [sure, setSure] = useState(false), [busy, wait] = useState(false), own = useAsync(async () => (d?.user === me ? api.me() : null), [d?.user]).data
+  const r = useRace(id), d = r?.drivers.find((x) => x.id === driver), me = who(), [name, setName] = useState(d?.name ?? ''), [kart, setKart] = useState(d?.kart ?? ''), [asks, ask] = useState<string | null>(null), [other, write] = useState(''), [next, setNext] = useState<Record<number, string>>({}), [sure, setSure] = useState(false), [busy, wait] = useState(false), [did, say] = useState<{ h: number; what: string } | null>(null), own = useAsync(async () => (d?.user === me ? api.me() : null), [d?.user]).data
   if (!r || !d) return <p class="k-meta">This driver is not in it any more.</p>
   const k = kartOf(kart), taken = !!k && k !== d.kart && r.heats.some((_, i) => kartAt(r, d, i + 1) === d.kart && !r.karts.some((x) => x.driver === d.id && x.heat <= i + 1) && r.drivers.some((x) => x.id !== d.id && kartAt(r, x, i + 1) === k)), times = r.times.filter((t) => t.driver === d.id), heats = r.heats.map((_, i) => i + 1)
   const save = (e: Event) => { e.preventDefault(); if (!k || !KART.test(k) || taken) return; act({ k: 'driver', id: d.id, kart: k, name: name.replace(/\s+/g, ' ').trim().slice(0, RACE.name) }); toast('Saved') }
-  const strike = (t: RaceTime, why: string) => { act({ k: 'strike', driver: d.id, heat: t.heat, ms: t.ms, why }); ask(null); write('') }
-  const more = (e: Event, heat: number) => { e.preventDefault(); const ms = msOf(next[heat] ?? ''); if (ms === null) return toast('A time looks like 43.512 or 1:03.250', { bad: true }); act({ k: 'time', driver: d.id, heat, ms }); setNext({ ...next, [heat]: '' }) }
+  const strike = (t: RaceTime, why: string) => { act({ k: 'strike', driver: d.id, heat: t.heat, ms: t.ms, why }); ask(null); write(''); say({ h: t.heat, what: `${timeText(t.ms)} struck out` }) }
+  const more = (e: Event, heat: number) => { e.preventDefault(); const ms = msOf(next[heat] ?? ''); if (ms === null) return toast('A time looks like 43.512 or 1:03.250', { bad: true }); const old = times.find((t) => t.heat === heat && t.ms === ms); if (old) return toast(old.struck ? `${timeText(ms)} is struck out here: let it count again` : `${timeText(ms)} is there already`, { bad: true }); act({ k: 'time', driver: d.id, heat, ms }); setNext({ ...next, [heat]: '' }); say({ h: heat, what: `${timeText(ms)} added` }) }
+  const now = did && heatOf(r, did.h).find((y) => y.d.id === d.id)
   const mine = (on: boolean) => { wait(true); void sayMe(id, d.id, on).catch(oops).finally(() => wait(false)) }
   return (
     <div class="rd-one">
+      <Said n={asks ?? ''} text={asks ? 'It still counts. Why does it not? Choose a reason' : did ? `${did.what}. Heat ${did.h}: ${now ? `${timeText(now.ms)} counts, ${nth(now.place)}` : 'no time'}` : ''} />
       {r.may ? <form class="cb-form" onSubmit={save}>
         <div class="rd-names"><label>Kart<input value={kart} inputMode="numeric" maxLength={6} onInput={(e) => setKart(e.currentTarget.value)} /></label><label>Name<input value={name} maxLength={RACE.name} autocomplete="off" onInput={(e) => setName(e.currentTarget.value)} /></label></div>
         {taken ? <p class="bd-err" role="alert">Another driver has kart {k}.</p> : null}
@@ -299,8 +323,8 @@ function Driver({ id, driver, act, close }: { id: string; driver: string; act: A
             {all.length ? <ul>{all.map((t) => { const key = `${t.heat} ${t.ms}`; return (
               <li key={key}>
                 <div>{t.struck ? <span><s class="tnum">{timeText(t.ms)}</s><span class="k-meta">Struck out: {t.struck.why}. {byWhom(r, t.cut) ? `${byWhom(r, t.cut)}, ` : ''}{whenText(t.struck.at)}</span></span> : <span><b class="tnum">{timeText(t.ms)}</b>{(t.ms === x?.ms && all.length > 1) || t.by !== undefined ? <span class="k-meta">{[t.ms === x?.ms && all.length > 1 ? 'Counts' : '', t.by === undefined ? '' : `typed by ${byWhom(r, t.by)}`].filter(Boolean).join(', ')}</span> : null}</span>}
-                  {!r.may ? null : t.struck ? <button type="button" class="k-btn small" onClick={() => act({ k: 'strike', driver: d.id, heat: h, ms: t.ms, why: null })}>Let it count</button> : asks === key ? <button type="button" class="k-btn small" onClick={() => ask(null)}>Cancel</button> : <button type="button" class="k-btn small" onClick={() => { ask(key); write('') }}>Strike out</button>}</div>
-                {asks === key ? <div class="rd-why"><p role="status"><b>It still counts. Why does it not?</b><br /><span class="k-meta">Struck out once you say so. Everybody in the club reads it beside the time.</span></p><div>{WHY.map((w) => <Chip key={w} onClick={() => strike(t, w)}>{w}</Chip>)}</div><form onSubmit={(e) => { e.preventDefault(); const w = other.replace(/\s+/g, ' ').trim(); if (w) strike(t, w) }}><input aria-label="Another reason" placeholder="Another reason" maxLength={RACE.why} value={other} onInput={(e) => write(e.currentTarget.value)} /><button type="submit" class="k-btn small" disabled={!other.trim()}>Strike out</button></form></div> : null}
+                  {!r.may ? null : t.struck ? <button type="button" class="k-btn small" aria-label={`Let it count: ${timeText(t.ms)}`} onClick={() => { act({ k: 'strike', driver: d.id, heat: h, ms: t.ms, why: null }); say({ h, what: `${timeText(t.ms)} counts again` }) }}>Let it count</button> : asks === key ? <button type="button" class="k-btn small" onClick={() => ask(null)}>Cancel</button> : <button type="button" class="k-btn small" aria-label={`Strike out ${timeText(t.ms)}`} onClick={() => { ask(key); write(''); say(null) }}>Strike out</button>}</div>
+                {asks === key ? <div class="rd-why"><p><b>It still counts. Why does it not?</b><br /><span class="k-meta">Struck out once you say so. Everybody in the club reads it beside the time.</span></p><div>{WHY.map((w) => <Chip key={w} onClick={() => strike(t, w)}>{w}</Chip>)}</div><form onSubmit={(e) => { e.preventDefault(); const w = other.replace(/\s+/g, ' ').trim(); if (w) strike(t, w) }}><input aria-label="Another reason" placeholder="Another reason" maxLength={RACE.why} value={other} onInput={(e) => write(e.currentTarget.value)} /><button type="submit" class="k-btn small" disabled={!other.trim()}>Strike out</button></form></div> : null}
               </li>) })}</ul> : null}
             {r.may ? <form class="rd-next" onSubmit={(e) => more(e, h)}><input aria-label={`${all.length ? 'Another' : 'A'} time in heat ${h}`} inputMode="decimal" maxLength={10} placeholder={all.length && !x ? 'The next best time' : all.length ? 'Another time' : 'A time'} value={next[h] ?? ''} onInput={(e) => setNext({ ...next, [h]: e.currentTarget.value })} />{next[h] ? <button type="submit" class="k-btn small">Add</button> : null}</form> : null}
           </section>

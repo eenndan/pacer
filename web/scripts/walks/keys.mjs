@@ -31,20 +31,24 @@ export default {
     await go('?social-as=apex_otter#/lap/s1')
     await page.locator('#corners .dr-go').first().waitFor()
     const up = () => page.evaluate(() => scrollY)
+    /** Where the page is once it stands: the same for a quarter of a second. */
+    const rests = () => page.evaluate(async () => { for (let y = scrollY, since = performance.now(); performance.now() - since < 250;) { await new Promise((ok) => setTimeout(ok, 30)); if (scrollY !== y) { y = scrollY; since = performance.now() } } return scrollY })
     await until(page, () => document.querySelector('.ls.playing'), 'the lap does not play', null, 8000)
     await page.keyboard.press('Space')
     await until(page, () => !document.querySelector('.ls.playing'), 'Space does not stop it', null, 3000)
     step('further down Space is the page’s own')
     await page.locator('#telemetry').evaluate((e) => { e.scrollIntoView() })
-    await page.waitForTimeout(600)
-    const y = await up()
-    await page.keyboard.press('Space'); await page.waitForTimeout(700)
-    expect(await up() > y || await page.evaluate(() => scrollY + innerHeight > document.documentElement.scrollHeight - 4), `it stayed at ${y}`)
+    const y = await rests()
+    await page.keyboard.press('Space')
+    // Chrome glides there, and on a slow machine it begins after a second: one look after 0.7 s was red nine times of ten.
+    await until(page, (y) => scrollY > y || scrollY + innerHeight > document.documentElement.scrollHeight - 4, `it stayed at ${y}`, y)
+    await rests()   // from the middle of its way it would glide on
     await page.evaluate(() => scrollTo(0, 0))
     step('a second on, and back')
     const clock = async () => { const [, m, s] = /(\d+):(\d+\.\d+)/.exec(await page.locator('.ls-bar input[type=range]').getAttribute('aria-valuetext')); return m * 60 + Number(s) }, was = await clock()
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
-    await page.waitForTimeout(400)
+    for (let i = 0; i < 100 && await clock() - was < 1.88; i++) await page.waitForTimeout(50)
+    await page.waitForTimeout(400)   // nothing is to come: the lap does not play on from there, and the page does not move
     const on2 = await clock()
     expect(Math.abs(on2 - was - 2) < 0.12 && await up() === 0, `two seconds on: from ${was} to ${on2}, the page at ${await up()}`)
     step('corner by corner')
@@ -186,7 +190,7 @@ export default {
       await has(page, 'Note at', 'after a note was added the focus is not where the next is written')
     }
     step('taken out')
-    await enter(page, on('button', 'Take the note out').last())
+    await enter(page, on('button', /^Take the note out/).last())
     await says(page, 'Taken out: 1 note left')
     step('asked where to begin')
     await enter(page, on('button', /^Send review/))
@@ -198,6 +202,29 @@ export default {
     await on('button', 'Delete your review').waitFor()
     await says(page, 'Sent to ')
     await until(page, () => document.activeElement !== document.body && (document.activeElement?.ariaLabel || document.activeElement?.textContent.trim()), 'after the review was sent the focus is on nothing that says its name')
+  } },
+  /** On a wide window the end of the form stands still at its foot: what has the focus is never under it (SRV-105: a note was taken out unseen). */
+  'review-in-sight': { as: { viewport: { width: 1280, height: 800 } }, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=chicane_moth#/review/rq-s9')
+    const note = page.getByRole('textbox', { name: /^Note at/ }), wrong = []
+    await enter(page, on('button', 'All corners'))
+    for (const text of ['Brake later', 'And off sooner']) {
+      await note.focus()
+      await page.keyboard.type(text)
+      await enter(page, on('button', /^Add note/))
+      await until(page, () => /^Note at/.test(document.activeElement?.ariaLabel) && !document.activeElement.value, 'the note is not added')
+      step('the field again')
+      for (const key of [null, ...Array(10).fill('Tab'), 'End', ...Array(10).fill('Shift+Tab')]) {
+        // The last stop of the page, and from there back: Tab leaves it for the browser's own.
+        if (key === 'End') { await page.locator('.rw :is(button, input, textarea):not(:disabled)').last().focus(); continue }
+        if (key) await page.keyboard.press(key)
+        const under = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const e = document.activeElement, r = e.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); done(e === document.body ? 'nothing' : (o && (e.contains(o) || o.contains(e))) ? '' : `"${(e.ariaLabel ?? e.textContent).trim().slice(0, 40)}"`) })))
+        if (under === '"nothing"' || under === 'nothing') { const last = await page.evaluate(() => window.__last?.isConnected && window.__last === [...document.querySelectorAll('main :is(button, input, select, textarea, a[href]):not(:disabled)')].filter((e) => e.checkVisibility() && e.tabIndex >= 0).at(-1)); if (last) continue }
+        await page.evaluate(() => { window.__last = document.activeElement })
+        if (under) wrong.push(`${key ?? 'after the note was added'}: the focus is out of sight, on ${under}`)
+      }
+    }
+    expect(!wrong.length, [...new Set(wrong)].join('\n        '))
   } },
   'my-day-by-keys': { as: { viewport: { width: 390, height: 844 } }, walk: async ({ page, go, on, step }) => {
     await listens(page)
