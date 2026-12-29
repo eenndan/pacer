@@ -35,3 +35,5 @@
 - Web: the time a film still takes never goes up while it is made.
 - Web: a lap at a track where nobody else has one is marked as no record.
 - Web: on a phone the time at the head of a recording says that it is your best lap's.
+- Web: a recording's chart draws every lap at the same place of the track. A lap could look quicker
+  in a corner where it lost time.

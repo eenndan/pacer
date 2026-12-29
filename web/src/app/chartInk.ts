@@ -141,7 +141,7 @@ function before(v: Chart): void {
   if (!s || !p) return
   if (!v.secondary && !v.delta) {
     const own = keep(s, `o${p.n}`, () => ownDelta(s, p.n))
-    if (own) v.delta = { dist: own, deltaS: own, speed: own }
+    if (own) v.delta = { dist: own, deltaS: own, speed: own, own: own.map((_, i) => (i / (own.length - 1)) * p.distanceM) }
   }
   v.floor = Math.min(0, ...(line(v, s) ?? []))
 }
@@ -226,7 +226,7 @@ function after(v: Chart): void {
     ctx.setLineDash([5, 4])
     ctx.beginPath()
     const own = v.unit ? bestLap(s)! : p // on the time axis the ideal lies along the fastest lap's clock (Session.ideal_delta_to_best)
-    low.forEach((d, i) => ctx.lineTo(v.xPx((i / (low.length - 1)) * own.distanceM, own), v.dPx(d)))
+    low.forEach((d, i) => ctx.lineTo(v.xPx((v.unit ? (i / (low.length - 1)) * own.distanceM : v.delta!.own[i]!) - zero(s, own), own), v.dPx(d)))
     ctx.stroke()
     ctx.restore()
     cv.dataset.ideal = low[low.length - 1]!.toFixed(3)

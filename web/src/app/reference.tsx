@@ -96,7 +96,7 @@ function curve(x: CrossRef, n: number): LapDelta | null {
   if (!c || deltaToRef(x, n, 0) === null) return null
   const N = 400, dist = new Float64Array(N), deltaS = new Float64Array(N), g = { j: 0 }, total = c.dist[c.dist.length - 1]!
   for (let i = 0; i < N; i++) deltaS[i] = deltaToRef(x, n, interpAt((dist[i] = (i / (N - 1)) * total), c.dist, c.elapsed, g))!
-  return { dist, deltaS, speed: new Float64Array(N) }
+  return { dist, deltaS, speed: new Float64Array(N), own: dist }
 }
 
 function overChart(c: SpeedChartView): () => void {
@@ -106,6 +106,7 @@ function overChart(c: SpeedChartView): () => void {
     const own = v.session === s || v.session === drawn?.s
     if (own) v.session = s
     onRef = null
+    c.other = null
     const x = own && !compare ? got?.x : undefined, d = x && a !== null ? curve(x, a) : null
     was.call(c, a, b, compare)
     if (!x || !d) return
@@ -115,6 +116,9 @@ function overChart(c: SpeedChartView): () => void {
     v.compare = true
     v.neutral = gapNeutral(x, a!)
     v.delta = d
+    // its metre at the same place of this lap, from this one's first fix (SRV-100)
+    const r = refCurves(x, a!), first = cols(x.primary, x.primary.laps.find((l) => l.n === a)!)!.dist[1]!, g = { j: 0 }
+    c.other = r && ((m) => interpAt(m, r.dist, r.own, g) - first)
     onRef = x
     c.rebuild()
   }

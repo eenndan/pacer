@@ -80,10 +80,8 @@ export function gainSigns(s: Session, a: number, b: number): Gain | null {
   const best = bestLap(s), bc = best && cols(s, best)
   if (!best || !bc || a === b) return null
   const on = (n: number) => {
-    const lap = lapOf(s, n), c = lap && cols(s, lap), d = lapDelta(s, n, best.n)
-    if (!lap || !c || !d) return null
-    const w = lap !== best && s.corners?.refLapN === best.n && lap.warpToBest && lap.warpToBest.best.length > 2 ? lap.warpToBest : null
-    return { delta: d.deltaS, v: d.speed, d: w ? interp(d.dist, w.best, w.lap) : DELTA_S_GRID.map((f) => f * last(c.dist)) }
+    const d = lapDelta(s, n, best.n)
+    return d && { delta: d.deltaS, v: d.speed, d: d.own }
   }
   const A = on(a), B = on(b)
   if (!A || !B) return null
