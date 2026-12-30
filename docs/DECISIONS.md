@@ -1213,6 +1213,8 @@ SRV-99, quick with 20,000 drivers ([many-drivers.md](research/many-drivers.md) h
 | SRV-104.48 | Keeping a corner of a track nobody named | it is kept, on the card "My track", as the recording's first page does | default applied 2026-12-29 | It was refused, with nothing to press |
 | SRV-104.49 | The sentence over the list of losses | gone; a clip and a sample's text take the list's first row | default applied 2026-12-29 | It was the fourth place that said the same |
 | SRV-104.50 | The first press on Compare | one's own best, where the last recording's is not it; else the best before it | default applied 2026-12-29 | The last run was held against an earlier lap of itself |
+| SRV-104.51 | The next session's card of a track nobody named | one for each such track, "My track" and "My track 2", told apart by where they lie (to some 100 m, kept in this browser and in one's backup) | default applied 2026-12-29 | Two of them shared the three places of one card |
+| SRV-104.52 | The box on the picture, on a phone, where there is something to do on one's own lap | it says that, "Out of C3: get on the throttle sooner", with a ring at that corner on the small track; not above the map | default applied 2026-12-29 | Read after 21 s and not 33, in a trial of three versions; above the map it was 2 s sooner the first time, and took the player's buttons out of sight |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

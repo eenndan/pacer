@@ -9,6 +9,7 @@ import { Icon } from '../kit/Icon'
 import type { Studio } from './store'
 import { nameIn, nameOf } from './names'
 import { elsewhere, gapOf, lapMs } from './say'
+import { sayIn } from './lit'
 import { alongAt } from './toTry'
 import { partLevel } from './types'
 import { type Item, first, goTo, isThird, shown } from './walk'
@@ -20,6 +21,8 @@ interface Most { name: string; most: string; says: string; /** What it leads to;
 function mostOf(st: Studio): Most | null {
   const { answer, focus } = st.s, usual = shown(st), x = answer && focus ? first(answer, focus, usual) : null
   if (!x || !answer) return null
+  const now = !usual && document.querySelector('.cs-phone') ? sayIn(answer, st.s) : null
+  if (now) return { it: now.it, name: '', most: now.says, says: `${hundredths(now.it.ms)} s lost` }
   // Lost alike all round the lap, no part of it is where the most is: the same is said under the films (SRV-104.34).
   if (!usual && (x.ms > 0 ? alongAt(answer, focus, 0) : alongAt(answer, 0, focus))) { const me = nameIn(st.s.slots, st.s.slots[focus]!); return { it: null, name: 'all along the lap', most: `${me} ${x.ms > 0 ? 'lose' : 'win'}${me === 'You' ? '' : 's'}`, says: `${hundredths(gapOf(answer, focus))} s` } }
   // Who, too: "Most lost: C8, 0.20 s, won back" was understood by none of five (SRV-104.23).
@@ -60,8 +63,8 @@ export default function Arrive({ st }: { st: Studio }) {
         st.set({ names: true })
         stage.append(line)
         // All of it is the way there: pressed beside its sign, the films only stopped (two of two).
-        const it = m.it, words = <span><b>{m.most} {m.name.replace(/^The /, 'the ')}</b> <span class="tnum">{m.says}</span></span>
-        render(it ? <button type="button" aria-label={`${m.most} ${m.name}, ${m.says}. Watch it`} onClick={() => { end(); goTo(st, it) }}>{words}<i><Icon name="play" size={16} fill /><span>Watch it</span></i></button> : <p>{words}</p>, line)
+        const it = m.it, words = <span><b>{`${m.most} ${m.name.replace(/^The /, 'the ')}`.trim()}</b> <span class="tnum">{m.says}</span></span>
+        render(it ? <button type="button" aria-label={`${`${m.most} ${m.name}`.trim()}, ${m.says}. Watch it`} onClick={() => { end(); goTo(st, it) }}>{words}<i><Icon name="play" size={16} fill /><span>Watch it</span></i></button> : <p>{words}</p>, line)
       }
       // A film that is on its way is waited for, not the map in its place.
       if (pair.some((i) => { const m = slots[i]?.post.media; return m && m.state !== 'failed' && !m.video }) || [...films].some((v) => v.readyState < 1)) return
