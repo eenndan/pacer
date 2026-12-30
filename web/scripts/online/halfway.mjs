@@ -141,9 +141,10 @@ try {
       return dead && /circle\/known|account\/state|social\/unread|more\/(kept|requests)\//.test(r.request().url()) ? r.abort() : r.continue()
     })
     await page.goto(`${BASE}/#/compare`)
-    const said = await until(() => byHand.isVisible(), 20_000), there = said && await until(async () => !(await byHand.count()) && await page.locator('.cv-hero').isVisible(), 25_000)
+    // That it says so meanwhile is no condition: it asks again all the while, and may have it before there was anything to say.
+    const there = await until(async () => cut, 20_000) && await until(async () => !dead && !(await byHand.count()) && await page.locator('.cv-hero').isVisible(), 45_000)
     if (!there) bad++
-    console.log(`${there ? 'ok  ' : 'FAIL'} Compare asks again by itself for what did not come${there ? '' : cut ? said ? ': it waits for a press' : ': it did not say that it is not there' : ' (it was not asked)'}`)
+    console.log(`${there ? 'ok  ' : 'FAIL'} Compare asks again by itself for what did not come${there ? '' : cut ? await byHand.count() ? ': it waits for a press' : ': it is not there' : ' (it was not asked)'}`)
     await ctx.close()
   }
   // The corners of a lap are worked out beside the page, by a file of its own. Where that did not come twice they were left out for good, on a phone without a word (red on main, 29 December: 19 of 83 words).
