@@ -22,7 +22,7 @@ export interface Drive {
 }
 export interface Seen { k: number; cx: number; cy: number }
 /** `follow`: 0 the whole lap, 1 with the karts. `u`: how large words and karts are, 1 on a page. */
-export interface DriveLook { follow: number; u: number; /** Parts of the height kept free over the whole lap and under it. */ head: number; foot: number; /** Where the whole lap is drawn small while the camera is with the karts. */ inset?: Box | null; /** Of the parts: the one chosen. */ lit?: readonly [number, number] | null
+export interface DriveLook { /** The corner to drive otherwise, on the small map: a fraction of the lap. */ mark?: number | null; follow: number; u: number; /** Parts of the height kept free over the whole lap and under it. */ head: number; foot: number; /** Where the whole lap is drawn small while the camera is with the karts. */ inset?: Box | null; /** Of the parts: the one chosen. */ lit?: readonly [number, number] | null
   /** Where each lap is, when they were started together elsewhere than at the line. */ at?: readonly number[] | null
   /** The camera keeps to its own way, however far apart the karts are: something is drawn on what it shows. */ held?: boolean
   /** So many times nearer: a picture with nothing drawn on it need not keep to the 16:9. */ near?: number }
@@ -117,7 +117,7 @@ export function paintDrive(c: Ctx, r: Box, d: Drive, f: number, look: DriveLook)
   // Two at one place stand side by side, so that both are seen; the road has room.
   if (at.length === 2) { const [a, b] = at as [typeof at[0], typeof at[0]], near = Math.hypot(a[0] - b[0], a[1] - b[1]), by = Math.max(0, 0.62 * long - near) / 2, s = (b[0] - a[0]) * a[3] - (b[1] - a[1]) * a[2] >= 0 ? 1 : -1; if (by) { a[0] -= s * by * a[3]; a[1] += s * by * a[2]; b[0] += s * by * a[3]; b[1] -= s * by * a[2] } }
   for (let i = d.laps.length - 1; i >= 0; i--) kart(c, at[i]!, long, d.laps[i]!)
-  if (look.inset && follow > 0.5) small(c, look.inset, d, f, u, (follow - 0.5) * 2, look.at)
+  if (look.inset && follow > 0.5) small(c, look.inset, d, f, u, (follow - 0.5) * 2, look.at, look.mark)
   c.restore()
   return v
 }
@@ -177,7 +177,7 @@ function kart(c: Ctx, [x, y, dx, dy]: readonly [number, number, number, number],
   c.restore()
 }
 /** The whole lap, and where they are on it. */
-function small(c: Ctx, r: Box, d: Drive, f: number, u: number, alpha: number, at?: readonly number[] | null): void {
+function small(c: Ctx, r: Box, d: Drive, f: number, u: number, alpha: number, at?: readonly number[] | null, mark?: number | null): void {
   const pad = 9 * u, v: Seen = { k: Math.min((r.w - 2 * pad) / d.all.w, (r.h - 2 * pad) / d.all.h), cx: d.all.x + d.all.w / 2, cy: d.all.y + d.all.h / 2 }, l = d.laps[0]!
   c.globalAlpha = alpha
   c.fillStyle = 'rgba(11, 11, 13, 0.8)'
@@ -185,6 +185,7 @@ function small(c: Ctx, r: Box, d: Drive, f: number, u: number, alpha: number, at
   c.beginPath()
   l.x.forEach((x, i) => { const p = toBox(r, v, x, l.y[i]!); if (i) c.lineTo(...p); else c.moveTo(...p) })
   c.strokeStyle = '#8b8d97'; c.lineWidth = 2.5 * u; c.stroke()
+  if (mark != null) { const [x, y] = toBox(r, v, ...put(l, mark)); c.beginPath(); c.arc(x, y, 9 * u, 0, 7); c.strokeStyle = '#ffd60a'; c.lineWidth = 2.5 * u; c.stroke() }
   for (let i = d.laps.length - 1; i >= 0; i--) { const q = d.laps[i]!, [x, y] = toBox(r, v, ...put(q, whereIs(d, i, f, at))); c.beginPath(); c.arc(x, y, 4.5 * u, 0, 7); c.fillStyle = q.ink; c.fill(); c.strokeStyle = '#0b0b0d'; c.lineWidth = 1.5 * u; c.stroke() }
   c.globalAlpha = 1
 }

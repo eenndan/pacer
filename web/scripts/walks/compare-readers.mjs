@@ -223,7 +223,7 @@ export default {
       expect(says.test(b) && sure.test(small) && at.y + at.height <= film.y + 1, `first it says: ${b} | ${small}, at ${Math.round(at.y)}, the films at ${Math.round(film.y)}`)
       // Every other figure of seconds on the first screen says of what it is.
       const [gap, most] = await Promise.all([page.locator('.cmp-stage > .cmp-delta').innerText(), page.locator('.cs-most > button > span').innerText()])
-      expect(/so far/.test(gap) && /^You lose most in C\d+ with the way out\s+\d\.\d\d s, (but win more elsewhere|and win about as much elsewhere|and are \d\.\d\d s behind over the lap)$/.test(most), `on the film: ${gap} | ${most}`)
+      expect(/so far/.test(gap) && /^In C\d+: [a-z].*\s+\d\.\d\d s lost$/.test(most), `on the film: ${gap} | ${most}`)
     }
     step('in a post')
     await page.goto('about:blank')
