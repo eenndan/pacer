@@ -28,7 +28,7 @@ import { PlaceStrip } from '../place/PlaceStrip'
 import { ReactionBar } from '../place/ReactionBar'
 import { composeHref } from '../analyses/compose'
 import { boardNear } from '../boards/places'
-import type { BoardNear } from '../boards/rows'
+import type { BareNear } from '../boards/rows'
 import { gistAt } from '../community/api/places'
 import { api } from './api'
 import { within } from '../place/within'
@@ -103,7 +103,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
-  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
+  const board = useAsync(async (): Promise<BareNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id, bare: true }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
   const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(() => cameToTalk(props.id)), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)

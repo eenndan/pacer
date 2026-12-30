@@ -48,7 +48,7 @@ function Ask(props: { lap?: string; vs?: string; to?: string; corners?: number[]
   useEffect(() => { if (!props.to) void readMine().then(async (all) => { const u = all.find((q) => !q.offered)?.to.users?.[0]; if (!u || touched.current || !(await api.user(u.handle)).user) return; if (!touched.current) { first.current = u.handle; call(u.name); setWhom('drivers'); pick([u.handle]) } }).catch(() => {}) }, [])
   // A friend out of a file is asked by one (WEB-287).
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map())
-  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
+  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name]))), () => {}) }, [])
   // Against the nearest quicker lap to learn from, unless another was given.
   useEffect(() => {
     if (!lap) return

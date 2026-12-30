@@ -47,7 +47,7 @@ async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
   if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
   await limit(c, 'profile', 60, 36e5)
   // Only what the draft names is written: two halves changed at once are both kept.
-  const n = await c.run(sql`UPDATE users SET handle = ${handle}, name = ${name}, fresh = 0
+  const n = await c.run(sql`UPDATE users SET handle = ${handle}, named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, fresh = 0
     ${d.bio === undefined ? sql`` : sql`, bio = ${words(d.bio, 160)}`} ${d.kart === undefined ? sql`` : sql`, kart = ${words(d.kart, KART_MAX) || null}`} ${d.avatarSeed === undefined ? sql`` : sql`, avatar_seed = ${Math.trunc(seed)}`}
     ${d.homeTrackId === undefined ? sql`` : sql`, home_track_id = ${home}`} ${d.vehicleClass === undefined ? sql`` : sql`, vehicle_class = ${cls}`}
     WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.handle = ${handle} AND o.id <> ${c.who})`)
@@ -83,7 +83,7 @@ export const social = {
 
 /** Signs in; the session this browser had before ends with it. With a browser the account was never signed in with, its address is told (SRV-98). `fresh`: an account nobody has given a name yet. */
 async function enter(c: Ctx, id: string, value: { fresh: boolean }, how?: { at: number; narrow?: boolean }): Promise<WithCookie> {
-  const b = await know(c, id), set = await begin(c, id, { ...how, known: b.hash })
+  const b = await know(c, id), set = await begin(c, id, { ...how, known: b.hash, instead: c.who === id ? c.session : null })
   // Who shows once more that it is them is there already.
   if (!b.had && !value.fresh && (c.shut ?? c).who !== id) c.later(tellNew(c, id))
   if (c.session) await leaveLine(c, [c.session])

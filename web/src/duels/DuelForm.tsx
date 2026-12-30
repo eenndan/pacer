@@ -13,7 +13,7 @@ import { went } from '../social/went'
 import type { User, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
 import { to } from '../social/routes'
-import { lineOf } from '../social/ui'
+import { Failed, lineOf } from '../social/ui'
 import { FORMATS } from './words'
 import Choices from '../friends/Choices'
 import { whoSaid } from '../social/quicker'
@@ -24,15 +24,16 @@ export interface DuelStart { handle?: string; trackId?: string; vehicleClass?: V
 function Form(props: DuelStart & { close: () => void }) {
   const [who, setWho] = useState<{ user: User; line: string }[] | null>(null), [handle, pick] = useState(props.handle), [text, type] = useState('')
   const [places, setPlaces] = useState<Ground[] | null>(null), [at, setAt] = useState(0), [format, setFormat] = useState<DuelFormat>(props.format ?? 'best'), [days, setDays] = useState(String(props.days ?? 7))
-  const [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null), [out, setOut] = useState(false), key = useMemo(() => crypto.randomUUID(), [])
+  const [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null), [out, setOut] = useState(false), key = useMemo(() => crypto.randomUUID(), []), [lost, lose] = useState<string | null>(null), [again, retry] = useState(0)
   useEffect(() => {
+    lose(null)
     void (import.meta.env.VITE_ONLINE && props.handle ? reader({ handle: props.handle, all: true }) : reader()).then((r) => {
       setOut(!r.me)
       const at = new Set(r.posts.filter((p) => p.author.id === r.id).map((p) => `${p.track.id}${p.vehicleClass}`)), met = (u: User) => r.posts.filter((p) => p.author.id === u.id && at.has(`${p.track.id}${p.vehicleClass}`)).length
       setWho(r.people.filter((u) => u.id !== r.id && r.sample(u.id) && !r.blocked(u.id)).map((user) => ({ user, n: met(user), f: r.follows(r.id, user.id) })).sort((a, b) => +b.f - +a.f || b.n - a.n)
         .map(({ user, n, f }) => ({ user, line: [user.vehicleClass, f ? 'following' : n ? 'drives where you do' : ''].filter(Boolean).join(' · ') })))
-    })
-  }, [])
+    }).catch((e) => lose(lineOf(e)))
+  }, [again])
   // Online there are more people than the page knows.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
     let off: (() => void) | undefined, on = true
@@ -42,7 +43,8 @@ function Form(props: DuelStart & { close: () => void }) {
   useEffect(() => {
     if (!handle) return
     setPlaces(null)
-    void grounds(handle).then((g) => { setPlaces(g); const i = g.findIndex((x) => x.trackId === props.trackId && (!props.vehicleClass || x.vehicleClass === props.vehicleClass)); setAt(Math.max(0, i)) })
+    say(null)
+    void grounds(handle).then((g) => { setPlaces(g); const i = g.findIndex((x) => x.trackId === props.trackId && (!props.vehicleClass || x.vehicleClass === props.vehicleClass)); setAt(Math.max(0, i)) }, (e) => say(lineOf(e)))
   }, [handle])
   const them = who?.find((w) => w.user.handle === handle)?.user, g = places?.[at], both = !!g && g.mineS !== null && g.theirsS !== null
   useEffect(() => { if (format === 'improved' && g && !both) setFormat('best') }, [g])
@@ -58,7 +60,7 @@ function Form(props: DuelStart & { close: () => void }) {
       went([d.to.user.name])
     } catch (e) { say(lineOf(e)); setBusy(false) }
   }
-  if (!who) return <div class="du-form"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
+  if (!who) return lost ? <Failed line={lost} retry={() => retry(again + 1)} /> : <div class="du-form"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
   if (!handle || !them) {
     const has = who.filter((w) => matches(`${w.user.name} ${w.user.handle}`, text))
     return (
@@ -79,7 +81,7 @@ function Form(props: DuelStart & { close: () => void }) {
           <b>{p.trackName}</b><small>{p.vehicleClass}</small>
           {p.mineS !== null && p.theirsS !== null ? <small>{whoSaid('you', them.name, p.mineS - p.theirsS, p.levelS ?? LEVEL_S)}</small> : <small class="du-none">{p.mineS === null ? <>They did <LapTime s={p.theirsS} /></> : 'They have no lap'}</small>}
         </button>
-      ))}</div> : <Skeleton h={92} />}
+      ))}</div> : error ? null : <Skeleton h={92} />}
       <h3>How it's won</h3>
       <div class="du-formats" role="radiogroup" aria-label="How it is won">{DUEL_FORMATS.map((f) => (
         <button key={f} type="button" role="radio" aria-checked={f === format} disabled={f === 'improved' && !both} onClick={() => setFormat(f)}><Icon name={FORMATS[f].icon} size={24} fill={f === format} /><span><b>{FORMATS[f].title}</b><small>{f === 'improved' && !both ? 'You both need a lap here first' : FORMATS[f].line}</small></span></button>

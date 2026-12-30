@@ -38,7 +38,7 @@ export interface OwnProps { i: number; n: number; leave?: () => void; /** Takes 
 type Others = NonNullable<Awaited<ReturnType<ReturnType<typeof othersOf>>>>
 export type Beside = Others[number] | Between
 
-const nextTo = async (mine: LapPost[]) => (await Promise.all(mine.map(async (m) => (await boardNear(m.track.id, { vehicleClass: m.vehicleClass }, { first: 1, timeS: m.lapTimeS }).catch(() => ({ rows: [] }))).rows.map(({ post: p }) => ({ p, m, by: p.lapTimeS - m.lapTimeS }))))).flat()
+const nextTo = async (mine: LapPost[]) => (await Promise.all(mine.map(async (m) => (await boardNear(m.track.id, { vehicleClass: m.vehicleClass }, { first: 1, timeS: m.lapTimeS, bare: true }).catch(() => ({ rows: [] }))).rows.map(({ post: p }) => ({ p, m, by: p.lapTimeS - m.lapTimeS }))))).flat()
 const KEPT_MS = 60_000
 let asked: { key: string; at: number; is: ReturnType<typeof nextTo> } | null = null
 /** So many boards a neighbour is looked for on: those the reader drove last. */
