@@ -1,5 +1,6 @@
 // Two laps racing on one map (WEB-221): both leave the line, or the start of a corner, together. The gap is read where the one behind is now. Nothing here
 // draws the page again while it runs: the dots are on a canvas of their own and the figures are written into their places.
+import { hundredths } from '../app/format'
 import { inWords } from '../kit/inWords'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, type Dot, viewOf } from '../compare/mapDraw'
@@ -67,7 +68,7 @@ export function RaceMap(props: { face: Face; users: readonly [Pick<User, 'name' 
     const p = Math.min(place(0, run.s), place(1, run.s)), d = atFraction(b.t, p) - at0[1]! - (atFraction(a.t, p) - at0[0]!), ahead = isLevel(d, near) /* as Compare says it: "0.01 s ahead" was read off two dots that lie side by side */ ? null : d > 0 ? 0 : 1
     // No sign beside a name: "You +0.48" was asked whether that is good, beside a lead of 0.693 (SRV-97.6). On the way it is so far; at the end the figure the page has, not a second one.
     const { end } = props, done = run.s >= whole - 0.01, s = done && end ? end.s : -d, close = done && !!end?.at && isLevel(s, end.level), by = close ? null : done && end ? (s ? (s < 0 ? 0 : 1) : null) : ahead
-    gap.current.textContent = by === null ? (close ? `Too close for GPS to tell ${end!.at}` : done ? 'The same time' : 'Level so far') : `${props.names[by]} ${done ? (end?.at ? `${Math.abs(s).toFixed(2)}\u00a0s quicker ${end.at}` : thanSaid(-Math.abs(s), end?.level)) : `${Math.abs(d).toFixed(2)}\u00a0s ahead so far`}`
+    gap.current.textContent = by === null ? (close ? `Too close for GPS to tell ${end!.at}` : done ? 'The same time' : 'Level so far') : `${props.names[by]} ${done ? (end?.at ? `${hundredths(Math.round(1000 * s))}\u00a0s quicker ${end.at}` : thanSaid(-Math.abs(s), end?.level)) : `${hundredths(Math.round(1000 * d))}\u00a0s ahead so far`}`
     gap.current.className = `du-gap tnum ${by === null ? '' : `s${by}`}`
   }
   const now = useRef(show)

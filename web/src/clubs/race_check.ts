@@ -1,6 +1,6 @@
 // tsx src/clubs/race_check.ts: who came where on a race day, and what is read out of a list (SRV-98).
 import assert from 'node:assert/strict'
-import { besides, blank, changed, fixOps, FIXED, heatsOf, movedOn, oddOnes, otherwise, STOOD, doubles, joined, moved, strays, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
+import { besides, blank, cameOn, changed, fixOps, FIXED, heatsOf, movedOn, oddOnes, otherwise, STOOD, doubles, joined, moved, strays, kartAt, dayOf, driverId, goodOp, heatOf, kartOf, linesOf, msOf, opsOf, otherNames, sinceFinal, step, tidy, type Race, type RaceOp } from './race'
 
 assert.deepEqual(['43.512', '43,5', '1:03.250', '1.03.25', '61.2', '43', '1:73.2', '0.4', '12:3', 'x'].map(msOf), [43512, 43500, 63250, 63250, 61200, null, null, null, null, null])
 assert.deepEqual(['7', '#07', '12a', '0', '', 'a b', '1234567'].map(kartOf), ['7', '7', '12A', '0', null, null, null])
@@ -73,6 +73,8 @@ assert.deepEqual([cols('1;12;Hana;43.512;-\n2;8;Milo;44.105;0.593'), col('1;12;H
 assert.deepEqual(col('1 12 Hana 43.512\n2 8 Milo 44.105 0.593\n3 7 Bo 44.2 0.7')[0], ['12 Hana 43512'])
 assert.deepEqual([one('12 Hana DNS 43.5'), cols('12 Hana - 43.5\n8 Milo 44.1')], ['bad', null])
 assert.deepEqual([one('12\tAda dq\t43.5'), one('12 Ada nc 43.5'), one('12 Kim Nt\n8 Bo dns')], ['12|Ada dq|43500', '12|Ada nc|43500', '12|Kim Nt|0 8|Bo dns|0'])   // names, too
+// Of heats on one surface alone, the best against the first.
+assert.deepEqual([[[1, 38412, 'Dry'], [2, 37650, 'Dry'], [3, 37120, 'Dry']], [[1, 38412, 'Wet'], [2, 37650, 'Dry']], [[1, 37120, 'Dry'], [2, 38412, 'Dry']], [[2, 38412, 'Dry']], []].map((x) => cameOn(x.map(([heat, ms, is]) => ({ heat: heat as number, ms: ms as number, is: is as 'Dry' })))), ['1.292 s quicker in heat 3 than in heat 1', '', '', '', ''])
 
 {
 // A timekeeper's list that comes again, put right (SRV-98): the wrong time was the quicker one, and won under every list that was to correct it; and a time that is in the list no more was not spoken of at all.
