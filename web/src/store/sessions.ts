@@ -66,6 +66,8 @@ export interface SessionRecord {
   startLine?: [number, number, number, number, 0 | 1]
   /** SRV-100: the laps that the driver left out (Session.out). */
   out?: number[]
+  /** When any of these lines was last set, ms: another tab may have set them since (SRV-97.39). */
+  linesAt?: number
   /** WEB-179: the lines last set on it, whichever of its chapters were open then (the desktop's sidecar.py): on the Earth, as another set of
    *  chapters has another local frame. `by` is the frame they were set in: opened in that one, the fields above are the same lines. No start: it
    *  was never moved. Never shared: it says where. */
@@ -152,6 +154,7 @@ export const hasHandles = (r: SessionRecord): boolean => !!r.dir || r.chapters.e
 
 /** Most recent first. An empty list where IndexedDB is unavailable (private windows, old browsers). */
 export async function listSessions(): Promise<SessionRecord[]> {
+  await settleLines()
   try {
     const all = await getAll<SessionRecord>('sessions')
     return all.sort((a, b) => b.savedAt - a.savedAt)
@@ -171,7 +174,7 @@ export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due |
  *  cutting the laps, the page closed before they came.
  *  SRV-100: `alone`: there are no files to scan, so km/h have to do. */
 export const loadCached = (id: string, alone = false): Promise<CachedSession | undefined> =>
-  Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c?.session.track.name && r?.track && (c.session.track.name = r.track), c)), () => undefined)
+  settleLines().then(() => Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c?.session.track.name && r?.track && (c.session.track.name = r.track), c)), () => undefined))
 
 export function setCount(n: number): void {
   try {
@@ -345,10 +348,38 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
 const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was.earth ? { earth: { ...was.earth, by: frameOf(s) } } : {})
 /** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
  *  the library read off the old ones goes). */
-export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+/** Sector lines that were drawn and are not in the record yet: in the very moment, for what the record asks first is dropped with the page. By record; there for some tenths of a second (SRV-97.39). */
+const DRAWN = 'pacer.lines'
+interface Drawn { at: number; lines: NonNullable<SessionRecord['sectorLines']>; frame: [number, number, number] }
+const drawn = (): Record<string, Drawn> => { try { return JSON.parse(localStorage.getItem(DRAWN) ?? '{}') as Record<string, Drawn> } catch { return {} } }
+const hold = (id: string, d: Drawn | null): void => { const { [id]: _, ...rest } = drawn(), all = d ? { ...rest, [id]: d } : rest; try { if (Object.keys(all).length) localStorage.setItem(DRAWN, JSON.stringify(all)); else localStorage.removeItem(DRAWN) } catch { /* storage off or full: the record has it in a moment */ } }
+/** Answers with what takes them off again. */
+export function holdLines(session: Session, chapters: ChapterFile[], at: number): () => void {
+  const first = wholeOf(chapters)[0]?.file, id = first && sessionId(session.key, first)
+  if (!id) return () => {}
+  hold(id, { at, lines: session.sectorLines ?? [], frame: frameOf(session) })
+  return () => { if (drawn()[id]?.at === at) hold(id, null) }
+}
+/** What a page that went left there, into the record; the kept Session has none of its own then, and is given them as a fresh one is (`storedSectors`), its times with them. */
+async function settleLines(): Promise<void> {
+  const all = Object.entries(drawn())
+  if (!all.length) return
+  try { await change(['sessions', 'cache'], [['sessions', null]], (recs: SessionRecord[]) => all.flatMap(([id, d]): Write[] => {
+    const was = recs.find((r) => r.id === id)
+    if (!was || (was.linesAt ?? 0) >= d.at || JSON.stringify(was.sectorLines ?? []) === JSON.stringify(d.lines)) return []
+    return [{ store: 'sessions', put: { ...was, sectorLines: d.lines, sectorFrame: d.frame, linesAt: d.at, ...(was.earth ? { earth: { ...was.earth, by: d.frame } } : {}) } }, { store: 'cache', edit: [id, (c: CachedSession) => ({ ...c, session: { ...c.session, sectorLines: undefined } })] }]
+  })) } catch (e) { return console.warn('[recent] lines not taken over:', e) }
+  for (const [id, d] of all) if (drawn()[id]?.at === d.at) hold(id, null)
+}
+/** Whether these are other lines than the record's: opened again, a recording is written with the ones it has. */
+const isOther = (s: Session, was: SessionRecord): boolean => JSON.stringify([s.sectorLines ?? [], s.track.fitted ? startOf(s) : null]) !== JSON.stringify([was.sectorLines ?? [], s.track.fitted ? was.startLine ?? null : null])
+const elsewhere = (): never => { throw new Elsewhere() }
+/** `known`: when this tab last set or read them. Throws `Elsewhere`, and keeps nothing, where another tab set them after that. */
+export class Elsewhere extends Error {}
+export const saveLines = async (session: Session, chapters: ChapterFile[], known = Infinity, now = Date.now()): Promise<{ id: string; date: number } | void> => {
   chapters = wholeOf(chapters)
   const sum = await sumOf(session)
-  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], out: session.out, ...(session.track.fitted || session.out || was.out ? { ...(session.track.fitted ? { startLine: startOf(session) } : {}), ...lapsOf(session), sum, lib: undefined, ...((session.rules ?? 0) > (was.rules ?? 0) ? { rules: session.rules!, stale: 1 as const } : {}) } : {}) }))
+  return saveSet(session, chapters, (was) => ({ ...(!isOther(session, was) ? {} : (was.linesAt ?? 0) > known ? elsewhere() : { linesAt: now }), ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], out: session.out, ...(session.track.fitted || session.out || was.out ? { ...(session.track.fitted ? { startLine: startOf(session) } : {}), ...lapsOf(session), sum, lib: undefined, ...((session.rules ?? 0) > (was.rules ?? 0) ? { rules: session.rules!, stale: 1 as const } : {}) } : {}) }))
 }
 
 /** SRV-100: it was read again by the rules of today: its laps, and what the driver set on it where that lies now. */
@@ -404,6 +435,7 @@ export async function outOf(session: Session, chapters: ChapterFile[]): Promise<
 export async function storedSectors(session: Session, chapters: ChapterFile[], alone = false): Promise<StoredLines | null> {
   const first = wholeOf(chapters)[0]?.file
   if (!first || session.sectorLines) return null
+  await settleLines()
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   if (!alone && await earthOf(session, chapters)) return null   // Sectors.tsx puts those on
   const f = rec?.sectorFrame, now = frameOf(session), own = session.track.sectors, out = rec?.out?.length && rec.chapters.length === wholeOf(chapters).length ? rec.out : undefined

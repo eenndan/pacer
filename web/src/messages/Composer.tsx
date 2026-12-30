@@ -51,8 +51,11 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   // Typed, or sent, on another device meanwhile (SRV-18); not under the hand of who types here.
   if (import.meta.env.VITE_ONLINE) useEffect(() => {
     const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== props.thread || (document.activeElement === field.current && touched.current /* the caret stands there from the start */)) return; const t = typedIn(props.thread); re.current = t?.re; if (!t?.re) answer(null); write(t?.text ?? ''); attach(t?.ref ?? null) }
+    // An older half that was read only now, under what is being typed: before it, and nothing written over (online/mine.ts).
+    const more = (e: Event) => { const { id, text: half, ref: its } = (e as CustomEvent<{ id: string; text: string; ref?: Attach }>).detail; if (id !== props.thread) return; write((now) => `${half}\n${now}`); if (its) attach(its) }
     addEventListener('pacer-typed', on)
-    return () => removeEventListener('pacer-typed', on)
+    addEventListener('pacer-typed-more', more)
+    return () => { removeEventListener('pacer-typed', on); removeEventListener('pacer-typed-more', more) }
   }, [props.thread])
   // What is attached, as it will be seen; its corners once they are known.
   useEffect(() => {

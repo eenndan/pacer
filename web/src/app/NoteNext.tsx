@@ -7,25 +7,26 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { FULL, WORDS } from '../store/card'
-import { noted, noteNext } from './keepNext'
+import { noted, noteNext, Written } from './keepNext'
 import './noteNext.css'
 
 function Note({ s, close }: { s: Session; close: () => void }) {
-  const all = s.corners?.list ?? [], [n, set] = useState(all[0]?.n ?? 0), [words, write] = useState(''), [busy, hold] = useState(false), [had, know] = useState<Awaited<ReturnType<typeof noted>>>(new Map())
+  const all = s.corners?.list ?? [], [n, set] = useState(all[0]?.n ?? 0), [words, write] = useState(''), [busy, hold] = useState(false), [had, know] = useState<Awaited<ReturnType<typeof noted>>>(new Map()), [other, tell] = useState('')
   // A note there is already stands in the field, and is changed there: an empty one wrote over it without a word. One for the drive that is over is only shown: new words went into the middle of it (SRV-97.25).
   const now = (m: typeof had, k: number): string => { const x = m.get(k); return x && !x.old ? x.words : '' }
   useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || now(m, n)) }).catch((e) => console.warn('[note]', e)) }, [])
-  const go = (to: number): void => { if (!words.trim() || words === now(had, n)) write(now(had, to)); set(to) }
+  const go = (to: number): void => { tell(''); if (!words.trim() || words === now(had, n)) write(now(had, to)); set(to) }
   const keep = async (e: Event): Promise<void> => {
     e.preventDefault()
     if (!words.trim() || busy) return
     hold(true)
     try {
-      const name = await noteNext(s, n, words.trim())
+      const name = await noteNext(s, n, words.trim(), other || (had.get(n)?.words ?? ''))
       close()
       toast('Kept. Home shows it for your next session', { ms: 8000, action: { label: 'See it', run: () => { document.querySelector<HTMLElement>('dialog.debrief .db-x')?.click(); location.hash = to.card(name) } } })
     } catch (x) {
       hold(false)
+      if (x instanceof Written) return tell(x.words)
       if ((x as Error).message !== FULL) console.error(x)
       toast((x as Error).message === FULL ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
@@ -34,6 +35,7 @@ function Note({ s, close }: { s: Session; close: () => void }) {
     <form class="db-note" onSubmit={(e) => void keep(e)}>
       <div class="k-chips" role="group" aria-label="Which corner">{all.map((c) => <Chip key={c.n} on={c.n === n} label={`Corner ${c.n}`} onClick={() => go(c.n)}>C{c.n}</Chip>)}</div>
       <textarea aria-label={`What to do in corner ${n}`} placeholder={had.get(n)?.old ? `Last time: ${had.get(n)!.words}` : 'What to do there, such as: brake later'} maxLength={WORDS} rows={3} value={words} onInput={(e) => write(e.currentTarget.value)} />
+      {other ? <p class="k-meta" role="alert">You wrote this for C{n} before: “{other}”. Press again to put the new words in its place.</p> : null}
       <button type="submit" class="k-btn primary big wide" disabled={!words.trim() || busy}>Keep it for next time</button>
     </form>
   )

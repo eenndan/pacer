@@ -22,6 +22,9 @@ function same(key: string, v: string | null): boolean {
   const [a, b] = [was, v].map((x) => JSON.parse(x) as { at: number; since: number | null })
   return a!.since === b!.since && b!.at - a!.at < AGO_MS
 }
+/** Half messages typed here before the shelf had been read: an older half of the same one may lie there, from a tab that was closed or another device, and was written over by the first letter (SRV-97.39). */
+let isRead = false
+const early = new Set<string>()
 async function keep(c: Kind, id: string, v: string | null): Promise<void> {
   const key = `${c} ${id}`
   if (!who()) return
@@ -34,6 +37,7 @@ function wrote(s: Storage, k: string, v: string | null): void {
   if (!k.startsWith(PRE) || isClearing()) return
   const id = k.slice(PRE.length), c = kindOf(s, id, v)
   // Taken away, and nobody had heard of it.
+  if (c && !isRead && who() && id.startsWith('typed.')) { if (v !== null) early.add(id); return }
   if (c && !same(`${c} ${id}`, v) && !(v === null && !known.get(`${c} ${id}`))) void keep(c, id, v)
 }
 /** Somebody signed out, and the page is about to go: what it writes now would be the next person's (SRV-102). What goes by a person's id is theirs. So with a page of somebody whose session ran out, once another
@@ -82,13 +86,25 @@ async function take(names: readonly Kind[] = KINDS): Promise<void> {
     if (writing.has(key) || (known.has(key) && known.get(key) === f.v) || !fits(c, f)) continue
     if (c === 'my-drafts' && isSent(f.id, f.v)) continue   // `settle` sees to it
     const s = storeOf(c), k = PRE + f.id, had = known.has(key)
+    if (early.has(f.id)) { if (laid(f.id, f.v, s.getItem(k))) news.push(f.id); continue }
     known.set(key, f.v)
     // Another tab of this browser has laid it there already: this page has still to show it.
     if (s.getItem(k) === f.v && !had) continue
     try { if (f.v === null) drop.call(s, k); else set.call(s, k, f.v) } catch { continue }
     news.push(f.id)
   }
+  if (names.includes('my-drafts')) { isRead = true; for (const f of [...early]) { early.delete(f); await keep('my-drafts', f, sessionStorage.getItem(PRE + f)) } }
   if (news.length) await show(news)
+}
+/** The older half before what was typed since. The field has to be told: whoever types there is not shown what comes from elsewhere. */
+function laid(id: string, was: string | null, now: string | null): boolean {
+  if (!was || was === now) return false
+  if (!now) { set.call(sessionStorage, PRE + id, was); return true }
+  const [a, b] = [was, now].map((x) => JSON.parse(x) as { text: string; ref?: unknown; re?: string })
+  if (b!.text.includes(a!.text.trim())) return false
+  set.call(sessionStorage, PRE + id, JSON.stringify({ ...a, ...b, text: `${a!.text}\n${b!.text}` }))
+  dispatchEvent(new CustomEvent('pacer-typed-more', { detail: { id: id.slice(6), text: a!.text, ref: b!.ref ? undefined : a!.ref } }))
+  return false
 }
 /** What is here and not on the shelf, once the server has said all it has: chosen before there was an account, or in this browser alone. */
 async function give(id: string): Promise<void> {
@@ -105,5 +121,5 @@ async function give(id: string): Promise<void> {
 let given = ''
 onDown((id) => { const first = given !== id; given = id; void settle(id).then(() => (first ? give(id) : undefined)).catch(oops) })
 onKept((names) => { const some = KINDS.filter((k) => names.includes(k)); if (some.length) void take(some).catch(oops) })
-onWho((id) => { known.clear(); wentAs.clear(); given = ''; if (id) void take().catch(oops) })
+onWho((id) => { known.clear(); wentAs.clear(); early.clear(); isRead = false; given = ''; if (id) void take().catch(oops) })
 void take().catch(oops)

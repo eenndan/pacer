@@ -20,6 +20,7 @@ function read(): Prefs {
 export function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
   const [now, set] = useState(read)
   return [now, (p) => {
+    kept = null   // another tab may have set another of them since
     set((kept = { ...read(), ...p }))
     try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch { /* no storage: until the page is left */ }
   }]

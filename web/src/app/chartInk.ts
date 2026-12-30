@@ -105,7 +105,8 @@ export type Mark = 'ideal' | 'brakes' | 'band'
 const KEPT = 'pacer.chart'
 /** What the reader has on; kept in this browser. */
 const on: Record<Mark, boolean> = { ideal: false, brakes: true, band: false }
-try { Object.assign(on, JSON.parse(localStorage.getItem(KEPT) ?? '{}')) } catch { /* as they are */ }
+const look = (): Partial<typeof on> => { try { return JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Partial<typeof on> } catch { return {} /* as they are */ } }
+Object.assign(on, look())
 const BAND_PX = 30, NO_BAND = 'No brake or throttle here: it needs the g-meter, which comes a moment after the laps'
 export const BAND_TIP = 'Brake/Throttle (ESTIMATED): a pedal-style trace under the speed, from the rate at which the GPS speed changes: Pacer has no pedal sensors. ' +
   'It fills down while braking and up while on power. Not measured.'
@@ -123,7 +124,7 @@ export function marksNow(): Record<Mark, { on: boolean; why: string }> | null {
 }
 export function toggle(m: Mark): void {
   on[m] = !on[m]
-  try { localStorage.setItem(KEPT, JSON.stringify(on)) } catch { /* not kept */ }
+  try { localStorage.setItem(KEPT, JSON.stringify({ ...on, ...look() /* another tab's */, [m]: on[m] })) } catch { /* not kept */ }
   redraw()
   if (m === 'brakes') mapNow()?.rebuild()
 }
