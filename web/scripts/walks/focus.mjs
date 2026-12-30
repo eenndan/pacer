@@ -205,7 +205,7 @@ export default {
   'the-keys-after-a-choice': { as: {}, walk: async ({ page, go, on, step }) => {
     const press = async (b) => { await b.waitFor(); await b.focus(); await page.keyboard.press('Enter') }, sheet = page.locator('dialog[open]:not(.going)')
     /** They come to it, and are there still a while later. */
-    const at = async (f, why) => { await until(page, f, why, null, 6000); await page.waitForTimeout(400); expect(await page.evaluate(f), `${why}: they were taken from it again`) }   // nothing is to come
+    const at = async (f, why) => { await until(page, f, why, null, 6000); await page.waitForTimeout(400); expect(await page.evaluate(f), `${why}: they were taken from it again`) }   // nothing is to come: they are on it, and stay
     const compare = async () => { await page.goto('about:blank'); await go('?social-as=apex_otter#/compare/s156/s1'); await on('button', /Mika Marrow.*0:31\.749/).first().waitFor() }
     step('a sheet from a sheet, shut')
     await compare()
