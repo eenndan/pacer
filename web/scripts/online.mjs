@@ -35,9 +35,12 @@ const WALKS = {
   badline: { s: 40, bare: true },
   badlines: { s: 438, bare: true, of: 'badline', args: ['--all'] },
   calls: { s: 30 },
+  phone: { s: 40, own: true },
   better: { s: 30 },
   club: { s: 30 },
   spared: { s: 105, alone: true },
+  stopped: { s: 100, quick: true, bare: true },
+  'stopped-all': { s: 460, bare: true, of: 'stopped', args: ['--all'] },
   watchline: { s: 45 },
   went: { s: 35 },
   beside: { s: 30 },
@@ -104,7 +107,7 @@ const WALKS = {
 /** What is no walk to be run by itself, and why. */
 const NOT = {
   drifted: 'made-up laps, for others', line: 'a slow line, for others', front: 'HTTP/2 before a local server, for others',
-  quick: 'measures; it holds nothing', oldphone: 'measures one whole way through the app', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', waits: 'measures from the press to what one came for', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own', updates: 'by hand, with the commit an older server is at', 'updates-lap': 'the same', oldserver: 'that server, for the two',
+  quick: 'measures; it holds nothing', sent: 'measures what is sent, of a store of 20,000', oldphone: 'measures one whole way through the app', press: 'measures; its --check wants a server that quick.mjs has filled', scroll: 'the same', waits: 'measures from the press to what one came for', spent: 'measures what an evening reads of a store of 20,000 drivers, and checks nothing', visit: 'counts; it holds nothing', real: 'by hand, on a recording of one’s own', updates: 'by hand, with the commit an older server is at', 'updates-lap': 'the same', oldserver: 'that server, for the two',
 }
 const QUICK_S = 60, isQuick = (w) => w.s <= QUICK_S || !!w.quick, PATIENCE = 4   // a walk that takes so many times its own time hangs
 /** Seconds of longer walks a pull request takes with it: on three machines, two at a time, under two minutes more. With 500 `together` would not have been among those of #1702.

@@ -6,6 +6,7 @@ import { failed } from '../src/social/ui'
 import { toast } from '../src/kit/toast'
 import { Icon } from '../src/kit/Icon'
 import { ask } from './wire'
+import { Phone } from './phone'
 import '../src/social/settings.css'
 import './bell.css'
 
@@ -16,9 +17,10 @@ export function Bell(props: { p: UserProfile; set: (p: UserProfile) => void }) {
     wait(true)
     try { set(await ask<UserProfile>('more/ties/bell', [p.user.handle, on])); toast(on ? `Activity tells you when ${name} shares laps` : `No more word of ${name}'s laps. You still follow ${name}`) } catch (e) { toast(failed(e), { bad: true }); set({ ...p }) } finally { wait(false) }
   }
-  return (
+  return <>
     <div class="st-tick pf-bell"><Icon name={p.bell ? 'bell-ringing' : 'bell'} size={20} fill={!!p.bell} /><label>
-      <input type="checkbox" role="switch" checked={!!p.bell} disabled={busy} onChange={(e) => void press(e.currentTarget.checked)} /><span>Tell me of new laps<small>In Activity, at most once a day. Not on your phone</small></span>
+      <input type="checkbox" role="switch" checked={!!p.bell} disabled={busy} onChange={(e) => void press(e.currentTarget.checked)} /><span>Tell me of new laps<small>In Activity, at most once a day</small></span>
     </label></div>
-  )
+    {p.bell ? <Phone on="pf-bell" /> : null}
+  </>
 }

@@ -136,5 +136,5 @@ export function openCollect(postId: string): void {
   void api.me().then((me) => {
     if (!me) return void (location.hash = '#/me')
     void openSheet({ title: 'Add to a collection' }, (close) => <Pick postId={postId} handle={me.handle} close={close} />)
-  })
+  }).catch((e) => toast(failed(e), { bad: true }))
 }
