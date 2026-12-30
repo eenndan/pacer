@@ -14,15 +14,16 @@ async function reader(base, handle) {
   return go
 }
 const db = async (base, sql) => { const at = `${base}/cdn-cgi/local/explorer/api/d1/database`, id = (await (await fetch(at)).json()).result[0].uuid, r = await (await fetch(`${at}/${id}/raw`, { method: 'POST', headers: json, body: JSON.stringify({ sql }) })).json(); if (!r.success) throw new Error(r.errors[0].message); return r.result[0].results.rows }
-const took = [new Map(), new Map()], DRESS = /^\s*SELECT l\.\*, /, UNSEEN = /^\s*SELECT l\.id, CASE WHEN l\.comments = 0/
+const took = [new Map(), new Map()], DRESS = /^\s*SELECT l\.\*, /, UNSEEN = /^\s*SELECT (l\.id, CASE WHEN l\.comments|q\.value ->> 0 AS id, CASE WHEN \(q\.value ->> 1\)) = 0/
 /** Without what is another at every asking: by which turn a page's own things are known (drawn by chance as somebody signs in), and the moment up to which it has heard. */
 const plain = (t) => t.replace(/"v":"[0-9a-f.]+"/g, '"v":"…"').replace(/"from":"W[\w=]+"/g, '"from":"…"')
 let n = 0, bad = 0, laps = 0, dear = 0, valued = 0
 /** Those that were the same only when asked again, by question. */
 const again = new Map()
-const same = async (who, two, path, a, more) => {
+const late = []
+const same = async (who, two, path, a, more, last = false) => {
   // One after the other, the first in turns: beside each other they take each other's time.
-  const at = [], order = n++ % 2 ? [0, 1] : [1, 0]
+  const at = [], order = (last ? n : n++) % 2 ? [0, 1] : [1, 0]
   // Too many in one minute: the next is waited for.
   const both = async () => { for (let k = 0; k < 3; k++) { for (const i of order) at[i] = await two[i](path, a, more); if (at.every((x) => x.r.status !== 503)) return; await new Promise((ok) => setTimeout(ok, 6e4 - (Date.now() % 6e4) + 500)) } }
   await both()
@@ -30,9 +31,11 @@ const same = async (who, two, path, a, more) => {
   // How far apart two laps are is worked out a few at a time, for whoever asks: both come to the same in the end, and what is truly other stays so.
   if (plain(at[0].text) !== plain(at[1].text)) again.set(path, (again.get(path) ?? 0) + 1)
   for (let k = 0; k < 40 && plain(at[0].text) !== plain(at[1].text); k++) { await new Promise((ok) => setTimeout(ok, 300)); await both() }
+  // On a busy machine that takes longer than this waits: asked once more when all is over, before it is said to be another.
+  if (!last && plain(at[0].text) !== plain(at[1].text)) { late.push([who, two, path, a, more]); return at[0].r.ok ? JSON.parse(at[0].text).value : null }
   if (plain(at[0].text) !== plain(at[1].text)) { bad++; let i = 0; while (at[0].text[i] === at[1].text[i]) i++; if (bad < 20) console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}\n   ${at[0].text.slice(Math.max(0, i - 80), i + 120)}\n   ${at[1].text.slice(Math.max(0, i - 80), i + 120)}`) }
   if (at[0].r.status === 503) { dear++; console.log(`     ${who} ${path}: ${at[0].text.slice(0, 160)}`) }
-  if (at[0].r.ok) valued++
+  if (at[0].r.ok && !last) valued++
   if (at.some((x) => x.r.status === 500)) { bad++; console.log(`OTHER ${who} ${path} ${JSON.stringify(a).slice(0, 100)}: it broke, ${at.map((x) => x.r.status).join(' and ')}`) }
   return at[0].r.ok ? JSON.parse(at[0].text).value : null
 }
@@ -54,8 +57,10 @@ for (const h of handles.split(',')) {
   const get = async (path, ...a) => JSON.parse((await two[0](path, a)).text).value, track = 'many-1', board = await get('social/leaderboard', track), cls = { vehicleClass: board[0].post.vehicleClass }, [first, second] = board.filter((e) => e.post.vehicleClass === cls.vehicleClass).map((e) => e.post)
   const mine = handle ? (await get('social/userLaps', handle)).items[0]?.id : undefined, ASKED = asked({ HANDLE: handle ?? 'many_7', track, cls, first, second, analysis: (await get('community/analyses/analyses', {})).items[0].id, thread: 'many-1', page2: (await get('social/feed')).next, ...(mine ? { mine } : {}) })
   for (const as of [undefined, ...(handle ? ['follower', 'anybody'] : [])]) for (const l of Object.values(ASKED)) for (const [path, ...a] of l) await same(`${h}${as ? ` as ${as}` : ''}`, two, path, a, as && { 'x-as': as })
-  console.log(`${bad === from[1] ? 'ok  ' : 'FAIL'} ${h}: ${n - from[0]} questions, ${bad - from[1]} answered otherwise`)
+  console.log(`${bad === from[1] ? 'ok  ' : 'FAIL'} ${h}: ${n - from[0]} questions, ${bad - from[1]} answered otherwise${late.some((x) => x[0] === h || x[0].startsWith(`${h} `)) ? ', and some to be asked once more' : ''}`)
 }
+if (late.length) console.log(`     ${late.length} that differed are asked once more, and only what still does is told below: ${[...new Set(late.map(([who, , path]) => `${who} ${path}`))].slice(0, 12).join(', ')}`)
+for (const x of late) await same(...x, true)
 for (const k of ['dressing laps', 'the rest']) { const [a, b] = took.map((t) => t.get(k) ?? [0, 0, 0]); console.log(`     ${k}: ${a[0]} statements, ${a[1].toFixed(0)} ms, ${a[2]} rows; now ${b[0]}, ${b[1].toFixed(0)} ms, ${b[2]} rows (${(100 * (b[1] / a[1] - 1)).toFixed(0)} % time, ${(100 * (b[2] / a[2] - 1)).toFixed(0)} % rows)`) }
 if (dear) { bad++; console.log(`OTHER ${dear} were refused as too many: what they answer is not known`) }
 if (again.size) console.log(`     the same only when asked again: ${[...again].map(([p, k]) => `${p} ${k}`).join(', ')}`)

@@ -1,5 +1,6 @@
 // Me > Settings (WEB-216): how it looks and counts, who sees what (Privacy.tsx), what is kept here and how to take it along, and the one
 // place that says in full that everything stays in this browser and that the others are samples.
+import { Phone } from './phone'
 import { wholeOf } from '../store/sessions'
 import { useEffect, useState } from 'preact/hooks'
 import { hasMph } from '../analysis/mph'
@@ -146,7 +147,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
           <div class="st-tick wide-only"><Icon name="video-camera" size={22} /><SmallVideo /></div>
           {/* A phone has none (SRV-101). */}{matchMedia('(any-hover: hover)').matches ? <div class="st-tick"><Icon name="keyboard" size={22} /><LetterKeys /></div> : null}
         </Group>
-        {me ? <Group id="st-news" title="Activity"><Away /><Parts /></Group> : null}
+        {me ? <Group id="st-news" title="Activity"><Away /><Parts /><Phone bare /></Group> : null}
         {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}
         <Kept />
         <Group id="st-app" title="About">
