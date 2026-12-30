@@ -39,7 +39,7 @@
 ### Fixed
 - Laps driven the other way round are no longer in one list with the rest, nor one best of both.
 - "Your laps got slower towards the end" is said only where they did, and not of an uneven driver.
-- A camera whose clock is ahead of today no longer keeps later drives from being a personal best.
+- A camera whose clock is months ahead no longer keeps later drives from being a personal best.
 - Two karts' files with the same names, chosen together, are two recordings: never one lap table of
   both, and never one of them gone without a word. The other is a press away.
 - A lap with a stop in the pits is named on the first page; its number was missing without a word.

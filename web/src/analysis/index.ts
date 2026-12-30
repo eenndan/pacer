@@ -205,8 +205,9 @@ function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
   }
 }
 
-/** A day and a half: nowhere on earth is it later than that. And before the first GoPro with GPS (2016) a receiver has lost count of its weeks. */
-const AHEAD_MS = 1.5 * 864e5, FIRST_MS = Date.UTC(2016, 0)
+/** Sixty days: a recording's clock comes from the satellites, and the one of the computer may be the one that is behind. By a day and a half every good recording on such a computer had no day, and stood beside no last time. And before the first GoPro with GPS
+ *  (2016) a receiver has lost count of its weeks. */
+const AHEAD_MS = 60 * 864e5, FIRST_MS = Date.UTC(2016, 0)
 /** SRV-103: a usual lap is the middle one of those that are like the best, `like`, where the day changed (alike.ts); null: of all. */
 function usualOf(like: readonly number[] | null, out: readonly Lap[]): Session['summary'] {
   const all = summarize(out), of = like && summarize(out.filter((l) => like.includes(l.n - 1)))

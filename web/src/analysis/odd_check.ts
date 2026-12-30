@@ -25,7 +25,7 @@ const SAYS: [RegExp, RegExp][] = [
   [/another road for/, /From lap 10 on you took another road at one place(, and were about [\d.]+ s slower)?\. Corners and advice are from laps \d to 8 alone\./],
   [/a shower/, /In laps (7|8) to 1[34] you were about [\d.]+ s slower a lap, as in a shower\. Corners and advice are from laps \d to [67] and 1[45] to 19 alone\./],
   [/three roads/, /From lap 10 on you took another road at one place.*From lap 1[789] on you took another road at one place/], [/and then rain/, /From lap 10 on you took another road at one place.*From lap 1[56] on you were about [\d.]+ s slower a lap, as when it rains/],
-  [/a year on/, /The clock in this recording says \d+ January 2028, which cannot be\. It is kept under the day of its file\./],
+  [/a year on/, /The clock in this recording says \d+ January 2028: by the clock of this device that is still to come\. It is kept under the day of its file\./],
   [/bridge/, /GPS drops out at one place in every lap/], [/formation|red flag/, /is not counted: you stopped for (35 seconds|10 minutes)\./],
 ]
 const DAY = /Corners and advice are from|other way round/, n = { right: 0, wrong: 0, silent: 0, calm: 0 }, bad: string[] = []
@@ -59,6 +59,11 @@ for (const [name, legs] of Object.entries(TRACKS)) for (const [what, as, on] of 
   const { session: s, analysis } = analyzeDetailed(recorded(driveOf(circuitOf(legs), 6, { pace: 1, brake: 1, lineM: 1, swingM: 1.5, ...as }, 16), 6, Object.assign({ gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }, on) as never), core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true })
   analysis.late?.()
   same([s.days, s.holed, s.laps.filter((l) => l.back).length], [undefined, undefined, 0], `${name}, ${what}`)
+}
+// The second visit of somebody whose computer is behind, by four days and by a month, has its day all the same, and so its place beside the last time (online walk nextdrive); a year does not, nor does a receiver that lost its weeks.
+for (const [days, day] of [[4, true], [30, true], [366, false], [-1024 * 7, false], [-300, true]] as const) {
+  const raw = recorded(driveOf(circuitOf(TRACKS.club), 6, { pace: 1, brake: 1, lineM: 1 }, 4), 6, { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }), { session: s, analysis } = analyzeDetailed(raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true, now: 1.8e12 - days * 864e5 })
+  same([!!{ ...s, ...analysis.late?.() }.stats?.report?.wall, !s.wrongClock], [day, day], `a clock ${days} days ahead`)
 }
 // By hand.
 same([[3, 7, 11], [2, 3, 5, 6, 7, 8], [8, 9], [4], [1, 3, 5, 7, 9, 11]].map(lapsOf), ['laps 3, 7 and 11', 'laps 2, 3 and 5 to 8', 'laps 8 and 9', 'lap 4', '6 laps'], 'laps by their numbers')

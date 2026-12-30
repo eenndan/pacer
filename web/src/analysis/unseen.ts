@@ -111,8 +111,10 @@ export function daySays(s: Pick<Session, 'laps' | 'days'>): { says: string; othe
   out.push({ says: `${what} Corners and advice are from ${lapsOf(of)} alone.`, others: rest.length === 1 ? rest[0]! : [] })
   return out
 }
+/** No GoPro had GPS before. */
+const CAMERA_MS = Date.UTC(2016, 0)
 /** Its day cannot be the one that its clock says. */
-export const clockSays = (s: Pick<Session, 'wrongClock'>): string[] => (s.wrongClock ? [`The clock in this recording says ${new Date(s.wrongClock).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}, which cannot be. It is kept under the day of its file.`] : [])
+export const clockSays = (s: Pick<Session, 'wrongClock'>): string[] => (s.wrongClock ? [`The clock in this recording says ${new Date(s.wrongClock).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}${s.wrongClock < CAMERA_MS ? ', which cannot be' : ': by the clock of this device that is still to come'}. It is kept under the day of its file.`] : [])
 const up = (t: string): string => t[0]!.toUpperCase() + t.slice(1)
 
 const longestHoleS = (s: Pick<Session, 't'>, l: Lap): number => { let max = 0; for (let i = l.startIdx + 1; i <= l.endIdx; i++) max = Math.max(max, s.t[i]! - s.t[i - 1]!); return max }
