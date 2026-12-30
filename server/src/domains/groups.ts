@@ -24,7 +24,7 @@ import { tell } from '../live'
 import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack, othersOf } from '../tracks'
-import { daysAt, posts } from './groups/posts'
+import { daysAt, nextFor, posts } from './groups/posts'
 import { races } from './groups/races'
 import type { SocialPart, Table } from './table'
 
@@ -237,10 +237,12 @@ export const social = {
         sql`INSERT OR IGNORE INTO club_was (club_id, user_id, joined_at, left_at) SELECT club_id, user_id, joined_at, left_at FROM club_members WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NOT NULL`,
         // Out of `clubs`: the last one may have left meanwhile, and the club with them.
         sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL, quiet_at = NULL WHERE left_at IS NOT NULL`,
+        nextFor(c, r.id),
       ] : [sql`UPDATE club_members SET left_at = ${c.now} WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NULL`,
         // Who helped on a race day and comes back does not by that alone type again (SRV-98).
         sql`UPDATE race_hands SET off = 1 WHERE user_id = ${me.id} AND off = 0 AND race_id IN (SELECT id FROM races WHERE club_id = ${r.id})`])
       tell(c, await membersOf(c, r.id), { names: ['clubs'] })
+      if (on) tell(c, [me.id], { names: ['activity'] })
     }
     const now = await orNull(c, r.id)
     if (on && !now) throw lost('That club')
@@ -250,7 +252,7 @@ export const social = {
     const r = await mineToRun(c, id), d = fields<ClubDraft>(edit), name = d.name === undefined ? r.name : nameOf(d.name), about = d.about === undefined ? r.about : aboutOf(d.about)
     // A home track that is not there any more is no reason to refuse the rest.
     const home = d.homeTrackId === undefined ? (r.t_name === null ? null : r.home_track_id) : d.homeTrackId === null ? null : await trackThere(c, d.homeTrackId)
-    if (!(await c.run(sql`UPDATE clubs SET name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
+    if (!(await c.run(sql`UPDATE clubs SET named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
       await clubRow(c, r.id)
       throw taken(name)
     }

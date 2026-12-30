@@ -4,4 +4,4 @@ import { ask } from './wire'
 
 type Own = typeof own
 export const boardPage: Own['boardPage'] = (trackId, filters, cursor) => ask('more/boards/board', [trackId, filters, cursor])
-export const boardNear: Own['boardNear'] = (trackId, filters, what) => ask('more/boards/near', [trackId, filters, what])
+export const boardNear: Own['boardNear'] = (trackId: unknown, filters: unknown, what: unknown) => ask('more/boards/near', [trackId, filters, what])
