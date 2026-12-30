@@ -69,6 +69,7 @@ export const LATER = {
   'Somebody hands in another driver\'s lap as their own': 'staff takes it down', 'Somebody takes another\'s name on a race day': 'the name goes with who left', 'Somebody who helps on a race day strikes out times': 'every helper can, and it can be taken back', 'A helper\'s times that reach the server after the third day': 'refused', 'A collection of laps for two chosen people': 'not yet', 'Is it noted who opened a collection': 'no',
   'May whoever has a club\'s link see when it drives next': 'in part', 'What stays in a browser somebody signed out of': 'their own recordings', 'How long can what one has read be read without a line': 'a week', 'Who may take a name out of a race\'s results': 'whoever drove takes out their own', 'Films in a newer format': 'no',
   'Rules in plain words': 'whoever keeps order decides each time', 'Should Pacer notice when somebody who was shut out comes back': 'no',
+  'When does the corner of the week turn': 'at midnight in London, for everybody',
 }
 /** The number of each choice, as the list has them today: [number, how its row begins]. */
 export const numbers = (list) => [...list.matchAll(/^\| \*\*(\d+)\. ([^*]+)/gm)].map((m) => [Number(m[1]), m[2]])
