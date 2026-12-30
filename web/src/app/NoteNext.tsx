@@ -14,7 +14,9 @@ function Note({ s, close }: { s: Session; close: () => void }) {
   const all = s.corners?.list ?? [], [n, set] = useState(all[0]?.n ?? 0), [words, write] = useState(''), [busy, hold] = useState(false), [had, know] = useState<Awaited<ReturnType<typeof noted>>>(new Map()), [other, tell] = useState('')
   // A note there is already stands in the field, and is changed there: an empty one wrote over it without a word. One for the drive that is over is only shown: new words went into the middle of it (SRV-97.25).
   const now = (m: typeof had, k: number): string => { const x = m.get(k); return x && !x.old ? x.words : '' }
-  useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || now(m, n)) }).catch((e) => console.warn('[note]', e)) }, [])
+  useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || now(m, at.current)) }).catch((e) => console.warn('[note]', e)) }, [])
+  const at = useRef(n)
+  at.current = n   // chosen while it was being read, another corner's note came into its field
   // What there was here, once it has stood in the field or under it since this corner was chosen: not what was only read, behind words that stood there already (SRV-97.39).
   const seen = useRef(''), is = had.get(n)
   if (is && (words === is.words || (is.old && !words))) seen.current = is.words

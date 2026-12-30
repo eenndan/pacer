@@ -93,6 +93,7 @@ async function take(names: readonly Kind[] = KINDS): Promise<void> {
     if (writing.has(key) || (last.get(key) ?? 0) > from || (known.has(key) && known.get(key) === f.v) || !fits(c, f)) continue
     if (c === 'my-drafts' && isSent(f.id, f.v)) continue   // `settle` sees to it
     const s = storeOf(c), k = PRE + f.id, had = known.has(key)
+    if (early.has(f.id) && s.getItem(k) === f.v) { early.delete(f.id); known.set(key, f.v); continue }   // as it lies there: sent up once more it would be the newest
     if (early.has(f.id)) { if (laid(f.id, f.v, s.getItem(k))) news.push(f.id); continue }
     known.set(key, f.v)
     // Another tab of this browser has laid it there already: this page has still to show it.
