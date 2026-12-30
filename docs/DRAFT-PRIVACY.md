@@ -3,7 +3,7 @@
 > **This is a draft. No lawyer has read it, and it is not in use.** It is on no page of the app and nobody has agreed to it. It was written from the program as it was on 2026-12-29 and read against it by somebody else (SRV-102), so what it says of the program is meant to be true; whether it is enough by law is for somebody qualified in the country concerned.
 > `web/scripts/texts_check.mjs` holds the figures against the code, and that every table and column of the database was thought of. It cannot know whether a sentence is true: whoever changes what is kept, shown or deleted reads it again.
 
-**Before it is used**, take away everything above the line, and below it the notes in brackets that begin with "Draft", every ◇, and the hidden notes behind the figures (`<!--…-->`; from the copy that is published, not from this one). What both texts share has to be filled in with the same words.
+**How it becomes a page**: `npm run release -- check` fills in the places from the owner's answers, takes away everything above the line, the notes in brackets that begin with "Draft", the hidden notes behind the figures (`<!--…-->`) and what belongs to a setting that is off (◇), and the app shows it at `/privacy` ([DEPLOY.md](DEPLOY.md), step 6). Who publishes it elsewhere does the same by hand.
 
 **What only the owner can fill in.** Each stands in the text in double brackets. None is filled in here: this repository is public. "The sheet" is the file of a release, `.release/<name>.json` ([DEPLOY.md](DEPLOY.md), step 6).
 
@@ -24,7 +24,7 @@
 
 **True only if the owner does it**: that our own safety copy lies on an encrypted disk and is deleted after 30 days. No program does either.
 
-**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), and the films nobody watches (`FILMS_SMALL_AFTER`, `FILMS_COVER_AFTER`).
+**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), and the films nobody watches (its `filmsSmallAfter`, `filmsCoverAfter`). `server/scripts/sheet.mjs` knows them by their words, and stops at one it does not know.
 
 **For somebody qualified**: the reasons in law under "Why we may"; the contract with Cloudflare, a company in the United States, and what has to be said of that; whether a private person's postal address has to be public, or what may stand there instead; films and voices of people who did not agree, and names typed in on race days of people without an account; children: from which age no parent has to agree, how one would, whether a parent may post for a child, and whether a new lap may be public by default for the young; what stays after an account is closed; whether an assessment of the risks and a record of processing are needed; other languages.
 
@@ -159,4 +159,4 @@ You have to be at least [[AGE]] to have an account. We ask you to say so and can
 
 ## When this page changes
 
-You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day; signing in anew, which comes after <!--SESSION-->90 days at the latest, does not go on without. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.
+You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day. After <!--SESSION-->90 days at the latest you have to sign in anew, and that is not possible without agreeing. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.
