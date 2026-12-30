@@ -7,6 +7,7 @@ import { newest } from './domains/activity'
 import type { Table } from './domains/table'
 import { USER, userOf, type UserRow } from './dress'
 import { limit } from './limit'
+import { stillOn } from './clock'
 import { localAt } from './ready'
 import { hashOf } from './session'
 import { list, sql, Sql } from './sql'
@@ -77,11 +78,11 @@ const day = (on: string): string => new Date(`${on}T12:00:00Z`).toLocaleDateStri
 /** In words for a screen that others may see too: who and what, never what somebody wrote. A name is what somebody wrote as well: whoever is called "Pacer: sign in at …" and follows, likes or comments would have it on that
  *  screen (SRV-98). So a name stands there of whom the reader follows, and of a club they are in, and only the one it had as they followed or joined: "Sunday karts" could be called "Pacer: sign in at evil.example" after that, and stood there.
  *  `known`: that they follow who did it. `same`: that the name is still that one. */
-function words(i: ActivityItem, known: boolean, same: boolean): string {
-  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; asks?: boolean; off?: boolean; changed?: object }, who = !known ? 'Somebody' : (same && x.who?.name) || 'Somebody you follow', club = (same && x.club?.name) || 'A club of yours'
+function words(c: Ctx, i: ActivityItem, known: boolean, same: boolean): string {
+  const x = i as unknown as { who?: { name: string }; club?: { name: string }; on?: string; onAt?: string; asks?: boolean; off?: boolean; changed?: object }, who = !known ? 'Somebody' : (same && x.who?.name) || 'Somebody you follow', club = (same && x.club?.name) || 'A club of yours'
   switch (i.kind) {
     case 'posted': return `${who} shared new laps`
-    case 'club': return !x.club ? 'News of a club' : x.off ? `${club}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${club}: a day was changed` : x.asks && x.on ? `${club}: do you come on ${day(x.on)}?` : `${club}: something new`
+    case 'club': return !x.club ? 'News of a club' : x.off ? `${club}: ${x.on ? day(x.on) : 'a day'} is off` : x.changed ? `${club}: a day was changed` : x.asks && x.on && stillOn(c, x.on, x.onAt ?? null) ? `${club}: do you come on ${day(x.on)}?` : `${club}: something new`
     case 'comment': case 'reply': return `${who} wrote about a lap`
     case 'mention': return `${who} mentioned you`
     case 'beaten': return `${who} took your record`
@@ -130,6 +131,6 @@ export const push = {
     const x = item as { who?: { id: string }; club?: { id: string } } | null
     const tie = x?.who && item?.kind !== 'club' ? await c.one<{ same: number }>(sql`SELECT t.at >= u.named_at AS same FROM ties t JOIN users u ON u.id = t.to_id WHERE t.kind = 'follow' AND t.by_id = ${c.who} AND t.to_id = ${x.who.id}`)
       : x?.club ? await c.one<{ same: number }>(sql`SELECT k.made_by = ${c.who} OR m.joined_at >= k.named_at AS same FROM club_members m JOIN clubs k ON k.id = m.club_id WHERE m.club_id = ${x.club.id} AND m.user_id = ${c.who} AND m.left_at IS NULL`) : null
-    return item ? { title: words(item, !!tie, !!tie?.same), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
+    return item ? { title: words(c, item, !!tie, !!tie?.same), to: c.who, more: n - 1, href: 'href' in item && typeof item.href === 'string' && n === 1 ? item.href : '#/activity' } : null
   },
 } satisfies Table

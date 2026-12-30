@@ -16,7 +16,10 @@ await (await as()).ask('more/notices/tell', { where: 'Messages', why: `He is bac
 let all = await list(); await (await as()).ask('more/notices/tell', { where: `#/lap/${slip.id}`, why: 'My son is in it.', true: true }); ok('so does a lap that somebody without an account wrote about', (await of(slip.id)).first === true && (await of(slip.id)).kind === 'lap'); await db(`DELETE FROM reports WHERE about_id = '${slip.id}' AND words IS NOT NULL`)
 const firsts = all.all.filter((r) => r.first), place = (id) => all.all.findIndex((r) => r.aboutId === id)
 ok('a child, and what was told in words, stand before 31 that wait longer; the rest by how long they wait', place(copy.id) >= 0 && place(copy.id) < firsts.length && all.all.slice(0, firsts.length).every((r) => r.first) && place(`none-${run}-0`) >= firsts.length && place(`none-${run}-30`) < place(slip.id))
-ok('over all pages each once, and as many as it says', new Set(all.all.map((r) => r.key)).size === all.all.length && all.open.all === all.all.length && all.open.first === firsts.length, JSON.stringify([all.open, all.all.length, firsts.length]))
+// All there are, and what is tried beside this reports things meanwhile, between one page and the next: counted again until nobody did.
+const even = (x) => new Set(x.all.map((r) => r.key)).size === x.all.length && x.open.all === x.all.length && x.open.first === x.all.filter((r) => r.first).length
+let counted = all; for (let n = 0; n < 20 && !even(counted); n++) counted = await list()
+ok('over all pages each once, and as many as it says', even(counted))
 await db(`DELETE FROM reports WHERE id LIKE 'kp-${run}-%'`)
 
 // ---- what is known

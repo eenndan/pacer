@@ -64,10 +64,20 @@ const said = await Promise.all(['follower', 'anybody'].map(async (w) => (await l
 ok('nor is what those two said counted at a lap, signed in or out (SRV-99)', said.every((x) => x === 3), said.join())
 ok('whom they only muted others still read', f2.includes(h('quiet')) && n2.includes(h('quiet')))
 
-// ---- it costs what a real one costs, or a little more: each tie is looked up, and not all there are gone through
-const read = async (w, as_, path, ...args) => { const r = await w.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(as_ ? { 'X-As': as_ } : {}) }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) }); return JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((k, c) => k + c[0], 0) }
-const costs = await Promise.all([['social/user', user], ['social/post', laps.open.id], ['social/userFront', user], ['social/comments', laps.open.id], ['more/circle/known']].map(async ([p, ...a]) => [p, await read(still, null, p, ...a), await read(me, 'follower', p, ...a)]))
-ok('it reads no more than a few rows beside', costs.every(([, x, y]) => x > 0 && y <= 2 * x + 100)); console.log(`     ${costs.map((x) => x.join(' ')).join(', ')}`)
+// ---- it costs what it is about, and not what there is: each tie is looked up, and not all there are gone through
+// Asked with the people there are, and with a thousand strangers more who follow, mute and block one another and one of those the laps are about. (Who is shut out is read whole for a driver's page, by a real one too: most.mjs holds that.) It was an end in rows, twice a real one's and a hundred, and red by one
+// (SRV-99): how many a question reads goes by whether the record book of that track was worked out yet, by whoever asked or the clean-up of another try here, and by how many held the record there. The least of three is taken, for that may come between.
+const rowsOf = async (w, as_, path, ...args) => { const r = await w.go(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(as_ ? { 'X-As': as_ } : {}) }, body: JSON.stringify(Object.fromEntries(args.map((v, i) => [i, v]))) }); return JSON.parse(r.headers.get('x-cost') ?? '[]').reduce((k, c) => k + c[0], 0) }
+const COSTLY = [['social/user', user], ['social/post', laps.open.id], ['social/userFront', user], ['social/comments', laps.open.id], ['social/leaderboard', track], ['more/circle/known']]
+const read = async () => { const all = []; for (const as_ of ['follower', 'anybody']) for (const [p, ...a] of COSTLY) { const n = []; for (let k = 0; k < 3; k++) n.push(await rowsOf(me, as_, p, ...a)); all.push([`${p} as ${as_}`, Math.min(...n)]) } return all }
+await me.ask('social/recordBook', track)
+const few = await read(), many = 1000, theirs = `lok-many-${run}`, some = (kind, by, to, which = '1') => `INSERT INTO ties (kind, by_id, to_id, at) SELECT '${kind}', ${by}, ${to}, 1 FROM users u WHERE u.id LIKE '${theirs}-%' AND ${which}`
+await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${many}) SELECT '${theirs}-' || i, 'lokm' || i || '_${run}', 'Many', 1, 1 FROM s`)
+const palId = await id(pal), next = `(SELECT v.id FROM users v WHERE v.id > u.id AND v.id LIKE '${theirs}-%' ORDER BY v.id LIMIT 1)`
+for (const kind of ['follow', 'mute', 'block']) { await db(some(kind, 'u.id', `'${palId}'`)); await db(some(kind, 'u.id', next, `${next} IS NOT NULL`)) }
+const more = await read(), grew = more.filter(([, n], i) => !(few[i][1] > 0) || n > few[i][1] + 15)
+await db(`DELETE FROM users WHERE id LIKE '${theirs}-%'`)
+ok(`with ${many} people more and ${6 * many - 3} ties it reads the same`, !grew.length, grew.join('; ')); console.log(`     ${few.map(([p, n], i) => `${p} ${n}, ${more[i][1]}`).join('; ')}`)
 
 // ---- it does nothing
 const out = {}; new Function('out', readFileSync(new URL('../../src/methods.ts', import.meta.url), 'utf8').replace(/ as const/g, '').replace(/export const (\w+)/g, 'out.$1'))(out)

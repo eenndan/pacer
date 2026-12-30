@@ -52,6 +52,8 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 
 **Films and pictures.** If you share the video of a lap, it goes up with its sound, and faces, voices and number plates in it are there for whoever may see the lap. What a camera writes into the file besides, such as a place or a serial number, is wiped before anybody gets it; the same goes for voice messages. We do not look films through before they are shown. We keep when a film was last watched, and not by whom. *You are in one and did not agree? See "If you are in somebody else's film".*
 
+**Your clock.** With each question your browser says how many hours your clock is from the world's, so that a day ends for you at your own midnight. We do not keep it.
+
 **What you write and say.** Comments, messages, reviews, comparisons, stories, words on a track day, in a duel or in a club, and voice messages.
 
 **Whom you know here.** Whom you follow, muted, blocked, chose as a rival or look after, the clubs, days, challenges and duels you are in, whom you invited, what you liked, saved and reacted to.
