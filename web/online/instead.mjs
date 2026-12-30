@@ -237,13 +237,7 @@ export const WORDS = [
   ['social/openHero.tsx', "import './openHero.css'", "import './openHero.css'\nimport { Road } from '../../online/first'"],
   // ---- the line was away: what did not load comes by itself once it is back
   ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
-  ['social/ui.tsx', "import { fractionOf,", "import { useBack, waiting } from '../../online/offline'\nimport { fractionOf,"],
-  // A page whose own file hangs says so as one does whose question hangs: Compare stood there empty, and without a word (SRV-94). What comes in quietly, or under a drawing that stands there for it, is missed by nobody.
-  ['social/ui.tsx', "  if (error) return <Failed line=\"This page didn't load", "  const waits = !P && !error && !props.quiet && !props.hold\n  useEffect(() => (waits ? waiting() : undefined), [waits])\n  if (error) return <Failed line=\"This page didn't load"],
-  // The third question of "For you" without an answer: the list is asked for anew, as without the other two. Left out, those laps were so for good, also once the line was back (SRV-94). What the server refuses is left
-  // out as before; and so it is where the app was opened without a line and the others came out of this browser.
-  ['social/forYou.ts', "{ sort: 'pace' }).catch(() => none)", "{ sort: 'pace' }).catch((e: unknown) => { if (e instanceof NoAnswer && hasMet()) throw e; return none })"],
-  ['social/forYou.ts', "import { api } from './api'", "import { hasMet } from '../../online/offline'\nimport { NoAnswer } from '../../online/wire'\nimport { api } from './api'"],
+  ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],

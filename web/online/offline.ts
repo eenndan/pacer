@@ -20,7 +20,6 @@ export const isOut = (): boolean => out
 export const readMs = (): number => (out && old && !met ? 900 : 6000)
 /** The server has answered this opening of the app. */
 let met = false
-export const hasMet = (): boolean => met
 
 /** Something on the page came out of this browser. */
 let old = false, slow = 0, going = 0, sending = 0
