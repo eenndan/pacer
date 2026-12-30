@@ -24,7 +24,7 @@
 
 **True only if the owner does it**: that our own safety copy lies on an encrypted disk and is deleted after 30 days. No program does either.
 
-**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), and the films nobody watches (its `filmsSmallAfter`, `filmsCoverAfter`). `server/scripts/sheet.mjs` knows them by their words, and stops at one it does not know.
+**Goes with a setting**: what is marked ◇ is true only where that is on, and is taken out where it is off: Turnstile (the sheet's `turnstileSiteKey`), the films nobody watches (its `filmsSmallAfter`, `filmsCoverAfter`), and notices on a closed device (its `notices`, with the secret `PUSH_KEY`). `server/scripts/sheet.mjs` knows them by their words, and stops at one it does not know.
 
 **For somebody qualified**: the reasons in law under "Why we may"; the contract with Cloudflare, a company in the United States, and what has to be said of that; whether a private person's postal address has to be public, or what may stand there instead; films and voices of people who did not agree, and names typed in on race days of people without an account; children: from which age no parent has to agree, how one would, whether a parent may post for a child, and whether a new lap may be public by default for the young; what stays after an account is closed; whether an assessment of the risks and a record of processing are needed; other languages.
 
@@ -44,9 +44,9 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 
 ## What we keep
 
-**Your account.** Your e-mail address, the username and name you choose, and what you add to your page: a few words about you, your home track, class and kart. Your picture is drawn by the program; we ask for no photograph. That you accepted these texts, when, which wording, and that you said you are at least [[AGE]]. Your settings: who may see new laps, comment, publish comparisons with yours, and write to you.
+**Your account.** Your e-mail address, the username and name you choose and when you last changed the name, and what you add to your page: a few words about you, your home track, class and kart. Your picture is drawn by the program; we ask for no photograph. That you accepted these texts, when, which wording, and that you said you are at least [[AGE]]. Your settings: who may see new laps, comment, publish comparisons with yours, and write to you.
 
-**How you sign in.** There is no password. We send a code to your e-mail address, or you use a passkey; of a passkey we have the public half and its name, never your fingerprint or face. For each device you are signed in on: when you signed in, when it was last used, and what your browser says of itself (its name and version, and the kind of device). Whoever asks for a code leaves an e-mail address with us, also without an account.
+**How you sign in.** There is no password. We send a code to your e-mail address, or you use a passkey; of a passkey we have the public half and its name, never your fingerprint or face. For each device you are signed in on: when you signed in, when it was last used, and what your browser says of itself (its name and version, and the kind of device). Whoever asks for a code leaves an e-mail address with us, also without an account. ◇ Where you switched on notices on a device: the address its browser's maker gave for them, and when it was called and looked at last.
 
 **Your laps.** For each lap you share: its times, its line, speed and g-forces, how sure GPS is of it, the track's name and shape, the class, the weather, your words, and kart settings and weight if you type them in. If you post a whole session, the times of all its laps. The weight is seen by you alone unless you choose otherwise. **Your recording stays in your browser, and we do not send GPS coordinates**: the line is in metres from its own beginning. But the name and shape of the track, the film, and the day can tell people where you were and when. The day you drove is sent only if you switch it on; it is not shown on the lap, but whoever drove there that day finds the lap under that day.
 
@@ -83,6 +83,7 @@ Pacer lets you share laps you drove, look at other people's, compare them and ta
 - **Our staff** ([[STAFF]]): in the app they see what everybody sees, and what was reported, with who reported it. Beside a report they see since when both accounts are there, what was decided about that person before, whether most who report somebody are in the same club, and whether somebody else has the very same lap time or wrote the very same words. Of a conversation they see the one message that was reported. They cannot open your private laps or your other messages in the app.
 - **Whoever runs the server**, [[NAME]], can technically read everything in the database and the store of files, messages and private laps too: they are not locked against us. We do so only to mend something, or where the law asks for it.
 - **Cloudflare**, the company whose computers this runs on. It holds the data for us, [[WHERE]], sends our mails, and sees each request: the network address it comes from, the browser, and what was asked for. ◇ Before a code is sent, and before a report without an account, it checks that a person is asking (Turnstile); for that your browser loads something from Cloudflare.
+- ◇ **Whoever made your browser** (Google, Apple, Mozilla or Microsoft), only if you switch on notices on that device. We send them an empty message for it, so they learn that this device was called and when, not by whom or about what. We keep the address they gave your browser for that until you switch it off or sign out there.
 - **Authorities and courts**, where the law obliges us.
 
 Nobody else gets it from us. Apart from Cloudflare, the page loads nothing from other companies. What others have saved, copied or filmed from their screen we cannot fetch back.
@@ -100,6 +101,7 @@ Nobody else gets it from us. Apart from Cloudflare, the page loads nothing from 
 | A link to a track day | <!--DAY_LINK-->30 days |
 | News for you | <!--NEWS-->180 days |
 | Being signed in | <!--SESSION-->90 days after you signed in; then you sign in again. What we keep of it goes <!--SESSION-->90 days after your last visit |
+| ◇ That a device is told of news while Pacer is closed on it: the address its browser's maker gave for that, since when, and when it was called and looked at last | until you switch it off or sign out there, or that session ends |
 | That a browser was once signed in to your account, so that a new one can be told to you | <!--KNOWN-->400 days |
 | A code sent to an e-mail address | good for <!--CODE-->10 minutes, deleted <!--CODE_ROW-->1 day later |
 | Counts by network address | a day at the most |

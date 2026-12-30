@@ -8,7 +8,8 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
-import type { LapPost, LeaderboardEntry, User } from './contracts'
+import type { Placed } from '../boards/rows'
+import type { LapPost, User } from './contracts'
 import './lapMore.css'
 import { to } from './routes'
 import { Teachers } from './Teachers'
@@ -19,7 +20,7 @@ export const Section = (props: { title: string; end?: ComponentChildren; id?: st
 )
 
 /** Each driver stands there with their best: where that is another lap than this one it is said, and among how many (SRV-101). */
-export function Ranks(props: { post: LapPost; board: readonly LeaderboardEntry[]; total: number; me: User | null; isMine: boolean }) {
+export function Ranks(props: { post: LapPost; board: readonly Placed[]; total: number; me: User | null; isMine: boolean }) {
   const { post, board, me, total, isMine } = props, at = board.findIndex((e) => e.post.author.id === post.author.id), its = board[at], own = !post.source && !post.demo, few = own && post.visibility !== 'public', other = own && !few && its && its.post.id !== post.id
   // One's own for few ranks nowhere; under the time others know of, it said "Their best here" and nobody knew why (SRV-102).
   const apart = isMine && few ? post.visibility === 'private' ? 'only you see it' : 'only your followers see it' : null
@@ -57,7 +58,7 @@ export function Tiles(props: { posts: readonly LapPost[] }) {
   )
 }
 
-export default function LapMore(props: { post: LapPost; board: readonly LeaderboardEntry[]; total: number; me: User | null; isMine: boolean }) {
+export default function LapMore(props: { post: LapPost; board: readonly Placed[]; total: number; me: User | null; isMine: boolean }) {
   const { post, board, me } = props
   const more = useAsync(async () => {
     const [laps, from] = await Promise.all([api.userLaps(post.author.handle).then((p) => p.items, () => [] as LapPost[]), post.demo ? null : api.learnFrom(post.id).catch(() => null)])

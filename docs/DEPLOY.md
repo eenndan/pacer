@@ -229,6 +229,8 @@ address with one limit. Two things of our own could still spoil it: another Work
 - [ ] Mail: the domain taken up in Cloudflare Email Service (SPF, DKIM, DMARC), a `send_email` binding named `EMAIL`, and `MAIL_FROM`. A new account has a
       low daily quota that Cloudflare does not publish: ask for more before opening, since without a code nobody gets in.
 - [ ] Secrets: `CODE_KEY`, by `wrangler secret put`; with Turnstile `TURNSTILE_SECRET` too (section 8).
+- [ ] For notices on a phone while Pacer is closed (OWNER-CHOICES 29), and only then: "on" in the page of step 6, for the privacy text has to say it, `check`, the deploy, and `node scripts/push_key.mjs | npx wrangler secret put PUSH_KEY --config .release/pacer.wrangler.json`, which `check` prints too. Without it there are none. With another key every device has to be switched on again.
+  Taken away again (`npx wrangler secret delete PUSH_KEY --config .release/pacer.wrangler.json`) nothing is sent any more.
 - [ ] A second, separate environment to try releases on, with its own database, bucket and name.
 - [ ] A spending notification in the dashboard, and a token for releases that can do this Worker and nothing else.
 

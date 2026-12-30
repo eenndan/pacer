@@ -84,7 +84,7 @@ for (const k of Object.keys(FACTS)) if (!used.has(k)) wrong(`${k}: neither text 
 // ---- what is kept: every table there is, and by which words the privacy text speaks of it. A new one is somebody's to think about.
 const NOBODYS = 'parts finds unfolded boards lately lately_from laps_between lines_due corner_scores puzzles upkeep club_drove holders held drove lap_clocks'.split(' ')   // worked out of what else is there, for all alike, or the server's own
 const SPOKEN = {
-  'Your e-mail address': 'users', 'How you sign in': 'sessions passkeys codes known', 'For each lap you share': 'laps lap_data lap_keys', 'Films and pictures': 'films blobs', 'voice messages': 'comments messages reviews review_asks review_people analyses analysis_comments stories highlights day_words duel_words club_posts club_answers club_things',
+  'Your e-mail address': 'users', 'How you sign in': 'sessions passkeys codes known pushes', 'For each lap you share': 'laps lap_data lap_keys', 'Films and pictures': 'films blobs', 'voice messages': 'comments messages reviews review_asks review_people analyses analysis_comments stories highlights day_words duel_words club_posts club_answers club_things',
   'Whom you know here': 'ties marks reactions clubs club_members club_was hidden_groups challenges duels threads thread_people days day_people day_laps', 'A link to a track day': 'day_links', 'Race days': 'races race_drivers race_times race_hands race_karts race_sent',
   'What the app remembers for you': 'tried goals collections collection_items collection_looked story_seen guesses kept laid', 'News for you': 'news rung', 'If you report something': 'reports objections', 'and what staff did': 'staff_log',
   'How often something was asked for': 'limits', 'without names': 'health', 'you can sign in and have it all back': 'set_aside', 'a code made from your e-mail address': 'shut_out', 'A code to sign in or to change your e-mail address': 'outbox', 'a track you named': 'tracks',
@@ -123,7 +123,7 @@ for (const [bad_, k] of [['2027-31-01', 'textsVersion'], ['nobody yet', 'readers
 const guide = read('docs/DEPLOY.md'), rows = numbers(read('docs/OWNER-CHOICES.md')).map(([, t]) => t), knows = [...new Set([...Object.values(SHEET).flatMap((q) => q.choice ?? []), ...Object.keys(HOLDS), ...Object.keys(LATER)])]
 for (const t of rows) { const n = knows.filter((k) => t.startsWith(k)).length; if (n !== 1) wrong(`docs/OWNER-CHOICES.md, "${t}": ${n ? 'twice' : 'not'} in server/scripts/sheet.mjs. Has it to be made before the first guest? Then a question there, or HOLDS; else LATER`) }
 for (const [n] of numbers(read('docs/OWNER-CHOICES.md')).filter(([n], i, all) => all.findIndex(([m]) => m === n) !== i)) wrong(`docs/OWNER-CHOICES.md has two choices ${n}: the next free number for one of them`)
-for (const k of knows) if (!rows.some((t) => t.startsWith(k)) && k !== 'A notice on the phone') wrong(`server/scripts/sheet.mjs knows a choice "${k}", and docs/OWNER-CHOICES.md has none that begins so`)
+for (const k of knows) if (!rows.some((t) => t.startsWith(k))) wrong(`server/scripts/sheet.mjs knows a choice "${k}", and docs/OWNER-CHOICES.md has none that begins so`)
 for (const [, says] of COSTS) for (const [x] of says.matchAll(/\$[\d.]+/g)) if (!guide.includes(x)) wrong(`sheet.mjs says ${x}, and docs/DEPLOY.md does not: "${says}"`)
 console.log(bad ? `texts: ${bad} to put right` : `texts: ${used.size} figures as in the code, ${made.size} tables spoken of or nobody's, and what is the owner's stands open`)
 process.exit(bad ? 1 : 0)

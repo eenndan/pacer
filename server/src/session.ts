@@ -36,9 +36,11 @@ export async function whoAsks(env: Env, req: Request, exec: Pick<ExecutionContex
   return c
 }
 /** Signs `userId` in: the header for the answer. `at`: when they showed who they are, if that was not just now. `narrow`: for nothing but taking everything out and closing. */
-export async function begin(c: Ctx, userId: string, { at = c.now, narrow = false, known = null as string | null } = {}): Promise<string> {
+export async function begin(c: Ctx, userId: string, { at = c.now, narrow = false, known = null as string | null, instead = null as string | null } = {}): Promise<string> {
   const token = secret(), lasts = narrow ? RECENT : DAYS * 864e5
-  await c.run(sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow, known) VALUES (${await hashOf(token)}, ${userId}, ${at}, ${c.now}, ${c.now + lasts}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)}, ${narrow ? 1 : 0}, ${known})`)
+  const id = await hashOf(token), made = sql`INSERT INTO sessions (id, user_id, made_at, used_at, ends_at, device, narrow, known) VALUES (${id}, ${userId}, ${at}, ${c.now}, ${c.now + lasts}, ${(c.req.headers.get('user-agent') ?? '').slice(0, 200)}, ${narrow ? 1 : 0}, ${known})`
+  // Notices on this device hang on the session, and who only showed once more that it is them would have lost them with the old one, unsaid (SRV-99).
+  if (instead) await c.batch([made, sql`UPDATE pushes SET session_id = ${id} WHERE session_id = ${instead} AND user_id = ${userId}`]); else await c.run(made)
   return cookie(c, token, lasts / 1000)
 }
 export const cookie = (c: Ctx, token: string, maxAge: number, name = nameFor(c.req)): string => `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secured(c.req) ? '; Secure' : ''}`
