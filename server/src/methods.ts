@@ -36,5 +36,5 @@ export const MORE = {
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   notices: { about: 'reads', tell: 'writes' },
   ties: { bell: 'writes' },
-  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
+  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', mean: 'writes', back: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
 } as const
