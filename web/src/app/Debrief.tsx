@@ -29,7 +29,7 @@ import { clockOf, SinceRun, useBefore } from './SinceRun'
 import { LazyNewer, LazyPutIn } from './lazySlots'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
-import { gapTo, lapTime, U } from './format'
+import { gapTo, hundredths, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
@@ -292,7 +292,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
           {/* What somebody has just brought a film for (SRV-101): six of six looked for it here. */}
           {demo ? null : <button type="button" class="go" onClick={post}>Post this lap</button>}
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
-            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
+            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${hundredths(Math.round(1000 * next.rival.at.byS))} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
             : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : posted ? <button type="button" onClick={send}>{sends}</button> : <button type="button" onClick={pair}>Compare this lap</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
@@ -342,12 +342,16 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
     box.remove()
     if (from) return focusBack(from)
     // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
-    if (document.activeElement === document.body || document.activeElement?.closest('#nav, #topbar')) [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)?.focus({ preventScroll: true })
+    // Not drawn yet on a slow machine it is waited for, as long as nobody went on by themselves (SRV-94).
+    const was = document.activeElement, until = Date.now() + 10_000, lead = (): void => {
+      if (document.activeElement !== was || store.get().session !== s || document.querySelector('dialog[open]') || !(was === document.body || was?.closest('#nav, #topbar'))) return
+      const there = [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)
+      if (there) there.focus({ preventScroll: true }); else if (Date.now() < until) setTimeout(lead, 100)
+    }
+    lead()
   }
   box.addEventListener('close', shut)
   box.addEventListener('cancel', (e) => { if (e.target === box) { e.preventDefault(); shut() } })
-  // Nor does the browser give them back to that menu: where the recording itself is not drawn yet, it takes them as it comes (App.tsx).
-  if (!from) document.activeElement?.closest<HTMLElement>('#nav *, #topbar *')?.blur()
   document.body.append(box)
   render(<Page session={s} line={line} close={(then) => { shut(); then?.() }} />, box)
   modal(box)

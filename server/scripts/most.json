@@ -144,6 +144,7 @@
   "more/kept/since, the next page": {"most":309},
   "more/laid/of \"many-8\"": {"most":6,"few":6,"nobody":4},
   "more/races/at \"many-race-1\"": {"most":197,"few":"refused, 404","nobody":"refused, 401"},
+  "more/races/mine": {"most":756,"few":7,"nobody":"refused, 401"},
   "more/races/of \"many-race\"": {"most":47,"few":"refused, 403","nobody":"refused, 401"},
   "more/races/of \"many-race\", the next page": {"most":48},
   "social/activity": {"most":110,"few":178,"nobody":4},

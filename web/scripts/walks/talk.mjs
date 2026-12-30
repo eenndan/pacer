@@ -178,7 +178,8 @@ export default {
     }
     step('written before what was kept has been read')
     const slow = () => { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { const r = get.call(this, k); if (!/review/.test(String(k?.[0]))) return r; const like = { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } }; return like } }
-    const p = await open(slow); await p.getByRole('textbox', { name: /^Note at/ }).fill('Word too early'); await p.evaluate(ADD); await p.waitForTimeout(3500); await p.close()   // nothing is to come: the kept ones were read after 2.5 s
+    const p = await open(slow); await p.getByRole('textbox', { name: /^Note at/ }).fill('Word too early'); await p.evaluate(ADD); await has(p, 'Word loaded anew')
+    await p.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('pacer.at-once.')), null, { timeout: 15_000 }).catch(() => {}); await p.close()   // the kept ones are read after 2.5 s, and the store has both: after 3.5 s a slow WebKit had not (GitHub, SRV-101)
     const q = await open(); if (!(await has(q, 'Word too early'))) lost.push('written too early'); if (!(await has(q, 'Word loaded anew'))) lost.push('those from before, by one that was written too early')
     expect(!lost.length, `the words of a review are lost: ${lost.join(', ')}`); await q.close()
     return engine === 'chrome' ? 'at an eighth of the speed' : 'at full speed: only Chrome lets a walk slow the page'

@@ -126,3 +126,7 @@
 - Closing the account after ten minutes of reading asks for a code; it ended in a red line before.
 - A stranger who asks to write to you can be blocked right there, and "Accept" is gone then.
 - A report can say that a child is shown, named or written to.
+- A club comes sooner on a weak line, its name first; a page that loads over 3 s says so.
+- Your own page has your places and times in your club's races, for you alone.
+- A race says how far another driver was from you, and how much quicker you got between heats.
+- "A lap of your own" says what works without a camera or a timing app.

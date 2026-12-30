@@ -24,8 +24,8 @@ export interface SeekBarHooks {
   seek(t: number): void
   press(): void
   release(): void
-  /** WEB-85: ⌥⇧←/→, one video frame (±1). */
-  frame?(n: number): void
+  /** WEB-85: ⌥⇧←/→, one video frame (±1). `held`: the key is held down, and the next comes in a moment. */
+  frame?(n: number, held: boolean): void
 }
 
 const clock = (s: number): string => {
@@ -162,7 +162,7 @@ export class SeekBar {
     if (e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       e.stopPropagation()
-      if (!this.held) this.hooks.frame?.(e.key === 'ArrowRight' ? 1 : -1)
+      if (!this.held) this.hooks.frame?.(e.key === 'ArrowRight' ? 1 : -1, e.repeat)
       return
     }
     const step = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? (e.shiftKey ? 5 : 1)

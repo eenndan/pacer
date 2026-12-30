@@ -28,7 +28,7 @@ import { LineClip } from './lapCursor'
 import type { CornerRow } from './learn'
 import './learnLap.css'
 import { drawBrakes, drawStretch } from './learnDraw'
-import { type Step, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
+import { type Step, aim, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import type { Walk } from './lessonWork'
 import { atFraction, warped } from './maths'
 import { MentionInput } from './MentionInput'
@@ -41,7 +41,6 @@ import { Edited, Failed, Later, day, failed, follows, plural, useAsync, Words } 
 const own = () => import('./NoteOfOwn')
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
-const SAME_KMH = 0.5   // m/s, 1.8 km/h: speeds nearer than this are not told apart
 
 /** The lap it is held to: the one the address names, or else the reader's quickest here. One's own lap is opened to write on it. */
 function mineOf(d: Refs, vs: string | null): Ref | null {
@@ -94,17 +93,9 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
 
 /** Three figures at a glance: this lap's, and the other's beside each. */
 function Three(props: { row: Step; other: string | null }) {
-  const { row, other } = props, brake = (m: number | null) => (m === null ? 'None' : metres(m))
+  const { row, other } = props, brake = (m: number | null) => (m === null ? 'None' : `~${metres(m)}`)
   const tile = (what: string, a: string, b: string, unit = '') => <div><dt>{what}</dt><dd>{a}{unit ? <i>{unit}</i> : null}</dd>{other ? <dd class="b" title={other}>{other.split(' ')[0]} {b}</dd> : null}</div>
-  return <dl class="lrn-three">{tile('Brakes before apex', brake(row.a.brakeM), brake(row.b.brakeM))}{tile('Slowest point', kmh(row.a.min), kmh(row.b.min), U.speed)}{tile('Exit', kmh(row.a.exit), kmh(row.b.exit), U.speed)}</dl>
-}
-/** A speed the quicker lap was measured at, where the two are apart. Never a braking point, never a cause (refused, section 16). */
-function aim(row: Step, name: string): string | null {
-  if (row.dMs > -row.levelMs) return null
-  const by = (['min', 'exit', 'entry'] as const).map((k) => ({ k, d: row.a[k] - row.b[k] })).filter((x) => x.d >= SAME_KMH).sort((p, q) => q.d - p.d)[0]
-  if (!by) return null
-  const v = `${kmh(row.a[by.k])} ${U.speed}`
-  return by.k === 'min' ? `${name} never drops under ${v} here. See how near you get.` : by.k === 'exit' ? `${name} leaves at ${v}. See how near you get.` : `${name} arrives at ${v}. See how near you get.`
+  return <dl class="lrn-three">{tile('Brakes before apex', row.a.brakeM === null ? 'None' : `~${Math.round(row.a.brakeM * U.m)}`, brake(row.b.brakeM), row.a.brakeM === null ? '' : U.dist)}{tile('Slowest point', kmh(row.a.min), kmh(row.b.min), U.speed)}{tile('Exit', kmh(row.a.exit), kmh(row.b.exit), U.speed)}</dl>
 }
 const PHONE = '(max-width: 767px)'
 

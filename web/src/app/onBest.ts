@@ -20,8 +20,8 @@ export function didSays(d: Did, lap: number): [said: string, todo: string] | nul
   const later = d.later >= ONSET_M ? metres(d.later) : '', apex = d.apex >= KMH ? kmh(d.apex) : '', out = d.out >= KMH ? kmh(d.out) : ''
   // Faster out of it by more than at the slowest point, from the same brakes: what is between the two is the throttle. Of 15 made-up drivers with a slow way out those late on the
   // throttle were 6 to 12 km/h better out than there, and those who turned in late were better there.
-  if (d.out - d.apex >= KMH && Math.abs(d.later) < ONSET_M) return [`On lap ${lap} you left it ${out} faster, with ${d.apex < KMH / 2 ? 'no' : 'little'} more speed at the slowest point: be on the throttle sooner, as you were there.`, `Be on the throttle sooner: ${out} more on the way out, as on your best lap`]
+  if (d.out - d.apex >= KMH && Math.abs(d.later) < ONSET_M) return [`On lap ${lap} you left it ${out} quicker, with ${d.apex < KMH / 2 ? 'no' : 'little'} more speed at the slowest point: be on the throttle sooner, as you were there.`, `Be on the throttle sooner: ${out} more on the way out, as on your best lap`]
   if (!later && !apex) return null
-  return [`On lap ${lap} you ${list([later && `braked ${later} later`, apex ? `were ${apex} faster at the slowest point` : out && `left it ${out} faster`].filter(Boolean))}. Do that every lap.`,
-    `${list([later && `Brake ${later} later`, apex ? `${later ? 'carry' : 'Carry'} ${apex} more at the slowest point` : out && `leave it ${out} faster`].filter(Boolean))}, as on your best lap`]
+  return [`On lap ${lap} you ${list([later && `braked ${later} later`, apex ? `were ${apex} quicker at the slowest point` : out && `left it ${out} quicker`].filter(Boolean))}. Do that every lap.`,
+    `${list([later && `Brake ${later} later`, apex ? `${later ? 'carry' : 'Carry'} ${apex} more at the slowest point` : out && `leave it ${out} quicker`].filter(Boolean))}, as on your best lap`]
 }

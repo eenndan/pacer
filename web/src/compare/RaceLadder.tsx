@@ -1,7 +1,7 @@
 // The laps driven against each other (WEB-212): all leave the line together, and each is where its own clock says. The map draws the dots;
 // this is the ladder over it and how it ended. Nothing here is a measurement of its own: it is the laps' clocks read at one time.
 import { useRef } from 'preact/hooks'
-import { gap, lapTime } from '../app/format'
+import { gap, lapTime, hundredths } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { atFraction } from '../social/maths'
 import { nameIn } from './names'
@@ -35,7 +35,7 @@ export function RaceLadder(props: { st: Studio; below?: boolean }) {
       <div ref={end} class="cs-race-end" hidden>
         <p class="k-head">{first} {first === 'You' ? 'win' : 'wins'}</p>
         {order.map(({ x, i }, k) => <p key={x.key} class="tnum"><i class="cs-dot" data-slot={i}>{i + 1}</i><span>{nameIn(slots, x, slots[st.s.focus])}</span><b>{k ? gap(x.post.lapTimeS - order[0]!.x.post.lapTimeS) : lapTime(x.post.lapTimeS)}</b></p>)}
-        {where ? <p class="k-meta">Decided at {answer!.parts[where.part]!.name}: {(where.gainMs / 1000).toFixed(2)} s</p> : null}
+        {where ? <p class="k-meta">Decided at {answer!.parts[where.part]!.name}: {hundredths(where.gainMs)} s</p> : null}
         <button type="button" class="k-btn small" onClick={() => { st.seek(0); if (!playing) st.toggle() }}><Icon name="arrow-counter-clockwise" size={18} />Again</button>
       </div>
     </div>

@@ -46,7 +46,7 @@ for (const [f, at, says] of [
   ['server/migrations/0001_init.sql', /visibility_first TEXT NOT NULL DEFAULT 'public'/, 'a new lap is for everybody unless its driver chooses otherwise'],
   [`${S}domains/account/texts.ts`, /texts_version = \$\{texts\.version\}/, 'who has an account is asked again, as they sign in, when the texts change'],
   ['web/online/wire.ts', /x-texts[\s\S]{0,60}newWording\(\)/, 'who is signed in is asked again, as they open Pacer, when the texts change'],
-  [`${S}domains/people/reports.ts`, /what === 'hide' \|\| what === 'ban' \? owed\(words\)/, 'whoever decides that something is hidden, or an account shut, writes why'],
+  [`${S}domains/people/reports.ts`, /what === 'hide' \|\| what === 'ban' \|\| tells \? owed\(words\)/, 'whoever decides that something is hidden, or an account shut, writes why'],
   [`${S}domains/account/leave.ts`, /subject: 'Your Pacer account is deleted'/, 'a mail says that an account was deleted'],
   [`${S}domains/study/analyses.ts`, /unsayAnalysis:/, 'a comment under a comparison can be deleted by who wrote it'],
   [`${S}domains/talk/duels.ts`, /unsayInDuel:/, 'a word in a duel can be deleted by who said it'],
