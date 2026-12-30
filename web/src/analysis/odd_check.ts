@@ -62,7 +62,7 @@ for (const [name, legs] of Object.entries(TRACKS)) for (const [what, as, on] of 
 }
 // The second visit of somebody whose computer is behind, by four days and by a month, has its day all the same, and so its place beside the last time (online walk nextdrive); a year does not, nor does a receiver that lost its weeks.
 for (const [days, day] of [[4, true], [30, true], [366, false], [-1024 * 7, false], [-300, true]] as const) {
-  const raw = recorded(driveOf(circuitOf(TRACKS.club), 6, { pace: 1, brake: 1, lineM: 1 }, 4), 6, { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }), { session: s, analysis } = analyzeDetailed(raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true, now: 1.8e12 - days * 864e5 })
+  const raw = recorded(driveOf(circuitOf(TRACKS.club), 6, { pace: 1, brake: 1, lineM: 1 }, 4), 6, { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46, through: (r) => ({ ...r, gpsMs: r.gpsMs!.map((v) => v + days * 864e5) }) }), { session: s, analysis } = analyzeDetailed(raw, core, { key: 'k', name: 'n', bytes: 1 }, { gpsLagS: 0, deferG: true, now: 1.8e12 })
   same([!!{ ...s, ...analysis.late?.() }.stats?.report?.wall, !s.wrongClock], [day, day], `a clock ${days} days ahead`)
 }
 // By hand.
