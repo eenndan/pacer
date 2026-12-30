@@ -74,3 +74,7 @@ export function kmh(mps: number | null | undefined, digits = 0): string {
   if (mps == null || !Number.isFinite(mps)) return DASH
   return (mps * U.kmh).toFixed(digits)
 }
+/** A length as it is shown. */
+export const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
+/** How far apart two brake points are, metres before the apex, of the figures as they are shown: 29 and 37 are 8 apart, though 8.6 were measured (SRV-69). Everywhere: of the same two laps Compare said 7 m and the review 8 (two of two coaches, SRV-97.36). */
+export const apartM = (a: number | null, b: number | null): number => Math.abs(shownM(a ?? 0) - shownM(b ?? 0))

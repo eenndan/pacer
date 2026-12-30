@@ -35,7 +35,7 @@ async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null
   const vs = (await lapsOf([m.vs], r)).get(m.vs)
   if (!vs) return null
   const f = await factsOf(lap, vs), at = (c: { apex: number }) => Math.round(c.apex * lap.trace.lengthM), top = f.lost[0], keep = f.won[0]
-  const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: /brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Keep more speed at the slowest point.' : 'Leave the corner with more speed.' })),
+  const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: ((w) => (/^brakes/.test(w) ? 'Move the braking point a little later.' : /^on the/.test(w) ? 'Be off the brakes sooner.' : /slowest/.test(w) ? 'Keep more speed at the slowest point.' : /way in/.test(w) ? 'Come in with more speed.' : 'Leave the corner with more speed.'))(why(c)) })),
     ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'Quicker here. Leave it as it is.' }] : [])]
   const first = top?.n ?? f.corners[0]?.n ?? 1
   return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap.${f.level ? '' : ` The gap: ${f.compared.rest}.`}` }

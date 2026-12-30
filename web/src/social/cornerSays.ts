@@ -1,5 +1,6 @@
 // What each corner of a lap is worth, held against another lap (SRV-103, docs/walks/2026-12-28-lap-page.md): "85 km/h, 2.87 s" was no answer to "was my last corner good?" for eight of eight.
 // Held against the quickest lap there: against the driver's own, GPS cannot tell in most corners, and against the best of everybody in each every corner is a loss. The figures and limits are Compare's. Pure.
+import { hundredths } from '../app/format'
 import { isLevel, slotLevel } from '../compare/level'
 import { lossesOf, lostCorners } from '../compare/say'
 import { restOn, runName, runsOf } from '../compare/spread'
@@ -9,7 +10,7 @@ import { besideSaid } from './quicker'
 /** A sentence. "Kev F." at its end has the stop already. */
 const ended = (s: string): string => (s.endsWith('.') ? s : `${s}.`)
 export interface Verdict { n: number; last: boolean; /** Of this lap against the other; blind: one has no GPS there. */ is: 'lose' | 'level' | 'gain' | 'blind'; ms: number; /** What goes with it: "8 km/h slower at the slowest point". */ why: string; /** Against the second lap, ms, where GPS can tell. */ since: number | null }
-const s2 = (ms: number): string => `${(Math.abs(ms) / 1000).toFixed(2)}\u00a0s`, list = (a: readonly string[]): string => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
+const s2 = (ms: number): string => `${hundredths(ms)}\u00a0s`, list = (a: readonly string[]): string => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
 const NAMED = 2
 
 /** This lap in slot 0, what it is held against in 1, and a second one in 2. */
@@ -75,5 +76,5 @@ export function shortSaid(a: CompareAnswer, whom: string, itsS: number, otherS: 
 /** Under this two laps are equally quick in a corner; where the corners differ, from the least to the most. */
 export function equalSaid(a: CompareAnswer): string {
   const all = a.corners.map((c) => partLevel(a.parts[c.part]!, 0, 1)), lo = Math.min(...all), hi = Math.max(...all)
-  return `GPS can tell two laps apart in a corner from ${lo === hi ? s2(lo) : `${(lo / 1000).toFixed(2)} to ${s2(hi)}`}. Nearer than that counts as equally quick here, and several such can add up.`
+  return `GPS can tell two laps apart in a corner from ${lo === hi ? s2(lo) : `${hundredths(lo)} to ${s2(hi)}`}. Nearer than that counts as equally quick here, and several such can add up.`
 }

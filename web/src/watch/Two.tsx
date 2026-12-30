@@ -3,7 +3,7 @@
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { gap, lapTime } from '../app/format'
+import { gap, lapTime, hundredths } from '../app/format'
 import { within } from '../compare/spread'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -36,11 +36,11 @@ export function saysOf({ a, b, compared }: Two): string {
   if (Math.abs(d) < compared.lapLevelMs) {
     const by = [...compared.rows].sort((p, q) => p.dMs - q.dMs), won = by[0], lost = by[by.length - 1]
     if (!won || !lost || won.dMs > -won.levelMs || lost.dMs < lost.levelMs) return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}`
-    return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}. ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
+    return `${whoSaid(a.author.name, b.author.name, d / 1000, Infinity)}. ${a.author.name} gains ${hundredths(won.dMs)} s in C${won.n} and loses ${hundredths(lost.dMs)} s in C${lost.n}`
   }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
   // "0.241 s quicker, 0.33 s of it in C2": a part larger than the whole, read three times by two of two (SRV-101).
-  const at = (ms: number, name: string) => `, ${(ms / 1000).toFixed(2)} s ${ms > Math.abs(d) ? `won in ${name}, some lost elsewhere` : `of it in ${name}`}`
+  const at = (ms: number, name: string) => `, ${hundredths(ms)} s ${ms > Math.abs(d) ? `won in ${name}, some lost elsewhere` : `of it in ${name}`}`
   const ahead = `${who} was ${secs(d / 1000)} quicker`, spread = compared.run ? at(compared.run.ms, compared.run.name) : `, ${within(compared.rest)}`
   return most && sign * most.dMs >= most.levelMs ? ahead + at(Math.abs(most.dMs), `C${most.n}`) : ahead + spread
 }
