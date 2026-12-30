@@ -146,7 +146,7 @@ function OneClub(props: { id: string; q?: string }) {
       <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
         {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
-        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <Skeleton h={230} radius={18} /> : null) : fresh ? <Result {...is} /> : null}
+        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <div aria-busy="true">{/* What the page fetches for later waits for that (later.ts): on a weak line 104 KB of it came before the laps (SRV-101). */}<Skeleton h={230} radius={18} /></div> : null) : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
         {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">{coming.length ? 'Join to see who comes, its news and any races, with your place in them.' : 'Join to see its dates, its news and any races, with your place in them.'}</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
