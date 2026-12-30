@@ -382,9 +382,9 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }
   const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, straightsLevelMs: 140, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0), rest: 'Spread over the lap' }, who)
   const two = [row(1, -30, 60, 60, 20, 20), row(4, -220, 62, 56, 20, 26), row(9, -200, 48, 42, 15, 20)]
-  eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the slowest point.')
+  eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes ~5–6 m later and is 6 km/h quicker at the slowest point.')
   FM.setUnits(true)
-  eq('the sentence in mph', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 17–19 ft later and is 4 mph quicker at the slowest point.')
+  eq('the sentence in mph', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes ~17–19 ft later and is 4 mph quicker at the slowest point.')
   FM.setUnits(false)
   eq('more lost than the lap', say([row(2, 300, 50, 50, null, 9)], -100, me), 'This lap loses 0.30 s in one corner, C2, and wins 0.10 s back elsewhere.')
   eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
@@ -425,15 +425,15 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   const words = (r, me) => LE.factsOf(r, 2.5, me).map((x) => `${x.what}: ${x.text}`)
   eq('a step\'s stretch', LE.stretchOf(lr, 1000).map((v) => +v.toFixed(6)), [0.388, 0.512])
   eq('...from before the braking', +LE.stretchOf({ ...lr, enter: 0.44 }, 1000)[0].toFixed(6), 0.401)
-  eq('its facts', words(lr, 'you'), ['Brakes: from 30 m before the apex; you from 37 m, 7 m earlier', 'Entry: 72 km/h; you 72, level', 'Slowest: 54 km/h; you 49, 5 slower', 'Exit: 65 km/h; you 66, 1 quicker', 'Time: 2.500 s; you 2.620 s'])
-  eq('...of one lap', words(lr, null), ['Brakes: from 30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
+  eq('its facts', words(lr, 'you'), ['Brakes: from ~30 m before the apex; you from ~37 m, ~7 m earlier', 'Entry: 72 km/h; you 72, level', 'Slowest: 54 km/h; you 49, 5 slower', 'Exit: 65 km/h; you 66, 1 quicker', 'Time: 2.500 s; you 2.620 s'])
+  eq('...of one lap', words(lr, null), ['Brakes: from ~30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
   const brk = (a, b) => LE.factsOf(passesTold({ ...lr, a: { ...lr.a, brakeM: a }, b: { ...lr.b, brakeM: b } }), 2.5, 'you')[0].text
-  eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from 30 m before the apex; you from 32 m, about the same place', 'from 30 m before the apex; you from 22 m, 8 m later', 'none found; you: from 20 m before it', 'from 20 m before the apex; you: none found', 'none found; you: none found'])
+  eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from ~30 m before the apex; you from ~32 m, about the same place', 'from ~30 m before the apex; you from ~22 m, ~8 m later', 'none found; you: from ~20 m before it', 'from ~20 m before the apex; you: none found', 'none found; you: none found'])
   eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'The two laps are level here, 0.08 s apart.', ...Array(2).fill('The two laps are level here, 0.05 s apart.'), ...Array(2).fill('The two laps are level here.')])
   eq('...of one lap', LE.leadOf(lr, 2.5, null), '2.50 s from entry to exit.')
   eq('...of one\'s own two', LE.leadOf(lr, 2.5, 'your other lap'), 'Your other lap loses 0.12 s here.')
   FM.setUnits(true)
-  eq('its facts in mph', words(lr, 'you').slice(0, 3), ['Brakes: from 98 ft before the apex; you from 121 ft, 23 ft earlier', 'Entry: 45 mph; you 45, level', 'Slowest: 34 mph; you 30, 4 slower'])
+  eq('its facts in mph', words(lr, 'you').slice(0, 3), ['Brakes: from ~98 ft before the apex; you from ~121 ft, ~23 ft earlier', 'Entry: 45 mph; you 45, level', 'Slowest: 34 mph; you 30, 4 slower'])
   FM.setUnits(false)
   eq('the library\'s addresses', ['#/library', '#/library/compare', '#/library/compare/1f.3', '#/library/compare/1f.3/2a.7', '#/library/x', '#/library/compare/a/b/c'].map((h) => RT.parseRoute(h)),
     [{ page: 'library' }, { page: 'mine', a: null, b: null }, { page: 'mine', a: '1f.3', b: null }, { page: 'mine', a: '1f.3', b: '2a.7' }, { page: 'lost' }, { page: 'lost' }])

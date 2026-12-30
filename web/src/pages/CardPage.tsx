@@ -51,7 +51,10 @@ function OnTrack({ card, x }: { card: Card; x: Shown }) {
   useEffect(() => {
     let live = true
     void kept().then(async (all) => {
-      const k = all.filter((k) => k.rec.cached && (trackAt(k.rec) ?? 'My track').trim().toLowerCase() === card.name.trim().toLowerCase()).sort((a, b) => drivenAt(b.rec) - drivenAt(a.rec))[0]
+      const there = all.filter((k) => k.rec.cached && (card.home ? !trackAt(k.rec) : (trackAt(k.rec) ?? 'My track').trim().toLowerCase() === card.name.trim().toLowerCase())).sort((a, b) => drivenAt(b.rec) - drivenAt(a.rec))
+      let k: (typeof there)[number] | undefined = there[0]
+      // Which of the recordings of no name are of this one, their fixes say.
+      if (card.home) { const [{ liesAt }, { loadCached }] = await Promise.all([import('../store/cardFor'), import('../store/sessions')]); k = undefined; for (const o of there.slice(0, 6)) { const s = (await loadCached(o.rec.id, true))?.session; if (s && liesAt(card, s.raw)) { k = o; break } } }
       if (!k) return
       await look(k.rec)
       if (live) set(artOf(k.rec))

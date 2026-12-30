@@ -15,6 +15,7 @@ import { kept } from '../social/libraryWork'
 import { tokenOf } from '../social/mine'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { cardFor } from '../store/cardFor'
 import { allCards, type Corner } from '../store/card'
 import { isSample } from '../world/poster'
 import './worked.css'
@@ -27,8 +28,8 @@ export async function triedOf(s: Session, live: () => boolean): Promise<Tried[]>
   if (s.summary.fastestN === null) return []
   const cards = (await allCards((await whoReads()).id)).filter((c) => !c.id.startsWith('demo|') && c.corners.some((x) => x.pair))
   if (!cards.length) return []
-  const at = (await openSlots(s.summary.fastestN)).slots[0]?.post.track, name = (s.track.name ?? at?.name ?? '').trim().toLowerCase(), token = tokenOf(s)
-  const card = cards.find((c) => (at?.id && c.trackId === at.id) || (name && c.name.trim().toLowerCase() === name))
+  const at = (await openSlots(s.summary.fastestN)).slots[0]?.post.track, name = (s.track.name ?? at?.name ?? '').trim(), token = tokenOf(s)
+  const { had } = await cardFor((await whoReads()).id, name || 'My track', false, s.raw, at?.id), card = had && cards.find((c) => c.id === had.id)
   if (!card) return []
   for (let i = 0; !(await kept()).some((k) => k.token === token && k.rec.cached); i++) { if (i === TIMES || !live()) return []; await new Promise((ok) => setTimeout(ok, WAIT_MS)) }
   return (await measured(card)).shown.flatMap((x) => (x.next && x.next.token === token ? [{ c: x.c, x, next: x.next }] : []))

@@ -1,4 +1,5 @@
 // One duel (WEB-221): the two of them, who leads and for how long still, corner by corner, both laps racing, the talk; at the end who won and why.
+import { hundredths } from '../app/format'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/send'
 import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel, unsayInDuel } from '../community/api/duels'
@@ -103,7 +104,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   const between = !best && won !== null && got && d.format === 'best' && 1000 * lead!.by - (won ? -1 : 1) * got.cuts.reduce((s, c) => s + c.ms, 0) >= 1000 * lead!.by && got.cuts.some((c) => c.by !== null)
   const way = !best && got && d.format === 'best' && won !== null ? wayOf(got.face.answer, won) : null
   /** Of laps that are gone, not read yet, or several to a side it says nothing of where. */
-  const how = best ? `Biggest gain in C${best.corner}: ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : way ? `Most of it: ${way}` : between ? 'Won between the corners' : got && won !== null && d.format === 'best' ? restOn(got.face.answer, 1 - won, won) : ''
+  const how = best ? `Biggest gain in C${best.corner}: ${hundredths(best.ms)} s` : d.winner === 'level' ? (lead?.by ? 'Too close for GPS to be sure' : 'To the thousandth') : way ? `Most of it: ${way}` : between ? 'Won between the corners' : got && won !== null && d.format === 'best' ? restOn(got.face.answer, 1 - won, won) : ''
   const rival = d.me ? d[otherOf(d.me)].user : null, vs = rival && past.data ? recordOf(past.data).find((r) => r.user.id === rival.id) : undefined
   /** How far ahead is ahead, where a lead is there to be won. */
   const asks = lead && !lead.who && d.format === 'best' ? d.levelS ?? LEVEL_S : 0
@@ -145,7 +146,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
               <CornerStrip cuts={got.cuts} names={names} on={part} pick={pick} lead={d.format === 'best' ? won : null} way={way} />
               <GoesBy laps={got.face.answer.laps} />
               <RaceMap face={got.face} users={[d[left].user, d[right].user]} names={names} part={part} window={cut ? [Math.max(0, cut.from - 0.01), Math.min(1, cut.to + 0.015)] : null} end={cut ? endOf(cut) : { s: got.laps[0].lapTimeS - got.laps[1].lapTimeS, level: d.format === 'best' && lead ? (lead.who ? 0.0005 : Infinity) : lapLevel(...got.laps) }} auto />
-              {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Too close for GPS to tell' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> <span class="tnum">{(Math.abs(cut.ms) / 1000).toFixed(2)} s</span> quicker</>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}
+              {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Too close for GPS to tell' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> <span class="tnum">{hundredths(cut.ms)} s</span> quicker</>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}
             </>
           ) : a && b ? <><Skeleton h={150} radius={18} /><Skeleton h={320} radius={18} /></> : d.state === 'running' || d.state === 'asked' ? <Empty title={d.me && !d[d.me].lap ? 'Your lap goes here' : 'Waiting for two laps'} line="Public laps count." icon="flag-checkered" /> : null}
         </div>

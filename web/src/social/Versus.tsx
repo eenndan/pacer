@@ -2,6 +2,7 @@
 // their best laps, the gap, in how many corners each is quicker, and the way into the comparison. The corners are the compared page's own
 // (cornerWork.ts), so the two agree.
 
+import { hundredths } from '../app/format'
 import { people as everybody, versusPage } from '../boards/few'
 import { useEffect, useState } from 'preact/hooks'
 import { CompareButton } from '../compare/href'
@@ -43,7 +44,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
         <div class="vs2-in" aria-busy={!work.data && !work.error}>
           {work.error ? <p>{work.error}</p> : rows.length ? <>
             {!x && !y ? null : <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs, r.levelMs) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs, r.levelMs) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs, r.levelMs) + 1]}>{r.n}</i>)}</div>}
-            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'The same in every corner, as far as GPS can tell' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${(work.data!.run.ms / 1000).toFixed(2)} s in ${work.data!.run.name}` : 'No one corner made it: a little everywhere')}.</p></>
+            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${hundredths(x.dMs)} s` : '', y ? `${props.b.name} in C${y.n}, ${hundredths(y.dMs)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'The same in every corner, as far as GPS can tell' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${hundredths(work.data!.run.ms)} s in ${work.data!.run.name}` : 'No one corner made it: a little everywhere')}.</p></>
             : work.data ? <p>No corner stands out on this track.</p> : <Skeleton h={28} />}
         </div>
         <div class="vs2-does"><CompareButton post={page} {...(props.me === other.author.id ? { own: other.id } : { vs: other.id })} look="button" label="Compare the two laps" />

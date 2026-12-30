@@ -1,6 +1,6 @@
 // What there is to know of a track before its lists (SRV-103, docs/walks/2026-12-28-track.md): how it goes, what a usual lap is, what to do there to be quicker, who drives there and when, and its other layouts.
 // Two of two looked for each of these, and none of it was on the page.
-import { lapTime, metres } from '../app/format'
+import { lapTime, metres, hundredths } from '../app/format'
 import { here } from '../boards/few'
 import { boardPage } from '../boards/places'
 import { LANG } from '../kit/lang'
@@ -43,7 +43,7 @@ export function Place(props: { track: Track; cls: VehicleClass | null; me: User 
       <div><dt>Track</dt><dd>{[metres(track.lengthM), corners.data, turnsOf(track.outline)].filter(Boolean).join(', ')}{others.length ? <span class="k-meta">Other layout{others.length > 1 ? 's' : ''}: {others.map((t, i) => <span key={t.id}>{i ? ', ' : ''}<a class="soc-link" href={to.track(t.id)}>{t.name}</a> {metres(t.lengthM)}</span>)}</span> : null}</dd></div>
       {usual ? <div><dt>Usual</dt><dd>{tenth(usual.from)} to {tenth(usual.to)}<span class="k-meta">Best laps of the middle {usual.n} of {usual.of} {cls} drivers</span></dd></div> : null}
       {place ? <div><dt>You</dt><dd>{place}</dd></div> : null}
-      {mine && got !== 'none' && !find.error ? <div class="tp-find"><dt>Quicker</dt><dd>{!got ? <span class="k-skel" /> : got === 'first' ? 'Nobody is: you have the quickest lap' : <>{got.corner ? <><b>C{got.corner.n}, {(got.corner.lossMs / 1000).toFixed(2)}{'\u00a0'}s.</b> {got.corner.tip}</> : 'No one corner costs you more than GPS can tell'}
+      {mine && got !== 'none' && !find.error ? <div class="tp-find"><dt>Quicker</dt><dd>{!got ? <span class="k-skel" /> : got === 'first' ? 'Nobody is: you have the quickest lap' : <>{got.corner ? <><b>C{got.corner.n}, {hundredths(got.corner.lossMs)}{'\u00a0'}s.</b> {got.corner.tip}</> : 'No one corner costs you more than GPS can tell'}
         <span class="k-meta">Your {lapTime(mine.lapTimeS)}{mine.conditions === 'Dry' ? '' : ` in the ${mine.conditions.toLowerCase()}`} <a class="soc-link" href={compareHref(mine.id, got.by.id)}>beside {got.by.name}</a></span></>}</dd></div> : null}
       {clubs.length || most.length ? <div><dt>Here</dt><dd>
         {told.map(({ club, next }) => <p key={club.id}>{next ? <><b>{dayOf(next.on)}{next.at ? `, ${next.at}` : ''}</b>, with </> : null}{club.member ? `${next ? 'your' : 'Your'} club, ` : ''}{at(club)}</p>)}
