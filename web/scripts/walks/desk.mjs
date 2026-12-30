@@ -1,6 +1,7 @@
 // Compare in a computer's window (SRV-103, docs/walks/2026-12-29-desk-compare.md): films, map, curves and the corner's figures together, without a scroll, each following the others; and its keys. Loaded by ../smoke.mjs.
 
 import { demo, expect, RECORDING, until } from '../smoke-kit.mjs'
+import { stands } from '../wait-guard.mjs'
 
 /** What of the four is not whole in the window. */
 const cut = (page) => page.evaluate(() => ['.cmp-view', '.cs-map-box', '.cs-chart', '.cs-now', '.ti'].filter((q) => { const r = document.querySelector(`.cs-fold ${q}`)?.getBoundingClientRect(); return !r || r.height < 60 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth }))
@@ -108,6 +109,8 @@ export default {
   /** The recording at a desk (docs/walks/2026-12-29-desk-recording.md): one figure for a corner, the same corner on another lap, one picture on from anywhere, and what is said of a lap that was spoiled. */
   'desk-recording-corner': { as: MOUSE, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
+    // The sample's film takes the drawn view's place once it is there, and with that the line that is said over it.
+    await page.locator('.slot-video video').waitFor()
     await page.locator('.pass-say').waitFor({ state: 'attached' })
     const lap = (n) => page.locator('.laps tbody tr').nth(n - 1), film = (t) => until(page, (t) => new RegExp(t).test(document.querySelector('.fs-read').innerText.replace(/\s+/g, ' ')), `the film does not say ${t}`, t), say = (t) => until(page, (t) => document.querySelector('.pass-say')?.textContent.includes(t), `the line over the film does not say ${t}`, t)
     await lap(2).click()
@@ -154,14 +157,14 @@ export default {
     await film_(true)
     // By the pictures that are drawn: on a slow machine the film's own clock is ahead of them by one or two.
     await page.evaluate(() => { const v = document.querySelector('.slot-video video'), f = (_, m) => { window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }; v.requestVideoFrameCallback(f) })
+    await page.keyboard.press('Alt+Shift+ArrowRight')   // one, to have a picture to count from
+    await until(page, () => window.__drawn !== undefined, 'no picture is drawn')
     const go_on = async (key, times, by) => {
-      const was = await page.evaluate(() => window.__drawn)
+      const was = await stands(page, () => window.__drawn)   // the one before may be landing still
       for (let i = 0; i < times; i++) await page.keyboard.press(key)
-      if (was !== undefined) await until(page, ([was, by]) => Math.abs(window.__drawn - was - by) < 0.012, `${times} times ${key} is not ${times} pictures`, [was, by])
-      else await until(page, () => window.__drawn !== undefined, `${key} draws nothing`)
+      await until(page, ([was, by]) => Math.abs(window.__drawn - was - by) < 0.012, `${times} times ${key} is not ${times} pictures`, [was, by])
       await film_(true)
     }
-    await go_on('Alt+Shift+ArrowRight', 1)   // the first that is counted
     await go_on('Alt+Shift+ArrowRight', 1, 1 / 30)
     await go_on('Alt+Shift+ArrowLeft', 1, -1 / 30)
     await go_on('Alt+Shift+ArrowRight', 2, 2 / 30)   // the second while the first is on its way: it was lost without a word

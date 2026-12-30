@@ -148,7 +148,6 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .export-line { min-height: 24px; line-height: 24px; font-size: var(--t-s); color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .export-line.err { color: var(--err); }
-.export-line.wrap { white-space: normal; line-height: 1.35; }
 :where(#app) .more { position: relative; min-height: 24px; font-size: var(--t-s); }
 .more > summary { list-style: none; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center;
   gap: var(--s1); min-height: 40px; padding: 0 10px; border-radius: 99px; user-select: none; }

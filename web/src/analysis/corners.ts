@@ -12,6 +12,8 @@
 // fit is solved by its 2x2 normal equations where numpy uses an SVD (same solution, last-bit
 // rounding), and numpy's pairwise sums are plain sums here (~1e-13 relative).
 
+import { alike, type Change } from './alike'
+import { GAP_TIME_S } from './laps'
 import { interp, gradient, unwrap, pyRound } from './lag'
 import { boxcar, diff, median } from './np'
 
@@ -692,7 +694,32 @@ export interface SessionCorners {
   corners: CornerAnalysis | null   // CornerModel.basis + per-lap stats over the valid laps
   clean: number[]                  // consistency_lap_ids: valid, no dropout, on the line
   arrays: (id: number) => LapArrays // Session._lap_arrays (WEB-33: the channels and levers read it)
+  all: number[]                    // SRV-103: `clean`, and those too that are of another day than the best (alike.ts)
+  changes: Change[]                // and with which laps it changed
+  kinds: number[][]                // the laps by days, `clean` among them
+  dim: number[] | null             // SRV-103: GPS drops out in each of them: the corners that were not seen, by their numbers
   cols: (id: number) => LapCols     // the lap's memoized columns (WEB-33: its first fix's time)
+}
+
+/** So many laps with a gap and none without one: that is no chance (unseen.ts). */
+const HOLED = 4
+const BESIDE_M = 10
+/** SRV-103: the corners that GPS did not see in most of `ids`: a gap lies in them or beside them. Their edges are not matched then, in any lap: nothing is measured there. By their numbers. Not those where it is only poor,
+ *  under trees: of 32 weak corners the page found 24 with these measured and 18 without. */
+function unseenCorners(ca: CornerAnalysis, ids: readonly number[], cols: (id: number) => LapCols): number[] {
+  const all = ids.flatMap((id) => {
+    const seg = ca.segs.get(id), { t, dist } = cols(id), holes: [number, number][] = []
+    if (!seg) return []
+    for (let i = 1; i < t.length; i++) if (t[i]! - t[i - 1]! > GAP_TIME_S) holes.push([dist[i - 1]! - BESIDE_M, dist[i]! + BESIDE_M])
+    let d = 0
+    const bad = Array.from(seg.spans, (m, j) => { const from = d; d += m; return j % 2 === 1 && holes.some(([a, b]) => from < b && d > a) })
+    return [{ seg, bad }]
+  })
+  return ca.list.flatMap((c, k) => {
+    if (all.filter((x) => x.bad[2 * k + 1]).length <= all.length / 2) return []
+    for (const { seg } of all) seg.edgeOk[2 * k] = seg.edgeOk[2 * k + 1] = false
+    return [c.cid]
+  })
 }
 
 /** The valid laps' dropout and off-line verdicts, the best lap they leave, and the corners.
@@ -723,12 +750,18 @@ export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols
   const left = valid.filter((id) => !offLine.has(id) && !wrong(cols(id).t)), sure = left.filter((id) => !unsure(cols(id).t)), cands = clean.length ? clean : sure.length ? sure : left
   let best: number | null = null
   for (const id of cands) if (best === null || lapTime(id) < lapTime(best)) best = id
-  const ids = best !== null && !clean.includes(best) ? [...clean, best] : clean
+  // SRV-103: under a bridge no lap is without a gap, and nothing was said of the corners that GPS did see: of these laps they are measured, and those at the gap are not.
+  const holed = !clean.length && sure.length >= HOLED ? sure : [], seen = holed.length ? holed : clean
+  // Those that left the line of the others too: where a road was changed they are of the road that fewer went.
+  const day = alike(holed.length ? holed : valid.filter((id) => !dropout.has(id)), trace, lapTime), all = clean, kind = day.kinds.find((p) => p.includes(best!)), same = kind ? kind.filter((id) => seen.includes(id)) : seen
+  const ids = best !== null && !same.includes(best) ? [...same, best] : same
   const arrays = (id: number): LapArrays => {
     const c = cols(id)
     const m = Math.min(c.t.length, c.dist.length)
     const t0 = c.t[0]
     return { d: c.dist.subarray(0, m), v: c.fullSpeed.subarray(0, m), elapsed: c.t.subarray(0, m).map((v) => v - t0) }
   }
-  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed), clean, arrays, cols }
+  const corners = analyzeCorners(best, ids, valid, trace, arrays, closed)
+  const dim = !holed.length ? null : corners ? unseenCorners(corners, ids, cols) : []
+  return { dropout, offLine, best, corners, clean: same, all, changes: day.changes, kinds: day.kinds, dim, arrays, cols }
 }

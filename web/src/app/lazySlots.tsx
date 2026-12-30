@@ -111,6 +111,15 @@ export function useLoaded<M>(load: () => Promise<M>): M | null {
   return mod
 }
 
+/** SRV-103: what is said of a day that changed, or of laps that were left out: few recordings have either. */
+export function LazyDay(p: { s: Session; class: string }) {
+  return p.s.days || p.s.wrongClock || p.s.laps.some((l) => l.back || l.hand) ? <Day {...p} /> : null
+}
+function Day(p: { s: Session; class: string }) {
+  const mod = useLoaded(() => import('./DayLine'))
+  return mod ? <mod.DayLine {...p} /> : null
+}
+
 export function LazyVideo() {
   const mod = useLoaded(loadVideo)
   if (!mod) return <div class="player" />

@@ -318,10 +318,12 @@ function ownsSideways(el: HTMLElement | null): boolean {
 }
 
 /** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
-export function nextLoss(): void {
+export function nextLoss(tries = 30): void {
   const c = chart(), s = store.get().session, n = store.get().selectedLapN, d = c?.delta
   const lap = s?.laps.find((l) => l.n === n)
   if (!c || !s || !lap) return
+  // Pressed right after a lap was picked, the curve is still that of the lap before: its loss was told as this one's (SRV-103).
+  if (tries > 0 && c.primary && c.primary.n !== n) return void requestAnimationFrame(() => nextLoss(tries - 1))
   const all = d ? losses(d.deltaS) : []
   if (!d || !all.length) return tell('N walks where a lap lost time to the fastest: pick another lap', true)
   const k = tour?.of === d ? tour.k + 1 : 0

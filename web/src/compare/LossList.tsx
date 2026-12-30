@@ -50,7 +50,7 @@ export default function Losses(props: { st: Studio }) {
   if (!focus) return null
   if (!answer || !rows || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
   const { lists, lose, gain, runs, trades } = rows, lucky = usual ? [] : lists.level.filter((r) => odd[r.part]), level = [...lists.level, ...lists.blind].filter((r) => !lucky.includes(r) && !runs.some((x) => inRun(x, r.part))) /* those told together with others stand there */, d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
-  const who = nameIn(slots, slots[focus]!), driver = usual ? nameOf(slots[focus]!.post) : who, you = driver === 'You', mid = driver.replace(/^Your/, 'your')   // whose lap it is, and whose laps
+  const who = nameIn(slots, slots[focus]!), driver = usual ? nameOf(slots[focus]!.post) : who, you = driver === 'You', mid = driver.replace(/^Your\b/, 'your')   // whose lap it is, and whose laps
   const others = slots.map((_, i) => i).filter((i) => i && i !== focus)   // three or four laps: what the rest do there, against the same reference
   const plain = (r: Loss): Item => ({ name: r.name, from: r.part, to: r.part, ms: r.lossMs, level: partLevel(answer.parts[r.part]!, 0, focus), rank: 0, tied: false }), lossOf = (part: number) => [...lists.lose, ...lists.gain, ...lists.level, ...lists.blind].find((r) => r.part === part)!
   /** What is said under a row's name. */
