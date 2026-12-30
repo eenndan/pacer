@@ -86,7 +86,10 @@ export default {
       await go(`?social-as=velvet_vole#/compare/${pair}`)
       await page.locator('.cs-most').waitFor()
       const [most, h, w] = [flat(await page.locator('.cs-most > button > span').innerText()), flat(await page.locator('.ti h2').innerText()), flat((await page.locator('.ti-why').allInnerTexts()).join())]
-      expect(most.startsWith(`You lose most in ${film}`) && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
+      // The film says what to do, in the same corner as what stands under it (SRV-104.52); where the most is lost, the list.
+      await page.locator('.cs-loss li').first().waitFor()
+      const first = flat(await page.locator('.cs-loss li .what b').first().innerText()).replace(' – ', ' to ')
+      expect(most.startsWith(`${head.replace('Try in', 'In')}: `) && / 0\.\d\d s lost$/.test(most) && first === film && h === head && w === why, `${pair}: ${most} | ${h} | ${w}`)
       expect(!/together, no one part alone/i.test(await page.locator('.wy').getAttribute('aria-label')), `${pair}: no part stands out, and one does`)
     }
     step('nowhere')
@@ -209,7 +212,9 @@ export default {
     const word = page.locator('.ti-word')
     await page.locator('.ti h2').getByText('Try in C5').waitFor()
     await word.getByText('Pit Lane Pixel on C5:').waitFor()
-    expect(flat(await word.innerText()).endsWith('“Leave the corner with more speed.” From their review of these two laps.'), flat(await word.innerText()))
+    // Of the same thing as Compare's own tip over it: it said "leave the corner" where all else said "at the slowest point" (SRV-97.37).
+    const said = flat(await word.innerText()), tip = flat(await page.locator('.ti').innerText())
+    expect(said.endsWith('“Keep more speed at the slowest point.” From their review of these two laps.') && /more at the slowest point/.test(tip), `${said} / ${tip}`)
     // Pressed, the review opens at that corner and not at the one to work on first.
     await word.click()
     await page.waitForURL(/#\/review\/rq-s23\?n=/)
@@ -220,7 +225,7 @@ export default {
     expect(flat(await word.innerText()).endsWith('From their review against Captain Understeer, not Bram Brakes.'), flat(await word.innerText()))
     const level = flat(await page.locator('.ti p').first().innerText())
     // Which of the two comes first is near a limit, and Firefox, whose sines differ in the last figure, has the other.
-    expect(/^Carry \d+ km\/h more at the (?:slowest point|exit): \d+ km\/h\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
+    expect(/^(?:Carry \d+ km\/h more at the (?:slowest point|exit): \d+ km\/h|Get on the throttle sooner: \d+ km\/h more at the exit)\. Level in C6 itself, but you lose 0\.\d\d s right after it\.$/.test(level), level)
     await page.evaluate(() => { location.hash = '#/compare/s141/s23?p=c1' })
     await page.locator('.ti h2').getByText(/C1$/).waitFor()
     await page.waitForTimeout(600)

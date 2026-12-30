@@ -3,7 +3,7 @@
 > **This is a draft. No lawyer has read it, and it is not in use.** It is on no page of the app and nobody has agreed to it. It was written from the program as it was on 2026-12-29 and read against it by somebody else (SRV-102); whether these rules hold by law is for somebody qualified in the country concerned.
 > The figures in it are held against the code by `web/scripts/texts_check.mjs`.
 
-**Before it is used**, take away everything above the line, and below it the note in brackets that begins with "Draft" and the hidden notes behind the figures (`<!--…-->`; from the copy that is published, not from this one). What both texts share has to be filled in with the same words.
+**How it becomes a page**: `npm run release -- check` fills in the places from the owner's answers, takes away everything above the line, the note in brackets that begins with "Draft" and the hidden notes behind the figures (`<!--…-->`), and the app shows it at `/terms` ([DEPLOY.md](DEPLOY.md), step 6). Who publishes it elsewhere does the same by hand.
 
 **What only the owner can fill in.** Each stands in the text in double brackets. None is filled in here: this repository is public. "The sheet" is the file of a release, `.release/<name>.json` ([DEPLOY.md](DEPLOY.md), step 6).
 
@@ -38,7 +38,7 @@ In force from [[DATE]]. Pacer is run by [[NAME]], [[ADDRESS]], [[COUNTRY]]. Writ
 
 ## What you share
 
-- **It stays yours.** You allow us to keep it, to show it to those you chose, and to change its size or format for that. We may also look at it when it is reported, to mend something, or where the law asks. That ends when you delete it, but for safety copies, which have it up to <!--COPIES_DAYS-->30 days longer, for what a report about it keeps, and for what others have saved.
+- **It stays yours.** You allow us to keep it, to show it to those you chose, and to change its size or format for that. We may also look at it when it is reported, to mend something, or where the law asks. That ends when you delete it. Three things stay: safety copies have it up to <!--COPIES_DAYS-->30 days longer; a report about it keeps what was reported; and others keep what they saved.
 - **A new lap is for everybody unless you choose otherwise.** Look at "Who can see it" before you post.
 - Share only what you may share: a film you made, or whose maker agreed.
 - **Other people are in your film.** Ask those who can be recognised, and their parents if they are children. Some tracks forbid filming, or publishing it.
@@ -52,6 +52,7 @@ In force from [[DATE]]. Pacer is run by [[NAME]], [[ADDRESS]], [[COUNTRY]]. Writ
 - Insults, threats, hatred, and pressing somebody who does not want to hear from you.
 - Showing somebody who did not agree to it.
 - Telling where somebody will be who does not want that told, above all a child.
+- Showing or naming a child whose parents did not agree, and pressing one with messages.
 - Advertising in bulk, and anything the law forbids.
 - Trying to get at what is not meant for you, or to overload the service. If you find a hole, tell us at [[CONTACT]], and nobody else first.
 
@@ -62,8 +63,8 @@ In force from [[DATE]]. Pacer is run by [[NAME]], [[ADDRESS]], [[COUNTRY]]. Writ
 ## When somebody breaks the rules
 
 - Anybody can report something: at the lap, comment or message itself, or without an account at [[SITE]]/#/notice.
-- **A person decides, no program**, within [[HOURS]]. Until then what was reported stays where it is: reports hide nothing by themselves, however many there are.
-- Staff can: leave it; take a lap, comment, message, comparison, story, review, club, challenge or club news out of sight; or shut an account. They can take this back; but of an account that is opened again, whom it followed and what it liked does not come back. They cannot change what you wrote or write in your name.
+- **A person decides, no program.** Somebody looks at it within [[HOURS]]. Until then what was reported stays where it is: reports hide nothing by themselves, however many there are.
+- Staff can: leave it; take a lap, comment, message, comparison, story, review, club, challenge or club news out of sight; or shut an account. They can take this back. If an account is opened again, whom it followed and what it liked are gone. They cannot change what you wrote or write in your name.
 - You are told: in Activity if something of yours was hidden, by mail, and where you sign in, if your account was shut. Whoever decided writes why, and you read it. We do not say who reported it; of a message in a small conversation you may guess it all the same.
 - If you reported it with an address or an account, you hear what was decided.
 - **You can object.** Where your account was shut: sign in, and write why it is wrong. Where something of yours was hidden: [[SITE]]/#/notice, with the reason. A person looks at it again. You can also go to a court.
@@ -83,4 +84,4 @@ It costs nothing. We try to keep it running and to lose nothing, and we promise 
 
 ## When these rules change
 
-You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day; signing in anew, which comes after <!--SESSION-->90 days at the latest, does not go on without. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.
+You are asked the next time you open Pacer, or come back to it after a while; if you are in the middle of something then, the time after. What is half written stays. You can say "Not now", and are asked again when you open it the next time, or come back to it another day. After <!--SESSION-->90 days at the latest you have to sign in anew, and that is not possible without agreeing. If you do not agree, you can take what is yours with you and close your account in Settings. If you do so only when signing in does not go on, it is deleted at once, without days to change your mind.

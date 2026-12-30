@@ -213,16 +213,18 @@ async function boardPage(c: Ctx, trackId: unknown, filters: unknown, cursor: unk
   return { items: entries(some), next: end < rows.length ? cursorOf(end) : null, total: rows.length, slowestS: rows.length ? less(rows.at(-1)!.lap_time_s, rows[0]!.lap_time_s) : 0, own: entries(own), ...(!at && end < rows.length && rows.length < BOARD ? { middle: middleOf(rows.map((r) => r.lap_time_s)) } : {}) }
 }
 /** Some places with their lines: the first `first`, the reader's own, those around a lap time and around a driver's own place; of a short leaderboard that is looked through, all.
- *  `q`: instead those whose name or handle has it. */
+ *  `q`: instead those whose name or handle has it. `bare`: without their lines, which were three quarters of what a lap's page and Home were sent of it and are drawn by neither (SRV-99.38). */
 async function boardNear(c: Ctx, trackId: unknown, filters: unknown, what: unknown): Promise<BoardNear> {
-  const { first, timeS, userId, q } = only(what, 'first', 'timeS', 'userId', 'q')
+  const { first, timeS, userId, q, bare } = only(what, 'first', 'timeS', 'userId', 'q', 'bare')
   if (!Number.isInteger(first) || (first as number) < 0 || (first as number) > 40 || (timeS !== undefined && !Number.isFinite(timeS)) || (q !== undefined && (typeof q !== 'string' || q.length > 200))) throw no('That could not be read.')
   const few = timeS === undefined && userId === undefined && q === undefined && (first as number) < FOUND && (first as number) > 0   // no more is read than that
   const them = userId === undefined ? null : word(userId), { rows, of } = await placesOf(c, trackId, filters, few ? first as number : BOARD), at = timeS === undefined ? -1 : rows.findIndex((r) => r.lap_time_s >= (timeS as number)), near = timeS === undefined ? -1e9 : at < 0 ? rows.length : at
   const theirs = them === null ? -1 : rows.findIndex((r) => r.author_id === them), by = q === undefined ? null : new Set((await c.all<{ id: string; name: string; handle: string }>(sql`SELECT id, name, handle FROM users WHERE id IN ${list(rows.map((r) => r.author_id))}`)).filter((u) => matches(u.name, q as string) || matches(u.handle, q as string)).map((u) => u.id))
   const some = by ? rows.filter((r) => by.has(r.author_id)).slice(0, FOUND) : rows.length <= SHORT && (timeS !== undefined || first === FOUND) ? rows
     : rows.filter((r, i) => i < (first as number) || (i >= near - AHEAD && i < near + BEHIND) || (theirs >= 0 && Math.abs(i - theirs) <= BESIDE) || (!!c.who && r.author_id === c.who))
-  return { rows: of(await laps(c, some.map((r) => r.id))), total: rows.length }
+  if (bare !== true) return { rows: of(await laps(c, some.map((r) => r.id))), total: rows.length }
+  const all = await lapsBy(c, some.map((r) => r.id), false, true)
+  return { rows: of(some.flatMap((r) => { const post = all.get(r.id); return post ? [{ ...post, ...keptIn(r) }] : [] })), total: rows.length }
 }
 async function versusOf(c: Ctx, pairs: readonly (readonly [string, string])[], bare = false): Promise<Versus[]> {
   const [people, shared] = await Promise.all([profilesOf(c, pairs.flat()), sharedOf(c, pairs, bare)])

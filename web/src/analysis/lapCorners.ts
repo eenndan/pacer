@@ -4,6 +4,7 @@
 // check.mjs (dump_parity.py, fixtures/parity.json; against another recording's lap dump_cross.py, fixtures/cross.json).
 // DOM-free; app/LapCorners.tsx draws it.
 
+import { likeBest } from './like'
 import type { Lap, Session } from '../contracts'
 import { lapColumnsOf } from './delta'
 import { pyFixed } from './ideal'
@@ -74,7 +75,7 @@ export function lapCorners(s: Session, lapN: number, ref?: CornerRef | null): La
   const muted = (l: Lap): Set<number> => new Set(s.stats?.byLap?.rows.find((r) => r.n === l.n)?.muted.flatMap((m, i) => (m ? [list[i]!.startDist, list[i]!.endDist] : [])) ?? [])
   const whole = (l: Lap, i: number) => edge(l, list[i]!.startDist) && edge(l, list[i]!.endDist)
   // CornerModel.corner_session_bests: the quickest matched pass of the clean laps (the best lap always among them)
-  const bests = list.map((_, i) => Math.min(...s.laps.flatMap((l) => ((l.clean || l === best) && l.corners?.[i] && whole(l, i) ? [l.corners[i]!.timeS] : []))))
+  const bests = list.map((_, i) => Math.min(...s.laps.flatMap((l) => (((l.clean && likeBest(s, l)) || l === best) && l.corners?.[i] && whole(l, i) ? [l.corners[i]!.timeS] : []))))
   const verified = !s.track.provisional
   const rows = list.map((c, i) => {
     const m = mine[i]!, b = (datum ?? best.corners!)[i]!, ok = whole(lap, i), label = `C${c.n}`

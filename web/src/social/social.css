@@ -73,6 +73,9 @@ body.home .soc { padding-top: var(--s4); }
 .soc-skel.tile { height: 236px; } .soc-skel.head { height: 120px; margin-bottom: var(--s4); } .soc-skel.map { height: 320px; }
 @keyframes soc-pulse { from { opacity: 1; } to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .soc-skel { animation: none; } }
+/* Grey boxes and no word for 11 to 18 s, on a phone in the pit lane: both who stood there would have put it away (SRV-101). */
+main.soc:has(> [aria-busy=true]:not(article))::after { content: 'Still loading. A weak line takes longer.'; position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); translate: -50%; width: max-content; max-width: 90vw; padding: 6px 12px; border-radius: 16px; background: var(--sf1); text-align: center; color: var(--fg-2); font-size: 14px; line-height: 20px; opacity: 0; pointer-events: none; animation: soc-late .2s 3s forwards; animation-delay: 3s !important; }
+@keyframes soc-late { to { opacity: 1; } }
 
 /* ---- a lap -------------------------------------------------------------------------------- */
 .soc-follows { color: var(--fg); }

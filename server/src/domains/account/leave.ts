@@ -16,6 +16,7 @@ import { listed } from '../talk/messages'
 import { outOf } from './codes'
 import { recountComments } from '../people/comments'
 import { outOfSight } from '../people/reports'
+import { unsaid } from '../groups/races'
 import { mailer } from '../../mail'
 
 /** The columns that hold JSON; what a person typed stays the text it is. */
@@ -32,9 +33,11 @@ export async function takeOut(c: Ctx): Promise<Response> {
   const me = need(c).id
   await limit(c, 'take-out', 6, 36e5)
   const parts: [string, Sql][] = [
-    ['account', sql`SELECT id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart, email, created_at, visibility_first, comments_for, compare_for, messages_for, texts_at, texts_version, texts_age FROM users WHERE id = ${me}`],
+    ['account', sql`SELECT id, handle, name, avatar_seed, bio, home_track_id, vehicle_class, kart, email, created_at, named_at, visibility_first, comments_for, compare_for, messages_for, texts_at, texts_version, texts_age FROM users WHERE id = ${me}`],
     ['passkeys', sql`SELECT id, name, transports, made_at, used_at FROM passkeys WHERE user_id = ${me}`],
     ['sessions', sql`SELECT made_at, used_at, ends_at, device FROM sessions WHERE user_id = ${me}`],
+    // Devices that are told of news while Pacer is closed there, and whose service carries it; not the address, which is a key to that device.
+    ['notices', sql`SELECT substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS via, at, sent_at FROM pushes WHERE user_id = ${me}`],
     ['browsers', sql`SELECT at, at + ${KNOWN} AS until FROM known WHERE user_id = ${me}`],
     ['ties', sql`SELECT kind, to_id, CASE WHEN NOT EXISTS (SELECT 1 FROM ties o WHERE o.kind = 'block' AND o.by_id = ties.to_id AND o.to_id = ${me}) THEN ${handle('to_id')} END AS handle, at FROM ties WHERE by_id = ${me}`],
     // Who has closed the account and still can have it back: what they did at others' (`leave`).
@@ -138,11 +141,11 @@ const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).
 const LEFT = 'left/', noteOf = (id: string, ends: number): string => `${LEFT}${id}/${ends}`
 const note = (c: Ctx, id: string, ends: number): Promise<unknown> => c.env.MEDIA.put(noteOf(id, ends), '').catch((e: unknown) => c.failed('cron', e, { step: 'left' }))
 const notesOf = async (c: Ctx, id: string): Promise<string[]> => (await c.env.MEDIA.list({ prefix: `${LEFT}${id}/` })).objects.map((o) => o.key)
-/** Fourteen days, to the end of a day by the world's clock. */
-const endOf = (now: number): number => Math.ceil((now + LEAVES) / 864e5) * 864e5
+/** Fourteen days, to the end of a day wherever they are: by the world's clock it was gone at four in the afternoon of its last day in Los Angeles (SRV-99.39). */
+const HERE = 12 * 36e5, endOf = (now: number): number => Math.ceil((now + LEAVES) / 864e5) * 864e5 + HERE
 const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at)
 
-/** Closed by who it is, to the end of a day by the world's clock, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
+/** Closed by who it is, to the end of a day everywhere, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
 export async function leave(c: Ctx, typed: unknown): Promise<number> {
   handleIs(c, typed)
   const id = need(c).id, ends = endOf(c.now)
@@ -152,7 +155,7 @@ export async function leave(c: Ctx, typed: unknown): Promise<number> {
   await note(c, id, ends)
   // Whoever did it: the address is told, and how it is undone.
   const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
-  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
+  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - HERE - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
   return ends
 }
 /** The account out of sight, and what they did at others' set aside, until `ends`. */
@@ -301,7 +304,8 @@ async function erase(c: Ctx, id: string, still?: Sql): Promise<boolean> {
     // What they typed for somebody else's race stays, and not that it was them.
     sql`UPDATE race_times SET by_id = CASE WHEN by_id = ${id} THEN 'gone' ELSE by_id END, struck_by = CASE WHEN struck_by = ${id} THEN 'gone' ELSE struck_by END WHERE race_id IN (SELECT race_id FROM race_hands WHERE user_id = ${id}) AND ${id} IN (by_id, struck_by)`,
     // A race they drove in keeps its places, and not their name (SRV-98); a name that is somebody else's stays.
-    sql`UPDATE race_drivers SET name = '' WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
+    ...theirs.flatMap(([race, driver]) => unsaid(race!, driver!)),
+    sql`UPDATE race_drivers SET name = '', bare = 1 WHERE (race_id, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(theirs)}))`,
     // Looked at here, not before: staff may be shutting it at this moment.
     sql`INSERT INTO shut_out (hash, ends_at) SELECT ${hash}, ${c.now + OUT} FROM users WHERE id = ${id} AND ${STAFF_SHUT} AND email = ${email} ON CONFLICT (hash) DO UPDATE SET ends_at = excluded.ends_at`,
     sql`DELETE FROM codes WHERE email = (SELECT email FROM users WHERE id = ${id})`,

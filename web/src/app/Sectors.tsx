@@ -24,6 +24,7 @@
 // has a lap, so that one ⌘Z takes back a line that leaves none; such a line is never kept. Revert puts the loader's line
 // back. Unconfirmed on an unknown track, the map says so: the desktop's dashed line, its caption and its amber sentence.
 //
+import { Icon } from '../kit/Icon'
 import { RULES } from '../analysis/rules'
 import { straightsOf } from './finish'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -33,14 +34,15 @@ import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingSta
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { type Earth, earthOf, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, Elsewhere, LINE_TABLES, earthOf, holdLines, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { toast } from '../kit/toast'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
 import { mapSectors, markerIdx, setMarker } from './marker'
 import './Sectors.css'
 
 type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides' | 'quickestS'>
-const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quickestS'] as const
+const KEYS = LINE_TABLES
 
 let worker: Worker | null = null
 /** Whose laps the worker holds. By the Session, not its key (WEB-162): two cards' GX010070 have one key, and the same files opened again
@@ -78,17 +80,27 @@ store.subscribe((st) => {
 const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
-function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
+function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>, files = store.get().files): void {
   if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
-  const files = store.get().files, where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
+  const where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
   where.catch(() => {})
-  requestAnimationFrame(() => setTimeout(() => void saveLines(s, files).then(async (rec) => {
+  const now = Date.now()
+  const free = cut ? () => {} : holdLines(s, files, now)
+  requestAnimationFrame(() => setTimeout(() => void saveLines(s, files, known.get(s), now).then(async (rec) => {
+    free()
+    known.set(s, Math.max(now, known.get(s) ?? 0))
     void where.then(({ start, sectors = [] }) => saveEarth(s, files, { ...(fitted ? { start } : {}), sure: confirmed ? 1 : 0, sectors })).catch((e) => console.warn('[sectors] not kept for the whole recording:', e))
     if (!cut || !rec) return
     const pb = await (await import('../store/pbs')).updatePb(s, rec.id, rec.date)
     if (store.get().session === s) store.set({ pb })
-  }).catch((e) => console.warn('[sectors] not saved:', e))))
+  }).catch((e) => {
+    if (!(e instanceof Elsewhere)) return console.warn('[sectors] not saved:', e)
+    free()
+    toast('These lines were changed in another tab meanwhile, so yours are not kept yet', { ms: 15_000, action: { label: 'Keep mine', run: () => { known.set(s, Date.now()); persist(s, cut, at, files) } } })
+  })))
 }
+/** When this tab last set or read a recording's lines. */
+const known = new WeakMap<Session, number>()
 
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
@@ -112,6 +124,7 @@ function ask(s: Session, req: Lines, warm = false): void {
   const cut = !warm && req.at === undefined && cutting?.s === s ? cutting : null, { at: _at, ...r } = req, whole = settled(s)
   if (cut && !whole) return void (cut.req = req)   // cut before the late message, the laps would have the old line's figures put on them by it
   const n = req.at ?? (warm ? 0 : ++seq)
+  if (!warm && !cut && req.at === undefined && s.sectorLines && !store.get().demo) holdLines(s, store.get().files, Date.now())   // on the map already, and kept once they are timed
   if (cut) cut.seq = n
   const fresh = !worker || workerOf !== s || (cut && !workerWhole)
   let w = worker
@@ -269,12 +282,12 @@ function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done
   whenSettled(s, () => { if (cutting?.s === s) ask(s, cutting.req ?? { lines: s.sectorLines ?? [] }) })
 }
 
-/** SRV-100: lap `l` does not count, or does again: the driver knows of the kart that lay across the track. Every figure is of the others then, the best too. */
-export function leaveOut(s: Session, l: Lap, on: boolean, done: (ok: boolean) => void): void {
+/** SRV-100: `laps` do not count, or do again: the driver knows of the kart that lay across the track. Every figure is of the others then, the best too. */
+export function leaveOut(s: Session, laps: readonly Lap[], on: boolean, done: (ok: boolean) => void): void {
   if (busy(s)) return done(false)
-  const was = s.out, rest = (was ?? []).filter((t) => !(t > l.startT && t < l.endT))
+  const was = s.out, rest = (was ?? []).filter((t) => !laps.some((l) => t > l.startT && t < l.endT))
   push(s, true)
-  s.out = on ? [...rest, (l.startT + l.endT) / 2] : rest
+  s.out = on ? [...rest, ...laps.map((l) => (l.startT + l.endT) / 2)] : rest
   retime(s, s.track.line, !!s.track.confirmed, true, (ok) => { if (!ok) undo?.stack.pop(); done(ok) }, false, was, true)
 }
 
@@ -411,6 +424,7 @@ export function restore(s: Session, { start, sectors, out }: StoredLines): void 
 let editing = false, snap = false
 export function setEditing(on: boolean): void {
   editing = on
+  holds = on ? [-1, 0] : null   // the arrows are there from the start: which end they move is lit
   document.querySelector('.slot-map')?.classList.toggle('editing', on)
   bump()
 }
@@ -450,7 +464,9 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   const [ex, ey] = view.toPx(from[2 * e]!, from[2 * e + 1]!), dx = parseFloat(left) - ex, dy = parseFloat(top) - ey
   view.setDrag(i)
   el.classList.add('on')
+  hold(i, e)
   const move = (m: PointerEvent) => {
+    if (line === from && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < SLIP) return   // a press, not a drag: a thumb never stands still, and each such metre timed every lap anew
     const px = m.clientX - box.left, py = m.clientY - box.top
     const at = view.toLocal(px - dx, py - dy), [x, y] = snap ? snapped(s, at[0], at[1]) : at   // seen on the way, not at the release alone (WEB-225)
     line = withEnd(line, e, x, y)
@@ -480,6 +496,11 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   addEventListener('blur', cancel)   // the app is left mid-drag: nothing was meant
 }
 
+const SLIP = 6
+/** The end that was pressed last: the arrows under the map move it, a press a metre. A drag wants an exact place of a thumb in a glove (SRV-105). */
+let holds: [line: number, end: number] | null = null
+const hold = (i: number, e: number): void => { if (holds?.[0] !== i || holds[1] !== e) { holds = [i, e]; bump() } }
+
 const STEP: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
 
 function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
@@ -487,8 +508,11 @@ function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
   if (!d || !l || ev.metaKey || ev.ctrlKey || ev.altKey) return
   ev.preventDefault()
   ev.stopPropagation()   // the arrows also step laps (keys.ts): not from a handle
-  if (busy(s)) return
-  const m = ev.shiftKey ? 5 : 1
+  by(s, i, e, d, ev.shiftKey ? 5 : 1)
+}
+function by(s: Session, i: number, e: number, d: [number, number], m = 1): void {
+  const l = lineAt(s, i)
+  if (!l || busy(s)) return
   const id = `${i}:${e}`
   if (lastKey !== id) push(s)
   lastKey = id
@@ -512,7 +536,7 @@ function Cue({ p }: { p: number[] }) {
   return (
     <>
       <svg class="start-dash" aria-hidden="true"><line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} /></svg>
-      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Laps begin here'}</span>
+      <span class="start-cue" ref={ref}>{editing ? 'Drag an end to where a lap begins, or press it and use the arrows' : 'Laps begin here'}</span>
     </>
   )
 }
@@ -545,17 +569,17 @@ function Handles(props: { session: Session }) {
       {(editing ? s.sectorLines ?? [] : []).flatMap((l, i) => [0, 1].map((e) => {
         const [px, py] = view.toPx(l[2 * e]!, l[2 * e + 1]!)
         return (
-          <button type="button" key={`${i}:${e}`} class="sector-h" style={{ left: `${px}px`, top: `${py}px` }}
+          <button type="button" key={`${i}:${e}`} class={holds?.[0] === i && holds[1] === e ? 'sector-h held' : 'sector-h'} style={{ left: `${px}px`, top: `${py}px` }}
             aria-label={`Sector line ${i + 1}, end ${e + 1}`} data-line={i} data-end={e}
             title="Drag to move this end of the sector line; arrow keys move it 1 m (Shift: 5 m)"
-            onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
+            onFocus={() => hold(i, e)} onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
         )
       }))}
       {(editing || !hasLap(s) ? [0, 1] : []).map((e) => (
-        <button type="button" key={`s:${e}`} class={prov || !hasLap(s) ? 'sector-h start want' : 'sector-h start'} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
+        <button type="button" key={`s:${e}`} class={`sector-h start${prov || !hasLap(s) ? ' want' : ''}${(editing || !hasLap(s)) && holds?.[0] === -1 && holds[1] === e ? ' held' : ''}`} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
           aria-label={`Start/finish line, end ${e + 1}`} aria-describedby={prov ? 'start-why' : undefined} data-line="-1" data-end={e}
           title="Drag to move this end of the start/finish line, where a lap begins; arrow keys move it 1 m (Shift: 5 m)"
-          onPointerEnter={() => warm(s)} onFocus={() => warm(s)}
+          onPointerEnter={() => warm(s)} onFocus={() => { warm(s); hold(-1, e) }}
           onPointerDown={(ev) => drag(ev, s, -1, e)} onKeyDown={(ev) => nudge(ev, s, -1, e)} />
       ))}
     </div>
@@ -577,7 +601,8 @@ export default function SectorControls(props: { session: Session }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [s])
-  useEffect(() => () => { editing = false; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
+  useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
+  useEffect(() => { if (!known.has(s)) known.set(s, Date.now()); if (untimed.delete(s) && s.sectorLines?.length) ask(s, { lines: s.sectorLines }) }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
@@ -614,6 +639,9 @@ export default function SectorControls(props: { session: Session }) {
     </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
     ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !s.track.provisional && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
+    {(editing || !hasLap(s)) && holds && lineAt(s, holds[0]) ? <div class="line-pad" role="group" aria-label={`Move end ${holds[1] + 1} of ${holds[0] < 0 ? 'the start line' : `sector line ${holds[0] + 1}`} by a metre`}>
+      {(['Left', 'Up', 'Down', 'Right'] as const).map((w) => <button key={w} type="button" class="tool-chip" aria-label={w} onClick={() => by(s, ...holds!, STEP[`Arrow${w}`]!)}><Icon name={`caret-${w.toLowerCase()}` as 'caret-up'} size={20} /></button>)}
+    </div> : null}
     {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
     {editing && (undoable || away || savable(s)) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">

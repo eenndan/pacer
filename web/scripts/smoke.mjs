@@ -55,8 +55,8 @@ for (const f of readdirSync(new URL('walks/', import.meta.url)).filter((f) => f.
 }
 /** About how long a walk takes on GitHub's machine, in seconds, where that is far from DEFAULT_S (the medians of 28 December, of 30 runs): so are the parts of --shard made
  *  even, and the longest begin first. One that is not here is dealt out all the same. */
-const FEW = process.env.GITHUB_EVENT_NAME === 'pull_request'   // walks/large.mjs: a third of the pages then
-const DEFAULT_S = 8, LONG = { 'every-page-in-the-sun': 222, 'films-in-the-sun': 75, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 130, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 100, 'every-page-tablet-dark': 100, 'first-window': 70, 'focus-in-one-step': 190, 'every-route-large': 85, 'every-sheet-at-400': FEW ? 90 : 225, 'every-sheet-in-large-letters': FEW ? 90 : 188, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
+const FEW = process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_BASE_REF !== 'main'   // walks/large.mjs: a third of the pages then
+const DEFAULT_S = 8, LONG = { 'every-ring-is-seen': 170, 'nothing-moves-by-itself': 240, 'every-press-by-a-thumb': 40, 'typed-and-slipped': FEW ? 185 : 330, 'every-page-in-the-sun': 222, 'films-in-the-sun': 75, 'days-go-by': 160, 'every-page-large': 149, 'new-states-in-the-sun': 130, 'more-states-in-the-sun': 105, 'every-route-keys': 119, 'every-page-320': 87, 'every-page-tablet': 100, 'every-page-tablet-dark': 100, 'first-window': 70, 'focus-in-one-step': 190, 'every-route-large': 85, 'every-sheet-at-400': FEW ? 90 : 225, 'every-sheet-in-large-letters': FEW ? 90 : 188, 'puzzle-by-day': 71, 'three-people': 50, 'compare-sent-in-its-colours': 49, 'compare-got-on-a-phone': 47, 'compare-sent-as-it-stood': 45, 'compare-plays-on-arrival': 42, 'readable': 39, 'compare-sent-in-its-colours-wide': 38, 'every-route-phone': 36, 'own-phone-locks': 36, 'compare-no-drag': 35, 'compare-note-keeps-its-place-phone': 34, 'compare-slow-machine': 34, 'own-laps': 33, 'compare-send-stays': 32, 'every-route-computer': 29, 'compare-phone-films': 28, 'compare-three-and-freeze': 28, 'compare-note-keeps-its-place': 27, 'friend-returns': 25, 'compare-film-of-a-newcomer': 25, 'compare-told-on-a-phone': 23, 'styles-of-other-pages': 22, 'fair-reference': 22, 'logger-file': 21, 'talk-no-recorder': 21, 'compare-large-text': 20, 'link-says-where': 20, 'compare-plain-video': 20 }, secs = (n) => LONG[n] ?? DEFAULT_S
 /** How long one may take before it is called stuck: twice its time, in no less than three minutes. The slowest of 30 runs took 1.7 times its own. Without an end 'days-go-by' once stood for nine
  *  minutes, until GitHub cut the machine off, and nobody was told which walk it was, nor where (SRV-94). */
 const most = (n) => Math.max(180, 2 * secs(n)) * throttle
@@ -170,11 +170,19 @@ async function run(name) {
   const watched = (p) => {
     cared(p)
     p.setDefaultTimeout(20_000)
-    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
+    // With when it was: a file that did not come to a page on its way out is another matter than one that a page in use went without, and the log told neither
+    // (`review-words-stay` in Firefox, SRV-94).
+    let moved = -Infinity
+    const blame = (said, now = Date.now()) => {
+      if (wrong.some((w) => w.startsWith(said))) return
+      const at = `${said} [${mine.at ? `${mine.at}: ` : ''}${moved > 0 ? `${s(now - moved)} after it was last loaded` : 'before it was loaded'}`, i = wrong.push(`${at}]`) - 1
+      if (p.isClosed()) wrong[i] = `${at}, and closed by then]`
+      else p.once('close', () => { if (Date.now() - now < 2000) wrong[i] = `${at}, and ${s(Date.now() - now)} before it was closed]` })
+    }
+    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || blame(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
     // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
-    let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
     p.on('console', (m) => {
       if (m.type() !== 'error') return
@@ -182,8 +190,8 @@ async function run(name) {
       // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
       if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request|NS_BINDING_ABORTED.*chrome:\/\/juggler\//, webkit: /Cache API operation failed: Context is stopped/ }[engine]
-      if (!cut?.test(said)) return void wrong.push(said)
-      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
+      if (!cut?.test(said)) return void blame(said)
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) blame(said, now); ok() }, 1000)))
     })
   }
   // A browser of somebody's own: nothing in one is in another.

@@ -18,7 +18,7 @@ import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, sampleFile, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, KEY_RE, NOTE_LONG, NOTE_MAX, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type UserFront, type UserLapsQuery, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type LapSetup, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
@@ -1029,11 +1029,13 @@ export class LocalApi implements SocialApi {
   async dropChallenge(id: string): Promise<void> { return (await groups()).dropChallenge(this, id) }
   async challengesOf(postId: string): Promise<LapStanding[]> { return (await groups()).challengesOf(this, postId) }
 
-  async report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report> {
+  async report(kind: ReportKind, id: string, reason: ReportReason, why?: string): Promise<Report> {
     const s = await this.signedIn()
     if (!REPORT_REASONS.includes(reason)) throw new SocialError('invalid', 'Pick a reason from the list.')
+    const words = why ? (await import('./outside')).plainText(why) : '', note = words ? { note: words } : {}
+    if (words.length > NOTE_MAX) throw new SocialError('invalid', NOTE_LONG)
     if (kind === 'club' || kind === 'challenge') {
-      const report: Report = { id: `${kind}:${id}`, kind, reason, at: Date.now(), ...(await groups()).reported(s, kind, id) }
+      const report: Report = { id: `${kind}:${id}`, kind, reason, at: Date.now(), ...note, ...(await groups()).reported(s, kind, id) }
       await this.keep([{ put: { id: this.mine('report', report.id), report } }], s)
       return report
     }
@@ -1043,7 +1045,7 @@ export class LocalApi implements SocialApi {
     if (kind === 'comment' && !said) throw new SocialError('not-found', "That comment isn't here any more.")
     const lap = kind === 'driver' ? null : this.find(s, said?.postId ?? id), who = said?.author ?? lap?.author ?? this.userOf(s, id)
     if (who.id === s.me.id) throw new SocialError('invalid', "You can't report yourself.")
-    const report: Report = { id: `${kind}:${kind === 'driver' ? who.id : id}`, kind, reason, at: Date.now(), who,
+    const report: Report = { id: `${kind}:${kind === 'driver' ? who.id : id}`, kind, reason, at: Date.now(), who, ...note,
       ...(lap ? { lap: { id: lap.id, trackName: lap.track.name, lapTimeS: lap.lapTimeS } } : {}), ...(said ? { text: said.text } : {}) }
     await this.keep([{ put: { id: this.mine('report', report.id), report } }], s)
     return report

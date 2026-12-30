@@ -2,7 +2,7 @@
 // there in plain words. Pure, no DOM; check.mjs holds it. The figures are cornerWork.ts's. Nothing here says what to do about
 // them: a braking distance as advice was measured and refused (studio/docs/refused-2026-09.md §16), as were guesses at a cause.
 
-import { U, kmh, metres } from '../app/format'
+import { U, apartM, hundredths, kmh, metres } from '../app/format'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
 import { byLoss, differsIn, type CornerRow, type Learner, type Pass } from './learn'
@@ -44,7 +44,7 @@ export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, byTrack
 /** What the reader loses there, first of all. `me`: what their lap is called, or whose lap stands in for it; null: there is none to compare with. */
 export function leadOf(r: CornerRow, timeS: number, me: string | null): string {
   if (!me) return `${timeS.toFixed(2)} s from entry to exit.`
-  const s = `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, you = me === 'you'
+  const s = `${hundredths(r.dMs)} s`, you = me === 'you'
   if (Math.abs(r.dMs) < r.levelMs) return `The two laps are level here${Math.abs(r.dMs) < 5 ? '' : `, ${s} apart`}.`
   const who = me[0]!.toUpperCase() + me.slice(1)
   return r.dMs < 0 ? `${who} ${you ? 'lose' : 'loses'} ${s} here.` : `${who} ${you ? 'are' : 'is'} ${s} quicker here.`
@@ -60,13 +60,21 @@ export function factsOf(r: CornerRow, timeS: number, me: string | null): Fact[] 
   }
   const where = (p: Pass) => (p.brakeM === null ? null : metres(p.brakeM))
   const brakes = (): string => {
-    const a = where(r.a), b = where(r.b), its = a ? `from ${a} before the apex` : 'none found'
+    const a = where(r.a), b = where(r.b), its = a ? `from ~${a} before the apex` : 'none found'
     if (!me) return its
-    if (!a || !b) return `${its}; ${me}: ${b ? `from ${b} before it` : 'none found'}`
-    const d = is.brakeM, shown = Math.abs(Math.round(r.b.brakeM! * U.m) - Math.round(r.a.brakeM! * U.m))
-    return `${its}; ${me} from ${b}, ${!d ? 'about the same place' : `${shown} ${U.dist} ${d > 0 ? 'earlier' : 'later'}`}`
+    if (!a || !b) return `${its}; ${me}: ${b ? `from ~${b} before it` : 'none found'}`
+    const d = is.brakeM
+    return `${its}; ${me} from ~${b}, ${!d ? 'about the same place' : `~${apartM(r.b.brakeM, r.a.brakeM)} ${U.dist} ${d > 0 ? 'earlier' : 'later'}`}`
   }
   const time = `${timeS.toFixed(3)} s`
   return [{ what: 'Brakes', text: brakes() }, { what: 'Entry', text: speed('entry') }, { what: 'Slowest', text: speed('min') }, { what: 'Exit', text: speed('exit') },
     { what: 'Time', text: me ? `${time}; ${me} ${(timeS - r.dMs / 1000).toFixed(3)} s` : time }]
+}
+/** A speed the quicker lap was measured at, where the two are apart. Never a braking point, never a cause (refused, section 16). */
+export function aim(row: CornerRow, name: string): string | null {
+  if (row.dMs > -row.levelMs) return null
+  const is = differsIn(row), by = (['min', 'exit', 'entry'] as const).map((k) => ({ k, d: is[k] })).filter((x) => x.d > 0).sort((p, q) => q.d - p.d)[0]
+  if (!by) return null
+  const v = `${kmh(row.a[by.k])} ${U.speed}`
+  return by.k === 'min' ? `${name} never drops under ${v} here. See how near you get.` : by.k === 'exit' ? `${name} leaves at ${v}. See how near you get.` : `${name} arrives at ${v}. See how near you get.`
 }

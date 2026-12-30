@@ -20,7 +20,7 @@
 // circle on the Session tab between SPEED · G and DRIVING, where the desktop page puts them.
 
 import { useEffect, useState } from 'preact/hooks'
-import type { Session } from '../contracts'
+import type { Lap, Session } from '../contracts'
 import { scrubTo } from './marker'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
@@ -37,20 +37,34 @@ import { passStrip } from '../analysis/quickest'
 import { counted, levelOf } from '../analysis/typical'
 import { paletteNote } from '../analysis/statsTables'
 import './stats.css'
-import { LazyGMeter } from './lazySlots'
-import { CORNER_VIEWS, GROUPS, setPanels, usePanels } from './panels'
+import { LazyDay, LazyGMeter } from './lazySlots'
+import { CORNER_VIEWS, GROUPS, phone, setPanels, usePanels } from './panels'
+import { slowest } from '../analysis/slowest'
 import { HUE, U } from './format'
 import { PassStrip } from './PassStrip'
 import { Card, CornerName, Go, Grid, MoreButton, placeOf, Tiles } from './statsParts'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
-const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
+/** The lap that was spoiled, and one press to look without it (SRV-100's, for every figure); what is left out is said here too, for as long as it is (SRV-103). The sample has no file to be cut anew. */
+function Out({ s, demo }: { s: Session; demo: boolean }) {
+  const out = s.laps.filter((l) => l.hand), n = s.stats?.slow?.notes[0]?.[0], bad = s.laps.find((l) => l.n === n && l.clean), days = out.length > 1 || !!s.days || s.laps.some((l) => l.back), one = days ? undefined : out[0]
+  const counts = (l: Lap, yes: boolean) => (): void => void import('./rowMenu').then((m) => m.count(s, l, yes)).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) })
+  return <>
+    {days ? <LazyDay s={s} class="sc-out" /> : null}
+    {one || bad ? <p class="sc-out">
+      <span>{one ? `Without lap ${one.n}, as you wanted. ` : ''}{bad ? `Lap ${bad.n} was slow, and is counted here.` : ''}</span>
+      {bad && !demo ? <button type="button" onClick={counts(bad, false)}>Leave lap {bad.n} out</button> : null}
+      {one ? <button type="button" onClick={counts(one, true)}>Count lap {one.n} again</button> : null}
+    </p> : null}
+  </>
+}
+const COLUMNS = ['Corner', 'Best', 'Median', 'Spread', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
 const COAST_COLUMNS = ['Where', 's / lap', 'Laps', 'Share %', 'vs the top place']
 const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ']
 const LAP_COLUMNS = ['Lap', 'Time', 'Vmax', 'Avg', 'Min', 'Lat g', 'Brk g', 'Brake s', 'Coast s']
-const UNITS = ['', 's', 's', 's', 's', '', '', '% of the session grip envelope']
+const UNITS = ['', 's', 's', 's, σ: how far your passes lie about their mean', 's', '', '', '% of the session grip envelope']
 
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
 export function cornerSample(s: Session, lapN: number, n: number): number | null {
@@ -297,6 +311,9 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
     return passStrip(counted(s, r.key), r.laps, far, levelOf(s, r.key))
   }
   const T = st?.tiles
+  const late = !phone.matches && on('corners') && st?.byLap ? slowest(raw) : [], desk = late.length > 0 /* under five laps nothing says which times count, and there is no such column */, slowOf = (n: number) => late[raw.corners?.list.findIndex((c) => c.n === n) ?? -1] ?? '—'
+  /** The slowest time beside the quickest, where a table has the room. */
+  const slow = (cells: string[], text: string, at = 2): string[] => (desk ? [...cells.slice(0, at), text, ...cells.slice(at)] : cells)
   return (
       <div class="stats stats-body" ref={setBody}>
         {groups.length > 1 ? <div class="stats-top">
@@ -342,9 +359,10 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
             <Card id="corners" title={`Corners · ${unit}${grip ? ' · grip %' : ''}`} about={<>Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}, and ▶ plays it. ◆ marks the corners where your
               passes vary most and cost most.{st!.cornersNote ? ` ${st!.cornersNote}` : ''}</>}>
-              <Grid name="Corners" class="corners" hover="corners" by={id('corners')} heads={COLUMNS.slice(0, grip ? 8 : 7)} tips={COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c))}
+              <Out s={raw} demo={demo} />
+              <Grid name="Corners" class={`corners ${desk ? 'wide' : ''}`} hover="corners" by={id('corners')} heads={slow(COLUMNS.slice(0, grip ? 8 : 7), 'Slowest')} tips={slow(COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c)), 'Slowest (s)')}
                 more={(r, e) => target != null && menu(target, r.key as number, e, true)}
-                rows={st!.corners.map((r) => ({ key: r.n, class: r.marked ? 'marked' : undefined, onClick: () => go(r.n), cells: r.cells.slice(1),
+                rows={st!.corners.map((r) => ({ key: r.n, class: r.marked ? 'marked' : undefined, onClick: () => go(r.n), cells: slow(r.cells.slice(1).map((c, k) => (k === 2 && c !== '—' ? `±${c}` : c)), slowOf(r.n), 1),
                   head: <CornerName name={r.cells[0]!} way={r.direction} play={() => play(r.n)} says={`${r.cells[0]}, ${r.direction}-hand: play lap ${target ?? ''}'s pass`} /> }))} />
             </Card>
             {/* WEB-61: the desktop Corners tab's Quickest passes (QuickestPassTable), off CORNERS BY LAP */}
@@ -394,6 +412,7 @@ export default function StatsPanel(props: { session: Session; part: 'corners' | 
           </Card> : null}
           {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
             muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>
+            <Out s={raw} demo={demo} />
             <Grid name="Corners by lap" class="stats-bylap" hover="bylap" rest by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
               const cid = s.corners?.list[k]?.n
               return <td key={k} onContextMenu={(e) => { if (cid) { e.preventDefault(); menu(r.n, cid, e) } }} onClick={(e) => {

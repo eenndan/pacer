@@ -86,7 +86,7 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
     for (const id of ids) asked.current.add(id)
     some(ids).then((came) => { say(null); setRings((all) => filled(all, came, ids)) }, (e) => { for (const id of ids) asked.current.delete(id); say(lineOf(e)) })
   }, [at.r, at.s, turn])
-  useEffect(() => { if (s.wait) return; s.seen = true; if (!s.mine) void seenStory(s.id) }, [s.id, s.wait])
+  useEffect(() => { if (s.wait) return; s.seen = true; if (!s.mine) void seenStory(s.id).catch(() => {}) }, [s.id, s.wait])
   useEffect(() => {
     if (paused || still) return
     let raf = 0, was = 0

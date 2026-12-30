@@ -56,7 +56,7 @@ function AllParts({ st }: { st: Studio }) {
   return (
     <section class="cs-all" aria-labelledby="cs-all">
       <h2 class="k-head" id="cs-all">The whole lap, part by part</h2>
-      <p class="k-meta">+ is time {you ? 'you lose' : `${who.replace(/^Your/, 'your')} loses`} against {ref}, − is time {you ? 'you win' : 'won'}. ≈, in grey: too close for GPS to tell.</p>
+      <p class="k-meta">+ is time {you ? 'you lose' : `${who.replace(/^Your\b/, 'your')} loses`} against {ref}, − is time {you ? 'you win' : 'won'}. ≈, in grey: too close for GPS to tell.</p>
       <table>
         <thead><tr><th scope="col">Part</th>{pair.map((i) => <th key={i} scope="col"><i class="cs-dot" data-slot={i} title={nameOf(slots[i]!.post)}>{i + 1}</i></th>)}<th scope="col">±, s</th></tr></thead>
         <tbody>{answer.parts.map((p, k) => {

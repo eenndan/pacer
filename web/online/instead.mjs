@@ -59,7 +59,7 @@ export const WORDS = [
   ['pages/AboutPage.tsx', '<b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span>', '<b>On the server</b><span>Laps you share, with telemetry, words and video</span>'],
   ['pages/AboutPage.tsx', '<b>Untouched</b><span>Your video files stay where they are</span>', '<b>On this device</b><span>Recordings, their file names and where you drove</span>'],
   ['pages/AboutPage.tsx', "To remove everything, clear this site's data in the browser's settings.", "What is here goes when you clear this site's data in the browser's settings. What you shared, and to take it along: Settings, Account."],
-  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them. <a class="soc-link" href="#/notice" onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>Say more in your own words</a>'],
+  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them, nor what you write. Report it first; then, if you like, <a class="soc-link" href={props.at ? `#/notice?${encodeURIComponent(location.origin + location.pathname + props.at)}` : \'#/notice\'} onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>say more in your own words</a>.'],
   ['social/Moderate.tsx', 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.', 'Thank you. We will look at it.'],
   ['social/Moderate.tsx', 'Kept on your page, in this browser.', 'Goes to us, not to them.', 2],
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
@@ -114,6 +114,12 @@ export const WORDS = [
   ['messages/SendTo.tsx', "A sample driver\\'s lap goes in no file", 'Only your own laps go in a file'],
   ['messages/People.tsx', "${r.sample(user.id) ? ' · Sample' : ''}", ''],
   ['watch/Lap.tsx', '{post.mine || post.source ? null : <span class="w-tag">{post.demo ? \'Demo\' : \'Sample\'}</span>}', '{post.source ? <span class="w-tag">From a file</span> : post.demo && !post.mine ? <span class="w-tag">Demo</span> : null}'],
+  // ---- without a camera (SRV-101)
+  ['social/Film.tsx', '      <h3>At the track</h3>', '      <h3>With neither</h3>\n      <p>You can look at everybody’s laps and lay two over each other, say that you come, and have your places and times in a club’s race: who runs it types them. Corners of your own, Progress and a place on a leaderboard need one of the two above.</p>\n      <h3>At the track</h3>'],
+  // ---- the owner's texts, and what of one's page anybody reads (rules.tsx)
+  ['pages/AboutPage.tsx', "import './about.css'", "import { AboutRules } from '../../online/rules'\nimport './about.css'"],
+  ['pages/AboutPage.tsx', '{lasting === false ? <SheetRow', '<AboutRules />\n      {lasting === false ? <SheetRow'],
+  ['social/EditProfile.tsx', "setBio(e.currentTarget.value.replace(/\\n/g, ' '))} /></label>", "setBio(e.currentTarget.value.replace(/\\n/g, ' '))} /><span class=\"k-meta\">Anybody can read it, without an account too. Better not in it: where you will be, or a child’s age.</span></label>"],
   ['pages/AboutPage.tsx', 'line="Back up, restore, remove"', 'line="Open them, or make room"'],
   ['community/cards/PuzzleCard.tsx', ' <span class="k-chip tag">Sample</span>', ''],
   ['pages/PuzzlePage.tsx', ' · <span class="k-tag">Sample drivers</span>', ''],
@@ -126,9 +132,9 @@ export const WORDS = [
   // "How do they get to my page?" (SRV-103): the code and the link stood in the menu alone.
   ['social/Profile.tsx', "Edit profile</button>{best", "Edit profile</button><button type=\"button\" class=\"k-btn small\" onClick={() => invite(undefined, 'Share your page')}>Share page</button>{best"],
   ['social/Profile.tsx', "import './profile.css'", "import './profile.css'\nimport { Bell } from '../../online/bell'\nimport { invite } from '../../online/first'"],
-  ['social/Profile.tsx', ': own && !tab ? <>', ': own && !tab ? <>\n              {nameless(user) ? <Before /> : wasAway() ? <Later quiet key="since" load={since} with={{ line: true }} /> : null}'],
+  ['social/Profile.tsx', ': own && !tab ? <>', ': own && !tab ? <>\n              {nameless(user) ? <Before /> : wasAway() ? <Later quiet key="since" load={since} with={{ line: true }} /> : null}\n              <Later quiet key="races" load={raced} with={{}} />'],
   ['social/Profile.tsx', "import { nearest, type Apart } from './discover'", "import { nearest, type Apart } from './discover'\nimport { Before, nameless } from '../../online/nameless'\nimport { wasAway } from './visit'"],
-  ['social/Profile.tsx', 'export function Me(', "const since = () => import('../../online/since')\nexport function Me("],
+  ['social/Profile.tsx', 'export function Me(', "const since = () => import('../../online/since'), raced = () => import('../../online/ownRaces')\nexport function Me("],
   ['social/Profile.tsx', '<Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}', '<><Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} /><Bell p={p.data} set={p.set} /></>}'],
   ['social/SessionPage.tsx', '{!isMine && !post.source ? <> <span class="k-chip tag">Sample</span></> : null}', ''],
   ['pages/RecapPage.tsx', "{t.sample || t.near ? <span class=\"k-chip tag\">Sample{t.mine ? ' rival' : ''}</span> : null}", ''],
@@ -189,13 +195,15 @@ export const WORDS = [
   ['social/Clubs.tsx', "const BRING = 'Add a friend'", "const BRING = 'Invite a friend'"],
   // Whoever is in it is told its news: they can keep it out of their Activity, from the menu.
   ['social/Clubs.tsx', '      {club.mine ? <SheetRow icon={<Icon name="images" />}', '      {club.member && !club.mine ? <Quiet club={club.id} close={props.close} /> : null}\n      {club.mine ? <SheetRow icon={<Icon name="images" />}'],
-  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Quiet } from '../../online/told'\nimport { Climbed } from '../../online/races'\nimport { ClubNow } from '../../online/clubNow'\nimport { Races } from '../../online/races'"],
+  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Quiet } from '../../online/told'\nimport { Climbed } from '../../online/races'\nimport { ClubNow } from '../../online/clubNow'\nimport { Races } from '../../online/races'\nimport { Quicker } from '../../online/quicker'"],
+  // Who raced and has no account asks it too: it takes nothing of a race's, only the laps everybody may see (SRV-101).
+  ['social/Clubs.tsx', "        {is && !is.days.some((x) => x.laps.length > 1) ? <Days", "        {!club.member && club.homeTrack ? <Quicker club={club.id} /> : null}\n        {is && !is.days.some((x) => x.laps.length > 1) ? <Days"],
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
   ['social/Clubs.tsx', "{tab === 'now' ? <>", "{tab === 'now' && club.member ? <ClubNow key={club.id} club={club} me={me} q={props.q} is={is ?? null} wrong={here.error} again={here.retry} on={on} /> : tab === 'now' ? <>"],
-  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.</p> : null}\n      {tab === 'results' && !club.member ? is"],
+  ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.{is?.days.some((x) => x.laps.length) ? ' Below are laps that somebody posted, and no race.' : ''}</p> : null}\n      {tab === 'results' && !club.member ? is"],
   ['social/Clubs.tsx', "me={me} track={at.track} cls={cls} />\n", "me={me} track={at.track} cls={cls} />\n      {club.member && cls ? <Climbed key={`${at.track.id} ${cls} up`} club={club.id} track={at.track.id} cls={cls} me={me} /> : null}\n"],
   // A race that day had a winner of its own: said here too, to who is in the club (SRV-98).
-  ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member && !ever ? <RaceOf club={h.club.id} from={day.from} to={day.to} mine={h.club.mine} /> : null}\n      {laps.length > 1 && times?.ms.length ?"],
+  ['pages/ClubDayPage.tsx', "      {laps.length > 1 && times?.ms.length ?", "      {h.club.member && !ever ? <RaceOf club={h.club.id} from={day.from} to={day.to} mine={h.club.mine} /> : !ever && laps.length ? <p class=\"k-meta\">Laps that were posted from a camera or a timing app. A race timed by hand is not among them: who is in the club finds it on the club’s page.</p> : null}\n      {laps.length > 1 && times?.ms.length ?"],
   ['pages/ClubDayPage.tsx', "import { shareALap } from '../social/shareALap'", "import { shareALap } from '../social/shareALap'\nimport { RaceOf } from '../../online/races'"],
   ['social/Challenges.tsx', 'line="Pick a track, a class and an end." />', 'line="Pick a track, a class and an end." action={{ label: \'New challenge\', href: to.challenge(\'new\') }} />'],
   ['social/Challenges.tsx', '{d.data ? <Form {...d.data} club=', '{d.data && !d.data.tracks.length ? <Empty icon="map-trifold" title="It needs a track" line="Post a lap, and its track is here." action={{ label: \'Post a lap\', onClick: shareALap }} /> : d.data ? <Form {...d.data} club='],
@@ -232,6 +240,8 @@ export const WORDS = [
   // ---- the line was away: what did not load comes by itself once it is back
   ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
   ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
+  // Also where a page says it in a line of its own: the way in to Compare stood there with "Try again" though the line was back (SRV-96).
+  ['social/ui.tsx', '  return { ...s, set: put, retry: () => again(n + 1) }\n', '  useBack(s.error !== null ? () => again(n + 1) : undefined)\n  return { ...s, set: put, retry: () => again(n + 1) }\n'],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],

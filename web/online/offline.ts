@@ -29,14 +29,16 @@ const words = (): string => (going ? (navigator.onLine ? 'Not sent yet. Still tr
 export function waiting(): () => void {
   let on = false
   const t = setTimeout(() => { on = true; if (++slow === 1) draw() }, 7000)
-  return () => { clearTimeout(t); if (on && !--slow) draw() }
+  // Ended twice, by the file that came and by the page that was left, it is over once: below nothing, the next wait was not said.
+  return () => { clearTimeout(t); if (on && !--slow) draw(); on = false }
 }
+window.pacerWaits = waiting
 /** Something the driver sent has no answer yet (due.ts): said before one has put the phone away. */
 export function unsent(): () => void {
   let on = false
   sending++
   const t = setTimeout(() => { on = true; if (++going === 1) draw() }, 3000)
-  return () => { sending--; clearTimeout(t); if (on && !--going) draw() }
+  return () => { sending--; clearTimeout(t); if (on && !--going) draw(); on = false }
 }
 /** `most` ms, or until the line is back, and then no less than `least`. */
 export const rest = (most: number, least = 0): Promise<void> => new Promise((ok) => {

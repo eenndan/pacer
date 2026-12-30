@@ -12,11 +12,12 @@ function forYou(page: readonly LapPost[]): LapPost[] {
   return out
 }
 /** For you: a page of the laps with a video and a page of all of them, together; each has its own cursor. */
-export const mixed = async (c: string | null): Promise<FeedPage> => {
+export const mixed = async (c: string | null): Promise<FeedPage & { /** One of its questions had no answer. */ half?: boolean }> => {
   const [video, all] = c ? (JSON.parse(c) as (string | null)[]) : ['', '']
   const none: FeedPage = { items: [], next: null }, [v, a] = await Promise.all([video == null ? none : api.feed(video || null, { video: true }), all == null ? none : api.feed(all || null)])
   // No film anywhere: the latest are often one track's, and five of it running were enough for all (SRV-101). Between them those nearest their track's record.
-  const near = c || v.items.length ? none : await api.feed(null, { sort: 'pace' }).catch(() => none), other = near.items.filter((p) => !a.items.some((q) => q.id === p.id))
+  let half = false
+  const near = c || v.items.length ? none : await api.feed(null, { sort: 'pace' }).catch(() => { half = true; return none }), other = near.items.filter((p) => !a.items.some((q) => q.id === p.id))
   if (other.length) return { items: forYou(a.items.flatMap((p, i) => [p, ...other.slice(i, i + 1)])), next: a.next && JSON.stringify([null, a.next]) }
-  return { items: forYou([...v.items, ...a.items.filter((p) => !v.items.some((q) => q.id === p.id))]), next: v.next === null && a.next === null ? null : JSON.stringify([v.next, a.next]) }
+  return { items: forYou([...v.items, ...a.items.filter((p) => !v.items.some((q) => q.id === p.id))]), next: v.next === null && a.next === null ? null : JSON.stringify([v.next, a.next]), ...(half ? { half } : {}) }
 }

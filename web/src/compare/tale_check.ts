@@ -4,13 +4,13 @@ import { SEED, worldInSteps } from '../social/synthetic'
 import type { LapTelemetry } from '../social/contracts'
 import { comparedOf, takeaway } from '../social/learn'
 import { deltaTo, atFraction } from '../social/maths'
-import { kmh } from '../app/format'
-import { outsOn, runName, runsOf } from './spread'
+import { hundredths, kmh } from '../app/format'
+import { outsOn, runsOf } from './spread'
 import { gapOf, lapMs, lossesOf } from './say'
 import { winners } from './mapSums'
-import { beginAt, tryAt } from './toTry'
-import { type CompareAnswer, partLevel } from './types'
-import { first, headSays, isThird, leadCard, rowsOf } from './walk'
+import { beginAt, tryAt, whereAt } from './toTry'
+import { partLevel } from './types'
+import { first, leadCard, mostSays, placed, rowsOf } from './walk'
 import { compareMany } from './work'
 
 const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
@@ -26,7 +26,6 @@ for (const p of w.posts) {
   hold('the lap time: the post, its trace, its telemetry', Math.round(1000 * p.lapTimeS) === Math.round(1000 * end(l.t)) && Math.round(1000 * p.lapTimeS) === Math.round(1000 * end(p.trace.t)), () => `${p.id}: ${p.lapTimeS} ${end(p.trace.t)} ${end(l.t)}`)
 }
 const slowest = new Map<string, Map<string, number>>()
-const says = (a: CompareAnswer) => headSays(a, { names: ['Ann', 'Bob'], focus: 1, ref: 0 })
 for (const t of w.tracks) {
   const ps = w.posts.filter((p) => p.track.id === t.id)
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
@@ -34,21 +33,16 @@ for (const t of w.tracks) {
     for (const [x, u, v] of [[a, p, q], [b, q, p]] as const) {
       const id = `${u.id}/${v.id}`, gap = gapOf(x, 1), rows = rowsOf(x, 1), all = [...rows.lose, ...rows.gain, ...rows.trades], m = x.laps[0]!.lap.lengthM
       hold('the parts come to the two lap times', gap === Math.round(1000 * v.lapTimeS) - Math.round(1000 * u.lapTimeS), () => `${id}: ${gap}`)
+      hold('a driver called Youri is no lap of one\'s own', !whereAt(x, 1, 0, 'youri Berg')?.how?.includes('your other lap'), () => id)
       const used = new Set<number>()
       let twice = false
       for (const r of all) for (let k = r.from; k <= r.to; k++) { if (used.has(k)) twice = true; used.add(k) }
       hold('no part is in two rows', !twice, () => id)
       hold('a row is its parts', all.every((r) => Math.abs(r.ms - x.parts.slice(r.from, r.to + 1).reduce((s, y) => s + y.ms[1]! - y.ms[0]!, 0)) <= 1), () => id)
-      const text = says(x)
-      // Every "0.42 s (of it is | back) in C1, C2 with the way out and C4": the rows it names, and their sum.
-      for (const [, s, place] of text.matchAll(/(\d+\.\d\d) s,? (?:of it is |back )?in ((?:C\d+(?: to C\d+)?(?: with the way (?:out|to it|in and out)| together)?(?:, (?=C)| and (?=C))?)+)/g)) {
-        const names = place!.split(/, | and (?=C)/).filter(Boolean), found = names.map((n) => [...all, ...all.flatMap((r) => r.of ?? [])].find((y) => (y.run || y.of ? runName(y) : y.name) === n))
-        hold('the sentence names rows of the list', found.every(Boolean), () => `${id}: "${names}" in "${text}"; rows ${all.map((y) => `${y.name} ${y.ms}`)}`)
-        if (found.every(Boolean)) hold('the sentence has the rows\' figure', near(s!, found.reduce((n, y) => n + y!.ms, 0)), () => `${id}: ${s} ${names} (${found.map((y) => y!.ms)}) "${text}"`)
-      }
       const top = first(x, 1), lead = leadCard(x, gap < 0)
       if (top && gap >= lapMs(x, 1) && top.ms > 0) {
-        hold('the headline is of what the list has first', text.includes(top.run || top.of ? runName(top) : top.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')) || isThird(top) || (/straights/.test(text) && x.parts.reduce((n, y) => n + (y.corner ? 0 : y.ms[1]! - y.ms[0]!), 0) > gap / 3), () => `${id}: first ${top.name} ${top.ms}; "${text}"`)
+        const text = mostSays(x, { names: ['Ann', 'Bob'], focus: 1 })?.[0]
+        hold('the sentence is of what the list has first', text === `Most ${placed(top)}: ${hundredths(top.ms)} s.`, () => `${id}: first ${top.name} ${top.ms}; "${text}"`)
         hold('the card is of what the list has first', !!lead && lead.slow === 1 && lead.ms === Math.abs(top.ms), () => `${id}: ${top.name} ${top.ms} / ${JSON.stringify(lead)}`)
       }
       // The map: a part has the colour of who is quicker in the row it is in, and none beside.

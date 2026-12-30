@@ -103,7 +103,7 @@ export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */
 export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: Pick<Challenge, 'id' | 'title'>[] }
 
-export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
+export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Threatens somebody', 'Shows someone who did not agree to it', 'A child is shown, named or written to', 'Something else'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
 /** The last three on a server alone (SRV-98): 'notice' is one in words, from somebody who may have no account (web/online/notice.tsx). */
 export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge' | 'message' | 'story' | 'analysis' | 'analysis-comment' | 'duel-word' | 'day-word' | 'review' | 'club-post' | 'club-answer' | 'notice'
@@ -119,7 +119,11 @@ export interface Report {
   about?: { id: string; name: string }
   lap?: { id: string; trackName: string; lapTimeS: number }
   text?: string
+  /** What is wrong with it, as whoever reported it wrote (SRV-98): for them and for who decides, never for whose it is. */
+  note?: string
 }
+/** So long, about ten words: one thing to look at. Who has more to say writes a letter. */
+export const NOTE_MAX = 120, NOTE_LONG = `Say why in ${NOTE_MAX} characters at most.`
 
 export interface Track {
   id: string
@@ -723,6 +727,8 @@ export interface ActivityItem {
   /** Its time, 09:00, where one is said. */
   onAt?: string
   asks?: true
+  /** Results that were told, and changed since. */
+  old?: true
   /** It was called off; `had`: the date they had said that they come to, where it was another by then. */
   off?: true
   had?: string
@@ -974,8 +980,8 @@ export interface SocialApi {
   challengesOf(postId: string): Promise<LapStanding[]>
   /** Whom the user muted and blocked, the last first. */
   hidden(): Promise<Hidden>
-  /** `id`: a handle, or the id of a lap, a comment, a club or a challenge. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
-  report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report>
+  /** `id`: a handle, or the id of a lap, a comment, a club or a challenge. Said again of the same thing, it changes the reason and the note. One's own, or a note longer than `NOTE_MAX`: 'invalid'. */
+  report(kind: ReportKind, id: string, reason: ReportReason, note?: string): Promise<Report>
   /** The user's own, the last first. */
   reports(): Promise<Report[]>
   /** Takes one back; one that is not there is no error. */

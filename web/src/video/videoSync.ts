@@ -65,6 +65,7 @@ export class VideoSync {
   private hurry = false // the seek about to go out had been waiting for the one before it
   private rest: { chapter: number; localT: number; alt: ProxySource | null } | null = null // a key frame stands in for it
   private restTimer = 0
+  private owed = 0 // a step that waits for the picture before it (stepFrame)
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
   private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
   private want = false
@@ -226,6 +227,7 @@ export class VideoSync {
   /** Show chained time `t`: switches chapter source when needed. While a seek is in flight only
    * the latest target is kept, and issued once the previous `seeked` fires (scrub coalescing). */
   seek(t: number): void {
+    clearTimeout(this.owed)
     this.fsHeading = this.stopAtT = null
     this.rest = null
     const pos = chapterAt(this.table, t)
@@ -281,9 +283,16 @@ export class VideoSync {
    * paused, else the position, the frame on screen standing in while it is that position's frame
    * give or take one — aimed at the MIDDLE of the wanted frame, so a step off a chapter's last
    * frame lands on the next chapter's first. Never past [lo, hi]; ignored while a seek is still
-   * on its way to the screen (never queued). True when a step was sent. */
-  stepFrame(frames: number, fps: ArrayLike<number> | undefined, lo: number, hi: number): boolean {
-    if (this.firstFrameAim || this.seekBusy || this.loading) return false
+   * on its way to the screen (never queued: a key that is held steps as fast as pictures come). True when a step was sent.
+   * SRV-103: `owe`, a press by itself: the one last made meanwhile is done once that picture is there, for on a slow machine it was lost without a word. */
+  stepFrame(frames: number, fps: ArrayLike<number> | undefined, lo: number, hi: number, owe = 0): boolean {
+    if (this.firstFrameAim || this.seekBusy || this.loading) {
+      // A key held on repeats, and is owed nothing: but the press it began with still is (SRV-94).
+      if (owe > 0) clearTimeout(this.owed)
+      if (owe > 0 && !this.destroyed) this.owed = window.setTimeout(() => this.stepFrame(frames, fps, lo, hi, owe - 1), 40)
+      return false
+    }
+    clearTimeout(this.owed)
     const playing = this.playing
     const heading = playing ? null : this.fsHeading
     const pos = chapterAt(this.table, heading ?? this.lastT)
@@ -307,6 +316,7 @@ export class VideoSync {
   }
 
   play(): void {
+    clearTimeout(this.owed)
     this.fsHeading = this.stopAtT = null
     this.wantPlay = true
     this.settle()
@@ -344,6 +354,7 @@ export class VideoSync {
   }
 
   destroy(): void {
+    clearTimeout(this.owed)
     this.destroyed = true
     const v = this.video as VideoWithRVFC
     if (this.frameHandle && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.frameHandle)

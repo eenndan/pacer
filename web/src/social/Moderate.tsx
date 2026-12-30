@@ -7,21 +7,25 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { leave, turned } from '../kit/left'
 import { modal } from '../kit/modal'
 import { api } from './api'
-import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
+import { NOTE_MAX, REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'
+import { to } from './routes'
 import { type About, aboutWhat, failed } from './ui'
 
 /** What is wrong with it: one of the reasons there are. */
 /** What a block does. Online also what it does not: whoever signs out reads what is public (SRV-101). */
 const APART = import.meta.env.VITE_ONLINE ? 'they cannot find you, follow you or write to you, and neither of you sees the other\'s laps or comments. What you followed, liked and commented of each other goes for good. Signed out, anybody can still see what is public.' : "neither of you sees the other's laps or comments, and neither follows the other."
-function Telling(props: { about?: 'driver'; busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
-  const [reason, setReason] = useState<ReportReason | null>(null)
+const HINT: Record<string, string | undefined> = { 'Not a real lap': 'It cuts the last corner, for example' }
+function Telling(props: { about?: 'driver'; /** The page of the lap or the driver, for who says more in words (online). Of a comment none: the page it is on is somebody else's, and staff would have read it as a report of theirs. */ at?: string; busy: boolean; tell: (reason: ReportReason, note?: string) => void; back: () => void }) {
+  const [reason, setReason] = useState<ReportReason | null>(null), [note, write] = useState('')
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (reason) props.tell(reason) }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (reason) props.tell(reason, note.trim() || undefined) }}>
       <fieldset>
         <legend>What is wrong{props.about ? '' : ' with it'}?</legend>
         {REPORT_REASONS.filter((r) => !props.about || r !== 'Not a real lap').map((r) => <label key={r} class="soc-check"><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} /><span>{r}</span></label>)}
       </fieldset>
+      {/* "Not a real lap" came without a word why, and who decides had to find it (SRV-98). */}
+      <label class="soc-why">Why, in about ten words, if you like<input type="text" name="why" maxLength={NOTE_MAX} dir="auto" autocomplete="off" placeholder={HINT[reason ?? '']} value={note} onInput={(e) => write(e.currentTarget.value)} /></label>
       <p class="note">The report is kept in this browser. Nothing is sent anywhere in this version.</p>
       <div class="soc-acts"><button type="submit" class="primary" disabled={!reason || props.busy}>Report</button><button type="button" onClick={props.back}>Back</button></div>
     </form>
@@ -39,6 +43,8 @@ function Done(props: { line: string; close: () => void }) {
     </>
   )
 }
+/** What they advised stands on Home by itself. */
+const saidAnew = (): void => { if (import.meta.env.VITE_ONLINE) void import('../reviews/said').then((m) => m.askAnew()).catch(() => {}) }
 const REPORTED = 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.'
 
 /** A club or a challenge of somebody else's (WEB-173): out of one's lists, or reported. */
@@ -62,7 +68,7 @@ function GroupSheet(props: { of: Thing; onHidden: () => void; close: () => void 
   return (
     <div class="soc-sheet soc-mod" ref={box}>
       <h2 tabIndex={-1} autofocus>{name}</h2>
-      {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={(reason) => run(async () => { await api.report(kind, id, reason); return REPORTED })} /> : (
+      {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={(reason, note) => run(async () => { await api.report(kind, id, reason, note); return REPORTED })} /> : (
         <>
           <ul>
             <li><button type="button" disabled={busy} onClick={hide}>{hidden ? 'Show' : 'Hide'} the {kind}</button><span class="note">{hidden ? `Puts it${kind === 'club' ? ' and its challenges' : ''} back in your lists.` : `Takes it${kind === 'club' ? ' and its challenges' : ''} off your lists. Its page and its laps stay, and nobody is told.`}</span></li>
@@ -103,6 +109,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
   }
   const mute = () => run(async () => {
     const { muted } = await api.mute(handle, !p!.muted)
+    saidAnew()
     props.onHidden(false)
     return muted ? `${name} is muted: their laps are off your Home.` : `${name} isn't muted any more.`
   })
@@ -110,12 +117,13 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
     if (!p!.blocked && !sure) return setSure(true)
     void run(async () => {
       const { blocked } = await api.block(handle, !p!.blocked)
+      saidAnew()
       props.onHidden(!!blocked)
       return blocked ? `${name} is blocked: ${APART}` : `${name} isn't blocked any more.`
     })
   }
-  const report = (reason: ReportReason) => void run(async () => {
-    await api.report(thing ? thing.kind : comment ? 'comment' : post ? 'lap' : 'driver', thing?.id ?? comment?.id ?? post?.id ?? handle, reason)
+  const report = (reason: ReportReason, note?: string) => void run(async () => {
+    await api.report(thing ? thing.kind : comment ? 'comment' : post ? 'lap' : 'driver', thing?.id ?? comment?.id ?? post?.id ?? handle, reason, note)
     return REPORTED
   })
   const wait = !p || busy
@@ -124,7 +132,7 @@ function Sheet(props: { about: Whom; onHidden: (blocked: boolean) => void; close
       {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
       <h2 tabIndex={-1} autofocus>{what(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
-      {done ? <Done line={done} close={close} /> : telling ? <Telling about={thing || comment || post ? undefined : 'driver'} busy={busy} back={() => tell(false)} tell={report} /> : (
+      {done ? <Done line={done} close={close} /> : telling ? <Telling at={thing || comment ? undefined : post ? to.lap(post.id) : to.user(handle)} about={thing || comment || post ? undefined : 'driver'} busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
             <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">{import.meta.env.VITE_ONLINE && thing?.kind === 'club-post' ? 'Takes their laps off your Home, and what they tell the club out of your Activity.' : import.meta.env.VITE_ONLINE && thing?.kind === 'club-answer' ? 'Takes their laps off your Home, and their words out of the answers in your clubs.' : 'Takes their laps off your Home. Everything else stays.'}</span></li>

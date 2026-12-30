@@ -1,4 +1,5 @@
 // What somebody takes along (SRV-102): one zip with a page to read in any browser, the films as they are, and beside it all that the server has of them as data, from which another account takes the laps in again (fromFile.ts).
+import { isoOf } from '../src/days/when'
 import { lapTime } from '../src/app/format'
 import { takeOut } from './account'
 import { DATA, zip } from './zip'
@@ -11,7 +12,7 @@ export const READ = 'Open me.html'
 const MOST = 1.5e9
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : ''), num = (v: unknown): number => (typeof v === 'number' ? v : 0)
-const safe = (v: unknown): string => text(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), day = (at: unknown): string => new Date(num(at)).toISOString().slice(0, 10)
+const safe = (v: unknown): string => text(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), day = (at: unknown): string => isoOf(num(at))
 /** A name any system takes for a file. */
 const plain = (s: string): string => s.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
 
@@ -65,7 +66,7 @@ export async function along(films: boolean, say: (words: string) => void): Promi
   const packs: { name: string; body: Blob }[][] = [[{ name: READ, body: new Blob([page(all)]) }, { name: DATA, body: new Blob([JSON.stringify(all)]) }]]
   let size = 0
   for (const f of got) { if (size + f.body.size > MOST && size) { packs.push([]); size = 0 } packs.at(-1)!.push(f); size += f.body.size }
-  const stem = `pacer-${text(me.handle)}-${new Date().toISOString().slice(0, 10)}`
+  const stem = `pacer-${text(me.handle)}-${isoOf(Date.now())}`
   return Promise.all(packs.map(async (p, i) => ({ name: `${stem}${packs.length > 1 ? `-${i + 1}-of-${packs.length}` : ''}.zip`, body: await zip(p) })))
 }
 /** Into the downloads. */

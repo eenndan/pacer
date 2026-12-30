@@ -37,6 +37,14 @@ function waiting(raw: Raw, waitS: number, fix: number, restless = 0): Raw {
   }
   return { ...src, chapterDurationS: Float64Array.of(raw.chapterDurationS[0]! + waitS) }
 }
+/** One recording and then another in the same file, standing between them for so long. */
+export function after(one: Raw, two: Raw, gap: number): { raw: Raw; /** When the second begins, by the clock of the first. */ from: number } {
+  const end = one.t.at(-1)!, n = Math.round(gap * 10), a = all(one), last = a.length - 1
+  const r = pick(one, [...a, ...Array.from({ length: n }, () => last)]), s = r as unknown as Col, cat = (k: (typeof COLS)[number], by: number): Float64Array => Float64Array.from([...(s[k] as Float64Array), ...((two as unknown as Col)[k] as Float64Array).map((v) => v + by)])
+  for (let i = a.length; i < r.t.length; i++) { const u = (i - last) / 10; s.t[i] = end + u; s.mediaT[i] = end + u + 0.46; s.gpsMs[i]! += 1000 * u; s.speed[i] = s.speed3d[i] = 0; s.lat[i]! += 1e-6 * Math.sin(u); s.lon[i]! += 1e-6 * Math.cos(u / 1.3) }   // where a kart stands the place trembles
+  const off = end + gap + 0.1
+  return { from: off, raw: { ...r, t: cat('t', off), mediaT: cat('mediaT', off), lat: cat('lat', 0), lon: cat('lon', 0), alt: cat('alt', 0), speed: cat('speed', 0), speed3d: cat('speed3d', 0), gpsMs: cat('gpsMs', 1000 * off), dop: Float32Array.from(cat('dop', 0)), fix: Uint8Array.from(cat('fix', 0)), chapterDurationS: Float64Array.of(off + two.t.at(-1)! + 1) } as Raw }
+}
 /** Under a roof from share `a` to `b` of each lap (past 1: over the line). `how`: no fix; or the last place told on, as good as ever; or the last way gone on with. */
 function roofed(c: Circuit, drive: Driven, raw: Raw, a: number, b: number, how: 'none' | 'held' | 'coasts' | 'coasts for long'): Raw {
   let last = -1
@@ -88,10 +96,7 @@ export function cases(c: Circuit, seed: number): Made[] {
   { const { drive, raw } = base(c, seed, 12), end = lapEnd(drive, 8.6); add('the battery ended in lap 9', c, drive, { ...pick(raw, all(raw).filter((i) => raw.t[i]! < end)), chapterDurationS: Float64Array.of(end + 0.5) }) }
   {
     // Ten minutes of standing between two sessions, the second quicker by a hundredth part.
-    const one = base(c, seed, 6), two = base(c, seed + 50, 6, { pace: 1.01 }), end = one.raw.t.at(-1)!, gap = 600, n = Math.round(gap * 10), a = all(one.raw), last = a.length - 1
-    const r = pick(one.raw, [...a, ...Array.from({ length: n }, () => last)]), s = r as unknown as Col, cat = (k: (typeof COLS)[number], by: number): Float64Array => Float64Array.from([...(s[k] as Float64Array), ...((two.raw as unknown as Col)[k] as Float64Array).map((v) => v + by)])
-    for (let i = a.length; i < r.t.length; i++) { const u = (i - last) / 10; s.t[i] = end + u; s.mediaT[i] = end + u + 0.46; s.gpsMs[i]! += 1000 * u; s.speed[i] = s.speed3d[i] = 0; s.lat[i]! += 1e-6 * Math.sin(u); s.lon[i]! += 1e-6 * Math.cos(u / 1.3) }   // where a kart stands the place trembles
-    const off = end + gap + 0.1, raw = { ...r, t: cat('t', off), mediaT: cat('mediaT', off), lat: cat('lat', 0), lon: cat('lon', 0), alt: cat('alt', 0), speed: cat('speed', 0), speed3d: cat('speed3d', 0), gpsMs: cat('gpsMs', 1000 * off), dop: Float32Array.from(cat('dop', 0)), fix: Uint8Array.from(cat('fix', 0)), chapterDurationS: Float64Array.of(off + two.raw.t.at(-1)! + 1) } as Raw
+    const one = base(c, seed, 6), two = base(c, seed + 50, 6, { pace: 1.01 }), { raw, from: off } = after(one.raw, two.raw, 600)
     out.push({ name: 'two sessions in one file', circuit: c, drive: one.drive, raw, at: (m) => (m - LAG < off ? { drive: one.drive, t: m - LAG } : { drive: two.drive, t: m - LAG - off }) })
   }
   { const b = backwards(c).circuit, { drive, raw } = base(b, seed, 9); add('the other way round', b, drive, raw) }

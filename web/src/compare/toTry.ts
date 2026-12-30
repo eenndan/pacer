@@ -1,13 +1,12 @@
 // The one thing to try at a corner (SRV-43): what the quicker of two laps did there that the other did not, as something to do, with its place on the
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
-import { U, hundredths, kmh } from '../app/format'
+import { U, hundredths, kmh, shownM } from '../app/format'
 import { backAt, slower as by, differsAt, elsewhere, gapOf, lapMs, longerM, lossAt, nearer, signed, speedsAt, LEVEL } from './say'
 import { alikeIn, brakeLimit, runName, thinIn } from './spread'
 import { BRAKE_M, type CompareAnswer, type CornerCard, type Part, partLevel, speedLevel } from './types'
 import { type Item, heldCorner, isThird, leadOf, rowsOf, placed } from './walk'
 
-const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** No GPS on one of the two there, or two laps that do not lie on one another. */
 const holed = (a: CompareAnswer, p: Part, me: number, them: number): boolean => !a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from))
 const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boolean => holed(a, a.parts[c.part]!, me, them)
@@ -48,6 +47,8 @@ export const noneIn = (a: CompareAnswer, me: number, them: number): string => (a
 export function tryAt(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   return lostAt(a, c, me, them) === null ? '' : asThey(a, c, me, them)
 }
+/** What to do at a corner: in it, or, where that is level, on the way out of it. */
+export const doAt = (a: CompareAnswer, c: CornerCard, me: number, them: number): string => tryAt(a, c, me, them) || (afterAt(a, c, me, them)?.tip ?? '')
 /** What `them` did otherwise there, as something to do. */
 function asThey(a: CompareAnswer, c: CornerCard, me: number, them: number): string {
   const d = differsAt(a, c, them, me), r = c.laps[them]!, f = c.laps[me]!, { onset } = speedsAt(a, c, them)
@@ -56,6 +57,8 @@ function asThey(a: CompareAnswer, c: CornerCard, me: number, them: number): stri
   if (d.brakeM < 0) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} later: ${onset === null ? '' : `at ${kmh(onset)} ${U.speed}, `}${at}.`
   // Earlier is no gain by itself: only with the speed that came of it.
   if (d.brakeM > 0 && (slowest || out)) return `Brake ~${nearer(r.brakeM, f.brakeM)} ${U.dist} earlier: ${at}. Then ${slowest || out}.`
+  // Of 75 made-up recordings none that braked early or was slow in the middle gathered speed this much later and left slower (SRV-104.46). By how many metres is not said: it came out a third more than the throttle was late. Slower in the middle as well, that comes first.
+  if (d.exit > 0 && d.exit >= 2 * d.min && (f.goM ?? 0) - (r.goM ?? 0) >= 10) return `Get on the throttle sooner: ${out}.`
   // Both begin to brake at about one place, and one lets go sooner: that is what to do, and the speed is what comes of it (SRV-104).
   const longer = longerM(a, c, me, them)
   if (longer > 0 && (slowest || out)) return `Be done with the brakes ~${shownM(longer)} ${U.dist} sooner: ~${shownM(r.offM!)} ${U.dist} before the apex.`   // the debrief's words (app/lead.ts), and no more than that: a phone keeps two lines for it, in wide letters too, and the speed stands over it and in the list
@@ -93,7 +96,7 @@ export function beginAt(a: CompareAnswer, me: number, them: number, usual?: Item
     : there ? `${s(most.all)} of the ${s(x.ms)} s is in C${c.n}${most.out ? ' with the way out' : ''}.` : `You lose more ${placed(x)}${x.run ? ', but not in one place' : ''}. Of single corners this one costs most: ${it}.` }
 }
 
-export interface Where { head: string; says: string; at: { name: string; x: Item; /** Won there, and not lost. */ won?: true } | null; /** What the other does otherwise all through it. */ how?: string }
+export interface Where { head: string; says: string; at: { name: string; x: Item; /** Won there, and not lost. */ won?: true } | null; /** What the other does otherwise all through it. */ how?: string; /** A corner to drive otherwise: `head` says how, for the way out of it. */ c?: CornerCard }
 /** Lost alike in all three thirds, twice what GPS can tell of the lap, and no corner that is lost by itself: no place is where "most" is lost. For the film's line, the list and what stands under them. */
 export const alongAt = (a: CompareAnswer, me: number, them: number): { ms: number; at: string }[] | null => { const gap = gapOf(a, me, them), x = gap >= 2 * lapMs(a, me, them) && !startAt(a, me, them) ? leadOf(a, me || them, me ? 1 : -1) : null; return x && (isThird(x) || Math.abs(x.ms) <= gap / 3) ? alikeIn(a, me, them) : null }
 const MEAN_MS = 1.5 / 3.6
@@ -117,8 +120,10 @@ export function howAt(a: CompareAnswer, [from, to]: readonly [number, number], m
   return { by: `about ${lo === hi ? lo : `${lo} to ${hi}`} ${U.speed}`, where: `${listed(words)} the ${COUNT[n] ?? n} corners`, most: top.by > 0 && Number(kmh(top.by)) > hi + 1 ? `in C${top.n} ${top.says}` : '',
     brakes: same ? 'You brake at the same places.' : later.length && d.every((x) => x <= 0) ? `They brake later in ${listed(later)}.` : '' }
 }
+/** Another lap of one's own. */
+const OWN = /^(your|Lap \d+)\b/
 /** "They" are another driver; of one's own two laps it is said of the lap. */
-const howSays = (h: How | null, name: string): string | undefined => { const own = name === 'your other lap'; return h ? `You are on average ${h.by} slower ${own ? 'than on your other lap' : 'than they are'} ${h.where}${h.most && `, and ${h.most}`}.${h.brakes && ` ${own ? h.brakes.replace('They brake later', 'There you brake later') : h.brakes}`}` : undefined }
+const howSays = (h: How | null, name: string): string | undefined => { const own = OWN.test(name); return h ? `You are on average ${h.by} slower ${own ? 'than on your other lap' : 'than they are'} ${h.where}${h.most && `, and ${h.most}`}.${h.brakes && ` ${own ? h.brakes.replace('They brake later', 'There you brake later') : h.brakes}`}` : undefined }
 
 /** Where the time is of a lap that is behind and has no corner to begin with (SRV-104.26): several parts together, a way between two corners or a third of the lap, whatever of them GPS can tell; else that it is a
  *  little everywhere. "Nothing for you to try. No corner stands out" stood over 0.9 s behind. `at`: what can be played of it. null: not behind, or nothing certain is known. `name`: "your other lap", "Hopper Hex". */
@@ -130,6 +135,9 @@ export function whereAt(a: CompareAnswer, me: number, them: number, name: string
   const rows = rowsOf(a, me || them), x = leadOf(a, me || them, me ? 1 : -1), ms = Math.abs(x?.ms ?? 0), won = (me ? rows.gain : rows.lose).length > 0
   if (x) {
     const place = x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the '), third = isThird(x), rest = third ? ' No one corner stands out.' : won || ms > 0.9 * gap ? '' : ' The rest is a little everywhere.'
+    // Asked for in ninety seconds between two runs: "You lose most on the way from C3 to C4" was where, and what to do about it had to be worked out of two more tabs (SRV-104.46).
+    const c = x.from === x.to ? a.corners.find((k) => k.part === x.from - 1) : undefined, tip = c && afterAt(a, c, me, them)?.tip
+    if (c && tip) return { head: `Out of C${c.n}`, says: tip, at: { name: place, x: { ...x, ms } }, how: `${ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name} is on the way from ${place}.`, c }
     return { head: `You lose most ${placed(x)}`, says: ms > gap + 5 ? `${s(ms)} s against ${name}${elsewhere(gap, true, lapMs(a, me, them))}.${third ? rest : ''}` : `${!third && ms > 0.95 * gap ? 'Nearly all' : s(ms)} of the ${s(gap)} s against ${name}.${rest}`, at: { name: place, x: { ...x, ms } }, how: x.run ? howSays(howAt(a, x.run.span, me, them), name) : undefined }
   }
   const thin = thinIn(a, me, them)
@@ -160,7 +168,7 @@ export function aheadAt(a: CompareAnswer, me: number, them: number, name: string
   const swap = part ? { where: first ? `in ${trade!.of![0]!.name}` : `on the way out of ${trade!.of![0]!.name}`, says: `${s(part.ms)} s there, which you ${first ? 'win back on the way out' : 'had won in the corner'}` } : null
   if (gap > -limit) return { head: 'Level all along the lap', says: swap ? `As far as GPS can tell, but for ${swap.says.replace(' there,', ` ${swap.where},`)}.` : won ? `As far as GPS can tell, but for ${s(won.ms)} s that you win ${placed(won)}.` : 'No part of it differs by more than GPS can tell.', at: null }
   // Who is ahead may be a coach, and looked for what to say (two of two).
-  const may = swap ? null : mayAt(a, me, them), k = won ? heldCorner(a, won) : null, c = a.corners.find((y) => y.part === k), tip = c && name !== 'your other lap' ? tryAt(a, c, them, me) : '', of = won ? `${s(won.ms)}${Math.abs(won.ms) < -gap + 5 ? ` of the ${s(gap)}` : ''} s` : ''
+  const may = swap ? null : mayAt(a, me, them), k = won ? heldCorner(a, won) : null, c = a.corners.find((y) => y.part === k), tip = c && !OWN.test(name) ? tryAt(a, c, them, me) : '', of = won ? `${s(won.ms)}${Math.abs(won.ms) < -gap + 5 ? ` of the ${s(gap)}` : ''} s` : ''
   const at = won ? { name: plainOf(won), x: won, won: true as const } : null, how = tip ? `For ${name} to try there: ${tip[0]!.toLowerCase()}${tip.slice(1)}` : undefined
   if (theirs && won) return { head: `${Name} loses most ${placed(won)}`, says: `${of} against you. They are quicker ${swap ? `${swap.where}: ${swap.says}` : `nowhere${may ? ' for sure' : ', as far as GPS can tell'}`}.`, at, how }
   return { head: swap ? `${Name} is quicker ${swap.where}` : `${Name} is quicker nowhere${may ? ' for sure' : ''}`, says: `${swap ? `${swap.says}.` : may ? `${may}.` : 'As far as GPS can tell.'} You win ${won ? `most ${placed(won)}, ${of}` : `the ${s(gap)} s a little everywhere`}.`, at, how }

@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { answers, blank, COSTS, HOLDS, LATER, numbers, SHEET, texts as pages } from '../../server/scripts/sheet.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), read = (f) => readFileSync(join(root, f), 'utf8'), S = 'server/src/', S1 = 1000, MIN = 6e4, HOUR = 36e5, DAY = 864e5
 let bad = 0
@@ -46,7 +47,7 @@ for (const [f, at, says] of [
   ['server/migrations/0001_init.sql', /visibility_first TEXT NOT NULL DEFAULT 'public'/, 'a new lap is for everybody unless its driver chooses otherwise'],
   [`${S}domains/account/texts.ts`, /texts_version = \$\{texts\.version\}/, 'who has an account is asked again, as they sign in, when the texts change'],
   ['web/online/wire.ts', /x-texts[\s\S]{0,60}newWording\(\)/, 'who is signed in is asked again, as they open Pacer, when the texts change'],
-  [`${S}domains/people/reports.ts`, /what === 'hide' \|\| what === 'ban' \? owed\(words\)/, 'whoever decides that something is hidden, or an account shut, writes why'],
+  [`${S}domains/people/reports.ts`, /what === 'hide' \|\| what === 'ban' \|\| tells \? owed\(words\)/, 'whoever decides that something is hidden, or an account shut, writes why'],
   [`${S}domains/account/leave.ts`, /subject: 'Your Pacer account is deleted'/, 'a mail says that an account was deleted'],
   [`${S}domains/study/analyses.ts`, /unsayAnalysis:/, 'a comment under a comparison can be deleted by who wrote it'],
   [`${S}domains/talk/duels.ts`, /unsayInDuel:/, 'a word in a duel can be deleted by who said it'],
@@ -83,7 +84,7 @@ for (const k of Object.keys(FACTS)) if (!used.has(k)) wrong(`${k}: neither text 
 // ---- what is kept: every table there is, and by which words the privacy text speaks of it. A new one is somebody's to think about.
 const NOBODYS = 'parts finds unfolded boards lately lately_from laps_between lines_due corner_scores puzzles upkeep club_drove holders held drove lap_clocks'.split(' ')   // worked out of what else is there, for all alike, or the server's own
 const SPOKEN = {
-  'Your e-mail address': 'users', 'How you sign in': 'sessions passkeys codes known', 'For each lap you share': 'laps lap_data lap_keys', 'Films and pictures': 'films blobs', 'voice messages': 'comments messages reviews review_asks review_people analyses analysis_comments stories highlights day_words duel_words club_posts club_answers club_things',
+  'Your e-mail address': 'users', 'How you sign in': 'sessions passkeys codes known pushes', 'For each lap you share': 'laps lap_data lap_keys', 'Films and pictures': 'films blobs', 'voice messages': 'comments messages reviews review_asks review_people analyses analysis_comments stories highlights day_words duel_words club_posts club_answers club_things',
   'Whom you know here': 'ties marks reactions clubs club_members club_was hidden_groups challenges duels threads thread_people days day_people day_laps', 'A link to a track day': 'day_links', 'Race days': 'races race_drivers race_times race_hands race_karts race_sent',
   'What the app remembers for you': 'tried goals collections collection_items collection_looked story_seen guesses kept laid', 'News for you': 'news rung', 'If you report something': 'reports objections', 'and what staff did': 'staff_log',
   'How often something was asked for': 'limits', 'without names': 'health', 'you can sign in and have it all back': 'set_aside', 'a code made from your e-mail address': 'shut_out', 'A code to sign in or to change your e-mail address': 'outbox', 'a track you named': 'tracks',
@@ -107,5 +108,22 @@ const known = JSON.parse(readFileSync(KNOWN, 'utf8'))
 for (const [t, c] of Object.entries(now)) for (const x of c) if (!(known[t] ?? '').split(' ').includes(x)) wrong(`the column ${t}.${x} is new (each by itself, --known takes them all): does ${PRIVACY} say what of a person is kept in it, who sees it and how long? Then: node web/scripts/texts_check.mjs --known`)
 for (const t of made) if (!of.has(t)) wrong(`the table ${t} is new: does ${PRIVACY} say what of a person is kept in it, and how long? Then name it in texts_check.mjs, with the words that speak of it`)
 for (const [t, w] of of) if (!made.has(t)) wrong(`the table ${t} is not there any more: is what ${PRIVACY} says of it still true?`); else if (w && !text.includes(w)) wrong(`${PRIVACY} says "${w}" no more, and spoke with it of the table ${t}`)
+// ---- the owner's page (server/scripts/sheet.mjs): both texts can be made with every setting on and off, no choice is unknown to it, and what it costs is what the guide says.
+const answered = { ...blank(), host: 'pacer.exercise.org', jurisdiction: 'eu', databaseId: '3f1c2a90-1111-4222-8333-444455556666', mailFrom: 'pacer@exercise.org', contact: 'hello@exercise.org', leastAge: 16, textsVersion: '2027-02-01', name: 'Alex Example', address: '1 Kart Road', country: 'Austria', authority: 'the authority', logs: '7 days', notice: 'two months', readers: 'two people', hours: '24 hours' }
+if (answers(answered).send.length) wrong(`sheet.mjs: a full sheet lacks ${answers(answered).send.map((x) => x.k).join(', ')}`)
+const FILMS_SAY = [[{ filmsSmallAfter: 30, filmsCoverAfter: 365 }, /for 30 days are made smaller, and after 365 days only their picture stays\./], [{ filmsSmallAfter: 30 }, /for 30 days are made smaller\./], [{ filmsCoverAfter: 365 }, /for 365 days go, and only their picture stays\./], [{}, /^(?![\s\S]*Films nobody has watched)/]]
+for (const [films_, says] of FILMS_SAY) for (const more of [{}, { turnstileSiteKey: 'x-1', notices: 'on' }]) try {
+  const made_ = pages({ ...answered, name: 'A*B & Co *KG*', ...films_, ...more }, read)
+  for (const [f, t] of Object.entries(made_)) if (/\[\[|◇|\(Draft|<!--|undefined|\*\*/.test(t)) wrong(`${f}, with ${JSON.stringify({ ...films_, ...more })}: something of the draft is left in it (server/scripts/sheet.mjs)`)
+  if (!says.test(made_['privacy.html'])) wrong(`privacy.html, with ${JSON.stringify(films_)}: it does not say what becomes of films then (server/scripts/sheet.mjs, filled)`)
+  if (!made_['terms.html'].includes('A*B &amp; Co *KG*')) wrong('terms.html: a name with an asterisk is not left as it is')
+} catch (e) { wrong(`the two texts, with ${JSON.stringify({ ...films_, ...more })}: ${e.message} (server/scripts/sheet.mjs)`) }
+for (const [bad_, k] of [['2027-31-01', 'textsVersion'], ['nobody yet', 'readers'], ['48', 'hours']]) if (!answers({ ...answered, [k]: bad_ }).send.some((x) => x.k === k && x.why)) wrong(`sheet.mjs: "${bad_}" passes as ${k}`)
+// Each choice is known by how its row begins: asked for, or holding from the first guest on, or for later.
+const guide = read('docs/DEPLOY.md'), rows = numbers(read('docs/OWNER-CHOICES.md')).map(([, t]) => t), knows = [...new Set([...Object.values(SHEET).flatMap((q) => q.choice ?? []), ...Object.keys(HOLDS), ...Object.keys(LATER)])]
+for (const t of rows) { const n = knows.filter((k) => t.startsWith(k)).length; if (n !== 1) wrong(`docs/OWNER-CHOICES.md, "${t}": ${n ? 'twice' : 'not'} in server/scripts/sheet.mjs. Has it to be made before the first guest? Then a question there, or HOLDS; else LATER`) }
+for (const [n] of numbers(read('docs/OWNER-CHOICES.md')).filter(([n], i, all) => all.findIndex(([m]) => m === n) !== i)) wrong(`docs/OWNER-CHOICES.md has two choices ${n}: the next free number for one of them`)
+for (const k of knows) if (!rows.some((t) => t.startsWith(k))) wrong(`server/scripts/sheet.mjs knows a choice "${k}", and docs/OWNER-CHOICES.md has none that begins so`)
+for (const [, says] of COSTS) for (const [x] of says.matchAll(/\$[\d.]+/g)) if (!guide.includes(x)) wrong(`sheet.mjs says ${x}, and docs/DEPLOY.md does not: "${says}"`)
 console.log(bad ? `texts: ${bad} to put right` : `texts: ${used.size} figures as in the code, ${made.size} tables spoken of or nobody's, and what is the owner's stands open`)
 process.exit(bad ? 1 : 0)

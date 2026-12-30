@@ -24,7 +24,7 @@ import { tell } from '../live'
 import { away, inSight, ranks, ranksFor, seesLap, unblocked, unmuted, stays } from '../see'
 import { and, list, NONE, sql, Sql } from '../sql'
 import { knowsTrack, othersOf } from '../tracks'
-import { daysAt, posts } from './groups/posts'
+import { daysAt, nextFor, posts } from './groups/posts'
 import { races } from './groups/races'
 import type { SocialPart, Table } from './table'
 
@@ -237,10 +237,12 @@ export const social = {
         sql`INSERT OR IGNORE INTO club_was (club_id, user_id, joined_at, left_at) SELECT club_id, user_id, joined_at, left_at FROM club_members WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NOT NULL`,
         // Out of `clubs`: the last one may have left meanwhile, and the club with them.
         sql`INSERT INTO club_members (club_id, user_id, joined_at) SELECT id, ${me.id}, ${c.now} FROM clubs WHERE id = ${r.id} ON CONFLICT (club_id, user_id) DO UPDATE SET joined_at = excluded.joined_at, left_at = NULL, quiet_at = NULL WHERE left_at IS NOT NULL`,
+        nextFor(c, r.id),
       ] : [sql`UPDATE club_members SET left_at = ${c.now} WHERE club_id = ${r.id} AND user_id = ${me.id} AND left_at IS NULL`,
         // Who helped on a race day and comes back does not by that alone type again (SRV-98).
         sql`UPDATE race_hands SET off = 1 WHERE user_id = ${me.id} AND off = 0 AND race_id IN (SELECT id FROM races WHERE club_id = ${r.id})`])
       tell(c, await membersOf(c, r.id), { names: ['clubs'] })
+      if (on) tell(c, [me.id], { names: ['activity'] })
     }
     const now = await orNull(c, r.id)
     if (on && !now) throw lost('That club')
@@ -250,7 +252,7 @@ export const social = {
     const r = await mineToRun(c, id), d = fields<ClubDraft>(edit), name = d.name === undefined ? r.name : nameOf(d.name), about = d.about === undefined ? r.about : aboutOf(d.about)
     // A home track that is not there any more is no reason to refuse the rest.
     const home = d.homeTrackId === undefined ? (r.t_name === null ? null : r.home_track_id) : d.homeTrackId === null ? null : await trackThere(c, d.homeTrackId)
-    if (!(await c.run(sql`UPDATE clubs SET name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
+    if (!(await c.run(sql`UPDATE clubs SET named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
       await clubRow(c, r.id)
       throw taken(name)
     }
@@ -437,10 +439,10 @@ export const more = {
     mine: async (c) => (c.me ? clubsOf(c, true) : []),
     /** What a track's page says of the place (SRV-103): the clubs at home there, of the largest and of the reader's own, or with a day there; and its other layouts. A day planned in the club is read as the club's page is; one it told its people is theirs alone. */
     at: async (c, track: unknown): Promise<Here> => {
-      const id = await trackThere(c, track), big = sql`SELECT id FROM (SELECT id, home_track_id FROM clubs ORDER BY members DESC, name_key LIMIT ${LOOKED}) WHERE home_track_id = ${id}`, his = sql`SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL`, at = `${id}~`
+      const id = await trackThere(c, track), big = sql`SELECT id FROM (SELECT id, home_track_id FROM clubs ORDER BY members DESC, name_key LIMIT ${LOOKED}) WHERE home_track_id = ${id}`, his = sql`SELECT club_id FROM club_members WHERE user_id = ${c.who} AND left_at IS NULL`, at = `${id}~`, /** `daysOf` takes a day from it, for whoever is anywhere. */ now = c.zone === null ? c.now : c.now + c.zone * 6e4 + DAY
       const [told, planned] = await Promise.all([c.me ? daysAt(c, id) : [], c.all<{ club_id: string; day: string }>(sql`SELECT club_id, v ->> 'day' AS day FROM club_things WHERE club_id IN (${big} UNION ${his}) AND kind = 'day' AND substr(v ->> 'day', 1, ${at.length}) = ${at} AND ${byKnown(c)} LIMIT 500`)])
-      const daysIn = (r: ClubRow) => [...(r.member ? told.filter((d) => d.club_id === r.id).map((d) => ({ on: d.on_date, ...(d.at_time ? { at: d.at_time } : {}) })) : []), ...daysOf(id, planned.filter((d) => d.club_id === r.id), c.now).map((on) => ({ on }))].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
-      const soon = [...new Set([...told.map((d) => d.club_id), ...planned.filter((d) => daysOf(id, [d], c.now).length).map((d) => d.club_id)])].slice(0, 50)
+      const daysIn = (r: ClubRow) => [...(r.member ? told.filter((d) => d.club_id === r.id).map((d) => ({ on: d.on_date, ...(d.at_time ? { at: d.at_time } : {}) })) : []), ...daysOf(id, planned.filter((d) => d.club_id === r.id), now).map((on) => ({ on }))].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+      const soon = [...new Set([...told.map((d) => d.club_id), ...planned.filter((d) => daysOf(id, [d], now).length).map((d) => d.club_id)])].slice(0, 50)
       const rows = await clubRows(c, sql`(k.id IN ${list(soon)} OR (k.home_track_id = ${id} AND (k.id IN (${big}) OR k.id IN (${his})))) AND NOT ${hid(c, 'club', of('k.id'))}`, sql`ORDER BY k.id IN ${list(soon)} DESC, member DESC, k.members DESC, k.name_key LIMIT 12`)
       return { clubs: rows.map((r) => ({ club: clubOf(c, r), days: daysIn(r) })).filter((k) => k.days.length || k.club.homeTrack).slice(0, 3).map(({ club, days }) => ({ club, ...(days.length ? { days } : {}) })), others: await othersOf(c, id) }
     },

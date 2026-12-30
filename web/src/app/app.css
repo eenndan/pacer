@@ -142,12 +142,12 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .export { position: relative; display: flex; flex-direction: column; gap: var(--s1); width: 100%;
   font-size: 14px; }
 .export > .primary { width: 100%; }
+.export > .primary[aria-disabled=true] { opacity: .45; }
 .xp-word { font-weight: inherit; } @media (max-width: 767px) { .xp-word, .export[data-export=running] .export-foot { display: none; } }
 .xp-open { position: relative; overflow: hidden; } .xp-open > i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ffffff40; } .xp-open > span { position: relative; font-variant-numeric: tabular-nums; }
 .export-line { min-height: 24px; line-height: 24px; font-size: var(--t-s); color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .export-line.err { color: var(--err); }
-.export-line.wrap { white-space: normal; line-height: 1.35; }
 :where(#app) .more { position: relative; min-height: 24px; font-size: var(--t-s); }
 .more > summary { list-style: none; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center;
   gap: var(--s1); min-height: 40px; padding: 0 10px; border-radius: 99px; user-select: none; }
@@ -297,7 +297,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 @media (min-width: 701px) {
   .head-acts > .tools { padding: 0 15px; } .lap-foot > .tools { display: none; } .head-acts > .tools > svg { display: none; }
   @container head (max-width: 980px) { .head-acts > .tools { width: 44px; padding: 0; justify-content: center; } .head-acts > .tools > svg { display: block; } }
-  .session:not([data-tools]) :is(.head-acts > :is(.find, a), .slot-video:not(.fs) :is(.t-fb, .t-ff, .t-mark, .t-read, .t-dial, .t-loop:not([aria-pressed=true])), .pane-map > .pane-head > .act:not(.max), .max:not([aria-pressed=true]),
+  .session:not([data-tools]) :is(.head-acts > :is(.find, a), .slot-video:not(.fs) :is(.t-mark, .t-read, .t-dial, .t-loop:not([aria-pressed=true])), .pane-map > .pane-head > .act:not(.max), .max:not([aria-pressed=true]),
     .line-ctl [data-mode]:is([data-mode=off], [data-mode=grip], [data-mode=brake_throttle], [data-mode=elevation]):not([aria-checked=true]), .hands-ctl > :not(.hands-zoom, [aria-pressed=true]), .hands-zoom:has(> [aria-disabled=true]),
     .lap-foot > .diary),
   .session:not([data-tools]) .laps:not(:has(.on-chart :checked)) .on-chart, .session:not([data-tools]) .laps thead .dots, .session:not([data-tools]) .laps .vs { display: none !important; }

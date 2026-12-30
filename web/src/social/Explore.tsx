@@ -31,6 +31,8 @@ const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['you', 'For
   ...(['Rental', 'Junior', 'Senior', 'Shifter'] as const).map((c): [string, string, FeedQuery] => [c, c, { vehicleClass: c }])]
 /** What was being looked at, for Back. */
 const was = { sort: 'you', shown: new Map<string, FeedPage & { sort: string }>() }
+// Pulled down for what is new, or made anew as the line is back: then not what was shown. One of its questions unanswered, the half of it was kept, and came again each time (SRV-96).
+globalThis.addEventListener?.('pacer:again', () => was.shown.clear())
 
 /** In each six the first is large: one with a video, if there is one among them. */
 function sixes(laps: readonly LapPost[]): LapPost[] {
@@ -119,7 +121,7 @@ export default function Explore() {
       <Heading title="Explore" class="soc-sr" />
       <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
       {/* Under the laps it was not found by who looked for the day's puzzle, and nowhere was it called one (SRV-101). */}
-      {drivers || none ? null : <a class="ex-puzzle" data-wait={!there.data || undefined} href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Today's puzzle</b><span class="k-meta">Where is the time?</span></span><Icon name="caret-right" size={20} /></a>}
+      {drivers || none ? null : <a class="ex-puzzle" data-wait={!there.data || undefined} href={to.puzzle()}><span class="ex-two-laps" aria-hidden="true"><i>1</i><i>2</i></span><span><b>Today's puzzle</b><span class="k-meta">Which lap is quicker, and where?</span></span><Icon name="caret-right" size={20} /></a>}
       {drivers ? <Drivers key="d" /> : <Laps key="l" />}
     </div>
   )

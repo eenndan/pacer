@@ -13,7 +13,8 @@ import { TrackArt } from '../kit/TrackArt'
 import { chooseLapFile } from '../social/openFile'
 import { to } from '../social/routes'
 import { toast } from '../kit/toast'
-import { day, lineOf, useAsync } from '../social/ui'
+import { lineOf, useAsync } from '../social/ui'
+import { sentOn } from './faces'
 import { FriendIn } from './Choices'
 import { kingsAt, rowsAt } from './group'
 import { Doubtful, bySeconds, dayOf } from './bits'
@@ -63,7 +64,7 @@ function Person({ laps }: { laps: FriendLap[] }) {
       {laps.length > 1 ? <NotedLine theirs={laps} f={last} /> : null}
       <ol>{[...laps].reverse().map((f) => { const was = lapBefore(laps, f.lap.id); return (
         <li key={f.lap.id}><a href={was ? to.compare(was.lap.id, f.lap.id) : to.compare(f.lap.id)}>
-          <span class="fb-who"><b>{f.letter?.drivenOn ? `Driven ${dayOf(f.letter.drivenOn)}` : `Sent ${day(f.lap.createdAt)}`}</b>{f.letter?.note ? <small>{f.letter.note}</small> : null}</span>
+          <span class="fb-who"><b>{f.letter?.drivenOn ? `Driven ${dayOf(f.letter.drivenOn)}` : `Sent ${sentOn(f.lap.createdAt)}`}</b>{f.letter?.note ? <small>{f.letter.note}</small> : null}</span>
           <LapTime s={f.lap.lapTimeS} /><span class="fb-was tnum">{was ? bySeconds(f.lap, was.lap) : f.letter ? 'First' : ''}</span></a></li>) })}</ol>
     </article>
   )

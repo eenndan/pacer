@@ -3,7 +3,7 @@
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
 import { focusBack } from '../kit/back'
-import { MORE, NONE, usually } from './lead'
+import { hid, MORE, NONE, usually } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -26,10 +26,10 @@ import { DebriefFilm } from './DebriefFilm'
 import { unkeptSays } from './Others'
 import Elsewhere from './Elsewhere'
 import { clockOf, SinceRun, useBefore } from './SinceRun'
-import { LazyNewer, LazyPutIn } from './lazySlots'
+import { LazyDay, LazyNewer, LazyPutIn } from './lazySlots'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
-import { gapTo, lapTime, U } from './format'
+import { gapTo, hundredths, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
 import { store, usePlace, useStore } from './store'
 import { phone, showTab, toSteadier } from './panels'
@@ -41,6 +41,8 @@ import { to } from '../social/routes'
 import type { Tried, Thank as ThankView, Worked as WorkedView } from './Worked'
 import type { CameNow } from '../reviews/CameNow'
 import type { Came } from '../reviews/today'
+import { onKept } from '../community/store'
+import { LAST, lasts } from '../reviews/last'
 import { numberAt } from './numberAt'
 
 
@@ -115,28 +117,43 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   const files = useStore((x) => x.files), [next, setNext] = useState<Next | null>(null), [filmless, noFilm] = useState(false), [more, setMore] = useState(false), now = useRef<(() => number | null) | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), 60)
+    const t = setTimeout(() => void nextOf(best.n, lead?.n ?? null).catch((e): Next => { console.warn('[debrief]', e); return { film: null, rival: null } }).then((n) => { if (live) setNext(n) }), SEEN_MS)
     return () => { live = false; clearTimeout(t) }
   }, [s, best, files])
   // Whether what was tried since the last recording here did anything (SRV-43).
   const [worked, setWorked] = useState<{ all: Tried[]; View: typeof WorkedView; Thank: typeof ThankView; can: (t: Tried) => boolean } | null>(null)
   useEffect(() => {
     let live = true
-    if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked, Thank: m.Thank, can: m.thanks } : null) }).catch((e) => console.warn('[debrief]', e))
-    return () => { live = false }
+    // Once the page is seen: a style sheet that is asked for before its first frame holds that back until it has come over the line (SRV-96).
+    const t = setTimeout(() => { if (!demo) void import('./Worked').then(async (m) => { const all = await m.triedOf(s, () => live); if (live) setWorked(all.length ? { all, View: m.Worked, Thank: m.Thank, can: m.thanks } : null) }).catch((e) => console.warn('[debrief]', e)) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t) }
   }, [s, demo])
   // What a coach advised last, and what came of it: one figure of a corner, and no other one beside it (SRV-97.31).
-  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null)
+  const [came, setCame] = useState<{ of: Came[] | 'wait'; View: typeof CameNow } | null>(null), [room, setRoom] = useState(false)
   useEffect(() => {
-    let live = true, off = (): void => {}
-    setCame(null)
-    if (import.meta.env.VITE_ONLINE && !demo && !driver) void import('../reviews/CameNow').then((m) => { if (live) off = m.watch(s, (of) => setCame(of.length ? { of, View: m.CameNow } : null)) }).catch((e) => console.warn('[debrief]', e))
-    return () => { live = false; off() }
+    let live = true, off = (): void => {}, late: ReturnType<typeof setTimeout> | undefined
+    setCame(null); setRoom(false)
+    if (!import.meta.env.VITE_ONLINE || demo || driver) return
+    // Its room at once, where Home knows that something was advised here: it came seconds later, and what was being read moved away (SRV-96). An unnamed track may be the one; its clock comes later.
+    let seen = false
+    const known = (): void => void lasts.list().then((all) => { if (live && !seen) setRoom(all.some((x) => x.at < (s.stats?.report?.wall || Date.now()) && (!s.track.name || x.track === s.track.name))) }, () => {})
+    known()
+    const heard = onKept((names) => { if (names.includes(LAST)) known() })   // it was asked for while the recording was read (reviews/said.ts)
+    const t = setTimeout(() => { seen = true; void import('../reviews/CameNow').then((m) => {
+      if (live) off = m.watch(s, (of) => {
+        clearTimeout(late)
+        setCame(of.length ? { of, View: m.CameNow } : null)
+        // Which track it is may be found only now, and then there is something.
+        if (of.length || s.track.name || store.get().place?.s === s) setRoom(false); else late = setTimeout(() => setRoom(false), 4000)
+      })
+    }).catch((e) => { console.warn('[debrief]', e); if (live) setRoom(false) }) }, SEEN_MS)
+    return () => { live = false; clearTimeout(t); clearTimeout(late); heard(); off() }
   }, [s, demo, driver])
   // Against an earlier run of the day; of its corners the list under it says no more ("can't say" for want of a note on the weather).
   const before = useBefore(s, !demo && !driver), told = new Set([...worked?.all.flatMap((x) => x.c.base?.enter ?? []) ?? [], ...(before && before !== 'wait' ? look?.items.filter((i) => i.fp === before.id).map((i) => i.enter) ?? [] : [])])
   // Until it is said whether it rained, nothing came of anything.
   const its = came && !(before && before !== 'wait' && before.rain) ? came : null, of_ = its && its.of !== 'wait' ? its.of.filter((c, i) => !i || c.days.length) : [], nOf = (t: Tried): number | undefined => numberAt(s.corners!, t.c.pair!.here), rest = worked?.all.filter((t) => !of_.some((c) => c.here === nOf(t))) ?? [], thank = of_[0]?.state === 'moved' ? worked?.all.find((t) => nOf(t) === of_[0]!.here && worked.can(t)) : undefined
+  const space = room && !its && !(before && before !== 'wait' && before.rain)
   const film = files.length > 0 ? !filmless && (!next || !!next.film) : !filmless && !!next?.film   // without its files, that of the lap as it was posted
   // What the best lap did otherwise there: of a corner that was driven right once there is nothing else to go by (SRV-100). Read once the page is there.
   const [did, setDid] = useState<ReturnType<typeof onBest>>(null), [keeps, setKeeps] = useState<string | null>(null)
@@ -182,7 +199,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing ? weakly(s.timing, roof) : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s), ...(s.holed && lead ? [hid(s.holed)] : [])], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), ran = useStore((x) => x.others?.length) && s.stats?.report?.wall ? ` of the run at ${clockOf(s.stats.report.wall)}` : ''
   const left = useStore((x) => x.left)
@@ -213,7 +230,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
       toast(full ? `${FULL}.` : "That wasn't kept. Try again.", { bad: true })
     }
   }
-  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, from) }, 60)) })
+  const line = () => close(() => { const from = document.activeElement; if (phone.matches) showTab('track'); requestAnimationFrame(() => setTimeout(() => { const b = document.querySelector<HTMLElement>('.map-ask button'); b?.scrollIntoView({ block: 'center' }); focusBack(b, document.querySelector('main.session') ?? from) }, 60)) })
   return (
     <>
       <header class="db-top">
@@ -241,11 +258,12 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {chip ? <p class={`db-chip ${stood!.kind}`}><span>{chip}</span></p> : <p class="db-label">Best lap{ran}{driver ? `, driven by ${driver}` : ''}</p>}
         <Time s={best.timeS} />
         <p class="db-stood">{words || `Lap ${best.n} of ${s.laps.length}`}</p>
-        {before ? <SinceRun of={before} s={s} bare={its ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
-        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : null}
+        {before ? <SinceRun of={before} s={s} bare={its || space ? of_.map((c) => c.here) : undefined} but={new Set(rest.flatMap((t) => nOf(t) ?? []))} /> : null}
+        {its ? <its.View s={s} of={its.of} close={close}>{thank && worked ? <worked.Thank of={thank} s={of_[0]!.s!} /> : null}</its.View> : space ? <section class="db-room" aria-busy="true" aria-label="Did it work?" /> : null}
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
+        <LazyDay s={s} class="db-weak db-line" />
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         <div role="status"><LazyNewer class="db-weak db-line" close={close} /></div>
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
@@ -275,7 +293,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
           {/* What somebody has just brought a film for (SRV-101): six of six looked for it here. */}
           {demo ? null : <button type="button" class="go" onClick={post}>Post this lap</button>}
           {!next ? <button type="button" class={demo ? 'go wait' : 'wait'} disabled>&nbsp;</button>
-            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${next.rival.at.byS.toFixed(2)} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
+            : next.rival ? <button type="button" class={demo ? 'go' : 'db-rival'} onClick={() => close(() => (location.hash = next.rival!.href))}><span>{next.rival.at ? `See ${next.rival.name} in C${next.rival.at.n}` : `Compare with ${next.rival.name}`}</span><small>{next.rival.at ? `${hundredths(Math.round(1000 * next.rival.at.byS))} s quicker there than your best lap` : `${next.rival.byS.toFixed(3)} s quicker here`}{next.rival.sample ? ' · Sample' : ''}</small></button>
             : demo ? <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
             : pairs ? <button type="button" onClick={pair}>Compare this lap</button> : posted ? <button type="button" onClick={send}>{sends}</button> : <button type="button" onClick={pair}>Compare this lap</button>}
           <button type="button" onClick={() => close()}>Open analysis</button>
@@ -297,6 +315,8 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   )
 }
 
+/** Its first frame is there, and it has come in (debrief.css db-in). */
+const SEEN_MS = 300
 /** Opens it over the page; `from` gets the focus back. */
 export function openDebrief(from: HTMLElement | null = null, /** To say where laps begin. */ line = false): void {
   const s = store.get().session
@@ -305,18 +325,36 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
   box.className = 'debrief'
   box.dataset.theme = 'dark'
   box.setAttribute('aria-labelledby', 'db-h')
+  // What one waited for, with the name of the page: who hears it had to read on for it (SRV-105).
+  const best = s.laps.find((l) => l.n === s.summary.fastestN)
+  if (best) box.setAttribute('aria-description', `Best lap ${lapTime(best.timeS)}, lap ${best.n} of ${s.laps.length}`)
   box.addEventListener('keydown', (e) => e.stopPropagation()) // the page's own keys stay out
-  const off = store.subscribe((x) => { if (x.session !== s) box.close() }), away = (): void => box.close()
+  const off = store.subscribe((x) => { if (x.session !== s) shut() }), away = (): void => shut()
   addEventListener('hashchange', away)   // Back, or a link: it is a page of this recording, and does not stay over another (WEB-289)
-  box.addEventListener('close', () => {
+  let over = false
+  // In the step that shuts it: the browser says `close` a tenth of a second later, and seconds later while a recording is worked out. Until then the keys were on "Create" (SRV-105).
+  const shut = (): void => {
+    if (over) return
+    over = true
+    if (box.open) box.close()
     off()
     removeEventListener('hashchange', away)
     render(null, box)
     box.remove()
-    focusBack(from)
-  })
+    if (from) return focusBack(from)
+    // It came by itself, after a file was chosen from a menu: on with the recording, and not with that menu's button (SRV-105).
+    // Not drawn yet on a slow machine it is waited for, as long as nobody went on by themselves (SRV-94).
+    const was = document.activeElement, until = Date.now() + 10_000, lead = (): void => {
+      if (document.activeElement !== was || store.get().session !== s || document.querySelector('dialog[open]') || !(was === document.body || was?.closest('#nav, #topbar'))) return
+      const there = [...document.querySelectorAll<HTMLElement>('main.session :is(h1, [role=tab][aria-selected=true])')].find((e) => e.getClientRects().length)
+      if (there) there.focus({ preventScroll: true }); else if (Date.now() < until) setTimeout(lead, 100)
+    }
+    lead()
+  }
+  box.addEventListener('close', shut)
+  box.addEventListener('cancel', (e) => { if (e.target === box) { e.preventDefault(); shut() } })
   document.body.append(box)
-  render(<Page session={s} line={line} close={(then) => { box.close(); then?.() }} />, box)
+  render(<Page session={s} line={line} close={(then) => { shut(); then?.() }} />, box)
   modal(box)
   box.focus()
 }
@@ -324,14 +362,17 @@ export function openDebrief(from: HTMLElement | null = null, /** To say where la
 /** A recording this browser did not have opens on it (LibraryController.landing), whatever there is to say of it: the switch on it says that new ones do,
  *  and one at a known track with no corner to name, of an estimated clock or with a part missing did not (WEB-307; unlike the desktop's). The page says
  *  what is weak. Elsewhere than on the recording, or where the driver chose the analysis, a new best is one line. */
-export function land(s: Session): void {
-  if (store.get().session !== s || s.summary.fastestN === null) return
+/** True: it opens. */
+export function land(s: Session): boolean {
+  if (store.get().session !== s || s.summary.fastestN === null) return false
   const social = document.body.classList.contains('social')
-  if (!social && landsHere()) openDebrief()
+  const opens = !social && landsHere()
+  if (opens) openDebrief()
   else void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   // No corner to keep in focus over a guess, a weak clock, a sky under which other corners seem to cost the most, or a part of the laps.
-  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return
+  if (social || s.track.provisional || !s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length || s.raw.cutChapters?.length || !s.coaching?.rows.length || rough(asGood(s))) return opens
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
+  return opens
 }
 
 /** An unnamed track is looked for among those here (WEB-308); asked from here, for boot.ts has this one already. */

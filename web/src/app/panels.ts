@@ -92,10 +92,11 @@ const START: Sizes = { a: 0.6, top: 0.55, side: 404, map: 0.42 }
 const LIMITS: { [K in keyof Sizes]: [number, number] } = { a: [0.3, 0.78], top: [0.35, 0.82], side: [300, 760], map: [0.2, 0.7] }
 const KEY = 'pacer.layout'
 let sizes: Sizes = { ...START }
-try {
+const look = (): void => { try {
   const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Sizes>
   for (const k of Object.keys(START) as (keyof Sizes)[]) if (typeof kept[k] === 'number' && Number.isFinite(kept[k])) sizes[k] = held(k, kept[k]!)
-} catch { /* the page's own */ }
+} catch { /* the page's own */ } }
+look()
 function held(k: keyof Sizes, v: number): number { return Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)) }
 export const sizeOf = (k: keyof Sizes): number => sizes[k]
 export const limitsOf = (k: keyof Sizes): [number, number] => LIMITS[k]
@@ -106,6 +107,9 @@ export function applySizes(el: HTMLElement | null): void {
 export function setSize(el: HTMLElement | null, k: keyof Sizes, v?: number): void {
   sizes = { ...sizes, [k]: v === undefined ? START[k] : held(k, v) }
   applySizes(el)
+  const mine = sizes[k]
+  look()   // another tab may have moved another of them since
+  sizes = { ...sizes, [k]: mine }
   try { localStorage.setItem(KEY, JSON.stringify(sizes)) } catch { /* until this page closes */ }
 }
 export function resetSizes(): void {

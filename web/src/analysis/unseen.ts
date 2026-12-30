@@ -72,7 +72,7 @@ export function unalike(s: Pick<Session, 't' | 'speed' | 'laps'> & { raw?: Pick<
   const usualS = median(of.map((l) => l.timeS)), usualM = median(of.map((l) => l.distanceM)), slow: Lap[] = [], quick: Lap[] = [], astray: Lap[] = [], lost: Lap[] = []
   const inPart = s.raw?.absentChapters?.length || s.raw?.cutChapters?.length
   for (const [k, l] of s.laps.entries()) {
-    if (l.valid || l.hand || several.has(l.n) || longestStoppedS(s.t.subarray(l.startIdx, l.endIdx + 1), s.speed.subarray(l.startIdx, l.endIdx + 1)) >= MAX_STOPPED_S) continue
+    if (l.valid || l.hand || l.back || several.has(l.n) || longestStoppedS(s.t.subarray(l.startIdx, l.endIdx + 1), s.speed.subarray(l.startIdx, l.endIdx + 1)) >= MAX_STOPPED_S) continue
     const m = l.distanceM / usualM, t = l.timeS / usualS
     if (m >= LAP_DIST_BAND_LO && m <= LAP_DIST_BAND_HI && t > 1.3) slow.push(l)
     else if (m >= LAP_DIST_BAND_LO && m <= LAP_DIST_BAND_HI && t < QUICK) quick.push(l)
@@ -82,7 +82,7 @@ export function unalike(s: Pick<Session, 't' | 'speed' | 'laps'> & { raw?: Pick<
   }
   const named = (l: readonly Lap[]): string => { const n = l.map((x) => x.n); return n.length === 1 ? `Lap ${n[0]} is` : `Laps ${n.length > 2 && n.at(-1)! - n[0]! === n.length - 1 ? `${n[0]} to ${n.at(-1)}` : n.length > 5 ? `${n.slice(0, 4).join(', ')} and ${n.length - 4} more` : list(n)} are` }
   const out: string[] = []
-  if (slow.length) { const all = slow.map((l) => l.timeS / usualS), k = median(all), a = Math.min(...all), b = Math.max(...all); out.push(`${named(slow)} not counted: ${slow.length > 1 ? 'they took' : 'it took'} ${b > ALIKE * a ? `${a.toFixed(1)} to ${b.toFixed(1)} times` : k > 1.75 && k < 2.25 ? 'about twice' : `${k.toFixed(1)} times`} as long as your others, as in the rain or behind somebody.`) }
+  if (slow.length) { const all = slow.map((l) => l.timeS / usualS), k = median(all), a = Math.min(...all), b = Math.max(...all); out.push(`${named(slow)} not counted: ${slow.length > 1 ? 'they took' : 'it took'} ${b > ALIKE * a ? `${a.toFixed(1)} to ${b.toFixed(1)} times` : k > 1.75 && k < 2.25 ? 'about twice' : `${k.toFixed(1)} times`} as long as your others, ${slow.length === 1 && slow[0] === s.laps[0] ? 'as on the way to the grid, or to warm up' : 'as in the rain or behind somebody'}.`) }
   if (quick.length) out.push(`${named(quick)} not counted, though ${quick.length > 1 ? 'they were' : 'it was'} much quicker than your others, as when a wet track dries: your best may be ${quick.length > 1 ? 'among them' : 'that one'}.`)
   if (lost.length) out.push(`${named(lost)} not counted: GPS was lost in ${lost.length > 1 ? 'them' : 'it'} for ${Math.round(Math.max(...lost.map((l) => longestHoleS(s, l))))} seconds${lost.length > 1 ? ' or less' : ''}.`)
   if (astray.length) out.push(`${named(astray)} not counted: ${astray.length > 1 ? 'they' : 'it'} went another way than your others, or GPS did.`)

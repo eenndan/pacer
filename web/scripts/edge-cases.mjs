@@ -1601,7 +1601,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const sheet = async (a, b, part, slow) => {
       await hash(page, `#/compare/open-${a}/open-${b}`)
       // Pressed before the two are compared, the button only says that they still are (SRV-62: beside three others that was the usual case).
-      await page.waitForFunction((a) => document.querySelector('.cs-lap')?.textContent.includes(`Lap ${a}`) && document.querySelector('.cs-say')?.textContent, a, { timeout: 15000 })
+      await page.waitForFunction((a) => document.querySelector('.cs-lap')?.textContent.includes(`Lap ${a}`) && document.querySelector('.cs-loss li'), a, { timeout: 15000 })
       await page.getByRole('button', { name: 'Save a clip' }).click({ timeout: 15000 })
       await box.getByRole('button', { name: part ? `Corner ${part}` : 'Whole lap' }).click({ timeout: 15000 })
       await box.getByRole('radio', { name: '16:9' }).click()   // the whole width of both pictures
@@ -1998,7 +1998,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.addInitScript(() => { for (const k of ['VideoEncoder', 'VideoDecoder', 'AudioEncoder', 'AudioDecoder', 'VideoFrame']) delete window[k] })
     await step('a recording', async () => {
       expect(await open(page, marked()) === 'laps', 'no laps')
-      await one('.export-line', /^Export needs /)
+      await page.locator('.strip-action .export > .primary').click({ force: true })
+      await one('.k-toast', /^Export needs /)
       await videoPlays(page)
     })
     await step('a sample lap and Watch', async () => {
@@ -2033,6 +2034,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(await open(page, short()) === 'laps', 'no laps')
     await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
     const landed = async () => { await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 }); await page.waitForTimeout(150) }
+    /** Where the clock is and where the picture, as frames, with no file on its way: a light copy that is ready takes the film's place whenever it likes, and until it has jumped its own time is 0. Read in that
+     *  moment "the clock is at 900.52 and the picture at 0.00", three times in a day on GitHub (SRV-94). A copy may begin later than the film. */
+    const at = async () => (await page.waitForFunction(() => { const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-video video'); return !S.firstFrameAim && !S.seekBusy && !S.loading && !v.seeking && [S.currentT, v.currentTime + (S.alt?.startLocal ?? 0)].map((t) => (t * 30000) / 1001) }, null, { timeout: 10000 })).jsonValue()
     await page.evaluate(() => window.__pacerProxy.sync().pause())
     await landed()
     await page.focus('.slot-video .seek[role=slider]')
@@ -2075,12 +2079,26 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       }), ms)
       await landed()
       await page.evaluate(() => { window.__mute = false })
-      const at = () => page.evaluate(() => { const v = document.querySelector('.slot-video video'); return [window.__pacerProxy.sync().currentT, v.currentTime].map((t) => (t * 30000) / 1001) }), [clock, picture] = await at()
+      const [clock, picture] = await at()
       expect(Math.abs(clock - picture) < 1.01, `paused as a seek landed, the clock is at frame ${clock.toFixed(2)} and the picture at ${picture.toFixed(2)}`)
       await page.keyboard.press('Alt+Shift+ArrowRight')
       await landed()
       const [next] = await at()
       expect(Math.floor(next + 1e-3) === Math.floor(clock + 1e-3) + 1, `and a step from ${clock.toFixed(2)} leads to ${next.toFixed(2)}`)
+    }
+    // A press just as the player goes over to such a copy: with the keys on the bar it was lost, and "a step from 915.50 led to 915.53".
+    await page.evaluate(() => window.__pacerProxy.sync().onRough?.(30, 100))
+    await page.waitForFunction(() => window.__pacerProxy.sync().alt, null, { timeout: 30000 })
+    for (const back of [true, false]) {
+      const [from] = await at(), had = await page.evaluateHandle(() => window.__pacerProxy.sync().alts.slice())
+      if (!back) await page.evaluate(() => window.__pacerProxy.sync().setAlternates([]))
+      await at()
+      await page.evaluate(([had, back]) => { const S = window.__pacerProxy.sync(); S.setAlternates(back ? [] : had); window.__swaps = S.loading; for (const repeat of back ? [false] : [false, true] /* held on a moment too long: still one */) document.querySelector('.slot-video .seek[role=slider]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true, repeat, bubbles: true, cancelable: true })) }, [had, back])
+      expect(await page.evaluate(() => window.__swaps), 'the player did not go over to the other file')
+      const on = await page.waitForFunction((k) => { const S = window.__pacerProxy.sync(), n = (S.currentT * 30000) / 1001; return !S.loading && Math.floor(n + 1e-3) === k && n }, Math.floor(from + 1e-3) + 1, { timeout: 15000 }).then(() => true, () => false)
+      expect(on, `a press as the film's file changes, from ${from.toFixed(2)}: still at ${(await at())[0].toFixed(2)}`)
+      if (back) await page.evaluate((had) => window.__pacerProxy.sync().setAlternates(had), had)
+      await at()
     }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `one frame a step from the start, the middle and the end of a frame; 3 frames told 0.3 s early while playing, the picture in time, late, late just then, and from the first frame on: the clock at most ${fars.join(', ')} ms ahead; 0 foreign requests`

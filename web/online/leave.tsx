@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { COPIES_DAYS, LEAVES_DAYS } from '../../server/src/leaves'
 import { SocialError, type User } from '../src/social/contracts'
 import { lineOf } from '../src/social/ui'
-import { type Entered, close as closeIt, comeBack, object } from './account'
+import { type Entered, close as closeIt, comeBack, object, surely } from './account'
 import { begin } from './api'
 import { forget } from './home'
 import { left } from './seen'
 import './signin.css'
 
 /** The last day it can be had back: it ends with one, by the world's clock. */
-const lastDay = (ends: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ends - 1)
+/** The last day they have it: it goes once that is over everywhere (SRV-99.39), twelve hours after the world's midnight; or at that midnight, where it was closed before that was so. */
+const lastDay = (ends: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ends - 13 * 36e5)
 /** The button that was pressed has gone with all of its form: the focus goes to what there is now, at once (SRV-94). */
 const land = (e: HTMLButtonElement | null): void => e?.focus()
 
@@ -20,7 +21,7 @@ export function Take(props: { close?: () => void }) {
   const go = async () => {
     wrong(null)
     say('Getting your laps…')
-    try { const { along, give } = await import('./along'), all = await along(films, say); for (const t of all) give(t); got(all.map((t) => t.name).join(', ')) } catch (e) { wrong(e instanceof SocialError || !(e instanceof Error) ? lineOf(e) : e.message) } finally { say(null) }
+    try { const { along, give } = await import('./along'), all = await surely(() => along(films, say)); for (const t of all) give(t); got(all.map((t) => t.name).join(', ')) } catch (e) { wrong(e instanceof SocialError || !(e instanceof Error) ? lineOf(e) : e.message) } finally { say(null) }
   }
   return (
     <div class="si">
@@ -45,7 +46,7 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
     e.preventDefault()
     set(true)
     try {
-      const until = await (now ? closeIt(typed, true) : closeIt(typed))
+      const until = await surely(() => (now ? closeIt(typed, true) : closeIt(typed)))
       // At once, not as the sheet is shut: the tab may be closed over it, and the others are open all the while (SRV-102). First what was still to be sent: it goes by who is signed in.
       await import('./send').then((m) => m.gone(null)).catch((err: unknown) => console.warn('[close]', err))
       left()
@@ -56,7 +57,7 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
     } catch (err) { say(lineOf(err)); set(false) }
   }
   if (closed) return <div class="si"><h3>{closed.until === null ? 'Your account is deleted' : 'Your account is closed'}</h3><p class="k-meta" id="si-what">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. You can have it all back until ${lastDay(closed.until)}: sign in.`}</p><button ref={land} type="button" class="k-btn primary big wide" aria-describedby="si-what" onClick={props.shut}>Done</button></div>
-  const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5)
+  const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5 + 12 * 36e5)
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       {now ? <p id="si-w1">Take everything out first if you want to keep any of it. Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. A club or challenge you made goes on for the others, without your name. Nobody can bring anything back.</p> : <>

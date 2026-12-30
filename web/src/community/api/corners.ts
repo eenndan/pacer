@@ -17,6 +17,8 @@ export interface CornerTimes { corners: TrackCorner[]; laps: LapPost[]; ms: numb
 
 /** So many of a driver's laps are looked at, the quickest first, once there are many. */
 const EACH = 8, MANY = 80, AT_ONCE = 12, FEW = 4
+/** Online each driver's best alone is asked, so many drivers. */
+export const BEST = 30
 /** Under this, ms, two share a corner (types.ts CornerEntry.shared). */
 const SHARED_MS = 10
 
@@ -29,7 +31,7 @@ function lapsAt(r: Reader, trackId: string, cls: VehicleClass): LapPost[] {
 }
 /** Each of them through every part of the track. `behind`: nobody waits for it, so it takes the page's thread for a moment at a time (WEB-257). */
 export async function cornerTimes(track: Pick<Track, 'id'>, vehicleClass: VehicleClass, r?: Reader, behind = false): Promise<CornerTimes> {
-  const from = import.meta.env.VITE_ONLINE ? await reader({ track: track.id, vehicleClass, best: 30 }) : r ?? (await reader())
+  const from = import.meta.env.VITE_ONLINE ? await reader({ track: track.id, vehicleClass, best: BEST }) : r ?? (await reader())
   return timesOf(track, lapsAt(from, track.id, vehicleClass), vehicleClass, from.id, behind)
 }
 /** The same for these laps, the quickest first: the first says where the corners are. All of one track. `by`: whose note it is kept in; without, in none. */

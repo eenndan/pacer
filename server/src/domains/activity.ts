@@ -103,9 +103,9 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
       case 'ending': case 'ended': return ch ? { challenge: { id: d.challenge!, title: ch.title }, lap: ch.lap, rank: ch.rank, of: ch.of } : null
       case 'passed': return ch && mine && theirs && passed.has(`${d.challenge} ${theirs.id}`) ? { challenge: { id: d.challenge!, title: ch.title }, lap: mine, by: theirs, ...level(d) } : null
       case 'day': { const x = days.get(d.day ?? ''), text = d.text ?? (x?.there || x?.no ? 'answered' : undefined); return x && (!d.text || x.there) ? { trackName: x.t, href: `#/day/${x.id}`, ...(text ? { text } : {}) } : null }
-      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, ...(d.had ? { had: d.had } : {}), href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && (d.changed ? x.anew : !x.mine) ? { asks: true } : {}), ...(d.changed ? { changed: { ...(x.was ? { was: x.was } : {}), ...(d.words ? { words: true as const } : {}), ...(d.laps ? { laps: true as const } : {}) }, ...(x.track ? { trackName: x.track } : {}) } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
+      case 'club': if (d.off) { const k = clubs.get(d.club ?? ''); return k ? { club: k, on: d.off, off: true, ...(d.had ? { had: d.had } : {}), href: `#/club/${encodeURIComponent(k.id)}?told` } : null } else { const x = told.get(d.post ?? ''); return x ? { text: x.text, ...(x.old ? { old: true } : {}), club: x.club, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}) } : {}), ...(x.on && (d.changed ? x.anew : !x.mine) ? { asks: true } : {}), ...(d.changed ? { changed: { ...(x.was ? { was: x.was } : {}), ...(d.words ? { words: true as const } : {}), ...(d.laps ? { laps: true as const } : {}) }, ...(x.track ? { trackName: x.track } : {}) } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
       case 'club-answer': { const x = told.get(d.post ?? ''); return x?.last ? { who: x.last, club: x.club, of: x.of, ...(x.on ? { on: x.on, ...(x.at ? { onAt: x.at } : {}), yes: x.yes } : {}), href: `#/club/${encodeURIComponent(x.club.id)}?told=${encodeURIComponent(d.post!)}` } : null }
-      case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
+      case 'notice': return 'film' in d ? mine ? { lap: mine, text: filmNoticeOf(d as unknown as FilmNotice, c.zone), open: { kind: 'lap', postId: mine.id } } : null : { text: noticeOf(d as unknown as NoticeData) }
       default: return null
     }
   }
@@ -113,6 +113,13 @@ async function dress(c: Ctx, rows: readonly Row[], who?: Promise<Map<string, Use
 }
 
 const seenAt = async (c: Ctx): Promise<number> => (await c.one<{ s: number }>(sql`SELECT seen_at AS s FROM users WHERE id = ${c.who}`))?.s ?? 0
+
+/** The newest they have not seen, told since `since`, as a page has it, and how many there are (push.ts). By the rule the bell counts by. */
+export async function newest(c: Ctx, since: number): Promise<{ n: number; item: ActivityItem | null }> {
+  const rows = await c.all<Row>(sql`SELECT n.id, n.kind, n.who_id, n.at, n.key, n.data FROM (SELECT * FROM news WHERE user_id = ${c.who} AND at > MAX(${since}, (SELECT seen_at FROM users WHERE id = ${c.who})) ORDER BY at DESC LIMIT ${AMONG}) n WHERE ${heard(c)} AND ${wanted(c)} ORDER BY n.at DESC LIMIT ${COUNTED}`)
+  const all = rows.length ? await dress(c, rows) : []
+  return { n: all.length, item: all[0] ?? null }
+}
 
 export const social = {
   activity: async (c, cursor): Promise<ActivityPage> => {

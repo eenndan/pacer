@@ -1,5 +1,6 @@
 // What a club's page has beside its people and laps (WEB-256; community.md §4.12): the days driven together, the week's corner, and coaching notes
 // at corners of a track. All of it counted from the laps there are.
+import { hundredths } from '../app/format'
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { asMe } from '../community/asMe'
 import { useLive } from '../community/use'
@@ -45,7 +46,7 @@ function DayCard(props: { club: string; day: Day }) {
 }
 export function Days({ h, days, title = 'Track days' }: { h: Here; days: Day[]; title?: string }) {
   const [all, more] = useState(false), ever = groundsOf(h).find((w) => w.drivers > 1)
-  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day' }, (close) => <DayForm h={h} close={close} />)) }
+  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day', typed: true }, (close) => <DayForm h={h} close={close} />)) }
   return (
     <section aria-labelledby="cl-days">
       <div class="bd-top"><h2 id="cl-days">{title}</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>
@@ -72,9 +73,9 @@ function pairOf(w: Week, me: string): string | null {
 function OneRow({ r, w, me }: { r: Row; w: Week; me: string }) {
   return (
     <li class={r.who === me ? 'me' : undefined}>
-      <span class="bd-pos">{r.rank}</span><a href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
+      <span class="bd-pos">{r.rank}</span><a class="cb-face" href={to.user(r.post.author.handle)} aria-label={`${r.post.author.name}'s page`}><Avatar user={r.post.author} size={36} ring={w.best.length === 1 && r === w.best[0] ? 'record' : undefined} /></a>
       <span class="bd-who"><b>{called(r.post.author, me)}</b><span class={`k-meta ${r.fresh ? 'cb-new' : ''}`}>{r.fresh ? (r.gainMs && r.gainMs >= r.level ? `This week, ${secs(r.gainMs)} quicker` : 'This week') : ago(r.at)}</span></span>
-      <span class="bd-fig"><span class="kg-t">{(r.ms / 1000).toFixed(2)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? (w.best.length > 1 ? '' : 'Quickest') : `+${(r.gapMs / 1000).toFixed(2)}`}</span></span>
+      <span class="bd-fig"><span class="kg-t">{hundredths(r.ms)} <small>s</small></span><span class="k-meta tnum">{r === w.rows[0] ? (w.best.length > 1 ? '' : 'Quickest') : `+${hundredths(r.gapMs)}`}</span></span>
     </li>
   )
 }
@@ -137,7 +138,7 @@ function Notes({ h }: { h: Here }) {
   const got = useLive(async () => (w ? benchOf(h, w) : null), [h, w && id(w)]), b = got.data, [at, pick] = useState<number | null>(null), me = h.r.id
   useSeen(!!b)
   if (!w) return null
-  const write = (from: HTMLElement | null, corner: number) => void asMe(from, () => openSheet({ title: 'Pin a note' }, (close) => <NoteForm h={h} b={b!} corner={corner} close={close} />))
+  const write = (from: HTMLElement | null, corner: number) => void asMe(from, () => openSheet({ title: 'Pin a note', typed: true }, (close) => <NoteForm h={h} b={b!} corner={corner} close={close} />))
   const twice = all.filter((x) => x.track === w.track).length > 1 || new Set(all.map((x) => x.track)).size < all.length, shown = b ? [...b.notes].sort((x, y) => Number(y.corner === at) - Number(x.corner === at)) : []
   return (
     <section aria-labelledby="cl-notes">

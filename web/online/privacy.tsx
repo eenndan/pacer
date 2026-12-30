@@ -9,9 +9,10 @@ import { toast } from '../src/kit/toast'
 import Own from '../src/social/Privacy'
 import { Group, Line } from '../src/social/settingsParts'
 import { Failed, lineOf, useAsync } from '../src/social/ui'
-import { type Device, KeyLine, addPasskey, canPasskey, endSession, lockOut, passkeys, removePasskey, sessions, state } from './account'
+import { type Device, KeyLine, addPasskey, canPasskey, endSession, lockOut, passkeys, removePasskey, sessions, state, surely } from './account'
 import { openLately } from './lately'
 import { Close, Take } from './leave'
+import { Rules } from './rules'
 import './since.css'
 import { changeEmail, prove } from './signin'
 
@@ -37,6 +38,7 @@ function Account() {
   const button = (words: string, label: string, name: string, f: () => Promise<string | null>, danger = false) => <button type="button" class={`k-btn small ${danger ? 'danger' : ''}`} aria-label={label} disabled={!!busy} onClick={run(name, f)}>{words}</button>
   return (
     <Group id="st-acc" title="Account">
+      {s.staff ? <a class="st-line" href="#/staff"><Icon name="eye" size={22} /><span><b>Reports</b><small>{s.waiting ? `${s.waiting} waiting for a decision` : 'For staff'}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
       <Line icon="user-circle" title="E-mail" line={s.email ? `${s.email}. A code sent there gets you in on any device` : 'None yet: without your passkey you could not get in'}>{button(s.email ? 'Change' : 'Add', s.email ? 'Change the e-mail' : 'Add an e-mail', 'mail', async () => ((await changeEmail()) ? 'Your e-mail is changed' : null))}</Line>
       {keys.map((k) => <Line key={k.id} icon="lock-simple" title={`Passkey: ${k.name}`} line={k.usedAt ? `Used ${said(k.usedAt)}` : `Added ${said(k.madeAt)}`}>{button('Remove', `Remove the passkey ${k.name}`, 'key', async () => { if (!(await prove())) return null; await removePasskey(k.id); return 'It no longer opens your account, though your device may still list it' })}</Line>)}
       {canPasskey() ? <Line icon="plus" title={keys.length ? 'Another passkey' : 'Passkey'} line={keys.length ? undefined : 'Sign in with your fingerprint, face or device lock'}>{button('Add', 'Add a passkey', 'add', async () => { if (!(await prove())) return null; await addPasskey(); return 'Passkey added' })}</Line> : null}
@@ -49,10 +51,10 @@ function Account() {
           {d.here ? null : button('Sign out', `Sign out ${d.device}`, 'out', async () => { await endSession(d.id); return 'Signed out there' })}</li>)}</ul>
           {on.length > 1 || s.others ? <p class="note">Then every other device needs a new code or a passkey to get in, and a mail tells you when one does.</p> : null}
           {on.length > 1 || s.others ? button('Sign out everywhere else', 'Sign out everywhere else', 'out', async () => { await endSession('others'); return 'Signed out everywhere else' }) : null}</div></details>
-      {s.staff ? <a class="st-line" href="#/staff"><Icon name="eye" size={22} /><span><b>Reports</b><small>{s.waiting ? `${s.waiting} waiting for a decision` : 'For staff'}</small></span><Icon name="caret-right" size={18} class="st-go" /></a> : null}
       <Line icon="download-simple" title="Take everything out" line="Your laps, films and words in one zip, with a page you can read on any phone">{button('Take…', 'Take everything out', 'take', async () => { if (await prove()) await openSheet({ title: 'Take everything out' }, (shut) => <Take close={shut} />); return null })}</Line>
       <Line icon="upload-simple" title="Bring laps from a file" line="From the zip of another account: laps, words and films. Not what others wrote"><button type="button" class="k-btn small" aria-label="Bring laps from a file" disabled={!!busy} onClick={() => void import('./fromFile').then((m) => m.choose((line) => toast(line, { bad: true })), () => toast("That didn't load. Try again", { bad: true }))}>Choose…</button></Line>
       <a class="st-line" href="#/notice"><Icon name="warning-circle" size={22} /><span><b>Report a problem</b><small>Or say that a decision of ours is wrong</small></span><Icon name="caret-right" size={18} class="st-go" /></a>
+      {s.rules ? <Rules of={s.rules} set /> : null}
       <Line icon="trash" title="Close the account" line={`Nobody sees you from then on. You can have it all back for ${LEAVES_DAYS} days, then it is deleted`}>{button('Close…', 'Close the account', 'close', async () => { if (await prove()) await openSheet({ title: 'Close the account' }, (shut) => <Close me={s.me!} email={s.email} shut={shut} />); return null }, true)}</Line>
     </Group>
   )
@@ -63,7 +65,7 @@ const lockedOut = (id: string): { who: string; at: number } | null => { try { re
 /** Whoever has it is shut out in one go: signed out, and its passkey worth nothing. Which passkey is whose a server cannot know, so all of them go. */
 function Lost(props: { me: string; email: string; keys: readonly string[]; on: readonly Device[]; shut: () => void }) {
   const [busy, set] = useState(false), [error, say] = useState<string | null>(null), [out, did] = useState(false), who = [...new Set(props.on.map((d) => d.device))].join(', ') || 'Every other device'
-  const go = async () => { set(true); say(null); try { await lockOut(); try { localStorage.setItem(LOST(props.me), JSON.stringify({ who, at: Date.now() })) } catch { /* said now, and not again */ } did(true) } catch (e) { say(lineOf(e)) } finally { set(false) } }
+  const go = async () => { set(true); say(null); try { await surely(lockOut); try { localStorage.setItem(LOST(props.me), JSON.stringify({ who, at: Date.now() })) } catch { /* said now, and not again */ } did(true) } catch (e) { say(lineOf(e)) } finally { set(false) } }
   if (out) return <Locked email={props.email} who={who} shut={props.shut} />
   return <div class="si"><p>Every other device is signed out at once, and {props.keys.length > 1 ? `all ${props.keys.length} of your passkeys are` : props.keys.length ? 'your passkey is' : 'no passkey is'} {props.keys.length ? 'removed: signing in with the face or finger of the lost one works no more' : 'there to remove'}.</p>
     <p>Is your mail open on it? Then change the password of {props.email} too: a code sent there gets in.</p>

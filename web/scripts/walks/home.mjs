@@ -136,7 +136,7 @@ export default {
   } },
   // Two laps to guess about, on Home: one tap, the answer in the same room, and not asked again (WEB-330).
   'home-puzzle': async ({ page, go, on, step }) => {
-    const card = page.getByRole('article', { name: /^Where is the time/ })
+    const card = page.getByRole('article', { name: /^Which lap is quicker/ })
     await go('#/')
     await rowsOfHome(page)
     await until(page, () => document.querySelector('.pzc-laps button:not(:disabled)'), 'there is nothing to guess about')
@@ -153,7 +153,7 @@ export default {
     await until(page, () => /^#\/compare\/.+p=c\d/.test(location.hash), 'See where leads elsewhere')
     step('not asked again')
     await go('#/explore')
-    await on('link', /^Where is the time/).or(page.getByRole('link', { name: /Where is the time/ })).first().click()
+    await page.getByRole('link', { name: /Which lap is quicker/ }).first().click()
     await page.getByRole('status').filter({ hasText: /^(Right|Not this time)/ }).waitFor()
     await page.reload()
     await go('#/')
@@ -182,7 +182,7 @@ export default {
     const begun = await open(at(0, 0.1), null, async (p, c) => { await p.goto(`${url}#/`); await p.locator('.soc-slot').first().waitFor(); return c.storageState() })
     const pairAt = (d, h) => open(at(d, h), begun, async (p) => {
       await p.goto(`${url}#/`)
-      const card = p.getByRole('article', { name: /^Where is the time/ })
+      const card = p.getByRole('article', { name: /^Which lap is quicker/ })
       await ready(p, `day ${d}, ${h} h: there is nothing to guess about`)
       await card.getByRole('button', { name: 'Lap 1' }).click()
       const href = await card.getByRole('link', { name: 'See where' }).getAttribute('href')
@@ -199,7 +199,7 @@ export default {
     step('over midnight')
     await open(at(2, 23.9), begun, async (p) => {
       await p.goto(`${url}#/`)
-      const card = p.getByRole('article', { name: /^Where is the time/ }), told = card.getByRole('heading', { name: /^(Right|Not this time)/ })
+      const card = p.getByRole('article', { name: /^Which lap is quicker/ }), told = card.getByRole('heading', { name: /^(Right|Not this time)/ })
       await ready(p, 'there is nothing to guess about')
       await p.evaluate((by) => sessionStorage.setItem('walk.by', by), at(3, 0.3))
       await card.getByRole('button', { name: 'Lap 1' }).click()

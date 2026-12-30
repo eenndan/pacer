@@ -3,18 +3,30 @@ import type { Report, User } from '../../web/src/social/contracts'
 
 /** `done`: something else was done about it, as with one told in words alone. */
 export type Outcome = 'nothing' | 'hide' | 'ban' | 'done'
+/** `tell`: it stays, and whoever it is of is written to; settled as `done`. */
+export type Decision = Outcome | 'tell'
 /** What whoever reported it hears: it may have gone by itself. */
 export type Became = Outcome | 'gone'
 /** What staff did: settled a report so, or by themselves hid, put back, shut or opened; took a decision back; left an account shut after an objection. */
-export type Did = Outcome | 'show' | 'unban' | 'undo' | 'stays'
-export interface LogPage { items: { id: number; at: number; did: Did; kind: string; aboutId: string; /** Of staff. */ by?: string; /** Whose it was. */ who?: string; why?: string }[]; next: string | null }
+export type Did = Decision | 'show' | 'unban' | 'undo' | 'stays'
+export interface LogPage { items: { id: number; at: number; did: Did; kind: string; aboutId: string; /** Of staff. */ by?: string; /** Whose it was. */ who?: string; why?: string; /** Hidden, or shut, and so it is still: it can be taken back. */ on?: true }[]; next: string | null }
 /** Somebody shut out who says that it is wrong. */
 export interface Objection { id: string; who: User; at: number; text: string; shutAt: number; why?: string; shutBy?: string }
 /** The thing as it is by now; `gone`: deleted, `closed`: its driver alone sees it by their own choice, so staff read no more of it than was reported. */
 export interface AsNow { gone?: true; closed?: true; /** Out of sight, by staff. */ hidden?: true; /** Its author's account is shut. */ shut?: true; text?: string; name?: string; who?: User }
+/** What staff decided about somebody so far and did not take back. */
+export interface Past { hidden: number; shut: number; nothing: number; told: number; /** The last thing hidden, or shut. */ last?: { at: number; why?: string } }
+/** `open`: things of theirs that are reported now. */
+export interface Them extends Past { since: number; open: number }
+/** The first five who reported it, how old their accounts are, and the club most of those are in who report this person. */
+export interface Reporters { by: { handle: string; since: number; reason: string }[]; club?: { name: string; n: number; of: number } }
 /** Everything said about one thing, as one: `key` names it in `decide` and `undo`; the rest is the latest report's. */
-export interface StaffReport extends Report { key: string; aboutId: string; times: number; /** Of them without an account: one person can be many. */ guests?: number; /** It was settled before, last so. */ before?: { at: number; outcome: Outcome }; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; /** In their own words (web/online/notice.tsx), with whom to answer. */ said: { words: string; ref: string; name?: string; mail?: string }[]; /** So many more wrote: `staff/said`. */ unread?: number; doneAt?: number; outcome?: Outcome; doneBy?: string; /** What staff wrote. */ why?: string }
-export interface StaffPage { items: StaffReport[]; next: string | null }
+export interface StaffReport extends Report { key: string; aboutId: string; times: number; /** Of them without an account: one person can be many. */ guests?: number; /** It was settled before, last so. */ before?: { at: number; outcome: Outcome }; reasons: string[]; now: AsNow; /** Who reported it last. */ by?: string; /** In their own words (web/online/notice.tsx), with whom to answer. */ said: { words: string; /** Of a letter. */ ref?: string; /** Of one that is a word why beside a reason: which. */ of?: string; name?: string; mail?: string }[]; /** So many more wrote: `staff/said`. */ unread?: number; doneAt?: number; outcome?: Outcome; doneBy?: string; /** What staff wrote. */ why?: string
+  /** It stands before the others: a child, somebody who did not agree, or told in words. */ first?: true
+  /** What is known beside it (domains/people/before.ts). `same`: so often they said it, and so many others too; `twin`: the same time by somebody else, so many ms before; `named`: whom somebody's words name. */
+  them?: Them; from?: Reporters; same?: { times: number; others: number }; twin?: { id: string; handle: string; before: number }; named?: { who: User; shut?: true; them: Them }[] }
+/** `open`, with the first page of the open ones: how many things wait, and how many of them stand first. */
+export interface StaffPage { items: StaffReport[]; next: string | null; open?: { all: number; first: number } }
 
 /** How the server itself is (health.ts). No name and no id is in it. */
 export interface Health {

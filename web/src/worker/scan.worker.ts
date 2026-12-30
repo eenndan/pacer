@@ -15,6 +15,7 @@ import type { SectorLine } from '../analysis/sectors'
 import { newer, type Old } from '../analysis/newer'
 import type { TrackSeed } from '../analysis/track'
 import { summarize } from '../analysis/stats'
+import { degraded } from '../analysis/timing'
 import { loadCore, type Line } from '../core/index'
 import { savedTracks } from './saved'
 import { shown, WHY_SHORT } from '../analysis/unread'
@@ -72,6 +73,8 @@ export interface SectorsRequest {
 
 export type ScanWorkerMessage =
   | { type: 'progress'; done: number; total: number }
+  /** SRV-96: the best lap of the recording that is being opened, ahead of its `session`; only one to stand by, with nothing missing of the recording. `chapters` as there. */
+  | { type: 'best'; key: string; chapters: number[]; n: number; of: number; timeS: number; provisional: boolean }
   /** WEB-36: Session.g (and, only where the cross-check refused, the re-derived brake / coast /
    *  coaching) for the session posted just before, by its key. */
   | { type: 'late'; key: string; patch: LatePatch }
@@ -107,7 +110,7 @@ export type ScanWorkerMessage =
  *  null when there is nothing to time. */
 /** WEB-154: what of a Session hangs on its start/finish line. */
 export type Cut = Pick<Session, (typeof CUT)[number]>
-const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats', 'out'] as const
+const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats', 'out', 'days', 'holed'] as const
 export type SectorsWorkerMessage =
   | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[]; steady?: Session['steady'] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
@@ -234,10 +237,15 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   if (split && !log && isMixed(raw as DemuxedRecording, raw.chapterNames!.map((n) => parseGoProName(n)?.chapter ?? 0)) && await split(rec, [])) return false
   const names = raw.chapterNames ?? rec.chapters.map((c) => c.name)   // WEB-74: those it could chain
   const meta = { key: rec.key, name: names[0] + (names.length > 1 ? ` +${names.length - 1}` : ''), bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
+  const onLaps: AnalyzeOptions['onLaps'] = ({ laps, summary, track, timing }) => {
+    const best = laps.find((l) => l.n === summary.fastestN)
+    if (best && timing && !degraded(timing) && !raw.absentChapters?.length && !raw.unreadChapters?.length && !raw.cutChapters?.length)
+      post({ type: 'best', key: rec.key, chapters: rec.chapters.map((c) => files.indexOf(c)), n: best.n, of: laps.length, timeS: best.timeS, provisional: track.provisional })
+  }
   let session: Session
   let late: (() => LatePatch) | undefined
   try {
-    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks }))
+    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks, onLaps, now: Date.now() }))
   } catch (err) {
     if (log && err instanceof AnalysisError) throw log.refusal(first.name, err.code === 'never-moved' ? 'the kart never moves in it' : 'it has no position that can be used')
     // SRV-41: a camera without GPS, and another logger's file beside it: the laps are in that one, and this is their film (app/filmBeside.tsx).
@@ -319,7 +327,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
     // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
     held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home, out: r.out }) }
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home, out: r.out, now: Date.now() }) }
   }
   const at = r.start ? `${r.start} ${r.confirmed} ${r.out}` : ''
   if (r.asTrack || r.local) {
@@ -346,7 +354,7 @@ async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanReq
 
 /** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
 async function again(old: Old, coreUrl: string): Promise<void> {
-  const core = await loadCore(coreUrl), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
+  const core = await loadCore(coreUrl), { session: s, analysis: a, sectorLines: lines } = newer(old, core, Date.now())
   if (lines) s.sectorLines = lines
   if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
   post({ type: 'newer', session: s })

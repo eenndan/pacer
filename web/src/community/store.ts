@@ -10,7 +10,7 @@ export interface Kept { id: string }
 interface Row { c: string; id: string; v: Kept }
 
 const NAME = 'pacer-community', STORE = 'records'
-let opening: Promise<IDBDatabase> | null = null
+let opening: Promise<IDBDatabase> | null = null, here: IDBDatabase | null = null
 function open(): Promise<IDBDatabase> {
   if (opening) return opening
   opening = new Promise<IDBDatabase>((ok, no) => {
@@ -19,8 +19,9 @@ function open(): Promise<IDBDatabase> {
     q.onupgradeneeded = () => q.result.createObjectStore(STORE, { keyPath: ['c', 'id'] })
     q.onsuccess = () => {
       const db = q.result
-      db.onversionchange = () => { db.close(); opening = null }
-      db.onclose = () => (opening = null)
+      db.onversionchange = () => { db.close(); opening = here = null }
+      db.onclose = () => (opening = here = null)
+      here = db
       ok(db)
     }
     q.onerror = () => no(q.error)
@@ -32,13 +33,15 @@ const of = (c: string): IDBKeyRange => IDBKeyRange.bound([c], [c, []])
 const done = <T>(q: IDBRequest<T>): Promise<T> => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
 /** Storage off (a private window, say): there is nothing to read, and only a write says so. */
 const read = async <T>(f: (s: IDBObjectStore) => IDBRequest<T>, none: T): Promise<T> => open().then((db) => done(f(db.transaction(STORE).objectStore(STORE))), () => none)
-async function write(f: (s: IDBObjectStore) => void): Promise<void> {
+/** `whole`: all of it is asked for by `f` itself, and nothing by an answer. Then it is begun in this very moment and ended with it: a transaction that waits for its answers is dropped with the page, and a note that was added as the page was loaded
+ *  anew, or its tab closed, was gone (12 of 12 in the same moment, 9 of 12 with the tab: SRV-97.35). */
+async function write(f: (s: IDBObjectStore) => void, whole = false): Promise<void> {
   try {
-    const tx = (await open()).transaction(STORE, 'readwrite')
-    await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => no(tx.error); f(tx.objectStore(STORE)) })
+    const tx = (here ?? await open()).transaction(STORE, 'readwrite')
+    await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => no(tx.error); f(tx.objectStore(STORE)); if (whole) tx.commit?.() })
   } catch (e) {
-    // A full disk is told of where it was written, and is no fault of the page.
-    if ((e as Error | null)?.name !== 'QuotaExceededError') console.error(e)
+    // A full disk is told of where it was written, and is no fault of the page; and without an error it was undone by whoever changes it (`change`), who says why.
+    if (e && (e as Error).name !== 'QuotaExceededError') console.error(e)
     throw new SocialError('unavailable', "This browser didn't keep that. Its storage may be off or full.")
   }
 }
@@ -81,7 +84,7 @@ export function collection<T extends Kept>(name: string, beside?: Beside): Colle
     name,
     get: (id) => read<Row | undefined>((s) => s.get([name, id]), undefined).then((r) => r?.v as T | undefined),
     list: () => read<Row[]>((s) => s.getAll(of(name)), []).then((all) => all.map((r) => r.v as T)),
-    async put(...them) { await write((s) => { for (const v of them) s.put({ c: name, id: v.id, v } satisfies Row); along(s, beside?.(name, them.map((v) => v.id))) }); wrote(name) },
+    async put(...them) { await write((s) => { for (const v of them) s.put({ c: name, id: v.id, v } satisfies Row); along(s, beside?.(name, them.map((v) => v.id))) }, true); wrote(name) },
     async change(id, f) {
       let is: T | undefined, why: unknown
       await write((s) => {
@@ -97,7 +100,22 @@ export function collection<T extends Kept>(name: string, beside?: Beside): Colle
       return is
     },
     // Nothing to take away is no write, and where no such store can be (the reference server, in Node) there is nothing (WEB-279).
-    async remove(...ids) { if (!ids.length || typeof indexedDB === 'undefined') return; await write((s) => { for (const id of ids) s.delete([name, id]); along(s, beside?.(name, ids)) }); wrote(name) },
+    async remove(...ids) { if (!ids.length || typeof indexedDB === 'undefined') return; await write((s) => { for (const id of ids) s.delete([name, id]); along(s, beside?.(name, ids)) }, true); wrote(name) },
+  }
+}
+
+// ---- written before the page can go -----------------------------------------------------------------------
+
+/** Words that nobody else has yet, beside their record: in localStorage, which is written in the very moment. A page that is loaded anew or closed takes what the store above has not finished with it (SRV-97.35). `drop`ped once that has it, so it is
+ *  there for some milliseconds, and what is found there is always newer. */
+export interface AtOnce<T extends Kept> { get(id: string): T | undefined; put(v: T): void; drop(id: string): void }
+const AT_ONCE = 'pacer.at-once.'
+export function atOnce<T extends Kept>(name: string): AtOnce<T> {
+  const key = (id: string): string => `${AT_ONCE}${name} ${id}`
+  return {
+    get: (id) => { try { return (JSON.parse(localStorage.getItem(key(id)) ?? 'null') as T | null) ?? undefined } catch { return undefined } },
+    put: (v) => { try { localStorage.setItem(key(v.id), JSON.stringify(v)) } catch { /* storage off or full: the store above has it in a moment */ } },
+    drop: (id) => { try { localStorage.removeItem(key(id)) } catch { /* it was never there */ } },
   }
 }
 

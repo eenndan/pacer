@@ -377,8 +377,8 @@ export default {
   'compare-usual': { as: PHONE, walk: async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
-    // Two laps of one driver: what this one lost comes first, by its own name; what is usual is the driver's (SRV-104.29).
-    await page.getByText(/^Lap 7 loses most in C5$/).waitFor()
+    // Two laps of one driver: what this one lost comes first, and what to do about it; what is usual is the driver's (SRV-104.29).
+    await page.getByText(/^In C5: brake ~\d+ m later$/).waitFor()
     await on('button', /^C1: .*Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer/).or(page.getByText(/^Both laps were quick here: 6 of 7 other laps took about 0\.\d\d s longer$/)).first().waitFor()
     await on('radio', 'Usual').click()
     const usual = on('button', /^C1 with the way out: 0\.\d\d s lost\. on 6 of 8 laps/)
@@ -432,10 +432,10 @@ export default {
         await page.getByRole('region', { name: 'To try in C2' }).waitFor()
         expect(!(await page.locator('.ti header .k-delta').count()), 'a second figure under what plays by itself')
       }
-      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), head: t('.cs-head .cs-say'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
+      const told = await page.evaluate(() => { const t = (q) => document.querySelector(q)?.textContent.replace(/\u00a0/g, ' ') ?? ''; return { film: t('.cs-most b').replace(/^.+? most in /, ''), ms: t('.cs-most .tnum'), row: t('.wy-n'), cells: t('.wy'), list: t('.cs-loss li .what b'), first: t('.cs-loss li .ls-ms') } })
       const num = (t) => Number(/\d+\.\d+/.exec(t)?.[0]), corner = told.film.match(/C\d+/)?.[0], all = JSON.stringify(told)
-      expect(corner && told.list === told.film, `the list begins with another: ${all}`)
-      expect(told.head.match(/C\d+/)?.[0] === corner, `the headline begins with another: ${all}`)
+      // On a lap of one's own it says what to do there, and in which corner (SRV-104.52).
+      expect(corner && (at === 's156/s1' ? /^In C\d+: /.test(told.film) && told.list.startsWith(corner) : told.list === told.film), `the list begins with another: ${all}`)
       expect(Math.abs(Math.abs(num(told.first)) - num(told.ms)) < 0.0051, `the time is another: ${all}`)
       out.push(`${told.film} ${told.ms}`)
     }
@@ -594,7 +594,7 @@ export default {
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     await on('group', 'Your new post').waitFor()   // what stays; the moment over it is gone in two seconds, and on a slow machine before it is looked for
     step('the best lap, alone')
-    const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/Lap (\d+)/.exec(document.querySelector('main').innerText)[1]), 1500)) })
+    const best = await page.evaluate(() => { location.hash = '#/analyse'; return new Promise((ok) => setTimeout(() => ok(/lap (\d+) of/i.exec(document.querySelector('main').innerText)[1]), 1500)) })
     await go(`#/compare/open-${best}`)
     await page.waitForURL((u) => /^#\/compare\/[^/]+\/[^/?]+/.test(u.hash))
     const [a, b] = decodeURIComponent(new URL(page.url()).hash).split('?')[0].split('/').slice(2).map((k) => /(?:^open-|\.)(\d+)$/.exec(k)?.[1])

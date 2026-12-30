@@ -14,11 +14,11 @@ const drive = await sampleDrive(), lap = (f) => { const t = structuredClone(driv
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
 
 const plays = async (p) => { const b = p.locator('main.soc').getByRole('button', { name: 'Play', exact: true }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) await b.click({ timeout: 400 }).catch(() => {}) }
-/** The comments are open: on a phone, and in Watch, one presses for them. */
+/** The comments are open: on a phone, and in Watch, one presses for them. Once, and then the field is waited for: pressed again while the sheet was still coming, the button lay under it, and Playwright scrolled Watch to the next lap to get at it; the word went under that one (SRV-101, seen on GitHub twice). */
 async function opened(p, field, after = () => 'nothing') {
   for (const until = Date.now() + 30_000; ;) {
     if (await field.isVisible().catch(() => false)) return
-    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await b.click({ timeout: 1000 }).catch(() => {}) }
+    const b = p.locator('main.soc').getByRole('button', { name: /^(Comments?$|\d+ comments?|Add a comment|Comment on)/i }).and(p.locator('button:not([inert] *)')).filter({ visible: true }).first(); if (await b.count()) { await plays(p); await b.click({ timeout: 1000 }).catch(() => {}); await field.waitFor({ timeout: 4000 }).catch(() => {}) }
     if (Date.now() > until) throw new Error(`no field at ${p.url()} after ${after()}: ${(await p.locator('body').innerText()).slice(0, 300)}`)
     await p.waitForTimeout(250)
   }
@@ -56,11 +56,11 @@ async function press(where, view, laps, page = 'lap') {
   // Each once, and then by chance.
   const order = [...Object.keys(EVENTS)].map((x) => [chance(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); while (order.length < STEPS) order.push(pick(Object.keys(EVENTS)))
   const all = async () => { const out = ['', '']; for (const k of [0, 1]) { const said = (await rob.ask('community/places/threadAt', laps[k].id, 'new').catch(() => null)) ?? (await rob.ask('social/comments', laps[k].id)); out[k] = JSON.stringify(said) } return out }
-  const lost = async () => { const kept = await p.evaluate((ids) => ids.map((id) => sessionStorage.getItem(`pacer.words.${id}`) ?? ''), laps.map((l) => l.id)), is = await field.inputValue().catch(() => ''), under = await all(); return typed.flatMap(({ w, lap: k }) => { const many = (kept[k].split(w).length - 1) + (under[k].split(w).length - 1), off = (k === at && !is.includes(w) && kept[k].includes(w)); return many === 1 && !off ? [] : [`${w} ${many} times${off ? ', not in the field' : ''}`] }) }
+  const lost = async () => { const kept = await p.evaluate((ids) => ids.map((id) => sessionStorage.getItem(`pacer.words.${id}`) ?? ''), laps.map((l) => l.id)), is = await field.inputValue({ timeout: 1000 }).catch(() => ''), under = await all(); return typed.flatMap(({ w, lap: k }) => { const many = (kept[k].split(w).length - 1) + (under[k].split(w).length - 1), off = (k === at && !is.includes(w) && kept[k].includes(w)); return many === 1 && !off ? [] : [`${w} ${many} times${off ? ', not in the field' : ''}`] }) }
   for (const what of order) {
     did.push(what); if (process.env.PACER_TELL) console.log(`     ${new Date().toISOString().slice(14, 23)} ${where} ${what}`)
     try { await open(); await word(); await EVENTS[what](); await open() } catch (e) { if (shots) await p.screenshot({ path: `${shots}/${where}-stopped.png` }); ok(`${where}: ${what}`, false, e.message.split('\n').slice(0, 3).join(' ')); break }
-    let gone = await lost(); for (let t = 0; gone.length && t < 24; t++) { await p.waitForTimeout(500); gone = await lost() }
+    let gone = await lost(); for (let t = 0; gone.length && t < 24; t++) { await p.waitForTimeout(500); await open().catch(() => {}); gone = await lost() }   // turned, the comments may close a moment after they were seen: what was typed is kept, and the field is to be opened for it
     if (gone.length) { ok(`${where}: every word is there once after "${did.slice(-3).join('", "')}"`, false, gone.join('; ')); for (const g of gone) typed.splice(typed.findIndex((x) => g.startsWith(x.w)), 1) }
   }
   ok(`${where}: ${typed.length} words, each there once: ${did.length} times something came between, and the lap ran under ${ran}`, typed.length >= order.length / 2 && held > 1 && ran > 3, `only ${typed.length}, ${held} sends held, and the lap ran under ${ran} words`)

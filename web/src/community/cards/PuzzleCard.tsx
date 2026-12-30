@@ -1,5 +1,6 @@
 // "Where is the time?" on Home (WEB-330): two laps without names run half of the way, and one tap says which of them is quicker at the line.
 // The answer comes in the same place: they run it out, by how much, where, and who they were. The whole of it is pages/PuzzlePage.tsx.
+import { hundredths } from '../../app/format'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { compareHref } from '../../compare/href'
 import { drawDots, toPx, viewOf, type MapAt } from '../../compare/mapDraw'
@@ -66,7 +67,7 @@ function Told({ p, leave }: { p: Puzzle; leave?: () => void }) {
   return (
     <div class="pzc-told" ref={box} tabIndex={-1} role="status">
       <h3 class={right ? 'right' : ''}><Icon name={right ? 'check' : 'x'} size={20} />{right ? 'Right' : 'Not this time'}: lap {q + 1}, by {(a.totalMs! / 1000).toFixed(3)} s</h3>
-      <p>{quick.author.name} beat {slow.author.name}. C{a.corner} gave the most: {(a.ms / 1000).toFixed(2)} s.</p>
+      <p>{quick.author.name} beat {slow.author.name}. C{a.corner} gave the most: {hundredths(a.ms)} s.</p>
       {g.of ? <p class="k-meta">{g.quicker} of {g.of} said lap {q + 1}</p> : null}
       <div class="pzc-do"><a class="k-btn primary" href={`${compareHref(slow.id, quick.id)}?p=c${a.corner}`} onClick={leave}>See where</a><button type="button" class="k-btn" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'compare', a: slow.id, b: quick.id }, e.currentTarget)}><Icon name="paper-plane-tilt" size={20} />Send</button></div>
     </div>
@@ -78,8 +79,8 @@ export function PuzzleCard(props: OwnProps & { day: number }) {
   useEffect(() => { if (d.error && !p) props.drop?.() }, [d.error])   // no pair today: a hole among the laps says nothing
   const say = (quicker: 'a' | 'b') => { wait(true); guess(p!.id, { quicker }).then(d.set, (e) => toast(lineOf(e), { bad: true })).finally(() => wait(false)) }
   return (
-    <article class="fd-card fd-row pzc" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="Where is the time? Two laps to guess about" aria-busy={!p && !d.error}>
-      <div class="fd-row-head"><h2 class="k-head">Today's puzzle: where is the time? <span class="k-chip tag">Sample</span></h2><a href={to.puzzle()} onClick={props.leave}>More</a></div>
+    <article class="fd-card fd-row pzc" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label="Which lap is quicker? Two laps to guess about" aria-busy={!p && !d.error}>
+      <div class="fd-row-head"><h2 class="k-head">Today's puzzle: which lap is quicker? <span class="k-chip tag">Sample</span></h2><a href={to.puzzle()} onClick={props.leave}>More</a></div>
       <div class="pzc-map" data-theme="dark">{p ? <Race p={p} /> : null}{p ? <span class="fd-glass">{p.track.name} · {p.vehicleClass}</span> : null}</div>
       <div class="pzc-say">
         {p?.answer ? <Told p={p} leave={props.leave} /> : (

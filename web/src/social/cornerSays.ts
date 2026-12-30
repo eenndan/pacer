@@ -1,13 +1,16 @@
 // What each corner of a lap is worth, held against another lap (SRV-103, docs/walks/2026-12-28-lap-page.md): "85 km/h, 2.87 s" was no answer to "was my last corner good?" for eight of eight.
 // Held against the quickest lap there: against the driver's own, GPS cannot tell in most corners, and against the best of everybody in each every corner is a loss. The figures and limits are Compare's. Pure.
+import { hundredths } from '../app/format'
 import { isLevel, slotLevel } from '../compare/level'
 import { lossesOf, lostCorners } from '../compare/say'
 import { restOn, runName, runsOf } from '../compare/spread'
 import { type CompareAnswer, partLevel, sumLevel } from '../compare/types'
 import { besideSaid } from './quicker'
 
+/** A sentence. "Kev F." at its end has the stop already. */
+const ended = (s: string): string => (s.endsWith('.') ? s : `${s}.`)
 export interface Verdict { n: number; last: boolean; /** Of this lap against the other; blind: one has no GPS there. */ is: 'lose' | 'level' | 'gain' | 'blind'; ms: number; /** What goes with it: "8 km/h slower at the slowest point". */ why: string; /** Against the second lap, ms, where GPS can tell. */ since: number | null }
-const s2 = (ms: number): string => `${(Math.abs(ms) / 1000).toFixed(2)}\u00a0s`, list = (a: readonly string[]): string => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
+const s2 = (ms: number): string => `${hundredths(ms)}\u00a0s`, list = (a: readonly string[]): string => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
 const NAMED = 2
 
 /** This lap in slot 0, what it is held against in 1, and a second one in 2. */
@@ -37,7 +40,7 @@ export function lapSaid(a: CompareAnswer, whom: string, itsS: number, otherS: nu
   const all = verdicts(a), by = lossesOf(a, 0, 1), lost = lostCorners(a, 0, 1), lose = new Set(lost.map((l) => l.part)), won = by.gain.filter((l) => l.corner), back = by.lose.filter((l) => l.corner && !lose.has(l.part)), level = all.filter((v) => v.is === 'level'), blind = all.filter((v) => v.is === 'blind'), last = all.at(-1)!
   const names = (of: readonly { corner?: number; lossMs: number }[]) => list([...of.slice(0, of.length === NAMED + 1 ? of.length : NAMED).map((l) => `C${l.corner} (${s2(l.lossMs)})`), ...(of.length > NAMED + 1 ? [`${of.length - NAMED} more`] : [])])
   // The ways between the corners: not where a lap has no GPS, nor a way out that pays for its corner, which is said with that.
-  const unseen = by.blind.some((l) => !l.corner), ways = a.parts.reduce((s, p, k) => s + (p.corner || back.some((b) => b.part === k - 1) ? 0 : p.ms[0]! - p.ms[1]!), 0), limit = slotLevel(a, 0, 1), out = [`${besideSaid(s, limit, whom)}.`]
+  const unseen = by.blind.some((l) => !l.corner), ways = a.parts.reduce((s, p, k) => s + (p.corner || back.some((b) => b.part === k - 1) ? 0 : p.ms[0]! - p.ms[1]!), 0), limit = slotLevel(a, 0, 1), out = [ended(besideSaid(s, limit, whom))]
   if (lost.length) out.push(`Lost in ${names(lost)}.`)
   if (won.length) out.push(`Won in ${names(won)}.`)
   if (back.length) out.push(`Lost in ${names(back)} and won back on the way out.`)
@@ -54,7 +57,7 @@ export function lapSaid(a: CompareAnswer, whom: string, itsS: number, otherS: nu
 /** On a phone's first screen, in one line and a half: where the most is lost, and how the last corner was, which is asked for. The whole of it stands over the corners, one press further (`lapSaid`): five bold lines of
  *  seconds pushed what the driver had written off the screen (SRV-101). `gap`: the picture over it does not say how far the two are apart. */
 export function shortSaid(a: CompareAnswer, whom: string, itsS: number, otherS: number, gap: boolean): string {
-  const all = verdicts(a), by = lossesOf(a, 0, 1), s = itsS - otherS, near = isLevel(s, slotLevel(a, 0, 1)), last = all.at(-1)!, blind = all.filter((v) => v.is === 'blind'), out: string[] = gap ? [`${besideSaid(s, slotLevel(a, 0, 1), whom)}.`] : []
+  const all = verdicts(a), by = lossesOf(a, 0, 1), s = itsS - otherS, near = isLevel(s, slotLevel(a, 0, 1)), last = all.at(-1)!, blind = all.filter((v) => v.is === 'blind'), out: string[] = gap ? [ended(besideSaid(s, slotLevel(a, 0, 1), whom))] : []
   if (blind.length === all.length) return [...out, 'No GPS in its corners.'].join(' ')
   const lost = lostCorners(a, 0, 1), back = all.filter((v) => v.why === BACK), won = all.filter((v) => v.is === 'gain').sort((p, q) => p.ms - q.ms).slice(0, NAMED), to = gap ? '' : ` to ${whom}, the quickest here`, than = gap ? '' : ` than ${whom}`, as = gap ? '' : ` as ${whom}`
   // A way between two corners is told where more went there than in any corner: "most" was said of 0.12 s in C1 while 0.6 s went on a straight.
@@ -73,5 +76,5 @@ export function shortSaid(a: CompareAnswer, whom: string, itsS: number, otherS: 
 /** Under this two laps are equally quick in a corner; where the corners differ, from the least to the most. */
 export function equalSaid(a: CompareAnswer): string {
   const all = a.corners.map((c) => partLevel(a.parts[c.part]!, 0, 1)), lo = Math.min(...all), hi = Math.max(...all)
-  return `GPS can tell two laps apart in a corner from ${lo === hi ? s2(lo) : `${(lo / 1000).toFixed(2)} to ${s2(hi)}`}. Nearer than that counts as equally quick here, and several such can add up.`
+  return `GPS can tell two laps apart in a corner from ${lo === hi ? s2(lo) : `${hundredths(lo)} to ${s2(hi)}`}. Nearer than that counts as equally quick here, and several such can add up.`
 }

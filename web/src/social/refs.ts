@@ -84,7 +84,7 @@ export function useOther(d: Refs | null, vs: string | null): { other: Ref | null
 /** For a reader with no lap there (WEB-178): the record of its class, or beside the record itself the next driver's best. */
 export async function bestBeside(d: Refs): Promise<Ref | null> {
   if (d.record && d.record.id !== d.post.id) return d.record
-  const next = (await boardNear(d.post.track.id, { vehicleClass: d.post.vehicleClass }, { first: 2 })).rows.find((e) => e.post.author.id !== d.post.author.id)
+  const next = (await boardNear(d.post.track.id, { vehicleClass: d.post.vehicleClass }, { first: 2, bare: true })).rows.find((e) => e.post.author.id !== d.post.author.id)
   return next ? refOf(await api.post(next.post.id), next.post.author.name) : null
 }
 

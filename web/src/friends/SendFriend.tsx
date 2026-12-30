@@ -1,6 +1,7 @@
 // "Send to a friend" (WEB-229, after WEB-115's lap file): one file with my lap, whatever stands beside it, a note, and an analysis if there is one.
 // What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
 // nothing: the system's own share sheet, or a file to be sent any way one likes.
+import { dayNow } from './faces'
 import { focusBack } from '../kit/back'
 import { lapLevel, ownLevel } from '../compare/level'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -55,7 +56,7 @@ export interface ToSend {
   /** The talk it goes on with; none: the last one about these laps. */
   talk?: KeptTalk
 }
-const DAY_MS = 864e5, TYPE = 'application/x-pacerlap'
+const TYPE = 'application/x-pacerlap'
 const mb = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`)
 /** The day the recording's own clock says, where it has one. */
 async function dayOf(id: string): Promise<string | null> {
@@ -103,7 +104,7 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
+        const sharedAt = dayNow(), { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
         const beside = (both && other) || said ? [await plain(vs!, sharedAt, weight)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
         const carried = await Promise.all(theirs.map((p) => plain(p, sharedAt, false))), ids = [post.id, ...(beside.length ? [vs!.id] : []), ...theirs.map((p) => p.id)], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
         const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: person } : {}), others: [...beside, ...carried, ...(await Promise.all(more.map((l) => l.make(sharedAt, weight))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
@@ -224,7 +225,7 @@ export async function keepSlots(slots: readonly Slot[], others: boolean): Promis
   if (had.every((p) => p)) return had as LapPost[]
   await asNamed(null, async () => {
     const about = slots.find((x) => x.local)!
-    await openSheet({ title: slots.filter((x) => x.local).length > 1 ? 'About these laps' : 'About this lap' }, (close) => <About slot={about} others={others} done={async (is) => { const all: LapPost[] = []; for (const x of slots) all.push(await keepLap(x, is)); out = all; close() }} />)
+    await openSheet({ title: slots.filter((x) => x.local).length > 1 ? 'About these laps' : 'About this lap', typed: true }, (close) => <About slot={about} others={others} done={async (is) => { const all: LapPost[] = []; for (const x of slots) all.push(await keepLap(x, is)); out = all; close() }} />)
   })
   return out
 }
@@ -236,7 +237,7 @@ export async function openSendFriend(from: HTMLElement | null, what: ToSend): Pr
   let done = false
   await asNamed(from, async () => {
     const me = (await api.me())!, vs = what.vs ?? null, r = await withOwn(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
-    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
+    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what), typed: true }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
     focusBack(from)
   })
   return done
@@ -256,7 +257,7 @@ export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[]
   const go = async (post: LapPost, beside: LapPost | null): Promise<void> => void await openSendFriend(from, { post, vs: beside, reply, ...(talk ? { talk } : {}) })
   if (!own.local) return go(await api.post(own.key), other && !other.local ? other.post : null)
   let post: LapPost | null = null, beside = other && !other.local ? other.post : null
-  await openSheet({ title: 'About this lap' }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); if (other?.local) beside = await keepLap(other, is); close() }} />)
+  await openSheet({ title: 'About this lap', typed: true }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); if (other?.local) beside = await keepLap(other, is); close() }} />)
   if (post) setTimeout(() => void go(post!, beside), 220)
 }
 /** From the send sheet, on a lap, a comparison or an analysis. `more`: whom it is for, words for its note, and a talk over the two laps. */

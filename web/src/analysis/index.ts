@@ -70,6 +70,8 @@ export interface RawExtras {
 }
 
 export interface AnalyzeOptions {
+  /** SRV-96: told of the laps as soon as they are cut and nothing changes them any more: the corners' figures, the advice and the rest of the page are as long again in the making. */
+  onLaps?: (s: Pick<Session, 'laps' | 'summary' | 'track' | 'timing'>) => void
   /** The GPS stamps' latency behind the picture, s. Omitted: measured from `raw.imu` as the
    *  desktop does (./lag.ts), else 0. */
   gpsLagS?: number
@@ -79,6 +81,8 @@ export interface AnalyzeOptions {
   deferG?: boolean
   /** SRV-100: Session.out. */
   out?: readonly number[] | undefined
+  /** SRV-103: today, ms: a camera's clock that is past it is wrong, and by it no recording would be driven after this one for a year. */
+  now?: number
   /** WEB-172: the tracks the user saved: known as the built-in ones are. */
   tracks?: readonly TrackSeed[]
   /** WEB-172: a Session that was opened before is told where its line was put then, and by which track: the track may have been saved,
@@ -201,6 +205,14 @@ function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
   }
 }
 
+/** Sixty days: a recording's clock comes from the satellites, and the one of the computer may be the one that is behind. By a day and a half every good recording on such a computer had no day, and stood beside no last time. And before the first GoPro with GPS
+ *  (2016) a receiver has lost count of its weeks. */
+const AHEAD_MS = 60 * 864e5, FIRST_MS = Date.UTC(2016, 0)
+/** SRV-103: a usual lap is the middle one of those that are like the best, `like`, where the day changed (alike.ts); null: of all. */
+function usualOf(like: readonly number[] | null, out: readonly Lap[]): Session['summary'] {
+  const all = summarize(out), of = like && summarize(out.filter((l) => like.includes(l.n - 1)))
+  return of ? { ...all, spreadS: of.spreadS, sigmaS: of.sigmaS } : all
+}
 /** Between two fixes of a lap, s: past it the way between them is not known. */
 const GAP_S = 1
 
@@ -227,7 +239,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
 
   const times = gps9Times(f.ms, f.naive)
   // WEB-64: the first and last kept fix's wall clock (Session._wall_clock_ms; 0 = unstamped)
-  const wallMs: [number, number] = raw.logger && !raw.gpsMs ? [0, 0] : [f.ms[0] || 0, f.ms[f.ms.length - 1] || 0]
+  const stamped = f.ms[0] || 0, wrong = !!opts.now && !!stamped && (stamped > opts.now + AHEAD_MS || (!raw.logger && stamped < FIRST_MS))
+  const wallMs: [number, number] = wrong || (raw.logger && !raw.gpsMs) ? [0, 0] : [stamped, f.ms[f.ms.length - 1] || 0]
   // WEB-285: another logger's clock was held against no truth, so its laps ask for what an estimated clock's do.
   const estimated = !!raw.logger || !usedGps9(f.ms)
   const fitted = fit(times, f.naive)
@@ -309,15 +322,6 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const cols = laps.trackColumns()
     const info = laps.laps()
     const { valid, reasons } = classifyLaps(laps, hand)
-    if (recut) rotIn = null
-    else if (kept) lag = kept.imu?.lag ?? null
-    else if (opts.gpsLagS === undefined && raw.imu) {
-      // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
-      // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
-      rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
-      lag = rotIn && lagOf(rotIn, (t) => toMedia(fitted, t))
-      clock = withGpsLag(fitted, lag?.lagS)
-    }
     const validSet = new Set(valid)
     // WEB-41, Session.chapter_gap_notes: a valid lap holding a join across a missing chapter is
     // short by that chapter. The join sits at the next chapter's media start, on the telemetry
@@ -348,7 +352,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const off = sc.offLine.has(i), drop = sc.dropout.has(i), gapped = gapLaps.has(i)
       const lap: Lap = {
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
-        startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
+        startMediaT: 0, endMediaT: 0,   // below, by the clock with the lag
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
         valid: v, clean: v && !drop && !off && !gapped,
       }
@@ -356,6 +360,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // off-line sentence over the dropout one.
       if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
       if (reasons.get(i) === 'hand') lap.hand = true
+      if (reasons.get(i) === 'way') lap.back = true
       if (off || (drop && within(lc.t, made))) lap.offLine = true   // nor is one the best whose start or end the receiver made up
       if (drop && unsure(lc.t)) lap.unsure = true
       const cs = sc.corners?.stats.get(i)
@@ -370,16 +375,30 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const timing = judge(census, keptNaive, times, info.length >= 2 ? [info[0].startT, info[info.length - 1].startT] : null,
       estimated, { flagged: kinds.length, laps: valid.length, atLine: kinds.filter((k) => k[0]).length, inside: kinds.filter((k) => k[1]).length })
     if (raw.logger) timing.logger = true
+    const summary = usualOf(sc.changes.length ? sc.clean : null, out), track: Session['track'] = { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), ...(unpassed ? { unpassed } : {}), line: [line[0], line[1], line[2], line[3]],
+      ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
+      ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) }
+    if (!recut) opts.onLaps?.({ laps: out, summary, track, timing })
+    // After the laps, which hang on none of it (SRV-96): where in the film they are.
+    if (recut) rotIn = null
+    else if (kept) lag = kept.imu?.lag ?? null
+    else if (opts.gpsLagS === undefined && raw.imu) {
+      // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
+      // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
+      rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
+      lag = rotIn && lagOf(rotIn, (t) => toMedia(fitted, t))
+      clock = withGpsLag(fitted, lag?.lagS)
+    }
+    for (const l of out) { l.startMediaT = toMedia(clock, l.startT); l.endMediaT = toMedia(clock, l.endT) }
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
     const session: Session = {
       key: meta.key, name: meta.name, bytes: meta.bytes, rules: RULES,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out, ...(hand.length ? { out: [...hand] } : {}),
-      track: { name: seed ? seed.name : null, provisional, ...(unlike ? { unlike } : {}), ...(unpassed ? { unpassed } : {}), line: [line[0], line[1], line[2], line[3]],
-        ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
-        ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) },
-      summary: summarize(out),
+      track,
+      summary,
+      ...(sc.changes.length ? { days: { changes: sc.changes, of: sc.clean.map((i) => i + 1), rest: sc.kinds.filter((k) => !sc.clean.includes(k[0]!)).map((k) => k.map((i) => i + 1)) } } : {}), ...(sc.dim ? { holed: sc.dim } : {}), ...(wrong ? { wrongClock: stamped } : {}),
       raw: rawNoImu,
       lapEdges,
       // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.
@@ -426,7 +445,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const matrix = cornerMatrix(sc)
       const byLap = cornerGrid(sc, (i) => info[i].timeS, !provisional, matrix,
         // WEB-61: the note's left-out laps — ⊘ excluded (closed) and each ⚠ lap's kind
-        { excluded: expectedLaps.length - valid.length, kinds: out.flatMap((l) => l.valid && l.excludedBy ? [l.excludedBy] : []) })
+        { excluded: expectedLaps.length - valid.length, kinds: out.flatMap((l) => l.valid && l.excludedBy && !sc.clean.includes(l.n - 1) ? [l.excludedBy] : []) })
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
       // WEB-61: Corners ▸ Quickest passes, off the same grid (its sector rows come with the sector tables).
       const quickest = { corners: withClips(quickestCorners(matrix, session.corners.list.map((c) => ({ cid: c.n, direction: c.direction })),
@@ -441,7 +460,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       }
     }
     let segmentBests: SegmentBests | null = null
-    if (sc.corners && sc.best !== null) {
+    if (sc.corners && sc.best !== null && !sc.dim) {   // under a bridge a part of it is of nobody's lap (SRV-103)
       // WEB-32: the ideal lap, off the corner partition.
       const ideal = idealField(segmentBests = idealOf(sc), info[sc.best].timeS)
       if (ideal) session.ideal = ideal
@@ -538,7 +557,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const rolling = bestRollingLap(closedValid, bestCandidates(out).map((l) => l.n - 1), (i) => info[i].timeS,
         (i) => !out[i]!.clean, (i) => sc.cols(i))
       const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
-      const pace = paceTable(out, rolling, estimated)
+      const pace = paceTable(sc.changes.length ? out.map((l) => (l.clean && !sc.clean.includes(l.n - 1) ? { ...l, clean: false } : l)) : out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
         provisional: provisional, g: g ? { source: g.source, ...(g.note === OWN_G ? { own: true as const } : {}), ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
         quality: timing, coverage, strip: qualityRow(), rotation: rotation(), ...syncRow(), chapters: chapterTrust })
@@ -552,7 +571,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (!provisional && timingDegraded(timing)) tiles.tip.mute = timingDetail(timing)
       // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
       // runs before the first lap is posted.
-      const ids65 = sc.clean, prov65 = provisional
+      const ids65 = sc.all, prov65 = provisional
       const vmin65 = (i: number) => { const v = sc.arrays(i).v; let m = Infinity; for (const x of v) if (x < m) m = x; return v.length ? m * 3.6 : null }
       const stints = stintTable({ ids: ids65, times: ids65.map((i) => info[i].timeS), starts: ids65.map((i) => info[i].startT),
         ends: ids65.map((i) => info[i].startT + info[i].timeS), vmins: ids65.map(vmin65) })
@@ -566,7 +585,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       for (let i = 0; i < info.length; i++) if (!validSet.has(i)) leftOut.set(i, reasons.has(i) ? AFTER_LEFT_OUT : AFTER_TOO_BRIEF)
       let first90 = 0
       while (first90 < info.length && leftOut.get(first90) === AFTER_TOO_BRIEF) first90++
-      const slow = slowLapNotes(times65, mm65, first90 < info.length ? first90 : 0, leftOut)
+      const slow = slowLapNotes(sc.changes.length ? new Map(sc.clean.map((i) => [i, info[i].timeS])) : times65, mm65, first90 < info.length ? first90 : 0, leftOut)
       // WEB-96: what the Laps table adds to them — the hover's trust lines, and per cued lap the clip
       // its cue plays (the worst culprit's pass) on the media clock
       if (slow) {
@@ -600,7 +619,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-82: the holed strip, for the bar under the seek bar (drawn in the video chunk)
       const qbar = qualityBar(strip, holesOf())
       const excl = [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
-        let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r === 'hand' ? 'left out by you' : r
+        let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r === 'hand' ? 'left out by you' : r === 'way' ? 'you drove the other way round' : r
         if (r === 'open') {
           const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
           if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)
@@ -642,7 +661,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const syncRow = () => raw.logger ? {} : { sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated } }
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
-    const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,
+    const sectors = (lines: readonly SectorLine[]) => sectorTables(sc.dim ? { ...sc, clean: [] } : sc, scValid, (i) => info[i].timeS, lines,
       !provisional, { expected: expectedLaps, estimated })
     // The full trace only as the no-best-lap fallback: kept as a reference, never copied.
     const fullXY = { x: session.x, y: session.y }

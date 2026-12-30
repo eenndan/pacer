@@ -310,7 +310,7 @@ export default {
         const on = all.map((x) => ({ ...x, box: [x.box[0], x.box[1] - down, x.box[2], x.box[3]] })).filter(({ box: b }) => b[0] >= at[0] && b[1] >= at[1] && b[0] + b[2] <= at[2] && b[1] + b[3] <= at[3])
         expect(on.length + figured.length && (!figures || figured.length), `${what}: nothing is written on the film`)
         n += on.length + figured.length
-        for (const x of new Set([...laid.filter((l) => /lie on each other/.test(l)), ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: figured })])) wrong.push(`${what}, ${theme}: ${x}`)
+        for (const x of new Set([...laid.filter((l) => box.startsWith('.w-') && /lie on each other/.test(l)) /* Watch is all film; beside a recording another part of the page may still come in */, ...await page.evaluate(faint, { shot: bare, all: on }), ...await page.evaluate(faintDrawn, { shot, all: figured })])) wrong.push(`${what}, ${theme}: ${x}`)
       }
     }
     for (const [width, height] of [[390, 844], [320, 640], [844, 390], [1024, 768], [1440, 900]]) {
@@ -331,7 +331,12 @@ export default {
     step('the g-meter')
     await page.goto('about:blank')
     await demo(w)
-    await until(page, () => document.querySelector('.fs-dial')?.__words?.size && document.querySelector('.fs-read')?.checkVisibility(), 'no g-meter over the film')
+    // The film is put up three times as the page opens, with a g-meter each, and once there is none between: the one that is there has to have been drawn, and to stand where it is for half a second.
+    await until(page, () => {
+      const c = document.querySelector('.fs-dial'), r = c?.getBoundingClientRect(), at = c?.__words?.size && document.querySelector('.fs-read')?.checkVisibility() ? `${r.x} ${r.y} ${r.width}` : '', was = window.__dial
+      if (!at || was?.c !== c || was.at !== at) window.__dial = at ? { c, at, since: performance.now() } : null
+      return !!at && performance.now() - window.__dial.since > 500
+    }, 'no g-meter over the film')
     await look('a recording', '.player-pic', '.fs-dial')
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, 12).join('\n        ')}`)
     return `${n} words`

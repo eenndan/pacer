@@ -3,6 +3,7 @@
 // Where: every corner is read, which was refused for the desktop (studio/docs/refused-2026-09.md §38: a false one on 29 to 170 of 180 days without a change). Here all laps of both runs are
 // laid on one line first (compare/sameEdges.ts), and what GPS can tell is by the corner and the receiver: on the same 40 days, at the same five noises, 0 of 180 (the end of that section).
 // Pure, no DOM. Held by `npm run check -- runs`, on made-up days whose truth is known (scripts/faults/make_day.py).
+import { likeBest } from '../analysis/like'
 import type { Diary } from '../analysis/diary'
 import { comparable, kartPair } from '../analysis/diary'
 import { interp } from '../analysis/lag'
@@ -26,7 +27,7 @@ export function passes(line: Session, s: Session, at: readonly Stretch[], /** So
   if (!ref) return at.map(() => null)
   const road = traceOf(ref), edges = at.flatMap((x) => [x.enter * ref.lengthM, x.exit * ref.lengthM]), all: number[][][] = at.map(() => [[], [], [], [], []])
   for (const l of s.laps) {
-    const tele = l.valid && l.clean ? telemetryOfLap(s, l) : null, on = tele && matchTo(road, traceOf(tele), edges)
+    const tele = l.valid && l.clean && likeBest(s, l) ? telemetryOfLap(s, l) : null, on = tele && matchTo(road, traceOf(tele), edges)
     if (!on) continue
     const a = l.startIdx, whole = s.dist[l.endIdx]! - s.dist[a]!, scale = tele.lengthM / whole
     at.forEach((_, i) => {
@@ -76,7 +77,7 @@ export interface Since {
 const speed = (kmh: number, mph: boolean): string => `${(Math.abs(kmh) * (mph ? 0.621371 : 1)).toFixed(0)} ${mph ? 'mph' : 'km/h'}`
 /** The standard error of a middle value, from the middle half (normal). */
 const middle = (v: readonly number[]): { mid: number; se: number } => { const a = [...v].sort((x, y) => x - y), q = (f: number): number => { const k = f * (a.length - 1), i = Math.floor(k); return a[i]! + (k - i) * ((a[i + 1] ?? a[i]!) - a[i]!) }; return { mid: median(a), se: (0.929 * (q(0.75) - q(0.25))) / Math.sqrt(a.length) } }
-const cleanS = (s: Session): number[] => s.laps.filter((l) => l.valid && l.clean).map((l) => l.timeS)
+const cleanS = (s: Session): number[] => s.laps.filter((l) => l.valid && l.clean && likeBest(s, l)).map((l) => l.timeS)
 /** Two best laps, or two usual ones, are no nearer known than this. */
 const LEVEL_S = 0.07
 /** Under so many clean laps in either run nothing is said but of the best one. */
@@ -87,7 +88,7 @@ export const wide = (n: number): number => 2 + 29 / (n * n)
 /** So many clean laps say what the usual one is; an hour of them would hold a phone up for seconds. Evenly out of all, and the best lap, which the corners are measured on. */
 const MOST_LAPS = 24
 function some(s: Session): Session {
-  const of = s.laps.filter((l) => l.valid && l.clean), keep = new Set(Array.from({ length: MOST_LAPS }, (_, i) => of[Math.floor((i * of.length) / MOST_LAPS)]))
+  const of = s.laps.filter((l) => l.valid && l.clean && likeBest(s, l)), keep = new Set(Array.from({ length: MOST_LAPS }, (_, i) => of[Math.floor((i * of.length) / MOST_LAPS)]))
   return of.length <= MOST_LAPS + 1 ? s : { ...s, laps: s.laps.map((l) => (keep.has(l) || l.n === s.corners?.refLapN ? l : { ...l, clean: false })) }
 }
 /** One stretch in both runs: the usual pass, the middle half of them, how many; and under what the two are level, by GPS. */
@@ -155,7 +156,7 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
   if (was && is) {
     const onset = was.onset - is.onset, coast = was.coast - is.coast, apex = is.apex - was.apex, out = is.out - was.out, m = `~${Math.round(Math.abs(onset) * (mph ? 1 / 0.3048 : 1))} ${mph ? 'ft' : 'm'}`
     const later = onset >= ONSET_M ? `you braked ${m} later` : onset <= -ONSET_M ? `you braked ${m} earlier` : '', less = coast >= COAST_S ? `you were off both pedals ~${coast.toFixed(1)} s less` : ''
-    const more = (v: number, where: string): string => (Math.abs(v) >= KMH ? `you were ${speed(v, mph)} ${v > 0 ? 'faster' : 'slower'} ${where}` : '')
+    const more = (v: number, where: string): string => (Math.abs(v) >= KMH ? `you were ${speed(v, mph)} ${v > 0 ? 'quicker' : 'slower'} ${where}` : '')
     if (kind === 'brake') { did = Number.isFinite(onset) ? onset >= ONSET_M : null; how = later } else if (kind === 'wait') { did = coast >= COAST_S; how = less || later }
     else if (kind === 'roll' || kind === 'apex') { did = apex >= KMH; how = more(apex, 'at the slowest point') } else if (kind === 'exit' || kind === 'throttle') { did = out >= KMH; how = list([onset >= ONSET_M ? `you braked ${m} later` : '', apex >= KMH ? more(apex, 'at the slowest point') : more(out, 'on the way out')].filter(Boolean)).replace(' and you were', ' and were') }
   }
@@ -188,7 +189,7 @@ export function came({ asked: a, differ }: Since): Came {
 }
 export interface Says { /** The first line. */ lap: string; /** The corners, but for that of the advice, which is spoken of below. */ where: string; advice: string; /** Whether it was done, and what came of it. */ came: string; /** Quicker, slower, or neither. */ tone: 'gain' | 'loss' | 'even' }
 /** What was not done, so that it does not sound like praise. */
-const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no faster at the slowest point', apex: 'you are no faster at the slowest point', exit: 'you leave it no faster', throttle: 'you leave it no faster', same: 'your passes there still differ a lot' }
+const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no quicker at the slowest point', apex: 'you are no quicker at the slowest point', exit: 'you leave it no quicker', throttle: 'you leave it no quicker', same: 'your passes there still differ a lot' }
 /** To a tenth: two figures of one corner, or a gain that is to the hundredth what was promised, were not believed. */
 export const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).toFixed(1)} s`
 /** `at`: when the run before began, "09:00". `told`: its first page was read before this run was driven; of a day's files opened in the evening nobody had been told anything.

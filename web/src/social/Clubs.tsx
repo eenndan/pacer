@@ -25,7 +25,9 @@ import { TrackPic } from '../boards/TrackPic'
 import { Pick } from '../boards/Pick'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubTop, type User, type VehicleClass } from './contracts'
 import { standing } from './gone'
-import { requestKey } from './kept'
+import { clubFirst, homeOf } from './clubFirst'
+import { ClubName } from './ClubName'
+import { given, requestKey } from './kept'
 import { clubPeople, clubsPage, clubTop } from './lists'
 import { Rest, usePages } from './pages'
 import { to } from './routes'
@@ -81,17 +83,13 @@ type Tab = (typeof TABS)[number]['value']
 /** An address from before the parts had names: a leaderboard of a track is the ranking. */
 const tabOf = (q?: string): Tab => { const p = new URLSearchParams(q), t = p.get('tab'); return TABS.find((x) => x.value === t)?.value ?? (p.has('track') ? 'ranking' : 'now') }
 /** Where it is at home, with its line. A track that nobody shared a lap of for all to see is its driver's alone: the club is there all the same, and the page was not (SRV-98). */
-const homeOf = async (club: ClubTop) => (club.homeTrack ? (await api.track(club.homeTrack.id).catch((e: unknown) => { if ((e as { code?: string }).code !== 'not-found') throw e; return null }))?.track ?? null : null)
 function OneClub(props: { id: string; q?: string }) {
-  const d = useAsync(async () => {
-    const [club, challenges, me] = await Promise.all([clubTop(props.id), api.challenges(props.id), api.me()])
-    return { club, challenges, me, home: await homeOf(club) }
-  }, [props.id])
+  const d = useAsync(() => given(`club ${props.id}`, () => clubFirst(props.id)), [props.id])
   const [error, say] = useState<string | null>(null), [all, showAll] = useState<User[] | null>(null), [turn, setTurn] = useState(0), [editing, edit] = useState(false)
   const cover = useLive(() => coverOf(props.id), [props.id], CLUBS), art = useArt([d.data?.home?.id, cover.data]), sent = useLive(async () => (await hereOf(props.id)).friends, [props.id], CLUBS).data ?? []
   const here = useClub(props.id, `${turn}`), is = here.data, tab = tabOf(props.q)
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
-  if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
+  if (!d.data) return <ClubName id={props.id} />
   const { club, challenges, me, home } = d.data, at = [home, ...club.boards.map((b) => b.track)].find((t) => t && (!cover.data || t.id === cover.data)) ?? home, line = art?.get(at?.id ?? ''), ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
     const [now, theirs, everybody] = await standing(() => Promise.all([clubTop(club.id), api.challenges(club.id), all && clubPeople(club.id)]))
@@ -148,9 +146,9 @@ function OneClub(props: { id: string; q?: string }) {
       <Segmented look="tabs" label="Parts of the club" class="cb-tabs" value={tab} options={TABS} onChange={go} />
       {tab === 'now' ? <>
         {/* Of a club without a lap there is no result: its place stood there for a moment, and the news jumped up under the thumb (SRV-101). */}
-        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <Skeleton h={230} radius={18} /> : null) : fresh ? <Result {...is} /> : null}
+        {here.error ? <Failed line={here.error} retry={here.retry} /> : !is ? (club.boards.length ? <div aria-busy="true">{/* What the page fetches for later waits for that (later.ts): on a weak line 104 KB of it came before the laps (SRV-101). */}<Skeleton h={230} radius={18} /></div> : null) : fresh ? <Result {...is} /> : null}
         {is && !fresh ? <Result {...is} /> : null}
-        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">{coming.length ? 'Join to see who comes, its news and any race days.' : 'Join to see its dates, its news and any race days.'}</p> : null}
+        {import.meta.env.VITE_ONLINE && !club.member ? <p class="k-meta">{coming.length ? 'Join to see who comes, its news and any races, with your place in them.' : 'Join to see its dates, its news and any races, with your place in them.'}</p> : null}
         {is && !is.days.some((x) => x.laps.length > 1) ? <Days {...is} /> : is && coming.length ? <Days h={is.h} days={coming} title="Track days to come" /> : null}
         {on.length || club.member ? <section aria-labelledby="cl-on"><div class="bd-top"><h2 id="cl-on">Challenges</h2>{club.member ? <a class="k-btn small" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge</a> : null}</div>{on.length ? <ChallengeList list={on} lines /> : <p class="k-meta">None running.</p>}</section> : null}
       </> : null}

@@ -8,6 +8,7 @@
 - Write yourself a note on a corner of your lap: only you see it, under Next session.
 - A lap's page takes keys: Space plays, arrows go a second, Shift and an arrow a corner, 1–9 to one.
 - "A lap of your own": what you need, and what to do at the track.
+- "Where can I get quicker?" in a club and a race: one corner to look at first, without a camera.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
@@ -121,3 +122,12 @@
 - An empty Library says that recordings stay on the device they were opened on.
 - With large letters, how far a driver came no longer lies over the lines around it, by a request.
 - An open conversation shows what was written while your phone slept, not only at the next message.
+- Signing in says from what age an account is before it asks for your address.
+- The rules of use and the privacy text can be opened from "About" and from Settings.
+- Closing the account after ten minutes of reading asks for a code; it ended in a red line before.
+- A stranger who asks to write to you can be blocked right there, and "Accept" is gone then.
+- A report can say that a child is shown, named or written to.
+- A club comes sooner on a weak line, its name first; a page that loads over 3 s says so.
+- Your own page has your places and times in your club's races, for you alone.
+- A race says how far another driver was from you, and how much quicker you got between heats.
+- "A lap of your own" says what works without a camera or a timing app.

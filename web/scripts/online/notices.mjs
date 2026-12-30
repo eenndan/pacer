@@ -30,8 +30,8 @@ async function open(who, [width, height, theme] = VIEWS[0]) {
   p.on('pageerror', (e) => errors.push(String(e)))
   return p
 }
-/** The same place in both sizes and both looks. */
-const look = async (name, who, hash, ready) => { if (!shots) return; for (const v of VIEWS) { const p = await open(who, v); await p.goto(`${BASE}/${hash}`); await ready(p); await p.evaluate((x) => { document.documentElement.dataset.theme = x }, v[2]); await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${name}-${v[0]}-${v[2]}.png` }); await p.context().close() } }
+/** The same place in both sizes and both looks: that it is there, and a picture of it for whoever wants one. */
+const look = async (name, who, hash, ready) => { for (const v of VIEWS) { const p = await open(who, v); await p.goto(`${BASE}/${hash}`); await ready(p); await p.evaluate((x) => { document.documentElement.dataset.theme = x }, v[2]); if (shots) { await p.waitForTimeout(500); await p.screenshot({ path: `${shots}/${name}-${v[0]}-${v[2]}.png` }) } await p.context().close() } }
 const button = (p, name, exact = true) => p.getByRole('button', { name, exact })
 try {
   // ---- without an account
@@ -80,30 +80,27 @@ try {
   await wrote.ask('more/notices/tell', { where: 'A message to my son, on Sunday', why: 'Somebody threatens him there.', mail: `mother_${run}@example.test`, true: true })
   await desk.reload()
   const told = desk.getByRole('listitem', { name: 'Problem · In their own words' })
-  await button(told, 'Hide by its link…').click()
-  await desk.getByRole('textbox', { name: 'Link' }).fill(`${BASE}/#/lap/${hers.id}`)
+  await button(told, 'Hide or shut what they mean…').click()
+  await desk.getByRole('textbox', { name: 'Link or @name' }).fill(`${BASE}/#/lap/${hers.id}`)
   ok('nothing is hidden without a reason', await button(desk, 'Hide it').isDisabled())
   await desk.getByLabel(/Why\?/).fill('A child is in it.')
   if (shots) { await desk.waitForTimeout(400); await desk.screenshot({ path: `${shots}/bylink.png` }) }
   await button(desk, 'Hide it').click()
-  await button(desk, 'Undo').click()
-  await button(told, 'Something was done…').click()
-  await desk.getByLabel(/Why\?/).fill('We spoke to him.')
-  await button(desk, 'Send the answer').click()
-  await told.waitFor({ state: 'detached' })
-  await desk.waitForTimeout(500)
-  ok('what was told in words: a link hides what it names, with a way back, and it is settled as done', (await bob.ask('social/post', hers.id)).id === hers.id)
+  await button(told, 'Undo').waitFor()
+  ok('what was told in words: a link hides what it names, and it is settled as done, where it stands', !!(await wrote.raw('social/post', hers.id)).error)
+  await desk.goto(`${BASE}/#/staff?log`); await button(desk, /^Put back the lap/, false).first().click(); await desk.getByText('It can be seen again').waitFor(); await desk.goto(`${BASE}/#/staff`); await button(told, 'Hide or shut what they mean…').waitFor()
+  ok('and the log has the way back, with the report', (await wrote.raw('social/post', hers.id)).value?.id === hers.id)
   await look('staff', boss, '#/staff', (p) => p.getByRole('listitem', { name: 'Lap · Eve Marsh' }).waitFor())
   await button(one('Message · Eve Marsh'), 'Hide…').click()
-  ok('of a message staff are told not to say what was reported, or by whom', await desk.getByText('Name the rule, not what was reported or by whom.').isVisible() && !(await desk.getByLabel(/Why\?/).getAttribute('placeholder')) && await button(desk, 'Hide it').isDisabled())
+  ok('of a message staff are told not to say what was reported, or by whom', await desk.getByText('Name the rule, and not who reported it or what only they can know.').isVisible() && !(await desk.getByLabel(/Why\?/).getAttribute('placeholder')) && await button(desk, 'Hide it').isDisabled())
   await desk.getByLabel(/Why\?/).fill('Not in this tone, please.')
   if (shots) { await desk.waitForTimeout(400); await desk.screenshot({ path: `${shots}/why.png` }) }
   await button(desk, 'Hide it').click()
-  await one('Message · Eve Marsh').waitFor({ state: 'detached' })
+  await button(one('Message · Eve Marsh'), 'Undo').waitFor()
   await button(lap, 'Shut the account…').click()
   await desk.getByLabel(/Why\?/).fill('Films of children, more than once.')
   await button(desk, 'Shut the account').click()
-  await lap.waitFor({ state: 'detached' })
+  await button(lap, 'Undo').waitFor(); ok('what was decided stays in its place, with the way back', await button(lap, 'Undo').isVisible() && await button(lap, 'Hide…').count() === 0)
 
   // ---- shut out
   const out = await open(null)
@@ -131,6 +128,15 @@ try {
   await desk.getByText(`@${h('boss')} opened the account again`).waitFor()
   ok('and all of it is in the log', (await desk.locator('.stf').innerText()).includes(`@${h('boss')} shut the account`))
   await look('log', boss, '#/staff?log', (p) => p.getByText('opened the account again').first().waitFor())
+  // ---- a stranger who asks to write, blocked where they ask (SRV-101): the question and "Accept" stood there on
+  const [kim, ralf] = await Promise.all([as(h('kim')), as(h('ralf'))]); await ralf.ask('social/updateMe', { handle: h('ralf'), name: 'Ralf P.' })
+  const asks = await ralf.ask('community/messages/startThread', [h('kim')]); await ralf.ask('community/messages/send', asks.id, { text: 'Are you at the track on Saturday?' })
+  const hers2 = await open(kim), box = hers2.locator('.soc-dialog'); await hers2.goto(`${BASE}/#/messages/${asks.id}`)
+  await button(hers2, 'Accept').waitFor(); if (shots) await hers2.screenshot({ path: `${shots}/asks.png` })
+  await button(hers2, 'Block…').click(); await box.getByRole('button', { name: /^Report/ }).click()
+  ok('a child is among the reasons, and more in words is about them', await box.getByLabel('A child is shown, named or written to').count() === 1 && decodeURIComponent(await box.getByRole('link', { name: 'say more in your own words' }).getAttribute('href')).endsWith(`#/u/${h('ralf')}`)); if (shots) await hers2.screenshot({ path: `${shots}/reasons.png` })
+  await button(box, 'Back').click(); await box.getByRole('button', { name: /^Block/ }).click(); await box.getByRole('button', { name: /^Block/ }).click(); await button(box, 'Done').click()
+  ok('blocked, nothing is there to accept', await hers2.getByText('Ralf P. is blocked.').waitFor().then(() => true, () => false) && await button(hers2, 'Accept').count() === 0); if (shots) await hers2.screenshot({ path: `${shots}/blocked.png` })
 } catch (e) { bad++; console.log(e.stack.slice(0, 1200)) } finally { await browser.close(); await boss.ask('social/signOut').catch(() => {}) }
 ok(`no error in the page${errors.length ? `: ${errors[0]}` : ''}`, !errors.length)
 process.exit(bad ? 1 : 0)

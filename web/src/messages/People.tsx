@@ -13,6 +13,7 @@ import { api } from '../social/api'
 import { clubPeople, myClubs } from '../social/lists'
 import { matches } from '../social/maths'
 import { Faces, first, nameOf } from './faces'
+import { Failed, lineOf } from '../social/ui'
 import './people.css'
 
 /** A driver. `of`: the clubs they are in with me, by whose name they are found too. */
@@ -53,7 +54,8 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
   useEffect(() => { const t = props.caret ? typedSoFar() : ''; if (t) ask((q) => t + q) }, [])
   // Those of my clubs come after those I know, and are left out where they are among them; `more`: whoever is not there yet.
   const add = (more: readonly Any[]) => set((was) => { const got = new Map(more.map((x) => [idOf(x), x])), had = (was ?? []).map((x) => { const y = got.get(idOf(x)); return 't' in x || x.of || !y || 't' in y || !y.of ? x : { ...x, of: y.of } }), ids = new Set(had.map(idOf)); return [...had, ...more.filter((x) => !ids.has(idOf(x)))] })
-  useEffect(() => { void Promise.all([everyone().catch(() => ({ all: [], next: null })), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known.all); look(known.next); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })) }, [])
+  const [lost, lose] = useState<string | null>(null), [turn, anew] = useState(0)
+  useEffect(() => { lose(null); void Promise.all([everyone().catch(() => ({ all: [], next: null })), mates().catch(() => [])]).then(([known, club]) => withCircle().then((r) => { set(known.all); look(known.next); add(club.filter(({ user: u }) => u.id !== r.id && !r.blocked(u.id))) })).catch((e) => lose(lineOf(e))) }, [turn])
   useEffect(() => { if (all && props.near?.length) add(props.near.map((user) => ({ user, line: lineFor(user) }))) }, [props.near, !all])
   // The older conversations, once somebody is looked for: a group of last summer is found by its name too.
   const seeks = !!props.onGroup && !!q.trim(), read = useRef(0)
@@ -82,7 +84,7 @@ export function People(props: { picked: readonly string[]; onPick: (handles: str
       {/* There from the start: coming with the first name it pushed the list down, and the next press took that name out again (SRV-101). */}
       {max > 1 ? <div class="pp-picked" aria-label="Chosen">{many ? null : <span class="k-meta">Up to {max} {groups ? 'drivers or groups' : 'drivers'}</span>}{groups?.map((t) => <button key={t.id} type="button" class="pp-one" aria-label={`Leave out ${nameOf(t)}`} onClick={() => group(t)}><Faces people={t.people} size={24} />{nameOf(t)}<Icon name="x" size={14} /></button>)}{picked.map((h) => { const x = all?.find((x) => 'user' in x && x.user.handle === h), u = x && 'user' in x ? x.user : null; return u ? <button key={h} type="button" class="pp-one" aria-label={`Leave out ${u.name}`} onClick={() => toggle(h)}><Avatar user={u} size={24} />{u.name.split(' ')[0]}<Icon name="x" size={14} /></button> : null })}</div> : null}
       <div class="pp-list" role="group" aria-label={props.onGroup ? 'Drivers and groups' : 'Drivers'}>
-        {all ? null : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row"><Skeleton w={44} h={44} radius="50%" /><Skeleton w="50%" h={14} /></div>)}
+        {all ? null : lost ? <Failed line={lost} retry={() => anew(turn + 1)} /> : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row"><Skeleton w={44} h={44} radius="50%" /><Skeleton w="50%" h={14} /></div>)}
         {shown.map((x) => {
           if ('t' in x) {
             // One that is opened and not chosen is for itself: drivers chosen already are not in it.

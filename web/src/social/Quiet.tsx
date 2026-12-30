@@ -7,6 +7,7 @@ import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { AWAY, PARTS, QUIET, awayEnded, awayUntil, quiet, type Part } from './shelves'
 import { askUnread, showUnread, showWaits } from './unread'
+import { Phone } from './phone'
 import './settings.css'
 import './quiet.css'
 
@@ -21,7 +22,7 @@ export function Parts() {
   const [off, set] = useState(quiet)
   useEffect(() => { const read = () => set(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
   const press = (p: Part, on: boolean) => {
-    const now = PARTS.filter((x) => (x === p ? !on : off.has(x)))
+    const now = PARTS.filter((x) => (x === p ? !on : quiet().has(x)))   // as it is kept by now: another tab may have pressed another
     try { if (now.length) localStorage.setItem(QUIET, now.join(' ')); else localStorage.removeItem(QUIET) } catch { toast("This browser didn't keep it", { bad: true }) }
     dispatchEvent(new Event(HEARD))
     setTimeout(askUnread, import.meta.env.VITE_ONLINE ? SENT_MS : 0)   // the server counts, once it has heard
@@ -64,4 +65,4 @@ export function AwayLine() {
   if (until === null && ended !== null) return <p class="ac-away"><Icon name="bell" size={18} /><span>You were away until {day(ended)}. What you have not seen has a dot</span><button type="button" class="k-btn small" onClick={() => go(null)}>OK</button></p>
   return until === null ? null : <p class="ac-away"><Icon name="bell-slash" size={18} /><span>Away until {day(until)}. Only messages show meanwhile</span><button type="button" class="k-btn small" onClick={() => go(null)}>I'm back</button></p>
 }
-export const openQuiet = (): Promise<unknown> => openSheet({ title: 'What shows in Activity' }, () => <div class="qu-all soc"><Away /><div class="st-box"><Parts /></div><p class="k-meta">What is off is not counted on the bell either. Nothing is lost: switch it on and it is there again. Pacer sends no notices to your phone.{import.meta.env.VITE_ONLINE ? ' If we hide something of yours, you are always told here.' : ''}</p></div>)
+export const openQuiet = (): Promise<unknown> => openSheet({ title: 'What shows in Activity' }, () => <div class="qu-all soc"><Away /><div class="st-box"><Parts /></div><Phone /><p class="k-meta">What is off is not counted on the bell either. Nothing is lost: switch it on and it is there again.{import.meta.env.VITE_ONLINE ? ' If we hide something of yours, you are always told here.' : ''}</p></div>)

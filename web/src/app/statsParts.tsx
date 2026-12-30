@@ -8,7 +8,7 @@ const NAMES: Record<string, string> = { 'SPEED · G': 'Speed and g', 'DATA TRUST
 /** "PACE · needs 1 clean lap" → Pace, and the rest small beside it. */
 export function Heading({ text }: { text: string }) {
   const own = NAMES[text], [a = '', ...rest] = (own ?? text).split(' · ')
-  return <>{own ?? a[0] + a.slice(1).toLowerCase()}{rest.length ? <small>{rest.join(' · ')}</small> : null}</>
+  return <>{own ?? a[0] + a.slice(1).toLowerCase()}{rest.length ? <>{' '}<small>{rest.join(' · ')}</small></> : null}</>
 }
 
 /** One section. `about`: what its figures are, behind the i (and read out with the table, by its id). */

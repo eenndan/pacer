@@ -1,10 +1,10 @@
 // Which corner is meant while the laps stand beside each other: by what to try (TryIt.tsx), by a computer's figures beside the films (Desk.tsx), and by "next corner" (SRV-103). Each had an answer of its own: the films played C8, what to try
 // named it, and the figures under it were those of C2.
-import { sides } from './names'
+import { sides, tryable } from './names'
 import type { Studio } from './store'
-import { beginAt, startAt } from './toTry'
+import { beginAt, startAt, tryAt, whereAt } from './toTry'
 import type { CompareAnswer, CornerCard } from './types'
-import { cornerOn, first } from './walk'
+import { cornerOn, first, type Item } from './walk'
 
 type State = Pick<Studio['s'], 'slots' | 'focus' | 'part' | 'stretch' | 'by' | 'usual'>
 /** `most`: the one that costs the most, and why it is put first; `there`: the one in what plays. */
@@ -26,3 +26,13 @@ export function litCorner(answer: CompareAnswer, s: State, row: number | null = 
   return lit?.there ?? lit?.most?.c ?? answer.corners[0] ?? null
 }
 export const nextCorner = (st: Studio, by: 1 | -1): void => st.corner(by, st.s.answer ? litCorner(st.s.answer, st.s, cornerOn(st))?.part ?? null : null)
+
+/** What to do, in as few words as it has, with its corner: on the picture itself, where a phone said only where the most is lost (SRV-104.52: read after 21 s and not 33). As TryIt.tsx puts it under the films. `it`: what plays of it; `at`: its place on the
+ *  lap. null: there is nothing to do, or it is not one's own lap that is looked at. */
+export function sayIn(answer: CompareAnswer, s: State): { says: string; it: Item; at: number } | null {
+  const who = sides(s.slots, s.focus)
+  if (!who || s.by === 'usual' || who.own !== s.focus || who.vs || !tryable(s.slots, s.focus)) return null
+  const most = litIn(answer, s)?.most, where = most ? null : whereAt(answer, who.own, 0, ''), c = most?.c ?? where?.c, tip = most ? tryAt(answer, most.c, who.own, 0) : where?.c ? where.says : ''
+  if (!c || !tip) return null
+  return { says: `${most ? 'In' : 'Out of'} C${c.n}: ${tip[0]!.toLowerCase()}${tip.slice(1).split(':')[0]!.replace(/\.$/, '')}`, at: c.apex, it: most?.whole?.x ?? where?.at?.x ?? { name: `C${c.n}`, from: c.part, to: c.part, ms: most!.ms, level: 0, rank: 0, tied: false } }
+}

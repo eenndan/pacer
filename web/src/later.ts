@@ -65,28 +65,30 @@ const keep = (slow: boolean): void => { try { if (slow) localStorage.setItem(SLO
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200))
   idle(() => calm(() => {
+    performance.mark('pacer:later')   // from here on nothing of it is the page's (scripts/online/halfway.mjs)
     if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
-    // Where a recording is opened its reader comes on any line: the wait would be after the drop.
-    const reads = () => { if (!/social|home/.test(document.body.className)) void theApp().then((m) => m.prefetchScan()).catch(() => {}) }
-    reads()
+    // Where a recording is opened, what it needs up to its first page comes on any line: the wait would be after the drop.
+    const reads = async (): Promise<unknown> => (/social|home/.test(document.body.className) ? undefined : theApp().then((m) => m.prefetchFirst()).catch(() => {}))
     addEventListener('hashchange', () => setTimeout(reads))
-    wide(() => {
+    // Then the rest, and first of all how good the line is: before that, it fetched the reader twice while somebody chose a file (SRV-96). Nor while a recording is being opened.
+    const opened = async (): Promise<void> => { for (let i = 0; i < 200 && marked('drop') && !marked('settled'); i++) await new Promise((ok) => setTimeout(ok, 300)) }
+    void reads().then(opened).then(() => wide(() => {
       // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
       // worker and core.wasm; it is loaded already when a drop beat the idle callback.
       void theApp()
-        .then((m) => {
-          m.prefetchScan()
+        .then(async (m) => {
+          await m.prefetchFirst()
           m.prefetchPanels()
           if (marked('drop')) return   // a recording is open: nobody waits for the sample
-          // The demo's telemetry: 165 KB.
-          const l = document.createElement('link')
-          l.rel = 'prefetch'
-          l.href = demoUrl
-          document.head.append(l)
+          // The demo's telemetry: 165 KB, and off the line at once when somebody opens a recording of their own (SRV-96).
+          const stop = new AbortController()
+          new PerformanceObserver((l, o) => { if (l.getEntriesByName('pacer:drop').length) { o.disconnect(); if (!marked('demo')) stop.abort() } }).observe({ type: 'mark' })
+          void fetch(demoUrl, { priority: 'low', signal: stop.signal }).then((r) => r.arrayBuffer()).catch(() => {})
         })
         .catch(() => {})
-      // The service worker (WEB-21), so that precaching never competes with the drop screen, nor with a film.
-      void import('./store/ownApp').then((m) => m.keepApp()).catch(() => {})
-    })
+        .then(opened)
+        // The service worker (WEB-21), so that precaching never competes with the drop screen, nor with a film, nor with a recording that is being opened.
+        .then(() => import('./store/ownApp')).then((m) => m.keepApp()).catch(() => {})
+    }))
   }))
 }

@@ -28,7 +28,7 @@ import { PlaceStrip } from '../place/PlaceStrip'
 import { ReactionBar } from '../place/ReactionBar'
 import { composeHref } from '../analyses/compose'
 import { boardNear } from '../boards/places'
-import type { BoardNear } from '../boards/rows'
+import type { BareNear } from '../boards/rows'
 import { gistAt } from '../community/api/places'
 import { api } from './api'
 import { within } from '../place/within'
@@ -103,12 +103,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // Alone, unless the address names a lap to lay over it.
   const vs: Ref | null = props.vs && !wait ? pick.picked ?? other ?? (d?.record?.id === props.vs && d.record.id !== d.post.id ? d.record : null) : null
   const tele = useAsync(async () => (d ? askCompare({ laps: await Promise.all([api.telemetry(props.id), ...(vs ? [telemetryOf(vs)] : [])]), ref: 0, outline: d.outline }).then((answer) => ({ answer, of: vs?.id })) : null), [d?.post.id, vs?.id], 'still')
-  const board = useAsync(async (): Promise<BoardNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
+  const board = useAsync(async (): Promise<BareNear> => (post ? boardNear(post.track.id, { vehicleClass: post.vehicleClass }, { first: 1, timeS: post.lapTimeS, userId: post.author.id, bare: true }) : { rows: [], total: 0 }), [post?.id, post?.vehicleClass, post?.visibility /* chosen anew on this page: others' best here may be another lap now (SRV-102) */])
   const said = useAsync(() => gistAt(props.id), [props.id])
   const wide = useWidth(WIDE), room = useWidth(ROOM) && !wide, desk = useWidth(DESK) && !props.deep, tall = useWidth(TALL), [talks, talkOf] = useState(() => cameToTalk(props.id)), [alone, only] = useState(false), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
-  const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
+  const [ask, setAsk] = useState<{ from: number; to?: number } | null>(null), [pressed, setShow] = useState<import('./Comments').CommentsProps['show']>(null), place = useCallback(() => cursor.at, [cursor])
   // Drawn on the paused picture (WEB-238): the glass is out; what is to go with the next comment; what was pressed; whether there is a picture.
   const [pen, takePen] = useState(false), [drawing, setDrawing] = useState<Drawing | null>(null), [drawn, showDrawn] = useState<Drawing | null>(null), [film, setFilm] = useState(false)
   const talk = useThread(props.id), drawings = useMemo(() => drawingsOf(talk.data), [talk.data])
@@ -117,7 +117,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [reacting, setReacting] = useState(false), [unfolded, unfold] = useState(false), full = wide || !!props.deep || !!props.vs || unfolded, fold = useRef<HTMLDivElement>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { gistAt(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk(props.id)) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null); unfold(false); talkOf(cameToTalk(props.id)); const said = /[?&]talk=([^&]+)/.exec(location.hash)?.[1]; setShow(said ? { id: said, keys: desk || wide } : null) }, [props.id])
 
   // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
   const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
@@ -129,6 +129,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const against = held.data?.by ? held.data : null, judged = against && loop ? judgedSaid(against.answer, loop.n, against.by!.name, against.second?.name) : '', rival = useMemo(() => against && { a: against.answer.laps[0]!.lap, b: against.answer.laps[1]!.lap }, [against])
   // The corners beside it are told against the quickest here: so is the curve, or it showed one's own lap where the talk was of what the other does (two of two at a desk).
   const both_ = useMemo(() => against && { by: against.by!.name, record: against.by!.id === whole?.record?.id, answer: { ...against.answer, laps: against.answer.laps.slice(0, 2), spans: against.answer.spans.slice(0, 2) } }, [against])
+  const fell = useRef(false)   // the lap did not load: its place stays while it is asked for again
+  if (tele.error) fell.current = true; else if (tele.data) fell.current = false
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
   const all = useRef(corners)
@@ -294,7 +296,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           <button type="button" class="lp-said" onClick={() => open('comments')}>{first ? <><Avatar user={first.author} size={24} /><span><b>{first.author.name}</b> {first.text}</span></> : 'Add a comment'}</button></div>}
 
         {d.me && rest && !post.demo && !post.source ? <Later quiet load={aDay} with={{ lap: post.id }} /> : null}
-        {cornered && !desk ? <Section id="corners" title="Corner by corner">{cornered}</Section> : null}
+        {/* Its curve is folded on a phone, and with it was all that said that the lap did not load: the corners were left out without a word (SRV-94). */}
+        {!desk && (cornered || (fell.current && !full)) ? <Section id="corners" title="Corner by corner">{cornered ?? (tele.error ? <Failed line={tele.error} retry={() => { tele.retry(); if (held.error) held.retry() }} /> : <Skeleton h={360} radius="var(--r-m)" />)}</Section> : null}
         {desk ? answer?.laps[0]!.lap.g ? <Section title="The g circle"><GCircle answer={answer} cursor={cursor} /></Section> : null : <div ref={fold} class="lp-fold"><Section id="telemetry" title="Telemetry" end={unfolded && !wide && !props.deep && !props.vs ? <button type="button" class="k-btn small" aria-expanded onClick={() => turn(false)}>Show less</button> : undefined}>
           {full ? <>
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">

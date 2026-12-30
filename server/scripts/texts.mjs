@@ -18,6 +18,8 @@ const mail = (n) => `${n}@example.test`, folder = process.argv.includes('--walk'
 let walk = null
 try {
   await start(SET)
+  // Said before anybody gives an address (SRV-101): a child gave theirs, and was told of the age after that.
+  ok('where the texts are and from what age is told to anybody', JSON.stringify((await (await as()).ask('more/account/state')).rules) === JSON.stringify({ terms: SET.TERMS_URL, privacy: SET.PRIVACY_URL, age: 16 }))
   const amy = await as(), asked = await enter(amy, mail('amy'))
   ok('a new address is shown both texts, the version and the age', JSON.stringify(asked.texts) === JSON.stringify({ terms: SET.TERMS_URL, privacy: SET.PRIVACY_URL, version: 'v1', age: 16 }))
   ok('and nothing is made or opened before', one('SELECT COUNT(*) AS n FROM users').n === 0 && one('SELECT COUNT(*) AS n FROM sessions').n === 0 && !amy.cookie())
@@ -34,6 +36,9 @@ try {
   ok('it is in what is taken out', out.texts_at === kept.texts_at && out.texts_version === 'v1' && out.texts_age === 16)
   const of = await b.ask('more/account/sendCode', mail('amy2'), 'email')
   ok('a new address asks nothing', JSON.stringify(await b.ask('more/account/enterCode', mail('amy2'), await code(b, mail('amy2')), 'email', of)) === '{"fresh":false}' && one('SELECT texts_at AS at FROM users').at === kept.texts_at)
+  const zed = await as(), long = await enter(zed, mail('zed'))
+  db.prepare('UPDATE codes SET made_at = made_at - 1200000 WHERE email = ?').run(mail('zed'))
+  ok('who reads for twenty minutes and says no leaves no address behind', await zed.fails('invalid', 'more/account/refuse', long.ticket) && one('SELECT COUNT(*) AS n FROM codes WHERE email = ?', mail('zed')).n === 0)
   const bob = await as()
   for (let i = 0; i < 3; i++) await enter(bob, mail('bob'))
   ok('tickets do not count as codes on their way', !(await bob.raw('more/account/sendCode', mail('bob'))).error)
@@ -121,6 +126,16 @@ async function walker(to) {
   const both = async (name) => { for (const [w, h] of [[390, 844], [1440, 900]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(450); await page.screenshot({ path: join(to, `${name}-${w}.png`) }) } await page.setViewportSize({ width: 390, height: 844 }) }
   const first = async () => {
     await page.goto(`http://localhost:${port}/#/me`)
+    await page.locator('.si-mail').waitFor()
+    ok('walk: the age stands there before the address', /at least 16/.test(await page.locator('main').innerText()))
+    await both('start')
+    await page.locator('.si-mail').fill(mail('young'))
+    await button('Send me a code').click()
+    await button('Fill in').click()
+    await tick.waitFor()
+    await button('Not now').click()
+    await page.getByText(/^No account was made/).waitFor()
+    ok('walk: who says no leaves no address behind', await page.locator('.si-mail').inputValue() === '' && one('SELECT COUNT(*) AS n FROM codes WHERE email = ?', mail('young')).n === 0)
     await page.locator('.si-mail').fill(mail('walk'))
     await button('Send me a code').click()
     await button('Fill in').click()
