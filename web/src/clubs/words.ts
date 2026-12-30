@@ -1,9 +1,9 @@
 // A club's small words (WEB-256).
 import { hundredths } from '../app/format'
-import { LANG } from '../kit/lang'
+import { dates } from '../kit/lang'
 import type { User } from '../social/contracts'
 
-const near = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short' }), far = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', year: 'numeric' }), named = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'short' })
+const near = dates({ day: 'numeric', month: 'short' }), far = dates({ day: 'numeric', month: 'short', year: 'numeric' }), named = dates({ weekday: 'long', day: 'numeric', month: 'short' })
 const at = (iso: string): Date => new Date(`${iso}T12:00:00`)
 /** "Sunday 20 Dec"; "8 Dec – 20 Dec". */
 export function daysText(from: string, to: string): string {

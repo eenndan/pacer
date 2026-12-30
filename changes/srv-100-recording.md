@@ -31,6 +31,7 @@
 ### Changed
 
 - Web: every page opens 0.3 to 0.6 s sooner on a slow line.
+- Web: an update fetches what has changed, some 15 to 90 KB and not a megabyte.
 - Web: the time at the head of a recording is that of the lap that is open.
 - Web: with no weak corner, the first page says how far off a usual lap is and where that goes.
 - Web: a film goes on being made with its sheet closed, says so, and tells you when it is saved.

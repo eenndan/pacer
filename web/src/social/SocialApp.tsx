@@ -71,6 +71,7 @@ const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, hr
 /** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
 let landing: MutationObserver | undefined, landed: ReturnType<typeof setTimeout> | undefined
 function land(): void {
+  dispatchEvent(new Event('pacer:turned'))   // keepPlace.ts leaves it to this
   landing?.disconnect()
   clearTimeout(landed)   // it holds the page left
   // Whether one is in sight is asked only when there is another heading than before: each asking lays the page out, and a page coming in is written to a hundred times (SRV-45).
@@ -133,6 +134,7 @@ function SocialApp() {
 export function warm(home: boolean): void {
   if (!home) {
     ahead(location.hash)
+    requestAnimationFrame(() => setTimeout(() => day(0)))   // the first date a browser writes costs: after a picture of the page, and while its files are on their way
     return
   }
   void import('../stories/StoryRow').catch(() => {})
@@ -177,11 +179,14 @@ export function mountSocial(el: HTMLElement): void {
     el.textContent = ''
     render(<SocialApp />, el)
     return breath()
-  }).then(() => { day(0); later() })
+  }).then(() => later())
   // Once the page has long been there (WEB-134): counted from when nothing of it loads any more, which on a slow computer is more than 10 s after
   // this (WEB-280). What never comes in holds it up for a minute.
   const from = performance.now(), later = (): void => {
     if (el.querySelector('[aria-busy=true]') && performance.now() - from < 60_000) setTimeout(later, 1000)
-    else setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+    else {
+      day(0)   // the first date costs; by now a worker has had it (world/poster.worker.ts, SRV-100)
+      setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+    }
   }
 }

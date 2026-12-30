@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
+import { filesOf } from './map-plugin.mjs'
 import { WHOLE } from './names-plugin.mjs'
 
 const web = fileURLToPath(new URL('..', import.meta.url)), of = process.argv.includes('--of') ? process.argv[process.argv.indexOf('--of') + 1] : 'dist', free = of !== 'dist', dist = join(web, of), { limits, home } = JSON.parse(readFileSync(join(web, 'budgets.json'), 'utf8')).size
@@ -17,9 +18,10 @@ const gz = new Map(assets.map((f) => [f, gzipSync(text.get(f), { level: 9 }).len
 
 /** What each import() of the page brings: the chunk, and all it leads to by the table of chunk-plugin.mjs. */
 const steps = new Map(), html = readFileSync(join(dist, 'index.html'), 'utf8'), entry = text.get(/<script[^>]+src="[^"]*assets\/([^"]+\.js)"/.exec(html)[1])
-const parts = /["'`]((?:[\w.-]+(?::[\da-z,]+)? ){20,}[^"'`]*)["'`]/.exec(entry)[1].split(' ').map((p) => p.split(':')), named = parts.map(([f]) => (f.endsWith('.css') ? f : `${f}.js`))
-const take = (i, all = new Set()) => { if (!all.has(named[i])) { all.add(named[i]); for (const d of parts[i][1]?.split(',') ?? []) take(parseInt(d, 36), all) } return all }
-for (const js of text.values()) for (const [, of] of js.matchAll(/import\("\.\/([^"]+\.js)"\)/g)) if (named.includes(of)) steps.set(of, take(named.indexOf(of)))
+const file = new Map(Object.entries(filesOf(html)).map(([k, f]) => [k, f.split('/').pop()])), named = [...file.values()]
+const parts = /["'`]((?:[\da-z,]* ){200,}[\da-z,]*)["'`]/.exec(entry)[1].split(' ')
+const take = (i, all = new Set()) => { if (!all.has(named[i])) { all.add(named[i]); for (const d of parts[i]?.split(',').filter(Boolean) ?? []) take(parseInt(d, 36), all) } return all }
+for (const js of text.values()) for (const [, of] of js.matchAll(/import\("([\w.-]+)"\)/g)) if (file.has(of)) steps.set(file.get(of), take(named.indexOf(file.get(of))))
 const failures = []
 const first = new Set([...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="[^"]*assets\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]))
 for (const name of home) {
@@ -45,6 +47,6 @@ console.log(`      the first load's largest: ${[...first].sort((a, b) => gz.get(
 // The client of the developers' reference server (WEB-146, scripts/reference/) and its address are in no build that ships.
 for (const f of readdirSync(dist, { recursive: true })) if (/\.(js|html|css|json|webmanifest)$|_headers$/.test(f) && readFileSync(join(dist, f)).includes('pacer-reference')) failures.push(`${f}: the reference server's client is in it`)
 // A chunk that names files it takes nothing from: Rollup's list of what its imports bring (vite.config.ts, SRV-89). A few are there for what they do, and so are the icons (icon-plugin.mjs).
-const idle = [...text].filter(([f]) => f.endsWith('.js') && !f.includes('.worker-')).reduce((n, [, js]) => n + (js.match(/\bimport"\.\/(?!iconsMore-)[^"]+\.js"/g)?.length ?? 0), 0)
+const idle = [...text].filter(([f]) => f.endsWith('.js') && !f.includes('.worker-')).reduce((n, [, js]) => n + (js.match(/\bimport"(?!iconsMore")[^"]+"/g)?.length ?? 0), 0)
 if (idle > 100) failures.push(`${idle} imports that take nothing: is output.hoistTransitiveImports false in vite.config.ts?`)
 if (failures.length) { console.error(`\n${failures.join('\n')}`); process.exit(1) }

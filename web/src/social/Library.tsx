@@ -2,7 +2,7 @@
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
 import { focusBack } from '../kit/back'
-import { LANG } from '../kit/lang'
+import { LANG, dates } from '../kit/lang'
 import { size } from './bytes'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
@@ -65,7 +65,7 @@ export const seek = (r: SessionRecord): void => { Object.assign(view, { text: da
 let share = 1
 /** The room it gives back: only one whose laps are still here takes any. */
 const roomOf = (r: SessionRecord): number => (r.cached && known(r) ? r.lib!.bytes * share : 0)
-const longs = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'long' }), long = (ms: number): string => longs.format(ms)
+const longs = dates({ day: 'numeric', month: 'long' }), long = (ms: number): string => longs.format(ms)
 const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** One that a day can be made of (SRV-103). */
 const driven = ({ rec: r }: Kept): boolean => r.cached && !!r.wall && r.fastestS !== null

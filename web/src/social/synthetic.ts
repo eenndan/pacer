@@ -377,8 +377,8 @@ export function makeWorld(seed = SEED, count = POSTS, newest = NEWEST): World {
 export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS, newest = NEWEST, first?: (p: LapPost) => void): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
-  const shapes = SHAPES.map((s) => { const o = outlineOf(s, GRID); return { s, ...o, way: wayOf(o) } })
-  yield
+  const shapes: ({ s: (typeof SHAPES)[number]; way: ReturnType<typeof wayOf> } & ReturnType<typeof outlineOf>)[] = []
+  for (const s of SHAPES) { const o = outlineOf(s, GRID); shapes.push({ s, ...o, way: wayOf(o) }); yield }   // all of them in one step held a slow phone up for 0.15 s (SRV-100)
   const tracks: Track[] = shapes.map(({ s, line, lengthM }) => {
     const cx = line.reduce((a, p) => a + p[0], 0) / line.length, cy = line.reduce((a, p) => a + p[1], 0) / line.length
     return { id: s.id, name: s.name, country: s.country, lengthM: Math.round(lengthM),

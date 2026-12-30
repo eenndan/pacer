@@ -19,7 +19,9 @@ import { iconPlugin } from './scripts/icon-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { namesPlugin } from './scripts/names-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
-import { shortPlugin } from './scripts/short-plugin.mjs'
+import { mapPlugin } from './scripts/map-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { trimPlugin } from './scripts/trim-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -28,7 +30,7 @@ const isolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 }
 
-/** Seven signs of what is in a file and not eight: no zip makes them smaller, and each name is said many times over, 5 KB of the page (SRV-96). With six Rollup has no room for so many files; short-plugin.mjs cuts them to five once it is done. */
+/** Seven signs of what is in a file and not eight: no zip makes them smaller, and each name is said many times over, 5 KB of the page (SRV-96). With six Rollup has no room for so many files; map-plugin.mjs cuts them to five once it is done. */
 const names = { entryFileNames: 'assets/[name]-[hash:7].js', chunkFileNames: 'assets/[name]-[hash:7].js', assetFileNames: 'assets/[name]-[hash:7][extname]' }
 
 /** A file that several pages share is asked for by none of them by name, and each of 4,300 lines says what it is called: it has the first letter of it alone, 8 KB of the page (SRV-104.39). `npm run size` knows the whole name. But for those that a walk or the size looks for. */
@@ -63,8 +65,9 @@ export default defineConfig({
   // The icons the first screen does not name come with what names them (SRV-96).
   // The workers of films are of this build, and share its files (SRV-96).
   // What one file lends another has one name in both (SRV-104.39).
-  // Five signs of a file's content in its name, and not seven (SRV-100).
-  plugins: [workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), namesPlugin(), shortPlugin(), swPlugin(), cspPlugin()],
+  // Which file is which stands in index.html alone: one that changes is fetched anew by itself (SRV-100).
+  // What of the film library nothing here can reach is left out (SRV-100).
+  plugins: [trimPlugin(), workerPlugin(), iconPlugin(), textPlugin(), cutPlugin(), hoverPlugin(), chunkPlugin(), namesPlugin(), mapPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',

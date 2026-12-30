@@ -10,6 +10,30 @@ import { demo, expect, PHONE, RECORDING, until } from '../smoke-kit.mjs'
 const button = (page, name) => page.locator(`.player-btn[aria-label="${name}"]`)
 
 export default {
+  // One that knows no import map can open no file of the app: it says so, once, and is not loaded over and over (map-plugin.mjs).
+  'too-old-a-browser': async ({ page, ctx, go }) => {
+    await go('#/duels')
+    const own = await ctx.browser().newContext({ serviceWorkers: 'block', ...PHONE }), at = page.url()   // what such a browser says of the first script is meant here
+    try {
+      const p = await own.newPage()
+      await p.addInitScript(() => {
+        delete HTMLScriptElement.supports
+        const { set } = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'type')
+        Object.defineProperty(HTMLScriptElement.prototype, 'type', { set(v) { set.call(this, v === 'importmap' ? 'text/none' : v) }, get() { return this.getAttribute('type') } })
+      })
+      let loads = 0
+      p.on('domcontentloaded', () => loads++)
+      for (const to of [at, at.replace(/#.*/, '#/analyse'), at.replace(/#.*/, '')]) {
+        loads = 0
+        await p.goto('about:blank'); await p.goto(to)
+        await p.getByRole('alert').getByText('This browser is too old for Pacer.').waitFor()
+        await p.waitForTimeout(1000)   // nothing is to come: another load
+        const says = (await p.locator('body').innerText()).trim(), wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+        expect(says === 'This browser is too old for Pacer. Update it, or open this page in another one.' && !wide, `it says "${says}"`)
+        expect(loads === 2, `${loads - 1} loads of ${to}`)
+      }
+    } finally { await own.close() }
+  },
   // The page's first script let go of by the browser (GitHub's machine, 28 December): it is asked for once more, and where it still does not come the page is not loaded over and over.
   'first-script-again': async ({ page, ctx, go }) => {
     await go('#/duels')

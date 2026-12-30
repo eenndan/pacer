@@ -14,14 +14,19 @@ const OUT = '.social > #app, [hidden], [inert]'
 const BEFORE = 12
 /** What is off for a moment (a form being sent) gets the focus back; for longer, it is as good as gone, ms. */
 const OFF_MS = 600
+/** Another address of the same kind, and no page turned within it, ms: it is the same page. Compare's address is its laps, and one of them was taken out. */
+const TURN_MS = 100
 /** How long what comes in its place may take to load, ms. */
 const LOAD_MS = 2000
 
-interface Spot { el: HTMLElement; before: HTMLElement[]; boxes: HTMLElement[]; root: HTMLElement; page: string; /** Where it was before the sheet opened. */ under: Spot | null; since: number; /** Come to by a press. */ quiet?: true }
+interface Spot { el: HTMLElement; before: HTMLElement[]; boxes: HTMLElement[]; root: HTMLElement; page: string; turns: number; /** Where it was before the sheet opened. */ under: Spot | null; since: number; /** Come to by a press. */ quiet?: true }
 
 const page = (): string => location.hash.split('?')[0]!
 const able = (e: HTMLElement): boolean => e.isConnected && !e.matches(':disabled') && !e.closest('[inert]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'
 
+/** How many pages were turned (SocialApp.tsx `land`): each gives its own heading the focus. */
+let turns = 0
+addEventListener('pacer:turned', () => turns++)
 let spot: Spot | null = null, asked = false
 /** Where a mouse or a finger was last. Nothing is watched for it; but a sheet it opened may be gone on with by the keys, and what opened it be gone at the end: then this is
  *  where they go back to. The focus was on nothing (SRV-105). */
@@ -64,13 +69,18 @@ const later = (): void => { asked = true; setTimeout(settle, 100) }
 
 function settle(): void {
   asked = false
-  if (!spot || document.activeElement !== document.body) return
+  if (!spot) return
+  if (document.activeElement !== document.body) return void (spot.since = 0)
   let closed = false
   while (spot && (!spot.root.isConnected || (spot.root !== document.body && !(spot.root as HTMLDialogElement).open))) { spot = spot.under; closed = true }   // its sheet is closed
   if (!spot || (spot.quiet && hand)) return void (spot = null)
-  if (spot.page !== page()) return void (spot = null)   // another page sees to its own
   const now = performance.now(), { el, root } = spot, back = able(el)
-  if (back && !spot.since && !(closed && spot.quiet)) return   // let go of on purpose; not so where a browser gives nothing back after a sheet (Safari: a press puts no focus on a button)
+  if (spot.page !== page()) {
+    spot.since ||= now
+    if (now - spot.since < TURN_MS) return later()
+    if (turns > spot.turns || spot.page.split('/')[1] !== page().split('/')[1]) return void (spot = null)   // another page sees to its own, however long it takes to come
+  }
+  if (back && !spot.since && !closed) return   // let go of on purpose; not so where a browser gives nothing back after a sheet (Safari: a press puts no focus on a button; any: what opened it was in another sheet, which made room for it)
   spot.since ||= now
   if (back) return goTo(el)
   const waited = now - spot.since
@@ -105,8 +115,12 @@ function choice(el: HTMLElement, from: EventTarget | null): boolean {
 
 /** What is out of the page has lost the focus already: at once, behind those who see to it themselves in the same step, and before the browser draws (SRV-105: a key pressed
  *  in the frame between was nobody's). What is only off or hidden loses it when the browser looks at it: `look`. */
-const watch = new MutationObserver(() => {
-  if (spot && !spot.el.isConnected && spot.root.isConnected && document.activeElement === document.body) settle()
+const watch = new MutationObserver((all) => {
+  // Put elsewhere in its list by its own press, it is there still, and the browser has let go of it ("Chart rows").
+  if (spot?.el.isConnected && !(spot.quiet && hand) && document.activeElement === document.body && able(spot.el) && all.some((m) => [...m.removedNodes].some((n) => n.contains(spot!.el)))) return goTo(spot.el)
+  if (spot && !spot.since && !spot.el.isConnected && spot.root.isConnected && document.activeElement === document.body) settle()
+  // Off for less than a picture and on again ("Copy"), it was let go of all the same, and by nobody.
+  if (spot && all.some((m) => m.type === 'attributes' && m.attributeName !== 'open' && m.target.contains(spot!.el))) spot.since ||= performance.now()
   look()
 })
 addEventListener('focusin', (e) => {
@@ -146,7 +160,7 @@ function place(el: HTMLElement): Spot {
   const root = el.closest('dialog') ?? document.body, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
   for (let b = el.parentElement; b && b !== root; b = b.parentElement) boxes.push(b)
   while (before.length < BEFORE && w.previousNode()) before.push(w.currentNode as HTMLElement)
-  return { el, before, boxes, root, page: page(), since: 0, under: root === document.body ? null : below(spot ?? pressed, root) }
+  return { el, before, boxes, root, page: page(), turns, since: 0, under: root === document.body ? null : below(spot ?? pressed, root) }
 }
 function drop(): void {
   spot = null

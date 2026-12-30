@@ -1,6 +1,6 @@
 // What stands between two people besides their words, in words: who asked whom for a review, what the answer was, their duels (SRV-101). Every coach and every pupil who walked looked for it where they talk
 // to each other, and found "Say hello". Where it comes from: community/api/beside.ts, online the server.
-import { LANG } from '../kit/lang'
+import { dates } from '../kit/lang'
 import { beside } from '../community/api/beside'
 import type { BesideRow } from '../community/types'
 import { headline } from '../duels/words'
@@ -14,7 +14,7 @@ export interface Between {
   /** In the list, in one line, what counts first: the end of it is cut off there. */
   line: string
 }
-const until = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), LINE = 140
+const until = dates({ weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }), LINE = 140
 const flat = (s: string): string => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > LINE ? `${t.slice(0, LINE)}…` : t }
 export function worded(x: BesideRow): Between {
   const name = x.who.name.split(' ')[0]!, base = { row: x, id: x.id, at: x.at, who: x.who }

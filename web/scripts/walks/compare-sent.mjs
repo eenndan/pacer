@@ -145,7 +145,7 @@ export default { ...Object.fromEntries([['compare-sent-in-its-colours', PHONE], 
   'compare-link-to-slow-laps': async ({ page, go, on, step }) => {
     let let_, asked = 0
     const held = new Promise((ok) => { let_ = ok })
-    await page.route(/\/assets\/ownLaps-[\w-]+\.js/, async (r) => { asked++; await held; await r.continue() })
+    await page.route(/\/assets\/ownLaps(\w\w)?-[\w-]+\.js/, async (r) => { asked++; await held; await r.continue() })
     const address = () => page.evaluate(() => location.hash.split('?')[0]), follow = (h) => page.evaluate((h) => { location.hash = h }, h)
     await go('?social-as=nobody#/compare/s156/s1')
     await page.waitForURL(/s156\/s1\?/)

@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { mapOf } from './map-plugin.mjs'
 
 const PLACEHOLDER = '__PACER_CSP__'
 
@@ -19,15 +20,16 @@ const hashes = (html, tag) =>
   [...html.matchAll(new RegExp(`<${tag}(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))]
     .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
 
-/** The policy for this index.html. */
+/** The policy for this index.html, and for the map of files that a script of it writes (map-plugin.mjs). */
 export function contentSecurityPolicy(html) {
+  const map = mapOf(html), scripts = hashes(html + (map ? `<script>${map}</script>` : ''), 'script')
   return [
     "default-src 'self'",
     "connect-src 'self'",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "img-src 'self' data: blob:",
-    `script-src 'self' 'wasm-unsafe-eval' ${hashes(html, 'script').join(' ')}`.trim(),
+    `script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}`.trim(),
     `style-src 'self' ${hashes(html, 'style').join(' ')}`.trim(),
     "object-src 'none'",
     "base-uri 'self'",
