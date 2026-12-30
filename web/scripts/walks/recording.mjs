@@ -1,6 +1,8 @@
 // A recording of one's own: the demo, the analysis, the library, a backup. Loaded by ../smoke.mjs, which says how to run them.
 
-import { readFileSync, readdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { demo, expect, PHONE, plays, RECORDING, savedFile, until, web } from '../smoke-kit.mjs'
 
@@ -374,6 +376,41 @@ export default {
     await page.getByRole('region', { name: 'Remove' }).getByRole('button', { name: 'Remove' }).click()
     await page.getByRole('dialog').getByText(/^Goes6 recordings of 9 Aug 2026, with laps/).waitFor()
   } },
+  // It rains from lap 8 on, and the circuit is driven the other way round after a stop (analysis/odd.ts): the first page says of which laps it is, and shows the others by one press (SRV-103).
+  'a-day-that-changed': async ({ page, go, on, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-odd-')), sheet = page.locator('dialog.debrief'), day = sheet.locator('.db-day-line'), best = sheet.locator('.db-time')
+    const open = async (what) => {
+      const file = join(dir, `${what.replace(/\W+/g, '-')}.vbo`)
+      execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/analysis/odd_file.ts'), file, 'club', '4', what], { stdio: 'pipe' })
+      await go('#/analyse')
+      await page.reload()
+      await page.locator('#file').setInputFiles(file)
+      await sheet.waitFor({ timeout: 40_000 })
+    }
+    try {
+      step('rain')
+      await open('rain from')
+      await day.getByText(/^From lap 8 on you were about 6\.\d s slower a lap, as when it rains\. Corners and advice are from laps [12] to 7 alone\.$/).waitFor()
+      await sheet.getByText('Corner 6').first().waitFor()
+      const dry = await best.innerText()
+      await day.getByRole('button', { name: 'Show laps 8 to 14 instead' }).click()
+      await day.getByText('Without laps 1 to 7, as you wanted.').waitFor({ timeout: 20_000 })
+      const wet = await best.innerText()
+      expect(wet.replace(/\s/g, '') > dry.replace(/\s/g, ''), `the best in the rain is ${wet}, and was ${dry}`)
+      await until(page, () => !!document.activeElement.closest('dialog'), 'the focus is lost')
+      await day.getByRole('button', { name: 'Count them again' }).click()
+      await day.getByText(/^From lap 8 on/).waitFor({ timeout: 20_000 })
+      expect(await best.innerText() === dry, 'it is not as it was')
+      step('the other way round')
+      await open('both ways')
+      await day.getByText(/^Laps 10 to 15 are not counted: you drove the other way round in them, and that is another track\.$/).waitFor()
+      await day.getByRole('button', { name: 'Show laps 10 to 15 instead' }).click()
+      await day.getByText(/^Without laps 1 to 8, as you wanted\.$/).waitFor({ timeout: 20_000 })
+      await sheet.getByRole('button', { name: 'Open analysis' }).click()
+      await on('grid', 'Laps').waitFor()
+      await until(page, () => [...document.querySelectorAll('.laps tbody tr[id]')].map((r) => r.id.slice(3)).join() === '10,11,12,13,14,15', 'the laps are not those of that way')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
   // The track is named from Progress, which led to a list that names nothing; a lap is left out by the driver, stays out, and counts again (SRV-100).
   'named-and-left-out': async ({ page, go, on, step }) => {
     const head = page.locator('.head-time'), says = (t) => until(page, (t) => document.querySelector('.head-best')?.innerText.replace(/\s+/g, ' ').includes(t), `the head does not say ${t}`, t)

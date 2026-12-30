@@ -76,6 +76,8 @@ export interface Lap {
   valid: boolean; clean: boolean
   /** SRV-100: not valid because the driver left it out (Session.out). */
   hand?: true
+  /** SRV-103: not valid because it goes round the other way than most (analysis/alike.ts). */
+  back?: true
   /** SRV-48: only on steadyLaps.ts's view by the film: what its time is of, and the decimals it is good for. */
   by?: 'film' | 'drift' | 'gps'; dp?: 1 | 2
   /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
@@ -170,6 +172,12 @@ export interface Session {
   rules?: number
   /** SRV-100: laps that the driver said do not count, each by a moment in the middle of it on the GPS clock (Lap.startT): the lap that holds it is out, wherever the start line lies. */
   out?: number[]
+  /** SRV-103: GPS drops out in every lap, and corners are of what it saw: of these, by their numbers, nothing is known. */
+  holed?: number[]
+  /** SRV-103: what its clock says, ms, where that cannot be: it has no day then. */
+  wrongClock?: number
+  /** SRV-103: with which laps the day changed (rain, another road at one place), and the laps that corners and advice are of: those that are like the best. Absent: all are. */
+  days?: { changes: { n: number; byS: number; road?: true }[]; of: number[]; /** The others that count, by days. */ rest: number[][] }
   t: Float64Array; mediaT: Float64Array
   x: Float64Array; y: Float64Array; dist: Float64Array; speed: Float64Array
   /** WEB-60: the smoothed GPS altitude (m) per track sample (load._smooth_track's, the core's

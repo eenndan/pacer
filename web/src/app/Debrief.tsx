@@ -3,7 +3,7 @@
 // on it once; the header's button brings it back. A <dialog> over the page, so what is under it goes on loading.
 
 import { focusBack } from '../kit/back'
-import { MORE, NONE, usually } from './lead'
+import { hid, MORE, NONE, usually } from './lead'
 import { KeepSlot } from './KeepSlot'
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -26,7 +26,7 @@ import { DebriefFilm } from './DebriefFilm'
 import { unkeptSays } from './Others'
 import Elsewhere from './Elsewhere'
 import { clockOf, SinceRun, useBefore } from './SinceRun'
-import { LazyNewer, LazyPutIn } from './lazySlots'
+import { LazyDay, LazyNewer, LazyPutIn } from './lazySlots'
 import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, hundredths, lapTime, U } from './format'
@@ -199,7 +199,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
   // The thirds are against the best lap; where the loss is not, what lies between the two is said as well (coaching.one_off_clause).
   const still = first && /one-off, ([\d.]+ s) quicker still/.exec(first[3])?.[1], offBest = still ? `Your best lap was ${still} quicker still here, once.` : ''
   const roof = roofed(s), weak = s.raw.absentChapters?.length || s.raw.unreadChapters?.length ? 'A part of this recording is missing: these are the laps of the rest' : s.track.provisional ? '' : s.timing ? weakly(s.timing, roof) : ''
-  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s)], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
+  const good = asGood(s, true), gone = [...unseen(s.raw, s.laps, true, roof), ...stops(s), ...unalike(s), ...(s.holed && lead ? [hid(s.holed)] : [])], [chip, words] = !stood || driver ? ['', ''] : stands(stood, rough(good) ? good.levelS : 0)
   // Whose laps these are, where another kart's were chosen with them.
   const unkept = useStore((x) => x.unkept), ran = useStore((x) => x.others?.length) && s.stats?.report?.wall ? ` of the run at ${clockOf(s.stats.report.wall)}` : ''
   const left = useStore((x) => x.left)
@@ -263,6 +263,7 @@ function Page({ session: s, close, line: asked }: { session: Session; close: (th
         {level ? <p class="db-why">{level}{steady ? <> <button type="button" class="db-steady" onClick={() => close(toSteadier)}>Steadier times</button></> : null}</p> : null}
         {weak ? <p class="db-weak">{weak}</p> : null}
         {gone.map((t) => <p key={t} class="db-weak db-gone">{t}</p>)}
+        <LazyDay s={s} class="db-weak db-line" />
         {unkept ? <p class="db-weak db-line">{unkeptSays(unkept)}</p> : null}
         <div role="status"><LazyNewer class="db-weak db-line" close={close} /></div>
         {picking || (!s.track.provisional && (s.track.name || demo || !now_)) ? null : !s.track.provisional ? <p class="db-weak db-line db-said" ref={fixed}><span>Laps begin where you said, and corners are counted from there.</span> <button type="button" onClick={() => pickLine('pick')}>Change it</button></p> : now_ && begins.length > 1 ? <p class="db-weak db-line" ref={fixed}>Laps begin on the straight after corner {now_.from}{wrong ? '' : ', and another would change little'}. <button type="button" onClick={() => pickLine('pick')}>Not there?</button></p>
