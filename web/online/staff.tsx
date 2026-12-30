@@ -62,7 +62,7 @@ function List({ settled }: { settled: boolean }) {
   })
   const decide = (r: StaffReport, what: Decision) => run(r.key, async () => {
     // Who wrote from outside gets an answer: it may say why nothing is wrong.
-    const why = what === 'nothing' && !r.said.length ? '' : await sure(r, what)
+    const why = what === 'nothing' && !r.said.some((x) => x.ref) ? '' : await sure(r, what)
     if (why === null) return
     await ask('more/staff/decide', [r.key, what, why || undefined])
     mark((all) => ({ ...all, [r.key]: what }))
@@ -110,9 +110,9 @@ function One({ r, busy, did, decide, by, back }: { r: StaffReport; busy: boolean
       <div class="stf-who"><b>{href ? <a href={href}>{name}</a> : name}</b>
         <p class="k-meta">{[KIND[r.kind], who ? `@${who.handle}` : ''].filter(Boolean).join(' · ')}</p>
         <p class="k-meta" title={when(r.at)}>{plural(r.times, 'report')}{r.guests ? `, ${r.guests === r.times ? r.times === 1 ? '' : 'all ' : `${r.guests} `}without an account` : ''} · {since(r.at)}{r.by && !r.from?.by.length ? ` · last by @${r.by}` : ''}</p></div>
-      {r.said.length && r.reasons.join() === 'Something else' ? null : <div class="stf-why">{r.reasons.map((x) => <span key={x} class={FIRSTS.test(x) ? 'first' : undefined}>{x}</span>)}</div>}
+      {r.said.some((x) => x.ref) && r.reasons.join() === 'Something else' ? null : <div class="stf-why">{r.reasons.map((x) => <span key={x} class={FIRSTS.test(x) ? 'first' : undefined}>{x}</span>)}</div>}
       <div><dl class="stf-was">
-        {[...r.said.slice(0, 10), ...(r.unread ? [null] : []), ...r.said.slice(10)].map((x) => x === null ? <div key="more"><dt>{r.unread} more between these</dt><dd><button type="button" class="k-btn small" onClick={() => void readAll(r)}>Read all {r.said.length + r.unread!}</button></dd></div> : <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}, not checked</> : null}</dt><dd>{x.words}</dd></div>)}
+        {[...r.said.slice(0, 10), ...(r.unread ? [null] : []), ...r.said.slice(10)].map((x, i) => x === null ? <div key="more"><dt>{r.unread} more between these</dt><dd><button type="button" class="k-btn small" onClick={() => void readAll(r)}>Read all {r.said.length + r.unread!}</button></dd></div> : <Wrote key={x.ref ?? i} x={x} />)}
         {r.lap ? <div><dt>Lap</dt><dd>{r.lap.trackName} <LapTime s={r.lap.lapTimeS} /></dd></div> : null}
         {r.kind === 'driver' && !was && !is ? null : <div><dt>{r.kind === 'notice' ? 'Where' : r.kind === 'driver' ? 'What they say of themselves' : is ? 'When reported' : 'When reported, and now'}</dt><dd>{r.kind === 'notice' ? <Linked text={was ?? ''} /> : was || 'No words'}</dd></div>}
         {is ? <div><dt>Now</dt><dd class="is">{is}</dd></div> : null}
@@ -139,6 +139,8 @@ function One({ r, busy, did, decide, by, back }: { r: StaffReport; busy: boolean
   )
 }
 
+/** A letter, with its number; or a word why beside the reason. */
+const Wrote = ({ x }: { x: StaffReport['said'][number] }) => <div><dt>{x.ref ? <>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? <> · {x.mail}, not checked</> : null}</> : `“${x.of}”, and why`}</dt><dd dir="auto">{x.words}</dd></div>
 /** All that was written of one thing, the first said first: who writes often buries nobody else's. */
 const readAll = (r: StaffReport): Promise<void> => openSheet({ title: `What was written, ${r.said.length + (r.unread ?? 0)}`, tall: 0.9 }, () => <Said of={r.key} />)
 function Said({ of }: { of: string }) {
@@ -146,7 +148,7 @@ function Said({ of }: { of: string }) {
   if (page.error) return <Failed line={page.error} retry={page.retry} />
   if (!page.data) return <Skeleton h={120} />
   const { items, next } = page.data, more = async () => { set(true); try { const p = await read(next); page.set((was) => ({ next: p.next, items: [...was.items, ...p.items] })) } catch (e) { toast(lineOf(e), { bad: true }) } set(false) }
-  return <><dl class="stf-was">{items.map((x) => <div key={x.ref}><dt>{x.name ? `Somebody who gives the name “${x.name}”` : 'Somebody'} writes · {x.ref}{x.mail ? ` · ${x.mail}, not checked` : ''}</dt><dd>{x.words}</dd></div>)}</dl>{next ? <button type="button" class="k-btn" disabled={busy} onClick={() => void more()}>More</button> : null}</>
+  return <><dl class="stf-was">{items.map((x, i) => <Wrote key={x.ref ?? i} x={x} />)}</dl>{next ? <button type="button" class="k-btn" disabled={busy} onClick={() => void more()}>More</button> : null}</>
 }
 /** For what was told in words: what a link names is taken out of sight, or whoever is named is shut out, and whoever wrote hears that something was done. One of two found the girl's report and nothing on it to press: they reported the man themselves, and looked for that at the other end of the list. True: done. */
 const byName = async (r: StaffReport): Promise<boolean> => { let done = false; await openSheet({ title: 'What do they mean?' }, (close) => <ByName r={r} close={(d) => { done = d; close() }} />); return done }

@@ -14,7 +14,7 @@ import type { PbRecord, PbRow } from '../store/pbs'
 import { type SessionRecord, sessionId } from '../store/sessions'
 import { sessionOf } from './checks'
 import {
-  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
+  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, NOTE_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
   type ClipFigures, type LapTelemetry, type Report, type SharedLap, type User,
   OPEN_MOST_MS,
 } from './contracts'
@@ -115,7 +115,7 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
     const p = obj(r.report), l = p.lap === undefined ? null : obj(p.lap)
     const kind = one(p.kind, ['driver', 'lap', 'comment', 'club', 'challenge'])
     const report: Report = { id: what, kind, reason: one(p.reason, REPORT_REASONS), at: when(p.at), ...(kind === 'club' || kind === 'challenge' ? { ...maybe('who', p.who, (w) => user(w, ANY)), about: called(p.about) } : { who: user(p.who, ANY) }),
-      ...(l ? { lap: { id: ids(l.id), trackName: text(l.trackName, TRACK_NAME_MAX), lapTimeS: num(l.lapTimeS, 0, DAY_S) } } : {}), ...maybe('text', p.text, (t) => text(t, COMMENT_MAX)) }
+      ...(l ? { lap: { id: ids(l.id), trackName: text(l.trackName, TRACK_NAME_MAX), lapTimeS: num(l.lapTimeS, 0, DAY_S) } } : {}), ...maybe('text', p.text, (t) => text(t, COMMENT_MAX)), ...maybe('note', p.note, (t) => text(t, NOTE_MAX)) }
     return { id, report }
   },
   goal: (r, id, what) => {
@@ -169,7 +169,7 @@ export const FIELDS: Record<string, string> = {
   track: 'by country id lengthM name outline track',
   comment: 'at atM by comment createdAt editedAt handle id mentions postId replyTo sample text',
   gone: 'at by gone id',
-  report: 'about at avatarSeed bio handle homeTrackId id kart kind lap lapTimeS name reason report text trackName vehicleClass who',
+  report: 'about at avatarSeed bio handle homeTrackId id kart kind lap lapTimeS name note reason report text trackName vehicleClass who',
   goal: 'goal id lap setAt targetS trackId vehicleClass',
   club: 'about by club createdAt homeTrackId id name',
   member: 'id spans',

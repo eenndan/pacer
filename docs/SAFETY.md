@@ -30,6 +30,7 @@ by the page. Whatever is not theirs is answered as what never was, in the same w
 | a review nobody asked for: its words, and that there is one | no | its driver and who wrote it | its driver and who wrote it | no | – | no |
 | a race day of a club | no | those in the club | those in the club | without who runs or typed it, where that is who blocked | no | no |
 | who said that they looked at a collection | no | its maker; oneself of oneself | as before | no | – | no |
+| a report, with why in ten words | no | staff; whoever made it, their own. Never whose it is about | as before | no | as before | its words go |
 | goals, drafts, saved laps, whom one muted or blocked, address, devices | no | own | no | no | no | no |
 | take everything out | no | own | own | own | own | no |
 | counts, ranks, gaps, search | of what this reader may see, and of nothing else | | | | | |
