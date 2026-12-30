@@ -179,7 +179,13 @@ async function run(name) {
       if (p.isClosed()) wrong[i] = `${at}, and closed by then]`
       else p.once('close', () => { if (Date.now() - now < 2000) wrong[i] = `${at}, and ${s(Date.now() - now)} before it was closed]` })
     }
-    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || blame(`page error: ${e.message}`))
+    p.on('pageerror', (e) => {
+      if (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) return
+      const said = `page error: ${e.message}`, now = Date.now()
+      if (engine !== 'firefox' || !/dynamically imported module: \S+\.worker-/.test(said)) return void blame(said, now)
+      // What a worker still asks for as its page is closed or left is cut off, and nobody misses it (`review-words-stay`, three times on GitHub). In a page that stays it is a fault as before.
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000 && !p.isClosed()) blame(said, now); ok() }, 1000)))
+    })
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
     // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
@@ -194,15 +200,18 @@ async function run(name) {
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) blame(said, now); ok() }, 1000)))
     })
   }
+  // A second tab is closed by its walk as that fails, before anybody could look: what it showed is asked of it then (a press in one came to nothing, and the log told of the first alone).
+  const last = [], tells = (p) => { const close = p.close.bind(p); p.close = async (...a) => { const at = p.url(); if (at !== 'about:blank') last.push(await within(1000, p.evaluate(shown))); return close(...a) } }
   // A browser of somebody's own: nothing in one is in another.
   const all = [], open = async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
     if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
     all.push(ctx)
     // One a walk opens by itself is looked at and closed with the rest: stuck in there, it was neither told of nor ended.
-    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); c.on('page', cared); return c } } })
+    const b = ctx.browser(), its = Object.create(b, { newContext: { value: async (o) => { const c = await b.newContext(o); all.push(c); c.on('page', cared); c.on('page', tells); return c } } })
     ctx.browser = () => its
     ctx.on('page', watched)
+    ctx.on('page', tells)
     ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
     await ctx.addInitScript(() => {
       addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
@@ -244,12 +253,13 @@ async function run(name) {
     if (!known) bad++
     // The end of a long log too: cut after "retrying click action", it hid that the button was taken away (SRV-86).
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /(walks\/[\w-]+\.mjs):(\d+)/.exec(e.stack ?? '')
-    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${mine.at && `[${mine.at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 7), ...(lines.length > 13 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
+    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${mine.at && `[${mine.at}] `}${line ? `${line[1]} line ${line[2]}: ` : ''}${[...lines.slice(0, 40), ...(lines.length > 60 ? ['…'] : []), ...lines.slice(Math.max(7, lines.length - 6))].join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
     // The pictures are not always to be had, and the log is: what each page showed then.
     for (const p of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank')) {
       const is = await within(3000, p.evaluate(shown)), drew = await within(3000, p.evaluate(frames))
       console.log(`        it showed ${is ?? 'nothing it could tell of'}, and drew ${drew ?? 'no answer to how many'} frames in a second`)
     }
+    for (const is of last.slice(-3)) console.log(`        closed by then, it had shown ${is ?? 'nothing it could tell of'}`)
     if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).filter((p) => p.url() !== 'about:blank').entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}${times > 1 ? `-${from}` : ''}.png`) }).catch(() => {})
   } finally {
     clearTimeout(told)

@@ -63,8 +63,8 @@ try {
     ok(`${at}the picture that was pressed is on the lap's page`, await seen(page.locator('.ls-pic img')))
 
     await go('#/puzzle')
-    await main.getByRole('button', { name: 'Lap 1' }).click()
-    await main.getByRole('button', { name: 'Corner 1' }).click()
+    await main.getByRole('button', { name: 'Lap 1', exact: true }).click()
+    await main.getByRole('button', { name: 'Corner 1', exact: true }).click()   // the puzzle is another every day, and some tracks have a C10
     await main.getByRole('button', { name: 'Show the answer' }).click()
     ok(`${at}the puzzle tells its answer`, await seen(main.getByRole('region', { name: 'The answer' })))
     ok(`${at}...and asks for no account`, !await page.getByRole('dialog').count())
