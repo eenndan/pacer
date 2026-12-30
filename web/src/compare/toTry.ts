@@ -1,13 +1,12 @@
 // The one thing to try at a corner (SRV-43): what the quicker of two laps did there that the other did not, as something to do, with its place on the
 // track. Measured on that lap, not worked out by a model of the kart (refused: studio/docs/refused-2026-09.md §16), so whose it is stands beside it, and
 // no gain is promised. Nothing where the loss, or what differs, is under what GPS can tell. Pure, no DOM; compare/check.ts holds it.
-import { U, hundredths, kmh } from '../app/format'
+import { U, hundredths, kmh, shownM } from '../app/format'
 import { backAt, slower as by, differsAt, elsewhere, gapOf, lapMs, longerM, lossAt, nearer, signed, speedsAt, LEVEL } from './say'
 import { alikeIn, brakeLimit, runName, thinIn } from './spread'
 import { BRAKE_M, type CompareAnswer, type CornerCard, type Part, partLevel, speedLevel } from './types'
 import { type Item, heldCorner, isThird, leadOf, rowsOf, placed } from './walk'
 
-const shownM = (m: number): number => Math.round(Math.abs(m) * U.m)
 /** No GPS on one of the two there, or two laps that do not lie on one another. */
 const holed = (a: CompareAnswer, p: Part, me: number, them: number): boolean => !a.laps[me]!.real || !a.laps[them]!.real || [me, them].some((i) => a.spans[i]!.holes.some(([f, t]) => f < p.to && t > p.from))
 const blind = (a: CompareAnswer, c: CornerCard, me: number, them: number): boolean => holed(a, a.parts[c.part]!, me, them)
