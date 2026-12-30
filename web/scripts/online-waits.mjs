@@ -35,12 +35,16 @@ const picture = () => {
   for (const [i, p] of [...open].slice(0, 6).entries()) taken.push(Promise.race([p.evaluate(inWords), new Promise((ok) => setTimeout(ok, 5000, 'it does not answer'))]).then((is) => console.log(`told: red ${reds}, page ${i + 1} ${is}`), () => {}),
     p.screenshot({ path: join(red, `red-${reds}-${i + 1}.png`), timeout: 5000 }).catch(() => {}))
 }
+/** Most walks end by an error and not by a FAIL: what was open as the browser was closed is said once it is known that the walk was red (`person`, #1893). */
+const ends = []
+const atEnd = async () => { ends.push(...(await Promise.all([...open].slice(0, 6).map((p) => Promise.race([p.evaluate(inWords), new Promise((ok) => setTimeout(ok, 3000, 'it does not answer'))]).catch(() => null)))).filter(Boolean)) }
+if (red) process.on('exit', (code) => { if (code) for (const is of ends) console.log(`told: at its end ${is}`) })
 if (red) { const say = console.log; console.log = (...a) => { say(...a); if (/^\s*FAIL/.test(String(a[0]))) picture() } }
 /** `npm run online -- --throttle 8`: each page has an eighth of a processor, as beside the walks of the app alone. */
 const slow = Number(process.env.PACER_THROTTLE ?? 1), slowed = async (p) => { if (slow > 1) await p.context().newCDPSession(p).then((c) => c.send('Emulation.setCPUThrottlingRate', { rate: slow })).catch(() => {}) }
 chromium.launch = async (o = {}) => {
   const b = await launch({ ...o, args: [...(o.args ?? []), ...AWAKE] }), look = awake(b, woke, 3, 2000), make = b.newContext.bind(b), close = b.close.bind(b)
-  b.close = async (...a) => { await Promise.all(taken); return close(...a) }
+  b.close = async (...a) => { await Promise.all(taken); if (red) await atEnd(); return close(...a) }
   b.newContext = async (...a) => { const c = await make(...a); c.on('page', (p) => { open.add(p); p.once('close', () => open.delete(p)); keepsake(p); void look(p); void slowed(p) }); return c }
   const p = await b.newPage()
   tellsWhy(guardWaits(p))
