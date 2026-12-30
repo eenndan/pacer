@@ -24,10 +24,16 @@ const keepsake = (page) => {
 /** What was open about when the walk said FAIL, for whoever looks at a red run on GitHub: $ONLINE_RED. Every walk had taken all its pictures there, a tenth of its time, and they were kept only where one was red. */
 const red = process.env.ONLINE_RED, open = new Set(), taken = []
 let reds = 0
+/** And in words, for whoever reads the log and cannot fetch the picture: a press that came to nothing was red three times in a day, and nobody could say what it had met. */
+const inWords = () => {
+  const said = (e, n) => (e?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, n), on = document.activeElement
+  return [`at ${location.hash || '/'}`, ...[...document.querySelectorAll('dialog[open], [role=menu]')].map((d) => `open: "${said(d, 160)}"`), ...(on && on !== document.body ? [`the keys on ${on.localName} "${(on.getAttribute('aria-label') ?? said(on, 40)).slice(0, 40)}"`] : []), `scrolled ${Math.round(scrollY)}`, `still loading ${document.querySelectorAll('main [aria-busy=true]').length}`, `"${said([...document.querySelectorAll('main')].find((m) => m.getClientRects().length), 240)}"`].join(' · ')
+}
 const picture = () => {
   if (!red || ++reds > 6) return
   mkdirSync(red, { recursive: true })
-  for (const [i, p] of [...open].slice(0, 6).entries()) taken.push(p.screenshot({ path: join(red, `red-${reds}-${i + 1}.png`), timeout: 5000 }).catch(() => {}))
+  for (const [i, p] of [...open].slice(0, 6).entries()) taken.push(Promise.race([p.evaluate(inWords), new Promise((ok) => setTimeout(ok, 5000, 'it does not answer'))]).then((is) => console.log(`told: red ${reds}, page ${i + 1} ${is}`), () => {}),
+    p.screenshot({ path: join(red, `red-${reds}-${i + 1}.png`), timeout: 5000 }).catch(() => {}))
 }
 if (red) { const say = console.log; console.log = (...a) => { say(...a); if (/^\s*FAIL/.test(String(a[0]))) picture() } }
 /** `npm run online -- --throttle 8`: each page has an eighth of a processor, as beside the walks of the app alone. */
