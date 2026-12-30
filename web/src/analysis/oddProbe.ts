@@ -7,7 +7,8 @@ import { analyzeDetailed } from './index'
 import { joinedOf, joinedSays } from './joined'
 import { type Odd, partAt } from './odd'
 import type { TrackSeed } from './track'
-import { clockSays, daySays, roofed, stops, unalike, unseen, weakly } from './unseen'
+import { clockSays, daySays } from './days'
+import { roofed, stops, unalike, unseen, weakly } from './unseen'
 
 export interface Found {
   s: Session

@@ -37,11 +37,9 @@ import { passStrip } from '../analysis/quickest'
 import { counted, levelOf } from '../analysis/typical'
 import { paletteNote } from '../analysis/statsTables'
 import './stats.css'
-import { LazyGMeter } from './lazySlots'
+import { LazyDay, LazyGMeter } from './lazySlots'
 import { CORNER_VIEWS, GROUPS, phone, setPanels, usePanels } from './panels'
 import { slowest } from '../analysis/slowest'
-import { daySays } from '../analysis/unseen'
-import { DayLine } from './DayLine'
 import { HUE, U } from './format'
 import { PassStrip } from './PassStrip'
 import { Card, CornerName, Go, Grid, MoreButton, placeOf, Tiles } from './statsParts'
@@ -50,10 +48,10 @@ const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap sta
 
 /** The lap that was spoiled, and one press to look without it (SRV-100's, for every figure); what is left out is said here too, for as long as it is (SRV-103). The sample has no file to be cut anew. */
 function Out({ s, demo }: { s: Session; demo: boolean }) {
-  const out = s.laps.filter((l) => l.hand), n = s.stats?.slow?.notes[0]?.[0], bad = s.laps.find((l) => l.n === n && l.clean), days = out.length > 1 || daySays(s).length > 0, one = days ? undefined : out[0]
+  const out = s.laps.filter((l) => l.hand), n = s.stats?.slow?.notes[0]?.[0], bad = s.laps.find((l) => l.n === n && l.clean), days = out.length > 1 || !!s.days || s.laps.some((l) => l.back), one = days ? undefined : out[0]
   const counts = (l: Lap, yes: boolean) => (): void => void import('./rowMenu').then((m) => m.count(s, l, yes)).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) })
   return <>
-    {days ? <DayLine s={s} class="sc-out" /> : null}
+    {days ? <LazyDay s={s} class="sc-out" /> : null}
     {one || bad ? <p class="sc-out">
       <span>{one ? `Without lap ${one.n}, as you wanted. ` : ''}{bad ? `Lap ${bad.n} was slow, and is counted here.` : ''}</span>
       {bad && !demo ? <button type="button" onClick={counts(bad, false)}>Leave lap {bad.n} out</button> : null}

@@ -8,7 +8,7 @@ import { alike, steps } from './alike'
 import { analyzeDetailed } from './index'
 import { odd } from './odd'
 import { look, told } from './oddProbe'
-import { lapsOf } from './unseen'
+import { lapsOf } from './days'
 
 const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url))), print = process.argv[2] === 'all'
 /** What a time may be off, s; of a slow lap more, as in as_filmed_check.ts. */

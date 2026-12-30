@@ -5,7 +5,7 @@ import type { Core } from '../core/index'
 import { lapTime } from '../app/format'
 import { analyzeDetailed, type Analysis } from './index'
 import { median } from './np'
-import { lapsOf } from './unseen'
+import { lapsOf } from './days'
 import type { TrackSeed } from './track'
 
 type Line = [number, number, number, number]
