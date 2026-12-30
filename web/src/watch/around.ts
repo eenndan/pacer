@@ -32,7 +32,7 @@ export async function loadAround(post: LapPost, tell: (a: Around) => void): Prom
 export interface Two { a: LapPost; b: LapPost; against: Against; warp: readonly number[]; corners: readonly Corner[]; compared: Compared; outline: Track['outline'] }
 /** A lap and the one to learn from: the reader's own best where they have one, else the driver just ahead of it, else the one just behind. */
 export async function loadTwo(a: LapPost): Promise<Two | null> {
-  const [{ rows: board }, mine, page] = await Promise.all([boardNear(a.track.id, { vehicleClass: a.vehicleClass }, { first: 2, timeS: a.lapTimeS }), api.myLaps(a.track.id), api.track(a.track.id)])
+  const [{ rows: board }, mine, page] = await Promise.all([boardNear(a.track.id, { vehicleClass: a.vehicleClass }, { first: 2, timeS: a.lapTimeS, bare: true }), api.myLaps(a.track.id), api.track(a.track.id)])
   const own = mine.filter((p) => p.vehicleClass === a.vehicleClass && p.id !== a.id).sort((p, q) => p.lapTimeS - q.lapTimeS)[0]
   const others = board.map((e) => e.post).filter((p) => p.author.id !== a.author.id), ahead = others.filter((p) => p.lapTimeS < a.lapTimeS)
   const other = (a.mine ? null : own) ?? ahead[ahead.length - 1] ?? others[0]

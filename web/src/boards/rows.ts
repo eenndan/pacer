@@ -21,7 +21,9 @@ export interface BoardPage extends Page<Placed> { total: number; slowestS: numbe
 /** A place without its line: `levelS` and `openMs` say of its clock what that would (compare/level.ts). */
 export interface Placed extends Omit<LeaderboardEntry, 'post'> { post: Omit<LapPost, 'trace'> & Kept & Partial<Pick<LapPost, 'trace'>> }
 /** Which places: the first so many, those around a lap time, around a driver's own, the reader's own always; `q`: those of a name instead. A short leaderboard is all there. */
-export interface Near { /** Up to 40. */ first: number; timeS?: number; userId?: string; q?: string }
+export interface Near { /** Up to 40. */ first: number; timeS?: number; userId?: string; q?: string; /** Without their lines, where nothing is drawn of them. */ bare?: boolean }
+/** Of places without lines. */
+export interface BareNear { rows: Placed[]; total: number }
 /** They are in order, with their lines. `total`: how many there are, where more than the first few was asked for. */
 export interface BoardNear { rows: LeaderboardEntry[]; total: number }
 

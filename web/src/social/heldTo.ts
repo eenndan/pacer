@@ -21,11 +21,12 @@ export interface Held {
 
 export async function heldTo(d: Pick<Refs, 'isMine' | 'mine' | 'me' | 'outline'> & { post: Omit<LapPost, 'trace'> }, vs: Ref | null, vsName: string | null): Promise<Held> {
   const { post, isMine } = d, its = api.telemetry(post.id), day = dayOf(post), alike = (p: LapPost) => p.id !== post.id && p.vehicleClass === post.vehicleClass && p.conditions === post.conditions && !p.demo
+  its.catch(() => {})   // waited for below, after others: it may fail before that
   let by: Held['by'] = vs ? { id: vs.id, lapTimeS: vs.lapTimeS, name: vsName!, is: 'chosen' } : null, second: One | null = null, failed = false
   const lost = () => { failed = true; return null }
   if (!vs) {
     const own = d.mine.flatMap((r) => (r.post && alike(r.post) ? [r.post] : [])), mine = isMine ? undefined : own[0]
-    const [board, before] = await Promise.all([boardNear(post.track.id, { vehicleClass: post.vehicleClass, conditions: post.conditions }, { first: 2 }).catch(lost),
+    const [board, before] = await Promise.all([boardNear(post.track.id, { vehicleClass: post.vehicleClass, conditions: post.conditions }, { first: 2, bare: true }).catch(lost),
       isMine ? own : mine || post.source ? [] : api.userLaps(post.author.handle, null, 24, { trackId: post.track.id }).then((p) => p.items.filter(alike), () => [])])
     // Of another day: two shared in one evening are in the order of sharing, and not of driving.
     const top = board?.rows.find((e) => e.post.author.id !== post.author.id)?.post, head = board?.rows[0]?.post, was = before.filter((p) => dayOf(p).at < day.at && dayOf(p).on !== day.on).sort((a, b) => dayOf(b).at - dayOf(a).at)[0], other = mine ?? was

@@ -108,9 +108,9 @@ export function over(c: Ctx, writes = false): Sql {
 export const writes = (path: string): boolean => { const [kind, a = '', b = ''] = path.split('/'), all: Record<string, Record<string, string>> = kind === 'community' ? COMMUNITY : kind === 'more' ? MORE : { [a]: SOCIAL }; return Object.hasOwn(all, a) && Object.hasOwn(all[a]!, kind === 'social' ? a : b) && all[a]![kind === 'social' ? a : b] === 'writes' }
 /** What signing in, looking after the account and leaving need, and to report a problem: they go on when the day is over for whoever asks (limit.ts). */
 export const FREE: ReadonlySet<string> = new Set([...['state', 'sendCode', 'enterCode', 'passkeyChallenge', 'enterPasskey', 'accept', 'refuse', 'sessions', 'endSession', 'takeOut', 'object', 'close', 'comeBack'].map((m) => `more/account/${m}`), 'social/signOut', 'social/me', 'more/notices/about', 'more/notices/tell'])
-/** Of the questions of a minute every twentieth is written down, for all twenty: counted here in between, by each instance for itself, so that one has at most nineteen more a minute with each, of 600 or 1,200, and nobody is turned away before their time. (By
+/** Of the questions of a minute every twentieth is written down, for all twenty: counted here in between, by each instance for itself, so that one has at most nineteen more a minute with each, of 1,200, and nobody is turned away before their time. As many for all who are signed out at one address: Search asks four at each rest of the letters, and with 600 a guest who typed for half a minute was refused (SRV-99.35). (By
  *  chance, as `charge` does it, somebody who asked 514 was taken for 600.) Each was a row written, which costs as much as a thousand read: more than all that the questions themselves read (SRV-99.23). */
-const ASKED_IN = 20, asked = { min: 0, n: new Map<string, number>() }
+const ASKED_IN = 20, ASKS = 1200, asked = { min: 0, n: new Map<string, number>() }
 function isWritten(key: string, min: number): boolean {
   if (asked.min !== min) { asked.min = min; asked.n.clear() }
   const n = (asked.n.get(key) ?? 0) + 1
@@ -119,7 +119,7 @@ function isWritten(key: string, min: number): boolean {
 }
 /** Before each question, and each file that is sent: so many a minute, and whether what came before it today was too dear. `free`: what is about signing in and leaving goes on all the same, a few a minute. */
 export async function admit(c: Ctx, { free = false, writes = false } = {}): Promise<void> {
-  const min = Math.floor(c.now / 6e4), most_ = c.me ? 1200 : 600, key = `ask|${c.who || addressOf(c)}|${min}`, asks = (): Promise<unknown> => c.one(sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most_}`)
+  const min = Math.floor(c.now / 6e4), most_ = ASKS, key = `ask|${c.who || addressOf(c)}|${min}`, asks = (): Promise<unknown> => c.one(sql`SELECT 1 AS n WHERE NOT ${over(c, writes)} AND ${at(key)} < ${most_}`)
   // Where nothing more can be written down, what this instance counted itself still holds.
   if (!(isWritten(key, min) ? await c.one(sql`INSERT INTO limits (key, n, ends_at) SELECT ${key}, ${ASKED_IN}, ${(min + 1) * 6e4} WHERE NOT ${over(c, writes)} ON CONFLICT (key) DO UPDATE SET n = n + ${ASKED_IN} WHERE n < ${most_} RETURNING n`).catch((e: unknown) => { if (isFull(e)) return (asked.n.get(key) ?? 0) < most_ && asks(); throw e }) : await asks())) {
     const k = keys(c), r = (await c.one<{ cost: number; line: number; stored: number }>(sql`SELECT ${over(c)} AS cost, ${over(c, writes)} AS stored, ${at(k.cost.own)} < ${grown(c, ...PERSON)} AS line`))!
@@ -142,9 +142,10 @@ export async function layIn(c: Ctx): Promise<void> {
   if (!(await take(c, [row(s.own, grown(c, ...STORED)), ...(isNew(c) ? [row(s.fresh, STORED_NEW * times)] : []), row(s.all, STORED_ALL * times)]))) throw new SocialError('forbidden', ENOUGH)
   c.taken = n
 }
-/** The dearest there are, in tens of thousands of rows with 20,000 drivers in the store (`scripts/cost.mjs` on `many.mjs --city`): so many of them in one minute, for they hold up everybody else's as well. */
+/** The dearest there are, in tens of thousands of rows with 20,000 drivers in the store (`scripts/cost.mjs` on `many.mjs --city`): so many of them in one minute, for they hold up everybody else's as well.
+ *  What Search asks as one types comes up to 300 times a minute (its `REST`) and counts 2 at the most, or whoever types is refused (SRV-99.35; `try/costs.mjs`). */
 const DEAR: Readonly<Record<string, number>> = {
-  'social/explore': 19, 'more/boards/meet': 9, 'more/boards/found': 10, 'social/trackPages': 9, 'more/boards/pages': 9, 'more/boards/where': 2, 'more/boards/tracks': 1, 'social/search': 9, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 5, 'more/boards/drivers': 5, 'social/rivals': 5, 'social/challenges': 5,
+  'social/explore': 19, 'more/boards/meet': 9, 'more/boards/found': 2, 'social/trackPages': 9, 'more/boards/pages': 9, 'more/boards/where': 2, 'more/boards/tracks': 1, 'social/search': 2, 'more/boards/records': 7, 'social/records': 5, 'more/boards/people': 1, 'more/boards/drivers': 1, 'social/rivals': 5, 'social/challenges': 5,
 }
 const DEAR_A_MINUTE = 600, DEAR_A_LINE = 2400
 /** The size of that store: in a smaller one they read less, and count for less. */

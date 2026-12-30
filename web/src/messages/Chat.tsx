@@ -177,18 +177,20 @@ export default function Chat(props: { id: string }) {
       {t && cut === id ? (
         <div class="ms-ask"><p class="k-body"><b>{name}</b> is blocked.</p><div><a class="k-btn" href={to.messages()}>All messages</a></div></div>
       ) : t?.request ? (
-        <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button>{one ? <button type="button" class="k-btn" aria-haspopup="dialog" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, after), (x) => toast(lineOf(x), { bad: true })) }}>Block…</button> : null}<button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
+        <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() }, sorry)}>Delete</button>{one ? <button type="button" class="k-btn" aria-haspopup="dialog" onClick={(e) => { const from = e.currentTarget; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, after), (x) => toast(lineOf(x), { bad: true })) }}>Block…</button> : null}<button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true).catch(sorry)}>Accept</button></div></div>
       ) : t?.people.length && t.people.every(byFile) ? (
         <div class="ms-ask"><p class="k-body"><b>{and(t.people.map((u) => u.name))}</b> came in a lap file. Nothing written here reached them.</p><div><button type="button" class="k-btn primary" onClick={(e) => { const from = e.currentTarget; void import('../friends/SendFriend').then((m) => m.sendMine(from, t.people[0]!)).catch((x) => toast(lineOf(x), { bad: true })) }}>Send my lap as a file</button></div></div>
       ) : t ? <Composer key={id} from={from} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
     </section>
   )
 }
+/** What was pressed was not done. */
+const sorry = (e: unknown): void => { toast(lineOf(e), { bad: true }) }
 const Back = () => <a class="k-icon-btn ms-back" href={to.messages()} aria-label="All conversations"><Icon name="arrow-left" /></a>
 /** The driver against me: their page of two drivers. */
 function Against(props: { with: User }) {
   const [me, set] = useState<User | null>(null)
-  useEffect(() => { void whoReads().then((r) => set(r.me)) }, [])
+  useEffect(() => { void whoReads().then((r) => set(r.me), () => {}) }, [])
   return me ? <a class="k-icon-btn" href={to.versus(me.handle, props.with.handle)} aria-label={`You against ${props.with.name}`} title={`You against ${props.with.name}`}><Icon name="square-split-horizontal" /></a> : null
 }
 function Named({ t, close }: { t: Thread; close: () => void }) {
@@ -217,8 +219,8 @@ function menu(t: Thread, again: (blocked: boolean) => void): Promise<void> {
     </>}
     {one ? null : t.people.map((u) => <SheetRow key={u.id} icon={<Faces people={[u]} size={44} />} title={u.name} line={`@${u.handle}`} href={to.user(u.handle)} />)}
     {one && !byFile(one) ? <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: one.handle }), (x) => toast(lineOf(x), { bad: true })), 220) }} /> : null}
-    <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted')) }} />
+    <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted'), sorry) }} />
     {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, (blocked) => { close(); again(blocked) })) }} /> : null}
-    <SheetRow icon={<Icon name="trash" />} title={one ? 'Delete conversation' : 'Leave conversation'} line="It is back when somebody writes in it" onClick={() => { close(); void leaveThread(t.id).then(() => { location.hash = to.messages(); toast(one ? 'Deleted' : 'Left') }) }} />
+    <SheetRow icon={<Icon name="trash" />} title={one ? 'Delete conversation' : 'Leave conversation'} line="It is back when somebody writes in it" onClick={() => { close(); void leaveThread(t.id).then(() => { location.hash = to.messages(); toast(one ? 'Deleted' : 'Left') }, sorry) }} />
   </>)
 }
