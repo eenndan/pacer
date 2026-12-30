@@ -1,5 +1,6 @@
 // What a request has: who asks, when, and the way to the database. Passed on, never kept in a module: an isolate answers many at once.
 import { SocialError, type User } from '../../web/src/social/contracts'
+import { nowOf, zoneOf } from './clock'
 import { kindOf, told } from './log'
 import { isFull, Sql, sql } from './sql'
 
@@ -47,7 +48,9 @@ const OWN = /^\s*(INSERT|UPDATE)(?! (OR IGNORE )?INTO (finds|parts|corner_scores
 
 export class Ctx {
   /** One moment for the whole request, epoch ms. */
-  readonly now = Date.now()
+  readonly now: number
+  /** Minutes from the world's clock to the reader's (clock.ts); null: not said. */
+  readonly zone: number | null
   /** Somebody staff has shut out, or who did not accept a new version of the texts, and who showed just now who they are: signed in for nothing but taking everything out and closing (domains/account.ts). */
   shut: Ctx | null = null
   /** The browser keeps the cookie of a session that is no more: it was signed out from elsewhere, for a browser forgets it when its time is up. */
@@ -56,7 +59,7 @@ export class Ctx {
   readonly told = new Set<string>()
   /** The same, where it is of a moment before this one, by which it could not be found again (hears.ts `toldNow`). */
   readonly surely = new Set<string>()
-  constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null, private readonly laid: (q: Sql) => Sql = (q) => q) {}
+  constructor(readonly env: Env, readonly me: Me | null, readonly req: Request, private readonly exec: Pick<ExecutionContext, 'waitUntil'>, readonly session: string | null = null, private readonly laid: (q: Sql) => Sql = (q) => q) { this.now = nowOf(env, req); this.zone = zoneOf(req) }
   /** The same moment as somebody else would have it: for what they may still see (domains/people/reports.ts). Nothing is answered by it, but to one who looks at their own page as others see it: `laid` is what each statement is made into then (look.ts). */
   as(me: Me | null, laid?: (q: Sql) => Sql): Ctx { return new Ctx(this.env, me, this.req, this.exec, null, laid) }
   /** What somebody was asked as cost, to whoever asked. */

@@ -6,7 +6,7 @@ import { collection } from '../community/store'
 import type { LapPost, SharedLap, User } from '../social/contracts'
 import type { Talk } from '../talk/clock'
 import { dropSounds, mute, putSound, soundOf } from '../talk/keep'
-import { faceOf } from './faces'
+import { dayNow, faceOf } from './faces'
 import { EXCHANGE_MAX, PEOPLE_MAX, bounded, merged, samePerson, voiced, type Exchange, type Turn } from './exchange'
 import { renamed, type Letter, type LetterAnalysis, type Person } from './letter'
 import { beside, type KeptLetter } from './letters'
@@ -61,7 +61,7 @@ export async function takeTalk(ref: string, lap: SharedLap, letter: Letter, laps
       if (o) return { ...o.t, by: seat(people, o.by) }
       const said = t.analysis && saidHere(t.analysis, laps), post = t.lap === undefined ? undefined : laps[t.lap]?.id
       if (said?.talk && quiet.has(t.id)) said.talk = mute(said.talk)
-      return { id: t.id, by: t.by < 0 ? mine : seats[t.by]!, at: Math.min(t.at, Date.now()), note: t.note, ...(post ? { lap: post } : {}), ...(said ? { analysis: said } : {}), ...(t.more ? { more: t.more } : {}) }
+      return { id: t.id, by: t.by < 0 ? mine : seats[t.by]!, at: Math.min(t.at, Math.max(Date.now(), dayNow())) /* the day it is here has its midnight in London still to come, east of there */, note: t.note, ...(post ? { lap: post } : {}), ...(said ? { analysis: said } : {}), ...(t.more ? { more: t.more } : {}) }
     })
     const all = merged(was?.turns ?? [], turns).slice(-TURNS_KEPT), k = { id, by: r.id, at: Date.now(), talk: x.id, people, turns: all }
     return people.length > PEOPLE_KEPT ? only(k, (_, i) => i === mine || seats.includes(i) || all.some((t) => t.by === i)) : k

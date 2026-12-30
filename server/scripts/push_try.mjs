@@ -68,6 +68,8 @@ try {
     await ann.ask('social/joinClub', club.id); await ann.ask('social/seen', Date.now())
     const told = async () => out.push((await ann.ask(`${P}what`))?.title)
     await bad_.ask('more/clubs/tell', club.id, { text: 'x', on: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10) }); await told()
+    const evening = async (hour, zone) => (await (await ann.go(`/api/${P}what`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Now': String((Math.floor(Date.now() / 864e5) + 4) * 864e5 + hour * 36e5), 'X-Zone': String(zone) }, body: '{}' })).json()).value?.title, at_ = [await evening(0.5, -480), await evening(0.5, 60)]
+    ok('rung after midnight, it asks who comes where that evening is still to come, and not where it is over', /: do you come on /.test(at_[0]) && at_[1] === `Sunday 24/7 ${run}: something new`, at_)
     ok('a club one is in is named', out[0]?.startsWith(`Sunday 24/7 ${run}: do you come on `), out)
     await bad_.ask('social/editClub', club.id, { name: `${evil} ${run}` }); await told()
     ok('not by a name it took after one had joined', out[1]?.startsWith('A club of yours: do you come on '), out)

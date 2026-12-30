@@ -1,6 +1,7 @@
 // "Send to a friend" (WEB-229, after WEB-115's lap file): one file with my lap, whatever stands beside it, a note, and an analysis if there is one.
 // What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
 // nothing: the system's own share sheet, or a file to be sent any way one likes.
+import { dayNow } from './faces'
 import { focusBack } from '../kit/back'
 import { lapLevel, ownLevel } from '../compare/level'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -55,7 +56,7 @@ export interface ToSend {
   /** The talk it goes on with; none: the last one about these laps. */
   talk?: KeptTalk
 }
-const DAY_MS = 864e5, TYPE = 'application/x-pacerlap'
+const TYPE = 'application/x-pacerlap'
 const mb = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`)
 /** The day the recording's own clock says, where it has one. */
 async function dayOf(id: string): Promise<string | null> {
@@ -103,7 +104,7 @@ function Send(props: ToSend & { me: User; /** They have these laps. */ had: read
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
+        const sharedAt = dayNow(), { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
         const beside = (both && other) || said ? [await plain(vs!, sharedAt, weight)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
         const carried = await Promise.all(theirs.map((p) => plain(p, sharedAt, false))), ids = [post.id, ...(beside.length ? [vs!.id] : []), ...theirs.map((p) => p.id)], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
         const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: person } : {}), others: [...beside, ...carried, ...(await Promise.all(more.map((l) => l.make(sharedAt, weight))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
