@@ -66,6 +66,7 @@ const CHECKS = {
   friends: [tsx, 'src/friends/check.ts'],
   clubs: [tsx, 'src/clubs/check.ts'],
   race: [tsx, 'src/clubs/race_check.ts'],
+  first: [tsx, 'src/clubs/first_corner_check.ts'],
   talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   begin: [tsx, 'src/watch/begin_check.ts'],

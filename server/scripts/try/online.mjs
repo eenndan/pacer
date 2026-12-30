@@ -32,7 +32,7 @@ ok('its lap is gone: the page stops sending', await amy.fails('not-found', 'soci
 const answer = await amy.go('/api/social/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
 ok('no cache keeps an answer', /no-store/.test(answer.headers.get('cache-control') ?? ''))
 const sw = await (await fetch(`${BASE}/sw.js`)).text()
-ok('the service worker has the page, and no answer or video in its list', sw.includes('assets/') && !/["'`]\/?(api|media)\/[^"'`]/.test(sw))
+ok('the service worker has the page, and no answer or video in its list', sw.includes('assets/') && !/["'`]\/?(api|media)\/[^"'`]/.test(sw.replace("'api/more/push/what'", '')))   // what a notice is about it asks itself, and keeps nowhere (SRV-99.37)
 await amy.ask('social/signOut')
 ok('signed out, an act asks for the sign-in again', await amy.fails('signed-out', 'social/like', given.id, true))
 await bob.ask('social/removeAll')

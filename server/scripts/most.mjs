@@ -22,7 +22,7 @@ const may = (had, kind) => Math.round(had * 1.2 + (kind === 'wrote' ? 6 : 60))
 /** So many more are shut out, and all of them are read no more often than that by all the questions together: before SRV-99 it was 782 times. */
 const OUT = 1000, READ_OUT = 230
 /** Questions no page asks as it opens, by why. */
-const NOT = { 'staff alone': /^more\/staff\//, 'a file, one\'s account, what one takes along': /^(social\/exportPost$|more\/(account|undo|requests|notices)\/)/ }
+const NOT = { 'a device where Pacer is closed, and the switch for it': /^more\/push\//, 'staff alone': /^more\/staff\//, 'a file, one\'s account, what one takes along': /^(social\/exportPost$|more\/(account|undo|requests|notices)\/)/ }
 const top = (v) => Math.max(...Object.values(v).map((n) => +n || 0))
 /** What only some have: a lap of their own, a review that waits, a day. */
 const only = async (me, who) => { const l = async (p, ...a) => { const r = await me.raw(p, ...a); return r.value?.items ?? r.value ?? [] }, [mine] = who ? await l('social/userLaps', who) : [], [review] = await l('community/reviews/reviews', 'open'), [day] = await l('community/days/days', Array.from({ length: 31 }, (_, i) => new Date().setUTCHours(0, 0, 0, 0) - (29 - i) * 864e5)); return { ...(mine ? { mine: mine.id } : {}), ...(review ? { review: review.id } : {}), ...(day ? { day: day.id } : {}) } }

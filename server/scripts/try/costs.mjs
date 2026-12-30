@@ -1,4 +1,5 @@
 // What an account of its first days may have, and what one person and one line may cost in a day (SRV-98, src/limit.ts). The days are filled in this machine's own store; what a flood costs in truth: scripts/flood.mjs.
+import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { BASE, as, cron, done, ok, sampleDrive, unbroken } from '../client.mjs'
 
@@ -62,7 +63,8 @@ await db(`INSERT INTO users (id, handle, name, avatar_seed, created_at) WITH REC
 // By chance, in steps of a quarter of a million (SRV-99.32): of so many the sum is what they cost (limit.ts: a row written as a thousand read, a request as 300), a fifth more or less; asked for until some twenty-five of them are written down, twice and half of it is far outside.
 let cost = 0, read = 0
 // What one may ask in a minute is not what is looked at here, and it is counted by the store's size: after a long round of tries (from some 420 MB on) these searches were too many of them.
-const calm = () => db(`DELETE FROM limits WHERE key LIKE 'dear|${id}|%' OR key LIKE 'dear-line|${ip}|%'`)
+// In a small one too, once the clean-up has folded those names: a search reads 4,400 rows then and not 30,000, and it takes 1,360 of them, where a minute has 600 dear ones and 1,200 of any kind.
+const calm = () => db(`DELETE FROM limits WHERE key LIKE 'ask|${id}|%' OR key LIKE 'dear|${id}|%' OR key LIKE 'dear-line|${ip}|%'`)
 while (read < 6e6 && await calm()) for (const r of await Promise.all(Array.from({ length: 8 }, () => amy.go('/api/social/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"0":"ost"}' })))) { if (!r.ok) throw new Error(`a search is ${r.status}: ${await r.text()}`); const [rows, wrote] = JSON.parse(r.headers.get('x-cost')).reduce((n, x) => [n[0] + x[0], n[1] + x[1]], [0, 0]); read += rows + 1000 * Math.min(wrote, 100) + 300 }
 for (let i = 0; i < 20 && (cost = await has(`cost|${id}`) - before) < read / 2; i++) await new Promise((r) => setTimeout(r, 100))
 ok(`questions that read much are counted by what they cost (${(cost / 1e6).toFixed(1)} of ${(read / 1e6).toFixed(1)} million)`, cost > read / 2 && cost < read * 2 && (await has(`cost-new|${ip}`)) >= cost && (await has(`cost-all|${ip}`)) >= cost)
@@ -136,6 +138,12 @@ await minute(`dear|${qid}`, 600)
 const none_ = [await code(quick, 'social/recordBook'), await code(quick, 'social/explore'), await code(quick, 'social/recordBook', theirs.track.id), await code(quick, 'social/feed')].join()
 await minute(`dear|${qid}`, 500)
 ok('of the dearest questions there is an end in a minute, and of one track’s book and the feed none', none_ === 'unavailable,unavailable,ok,ok' && (await code(quick, 'social/recordBook')) === 'ok')
+// Where one types, Search asks four questions at each rest of the letters: at a store of 20,000 drivers seven names typed in 16 s were refused, and guests after half a minute by the other count (SRV-99.35).
+const here = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), REST = +/const REST = (\d+)/.exec(here('../../../web/src/social/Search.tsx'))[1], limits = here('../../src/limit.ts'), most = +/const DEAR_A_MINUTE = (\d+)/.exec(limits)[1], any = +/, ASKS = (\d+)/.exec(limits)[1]
+const AT_ONCE = 4, counts = ['more/boards/found', 'social/search', 'more/boards/people', 'more/boards/drivers'].map((p) => [p, +new RegExp(`'${p}': (\\d+)`).exec(limits)?.[1]])
+ok(`whoever types in Search without a rest for a whole minute is not refused, in a full store either (${counts.map((x) => x.join(' ')).join(', ')})`, REST > 0 && counts.every(([, n]) => n * (6e4 / REST) <= most) && AT_ONCE * (6e4 / REST) <= any)
+const typist = await there(undefined, `${far}.77`); await minute(`ask|${far}.77`, 1100)
+ok('and guests at one address have as many of any kind as somebody signed in', (await code(typist, 'social/feed')) === 'ok')
 const some = await there('cost_r', `${far}.4`), sold = await there('cost_v', `${far}.4`)
 await years((await sold.ask('social/me')).id, 30); await minute(`dear-line|${far}.4`, 2400)
 ok('new accounts on one line have so many together, and who was there before has their own', (await code(some, 'social/recordBook')) === 'unavailable' && (await code(sold, 'social/recordBook')) === 'ok')

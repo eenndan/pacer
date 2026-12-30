@@ -26,6 +26,7 @@ import { failed, Failed, Heading, lineOf, plural, useAsync } from '../src/social
 import { dropRace, fetchRace, forget, onKept, put, letType, sayMe, seen, sends, unwritten, type Seen } from './raceKeep'
 import { timeText } from './raceText'
 import { who } from './seen'
+import { Quicker } from './quicker'
 import { ask } from './wire'
 import '../src/boards/board.css'
 import '../src/clubs/clubs.css'
@@ -319,6 +320,8 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
           {single.map((t) => { const d = r.drivers.find((x) => x.id === t.driver)!; const cut = !!t.struck && t.struck.at > sinceOf(r)!; return <li key={`${t.driver} ${t.heat} ${t.ms}`}>Heat {t.heat}, kart {kartAt(r, d, t.heat)}{d.name ? `, ${d.name}` : ''}: {cut ? <><s class="tnum">{timeText(t.ms)}</s> struck out, {t.struck!.why}</> : <><b class="tnum">{timeText(t.ms)}</b> {t.back ? 'counts again' : 'put in'}</>} <span class="k-meta">{byWhom(r, cut || t.back ? t.cut : t.by) ? `${byWhom(r, cut || t.back ? t.cut : t.by)}, ` : ''}{whenText(changedAt(t))}</span></li> })}{r.out ? <li>{plural(r.out.n, 'driver')} taken out: whoever stood behind moved up. Who stood where before is not known any more <span class="k-meta">{whenText(r.out.at)}</span></li> : null}</ul>
         {r.mine ? <><button type="button" class="k-btn" onClick={() => void tellIt(r).catch(oops)}><Icon name="paper-plane-tilt" size={18} />Tell the club what changed</button><p class="k-meta">Nobody is told by itself. What went out as text before is still as it was: send it again.</p></> : null}</section> : null}
       {!own && !r.may ? <Which r={r} done={say} /> : null}
+      {/* Asked by four of four between two heats, and answered nowhere (SRV-101). */}
+      {!r.may ? <Quicker club={r.club} /> : null}
       {rows.length ? <section aria-labelledby="rd-r">
         <div class="bd-top"><h2 id="rd-r">{alone ? (r.final ? 'Result' : 'Result so far') : r.final ? 'The day' : 'The day so far'}</h2><span class="k-meta">{alone ? (r.heats.length > 1 ? `Heat ${heats[0]} alone` : 'By the quickest lap') : `Places in heat ${heats.join(' + ')}, added up`}</span></div>
         <ol class="rd-rows">{rows.map((x) => <Row key={x.d.id} d={x.d} me={me} place={x.place} open={open} says={alone ? tookText(alone, x.d.id) : `${x.sum} in all: ${x.places.map((p, i) => (p ? `${nth(p)} in heat ${heats[i]}` : `no time in heat ${heats[i]}, counts ${x.counts[i]}`)).join(', ')}`} also={kartsOf(r, x.d) === x.d.kart ? [] : [`kart ${kartsOf(r, x.d)}`]}>{alone ? <Took all={alone} id={x.d.id} /> : <><b class="tnum">{x.sum}</b><span class="k-meta tnum">{sumText(x)}</span></>}</Row>)}</ol>

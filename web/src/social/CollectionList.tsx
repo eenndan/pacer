@@ -13,8 +13,8 @@ export const CollectionCard = (props: { of: Collection; by?: boolean }) => (
 )
 export const NewCollection = () => <button type="button" class="col-card" onClick={() => openCollectionForm({ onDone: (c) => (location.hash = to.collection(c.id)) })}><span class="col-cover n0"><Icon name="plus" size={28} /></span><b>New collection</b></button>
 
-/** Everyone's in a row, or those with `q` in them. `first`: the first page, where that is there already. */
+/** Everyone's in a row, or those with `q` in them; more of them once one has gone along it: under the row all pages came one after another, to a phone that shows two (SRV-99.38). `first`: the first page, where that is there already. */
 export function Shelf(props: { id: string; class?: string; head?: string; q?: string; first?: ShelfPage; others?: boolean }) {
   const { q = '', first } = props, all = usePages(`shelf ${q}`, async (at) => (!at && first) || shelf(q, at), (c: Collection) => c.id), list = all.data?.items.filter((c) => !props.others || !c.mine) ?? []
-  return list.length ? <section class={props.class} aria-labelledby={props.id}><h2 class={props.head} id={props.id}>Collections</h2><div class="col-shelf">{list.map((c) => <CollectionCard key={c.id} of={c} by />)}</div><Rest of={all} /></section> : null
+  return list.length ? <section class={props.class} aria-labelledby={props.id}><h2 class={props.head} id={props.id}>Collections</h2><div class="col-shelf">{list.map((c) => <CollectionCard key={c.id} of={c} by />)}<Rest of={all} /></div></section> : null
 }

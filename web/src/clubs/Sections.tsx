@@ -46,7 +46,7 @@ function DayCard(props: { club: string; day: Day }) {
 }
 export function Days({ h, days, title = 'Track days' }: { h: Here; days: Day[]; title?: string }) {
   const [all, more] = useState(false), ever = groundsOf(h).find((w) => w.drivers > 1)
-  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day' }, (close) => <DayForm h={h} close={close} />)) }
+  const plan = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void asMe(from, () => openSheet({ title: 'New track day', typed: true }, (close) => <DayForm h={h} close={close} />)) }
   return (
     <section aria-labelledby="cl-days">
       <div class="bd-top"><h2 id="cl-days">{title}</h2>{h.club.member ? <button type="button" class="k-btn small" onClick={plan}><Icon name="plus" size={18} />New day</button> : null}</div>

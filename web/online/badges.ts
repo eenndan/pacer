@@ -15,7 +15,9 @@ const kept = collection<{ id: string; off: string[] }>('badge-off')
 export const BADGES = ['badge-off', 'analyses', 'reviews', 'sets'] as const
 export const SHOWN = 6
 interface Said { regularAt: string[]; noted: number; tried: { lap: string; at: number; corners: (number | { n: number; at: number })[] }[] }
-const or = <T,>(p: Promise<T>, none: T): Promise<T> => p.catch(() => none)
+/** So many parts could not be had since the page began: what was found without them is not kept (news.ts). */
+export const missed = { n: 0 }
+const or = <T,>(p: Promise<T>, none: T): Promise<T> => p.catch(() => { missed.n++; return none })
 
 /** A corner the reader marked on somebody's lap, and was quicker through since: their best lap after the mark against their best before it. */
 async function learned(own: readonly LapPost[], tried: Said['tried']): Promise<About['learned']> {

@@ -133,7 +133,7 @@ export default function FriendTalk(props: { id: string }) {
 }
 /** Asked for and not there yet, or never: the first answer says which. */
 function Missing({ id }: { id: string }) {
-  const [gone, set] = useState(false)
-  useEffect(() => { let on = true; void talk(id).then((k) => { if (on && !k) set(true) }); return () => { on = false } }, [id])
-  return gone ? <NotHere title="This talk isn't here" label="Friends' laps" href="#/friends" /> : <div class="k-page ft" aria-busy="true"><Skeleton h={48} w="60%" /><Skeleton ratio="16 / 9" radius={18} /></div>
+  const [gone, set] = useState(false), [lost, lose] = useState<string | null>(null), [turn, anew] = useState(0)
+  useEffect(() => { let on = true; lose(null); void talk(id).then((k) => { if (on && !k) set(true) }, (e) => { if (on) lose(lineOf(e)) }); return () => { on = false } }, [id, turn])
+  return lost ? <Failed line={lost} retry={() => anew(turn + 1)} /> : gone ? <NotHere title="This talk isn't here" label="Friends' laps" href="#/friends" /> : <div class="k-page ft" aria-busy="true"><Skeleton h={48} w="60%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 }
