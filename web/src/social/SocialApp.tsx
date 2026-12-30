@@ -8,6 +8,8 @@ import { breath, type LocalApi } from './localApi'
 import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { sayWhenFull } from './fullField'
+import { clubFirst } from './clubFirst'
+import { ClubName } from './ClubName'
 import { askEarly, askMine, knownLap, mineIs, sooner } from './kept'
 import { onLapLink, stayed, turnPage } from './openLap'
 import { parseRoute, to, type Route } from './routes'
@@ -39,7 +41,7 @@ function page(r: Route) {
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
     case 'clubs': return <Later key="clubs" load={clubs} with={{}} />
-    case 'club': return <Later key={`club ${r.id}`} load={club} with={{ id: r.id, q: r.q }} />
+    case 'club': return <Later key={`club ${r.id}`} load={club} with={{ id: r.id, q: r.q }} hold={<ClubName id={r.id} />} />
     case 'challenges': return <Later key="challenges" load={challenges} with={{}} />
     case 'challenge': return <Later key={`challenge ${r.id}`} load={challenge} with={{ id: r.id, q: r.q }} />
     case 'watch': return <Later key={`watch ${r.id}`} load={watch} with={{ id: r.id }} />
@@ -146,6 +148,10 @@ export function warm(home: boolean): void {
 /** The page of an address: its files, and what it will ask. */
 function ahead(hash: string): void {
   const r = parseRoute(hash), laps = r.page === 'lap' || r.page === 'watch' ? [r.id] : r.page === 'more' && r.path === 'compare' ? r.args : []
+  // Before its files: they are a hundred, and the question stood behind them all.
+  // Not for a part of the page one is on: nobody takes it there, and the next to open the club was given what was before they joined.
+  const on = mounted && parseRoute(location.hash)
+  if (r.page === 'club' && r.id !== 'new' && !(on && on.page === 'club' && on.id === r.id)) sooner(`club ${r.id}`, () => clubFirst(r.id), mounted ? 15_000 : 60_000)
   void (page(r) as { props: { load?: () => Promise<unknown> } } | null)?.props.load?.().catch(() => {})
   for (const id of laps) if (id) askEarly(id)
   // Two laps of a track one stands at: its outline is not a round of its own.
