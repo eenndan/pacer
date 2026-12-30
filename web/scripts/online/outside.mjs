@@ -50,7 +50,7 @@ try {
 
   for (const [n, who] of [['nobody', null], ['who is not in it', far], ['one of its drivers', finn]]) {
     const p = await phone(who), m = p.locator('main.soc'); await p.goto(`${BASE}/#/club/${home.id}`)
-    ok(`${n}: a club at home on a track of its driver's alone is there`, await seen(m, `Yard club ${run}`) && await seen(m, '2 drivers') && (await m.getByText(`Yard ${run}`, { exact: true }).count() > 0) === (who === finn), (await m.innerText()).slice(0, 120)); await shot(p, `yard-${n.replaceAll(' ', '-')}`); await p.context().close()
+    ok(`${n}: a club at home on a track of its driver's alone is there`, await seen(m, `Yard club ${run}`) && await seen(m, '2 drivers') && (who === finn ? await seen(m, `Yard ${run}`) : !await p.waitForTimeout(1500).then(() => m.getByText(`Yard ${run}`, { exact: true }).count())), (await m.innerText()).slice(0, 120)); await shot(p, `yard-${n.replaceAll(' ', '-')}`); await p.context().close()
   }
   // Who runs it, is not in it any more and does not know its track changes its words, in the form.
   const mill = await share(finn, 5, 'public', { name: `Mill ${run}` }), third = await pat.ask('social/makeClub', { name: `Mill club ${run}`, about: 'Old', homeTrackId: mill.track.id }); await finn.ask('social/joinClub', third.id); await pat.ask('social/joinClub', third.id, false); await finn.ask('social/setVisibility', mill.id, 'private')
