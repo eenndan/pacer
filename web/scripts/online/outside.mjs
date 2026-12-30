@@ -50,6 +50,8 @@ try {
 
   for (const [n, who] of [['nobody', null], ['who is not in it', far], ['one of its drivers', finn]]) {
     const p = await phone(who), m = p.locator('main.soc'); await p.goto(`${BASE}/#/club/${home.id}`)
+    // Its name comes first, with drivers and track in one line (social/ClubName.tsx): what is looked for stands on the whole page.
+    await m.locator('.cb-tabs').waitFor()
     ok(`${n}: a club at home on a track of its driver's alone is there`, await seen(m, `Yard club ${run}`) && await seen(m, '2 drivers') && (await m.getByText(`Yard ${run}`, { exact: true }).count() > 0) === (who === finn), (await m.innerText()).slice(0, 120)); await shot(p, `yard-${n.replaceAll(' ', '-')}`); await p.context().close()
   }
   // Who runs it, is not in it any more and does not know its track changes its words, in the form.
