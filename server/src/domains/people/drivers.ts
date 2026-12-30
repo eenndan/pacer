@@ -1,5 +1,4 @@
 // The drivers somebody looks after (SRV-97.9): a list of their own, kept as a tie (`mine`), told to nobody, them included. A block takes it away like a following; closing either account does so by itself.
-import { shift } from '../../clock'
 import { MINE_MAX, type MyBest, type MyDriver, type MyTold } from '../../../../web/src/community/types'
 import type { Conditions, User, VehicleClass } from '../../../../web/src/social/contracts'
 import { mayNot, need, no, type Ctx } from '../../ctx'
@@ -21,7 +20,7 @@ const wordsOf = (t: Said): string => { const all = JSON.parse(t.notes) as { kind
 /** What the reader told each of these last, two corners of every track and class, each once and against the lap it was named for first, and the lap that came of it: driven since where the day is known (half a day off: the day is the driver's own), which is asked here so
  *  that the day itself is not told. And whom they reviewed at all, also where the lap is out of their sight now: of nobody it is said that they never did, who did. */
 async function toldOf(c: Ctx, ids: readonly string[]): Promise<{ by: Map<string, MyTold[]>; ever: Map<string, Record<string, number>> }> {
-  const came = (weather: Sql): Sql => sql`l.author_id = x.who AND l.track_id = x.track AND l.vehicle_class = x.cls AND ${weather} AND l.created_at > x.began AND (l.drove_on IS NULL OR l.drove_on >= date(x.began / 1000 + ${shift(c)}, 'unixepoch')) AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0 AND l.id <> x.lap AND ${seesLap(c)}`
+  const came = (weather: Sql): Sql => sql`l.author_id = x.who AND l.track_id = x.track AND l.vehicle_class = x.cls AND ${weather} AND l.created_at > x.began AND (l.drove_on IS NULL OR l.drove_on >= date(x.began / 1000 - 43200, 'unixepoch')) AND l.gone_at IS NULL AND l.kept_by IS NULL AND l.demo = 0 AND l.id <> x.lap AND ${seesLap(c)}`
   const since = (weather: Sql, what: Sql): Sql => sql`(SELECT ${what} FROM laps l WHERE ${came(weather)} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1)`
   const [all, ever] = await Promise.all([
     c.all<Said>(sql`SELECT x.*, ${since(sql`l.conditions = x.dry`, new Sql('l.id', []))} AS since, ${since(sql`l.conditions <> x.dry`, new Sql('l.conditions', []))} AS other FROM (SELECT y.*, ROW_NUMBER() OVER (PARTITION BY who, track, cls ORDER BY at DESC, id) AS n FROM (SELECT v.id, v.at, v.first, v.notes, v.summary, k.by_id AS who, l.track_id AS track, l.vehicle_class AS cls, FIRST_VALUE(l.id) OVER told AS lap, FIRST_VALUE(l.conditions) OVER told AS dry, FIRST_VALUE(v.at) OVER told AS began,

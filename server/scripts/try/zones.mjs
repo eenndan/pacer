@@ -1,6 +1,6 @@
 // By whose clock a day is over (SRV-99.39, src/clock.ts): asked at 23:30 and at 00:30 of the world's clock by readers in Los Angeles, Berlin and Auckland. In Los Angeles it is the afternoon of a day whose evening is still to
 // come, in Berlin the hour after it, in Auckland the next day's noon. The server is told the time with the question, which it takes on a developer's machine alone.
-import { BASE, as, done, ok, sampleDrive } from '../client.mjs'
+import { BASE, as, done, monthOld, ok, sampleDrive } from '../client.mjs'
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid
 const db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(JSON.stringify(a)); return a.result.at(-1).results.rows }
 const same = (what, a, b) => { const is = JSON.stringify(a) === JSON.stringify(b); ok(what, is); if (!is) console.log('     is ', JSON.stringify(a), '\n     not', JSON.stringify(b)) }
@@ -51,6 +51,26 @@ for (const [i, now] of [LATE, EARLY].entries()) {
   const there = (await boss.ask('social/share', await lapAt(`Three ${run}`))).track.id, four = []
   for (const [i, on] of [day(0), day(0), day(0), day(2)].entries()) { const k = (await boss.ask('social/makeClub', { name: `Three ${i} ${run}`, ...(i < 3 ? { homeTrackId: there } : {}) })).id; await db(`DELETE FROM limits WHERE key LIKE 'club%'`); await boss.ask(`${K}tell`, k, { text: 'x', on, ...(i < 3 ? {} : { trackId: there }) }); four.push(k) }
   same('three clubs whose day is over do not hide the one that is still to come there', (await from(boss, 60, EARLY, `${K}at`, there)).is.clubs.filter((k) => k.days).map((k) => [k.club.id, k.days.map((d) => d.on)]), [[four[3], [day(2)]]])
+}
+
+// ---- what was driven since something was said: by the driver's own clock for them, and for whoever said it, elsewhere, half a day less
+{
+  const [drv, coach] = await people(2, 'd'); await monthOld(drv, coach)
+  const said = D0 + DAY + 18e5, old = await drv.ask('social/share', { ...lapAt(`Since ${run}`), visibility: 'public' }), q = await drv.ask('community/reviews/askReview', { postId: old.id, ask: 'What now?', to: { handles: [(await coach.ask('social/me')).handle] } })
+  await coach.ask('community/reviews/sendReview', q.id, { notes: [{ atM: 50, kind: 'try', text: 'Later' }], first: 1, summary: 'Brake later' })
+  await db(`UPDATE reviews SET at = ${said} WHERE ask_id = '${q.id}'`)
+  const since = async (on) => { const l = await drv.ask('social/share', lapAt(`Since ${run}`)); await db(`UPDATE laps SET created_at = ${said + 36e5}, drove_on = '${on}' WHERE id = '${l.id}'`); const got = []; for (const [p, zone] of [[drv, -480], [coach, 60]]) got.push((await from(p, zone, said + 72e5, 'community/reviews/reviewRequest', q.id)).is?.after?.id === l.id); await db(`UPDATE laps SET gone_at = 1 WHERE id = '${l.id}'`); return got }
+  // Said at 16:30 there; at 01:30 the next day in Berlin.
+  same('driven that evening in Los Angeles: the driver and the coach in Berlin are both told of it', await since(day(0)), [true, true])
+  same('driven the day before: the driver is not, by their own clock', (await since(day(-1)))[0], false)
+}
+
+// ---- a film that is put away: the day is the reader's, as on the lap's page
+{
+  const [fil] = await people(1, 'f'), lap = await fil.ask('social/share', lapAt(`Film ${run}`)), id = (await fil.ask('social/me')).id
+  await db(`INSERT INTO news (user_id, kind, who_id, at, key, data) VALUES ('${id}', 'notice', '${id}', ${LATE - 36e5}, 'film:${lap.id}', '${JSON.stringify({ film: 'small', lap: lap.id, days: 60, at: LATE })}')`)
+  const got = {}, on = (n) => new Date(D0 + n * DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }); for (const [place, zone] of Object.entries(ZONES)) got[place] = /From (\d+ \w+) only/.exec((await from(fil, zone, LATE, 'social/activity')).is.items[0]?.text ?? '')?.[1]
+  same('a film that is put away: from the day it is there', got, { 'Los Angeles': on(0), Berlin: on(1), Auckland: on(1) })
 }
 
 // ---- a regular: on more days than anybody
