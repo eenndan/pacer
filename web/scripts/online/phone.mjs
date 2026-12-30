@@ -11,7 +11,7 @@ const PUSH_KEY = spawnSync(process.execPath, [fileURLToPath(new URL('../../../se
 const maker = createServer((q, r) => { rang.push(q.url); q.resume(); r.writeHead(201).end() })
 await new Promise((yes) => maker.listen(0, '127.0.0.1', yes))
 let bad = 0
-const ok = (what, is, more) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || more === undefined ? '' : `: ${JSON.stringify(more)}`}`) }, until = async (f, n = 60) => { for (let i = 0; i < n; i++) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 250)) } return null }
+const ok = (what, is, more) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || more === undefined ? '' : `: ${JSON.stringify(more)}`}`) }, /** A page that is loaded anew as it is read has no answer yet. */ until = async (f, n = 60) => { for (let i = 0; i < n; i++) { const v = await Promise.resolve(f()).catch((e) => { if (!/Execution context was destroyed/.test(e.message)) throw e }); if (v) return v; await new Promise((r) => setTimeout(r, 250)) } return null }
 process.env.PACER_SERVER = `http://127.0.0.1:${port}`
 const browser = await chromium.launch({ channel: 'chrome' })
 /** As a phone's own browser: `none`: an iPhone's, outside the Home Screen. */
