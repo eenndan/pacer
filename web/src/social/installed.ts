@@ -99,6 +99,9 @@ export function cameBack(away: number, reload = anew): void {
   void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {})   // no line: at a later one
 }
 if ('serviceWorker' in navigator) {
+  // A notice was pressed, with the window open (sw.js).
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ pacerOpen?: string } | null>) => { if (typeof e.data?.pacerOpen === 'string') void launched({ targetURL: e.data.pacerOpen }) })
+  navigator.serviceWorker.startMessages()
   // The first one of all to take charge is this version's own.
   let had = !!navigator.serviceWorker.controller
   navigator.serviceWorker.addEventListener('controllerchange', () => { newer = had; had = true })

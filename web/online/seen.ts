@@ -78,12 +78,18 @@ function begins(id: string): boolean {
   addEventListener('hashchange', () => reload(), { once: true })
   return true
 }
+/** Notices of anybody but `id` go from the screen of this device (sw.js): one that lay there stayed after signing out, with the next person signed in too (SRV-98). As the page begins as well, for one that goes may not get to it. */
+function offScreen(id: string): void {
+  void navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications?.()).then((all) => { for (const n of all ?? []) if (!id || (n.data as { to?: string } | null)?.to !== id) n.close() }).catch(() => {})
+}
+offScreen(read())
 export function setWho(id: string): void {
   const was = read()
   tabOf(id)
   if (was === id) return
   try { if (id) localStorage.setItem(WHO, id); else localStorage.removeItem(WHO) } catch { /* storage off: then nothing is kept either */ }
   void clear()
+  offScreen(id)
   if (begins(id)) for (const f of turned) f(id, was)
 }
 /** How it stands with who is signed in: another text once somebody signed in or out. A question is asked at one, and may be answered at another. */

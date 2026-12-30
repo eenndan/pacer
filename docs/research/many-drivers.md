@@ -547,6 +547,50 @@ those private ones are passed over as before; a stranger's question does not mee
 **The same answers, to the letter** (`server/scripts/same.mjs`): the old code and the new, each on its own copy of the store, in which laps had been hidden, deleted, made private, for followers, of the demo and out of files, 50 drivers shut out, one given 2,000 private laps, and blocks laid both ways, also with those who had said the most. Eight readers: nobody signed in, one with 14,000 followers, two with some hundreds, three with few or none,
 of whom one blocks and is blocked, and one of staff; each once more as a follower and as anybody would see them. 10,302 questions to each, 6,851 with an answer and the rest refused alike, 60,264 laps seen: none was answered otherwise. (The records' history is worked out in the background, and was the same once both had done so.) It was worth asking: the first version answered otherwise "as anybody" for who has blocks, with comments counted that are not to be found. `try/look.mjs` holds that now.
 
+## The five dearest now
+
+SRV-99, 2026-12-29: one more evening with 200 at once on 20,000 drivers, 240 s, after that. In shares of the database's time:
+
+| | share | asked | ms a time | what could be had |
+|---|---|---|---|---|
+| dressing laps, in its three forms | 36 % | 4,421 | 1.7 | done above |
+| who somebody is, by id (`peopleOf`) | 10.8 % | 14,526 | 0.14 | 5 % at the most, if it cost half: SQLite alone takes 0.027 ms, of which 0.015 are for whether their home track may be told |
+| who asks (`whoAsks`) | 4.4 % | 14,461 | 0.06 | nothing: one row |
+| a driver's profile | 2.8 % | 614 | 0.84 | 1 or 2 % |
+| challenges | 2.7 % | 521 | 0.96 | 1 or 2 % |
+
+None has a tenth in it, so none was touched. A half of what is left would come from asking less often, not from asking cheaper.
+
+## What a phone is sent and waits for
+
+SRV-99, 2026-12-29 (`web/scripts/online/sent.mjs`, same store): 1.6 Mb/s down, 300 ms there and back, the page's own files there or not as its browser had them. Bytes of answers as Cloudflare would send them (*worked out*: brotli on this machine). Signed in it is a phone that was here before.
+
+| | questions | KB | was | one after another | last answer |
+|---|---|---|---|---|---|
+| a lap | 25 | 21 | 32 questions, 68 KB | 6 | 4.7 s, was 5.8 |
+| Home | 33 | 67 | 37 questions, 136 KB | 8, the last four in the background | 10.3 s; what is in sight by 4.6 |
+| Explore | 16 | 52 | 25 questions, 107 KB | 4 | 4.5 s, was 5.3 |
+| a lap, signed out | 22 | 19 | 48 KB | 6 | 11.6 s, 3 of them until the page asks at all |
+| Home, signed out | 30 | 60 | 66 KB | 8 | 12.5 s |
+| Explore, signed out | 16 | 53 | 90 KB | 5 | 10.1 s |
+
+The ten asked most or largest on the three together, a time, and how deep:
+
+| question | KB | where, and after how many others |
+|---|---|---|
+| `community/collections/shelf` | 19.8 | Explore, 1 |
+| `community/analyses/analyses` | 10.0 | Home, 1 |
+| `community/duels/duels` | 9.2 | Home, 1 |
+| `more/circle/lapsAt` | 9.0, and 2 each | Home, 1; the small ones late, for corners one lost |
+| `social/feed` | 5.5 | Home and Explore, none |
+| `social/userLaps` | 5.5 | a lap, 2 |
+| `more/boards/near` | 2.5 to 3.2, was 24 to 32 | a lap, 1; Home, 2 |
+| `more/circle/lapsOf` | 1 to 4 | Home, 2 |
+| `social/recordBook` of one track, `social/track` | 1.8 | all three, 1 |
+| `social/post` | 1.0 | a lap, none |
+
+**Taken out, for nothing of it was drawn**: the lines of thirty laps in `near` (three quarters of it); seven questions and 18 KB about badges at each opening, on every page, for the bell; two more pages of collections. *Left*: Home's duels and comparisons are whole lists of which it shows a few; the collections' little pictures are whole lines. A phone that never was here is slow for the page's own files (300 KB), not for its questions.
+
 ## One lap of a well-known driver
 
 SRV-99, 2026-12-27. Since SRV-101 a lap looks at everybody who follows its driver: whoever has a best there that it is the first to beat is told. A driver's first lap at the largest track, two thousandths behind the second (`x-cost`):
