@@ -29,7 +29,7 @@ export function ExportButton({ session, files, autoStart, more }: {
     return () => removeEventListener('pacer:export', on)
   }, [])
 
-  if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge, Safari 17+ or Firefox on a computer</div>
+  if (!canExport()) return <div class="export"><button type="button" class="primary" aria-disabled="true" onClick={() => void import('../kit/toast').then(({ toast }) => toast('Export needs Chrome, Edge, Safari 17+ or Firefox on a computer'), () => {})}>Export</button></div>
   if (!session.laps.some((l) => l.valid)) return null
   const p = job.kind === 'running' ? job.p : null, frac = p && p.total > 0 ? p.done / p.total : 0
   return (

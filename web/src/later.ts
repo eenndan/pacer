@@ -65,6 +65,7 @@ const keep = (slow: boolean): void => { try { if (slow) localStorage.setItem(SLO
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200))
   idle(() => calm(() => {
+    performance.mark('pacer:later')   // from here on nothing of it is the page's (scripts/online/halfway.mjs)
     if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
     // Where a recording is opened, what it needs up to its first page comes on any line: the wait would be after the drop.
     const reads = async (): Promise<unknown> => (/social|home/.test(document.body.className) ? undefined : theApp().then((m) => m.prefetchFirst()).catch(() => {}))

@@ -1998,7 +1998,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.addInitScript(() => { for (const k of ['VideoEncoder', 'VideoDecoder', 'AudioEncoder', 'AudioDecoder', 'VideoFrame']) delete window[k] })
     await step('a recording', async () => {
       expect(await open(page, marked()) === 'laps', 'no laps')
-      await one('.export-line', /^Export needs /)
+      await page.locator('.strip-action .export > .primary').click({ force: true })
+      await one('.k-toast', /^Export needs /)
       await videoPlays(page)
     })
     await step('a sample lap and Watch', async () => {

@@ -119,7 +119,11 @@ export interface Report {
   about?: { id: string; name: string }
   lap?: { id: string; trackName: string; lapTimeS: number }
   text?: string
+  /** What is wrong with it, as whoever reported it wrote (SRV-98): for them and for who decides, never for whose it is. */
+  note?: string
 }
+/** So long, about ten words: one thing to look at. Who has more to say writes a letter. */
+export const NOTE_MAX = 120, NOTE_LONG = `Say why in ${NOTE_MAX} characters at most.`
 
 export interface Track {
   id: string
@@ -976,8 +980,8 @@ export interface SocialApi {
   challengesOf(postId: string): Promise<LapStanding[]>
   /** Whom the user muted and blocked, the last first. */
   hidden(): Promise<Hidden>
-  /** `id`: a handle, or the id of a lap, a comment, a club or a challenge. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
-  report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report>
+  /** `id`: a handle, or the id of a lap, a comment, a club or a challenge. Said again of the same thing, it changes the reason and the note. One's own, or a note longer than `NOTE_MAX`: 'invalid'. */
+  report(kind: ReportKind, id: string, reason: ReportReason, note?: string): Promise<Report>
   /** The user's own, the last first. */
   reports(): Promise<Report[]>
   /** Takes one back; one that is not there is no error. */

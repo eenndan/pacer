@@ -57,7 +57,8 @@ export function circuitOf(legs: readonly Leg[]): Circuit {
 
 /** One recording's true motion: where the kart was along the circuit (metres since the line of the circuit's own start) and when. */
 export interface Driven { circuit: Circuit; t: Float64Array; v: Float64Array; off: Float64Array; laps: number }
-export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number; /** Of each lap, the lap before the first one too, how quick it is as a whole (WEB-319): 1, as the driver is. */ laps?: readonly number[]; /** And how quick through its corners alone, on its tyres: 1. */ tyres?: readonly number[]; /** How far a corner differs from lap to lap: 1, by some 0.05 s. */ wobble?: number; /** How far the line itself does, σ in metres (SRV-34): 0.25. */ roadM?: number }
+export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number; /** Of each lap, the lap before the first one too, how quick it is as a whole (WEB-319): 1, as the driver is. */ laps?: readonly number[]; /** And how quick through its corners alone, on its tyres: 1. */ tyres?: readonly number[]; /** How far a corner differs from lap to lap: 1, by some 0.05 s. */ wobble?: number; /** How far the line itself does, σ in metres (SRV-34): 0.25. */ roadM?: number;
+  /** SRV-103: what is driven: how fast at the most and how it pulls, m/s and m/s²; a kart. */ car?: { topMs: number; pull: number }; /** How much of its grip lap `k` (the lap before the first is 0) has in corner `q`: 1. */ at?: (k: number, q: number) => number; /** Where it comes to a stand, metres along, all laps counted on, and for how long. */ stands?: readonly (readonly [m: number, s: number])[] }
 const smoothLoop = (r: Dice, terms: number) => { const w = Array.from({ length: terms }, () => [r.n(), r.u() * 2 * Math.PI] as const), s = Math.sqrt(terms / 2); return (f: number) => w.reduce((a, [k, p], i) => a + k * Math.sin(2 * Math.PI * (i + 1) * f + p), 0) / s }
 /** Out, in, out: each corner taken with a swing and an apex of this driver's own, metres to the left of the circuit's line. */
 function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
@@ -71,7 +72,7 @@ function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
   }
   return out
 }
-export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, swingM = 0, laps: whole = [], tyres = [], wobble = 1, roadM = 0.25 }: Driver, laps: number): Driven {
+export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, swingM = 0, laps: whole = [], tyres = [], wobble = 1, roadM = 0.25, car = { topMs: 27.8, pull: 4.4 }, at = () => 1, stands = [] }: Driver, laps: number): Driven {
   const r = dice(seed), n = c.bend.length, all = n * (laps + 2), swing = swingOf(c, seed, swingM), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
   const out = Math.min(5, Math.max(3, 3 * roadM)), v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
   for (let k = 0; k < laps + 2; k++) {
@@ -80,15 +81,17 @@ export function driveOf(c: Circuit, seed: number, { pace: usual, brake, lineM, s
     for (let i = 0; i < n; i++) {
       const j = k * n + i, q = c.near[i]!, fade = Math.min(1, i / 40, (n - i) / 40)   // the laps' lines meet, so that a kart does not jump
       off[j] = Math.max(-out, Math.min(out, lineM * own(i / n) + swing[i]! + fade * roadM * wob(i / n)))
-      v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * (pace * (tyres[k] ?? 1)) ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
+      v[j] = Math.min(car.topMs * pace, Math.sqrt((1.6 * G * grip[q]! * at(k, q) * form * (pace * (tyres[k] ?? 1)) ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
       stop[j] = 1.15 * G * firm[q]! * brake
     }
   }
   off[all] = off[all - 1]!; v[all] = v[all - 1]!
-  for (let i = 0; i < all; i++) { const pace = usual * (whole[Math.floor(i / n)] ?? 1); step[i] = Math.hypot((1 - c.bend[i % n]! * off[i]!) * DS, off[i + 1]! - off[i]!); v[i + 1] = Math.min(v[i + 1]!, Math.sqrt(v[i]! ** 2 + 2 * 4.4 * pace * Math.max(0, 1 - (v[i]! / (28.5 * pace)) ** 2) * step[i]!)) }
+  const waits = new Map(stands.map(([m, s]) => [Math.round(m / DS), s]))
+  for (const j of waits.keys()) v[j] = 0.2
+  for (let i = 0; i < all; i++) { const pace = usual * (whole[Math.floor(i / n)] ?? 1); step[i] = Math.hypot((1 - c.bend[i % n]! * off[i]!) * DS, off[i + 1]! - off[i]!); v[i + 1] = Math.min(v[i + 1]!, Math.sqrt(v[i]! ** 2 + 2 * car.pull * pace * Math.max(0, 1 - (v[i]! / ((car.topMs + 0.7) * pace)) ** 2) * step[i]!)) }
   for (let i = all - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * stop[i]! * step[i]!))
   const t = new Float64Array(all + 1)
-  for (let i = 0; i < all; i++) t[i + 1] = t[i]! + (2 * step[i]!) / (v[i]! + v[i + 1]!)
+  for (let i = 0; i < all; i++) t[i + 1] = t[i]! + (2 * step[i]!) / (v[i]! + v[i + 1]!) + (waits.get(i) ?? 0)
   return { circuit: c, t, v, off, laps }
 }
 const find = (a: Float64Array, x: number): number => { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m]! <= x) lo = m; else hi = m } return lo }

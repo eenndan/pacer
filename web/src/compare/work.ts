@@ -176,7 +176,7 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     const { d, v, elapsed } = of[i]!, c = lapChannels(d, v, elapsed, theta, cornerWindows(ca, i, d[d.length - 1]!))
     return c ? [[i, c]] : []
   }))
-  const brakes = new Map(brakeOnsetRows({ dropout: new Set(), offLine: new Map(), best: ref, corners: ca, clean: ids, arrays: (i) => of[i]!,
+  const brakes = new Map(brakeOnsetRows({ dropout: new Set(), offLine: new Map(), best: ref, corners: ca, clean: ids, all: ids, changes: [], kinds: [], dim: null, arrays: (i) => of[i]!,
     cols: () => { throw new Error('no columns') } }, { thetaB: theta, laps: channels }))
   const places = laps.map((l, i) => { const p = projectOnLap(f.list.flatMap((c) => [c.enter, c.apex, c.exit]), f.total, l.lengthM, f.on[i]!); return f.list.map((_, k) => ({ enter: p[3 * k]!, apex: p[3 * k + 1]!, exit: p[3 * k + 2]! })) })
   const slows = new Map<number, Float64Array>(), slowing = (i: number) => slows.get(i) ?? slows.set(i, slowingOf(of[i]!)).get(i)!

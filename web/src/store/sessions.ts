@@ -224,7 +224,7 @@ export async function remember(
     id,
     key: session.key,
     name: session.name,
-    date: first.lastModified,
+    date: Math.min(first.lastModified, Date.now()),   // SRV-103: the camera's clock may be ahead of today
     bytes: session.bytes,
     track: session.track.name,
     ...lapsOf(session),

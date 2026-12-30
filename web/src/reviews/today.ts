@@ -23,7 +23,7 @@ import { againstSaid, becameSaid, dated, daysIn, gapSaid, heldTo, saidThere, typ
 
 export interface Came {
   /** The corner as the track counts it, and on this recording. */ n: number; here: number
-  by: string; /** What was said of that corner last. */ words: string; /** What the driver wrote down for it since, in their own words. */ own?: string; review: string
+  by: string; /** What was said of that corner last. */ words: string; /** What the driver wrote down for it since, in their own words. */ own?: string; review: string; /** The answer among those to that question. */ answer: string
   says: string; /** Of the figure that is said, below 0 quicker; null where none is sure. */ s: number | null; state: State; more: string; /** '' where nothing is held against anything. */ against: string
   /** What one does otherwise there; '' for nothing that GPS can tell. */ did: string
   days: { on: string; says: string; gain: boolean; today: boolean }[]
@@ -74,7 +74,7 @@ export async function cameOf(s: Session, sky: string | undefined, live: () => bo
     // Whether it was done is the first thing one wants to know, also where it was not (two of two): one brakes where one did, if that was what was to be otherwise.
     const did = k && now && kindSaid(words) === 'brake' && !/\bbrake\b/.test(is) && k.laps[0]!.brakeM !== null && k.laps[1]!.brakeM !== null ? `You brake where you did then, as far as GPS can tell.${is ? ` ${is}` : ''}` : is
     return {
-      n: v.first, here, by: v.by.name.split(' ')[0]!, ...(wet ? { ask: wet } : {}), ...(v.changed && v.changed > wall ? { later: true as const } : {}), words, review: q.id, says: now_(old ? `Nothing new: it was ${conditions.toLowerCase()} today` : !held.since.length && held.other ? `Not known yet: it was ${conditions.toLowerCase()} today` : cap(says)), s: v_ && Math.abs(v_.dMs) >= v_.levelMs ? v_.dMs / 1000 : null, state: old ? 'unknown' : state,
+      n: v.first, here, by: v.by.name.split(' ')[0]!, ...(wet ? { ask: wet } : {}), ...(v.changed && v.changed > wall ? { later: true as const } : {}), words, review: q.id, answer: v.id, says: now_(old ? `Nothing new: it was ${conditions.toLowerCase()} today` : !held.since.length && held.other ? `Not known yet: it was ${conditions.toLowerCase()} today` : cap(says)), s: v_ && Math.abs(v_.dMs) >= v_.levelMs ? v_.dMs / 1000 : null, state: old ? 'unknown' : state,
       more: now_([!held.since.length && held.other ? `It was said of a ${began.q.lap.conditions.toLowerCase()} lap, and is not held against one of other weather.` : '', old ? `Until then: ${says}. ${held_}` : ran && !now ? 'By your quickest lap today, which is of another run.' : '', turned(rows), more].filter(Boolean).join(' ')),
       against: old ? '' : now_(held_),
       did,  days: rows.map((r) => ({ on: r.today ? now_('Today').replace(/^On /, '') : r.on, says: gapSaid(r), gain: r.dMs <= -r.levelMs, today: r.today })),

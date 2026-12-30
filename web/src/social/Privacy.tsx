@@ -61,7 +61,7 @@ function Reported(props: { list: Report[]; off: (r: Report) => void }) {
         <ul class="soc-people">
           {props.list.map((r) => (
             <li key={r.id}>
-              <p><b>{whatOf(r)}</b>{r.lap ? <span class="note tnum"> {lapTime(r.lap.lapTimeS)} at {r.lap.trackName}</span> : null}{r.text ? <> “{r.text}”</> : null}<br /><span class="note">{r.reason} · {day(r.at)}</span></p>
+              <p><b>{whatOf(r)}</b>{r.lap ? <span class="note tnum"> {lapTime(r.lap.lapTimeS)} at {r.lap.trackName}</span> : null}{r.text ? <> “{r.text}”</> : null}<br /><span class="note">{r.reason} · {day(r.at)}{r.note ? <><br /><bdi>{r.note}</bdi></> : null}</span></p>
               <button type="button" class="k-btn small" aria-label={`Undo the report of ${r.about?.name ?? r.who?.name ?? ONE(r)}`} onClick={() => props.off(r)}>Undo</button>
             </li>
           ))}

@@ -41,7 +41,7 @@ const SOCIAL = {
   profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody', compare: 'followers', messages: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
   track: { id: 'track:u-track', track: { id: 'u-track', name: 'Bowl', country: 'Czechia', lengthM: line.lengthM, outline: line.x.map((x, i): [number, number] => [x, line.y[i]!]) }, by: ME },
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
-  report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
+  report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', note: 'Sells tyres', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
   goal: { id: `goal:${goal.id}`, goal }, club: { id: 'club:c', club }, member: { id: 'member:c', spans }, challenge: { id: 'challenge:h', challenge },
   saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' }, circuit: { id: 'circuit:Our field', circuit }, focus,
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'), hide: mark('hide:club:c'),
