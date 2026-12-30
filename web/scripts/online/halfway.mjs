@@ -126,7 +126,10 @@ try {
       return r.continue()
     })
     await page.goto(`${BASE}/${at}`)
-    const there = await until(async () => again, 40_000)
+    let there = await until(async () => again, 16_000)
+    // Under a film that runs Watch is not made anew: then it comes with the laps after these, as one gets there.
+    for (let i = 0; !there && what === 'Watch' && i < 12; i++) { await page.keyboard.press('ArrowDown'); there = await until(async () => again, 1500) }
+    there ||= await until(async () => again, 10_000)
     if (!there) bad++
     console.log(`${there ? 'ok  ' : 'FAIL'} a question of ${what}'s list that had no answer is asked again once the line is back${cut ? '' : ' (it was not asked at all)'}`)
     await ctx.close()
