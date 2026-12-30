@@ -1,0 +1,7 @@
+/* One corner for who begins (SRV-101): read in the pit lane, in a minute. */
+.fc { display: flex; flex-direction: column; gap: var(--s5); font-size: 15px; line-height: 21px; } .fc p { margin: 0; } .fc section { display: flex; flex-direction: column; gap: var(--s2); }
+.fc h3 { margin: 0; font-size: 17px; line-height: 24px; } .fc-one { font-size: 17px; line-height: 24px; } .fc ol { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: 0 0 0 var(--s5); font-size: 17px; line-height: 24px; }
+.fc-map.kg-map { margin-inline: 0; border-radius: var(--r-l); aspect-ratio: 4 / 3; max-height: 44vh; }
+.fc-pin { position: absolute; left: 0; top: 0; padding: 0 8px; border-radius: 13px; background: #2a2a31; color: #f5f5f7; font-size: 13px; line-height: 26px; font-weight: 650; white-space: nowrap; } .fc-pin.on { background: #fff; color: #0b0b0d; font-size: 15px; line-height: 30px; border-radius: 15px; }
+.fc-way { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.fc-pin.n { min-width: 24px; padding: 0 4px; text-align: center; } .fc-pin.on { z-index: 1; }
