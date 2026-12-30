@@ -16,7 +16,7 @@ import { Failed, type Loaded } from './ui'
 
 const MANY = 10, SHOWN = 7
 const speeds = (p: Pass): string => `${kmh(p.entry)} in · ${kmh(p.min)} slowest · ${kmh(p.exit)} out`
-const brakes = (p: Pass): string => (p.brakeM === null ? 'no braking' : `starts to brake ${metres(p.brakeM)} before the apex`)
+const brakes = (p: Pass): string => (p.brakeM === null ? 'no braking' : `starts to brake ~${metres(p.brakeM)} before the apex`)
 
 export function Driven(props: {
   post: LapPost; /** What it is held against (heldTo.ts). */ got: Loaded<Held | null>
@@ -57,7 +57,7 @@ export function Driven(props: {
                   <i /><i>In</i><i>Slowest</i><i>Out</i><i>Time, s</i><i>Brakes</i>
                   {[['This lap', r.a, a] as const, ...(by ? [[by.name === 'you' ? 'You' : by.name, r.b, answer.laps[1]!.lap] as const] : [])].map(([who, p, l]) => <><b>{who}</b><b>{kmh(p.entry)}</b><b>{kmh(p.min)}</b><b>{kmh(p.exit)}</b><b>{(atFraction(l.t, r.exit) - atFraction(l.t, r.enter)).toFixed(2)}</b><b>{p.brakeM === null ? '–' : metres(p.brakeM)}</b></>)}
                 </span> : null}
-                <span class={`dr-fig ${props.narrow ? 'soc-sr' : ''}`}><span>This lap: {speeds(r.a)} {U.speed}</span>{by ? <span>{by.name === 'you' ? 'You' : by.name}: {speeds(r.b)}</span> : null}<span>{timeOf(r)} in the corner, {brakes(r.a)}{by ? `; ${by.name === 'you' ? 'you' : by.name}: ${r.a.brakeM === null && r.b.brakeM === null ? 'neither' : r.b.brakeM === null ? 'no braking' : r.a.brakeM !== null && metres(r.a.brakeM) === metres(r.b.brakeM) ? 'the same' : metres(r.b.brakeM)}` : ''}</span></span>
+                <span class={`dr-fig ${props.narrow ? 'soc-sr' : ''}`}><span>This lap: {speeds(r.a)} {U.speed}</span>{by ? <span>{by.name === 'you' ? 'You' : by.name}: {speeds(r.b)}</span> : null}<span>{timeOf(r)} in the corner, {brakes(r.a)}{by ? `; ${by.name === 'you' ? 'you' : by.name}: ${r.a.brakeM === null && r.b.brakeM === null ? 'neither' : r.b.brakeM === null ? 'no braking' : r.a.brakeM !== null && metres(r.a.brakeM) === metres(r.b.brakeM) ? 'the same' : `~${metres(r.b.brakeM)}`}` : ''}</span></span>
               </button>
               <button type="button" class="k-icon-btn dr-say" aria-label={`Comment on C${r.n}`} title="Comment on this corner" onClick={() => props.onComment(r)}><Icon name="chat-circle" size={20} /></button>
             </li>

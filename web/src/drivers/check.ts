@@ -3,8 +3,11 @@ import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { across, againstSaid, becameSaid, dated, daysIn, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
+import { type Draft, laid } from '../reviews/laid'
 import type { LapPost } from '../social/contracts'
-import { beginsAt, cornersAt, namedAll, topOf } from '../reviews/facts'
+import { beginsAt, cornersAt, factsIn, namedAll, topOf } from '../reviews/facts'
+import { nearer } from '../compare/say'
+import type { CornerRow } from '../social/learn'
 import { keepLines } from '../compare/apart'
 import { type DayLap, daySaid, daysOf, firstAlike, lastSaid, sinceSaid, wayOf } from '../social/came'
 import { behindSaid, placesOf, rowsAt } from './words'
@@ -98,6 +101,9 @@ const b_ = (kind: string, mine: boolean, who: string, at_ = 1, sample = false): 
 same([does([], 0), does([b_('ask', false, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'a')], 0), does([b_('ask', true, 'a'), b_('ask', true, 'b'), b_('review', false, 'a')], 2)], [false, false, false, false], 'who asks, or is asked by one friend, looks after nobody')
 same([does([b_('review', true, 'a')], 0), does([b_('ask', false, 'a'), b_('ask', false, 'b')], 0), does([], 3), does([b_('review', true, 'a', 1, true)], 0)], [true, true, true, false], 'who reviewed, was asked by two, or held others against each other does; of the sample none')
 same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review', true, 'c', 3), b_('duel', true, 'd')]).map((u) => u.id), ['c', 'b', 'a'], 'those reviewed first')
+// SRV-97.36: of one measurement, 39.36 m and 31.81 m before the apex, Compare said 7 m and the review 8.
+{ const p = (brakeM: number) => ({ entry: 30, min: 20, exit: 25, brakeM }), r = { n: 5, enter: .5, apex: .55, exit: .6, left: true, turnDeg: 90, dMs: 300, levelMs: 100, a: p(39.36), b: p(31.81), is: { brakeM: 7.55, entry: 0, min: 0, exit: 0 } } as CornerRow
+  same([factsIn(r)[1]!.text, nearer(r.a.brakeM, r.b.brakeM)], ['Brakes ~7 m earlier', 7], 'one brake point against another is one figure, in the review and in Compare') }
 // SRV-97.33: whom a coach looks at first
 {
   const NOW = new Date(2026, 5, 20, 21).getTime(), l = (id: string, day: number, s: number, hour = 12) => lap(id, s, day, 'Dry', hour), d = (id: string, laps: DayLap[], more: object = {}): MyDriver => ({ ...driver(id, best('q', laps)), ...more }) as MyDriver, at = (day: number, hour: number) => new Date(2026, 5, day, hour).getTime(), of = (x: MyDriver) => { const n = nowOf(x, 'q Senior', NOW); return [n.lap, n.due] }
@@ -108,5 +114,11 @@ same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review'
   const t = (x: Partial<Told>) => headOf({ waits: false, state: 'unknown', ...x } as Told).word
   same([t({ waits: true }), t({ state: 'moved' }), t({ state: 'none' }), t({ state: 'worse' }), t({ state: 'unsure' }), t({})], ['No lap since', 'Helped', 'No gain', 'No gain', 'Not known yet', 'Not known yet'], 'one word for what came of it')
 }
+{ // What was written before the kept words had been read (SRV-97.38).
+  const n = (key: string, text = key) => ({ key, kind: 'try' as const, atM: Number(key.slice(1)), corner: 1, text }), of = (k: Draft, m: Partial<Draft>, base: ReturnType<typeof n>[] = []) => { const d = laid(k, m, base); return [d.notes.map((x) => x.text).join(' '), d.summary, d.writing, d.chosen] }, b1 = n('b1'), b2 = n('b2')
+  same([of({ notes: [n('y5')], summary: 'Kept.', writing: 'half', chosen: 2 }, { notes: [n('x7')], writing: '' }), of({ notes: [], summary: 'Kept.', writing: 'half' }, { summary: 'New.', writing: 'other' }), of({ notes: [], summary: '', writing: 'half a' }, { writing: 'half a word' })],
+    [['y5 x7', 'Kept.', 'half', 2], ['', 'Kept. New.', 'half other', undefined], ['', '', 'half a word', undefined]], 'nothing of either is lost')
+  same([of({ notes: [n('b1', 'mended'), b2, n('y5')], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2, n('y5')], summary: '' }, { notes: [b2] }, [b1, b2])[0], of({ notes: [b2], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2], summary: '' }, { notes: [n('b1', 'anew'), b2] }, [b1, b2])[0]],
+    ['mended b2 y5 x7', 'b2 y5', 'b2 x7', 'anew b2'], 'a review that was sent and is put right') }
 if (bad) process.exit(1)
 console.log('ok   one\'s own drivers, and where a review begins')
