@@ -1,7 +1,7 @@
 // The server on somebody's own machine is brought up to date while a browser has the old app open (SRV-102): node scripts/online/updates.mjs <the commit that ran before> [--keep]
 // A checkout at that commit runs its own server; Ann has a recording kept here, half a comment, half a message, choices, a film half way up and a comment nobody answered. Then as docs/DEPLOY.md, section 7 says: stopped,
 // the newer version taken, `npm run update`, started, the tab still open, then loaded anew twice; and all the way back. In a temporary folder, with a browser and a port of its own; of this checkout only what is committed.
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { mp4 } from '../../../server/scripts/files.mjs'
@@ -15,7 +15,7 @@ const { dir, theirs, BASE, git, start, stop, npm, built, films, pull, end, log }
 let browser = null
 try {
   await start()
-  const first = built()
+  const files_ = () => readdirSync(join(theirs, 'web/dist-online/assets')), first = built(), was_ = new Set(files_())
 
   browser = await chromium.launchPersistentContext(join(dir, 'browser'), { channel: 'chrome', headless: true, viewport: { width: 1280, height: 900 }, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost', '--autoplay-policy=no-user-gesture-required'] })
   const errors = [], page = await browser.newPage()
@@ -65,7 +65,7 @@ try {
   pull()
   ok('`npm run update` brings it up to date', npm() === 0)
   await start()
-  const second = built()
+  const second = built(); for (const f of files_()) was_.delete(f)   // what is left is the older version's alone
   ok('another page is built', second !== first)
 
   // ---- the tab that was open all the while
@@ -131,7 +131,10 @@ try {
   git(theirs, 'switch', '-q', 'mine')
   ok('and `npm run update` does it again', npm() === 0)
   await start(); await anew(second, 'new app'); await holds('again in the new one'); await go(`#/lap/${his.id}`); ok('and half a comment came through all of it', await half())
-  ok('no error in any page, no file that was not there', !errors.length, errors.slice(0, 8).join('\n     '))
+  // Before SRV-102 a page asked for news by itself, and nobody caught it where the server stopped at that moment: the older app may still do so, and can't be mended any more. That one error, out of a file that only it has, is named and not counted.
+  const theirs_ = (e) => /The server doesn't answer/.test(e) && was_.has(/\/assets\/([\w.-]+\.js)/.exec(e)?.[1]), mine_ = errors.filter((e) => !theirs_(e))
+  if (errors.length > mine_.length) console.log(`     the older app, with its server stopped, did not catch that nobody answers: ${errors.length - mine_.length} times`)
+  ok('no error in any page, no file that was not there', !mine_.length, mine_.slice(0, 8).join('\n     '))
 } catch (e) { bad++; console.log(`FAIL ${e.stack}\n${log().slice(-1500)}`) } finally {
   await browser?.close().catch(() => {}); await end()
 }

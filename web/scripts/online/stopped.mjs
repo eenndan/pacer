@@ -62,8 +62,8 @@ try {
     await page.getByRole('button', { name: /^More about/ }).filter({ visible: true }).first().click(); await page.getByRole('button', { name: /^Challenge to a duel/ }).click()
     const sheet = page.getByRole('dialog', { name: 'New duel' }), again = sheet.getByRole('button', { name: 'Try again' }), there = sheet.getByRole('heading', { name: 'Where' })
     await (ALL ? again.or(there) : again).first().waitFor({ timeout: 40_000 }); if (await there.count()) return null
-    // It asks by itself too as the line is back, and then the button may go from under the press: what counts is that it comes.
-    return async () => { await again.click({ timeout: 5000 }).catch(() => {}); await there.waitFor({ timeout: 15_000 }) }
+    // Once the line is back a page may ask again by itself (online/instead.mjs), and the button goes from under the press: either way brings it.
+    return async () => { await Promise.race([again.click({ timeout: 15_000 }).catch(() => {}), there.waitFor({ timeout: 15_000 })]); await there.waitFor({ timeout: 15_000 }) }
   }])
   console.log(`     ${pages.length} pages, ${todo.length} times stopped`)
   const seen = new Map()
