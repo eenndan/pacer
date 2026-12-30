@@ -28,7 +28,8 @@ async function tale({ page, go, on, step }, as, pair) {
     expect(figures.some((v) => found.some((r) => same(v, r.ms))), `${where} has another figure than the list (${found.map((r) => `${r.name} ${r.ms} ms`)}): "${t}"`)
     return found
   }
-  const [top] = holds('the line over the films', await film.innerText())
+  // On a phone it says what to do there, by the corner alone: the figure is that of its row, and says that it is lost (SRV-104.52).
+  const line = flat(await film.innerText()), does = /^(?:In|Out of) (C\d+): .* 0\.\d\d s lost$/.exec(line)?.[1], [top] = holds('the line over the films', does ? line.replace(does, rows.find((r) => r.name.split(' ')[0] === does)?.name ?? does) : line)
   expect(!/and out of it/.test(all), 'a corner with its way out has a second name')
 
   step(`${pair}: the clocks, while the films run and where they stand`)

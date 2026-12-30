@@ -21,7 +21,7 @@ export interface Corner {
   /** What it measured over the laps of one recording (analysis/focus.ts). */
   base?: Item
 }
-export interface Card { id: string; by: string; at: number; name: string; trackId?: string; corners: Corner[] }
+export interface Card { id: string; by: string; at: number; name: string; trackId?: string; /** Where a track that nobody named lies, to some 100 m: each has a card of its own (SRV-104.51). */ home?: [lat: number, lon: number]; corners: Corner[] }
 export const CARDS = 'session-cards', WORDS = 280
 /** Cut between two words, and it says that it is. */
 export const short = (words: string): string => (words.length > WORDS ? `${words.slice(0, WORDS - 1).replace(/\s+\S*$/, '')}…` : words)
@@ -59,8 +59,9 @@ export async function allCards(by: string): Promise<Card[]> {
   await settle()
   return [...held.values(), ...(await cards.list())].filter((c) => c.by === by && c.corners.length).sort((a, b) => b.at - a.at)
 }
+export type Of = Pick<Card, 'id' | 'by' | 'name' | 'trackId' | 'home'>
 /** In one step with the reading of it. `f` answers with the corners there are to be, null for no change; what it throws undoes it. */
-export async function edit(of: Pick<Card, 'id' | 'by' | 'name' | 'trackId'>, f: (was: Corner[]) => Corner[] | null): Promise<void> {
+export async function edit(of: Of, f: (was: Corner[]) => Corner[] | null): Promise<void> {
   const to = (was: Card | undefined): Card | undefined => {
     const corners = f(was?.corners ?? [])
     return !corners || JSON.stringify(corners) === JSON.stringify(was?.corners ?? []) ? was : corners.length ? { ...was, ...of, at: Date.now(), corners } : undefined
@@ -71,7 +72,7 @@ export async function edit(of: Pick<Card, 'id' | 'by' | 'name' | 'trackId'>, f: 
   else held.delete(of.id)
   touch(CARDS)
 }
-const named = ({ id, by, name, trackId }: Card) => ({ id, by, name, ...(trackId ? { trackId } : {}) })
+export const named = ({ corners: _, at: __, ...of }: Card): Of => of
 export const drop = (c: Card, id: string): Promise<void> => edit(named(c), (was) => was.filter((x) => x.id !== id))
 /** At its place among the others again. */
 export const putBack = (c: Card, x: Corner): Promise<void> => edit(named(c), (was) => (was.length >= MAX_ITEMS || was.some((o) => o.id === x.id) ? null : [...was.slice(0, c.corners.indexOf(x)), x, ...was.slice(c.corners.indexOf(x))]))
