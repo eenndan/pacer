@@ -23,6 +23,8 @@ interface Clock { readonly now: number; readonly zone: number | null }
 const iso = (ms: number): string => new Date(ms).toISOString()
 /** The day before which a day is over for the reader. The last place where it is still yesterday is twelve hours behind. */
 export const today = (c: Clock): string => iso(c.now + (c.zone ?? -720) * MIN).slice(0, 10)
+/** What to add to a moment, in seconds, so that its date is the one the reader had then; half a day less where that is not known: rather a lap of the day before too many than one of that day left out. */
+export const shift = (c: Clock): number => (c.zone ?? -720) * 60
 /** `on`, and `at` if it has a time ('09:30'): not over yet. */
 export const stillOn = (c: Clock, on: string, at: string | null): boolean => (c.zone === null || !at ? on >= today(c) : `${on}T${at}` > iso(c.now + c.zone * MIN - AFTER).slice(0, 16))
 /** The same of two columns. `on` is compared by itself too, so that an index on it serves. */

@@ -28,6 +28,7 @@ const CHECKS = {
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
+  zones: [tsx, 'src/days/zones_check.ts'],
   told: [tsx, 'src/analyses/told_check.ts'],
   names: [tsx, 'src/compare/names_check.ts'],
   tale: [tsx, 'src/compare/tale_check.ts'],

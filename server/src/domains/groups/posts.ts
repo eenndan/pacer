@@ -36,9 +36,9 @@ const COMES = of('CASE WHEN a.on_date IS p.on_date OR a.on_date IS NULL THEN a.y
 interface Row { id: string; club_id: string; by_id: string; at: number; changed_at: number | null; track_id: string | null; text: string; on_date: string | null; at_time: string | null; attach: string | null; t_id: string | null; t_name: string | null }
 const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(sql`SELECT p.id, p.club_id, p.by_id, p.at, p.changed_at, p.track_id, p.text, p.on_date, p.at_time, p.attach, t.id AS t_id, t.name AS t_name FROM club_posts p LEFT JOIN tracks t ON t.id = p.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))
   WHERE ${and(where, readsPost(c))} ORDER BY p.at DESC, p.id DESC LIMIT ${most}`)
-/** The days at that track that the reader's clubs told them of, from yesterday on by the clock of nobody, for whose day it is still today; one that names no track is where the club is at home. */
+/** The days at that track that the reader's clubs told them of, that are not over for them; one that names no track is where the club is at home. */
 export const daysAt = (c: Ctx, track: string): Promise<{ club_id: string; on_date: string; at_time: string | null }[]> => c.all(sql`SELECT p.club_id, p.on_date, p.at_time FROM club_members i CROSS JOIN club_posts p ON p.club_id = i.club_id JOIN clubs k ON k.id = p.club_id
-  WHERE i.user_id = ${c.who} AND i.left_at IS NULL AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)} AND COALESCE(p.track_id, k.home_track_id) = ${track} AND ${readsPost(c)} ORDER BY p.on_date, p.at_time LIMIT 30`)
+  WHERE i.user_id = ${c.who} AND i.left_at IS NULL AND ${stillOnIn(c, of('p.on_date'), of('p.at_time'))} AND COALESCE(p.track_id, k.home_track_id) = ${track} AND ${readsPost(c)} ORDER BY p.on_date, p.at_time LIMIT 30`)
 /** The words of somebody the reader muted are left out; that they come is not. */
 const wordsOf = (c: Ctx): Sql => sql`CASE WHEN a.user_id IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}) THEN '' ELSE a.text END`
 /** `said`: whether they come, as they put it, to `on_date` at `at_time`. */

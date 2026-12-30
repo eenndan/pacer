@@ -1,4 +1,5 @@
 // Reviews: a question about a lap of one's own, and the answers to it (web/src/community/api/reviews.ts).
+import { shift } from '../../clock'
 import { NOTE_MAX, type Review, type ReviewNote, type ReviewRequest } from '../../../../web/src/community/types'
 import { CORNERS_MAX, SocialError, type Page } from '../../../../web/src/social/contracts'
 import type { Talk } from '../../../../web/src/talk/clock'
@@ -31,7 +32,7 @@ async function dress(c: Ctx, all: readonly Row[]): Promise<ReviewRequest[]> {
   // Driven since, where that is known, and not only shared since (half a day off: the day is the driver's own). The quickest since, in the same weather: the first one after was six seconds slower, in the wet, and stood there as what the advice had done (SRV-97.8).
   const [marks, after] = await Promise.all([
     told.length ? c.all<{ of_id: string; by_id: string }>(sql`SELECT of_id, by_id FROM marks WHERE what IN ('note-done', 'review-helped') AND of_id IN ${list(told.flatMap((v) => [v.id, ...v.notes.map((n) => n.id)]))} AND by_id IN ${list(new Set(all.map((k) => k.by_id)))}`) : [],
-    firsts.length ? c.all<{ id: string; lap: string | null }>(sql`SELECT j.value ->> 'id' AS id, (SELECT l.id FROM laps l WHERE l.author_id = j.value ->> 'by' AND l.track_id = j.value ->> 'track' AND l.vehicle_class = j.value ->> 'cls' AND l.conditions = j.value ->> 'dry' AND l.created_at > j.value ->> 'at' AND (l.drove_on IS NULL OR l.drove_on >= date(j.value ->> 'at' / 1000 - 43200, 'unixepoch')) AND ${ranks()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS lap FROM json_each(${JSON.stringify(firsts)}) j`) : [],
+    firsts.length ? c.all<{ id: string; lap: string | null }>(sql`SELECT j.value ->> 'id' AS id, (SELECT l.id FROM laps l WHERE l.author_id = j.value ->> 'by' AND l.track_id = j.value ->> 'track' AND l.vehicle_class = j.value ->> 'cls' AND l.conditions = j.value ->> 'dry' AND l.created_at > j.value ->> 'at' AND (l.drove_on IS NULL OR l.drove_on >= date(j.value ->> 'at' / 1000 + ${shift(c)}, 'unixepoch')) AND ${ranks()} ORDER BY l.lap_time_s, l.created_at, l.id LIMIT 1) AS lap FROM json_each(${JSON.stringify(firsts)}) j`) : [],
   ])
   const done = new Set(marks.map((m) => `${m.by_id} ${m.of_id}`)), then = await refs(c, after.flatMap((a) => a.lap ?? []))
   return all.flatMap((k): ReviewRequest[] => {

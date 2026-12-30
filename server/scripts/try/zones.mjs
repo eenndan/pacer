@@ -17,12 +17,12 @@ const made = async (name, ...days) => { const club = (await boss.ask('social/mak
 const eve = await made('Evening', { on: day(0), at: '19:00' }, { on: day(3) }), whole = await made('Whole', { on: day(0) }, { on: day(3) })
 await ann.ask('social/joinClub', eve.club); await ann.ask('social/joinClub', whole.club)
 const each = async (all, f) => { const out = []; for (const x of all) out.push(await f(x)); return out }, again = async (zone, now) => { await db(`UPDATE club_posts SET asked_again_at = NULL WHERE id = '${whole.posts[0]}'`); return (await from(boss, zone, now, `${K}remind`, whole.posts[0])).no ?? 'reminded' }
-const no = 'There is no answer to wait for.'
+const given = await sampleDrive(), lapAt = (name) => ({ track: { name }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: 'x', visibility: 'public' }), no = 'There is no answer to wait for.'
 for (const [when, now] of [['23:30', LATE], ['00:30', EARLY]]) for (const [name, k] of [['at seven', eve], ['without a time', whole]]) {
   const got = {}; for (const [place, zone] of Object.entries(ZONES)) { await db(`UPDATE club_posts SET asked_again_at = NULL WHERE id = '${k.posts[0]}'`); got[place] = (await from(boss, zone, now, `${K}remind`, k.posts[0])).no ?? 'reminded' }
   same(`${when}, a day ${name}: they can be reminded where it is still to come, and nowhere else`, got, { 'Los Angeles': 'reminded', Berlin: no, Auckland: no })
 }
-same('and say that they come', (await from(ann, -480, EARLY, `${K}answer`, eve.posts[0], { yes: true })).is?.day.yes, 1)
+same('and say that they come, as they could before', (await from(ann, -480, EARLY, `${K}answer`, eve.posts[0], { yes: true })).is?.day.yes, 1)
 same('who does not say where they are: it is not over while it is on anywhere', await each([EARLY, D0 + 1.5 * DAY - 6e4, D0 + 1.5 * DAY + 6e4], (now) => again(null, now)), ['reminded', 'reminded', no])
 
 // ---- who joins then
@@ -46,9 +46,16 @@ for (const [i, now] of [LATE, EARLY].entries()) {
   same(`${i ? '00:30' : '23:30'}: a closed account is there until its last day is over in Los Angeles too, and has its fourteen`, [ends >= over, ends - now >= 14 * DAY, ends - now < 15.5 * DAY], [true, true, true])
 }
 
+// ---- three clubs whose day at a track is over do not hide the one that is still to come there
+{
+  const there = (await boss.ask('social/share', await lapAt(`Three ${run}`))).track.id, four = []
+  for (const [i, on] of [day(0), day(0), day(0), day(2)].entries()) { const k = (await boss.ask('social/makeClub', { name: `Three ${i} ${run}`, ...(i < 3 ? { homeTrackId: there } : {}) })).id; await db(`DELETE FROM limits WHERE key LIKE 'club%'`); await boss.ask(`${K}tell`, k, { text: 'x', on, ...(i < 3 ? {} : { trackId: there }) }); four.push(k) }
+  same('three clubs whose day is over do not hide the one that is still to come there', (await from(boss, 60, EARLY, `${K}at`, there)).is.clubs.filter((k) => k.days).map((k) => [k.club.id, k.days.map((d) => d.on)]), [[four[3], [day(2)]]])
+}
+
 // ---- a regular: on more days than anybody
 {
-  const [reg] = await people(1, 'r'), given = await sampleDrive(), draft = (n) => ({ track: { name: `Zone ${run}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: `${n}`, visibility: 'public' })
+  const [reg] = await people(1, 'r'), draft = (n) => ({ ...lapAt(`Zone ${run}`), caption: `${n}` })
   const a = await reg.ask('social/share', draft(0)), b = await reg.ask('social/share', draft(1)), mid = Math.floor(Date.now() / DAY) * DAY
   await db(`UPDATE laps SET created_at = ${mid - 18e5} WHERE id = '${a.id}'`); await db(`UPDATE laps SET created_at = ${mid + 18e5} WHERE id = '${b.id}'`)
   const got = {}; for (const [place, zone] of Object.entries({ ...ZONES, London: 0 })) got[place] = (await from(reg, zone, Date.now(), 'more/circle/badges', `zone_r0_${run}`)).is.regularAt.length
