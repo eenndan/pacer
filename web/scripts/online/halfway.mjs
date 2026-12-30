@@ -101,12 +101,21 @@ try {
     for (const r of held) await r.continue().catch(() => {})
     await ctx.unroute(/\/assets\/Clubs-[^/]*\.js/)
     const there = await until(async () => await page.locator('main h1').filter({ hasText: /clubs/i }).isVisible() && !(await page.getByText('Still waiting').count()), 12_000)
+    // And the next one that hangs says so too: the first wait was ended twice, as its file came and as its page was left.
+    const late = []
+    await page.evaluate(() => { location.hash = '#/' }); await page.locator('.fd-feed').waitFor(); await wait(500)
+    await ctx.route(/\/assets\/Challenges-[^/]*\.js/, (r) => void late.push(r))
+    await page.evaluate(() => { location.hash = '#/challenges' })
+    const next = await until(async () => late.length && await page.getByText('The server is slow. Still waiting').isVisible(), 9500)
+    for (const r of late) await r.continue().catch(() => {})
+    if (!next) bad++
+    console.log(`${next ? 'ok  ' : 'FAIL'} and so does the next page whose file hangs${late.length ? '' : ' (the file was not asked for)'}`)
     if (!says || !there) bad++
     console.log(`${says && there ? 'ok  ' : 'FAIL'} a page whose own file hangs says so, and no more once it is there${says ? '' : ': it says nothing'}${there ? '' : ': it is not there, or says it still'}${held.length ? '' : ' (the file was not asked for)'}`)
     await ctx.close()
   }
-  // One question of Explore's list has no answer: the rest was shown and kept, and shown again once the line was back, and that question was never asked again (10 of its 57 words never came, SRV-96).
-  if (!asked || asked === '--all') {
+  // One question of Explore's list has no answer: the rest was shown and kept, and shown again once the line was back, and that question was never asked again (10 of its 57 words never came, SRV-96). Watch has the same list.
+  for (const [what, at] of !asked || asked === '--all' ? [['Explore', '#/explore'], ['Watch', '#/watch']] : []) {
     const { ctx, page } = await open(state)
     let dead = false, cut = false, again = 0
     await ctx.route('**/api/**', (r) => {
@@ -116,10 +125,10 @@ try {
       if (near) again++
       return r.continue()
     })
-    await page.goto(`${BASE}/#/explore`)
+    await page.goto(`${BASE}/${at}`)
     const there = await until(async () => again, 40_000)
     if (!there) bad++
-    console.log(`${there ? 'ok  ' : 'FAIL'} a question of Explore's list that had no answer is asked again once the line is back${cut ? '' : ' (it was not asked at all)'}`)
+    console.log(`${there ? 'ok  ' : 'FAIL'} a question of ${what}'s list that had no answer is asked again once the line is back${cut ? '' : ' (it was not asked at all)'}`)
     await ctx.close()
   }
   // Who reads, and their own laps, is not answered as Compare asks for it: it said so in a line of its own, with "Try again", and that stood there though the line was back (39 of its 44 words, SRV-96).
