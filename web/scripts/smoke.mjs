@@ -170,11 +170,19 @@ async function run(name) {
   const watched = (p) => {
     cared(p)
     p.setDefaultTimeout(20_000)
-    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
+    // With when it was: a file that did not come to a page on its way out is another matter than one that a page in use went without, and the log told neither
+    // (`review-words-stay` in Firefox, SRV-94).
+    let moved = -Infinity
+    const blame = (said, now = Date.now()) => {
+      if (wrong.some((w) => w.startsWith(said))) return
+      const at = `${said} [${mine.at ? `${mine.at}: ` : ''}${moved > 0 ? `${s(now - moved)} after it was last loaded` : 'before it was loaded'}`, i = wrong.push(`${at}]`) - 1
+      if (p.isClosed()) wrong[i] = `${at}, and closed by then]`
+      else p.once('close', () => { if (Date.now() - now < 2000) wrong[i] = `${at}, and ${s(Date.now() - now)} before it was closed]` })
+    }
+    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || blame(`page error: ${e.message}`))
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
     // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
-    let moved = -Infinity
     p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
     p.on('console', (m) => {
       if (m.type() !== 'error') return
@@ -182,8 +190,8 @@ async function run(name) {
       // WebKit says so of a <video> let go while it was reading its file (SRV-68). A picture that is missing is a walk's to see.
       if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request|NS_BINDING_ABORTED.*chrome:\/\/juggler\//, webkit: /Cache API operation failed: Context is stopped/ }[engine]
-      if (!cut?.test(said)) return void wrong.push(said)
-      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
+      if (!cut?.test(said)) return void blame(said)
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) blame(said, now); ok() }, 1000)))
     })
   }
   // A browser of somebody's own: nothing in one is in another.
