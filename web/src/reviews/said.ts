@@ -17,7 +17,7 @@ export function askSaid(): Promise<void> {
     const of = (await reviews('mine')).items.flatMap((q) => q.reviews.filter((v) => !v.sample && !who.muted(v.by.id)).map((v) => ({ q, v, at: v.changed ?? v.at }))).sort((a, b) => b.at - a.at), x = of[0]
     await lasts.change('said', (was) => { const now: Last | undefined = x && { id: 'said', at: x.at, n: x.v.first, by: x.v.by.name.split(' ')[0]!, says: wordsOf(x.v), tone: 'even', against: '', track: x.q.lap.track.name, review: x.q.id }; return JSON.stringify(now) === JSON.stringify(was) ? was : now })
     // One that was taken back, or is of somebody the reader hears no more, is gone from here too. One further back than these is asked for by itself.
-    const l = await lasts.get('last'); const is = (v: { id: string }): boolean => !l?.answer || v.id === l.answer; if (l && !of.some((y) => y.q.id === l.review && is(y.v))) { const q = await reviewRequest(l.review).catch((e: { code?: string }) => (e.code === 'not-found' ? null : undefined)); if (q === null || (q && !q.reviews.some((v) => is(v) && !who.muted(v.by.id)))) await lasts.change('last', () => undefined) }
+    const l = await lasts.get('last'); const is = (v: { id: string; by: { name: string } }): boolean => (l?.answer ? v.id === l.answer : v.by.name.split(' ')[0] === l?.by);   /* kept before the answer was: by whom */ if (l && !of.some((y) => y.q.id === l.review && is(y.v))) { const q = await reviewRequest(l.review).catch((e: { code?: string }) => (e.code === 'not-found' ? null : undefined)); if (q === null || (q && !q.reviews.some((v) => is(v) && !who.muted(v.by.id)))) await lasts.change('last', () => undefined) }
     asked = Date.now()
   })().catch((e) => console.warn('[last]', e)).finally(() => { asks = undefined })
 }

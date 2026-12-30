@@ -129,6 +129,9 @@ await ruth.ask(R('drop'), id); ok('taken away with every name in it', await ruth
   ok('said that it is them it is theirs; said that it is not it is gone from their page', p.items.map((x) => [x.title, !!x.guess].join()).join('|') === 'Own 7,false|Own 5,true|Own 4,true', JSON.stringify(p.items.map((x) => [x.title, x.guess])))
   await put(7, called.hana); await put(6, called.hana); p = await own(); ok('and the same list sent again leaves both as they said', p.items[0].title === 'Own 7' && !p.items[0].guess && !p.items.some((x) => x.title === 'Own 6'))
   await hana.ask(R('me'), `rc-${run}-own-7`, '5', 'bare'); ok('their name taken out it is theirs still', !(await own()).items[0].guess && (await own()).items[0].title === 'Own 7')
+  const card = async (n: number, w = hana) => (await w.ask(R('at'), `rc-${run}-own-${n}`)).drivers[0]; ok('the race itself asks the same, and nobody else reads that it is not sure', (await card(4)).guess === true && !(await card(7)).guess && (await card(4, ruth)).guess === undefined)
+  await put(7, called.hana.toUpperCase()); await put(6, called.hana.toUpperCase()); ok('written in capitals the next time it is as they said, both', !!(await card(7)).user && !(await card(7)).guess && !(await card(6)).user); await put(7, called.hana)
+  await ruth.ask(R('put'), club.id, `rc-${run}-own-3`, [{ k: 'driver', id: '5', kart: '5', name: '', bare: true }]); ok('a name that who runs the club took out makes nobody sure', (await card(3)).guess === true)
   await hana.ask(R('me'), `rc-${run}-own-5`, '5', 'bare'); ok('and to take it out says that it is them', (await own()).items.find((x) => x.title === 'Own 5')?.guess === undefined)
   await hana.ask(S('joinClub'), club.id, false); ok('who left the club has none of it there', (await own()).items.length === 0); await hana.ask(S('joinClub'), club.id)
 }

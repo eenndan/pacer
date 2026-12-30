@@ -311,6 +311,7 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
         <p class="k-meta">The club reads it here. To anybody else it goes as text, with every name, place and time: you choose whom you send it to.{r.drivers.filter((d) => !d.user).length > r.drivers.length / 2 ? ` ${r.drivers.filter((d) => !d.user).length} of these ${r.drivers.length} are not known by an account: the club’s news does not reach them.` : ''}</p>
       </section> : null}
       {mine ? <div class="rd-own"><button type="button" onClick={() => open(own)}><b>You: {nth(mine.place)} of {rows.length}{before?.was ? `, ${nth(before.was)} before it was changed` : ''}</b><span>{alone ? (() => { const x = alone.find((y) => y.d.id === mine.d.id); return x ? `${timeText(x.ms)}${x.ms > alone[0]!.ms ? `, ${timeText(x.ms - alone[0]!.ms)} behind ${named(alone[0]!.d)}` : ''}` : 'No time' })() : heats.map((h, i) => { const t = heatOf(r, h).find((y) => y.d.id === mine.d.id); return `Heat ${h}: ${t ? `${nth(mine.places[i]!)}, ${timeText(t.ms)}` : 'no time'}` }).join(' · ')}</span>{(() => { const came = cameOn(heats.flatMap((h) => { const t = heatOf(r, h).find((y) => y.d.id === mine.d.id); return t ? [{ heat: h, ms: t.ms, is: r.heats[h - 1]! }] : [] })); return came ? <span>{came}</span> : null })()}</button>
+        {own?.guess ? <Guess r={r} d={own} /> : null}
         {said ? <p class="k-meta" role="status">Everybody in the club sees that this is you. On the next race day it says so by itself, if you are written down as “{said}”. Pressed by mistake? Press your places, then “It is not me”.</p> : null}</div> : null}
       {open_.length ? <section class="rd-since" aria-labelledby="rd-n"><h2 id="rd-n">Not settled yet</h2><ul>{open_.map((t) => { const d = r.drivers.find((x) => x.id === t.driver)!; return <li key={`${t.driver} ${t.heat} ${t.ms}`}>Heat {t.heat}, kart {kartAt(r, d, t.heat)}{d.name ? `, ${d.name}` : ''}: <b class="tnum">{timeText(t.ms)}</b> is under protest: {t.doubt}</li> })}</ul><p class="k-meta">{open_.length === 1 ? 'It counts' : 'They count'} until that is decided.{r.may ? ' Press the driver to decide it.' : ''}</p></section> : null}
       {since.length || r.out ? <section class="rd-since" aria-labelledby="rd-s"><h2 id="rd-s">Changed since it was final</h2>
@@ -331,6 +332,11 @@ function Day({ r, act, open, go }: { r: Race; act: Act; open: (d: RaceDriver) =>
 
 /** Said to be somebody else just now: they are not asked at once whether it is them. */
 const notMe = new Set<string>()
+/** Known by a name that was typed, and it may be somebody else of that name: it stood there as "You: 1st" (SRV-98). */
+function Guess({ r, d }: { r: Race; d: RaceDriver }) {
+  const [busy, wait] = useState(false), say = (on: boolean): void => { wait(true); if (!on) notMe.add(`${r.id} ${d.id}`); void sayMe(r.id, d.id, on).catch(oops).finally(() => wait(false)) }
+  return <div class="rd-guess" role="group" aria-label="Is it you?"><span class="k-meta">You are known here by your name alone. Is it you?</span><button type="button" class="k-btn small" disabled={busy} onClick={() => say(true)}>That is me</button><button type="button" class="k-btn small" disabled={busy} onClick={() => say(false)}>It is not me</button></div>
+}
 /** Somebody who drove, had no account then, and has one now. It is they who say it: who has the same name is not always the same person. */
 function Which({ r, done }: { r: Race; done: (name: string) => void }) {
   const me = useAsync(() => api.me(), []).data, [busy, wait] = useState(false), d = me && r.drivers.filter((x) => !x.user && x.name.toLowerCase() === me.name.toLowerCase()), one = d?.length === 1 && !notMe.has(`${r.id} ${d[0]!.id}`) ? d[0]! : null

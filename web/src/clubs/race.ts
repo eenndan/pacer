@@ -6,7 +6,7 @@ import { plainText } from '../social/outside'
 import { isDay } from './rules'
 
 export const RACE = { title: 60, name: 60, why: 80, heats: 12, drivers: 300, times: 4000, ops: 400 } as const
-export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string; /** They wanted their name out: the kart alone, and no list brings it back. */ bare?: true }
+export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string; /** To themselves alone: known by a name that was typed, and they did not say yet that it is them. */ guess?: true; /** They wanted their name out: the kart alone, and no list brings it back. */ bare?: true }
 export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string }; /** Who typed it, and who struck it out or let it count again, where that is not who runs the club: their place in `hands`; -1: they are gone. */ by?: number; cut?: number; /** When it was let count again last; it stays though it is struck out once more. */ back?: number; /** Somebody protests against it, and why: it counts till that is decided. */ doubt?: string; /** The number that was typed: a phone that had not heard of a change of karts meant another driver by it. */ kart?: string }
 export interface RaceKart { driver: string; heat: number; kart: string }
 export interface RaceHand { id: string; name: string; /** They were let type, and are not any more. */ off?: true }
@@ -79,7 +79,7 @@ export function step(r: Race, o: RaceOp, now: number, /** Who does it, by their 
       if (o.bare === undefined ? was && (!o.name || was.bare) : !was) return r
       // Another time may say whose it was.
       if (o.bare && was?.name) r = { ...r, times: r.times.map((t) => ({ ...t, ...(t.struck ? { struck: { ...t.struck, why: t.struck.why.replaceAll(was.name, `kart ${was.kart}`) } } : {}), ...(t.doubt ? { doubt: t.doubt.replaceAll(was.name, `kart ${was.kart}`) } : {}) })) }
-      const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(o.bare ? { bare: true } : {}), ...(was?.user && (was.name === o.name || o.bare) ? { user: was.user } : {}) }
+      const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(o.bare ? { bare: true } : {}), ...(was?.user && (was.name.toLowerCase() === o.name.toLowerCase() || o.bare) ? { user: was.user, ...(was.guess ? { guess: was.guess } : {}) } : {}) }
       return { ...r, drivers: was ? r.drivers.map((d) => (d === was ? is : d)) : [...r.drivers, is] }
     }
     case 'out': return !r.drivers.some((d) => d.id === o.id) ? r : { ...r, ...(sinceOf(r) ? { out: { n: (r.out?.n ?? 0) + 1, at: now } } : {}), drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id), karts: r.karts.filter((t) => t.driver !== o.id) }
