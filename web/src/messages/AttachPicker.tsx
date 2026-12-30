@@ -53,7 +53,8 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
   const [me, setMe] = useState<User | null>(null), [tab, go] = useState<Tab>('mine'), [got, set] = useState<Offer | null>(null), [picked, pick] = useState<LapPost[]>(props.had), [q, find] = useState(''), [clubs, mine] = useState<Club[]>([]), [club, setClub] = useState<string | null>(null)
   // One too many took the place of the last and nothing said so (SRV-101): it is refused, and why.
   const [full, setFull] = useState(false), [taps, tap] = useState(0), toggle = (p: LapPost) => { tap((n) => n + 1); const on = picked.some((x) => x.id === p.id), no = !on && picked.length >= MOST; setFull(no); if (!no) pick(on ? picked.filter((x) => x.id !== p.id) : [...picked, p]) }
-  useEffect(() => { void whoReads().then((r) => { setMe(r.me); if (r.me) void myClubs().then((l) => { mine(l); setClub(l[0]?.id ?? null) }, () => {}) }) }, [])
+  const [lost, lose] = useState<string | null>(null), [turn, anew] = useState(0)
+  useEffect(() => { lose(null); void whoReads().then((r) => { setMe(r.me); if (r.me) void myClubs().then((l) => { mine(l); setClub(l[0]?.id ?? null) }, () => {}) }, (e) => lose(lineOf(e))) }, [turn])
   useEffect(() => {
     if (!me) return
     let on = true
@@ -90,7 +91,7 @@ function Picker(props: { people: readonly User[]; /** What is attached already: 
       {called.map((c) => <button key={c.id} type="button" class="k-btn wide" onClick={() => { setClub(c.id); go('club'); queueMicrotask(() => box.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true], [aria-current]')?.focus()) }}><Icon name="users" size={20} />Laps of {c.name}</button>)}
       {tab === 'club' && shown?.length ? <p class="k-meta">Best lap of each driver at {shown[0]!.track.name}</p> : null}
       <div class="ap-list">
-        {got ? null : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}
+        {got ? null : lost ? <Failed line={lost} retry={() => anew(turn + 1)} /> : [0, 1, 2, 3].map((i) => <div key={i} class="pp-row lr"><Skeleton w={56} h={56} radius={12} /><Skeleton w="45%" h={16} /></div>)}
         {got?.pairs.length ? <div class="ap-pairs">{got.pairs.map((p) => p.gone || p.laps.length < 2 ? null : (
           <button key={`${p.laps[0]!.id} ${p.laps[1]!.id}`} type="button" class="ap-pair" aria-label={`Attach: ${p.title}`} onClick={() => props.done(p.ref)}><span inert><CompareCard of={p} /></span></button>
         ))}</div> : null}
