@@ -3,6 +3,7 @@
 // by the same instrument, and says faster, slower or no change, or why nothing can be said: then there is no figure at all, in the model and
 // not only in the words. DOM-free; check.mjs holds every sample, verdict and sentence to the desktop's own (dump_focus.py).
 
+import { likeBest } from './like'
 import type { Session } from '../contracts'
 import { MAX_ITEMS } from './focusMax'
 import { anchorOffsets, fitShift, lapAlignment, sessionGeometry, type Alignment, type Trace } from './corners'
@@ -81,7 +82,7 @@ export function samples(s: Session, windows: readonly (readonly [number, number]
   // Edges that are no corner's of today are matched on the lines themselves, by the search, the geometry and the gate a corner's are.
   const off = [...new Set(edges.flat().filter((d) => !own.has(d)))].sort((a, b) => a - b)
   const mixed = [...new Set([...off, ...edges.filter(([a, b]) => own.has(a) !== own.has(b)).flat()])].sort((a, b) => a - b)
-  const clean = s.laps.flatMap((l, k) => (l.valid && l.clean ? [k] : [])), cols = new Map(s.laps.map((l, k) => [k, lapColumnsOf(s, l)]))
+  const clean = s.laps.flatMap((l, k) => (l.valid && l.clean && likeBest(s, l) ? [k] : [])), cols = new Map(s.laps.map((l, k) => [k, lapColumnsOf(s, l)]))
   const align = off.length ? aligner(s, best, clean, cols) : null
   const times: number[][] = windows.map(() => []), of = windows.map(() => 0)
   for (const k of clean) {

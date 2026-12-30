@@ -419,7 +419,7 @@ export default {
     await until(page, () => localStorage.getItem('pacer.recent') === '1', 'the recording is not kept')
     await again()
     await page.waitForTimeout(3000)   // nothing is to come: a line that must stay away
-    expect(await asks.count() === 0 && (await row()).rules === 1, 'a recording of today is asked about')
+    expect(await asks.count() === 0 && (await row()).rules === 2, 'a recording of today is asked about')
     step('one of an older build is told what would change')
     await old()
     await again()

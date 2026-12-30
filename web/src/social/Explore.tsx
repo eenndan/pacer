@@ -31,6 +31,8 @@ const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['you', 'For
   ...(['Rental', 'Junior', 'Senior', 'Shifter'] as const).map((c): [string, string, FeedQuery] => [c, c, { vehicleClass: c }])]
 /** What was being looked at, for Back. */
 const was = { sort: 'you', shown: new Map<string, FeedPage & { sort: string }>() }
+// Pulled down for what is new, or made anew as the line is back: then not what was shown. One of its questions unanswered, the half of it was kept, and came again each time (SRV-96).
+globalThis.addEventListener?.('pacer:again', () => was.shown.clear())
 
 /** In each six the first is large: one with a video, if there is one among them. */
 function sixes(laps: readonly LapPost[]): LapPost[] {

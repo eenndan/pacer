@@ -21,6 +21,7 @@ import { artOf } from '../social/LibraryCard'
 import { drivenAt, kept, look } from '../social/libraryWork'
 import { lineOf, useMedia } from '../social/ui'
 import { trackAt } from '../store/sessions'
+import { atOnce } from '../community/store'
 import { allCards, CARDS, drop, putBack, WORDS, write, type Card } from '../store/card'
 import { isSample } from '../world/poster'
 import type { Slot } from '../compare/store'
@@ -85,17 +86,19 @@ function Usual({ of: { at, o, why } }: { of: Own }) {
     </div>
   )
 }
-/** What is typed and not yet kept: a reload in the middle of a word loses none of it. Of this tab. */
-const DRAFT = 'pacer.card.'
-const draft = (id: string): string | null => { try { return sessionStorage.getItem(DRAFT + id) } catch { return null } }
-const hold = (id: string, t: string | null): void => { try { if (t === null) sessionStorage.removeItem(DRAFT + id); else sessionStorage.setItem(DRAFT + id, t) } catch { /* it is kept half a second later */ } }
+/** What is typed there, until the card has it: in the very moment, and past the tab (SRV-97.39). `over`: what the card had then. Where that was written anew since, both stand, as far as there is room: nobody knows here which is meant. */
+const typed = atOnce<{ id: string; t: string; over: string }>(CARDS)
+const draft = (id: string, has: string): string | null => { const d = typed.get(id); if (!d || d.over === has || d.t.includes(has)) return d?.t ?? null; const both = `${has} ${d.t}`; return has.includes(d.t.trim()) || both.length > WORDS ? null : both }
 function Words({ card, x }: { card: Card; x: Shown }) {
-  const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)   // set as it is typed, not as it is drawn: a page that goes in between took the old text for the last, and dropped the draft
+  const [text, set] = useState(() => draft(x.c.id, x.c.words ?? '') ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)   // set as it is typed, not as it is drawn: a page that goes in between took the old text for the last, and dropped the draft
+  const has = useRef(x.c.words ?? ''), wrote = useRef(text !== (x.c.words ?? '')), hold = (id: string, t: string | null): void => { if (t !== null) { wrote.current = true; typed.put({ id, t, over: has.current }) } else if (wrote.current || typed.get(id)?.over !== has.current) { wrote.current = false; typed.drop(id) } /* else it is of another tab, which is at it */ }
   const going = useRef(0), [done, say] = useState(false)   // nothing said that it was kept, and one went to look (SRV-101)
   // The draft goes when the store has the words, and not while they are on their way: a reload undoes a write that is not done.
-  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; if (now.current === t) { hold(x.c.id, null); say(!!t.trim()) } }, (e) => { going.current--; kept.current = was; say(false); oops(e) }) }
+  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) { if (!going.current) hold(x.c.id, null); return } const was = kept.current; kept.current = t; going.current++; write(card, x.c.id, t).then(() => { going.current--; has.current = t.trim(); if (now.current !== t) hold(x.c.id, now.current) /* what was typed since is over these words by now */; if (now.current === t) { hold(x.c.id, null); say(!!t.trim()) } }, (e) => { going.current--; kept.current = was; say(false); oops(e) }) }
+  // Written in another tab meanwhile, and not here: what stood here was put over it with the next letter.
+  useEffect(() => { const w = has.current = x.c.words ?? ''; if (going.current || now.current.trim() !== kept.current.trim() || w.trim() === kept.current.trim()) return; kept.current = now.current = w; set(w) }, [x.c.words])
   useEffect(() => { const t = setTimeout(save, 500); return () => clearTimeout(t) }, [text])
-  useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
+  useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); addEventListener('pagehide', save); return () => { document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', save); save() } }, [])
   return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { if (!e.currentTarget.value.trim()) say(false); hold(x.c.id, now.current = e.currentTarget.value); set(now.current) }} onBlur={save} /><small class="nc-kept" role="status">{done ? 'Saved. Only you see it.' : ''}</small><p class="nc-said" aria-hidden="true">{text}</p></>
 }
 function One({ card, x, of }: { card: Card; x: Shown; of: Measured }) {

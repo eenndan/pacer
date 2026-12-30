@@ -110,7 +110,7 @@ export type ScanWorkerMessage =
  *  null when there is nothing to time. */
 /** WEB-154: what of a Session hangs on its start/finish line. */
 export type Cut = Pick<Session, (typeof CUT)[number]>
-const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats', 'out'] as const
+const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats', 'out', 'days', 'holed'] as const
 export type SectorsWorkerMessage =
   | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[]; steady?: Session['steady'] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
@@ -245,7 +245,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   let session: Session
   let late: (() => LatePatch) | undefined
   try {
-    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks, onLaps }))
+    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks, onLaps, now: Date.now() }))
   } catch (err) {
     if (log && err instanceof AnalysisError) throw log.refusal(first.name, err.code === 'never-moved' ? 'the kart never moves in it' : 'it has no position that can be used')
     // SRV-41: a camera without GPS, and another logger's file beside it: the laps are in that one, and this is their film (app/filmBeside.tsx).
@@ -327,7 +327,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
     // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
     held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home, out: r.out }) }
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home, out: r.out, now: Date.now() }) }
   }
   const at = r.start ? `${r.start} ${r.confirmed} ${r.out}` : ''
   if (r.asTrack || r.local) {
@@ -354,7 +354,7 @@ async function road(files: ChapterFile[], { laps, ref, on }: NonNullable<ScanReq
 
 /** SRV-100: what a kept recording would be by the rules of today, its sector tables with it. */
 async function again(old: Old, coreUrl: string): Promise<void> {
-  const core = await loadCore(coreUrl), { session: s, analysis: a, sectorLines: lines } = newer(old, core)
+  const core = await loadCore(coreUrl), { session: s, analysis: a, sectorLines: lines } = newer(old, core, Date.now())
   if (lines) s.sectorLines = lines
   if (lines?.length && s.stats) s.stats = { ...s.stats, ...tablesOf(a, lines) }
   post({ type: 'newer', session: s })

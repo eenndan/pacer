@@ -39,6 +39,8 @@ function lapsFrom(id: string | null): Watching {
   keepWatching(f)
   return f
 }
+// Made anew as the line is back: a list that lacks one of its answers is asked for again, from the lap one is at (SRV-96).
+globalThis.addEventListener?.('pacer:again', () => { const w = watching(); if (w && 'half' in w && w.half) keepWatching(fresh('everyone')) })
 const scopeOf = (k: Watching): FeedScope | null => ('scope' in k ? (k.scope as FeedScope) : k.home === '#/following' ? 'following' : k.home ? null : 'everyone')
 
 export default function Watch(props: { id: string | null }) {
@@ -73,6 +75,7 @@ export default function Watch(props: { id: string | null }) {
       await ready(come, again).catch(() => {})   // each begins at its action (WEB-329)
       if (!live.current) return
       k.items = [...k.items, ...come]
+      if ('half' in p && p.half) Object.assign(k, { half: true })
       k.next = p.next
       k.done = p.next === null
       again()

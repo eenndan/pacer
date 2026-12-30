@@ -8,7 +8,7 @@ import { hundredths, kmh } from '../app/format'
 import { outsOn, runsOf } from './spread'
 import { gapOf, lapMs, lossesOf } from './say'
 import { winners } from './mapSums'
-import { beginAt, tryAt } from './toTry'
+import { beginAt, tryAt, whereAt } from './toTry'
 import { partLevel } from './types'
 import { first, leadCard, mostSays, placed, rowsOf } from './walk'
 import { compareMany } from './work'
@@ -33,6 +33,7 @@ for (const t of w.tracks) {
     for (const [x, u, v] of [[a, p, q], [b, q, p]] as const) {
       const id = `${u.id}/${v.id}`, gap = gapOf(x, 1), rows = rowsOf(x, 1), all = [...rows.lose, ...rows.gain, ...rows.trades], m = x.laps[0]!.lap.lengthM
       hold('the parts come to the two lap times', gap === Math.round(1000 * v.lapTimeS) - Math.round(1000 * u.lapTimeS), () => `${id}: ${gap}`)
+      hold('a driver called Youri is no lap of one\'s own', !whereAt(x, 1, 0, 'youri Berg')?.how?.includes('your other lap'), () => id)
       const used = new Set<number>()
       let twice = false
       for (const r of all) for (let k = r.from; k <= r.to; k++) { if (used.has(k)) twice = true; used.add(k) }

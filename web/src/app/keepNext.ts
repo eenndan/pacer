@@ -64,13 +64,16 @@ export async function noted(s: Session): Promise<Map<number, { words: string; /*
   const { had } = await cardOf(s)
   return new Map((s.corners?.list ?? []).flatMap((c) => { const k = at(s, c.n), x = k && had?.corners.find(k.is); return x?.words && !x.theirs ? [[c.n, { words: x.words, old: x.at < (s.stats?.report?.wall ?? 0) }] as const] : [] }))
 }
-/** What the driver writes of corner `n` to do there; answers with the card's name. Throws `FULL` as well. */
-export async function noteNext(s: Session, n: number, words: string): Promise<string> {
+/** Other words of the driver's stand there than the field knew of. */
+export class Written extends Error { constructor(readonly words: string) { super('written') } }
+/** What the driver writes of corner `n` to do there; answers with the card's name. Throws `FULL` as well, and `Written` where there is more than `had`, the words they saw there: written over it they were gone without a word (SRV-97.39). */
+export async function noteNext(s: Session, n: number, words: string, had: string): Promise<string> {
   const k = at(s, n), { of } = await cardOf(s)
   if (!k) throw new Error('no such corner')
   await edit(of, (was) => {
     const there = was.find(k.is)
     if (!there) return joined(was, newCorner({ n, left: k.left, spot: k.spot, words: words.slice(0, WORDS) }), k.is)
+    if (there.words && !there.theirs && there.words !== had && there.words !== words.slice(0, WORDS)) throw new Written(there.words)
     const { auto: _, theirs: __, ...old } = there
     return was.map((x) => (x === there ? { ...old, at: Date.now(), words: words.slice(0, WORDS) } : x))   // meant from now on: a drive before it had not set out to do it
   })
