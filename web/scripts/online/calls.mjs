@@ -53,6 +53,15 @@ try {
   ok('looked at, the number is gone and the bell says that somebody waits', await until(async () => await pat.bell() === 'Activity, 1 waiting for your answer'))
   await pat.shot('4-mark')
 
+  now('opened again')
+  // Whose badge is new is worked out of seven questions, for the bell alone: once in some hours, and not at each opening (SRV-99.38).
+  {
+    const asked = []; pat.page.on('request', (r) => { if (/\/api\/more\/circle\/badges$/.test(r.url())) asked.push(r.url()) })
+    await pat.go('#/activity'); await pat.page.reload(); await until(async () => asked.length > 0, 12_000); await pat.page.waitForTimeout(3000)
+    const first = asked.length; await pat.page.reload(); await main.waitFor(); await pat.page.waitForTimeout(12_000)   // nothing is to come: a question about badges
+    ok(`opened again, nothing is asked about badges (${first}, then ${asked.length - first})`, asked.length === first)
+  }
+
   now('away')
   await pat.go('#/activity'); await pat.page.getByRole('button', { name: 'What shows in Activity' }).click(); await pat.page.getByRole('button', { name: 'A week', exact: true }).click()
   await pat.page.getByRole('heading', { name: /^Away until/ }).waitFor()

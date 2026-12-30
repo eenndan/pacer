@@ -39,7 +39,7 @@ const WHO_SEES: Record<Visibility | 'some', string> = { public: 'Everybody can s
 function Body({ what, close }: { what?: Attach; close: () => void }) {
   const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false), [seen, see] = useState<Attached | null>(null), [both, pair] = useState(false), key = useRef(requestKey()).current
   useEffect(() => {
-    if (what) return void resolve(what).then(see)
+    if (what) return void resolve(what).then(see, () => {})
     void (async () => {
       const r = await withLaps(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
       load([...got.values()].sort((a, b) => +!!b.mine - +!!a.mine))

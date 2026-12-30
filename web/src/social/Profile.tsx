@@ -61,7 +61,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
         <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they go past your best" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
         <Later load={onList} quiet with={{ user, close }} />
         {props.best?.source ? null : <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />}
-        <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
+        <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle)), bad) }} />
         <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />
         <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); navigator.clipboard.writeText(location.href.replace(/#.*/, to.user(user.handle))).then(() => import('./linkWords').then((m) => m.copiedUser(user)), () => toast("The link couldn't be copied", { bad: true })) }} />
         <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={() => { close(); setTimeout(() => void import('./Moderate').then((m) => m.openModeration(from, { user }, again)), 200) }} />
@@ -78,7 +78,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
   return (
     <div class="pf-acts">
       <Follow profile={p} set={set} />
-      <button type="button" class={`k-btn small ${byFile(user) ? 'primary' : ''}`} onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
+      <button type="button" class={`k-btn small ${byFile(user) ? 'primary' : ''}`} onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) }, bad)}><Icon name="square-split-horizontal" size={18} />Compare</button>
       {props.best?.source ? <button type="button" class="k-btn small" onClick={(e) => send(e.currentTarget)}>Send my lap</button>
         : <button type="button" class="k-btn small" onClick={() => startThread([user.handle]).then((t) => (location.hash = to.messages(t.id)), bad)}>Message</button>}
       <button type="button" class="k-btn small icon" aria-label={`More about ${user.name}`} onClick={more}><Icon name="dots-three" size={20} /></button>

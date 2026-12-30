@@ -33,10 +33,10 @@ function To(props: { what: Attach; spoken?: Spoken; first?: string | Thread; wor
   const [picked, pick] = useState<string[]>(typeof props.first === 'string' ? [props.first] : []), [groups, choose] = useState<Thread[]>(typeof props.first === 'object' ? [props.first] : []), [text, write] = useState(props.words ?? ''), [busy, set] = useState(false), [seen, see] = useState<Attached | null>(null), [say, speak] = useState(props.spoken), [full, noRoom] = useState(false)
   // Pressed again after a failure, nobody gets it twice.
   const keys = useRef(new Map<string, string>()).current, keyOf = (h: string) => { const k = keys.get(h) ?? crypto.randomUUID(); keys.set(h, k); return k }
-  useEffect(() => { void resolve(props.what).then(see) }, [])
+  useEffect(() => { void resolve(props.what).then(see, () => {}) }, [])
   // For whom a file is to be made. A sample driver's lap goes in none, and a talk needs both of its laps.
   const [friends, know] = useState<ReadonlyMap<string, string>>(new Map()), laps = seen && !seen.gone ? seen.laps : [], kind = props.what.kind
-  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name])))) }, [])
+  useEffect(() => { void withOwn().then((r) => know(new Map(r.people.filter(byFile).map((u) => [u.handle, u.name]))), () => {}) }, [])
   const noFile = !['lap', 'compare', 'analysis'].includes(kind) ? 'Only laps go in a file' : seen && !(say ? laps.every(mayGo) : laps.some(mayGo)) ? 'A sample driver\'s lap goes in no file' : null
   const files = picked.filter((h) => friends.has(h)), here = picked.filter((h) => !friends.has(h))
   const note = useCannot(seen), field = useRef<HTMLTextAreaElement>(null)
