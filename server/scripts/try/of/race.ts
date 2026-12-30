@@ -98,11 +98,11 @@ await twin.ask(S('joinClub'), club.id); is = await ruth.ask(R('put'), club.id, `
 await ruth.ask(S('block'), h('milo'), true); ok('who is blocked is not named by it', !me(await ruth.ask(R('at'), id), '8')); await ruth.ask(S('block'), h('milo'), false); void mid
 
 // ---- one's own, for one's own page (SRV-101)
-const hers = await hana.ask(R('mine')), at12 = hers.find((x) => x.id === id), full = await hana.ask(R('at'), id)
-ok('one\'s own races: where one came and in what time, and of others not a word', hers.length > 0 && at12?.of === new Set(full.times.filter((t) => !t.struck).map((t) => t.driver)).size && at12.heats.every((x) => full.times.some((t) => t.driver === '12' && t.heat === x.heat && t.ms === x.ms)) && !JSON.stringify(hers).includes(called.milo) && JSON.stringify(await ruth.ask(R('mine'))) === '[]')
+const hers = (await hana.ask(R('mine'))).items, at12 = hers.find((x) => x.id === id), full = await hana.ask(R('at'), id)
+ok('one\'s own races: where one came and in what time, and of others not a word', hers.length > 0 && at12?.of === new Set(full.times.filter((t) => !t.struck).map((t) => t.driver)).size && at12.heats.every((x) => full.times.some((t) => t.driver === '12' && t.heat === x.heat && t.ms === x.ms)) && !JSON.stringify(hers).includes(called.milo) && JSON.stringify((await ruth.ask(R('mine'))).items) === '[]')
 for (let i = 1; i <= 4; i++) await ruth.ask(R('put'), club.id, `${id}-plan${i}`, [{ ...day, on: `2027-01-0${i}` }, { k: 'driver', id: '12', kart: '12', name: called.hana }])
-ok('what is planned, or driven without a time, takes the place of none', JSON.stringify(await hana.ask(R('mine'))) === JSON.stringify(hers)); for (let i = 1; i <= 4; i++) await ruth.ask(R('drop'), `${id}-plan${i}`)
-await hana.ask(S('joinClub'), club.id, false); ok('and none of a club one has left', JSON.stringify(await hana.ask(R('mine'))) === '[]'); await hana.ask(S('joinClub'), club.id)
+ok('what is planned, or driven without a time, takes the place of none', JSON.stringify((await hana.ask(R('mine'))).items) === JSON.stringify(hers)); for (let i = 1; i <= 4; i++) await ruth.ask(R('drop'), `${id}-plan${i}`)
+await hana.ask(S('joinClub'), club.id, false); ok('and none of a club one has left', JSON.stringify((await hana.ask(R('mine'))).items) === '[]'); await hana.ask(S('joinClub'), club.id)
 
 // ---- the list, a page at a time; and what is left
 for (let i = 3; i <= 9; i++) await ruth.ask(R('put'), club.id, `${id}-${i}`, [{ ...day, on: `2026-11-0${i}` }])
@@ -118,5 +118,19 @@ await back.ask('more/account/close', h('milo'), true); is = await ruth.ask(R('at
 ok('an account that is closed keeps its places and not its name', is.drivers.find((d) => d.kart === '8')?.name === '' && !me(is, '8') && is.times.some((t) => t.driver === '8'))
 ok('and takes no name along that is somebody else\'s', (await ruth.ask(R('at'), `${id}-3`)).drivers[0].name === 'Guest Five')
 await ruth.ask(R('drop'), id); ok('taken away with every name in it', await ruth.fails('not-found', R('at'), id))
+
+// "Your races": whose is it where a name was only typed (SRV-98).
+{
+  const own = async (from?: number) => hana.ask(R('mine'), ...(from === undefined ? [] : [from])), put = (n: number, name: string) => ruth.ask(R('put'), club.id, `rc-${run}-own-${n}`, [{ k: 'day', title: `Own ${n}`, on: `2027-01-0${n}`, heats: 1 }, { k: 'driver', id: '5', kart: '5', name }, { k: 'time', driver: '5', heat: 1, ms: 41000 + n }])
+  for (let n = 1; n <= 7; n++) await put(n, called.hana); let p = await own(), q = await own(p.next)
+  ok('a name that was typed is asked about, and not said to be them', p.items.length === 3 && p.items.every((x) => x.guess === '5'))
+  ok('of more than three the rest can be asked for, each once', p.items.map((x) => x.title).join() === 'Own 7,Own 6,Own 5' && q.items.map((x) => x.title).join() === 'Own 4,Own 3,Own 2' && q.next === 6 && await hana.fails('invalid', R('mine'), -1) && await hana.fails('invalid', R('mine'), 'x'))
+  await hana.ask(R('me'), `rc-${run}-own-7`, '5', true); await hana.ask(R('me'), `rc-${run}-own-6`, '5', false); p = await own()
+  ok('said that it is them it is theirs; said that it is not it is gone from their page', p.items.map((x) => [x.title, !!x.guess].join()).join('|') === 'Own 7,false|Own 5,true|Own 4,true', JSON.stringify(p.items.map((x) => [x.title, x.guess])))
+  await put(7, called.hana); await put(6, called.hana); p = await own(); ok('and the same list sent again leaves both as they said', p.items[0].title === 'Own 7' && !p.items[0].guess && !p.items.some((x) => x.title === 'Own 6'))
+  await hana.ask(R('me'), `rc-${run}-own-7`, '5', 'bare'); ok('their name taken out it is theirs still', !(await own()).items[0].guess && (await own()).items[0].title === 'Own 7')
+  await hana.ask(R('me'), `rc-${run}-own-5`, '5', 'bare'); ok('and to take it out says that it is them', (await own()).items.find((x) => x.title === 'Own 5')?.guess === undefined)
+  await hana.ask(S('joinClub'), club.id, false); ok('who left the club has none of it there', (await own()).items.length === 0); await hana.ask(S('joinClub'), club.id)
+}
 await ruth.ask(S('closeClub'), club.id); ok('and the others with their club', await ruth.fails('not-found', R('at'), `${id}-2`))
 done()

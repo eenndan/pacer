@@ -19,6 +19,8 @@ const HOLDS = 1000, HANDS = 10, DAY = 864e5
 const isOver = (r: { on_date: string; at: number }, now: number): boolean => now > Math.max(Date.parse(r.on_date) + 4 * DAY, r.at + 3 * DAY)
 /** So often whoever keeps the day says of somebody that it is not them, before they can say it no more themselves: once may be a slip. */
 const NOES = 2
+/** `looked` of who said themselves that it is them. With 1 it is a name that was typed, and of two called Max one never came (SRV-98). */
+const SAID = 2, OWN = 3
 interface Row { id: string; club_id: string; at: number; title: string; on_date: string; heats: string; final_at: number | null; first_at: number | null; fixed_at?: number | null; out_n: number; out_at: number | null; sees: number; by_id: string | null; name: string | null; handle: string | null }
 /** In it, or the club has nothing of the kind to show. */
 async function member(c: Ctx, id: unknown) { need(c); const k = await clubRow(c, id); if (!k.member) throw mayNot('Join the club first.'); return k }
@@ -56,7 +58,7 @@ function laid(id: string, k: RaceOp['k'], ops: readonly RaceOp[], now: number, /
   const all = JSON.stringify(ops), v = (s: string): Sql => of(`o.value ->> '$.${s}'`), late = hand === null ? NONE : sql`AND EXISTS (SELECT 1 FROM races WHERE id = ${id} AND final_at IS NULL)`
   switch (k) {
     // A name that goes, or is given back, is said so; any other step leaves one alone that went (`bare`).
-    case 'driver': return [...ops.flatMap((o) => { const x = o as Extract<RaceOp, { k: 'driver' }>; return x.bare === undefined ? [] : [...(x.bare ? unsaid(id, x.id, late) : []), sql`UPDATE race_drivers SET kart = ${x.kart}, name = ${x.name}, bare = ${x.bare ? 1 : 0}, user_id = ${x.bare ? sql`user_id` : null}, looked = ${x.bare ? 1 : 0} WHERE race_id = ${id} AND id = ${x.id} ${late}`] }), renamed(id, all, now, late), sql`INSERT INTO race_drivers (race_id, id, kart, name) SELECT ${id}, ${v('id')}, ${v('kart')}, ${v('name')} FROM json_each(${all}) o WHERE ${v('bare')} IS NULL ORDER BY o.key
+    case 'driver': return [...ops.flatMap((o) => { const x = o as Extract<RaceOp, { k: 'driver' }>; return x.bare === undefined ? [] : [...(x.bare ? unsaid(id, x.id, late) : []), sql`UPDATE race_drivers SET kart = ${x.kart}, name = ${x.name}, bare = ${x.bare ? 1 : 0}, user_id = ${x.bare ? sql`user_id` : null}, looked = ${x.bare ? sql`MAX(looked, 1)` : 0} WHERE race_id = ${id} AND id = ${x.id} ${late}`] }), renamed(id, all, now, late), sql`INSERT INTO race_drivers (race_id, id, kart, name) SELECT ${id}, ${v('id')}, ${v('kart')}, ${v('name')} FROM json_each(${all}) o WHERE ${v('bare')} IS NULL ORDER BY o.key
       ON CONFLICT (race_id, id) DO UPDATE SET kart = excluded.kart, name = excluded.name, user_id = CASE WHEN name = excluded.name THEN user_id END, looked = CASE WHEN name = excluded.name THEN looked ELSE 0 END WHERE excluded.name <> '' AND race_drivers.bare = 0 ${hand === null ? NONE : sql`AND (race_drivers.name IN ('', excluded.name) OR EXISTS (SELECT 1 FROM races WHERE id = ${id} AND final_at IS NULL))`}`]   // two names changed about is two results: not by who helps, once it is final
     case 'out': {
       // With a driver go their times, without a trace. Whoever helps takes out nobody who has a name: only a kart without one, once each of its times, struck out ones too, stands with somebody who has one (`joined`). Else it comes to nothing (SRV-102).
@@ -86,16 +88,17 @@ export const races = {
     return { items: on.map(head), ...(ahead ? { ahead: ahead.map(head) } : {}), next: rows.length > PAGE && last ? cursorOf(last.on_date, last.at, last.id) : null }
   },
   at: async (c, id: unknown): Promise<Race> => whole(c, await raceAt(c, id)),
-  /** Where the reader said "That is me", or was known: their places and times, for their own page, where they looked for them and found "Your laps go here" (SRV-101). Of clubs they are in, and where a time of theirs counts: a season that is planned hid what they had driven. */
-  mine: async (c): Promise<OwnRace[]> => {
-    const me = need(c).id, last = await c.all<{ id: string }>(sql`SELECT r.id FROM race_drivers d JOIN races r ON r.id = d.race_id WHERE d.user_id = ${me} AND EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = r.club_id AND m.user_id = ${me} AND m.left_at IS NULL) AND EXISTS (SELECT 1 FROM race_times t WHERE t.race_id = d.race_id AND t.driver_id = d.id AND t.struck_at IS NULL) ORDER BY r.on_date DESC, r.at DESC LIMIT 3`)
-    const all = await Promise.all(last.map(async ({ id }): Promise<OwnRace | null> => {
+  /** Where the reader said "That is me", or was known: their places and times, for their own page, where they looked for them and found "Your laps go here" (SRV-101). Of clubs they are in, and where a time of theirs counts: a season that is planned hid what they had driven. A few at a time, the last first: `from` so many. */
+  mine: async (c, from: unknown = 0): Promise<{ items: OwnRace[]; next: number | null }> => {
+    if (typeof from !== 'number' || !Number.isInteger(from) || from < 0 || from > 1e5) throw no('That could not be read.')
+    const me = need(c).id, last = await c.all<{ id: string; looked: number }>(sql`SELECT r.id, d.looked FROM race_drivers d JOIN races r ON r.id = d.race_id WHERE d.user_id = ${me} AND EXISTS (SELECT 1 FROM club_members m WHERE m.club_id = r.club_id AND m.user_id = ${me} AND m.left_at IS NULL) AND EXISTS (SELECT 1 FROM race_times t WHERE t.race_id = d.race_id AND t.driver_id = d.id AND t.struck_at IS NULL) ORDER BY r.on_date DESC, r.at DESC, r.id DESC LIMIT ${OWN + 1} OFFSET ${from}`)
+    const all = await Promise.all(last.slice(0, OWN).map(async ({ id, looked }): Promise<OwnRace | null> => {
       const row = await rowAt(c, id), k = row && (await clubRow(c, row.club_id).catch(() => null))
       if (!row || !k?.member) return null
       const r = await whole(c, row), own = r.drivers.find((d) => d.user === me), day = dayOf(r), at = own && day.find((x) => x.d.id === own.id)
-      return own && at ? { id, title: r.title, on: r.on, ...(r.final ? { final: r.final } : {}), club: k.name, of: day.length, place: at.place, heats: heatsIn(r).flatMap((h) => { const x = heatOf(r, h).find((y) => y.d.id === own.id); return x ? [{ heat: h, ms: x.ms, place: x.place, is: r.heats[h - 1]! }] : [] }) } : null
+      return own && at ? { id, title: r.title, on: r.on, ...(r.final ? { final: r.final } : {}), club: k.name, ...(looked === SAID || !own.name ? {} : { guess: own.id }), of: day.length, place: at.place, heats: heatsIn(r).flatMap((h) => { const x = heatOf(r, h).find((y) => y.d.id === own.id); return x ? [{ heat: h, ms: x.ms, place: x.place, is: r.heats[h - 1]! }] : [] }) } : null
     }))
-    return all.filter((x) => x !== null)
+    return { items: all.filter((x) => x !== null), next: last.length > OWN ? from + OWN : null }
   },
   /** The steps of who keeps it, in their order; the first of a new one says what day it is. Sent again they change nothing. */
   put: async (c, club: unknown, id: unknown, ops: unknown, /** Of this sending: the same again does nothing. */ key?: unknown): Promise<Race> => {
@@ -145,17 +148,17 @@ export const races = {
       // Their own name, where they stand by themselves: under that of somebody else, who said "that is me" would have wiped the winner.
       const d = await c.one<{ name: string }>(sql`SELECT name FROM race_drivers WHERE race_id = ${r.id} AND id = ${driver} AND user_id = ${me.id}`)
       if (!d || !d.name || flat(d.name) !== flat(me.user.name)) throw mayNot('Only your own name can be taken out by you. Ask who runs the club.')
-      await c.batch([...unsaid(r.id, driver), sql`UPDATE race_drivers SET name = '', bare = 1 WHERE race_id = ${r.id} AND id = ${driver} AND user_id = ${me.id}`])
+      await c.batch([...unsaid(r.id, driver), sql`UPDATE race_drivers SET name = '', bare = 1, looked = ${SAID} WHERE race_id = ${r.id} AND id = ${driver} AND user_id = ${me.id}`])
     } else if (!on) {
       // Of whoever keeps the day it is counted, and of nobody else: a helper could have kept somebody from their own place by it.
       const was = r.by_id === me.id ? (await c.one<{ u: string | null }>(sql`SELECT user_id AS u FROM race_drivers WHERE race_id = ${r.id} AND id = ${driver}`))?.u : null
       if (was && was !== me.id) await limit(c, 'race-no', 1e6, 30 * DAY, said(was))
-      await c.run(sql`UPDATE race_drivers SET user_id = NULL WHERE race_id = ${r.id} AND id = ${driver} AND (user_id = ${me.id} OR ${r.by_id === me.id ? 1 : 0} OR ${isOver(r, c.now) ? 0 : 1} = 1 AND EXISTS (SELECT 1 FROM race_hands WHERE race_id = ${r.id} AND user_id = ${me.id} AND off = 0))`)
+      await c.run(sql`UPDATE race_drivers SET user_id = NULL, looked = 1 WHERE race_id = ${r.id} AND id = ${driver} AND (user_id = ${me.id} OR ${r.by_id === me.id ? 1 : 0} OR ${isOver(r, c.now) ? 0 : 1} = 1 AND EXISTS (SELECT 1 FROM race_hands WHERE race_id = ${r.id} AND user_id = ${me.id} AND off = 0))`)
     } else {
       if (await c.one(sql`SELECT 1 FROM race_drivers WHERE race_id = ${r.id} AND user_id = ${me.id} AND id <> ${driver}`)) throw new SocialError('taken', 'You stand there already, with another kart.')
       // Whoever keeps the day said that it is not them, and they said it again, as often as they liked (SRV-102).
       if ((await counted(c, 'race-no', 30 * DAY, said(me.id))) >= NOES) throw mayNot('Who runs the club said that it is not you. Ask them.')
-      if (!(await c.run(sql`UPDATE OR IGNORE race_drivers SET user_id = ${me.id} WHERE race_id = ${r.id} AND id = ${driver} AND (user_id IS NULL OR user_id = ${me.id})`))) throw new SocialError('taken', 'Somebody else says that is them. Ask who runs the club.')
+      if (!(await c.run(sql`UPDATE OR IGNORE race_drivers SET user_id = ${me.id}, looked = ${SAID} WHERE race_id = ${r.id} AND id = ${driver} AND (user_id IS NULL OR user_id = ${me.id})`))) throw new SocialError('taken', 'Somebody else says that is them. Ask who runs the club.')
     }
     await heard(c, r.club_id)
     return whole(c, r)

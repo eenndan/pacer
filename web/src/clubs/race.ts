@@ -123,7 +123,7 @@ export const byKart = (a: Pick<RaceDriver, 'kart' | 'id'>, b: Pick<RaceDriver, '
 export interface DayRow { d: RaceDriver; places: (number | null)[]; /** What each counts for, also without a lap. */ counts: number[]; sum: number; place: number }
 export const heatsIn = (r: Pick<Race, 'heats' | 'times'>): number[] => r.heats.map((_, i) => i + 1).filter((h) => r.times.some((t) => t.heat === h && !t.struck))
 /** A race as its driver has it on their own page. `is`: how the track was in that heat. */
-export interface OwnRace { id: string; title: string; on: string; final?: number; club: string; of: number; place: number; heats: { heat: number; ms: number; place: number; is: Conditions }[] }
+export interface OwnRace { /** Known by the name alone that was typed, and nobody said that it is them: the driver there. */ guess?: string; id: string; title: string; on: string; final?: number; club: string; of: number; place: number; heats: { heat: number; ms: number; place: number; is: Conditions }[] }
 /** "Quickest in heat 3, 1.292 s quicker than in heat 1": what nobody told them who were 9th three times (SRV-101). Of heats on one surface alone, and with nothing to say where the first was the best. */
 export function cameOn(heats: readonly { heat: number; ms: number; is: Conditions }[]): string {
   const same = heats.filter((h) => h.is === heats[0]?.is), first = same[0], top = [...same].sort((a, b) => a.ms - b.ms)[0]
