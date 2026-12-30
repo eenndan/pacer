@@ -28,7 +28,7 @@ export const MORE = {
   circle: { reader: 'reads', known: 'reads', lapsOf: 'reads', lapsAt: 'reads', outline: 'reads', badges: 'reads', telemetries: 'reads', bests: 'reads', ownBests: 'reads' },
   challenges: { page: 'reads', few: 'reads', like: 'reads', missed: 'reads' },
   clubs: { at: 'reads', page: 'reads', mine: 'reads', top: 'reads', people: 'reads', ids: 'reads', faces: 'reads', came: 'reads', days: 'reads', planDay: 'writes', notes: 'reads', pinNote: 'writes', drop: 'writes', corner: 'reads', chooseCorner: 'writes', cover: 'reads', setCover: 'writes', posts: 'reads', who: 'reads', tell: 'writes', change: 'writes', remind: 'writes', answer: 'writes', dropPost: 'writes', setQuiet: 'writes' },
-  races: { of: 'reads', at: 'reads', put: 'writes', me: 'writes', hand: 'writes', drop: 'writes' },
+  races: { of: 'reads', at: 'reads', mine: 'reads', put: 'writes', me: 'writes', hand: 'writes', drop: 'writes' },
   films: { keep: 'writes' },
   kept: { since: 'reads', put: 'writes' },
   laid: { of: 'reads', put: 'writes' },
@@ -36,5 +36,5 @@ export const MORE = {
   undo: { unsend: 'writes', resend: 'writes', removeReview: 'writes', restoreReview: 'writes' },
   notices: { about: 'reads', tell: 'writes' },
   ties: { bell: 'writes' },
-  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
+  staff: { reports: 'reads', said: 'reads', health: 'reads', decide: 'writes', undo: 'writes', hide: 'writes', hideAt: 'writes', mean: 'writes', back: 'writes', ban: 'writes', log: 'reads', objections: 'reads', answer: 'writes' },
 } as const

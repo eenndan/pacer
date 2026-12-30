@@ -286,11 +286,13 @@ export class VideoSync {
    * on its way to the screen (never queued: a key that is held steps as fast as pictures come). True when a step was sent.
    * SRV-103: `owe`, a press by itself: the one last made meanwhile is done once that picture is there, for on a slow machine it was lost without a word. */
   stepFrame(frames: number, fps: ArrayLike<number> | undefined, lo: number, hi: number, owe = 0): boolean {
-    clearTimeout(this.owed)
     if (this.firstFrameAim || this.seekBusy || this.loading) {
+      // A key held on repeats, and is owed nothing: but the press it began with still is (SRV-94).
+      if (owe > 0) clearTimeout(this.owed)
       if (owe > 0 && !this.destroyed) this.owed = window.setTimeout(() => this.stepFrame(frames, fps, lo, hi, owe - 1), 40)
       return false
     }
+    clearTimeout(this.owed)
     const playing = this.playing
     const heading = playing ? null : this.fsHeading
     const pos = chapterAt(this.table, heading ?? this.lastT)

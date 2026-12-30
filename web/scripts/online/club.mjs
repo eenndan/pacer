@@ -91,7 +91,7 @@ try {
   await line('a lap for followers alone is not offered to the club', async () => { await sam.go(`#/lap/${own.id}`); await sam.on('button', 'Send').click(); await sam.dialog.getByRole('button', { name: 'Copy link' }).waitFor(); await sam.page.waitForTimeout(500); return !(await sam.dialog.getByRole('button', { name: /^Tell / }).count()) || 'it is' })   // nothing is to come: its clubs, once they have answered
 
   await out.go(`#/club/${club.id}`)
-  await line('whoever is not in it is told that plans are for its drivers, and sees none', async () => { await out.page.getByText('Join to see its dates, its news and any race days').waitFor(); const all = await out.page.getByRole('main').innerText(); return !all.includes('Drive on') && !/Runs the club/.test(all) || all })
+  await line('whoever is not in it is told that plans are for its drivers, and sees none', async () => { await out.page.getByText('Join to see its dates, its news and any races').waitFor(); const all = await out.page.getByRole('main').innerText(); return !all.includes('Drive on') && !/Runs the club/.test(all) || all })
   const top = await out.page.evaluate(async (id) => (await (await fetch('/api/more/clubs/top', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 0: id }) })).json()).value, club.id)
   ok('nor does the server say who runs it', top.id === club.id && !('by' in top))
   // SRV-103: the club at its track, and its next day there for whoever is in it.
