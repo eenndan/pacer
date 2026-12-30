@@ -34,7 +34,7 @@ import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingSta
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { type Earth, Elsewhere, earthOf, holdLines, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, Elsewhere, LINE_TABLES, earthOf, holdLines, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
 import { toast } from '../kit/toast'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
@@ -42,7 +42,7 @@ import { mapSectors, markerIdx, setMarker } from './marker'
 import './Sectors.css'
 
 type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides' | 'quickestS'>
-const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quickestS'] as const
+const KEYS = LINE_TABLES
 
 let worker: Worker | null = null
 /** Whose laps the worker holds. By the Session, not its key (WEB-162): two cards' GX010070 have one key, and the same files opened again
@@ -80,9 +80,9 @@ store.subscribe((st) => {
 const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
-function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
+function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>, files = store.get().files): void {
   if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
-  const files = store.get().files, where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
+  const where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
   where.catch(() => {})
   const now = Date.now()
   const free = cut ? () => {} : holdLines(s, files, now)
@@ -96,7 +96,7 @@ function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
   }).catch((e) => {
     if (!(e instanceof Elsewhere)) return console.warn('[sectors] not saved:', e)
     free()
-    toast('These lines were changed in another tab meanwhile, so yours are not kept yet', { ms: 15_000, action: { label: 'Keep mine', run: () => { known.set(s, Date.now()); persist(s, cut, at) } } })
+    toast('These lines were changed in another tab meanwhile, so yours are not kept yet', { ms: 15_000, action: { label: 'Keep mine', run: () => { known.set(s, Date.now()); persist(s, cut, at, files) } } })
   })))
 }
 /** When this tab last set or read a recording's lines. */
@@ -602,7 +602,7 @@ export default function SectorControls(props: { session: Session }) {
     return () => removeEventListener('keydown', onKey)
   }, [s])
   useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
-  useEffect(() => { if (!known.has(s)) known.set(s, Date.now()) }, [s])
+  useEffect(() => { if (!known.has(s)) known.set(s, Date.now()); if (untimed.delete(s) && s.sectorLines?.length) ask(s, { lines: s.sectorLines }) }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional

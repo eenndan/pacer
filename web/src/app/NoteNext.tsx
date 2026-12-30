@@ -1,6 +1,6 @@
 // SRV-100: a note of one's own for the next session, from the first page of a recording: which corner, and what to do there. Both who had something in mind looked for a place to write it in the
 // marks and in Coaching, and found it last. It goes onto the card that Home shows at the track (store/card.ts).
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { Chip } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
@@ -15,13 +15,16 @@ function Note({ s, close }: { s: Session; close: () => void }) {
   // A note there is already stands in the field, and is changed there: an empty one wrote over it without a word. One for the drive that is over is only shown: new words went into the middle of it (SRV-97.25).
   const now = (m: typeof had, k: number): string => { const x = m.get(k); return x && !x.old ? x.words : '' }
   useEffect(() => { void noted(s).then((m) => { know(m); write((w) => w || now(m, n)) }).catch((e) => console.warn('[note]', e)) }, [])
-  const go = (to: number): void => { tell(''); if (!words.trim() || words === now(had, n)) write(now(had, to)); set(to) }
+  // What there was here, once it has stood in the field or under it since this corner was chosen: not what was only read, behind words that stood there already (SRV-97.39).
+  const seen = useRef(''), is = had.get(n)
+  if (is && (words === is.words || (is.old && !words))) seen.current = is.words
+  const go = (to: number): void => { tell(''); seen.current = ''; if (!words.trim() || words === now(had, n)) write(now(had, to)); set(to) }
   const keep = async (e: Event): Promise<void> => {
     e.preventDefault()
     if (!words.trim() || busy) return
     hold(true)
     try {
-      const name = await noteNext(s, n, words.trim(), other || (had.get(n)?.words ?? ''))
+      const name = await noteNext(s, n, words.trim(), other || seen.current)
       close()
       toast('Kept. Home shows it for your next session', { ms: 8000, action: { label: 'See it', run: () => { document.querySelector<HTMLElement>('dialog.debrief .db-x')?.click(); location.hash = to.card(name) } } })
     } catch (x) {

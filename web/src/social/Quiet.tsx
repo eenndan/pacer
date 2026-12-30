@@ -21,7 +21,7 @@ export function Parts() {
   const [off, set] = useState(quiet)
   useEffect(() => { const read = () => set(quiet()); addEventListener(HEARD, read); return () => removeEventListener(HEARD, read) }, [])
   const press = (p: Part, on: boolean) => {
-    const now = PARTS.filter((x) => (x === p ? !on : off.has(x)))
+    const now = PARTS.filter((x) => (x === p ? !on : quiet().has(x)))   // as it is kept by now: another tab may have pressed another
     try { if (now.length) localStorage.setItem(QUIET, now.join(' ')); else localStorage.removeItem(QUIET) } catch { toast("This browser didn't keep it", { bad: true }) }
     dispatchEvent(new Event(HEARD))
     setTimeout(askUnread, import.meta.env.VITE_ONLINE ? SENT_MS : 0)   // the server counts, once it has heard

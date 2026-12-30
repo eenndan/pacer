@@ -39,6 +39,18 @@ export default {
     await box.getByRole('button', { name: 'Keep it for next time' }).click()
     await box.waitFor({ state: 'detached', timeout: 15_000 })
     expect(await words(page) === 'Wait for the kart', `not put in its place: ${await words(page)}`)
+    // Typed before it was read, and pressed after; and written at one corner, with another chosen then that has a note.
+    const again = async (first, then) => {
+      await page.locator('button.note-next').first().click()
+      const box = page.getByRole('dialog').filter({ hasText: 'Note for next time' }), press = () => box.getByRole('button', { name: 'Keep it for next time' }).click()
+      await first(box); await box.getByRole('textbox').fill('Something else'); await then(box); await press()
+      await box.getByRole('alert').getByText('“Wait for the kart”').waitFor({ timeout: 15_000 }).catch(async () => { throw new Error(`gone without a word: ${await words(page)}`) })
+      expect(await words(page) === 'Wait for the kart', `written over: ${await words(page)}`)
+      await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }).catch(async () => { await page.getByRole('button', { name: /Discard|Leave|Close/ }).last().click(); await box.waitFor({ state: 'detached' }) })
+    }
+    await again(async () => {}, () => page.waitForTimeout(3500))   // nothing is to come: it is read after 2.5 s
+    await page.evaluate(() => { window.__slow = false })
+    await again(async (box) => { await box.getByRole('button', { name: 'Corner 2', exact: true }).click() }, async (box) => { await box.getByRole('button', { name: 'Corner 1', exact: true }).click() })
   },
   'a-card-in-two-tabs': async ({ page, ctx, go, step }) => {
     await go('#/analyse'); await recording(page); await kept(page)
@@ -80,6 +92,24 @@ export default {
     expect(JSON.stringify(await lines()) === his, 'and written over all the same')
     await c.getByRole('button', { name: 'Keep mine' }).click()
     expect((await come(lines, (l) => l.length === 2)).length === 2, 'mine are not kept when asked for')
+    await b.close(); await c.close()
+    // As it is opened most: out of what is kept, with no file read.
+    const again = async () => { const p = await ctx.newPage(); await p.goto(page.url().replace(/#.*/, '#/analyse')); await p.locator('.recent-open').first().click(); await p.getByRole('grid', { name: 'Laps' }).waitFor(); return p }, map = async (p) => { await edit(p); return (await p.getByRole('button', { name: /^Sector line \d+, end 1$/ }).count()) || p.locator('[aria-label^="Sector line"][aria-label$="end 1"]').count() }
+    step('the last moment, and opened from the list')
+    const d = await again(); await edit(d)
+    await d.evaluate(() => { const o = new MutationObserver(() => { if (document.querySelector('[aria-label="Sector line 3, end 1"]')) { o.disconnect(); location.href = 'about:blank' } }); o.observe(document.body, { subtree: true, childList: true }) })
+    await d.getByRole('button', { name: 'Add sector' }).click(); await d.waitForURL('about:blank'); await d.close()
+    const e = await again()
+    expect(await come(() => map(e), (n) => n === 3) === 3 && (await lines()).length === 3, `${(await lines()).length} are in the record, and ${await map(e)} on the map`)
+    step('quick, and each write slow')
+    await e.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, ...k) { if (this.name === 'cache') for (const to = performance.now() + 200; performance.now() < to;); return put.call(this, v, ...k) } })
+    for (let i = 0; i < 3; i++) await e.getByRole('button', { name: 'Add sector' }).click({ delay: 40 })
+    expect((await come(lines, (l) => l.length === 6)).length === 6, `of 6 lines ${(await lines()).length} are kept`)
+    expect(!(await e.getByText('changed in another tab').count()), 'another tab is named, and there is one')
+    step('a tab that stood open, and the recording opened once more meanwhile')
+    const f = await again(); await edit(f); await f.getByRole('button', { name: 'Add sector' }).click(); await come(lines, (l) => l.length === 7); await f.close(); const g = await again(); await g.waitForTimeout(1500); await g.close()   // nothing is to come: it is written as it is opened
+    await edit(e); await e.getByRole('button', { name: /Undo/ }).first().click()
+    await e.getByText('changed in another tab meanwhile').waitFor().catch(async () => { throw new Error(`the other tab's lines are gone without a word: ${(await lines()).length} of 7`) })
   },
   'settings-in-two-tabs': async ({ page, ctx, go }) => {
     await go('#/watch/s20')

@@ -17,11 +17,12 @@ function read(): Prefs {
   try { kept = { ...FIRST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) } } catch { kept = FIRST }
   return kept
 }
+/** As it is kept by now: another tab may have set another of them since. Without storage it is as this page has it. */
+const fresh = (): Prefs => { const was = read(); try { return { ...was, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) } } catch { return was } }
 export function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
   const [now, set] = useState(read)
   return [now, (p) => {
-    kept = null   // another tab may have set another of them since
-    set((kept = { ...read(), ...p }))
+    set((kept = { ...fresh(), ...p }))
     try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch { /* no storage: until the page is left */ }
   }]
 }

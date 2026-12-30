@@ -17,13 +17,18 @@ try {
   ok('the older half is kept', await come(() => shelf(first), (v) => v === 'Shall we meet at nine') === 'Shall we meet at nine', await shelf(first))
   await first.close()
   // The drafts are read 2.5 s late, as in a slow browser.
-  const late = await open(() => { const all = IDBObjectStore.prototype.getAll; IDBObjectStore.prototype.getAll = function (k, ...a) { const r = all.call(this, k, ...a); if (!/my-drafts/.test(JSON.stringify(k?.lower ?? ''))) return r; return { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } } } })
+  const slow = () => { const all = IDBObjectStore.prototype.getAll; IDBObjectStore.prototype.getAll = function (k, ...a) { const r = all.call(this, k, ...a); if (!/my-drafts/.test(JSON.stringify(k?.lower ?? ''))) return r; return { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } } } }, late = await open(slow)
   await field(late).pressSequentially('and bring the tyres')
   const both = (v) => /Shall we meet at nine/.test(v) && /and bring the tyres/.test(v), shown = await come(() => field(late).inputValue(), both)
   ok('both halves stand in the field', both(shown), shown)
   await field(late).press('End'); await field(late).pressSequentially('!')
   const at = await come(() => shelf(late), (v) => both(v) && v.endsWith('!')); ok('and both are kept, with what is typed after', both(at) && at.endsWith('!'), at)
   await late.close()
+  // Sent before the shelf was read: it does not stand in the field once more.
+  const quick = await open(slow); await quick.waitForTimeout(3500)   // nothing is to come: the shelf is read after 2.5 s
+  await field(quick).fill('See you there'); await come(() => shelf(quick), (v) => v === 'See you there'); await quick.reload(); await field(quick).waitFor(); await come(() => field(quick).inputValue(), (v) => v === 'See you there'); await field(quick).press('End'); await quick.getByRole('button', { name: 'Send', exact: true }).click()
+  await quick.waitForTimeout(4500); ok('what was sent before that does not come back', await field(quick).inputValue() === '', await field(quick).inputValue()); await quick.close()   // nothing is to come: the shelf is read by then
+  { const p = await open(); await field(p).fill('Shall we meet at nine and bring the tyres'); await come(() => shelf(p), (v) => /tyres$/.test(v)); await p.close() }
   // Taken out again, it does not come back; and a thread that was only looked at has no draft.
   const last = await open(); await come(() => field(last).inputValue(), both); await field(last).fill(''); await come(() => shelf(last), (v) => v === ''); await last.close()
   const none = await open(); await none.waitForTimeout(1500)   // nothing is to come: what was taken out
