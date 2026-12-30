@@ -7,6 +7,7 @@ import { isDay } from '../../../../web/src/clubs/rules'
 import { KEY_RE } from '../../../../web/src/social/contracts'
 import { plainText } from '../../../../web/src/social/outside'
 import { cursorIn, cursorOf, lost, mayNot, need, newId, no, wordIn, type Ctx } from '../../ctx'
+import { stillOn, stillOnIn } from '../../clock'
 import { peopleOf } from '../../dress'
 import { giveBack, limit } from '../../limit'
 import { tell } from '../../live'
@@ -35,9 +36,9 @@ const COMES = of('CASE WHEN a.on_date IS p.on_date OR a.on_date IS NULL THEN a.y
 interface Row { id: string; club_id: string; by_id: string; at: number; changed_at: number | null; track_id: string | null; text: string; on_date: string | null; at_time: string | null; attach: string | null; t_id: string | null; t_name: string | null }
 const rowsOf = (c: Ctx, where: Sql, most: number): Promise<Row[]> => c.all<Row>(sql`SELECT p.id, p.club_id, p.by_id, p.at, p.changed_at, p.track_id, p.text, p.on_date, p.at_time, p.attach, t.id AS t_id, t.name AS t_name FROM club_posts p LEFT JOIN tracks t ON t.id = p.track_id AND (${seesTrack(c)} OR t.id = (SELECT home_track_id FROM clubs WHERE id = p.club_id))
   WHERE ${and(where, readsPost(c))} ORDER BY p.at DESC, p.id DESC LIMIT ${most}`)
-/** The days at that track that the reader's clubs told them of, from yesterday on by the clock of nobody, for whose day it is still today; one that names no track is where the club is at home. */
+/** The days at that track that the reader's clubs told them of, that are not over for them; one that names no track is where the club is at home. */
 export const daysAt = (c: Ctx, track: string): Promise<{ club_id: string; on_date: string; at_time: string | null }[]> => c.all(sql`SELECT p.club_id, p.on_date, p.at_time FROM club_members i CROSS JOIN club_posts p ON p.club_id = i.club_id JOIN clubs k ON k.id = p.club_id
-  WHERE i.user_id = ${c.who} AND i.left_at IS NULL AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)} AND COALESCE(p.track_id, k.home_track_id) = ${track} AND ${readsPost(c)} ORDER BY p.on_date, p.at_time LIMIT 30`)
+  WHERE i.user_id = ${c.who} AND i.left_at IS NULL AND ${stillOnIn(c, of('p.on_date'), of('p.at_time'))} AND COALESCE(p.track_id, k.home_track_id) = ${track} AND ${readsPost(c)} ORDER BY p.on_date, p.at_time LIMIT 30`)
 /** The words of somebody the reader muted are left out; that they come is not. */
 const wordsOf = (c: Ctx): Sql => sql`CASE WHEN a.user_id IN (SELECT to_id FROM ties WHERE kind = 'mute' AND by_id = ${c.who}) THEN '' ELSE a.text END`
 /** `said`: whether they come, as they put it, to `on_date` at `at_time`. */
@@ -110,9 +111,9 @@ const sayingOf = (p: Row): Saying => ({ text: p.text, on: p.on_date, at: p.at_ti
 
 /** Whoever comes in is told of the club's next day as everybody was who was in it when it was asked about: they came for the date, and found the bell empty, or strangers in it (SRV-99.36). A piece of the batch that lets them in, after
  *  it. That day alone, not all that was ever said, and of what they find there; who comes back is asked once more, unless they had answered.
- *  Yesterday's may still be on, west of here, and comes last. */
+ *  By their clock: in Los Angeles it was tomorrow's day that somebody was told of who joined in the afternoon, and not the one of that evening. Where it is not known, yesterday's may still be on, and comes last. */
 export const nextFor = (c: Ctx, club: string): Sql => sql`INSERT INTO news (user_id, kind, who_id, at, key, data) SELECT ${c.who}, 'club', p.by_id, ${c.now}, 'club-post:' || p.id, json_object('post', p.id, 'asks', 1)
-  FROM club_posts p WHERE p.club_id = ${club} AND p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)} AND p.hidden_at IS NULL AND ${hears(sql`${c.who}`)} ORDER BY p.on_date < ${new Date(c.now).toISOString().slice(0, 10)}, p.on_date, p.at_time, p.at, p.id LIMIT 1
+  FROM club_posts p WHERE p.club_id = ${club} AND ${stillOnIn(c, of('p.on_date'), of('p.at_time'))} AND p.hidden_at IS NULL AND ${hears(sql`${c.who}`)} ORDER BY ${c.zone === null ? sql`p.on_date < ${new Date(c.now).toISOString().slice(0, 10)}, ` : sql``}p.on_date, p.at_time, p.at, p.id LIMIT 1
   ON CONFLICT (user_id, key) DO UPDATE SET at = excluded.at WHERE NOT EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = substr(news.key, 11) AND a.user_id = news.user_id AND a.yes IS NOT NULL)`
 
 export const posts = {
@@ -120,8 +121,8 @@ export const posts = {
   posts: async (c, id: unknown, cursor?: unknown, asked?: unknown): Promise<ClubPosts> => {
     const k = await member(c, id), at = cursorIn(cursor as string, 2), rows = await rowsOf(c, and(sql`p.club_id = ${k.id}`, at && sql`(p.at, p.id) < (${at[0]}, ${at[1]})`), PAGE + 1), on = rows.slice(0, PAGE), last = on.at(-1)
     const quiet = await c.one(sql`SELECT 1 FROM club_members WHERE club_id = ${k.id} AND user_id = ${c.who} AND quiet_at IS NOT NULL`)
-    // A day to come may have been asked about long before what was said last: it goes along, or nobody comes upon it. The reader's clock says whether it is over; here it is enough that it may not be.
-    const far = at || rows.length <= PAGE ? [] : (await rowsOf(c, and(sql`p.club_id = ${k.id}`, sql`p.on_date >= ${new Date(c.now - DAY).toISOString().slice(0, 10)}`), 50)).filter((r) => !on.some((x) => x.id === r.id)).sort((a, b) => a.on_date! < b.on_date! ? -1 : a.on_date! > b.on_date! ? 1 : a.at - b.at).slice(0, AHEAD), one = !at && typeof asked === 'string' && ![...on, ...far].some((r) => r.id === asked) ? await rowsOf(c, and(sql`p.id = ${wordIn(asked)}`, sql`p.club_id = ${k.id}`), 1) : []
+    // A day to come may have been asked about long before what was said last: it goes along, or nobody comes upon it. The reader's clock says whether it is over.
+    const far = at || rows.length <= PAGE ? [] : (await rowsOf(c, and(sql`p.club_id = ${k.id}`, stillOnIn(c, of('p.on_date'), of('p.at_time'))), 50)).filter((r) => !on.some((x) => x.id === r.id)).sort((a, b) => a.on_date! < b.on_date! ? -1 : a.on_date! > b.on_date! ? 1 : a.at - b.at).slice(0, AHEAD), one = !at && typeof asked === 'string' && ![...on, ...far].some((r) => r.id === asked) ? await rowsOf(c, and(sql`p.id = ${wordIn(asked)}`, sql`p.club_id = ${k.id}`), 1) : []
     far.push(...one)
     const all = await dressed(c, [...on, ...far]), late = new Set(far.map((r) => r.id))
     return { items: all.filter((p) => !late.has(p.id)), ...(far.length ? { ahead: all.filter((p) => late.has(p.id)) } : {}), next: rows.length > PAGE && last ? cursorOf(last.at, last.id) : null, ...(quiet ? { quiet: true } : {}) }
@@ -223,7 +224,8 @@ export const posts = {
   remind: async (c, id: unknown): Promise<void> => {
     const p = await postAt(c, id)
     if (p.by_id !== c.who) throw mayNot('Only who asked can remind them.')
-    if (!p.on_date || Date.parse(p.on_date) < c.now - 864e5) throw no('There is no answer to wait for.')
+    // By the clock of who asked: it was over in the middle of the afternoon for a club in Los Angeles that met that evening (SRV-99.39).
+    if (!p.on_date || !stillOn(c, p.on_date, p.at_time)) throw no('There is no answer to wait for.')
     await limit(c, 'club-remind', 5, HOUR)
     // Who had said it of another date has the row that says so, and not a second one that asks the same.
     const mine = sql`id = ${p.id} AND asked_again_at = ${c.now}`, had = sql`EXISTS (SELECT 1 FROM club_answers a WHERE a.post_id = p.id AND a.user_id = m.user_id AND a.yes IS NOT NULL)`

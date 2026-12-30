@@ -141,11 +141,11 @@ const handleIs = (c: Ctx, typed: unknown): void => { const { handle } = need(c).
 const LEFT = 'left/', noteOf = (id: string, ends: number): string => `${LEFT}${id}/${ends}`
 const note = (c: Ctx, id: string, ends: number): Promise<unknown> => c.env.MEDIA.put(noteOf(id, ends), '').catch((e: unknown) => c.failed('cron', e, { step: 'left' }))
 const notesOf = async (c: Ctx, id: string): Promise<string[]> => (await c.env.MEDIA.list({ prefix: `${LEFT}${id}/` })).objects.map((o) => o.key)
-/** Fourteen days, to the end of a day by the world's clock. */
-const endOf = (now: number): number => Math.ceil((now + LEAVES) / 864e5) * 864e5
+/** Fourteen days, to the end of a day wherever they are: by the world's clock it was gone at four in the afternoon of its last day in Los Angeles (SRV-99.39). */
+const HERE = 12 * 36e5, endOf = (now: number): number => Math.ceil((now + LEAVES) / 864e5) * 864e5 + HERE
 const dayOf = (at: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at)
 
-/** Closed by who it is, to the end of a day by the world's clock, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
+/** Closed by who it is, to the end of a day everywhere, so that the day that is named is still good: nobody sees anything of them from now on, and until `LEAVES` is over they, and nobody else, can have it back. What they did at others' waits in `set_aside`. `typed`: the handle once more. Answers when it is deleted. */
 export async function leave(c: Ctx, typed: unknown): Promise<number> {
   handleIs(c, typed)
   const id = need(c).id, ends = endOf(c.now)
@@ -155,7 +155,7 @@ export async function leave(c: Ctx, typed: unknown): Promise<number> {
   await note(c, id, ends)
   // Whoever did it: the address is told, and how it is undone.
   const u = await c.one<{ email: string | null }>(sql`SELECT email FROM users WHERE id = ${id}`)
-  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
+  if (u?.email) c.later(mailer(c).send({ to: u.email, subject: 'Your Pacer account is closed', text: `Nobody sees @${need(c).user.handle} or anything you shared any more.\n\nYou can have it all back until ${dayOf(ends - HERE - 1)}: sign in at Pacer with this address, and press "Bring my account back". After that it is deleted for good; safety copies of the store keep it up to ${COPIES_DAYS} days longer.  If it was not you who closed it, do that now, and then look at your devices in Settings.` }))
   return ends
 }
 /** The account out of sight, and what they did at others' set aside, until `ends`. */

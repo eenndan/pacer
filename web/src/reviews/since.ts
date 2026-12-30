@@ -2,6 +2,7 @@
 // (`after`) is counted from the first answer and of public laps alone: of a second advice it said that nobody had driven since. Pure.
 import { hundredths } from '../app/format'
 import type { MyDriver, MyTold, Review } from '../community/types'
+import { isoOf } from '../days/when'
 import { type DayLap, daysOf } from '../social/came'
 import type { ProgressLap } from '../social/contracts'
 
@@ -11,8 +12,8 @@ export const DAYS = 5
 const LATE = 2
 /** Which laps say what became of it: the one it was about, and the best of the last days since in the same weather. Where there is none of that weather (it was said of a lap in the rain, or it has rained since), in
  *  the other one: the last day before it, and the last ones since. `at`: when it was said first. `rest`: all the driver's laps there in that class. */
-/** Driven after it, where the day is known. */
-export function sinceIts<T extends DayLap>(rest: readonly T[], id: string, at: number): T[] { const from = new Date(at - 432e5).toISOString().slice(0, 10); return rest.filter((l) => l.id !== id && l.createdAt > at && (!l.droveOn || l.droveOn >= from)) }
+/** Driven after it, where the day is known: on that day here, or later. Of the day before it a lap was "since", for whoever was told something in the morning (SRV-99.39). */
+export function sinceIts<T extends DayLap>(rest: readonly T[], id: string, at: number): T[] { const from = isoOf(at); return rest.filter((l) => l.id !== id && l.createdAt > at && (!l.droveOn || l.droveOn >= from)) }
 export function heldTo<T extends DayLap>(rest: readonly T[], lap: { id: string; conditions: string }, at: number, /** So many of the last days; all of them for the story. */ most = DAYS): { was: string; since: T[]; /** Of so many days in that weather. */ n: number; other?: T['conditions'] } {
   const after = sinceIts(rest, lap.id, at), last = (of: readonly T[]) => { const all = daysOf(of); return { since: all.slice(-most).map((d) => d.best as T), n: all.length } }, same = after.filter((l) => l.conditions === lap.conditions)
   if (same.length) return { was: lap.id, ...last(same) }

@@ -65,7 +65,7 @@ const open_ = now, counts = async () => (await db(`SELECT likes, comments FROM l
 ok('the picture of the lap comes', await pic(fan) === 200)
 ok('closing needs the handle', await kim.fails('invalid', `${A}close`, 'somebody'))
 const until = await kim.ask(`${A}close`, h('kim'))
-ok('closed: until when she may have it back is said, fourteen days', until % 864e5 === 0 && until - Date.now() >= 14 * 864e5 - 6e4 && until - Date.now() < 15 * 864e5 && (await kim.ask('social/me')) === null)
+ok('closed: until when she may have it back is said, fourteen days', until % 864e5 === 432e5 /* its last day is over everywhere */ && until - Date.now() >= 14 * 864e5 - 6e4 && until - Date.now() < 15.5 * 864e5 && (await kim.ask('social/me')) === null)
 now = await look()
 const closed = now
 ok(`closed: nothing of her is read by anybody, in ${now.size} answers`, told_(where(now, HERS)))
