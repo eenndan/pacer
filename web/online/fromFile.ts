@@ -1,5 +1,6 @@
 // Laps out of what somebody took along (along.ts), into the account they have now (SRV-102): their own, with line, telemetry, words, setup and film. What others wrote, who followed and what was liked is other people's and stays out.
 import { SocialError, type ClipFigures, type LapSetup, type LapTelemetry, type LapTrace, type SessionLaps, type ShareDraft } from '../src/social/contracts'
+import { isoOf } from '../src/days/when'
 import { lapTime } from '../src/app/format'
 import type { All } from './along'
 import type { Item } from './bringing'
@@ -27,7 +28,7 @@ export async function lapsOf(files: readonly File[]): Promise<Item[]> {
   return (is.laps as Row[]).filter((l) => !!l && !l.kept_by && l.trace && typeof l.lap_time_s === 'number' && l.demo !== 1).sort((a, b) => Number(a.lap_time_s) - Number(b.lap_time_s)).map((l) => item(l, is.along?.[word(l.id)], all))
 }
 /** One lap with a day that is none made the whole file unreadable. */
-const dayOf = (v: unknown): string => { const d = new Date(typeof v === 'number' ? v : NaN); return Number.isNaN(+d) ? 'no day' : d.toISOString().slice(0, 10) }
+const dayOf = (v: unknown): string => { const d = new Date(typeof v === 'number' ? v : NaN); return Number.isNaN(+d) ? 'no day' : isoOf(+d) }
 function item(l: Row, at: { film?: string; picture?: string } | undefined, all: ReadonlyMap<string, () => Promise<Blob>>): Item {
   const film = at?.film ? all.get(at.film) : undefined, picture = at?.picture ? all.get(at.picture) : undefined, clip = l.clip as Omit<ClipFigures, 't'> | null
   const draft: Omit<ShareDraft, 'key' | 'track' | 'visibility' | 'video'> = {

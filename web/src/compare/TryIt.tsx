@@ -25,7 +25,7 @@ export default function TryIt({ st }: { st: Studio }) {
   if (!who || !tryable(slots, focus)) return null
   if (!answer || answer.laps.length !== slots.length) return <div class="ti wait" aria-busy="true" />
   const own = slots[who.own]!, vs = slots[who.vs]!, { most, there } = litIn(answer, { slots, focus, part, stretch, by: usual ? 'usual' : 'lap', usual }, cornerOn(st))!
-  const name = nameIn(slots, vs, own).replace(/^Your/, 'your').replace(/^You$/, 'your other lap'), where = most ? null : whereAt(answer, who.own, who.vs, name) ?? aheadAt(answer, who.own, who.vs, name, focus === who.vs && !vs.post.mine), way = where?.at
+  const name = nameIn(slots, vs, own).replace(/^Your\b/, 'your').replace(/^You$/, 'your other lap'), where = most ? null : whereAt(answer, who.own, who.vs, name) ?? aheadAt(answer, who.own, who.vs, name, focus === who.vs && !vs.post.mine), way = where?.at
   // What is played may be a corner with the way to it, where the corner alone is level: "C1. Level here" stood under "You lose most in C1 with the way to it". So that is told as it is, also once it was pressed.
   const held = way && isOn(st, way.x) ? null : part ?? there?.part ?? null, c = held === null ? most?.c : answer.corners.find((k) => k.part === held), ms = c ? lostAt(answer, c, who.own, who.vs) : null
   if (!c || ms === null) return (

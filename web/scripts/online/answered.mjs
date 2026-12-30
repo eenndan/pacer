@@ -53,9 +53,10 @@ try {
   await line('its corner is kept for the next session, with the words of who said it, and the keyboard goes on from there', async () => {
     await m.main.getByRole('button', { name: /^rob/ }).click(); await m.main.getByRole('button', { name: 'Keep C1 for next session' }).click()
     const see = m.main.getByRole('link', { name: 'See what is kept' }); await see.waitFor(); if (!(await see.evaluate((e) => e === document.activeElement))) return 'the focus is lost'
-    await see.click(); await m.page.waitForURL(/#\/card/); await m.shot('card'); await m.main.getByText('C1', { exact: true }).first().waitFor()
-    // The words come a moment after the corner's name: read at once they were not there yet, on web/main too with a quarter of a processor (SRV-100).
-    return await m.page.waitForFunction(() => /Go sooner\./.test(document.querySelector('main').innerText + [...document.querySelectorAll('main textarea, main input')].map((e) => e.value).join(' ')), null, { timeout: 10_000 }).then(() => true, () => 'without his words')
+    await see.click(); await m.page.waitForURL(/#\/card/)
+    // On the card, and in its field: the review stands there a moment longer, with five "C1" of its own, and what was read next was the page between the two (GitHub, four times on 30 December).
+    const his = m.main.getByRole('listitem', { name: 'C1' }).getByRole('textbox', { name: 'C1 in your own words' }); await his.waitFor(); await m.shot('card')
+    const said = await his.inputValue(); return /Go sooner\./.test(said) || `without his words: "${said}"`
   })
   const r = await person('rob')
   await line('whoever answered reads that it was not said yet, then that it was tried and helped', async () => {

@@ -42,7 +42,7 @@ export function steadyLaps(s: Session, film?: FilmTimes): SteadyLaps | null {
     const is = { startT, endT, timeS: sure ? lasts : +(endT - startT).toFixed(estimate), startMediaT: sure ? film!.at[i]! : at(s.mediaT, startT), endMediaT: sure ? film!.at[i + 1]! : at(s.mediaT, endT), startIdx, endIdx, distanceM: at(s.dist, endT) - at(s.dist, startT), valid: true, ...(film ? { by: sure ? 'film' as const : 'drift' as const, dp: sure ? 2 as const : estimate as 1 | 2 } : {}) }
     // The checks of the laps are the positions' (a dropout, another line driven): they stand. One they had wrong as a lap is found here.
     if (was?.valid) { laps.push({ ...is, n: was.n, clean: was.clean, ...(was.excludedBy ? { excludedBy: was.excludedBy } : {}), ...(was.offLine ? { offLine: true } : {}), ...(was.unsure ? { unsure: true } : {}) }); continue }
-    if (was?.hand || s.laps.some((l) => l.hand && l.startT <= mid && mid < l.endT)) continue   // SRV-100: out by the driver's word, whatever times it
+    if (was?.hand || was?.back || s.laps.some((l) => (l.hand || l.back) && l.startT <= mid && mid < l.endT)) continue   // SRV-100: out by the driver's word, whatever times it
     const piece = was ?? s.laps.find((l) => l.startT <= mid && mid < l.endT) ?? s.laps.at(-1)
     if (!piece) continue
     const k = (parts.get(piece.n) ?? 0) + 1, whole = !!was || (k === 1 && !taken.has(piece.n) && !(i + 2 < times.length && (times[i + 1]! + times[i + 2]!) / 2 < piece.endT)), n = whole ? piece.n : Math.round(100 * piece.n + k) / 100

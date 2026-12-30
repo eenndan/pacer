@@ -59,7 +59,7 @@ export const WORDS = [
   ['pages/AboutPage.tsx', '<b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span>', '<b>On the server</b><span>Laps you share, with telemetry, words and video</span>'],
   ['pages/AboutPage.tsx', '<b>Untouched</b><span>Your video files stay where they are</span>', '<b>On this device</b><span>Recordings, their file names and where you drove</span>'],
   ['pages/AboutPage.tsx', "To remove everything, clear this site's data in the browser's settings.", "What is here goes when you clear this site's data in the browser's settings. What you shared, and to take it along: Settings, Account."],
-  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them. Report it first; then, if you like, <a class="soc-link" href={props.at ? `#/notice?${encodeURIComponent(location.origin + location.pathname + props.at)}` : \'#/notice\'} onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>say more in your own words</a>.'],
+  ['social/Moderate.tsx', 'The report is kept in this browser. Nothing is sent anywhere in this version.', 'We read it. They are not told who reported them, nor what you write. Report it first; then, if you like, <a class="soc-link" href={props.at ? `#/notice?${encodeURIComponent(location.origin + location.pathname + props.at)}` : \'#/notice\'} onClick={(e) => e.currentTarget.closest(\'dialog\')?.close()}>say more in your own words</a>.'],
   ['social/Moderate.tsx', 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.', 'Thank you. We will look at it.'],
   ['social/Moderate.tsx', 'Kept on your page, in this browser.', 'Goes to us, not to them.', 2],
   ['social/Challenges.tsx', '<p class="k-meta">Kept in this browser</p>', '<p class="k-meta">Everyone can see it</p>'],
@@ -195,7 +195,9 @@ export const WORDS = [
   ['social/Clubs.tsx', "const BRING = 'Add a friend'", "const BRING = 'Invite a friend'"],
   // Whoever is in it is told its news: they can keep it out of their Activity, from the menu.
   ['social/Clubs.tsx', '      {club.mine ? <SheetRow icon={<Icon name="images" />}', '      {club.member && !club.mine ? <Quiet club={club.id} close={props.close} /> : null}\n      {club.mine ? <SheetRow icon={<Icon name="images" />}'],
-  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Quiet } from '../../online/told'\nimport { Climbed } from '../../online/races'\nimport { ClubNow } from '../../online/clubNow'\nimport { Races } from '../../online/races'"],
+  ['social/Clubs.tsx', "import { openCover, openFriends } from '../clubs/Forms'", "import { openCover } from '../clubs/Forms'\nimport { invite } from '../../online/first'\nimport { Quiet } from '../../online/told'\nimport { Climbed } from '../../online/races'\nimport { ClubNow } from '../../online/clubNow'\nimport { Races } from '../../online/races'\nimport { Quicker } from '../../online/quicker'"],
+  // Who raced and has no account asks it too: it takes nothing of a race's, only the laps everybody may see (SRV-101).
+  ['social/Clubs.tsx', "        {is && !is.days.some((x) => x.laps.length > 1) ? <Days", "        {!club.member && club.homeTrack ? <Quicker club={club.id} /> : null}\n        {is && !is.days.some((x) => x.laps.length > 1) ? <Days"],
   // The race days its people read, and who runs it keeps (SRV-98): of today, it is what one comes for.
   ['social/Clubs.tsx', "{tab === 'now' ? <>", "{tab === 'now' && club.member ? <ClubNow key={club.id} club={club} me={me} q={props.q} is={is ?? null} wrong={here.error} again={here.retry} on={on} /> : tab === 'now' ? <>"],
   ['social/Clubs.tsx', "{tab === 'results' ? is", "{tab === 'results' && club.member ? <Races club={club} me={me?.id ?? ''} is={is ?? null} wrong={here.error} again={here.retry} /> : tab === 'results' ? <p class=\"k-meta\">Did you race with this club? What it keeps of its race days is for its drivers: join, and say which one is you.{is?.days.some((x) => x.laps.length) ? ' Below are laps that somebody posted, and no race.' : ''}</p> : null}\n      {tab === 'results' && !club.member ? is"],
@@ -238,6 +240,8 @@ export const WORDS = [
   // ---- the line was away: what did not load comes by itself once it is back
   ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
   ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
+  // Also where a page says it in a line of its own: the way in to Compare stood there with "Try again" though the line was back (SRV-96).
+  ['social/ui.tsx', '  return { ...s, set: put, retry: () => again(n + 1) }\n', '  useBack(s.error !== null ? () => again(n + 1) : undefined)\n  return { ...s, set: put, retry: () => again(n + 1) }\n'],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],

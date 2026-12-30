@@ -331,7 +331,12 @@ export default {
     step('the g-meter')
     await page.goto('about:blank')
     await demo(w)
-    await until(page, () => document.querySelector('.fs-dial')?.__words?.size && document.querySelector('.fs-read')?.checkVisibility(), 'no g-meter over the film')
+    // The film is put up three times as the page opens, with a g-meter each, and once there is none between: the one that is there has to have been drawn, and to stand where it is for half a second.
+    await until(page, () => {
+      const c = document.querySelector('.fs-dial'), r = c?.getBoundingClientRect(), at = c?.__words?.size && document.querySelector('.fs-read')?.checkVisibility() ? `${r.x} ${r.y} ${r.width}` : '', was = window.__dial
+      if (!at || was?.c !== c || was.at !== at) window.__dial = at ? { c, at, since: performance.now() } : null
+      return !!at && performance.now() - window.__dial.since > 500
+    }, 'no g-meter over the film')
     await look('a recording', '.player-pic', '.fs-dial')
     expect(!wrong.length, `${wrong.length}: ${wrong.slice(0, 12).join('\n        ')}`)
     return `${n} words`

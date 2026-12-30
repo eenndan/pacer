@@ -6,7 +6,7 @@ import { plainText } from '../social/outside'
 import { isDay } from './rules'
 
 export const RACE = { title: 60, name: 60, why: 80, heats: 12, drivers: 300, times: 4000, ops: 400 } as const
-export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string; /** They wanted their name out: the kart alone, and no list brings it back. */ bare?: true }
+export interface RaceDriver { id: string; kart: string; name: string; /** Who that is in the app. */ user?: string; /** To themselves alone: known by a name that was typed, and they did not say yet that it is them. */ guess?: true; /** They wanted their name out: the kart alone, and no list brings it back. */ bare?: true }
 export interface RaceTime { driver: string; heat: number; ms: number; at: number; struck?: { at: number; why: string }; /** Who typed it, and who struck it out or let it count again, where that is not who runs the club: their place in `hands`; -1: they are gone. */ by?: number; cut?: number; /** When it was let count again last; it stays though it is struck out once more. */ back?: number; /** Somebody protests against it, and why: it counts till that is decided. */ doubt?: string; /** The number that was typed: a phone that had not heard of a change of karts meant another driver by it. */ kart?: string }
 export interface RaceKart { driver: string; heat: number; kart: string }
 export interface RaceHand { id: string; name: string; /** They were let type, and are not any more. */ off?: true }
@@ -79,7 +79,7 @@ export function step(r: Race, o: RaceOp, now: number, /** Who does it, by their 
       if (o.bare === undefined ? was && (!o.name || was.bare) : !was) return r
       // Another time may say whose it was.
       if (o.bare && was?.name) r = { ...r, times: r.times.map((t) => ({ ...t, ...(t.struck ? { struck: { ...t.struck, why: t.struck.why.replaceAll(was.name, `kart ${was.kart}`) } } : {}), ...(t.doubt ? { doubt: t.doubt.replaceAll(was.name, `kart ${was.kart}`) } : {}) })) }
-      const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(o.bare ? { bare: true } : {}), ...(was?.user && (was.name === o.name || o.bare) ? { user: was.user } : {}) }
+      const is: RaceDriver = { id: o.id, kart: o.kart, name: o.name, ...(o.bare ? { bare: true } : {}), ...(was?.user && (was.name.toLowerCase() === o.name.toLowerCase() || o.bare) ? { user: was.user, ...(was.guess ? { guess: was.guess } : {}) } : {}) }
       return { ...r, drivers: was ? r.drivers.map((d) => (d === was ? is : d)) : [...r.drivers, is] }
     }
     case 'out': return !r.drivers.some((d) => d.id === o.id) ? r : { ...r, ...(sinceOf(r) ? { out: { n: (r.out?.n ?? 0) + 1, at: now } } : {}), drivers: r.drivers.filter((d) => d.id !== o.id), times: r.times.filter((t) => t.driver !== o.id), karts: r.karts.filter((t) => t.driver !== o.id) }
@@ -123,7 +123,7 @@ export const byKart = (a: Pick<RaceDriver, 'kart' | 'id'>, b: Pick<RaceDriver, '
 export interface DayRow { d: RaceDriver; places: (number | null)[]; /** What each counts for, also without a lap. */ counts: number[]; sum: number; place: number }
 export const heatsIn = (r: Pick<Race, 'heats' | 'times'>): number[] => r.heats.map((_, i) => i + 1).filter((h) => r.times.some((t) => t.heat === h && !t.struck))
 /** A race as its driver has it on their own page. `is`: how the track was in that heat. */
-export interface OwnRace { id: string; title: string; on: string; final?: number; club: string; of: number; place: number; heats: { heat: number; ms: number; place: number; is: Conditions }[] }
+export interface OwnRace { /** Known by the name alone that was typed, and nobody said that it is them: the driver there. */ guess?: string; id: string; title: string; on: string; final?: number; club: string; of: number; place: number; heats: { heat: number; ms: number; place: number; is: Conditions }[] }
 /** "Quickest in heat 3, 1.292 s quicker than in heat 1": what nobody told them who were 9th three times (SRV-101). Of heats on one surface alone, and with nothing to say where the first was the best. */
 export function cameOn(heats: readonly { heat: number; ms: number; is: Conditions }[]): string {
   const same = heats.filter((h) => h.is === heats[0]?.is), first = same[0], top = [...same].sort((a, b) => a.ms - b.ms)[0]

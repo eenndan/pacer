@@ -6,6 +6,7 @@ import { render, type ComponentChildren } from 'preact'
 import type { Lap, Session } from '../contracts'
 import { label, passRefusal } from '../analysis/pass'
 import { refusal } from '../analysis/typical'
+import { lapsOf } from '../analysis/days'
 import { cornerBestOf, lapTimeOf, splitOf, type Provenance } from '../analysis/provenance'
 import { Icon, type IconName } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
@@ -81,13 +82,17 @@ const inspect = (p: Provenance | null): void => { if (p) void import('./Inspect'
 const exported = (detail: { lap: number; pass?: { lapN: number; key: number } }): void => void dispatchEvent(new CustomEvent('pacer:export', { detail: detail.pass ? { ...detail, what: 'pass' } : { ...detail, what: 'lap' } }))
 
 /** SRV-100: a lap out of every figure by the driver's word, or back. */
-export async function count(s: Session, l: Lap, yes: boolean): Promise<void> {
+export async function count(s: Session, of: Lap | readonly Lap[], yes: boolean): Promise<void> {
+  const laps = [of].flat() as Lap[], l = laps[0]!, one = laps.length === 1, name = one ? `lap ${l.n}` : lapsOf(laps.map((x) => x.n)), Name = name[0]!.toUpperCase() + name.slice(1), n = new Set(laps.map((x) => x.n))
   const [{ leaveOut }, { toast }, { focusBack }] = await Promise.all([import('./Sectors'), import('../kit/toast'), import('../kit/back')])
-  leaveOut(s, l, !yes, (ok) => {
-    if (!ok) return toast(yes ? 'That did not work. Try again.' : `Lap ${l.n} stays: without it there is no lap that counts, or the last change is still being worked out.`, { bad: true })
+  const at = document.activeElement?.closest('.db-day-line'), line = at && (at.closest('dialog') ? 'dialog.debrief' : '.stats')
+  leaveOut(s, laps, !yes, (ok) => {
+    if (!ok) return toast(yes ? 'That did not work. Try again.' : `${Name} ${one ? 'stays: without it' : 'stay: without them'} there is no lap that counts, or the last change is still being worked out.`, { bad: true })
     const t = document.querySelector('.laps table')
     focusBack(t, t)   // its row goes, and with it the button that was pressed
-    toast(yes ? `Lap ${l.n} counts again` : `Lap ${l.n} doesn't count any more`, yes ? {} : { ms: 10000, action: { label: 'Undo', run: () => { const now = s.laps.find((x) => x.n === l.n); if (now) void count(s, now, true) } } })
+    // Pressed in a line that says of which laps the page is (DayLine.tsx), it goes once that is drawn anew: to what stands there then (SRV-103).
+    if (line) queueMicrotask(() => focusBack(document.querySelector(`${line} .db-day-line button`) ?? document.querySelector(`${line} .db-x`) ?? t))
+    toast(yes ? `${Name} ${one ? 'counts' : 'count'} again` : `${Name} ${one ? "doesn't" : "don't"} count any more`, yes ? {} : { ms: 10000, action: { label: 'Undo', run: () => { const now = s.laps.filter((x) => n.has(x.n)); if (now.length) void count(s, now, true) } } })
   })
 }
 

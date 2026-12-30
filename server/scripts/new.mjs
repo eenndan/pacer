@@ -66,15 +66,20 @@ export function came(was, now = 'HEAD') {
 }
 /** For whoever runs the server or writes the program, and not for who opens the app. */
 const INSIDE = /\b(staff|servers?|npm|cloudflare|rows?|databases?|desktop('s)?|builds?)\b/i
-/** `n` of them, from as many days and from as many corners of the app as there are: what is new before what is other. They stay in their order, the newest first. */
+/** Small print to who does not need it: keys, settings, a line or a browser that is weak. */
+const SMALL = /\b(tab|keys?|keyboard|screen readers?|focus|letters?|contrast|settings?|shortcuts?|browsers?|firefox|safari|zip|files?|gps|slow line|menu|scrolls?|buttons?|fields?|columns?|tables?)\b/i
+/** How little somebody would tell a friend of it: what is in it for them, or for people they drive with, before how a page looks; what ends in the middle last. */
+export const dull = (l) => (SMALL.test(l) ? 30 : 0) + (/\b(you|your|yourself|friends?|clubs?|coach|drivers?)\b/i.test(l) ? 0 : 1) + (/…$/.test(l) ? 1 : 0)
+/** `n` of them, from as many days and from as many corners of the app as there are: what is new before what is other. They stay in their order, the newest first, but for the first line of a day: that is the one somebody would tell a friend. */
 export function some(days, n) {
   const all = days.flatMap((d) => d.news.map((x) => ({ ...x, day: d.day }))), took = new Set(), count = (k, v) => [...took].filter((x) => x[k] === v).length
   while (took.size < Math.min(n, all.length)) {
     let best = null, least = Infinity
-    for (const x of all) if (!took.has(x)) { const w = (INSIDE.test(x.line) ? 1000 : 0) + (x.added ? 0 : 100) + (x.first === false ? 10 : 0) + count('day', x.day) * 2 + count('of', x.of) * 2; if (w < least) [best, least] = [x, w] }
+    for (const x of all) if (!took.has(x)) { const w = (INSIDE.test(x.line) ? 1000 : 0) + (x.added ? 0 : 100) + (x.first === false ? 10 : 0) + dull(x.line) + count('day', x.day) * 2 + count('of', x.of) * 2; if (w < least) [best, least] = [x, w] }
     took.add(best)
   }
-  return all.filter((x) => took.has(x))
+  const mine = all.filter((x) => took.has(x)), own = (x) => (INSIDE.test(x.line) ? 1000 : 0) + (x.added ? 0 : 100) + dull(x.line)
+  return days.flatMap((d) => { const of = mine.filter((x) => x.day === d.day), lead = of.reduce((a, b) => (own(b) < own(a) ? b : a), of[0]); return lead ? [lead, ...of.filter((x) => x !== lead)] : [] })
 }
 const named = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 /** As it is printed. `most`: so many lines in all; or `each` day so many. */

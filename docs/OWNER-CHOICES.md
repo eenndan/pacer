@@ -3,7 +3,17 @@
 SRV-98, 2026-12-27. What protects against abuse is built, but for one small thing ([SAFETY.md](SAFETY.md), 6). What is left are choices about people and money. **None of them is made**: each line says how it is today, and
 that stays so until you say otherwise. "To build" means: your answer is needed first, then it is a piece of work.
 
-**A server for friends alone** needs choice 1, a text of terms and one on privacy, an address to write to (choice 7), and a domain that can send mail. All that has to be typed and paid is in one table: [DEPLOY.md](DEPLOY.md), "All that you decide, type and pay". But beware: **nothing keeps others out.** Whoever has the address of the page can make an account (choice 2).
+**A server for friends alone** needs choices 1, 6 and 7, your name and address for the two texts (which are made out of our drafts), and a domain that can send mail. All that has to be typed and paid is in one table: [DEPLOY.md](DEPLOY.md), "All that you decide, type and pay". But beware: **nothing keeps others out.** Whoever has the address of the page can make an account (choice 2).
+
+**Which of them have to be made when** (SRV-102, 2026-12-29). On the day you decide to open, one page asks you for what is yours, and `npm run release -- ready pacer` says whether you may go on ([DEPLOY.md](DEPLOY.md), "The day you decide to open"). It knows every number below:
+
+| | choices | while you say nothing |
+|---|---|---|
+| **the first day** | 1, 6, 7 | nothing goes out: both texts name them |
+| **before you let somebody in** | 8 | it could go out, and `ready` says no |
+| **before strangers come** | 9, 30, and somebody qualified for the two texts | friends can come |
+| **easy now, hard later**: before the first guest, if you want it otherwise | 2, 3, 4, 5, 11, 12, 13, 28 | it stays as the column "today" has it, and the two texts say so. All but 12 are still to build: say it some days before |
+| **at any time** | all the others | nobody loses anything by your waiting |
 
 ## Choices
 
@@ -42,8 +52,9 @@ that stays so until you say otherwise. "To build" means: your answer is needed f
 | **31. Rules in plain words: what goes, and what stays?** | the terms say it in the words of law, and staff write their own reason each time. Two who kept order on the same morning decided the same quarrel and the same slip in different ways | One page, linked where somebody reports and where staff decide: what is taken out of sight at once, what gets a word first, when an account is shut | **Yes, ten lines.** My draft: *at once and out of sight*: a child who can be recognised and nobody agreed, threats, hatred for what somebody is, advertising. *A word first*: rudeness, a wrong track, a name that annoys. *The account is shut*: writing to a child who said no, a threat that is repeated, advertising under several laps, coming back after being shut out. *It stays*: being quicker, a joke, not liking somebody. How many report something is no reason by itself | your ten lines, then half a day |
 | **32. Should Pacer notice when somebody who was shut out comes back?** | no. The same e-mail address opens no new account for 180 days; with another address they are back in a minute, and only whoever they trouble finds out | The browser is known for 400 days by a mark it carries, so that a new device can be told of. Staff could be shown "an account that was shut was signed in on this device before". It misses a second phone and another browser, and says it of a brother at the same computer too. It would use that mark for something the privacy text does not name yet | **Yes, shown to staff and nothing else**: never a door that shuts by itself. With choice 2 (invited people first) it matters less | half a day, and a line in the privacy text |
 | **33. Films in a newer format (AV1)** | H.264, which every phone plays | The same look in some 37 % fewer bytes, measured in one browser with one film: about $490 of $1,760 a month with 20,000 drivers, and as much less to send up from the track. **Of iPhones only the 15 Pro and those from 2024 on can play it**; on others there would be the small film on a lap's own page too. Making it took some two and a half times as long here; on a phone it was not tried | **Not now.** Look again once most iPhones about are of 2024 or later, or films cost more than $500 a month with choices 12 and 14 made | to build |
+| **34. When does the corner of the week turn, and the puzzle of the day?** | at one moment for everybody: midnight in London. That is four in the afternoon in Los Angeles, on Sunday too, and one in the afternoon in Auckland | With each reader's own midnight a club with drivers in two countries would have two corners at once, and who asks a friend about today's puzzle might mean another one. Or a week that ends on Monday at noon in London, once Sunday is over everywhere: then a Sunday evening in Los Angeles counts for the week it was driven in | **As it is, while your drivers are in Europe** (what I took). With the first club in America: the week until Monday noon | half a day |
 
-**What the films cost, and what each choice would save** (SRV-99, 2026-12-29; choices 12, 14, 15 and 30). They are nearly all of what a month costs after a year: of $1,838 with 20,000 drivers, $1,734. *Reckoned* from what is supposed of a driver (10 laps a month, a minute each), measured only where it is said:
+**What the films cost, and what each choice would save** (SRV-99, 2026-12-29; choices 12, 14, 15 and 33). They are nearly all of what a month costs after a year: of $1,838 with 20,000 drivers, $1,734. *Reckoned* from what is supposed of a driver (10 laps a month, a minute each), measured only where it is said:
 
 | a month, after a year, 20,000 drivers | films | saves | who loses something |
 |---|---|---|---|

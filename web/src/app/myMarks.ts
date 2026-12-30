@@ -85,8 +85,8 @@ async function recorded(own: string, key: string, files: SessionRecord['chapters
   }
 }
 
-/** One mark put (or, with null, taken out), here and in its record; then said. */
-async function save(mid: string, m: OwnMark | null, text: string): Promise<void> {
+/** One mark put (or, with null, taken out), here and in its record; then said. `from`: as it stood before it was changed here: what another tab changed of it since stays (SRV-97.39). */
+async function save(mid: string, m: OwnMark | null, text: string, from?: OwnMark): Promise<void> {
   const own = id
   await ready
   if (id !== own) return
@@ -102,6 +102,8 @@ async function save(mid: string, m: OwnMark | null, text: string): Promise<void>
       // WEB-172: one chapter opened alone has no record of its own beside the fuller recording's.
       const r = all.find((x) => x.id === (home.get(mid) ?? own)) ?? homeOf(all, session!.key, refsOf(files))
       if (!r) throw new Error('not kept')
+      const there = from && r.marks?.find((x) => x.id === mid)
+      if (m && there) m = { ...there, ...Object.fromEntries(Object.entries(m).filter(([k, v]) => v !== from[k as keyof OwnMark])) }
       return [{ store: 'sessions', put: { ...r, marks: [...without(r.marks ?? []), ...(m ? [m] : [])] } }]
     })).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })
   }
@@ -118,14 +120,14 @@ export async function add(): Promise<void> {
 }
 export async function edit(m: OwnMark, t: number | null): Promise<void> {
   const own = id, to = await ask(m, 'Edit mark', t)
-  if (to && id === own) await save(m.id, to, 'mark saved')
+  if (to && id === own) await save(m.id, to, 'mark saved', m)
 }
 export async function extend(m: OwnMark): Promise<void> {
   const { session } = store.get()
   if (!sync || !session) return
   const [text, end] = extended(clockOf(session), m, at())
   if (end === null) say(text)
-  else await save(m.id, { ...m, t_end: end }, text)
+  else await save(m.id, { ...m, t_end: end }, text, m)
 }
 export async function remove(m: OwnMark): Promise<void> {
   undo = m

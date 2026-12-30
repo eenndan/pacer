@@ -12,6 +12,7 @@ import { RELEASE, own } from './own.mjs'
 import { databaseAt, open, tables } from './state.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'pacer-trouble-')), at = (x) => join(dir, x), DAY = 864e5
+process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'   // it tells nobody that it runs (SRV-102.31)
 const node = (script, ...a) => spawnSync(process.execPath, [join(here, script), ...a], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } }), must = (r) => { if (r.status) throw new Error(`${r.stdout}\n${r.stderr}`); return r.stdout }, rest = (ms) => new Promise((r) => setTimeout(r, ms))
 let bad = 0, server = null, state = at('one')
 const ok = (what, is, why) => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}`); if (!is && why) console.log(`     ${String(typeof why === 'function' ? why() : why).slice(0, 1500)}`) }
@@ -29,7 +30,7 @@ try {
   // ---- the release, as it would be sent
   rmSync(SHEET, { force: true })
   const blank = release('new', 'trouble-try'), empty = release('check', 'trouble-try')
-  ok('an empty sheet is made, and refused line by line; nothing is made of it', !blank.status && empty.status && good(empty, 'FAIL host', 'FAIL databaseId', 'FAIL mailFrom', 'FAIL terms', 'FAIL privacy', 'FAIL textsVersion', 'FAIL leastAge', 'FAIL contact', 'Nothing was made') && !existsSync(MADE), empty.stdout + empty.stderr)
+  ok('an empty sheet is made, and refused line by line; nothing is made of it', !blank.status && empty.status && good(empty, 'open host', 'open jurisdiction', 'open databaseId', 'open mailFrom', 'open name', 'open address', 'open readers', 'open hours', 'open textsVersion', 'open leastAge', 'open contact', 'Nothing was made') && !existsSync(MADE), empty.stdout + empty.stderr)
   writeFileSync(SHEET, JSON.stringify({ host: 'pacer.example.org', jurisdiction: 'eu', databaseId: '3f1c2a90-1111-4222-8333-444455556666', mailFrom: 'pacer@example.org', terms: 'https://example.org/terms', privacy: 'https://example.org/privacy', textsVersion: '2027-01', leastAge: 16, contact: 'hello@example.org', turnstileSiteKey: 'made-up' }))
   const filled = release('check', 'trouble-try', '--no-build')
   // In a checkout somebody works in it says that the version is in no commit: that alone may be so here.
@@ -162,6 +163,6 @@ try {
   await start(LOCAL)
   const open_ = release('look', from)
   ok('one that lets anybody in by a name is told of', open_.status === 1 && good(open_, 'FAIL nobody can sign in by a name alone'), open_.stdout + open_.stderr)
-} catch (e) { ok(`broke off: ${e.stack}`, false, server?.log().slice(-2500)) } finally { await server?.end(); rmSync(dir, { recursive: true, force: true }); for (const f of [SHEET, MADE]) rmSync(f, { force: true }) }
+} catch (e) { ok(`broke off: ${e.stack}`, false, server?.log().slice(-2500)) } finally { await server?.end(); rmSync(dir, { recursive: true, force: true }); for (const f of [SHEET, MADE, SHEET.replace('.json', '.checked.json'), SHEET.replace('.json', '.page')]) rmSync(f, { recursive: true, force: true }) }
 console.log(bad ? `\n${bad} not as it should be.` : '\nThat was all of it, and all is as it should be.')
 process.exit(bad ? 1 : 0)

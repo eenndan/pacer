@@ -10,7 +10,8 @@ import { left } from './seen'
 import './signin.css'
 
 /** The last day it can be had back: it ends with one, by the world's clock. */
-const lastDay = (ends: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ends - 1)
+/** The last day they have it: it goes once that is over everywhere (SRV-99.39), twelve hours after the world's midnight; or at that midnight, where it was closed before that was so. */
+const lastDay = (ends: number): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ends - 13 * 36e5)
 /** The button that was pressed has gone with all of its form: the focus goes to what there is now, at once (SRV-94). */
 const land = (e: HTMLButtonElement | null): void => e?.focus()
 
@@ -56,7 +57,7 @@ export function Close(props: { me: User; email?: string | null; shut: () => void
     } catch (err) { say(lineOf(err)); set(false) }
   }
   if (closed) return <div class="si"><h3>{closed.until === null ? 'Your account is deleted' : 'Your account is closed'}</h3><p class="k-meta" id="si-what">{closed.until === null ? 'Everything you shared is deleted.' : `Nobody sees you or anything you shared any more. You can have it all back until ${lastDay(closed.until)}: sign in.`}</p><button ref={land} type="button" class="k-btn primary big wide" aria-describedby="si-what" onClick={props.shut}>Done</button></div>
-  const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5)
+  const until = lastDay(Math.ceil(Date.now() / 864e5 + LEAVES_DAYS) * 864e5 + 12 * 36e5)
   return (
     <form class="si si-end" onSubmit={(e) => void go(e)}>
       {now ? <p id="si-w1">Take everything out first if you want to keep any of it. Your laps, films, comments, messages and stories are deleted at once, with what others wrote under them. A club or challenge you made goes on for the others, without your name. Nobody can bring anything back.</p> : <>

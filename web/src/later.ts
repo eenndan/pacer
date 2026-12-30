@@ -9,11 +9,10 @@ function calm(fn: () => void): void {
   const end = performance.now() + 40_000
   let still = 0
   const look = () => {
-    // `k-skel`: a part of a page that is there; the file by which the line is measured came before the laps of a club (SRV-101).
     // `data-coming`: a film whose address is not here yet (kit/Media.tsx).
     // SRV-100: a recording being opened needs its worker and its first page from the same line (app/boot.ts `settled`).
     const opens = marked('drop') && !marked('settled')
-    const busy = opens || !document.querySelector('main.soc') || document.querySelector('main.soc :is([aria-busy=true], [data-coming], .k-skel)') || [...document.querySelectorAll('video')].some((v) => v.networkState === 2 && v.currentSrc.startsWith('http'))
+    const busy = opens || !document.querySelector('main.soc') || document.querySelector('main.soc :is([aria-busy=true], [data-coming])') || [...document.querySelectorAll('video')].some((v) => v.networkState === 2 && v.currentSrc.startsWith('http'))
     still = busy ? 0 : still + 1
     if ((!opens && !/social|home/.test(document.body.className)) || still > 1 || performance.now() > end) fn()
     else setTimeout(look, 1000)
@@ -66,6 +65,7 @@ const keep = (slow: boolean): void => { try { if (slow) localStorage.setItem(SLO
 export function later(theApp: () => Promise<typeof import('./app/boot')>): void {
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200))
   idle(() => calm(() => {
+    performance.mark('pacer:later')   // from here on nothing of it is the page's (scripts/online/halfway.mjs)
     if ('storage' in navigator && localStorage.getItem('pacer.films.lone')) void import('./store/ownFilm').then((m) => m.sweepFilms()).catch(() => {})   // SRV-100: of recordings that were removed
     // Where a recording is opened, what it needs up to its first page comes on any line: the wait would be after the drop.
     const reads = async (): Promise<unknown> => (/social|home/.test(document.body.className) ? undefined : theApp().then((m) => m.prefetchFirst()).catch(() => {}))

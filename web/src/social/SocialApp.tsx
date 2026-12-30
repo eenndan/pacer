@@ -71,6 +71,7 @@ const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, hr
 /** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
 let landing: MutationObserver | undefined, landed: ReturnType<typeof setTimeout> | undefined
 function land(): void {
+  dispatchEvent(new Event('pacer:turned'))   // keepPlace.ts leaves it to this
   landing?.disconnect()
   clearTimeout(landed)   // it holds the page left
   // Whether one is in sight is asked only when there is another heading than before: each asking lays the page out, and a page coming in is written to a hundred times (SRV-45).

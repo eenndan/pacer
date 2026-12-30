@@ -8,6 +8,7 @@
 - Write yourself a note on a corner of your lap: only you see it, under Next session.
 - A lap's page takes keys: Space plays, arrows go a second, Shift and an arrow a corner, 1–9 to one.
 - "A lap of your own": what you need, and what to do at the track.
+- "Where can I get quicker?" in a club and a race: one corner to look at first, without a camera.
 
 ### Changed
 - What you write with a lap you send is seen whole: the field grows with it.
