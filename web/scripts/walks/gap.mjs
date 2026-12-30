@@ -48,10 +48,14 @@ export default {
       await page.goto('about:blank')
       await go(`${at}?p=c${n}&v=${view}`)
       await until(page, () => document.querySelector('.cmp-delta[data-part]')?.textContent.includes(' s') && document.querySelectorAll('.cmp-stage .cmp-pic').length === 2, 'no gap over the films')
-      const gap = await page.locator('.cmp-delta').boundingBox(), pics = await page.locator('.cmp-stage .cmp-pic').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height * 0.3, width: r.width, height: r.height * 0.7 } })), chips = await page.locator('.cmp-stage .cmp-chip').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
-      expect(gap.x >= 0 && gap.y >= 0 && gap.x + gap.width <= size.width && gap.y + gap.height <= size.height, `the gap is out of sight: ${JSON.stringify(gap)}`)
-      expect(![...pics, ...chips].some((r) => meets(gap, r)), `the gap ${JSON.stringify(gap)} lies over the road or a time: ${JSON.stringify([...pics, ...chips])}`)
-      if (n === 2) said.push(`${how}, ${view}: ${Math.round(gap.width)} x ${Math.round(gap.height)}`)
+      for (const wide of [false, true]) {
+        // Another machine's letters are a sixth wider, and the words over the films then took a second line.
+        if (wide) await page.locator('.cmp-delta').evaluate((e) => { for (const x of e.children) x.style.letterSpacing = x.localName === 'b' ? '0' : '.09em' })
+        const gap = await page.locator('.cmp-delta').boundingBox(), pics = await page.locator('.cmp-stage .cmp-pic').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height * 0.3, width: r.width, height: r.height * 0.7 } })), chips = await page.locator('.cmp-stage .cmp-chip').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+        expect(gap.x >= 0 && gap.y >= 0 && gap.x + gap.width <= size.width && gap.y + gap.height <= size.height, `the gap is out of sight: ${JSON.stringify(gap)}`)
+        expect(![...pics, ...chips].some((r) => meets(gap, r)), `the gap ${JSON.stringify(gap)} lies over the road or a time: ${JSON.stringify([...pics, ...chips])}`)
+        if (n === 2) said.push(`${how}, ${view}${wide ? ', wide letters' : ''}: ${Math.round(gap.width)} x ${Math.round(gap.height)}`)
+      }
     }
     return said.join('; ')
   } },
