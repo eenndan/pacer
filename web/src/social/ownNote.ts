@@ -2,7 +2,8 @@
 // by corner", whose notes are for whoever sees the lap. Loaded by the press.
 import { whoReads } from '../community/reader'
 import { toast } from '../kit/toast'
-import { allCards, cardId, edit, FULL, joined, newCorner, short, type Corner } from '../store/card'
+import { edit, FULL, joined, newCorner, short, type Corner } from '../store/card'
+import { cardFor } from '../store/cardFor'
 import type { LapPost } from './contracts'
 import { to } from './routes'
 
@@ -10,11 +11,11 @@ import { to } from './routes'
 export const same = (left: boolean, at: number) => (x: Corner): boolean => x.left === left && (x.pair ? Math.abs(x.pair.here - at) < 0.02 : x.base ? at >= x.base.enter && at <= x.base.exit : Math.abs((x.spot ?? -1) - at) < 0.02)
 export async function ownNote({ track }: LapPost, k: { n: number; left: boolean; apex: number }): Promise<void> {
   // The card there is of this track, whatever a recording calls it.
-  const by = (await whoReads()).id, had = (await allCards(by)).find((c) => c.trackId === track.id && !c.id.startsWith('demo|')), name = had?.name ?? track.name, is = same(k.left, k.apex)
+  const by = (await whoReads()).id, { of } = await cardFor(by, track.name, false, null, track.id), { name } = of, is = same(k.left, k.apex)
   let id = ''
   try {
     // One that is there already stays as it is: only the way to it is wanted.
-    await edit({ id: cardId(by, name), by, name, trackId: track.id }, (was) => {
+    await edit(of, (was) => {
       const there = was.find((x) => is(x) && !x.auto), next = there ? was : joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex }), is)
       id = next.find(is)!.id
       return there ? null : next
@@ -27,6 +28,6 @@ export async function ownNote({ track }: LapPost, k: { n: number; left: boolean;
 }
 /** What a coach said of a corner, onto the card, where no other lap lies beside it. */
 export async function keepSaid({ track }: LapPost, k: { n: number; left: boolean; apex: number }, words: string): Promise<void> {
-  const by = (await whoReads()).id, had = (await allCards(by)).find((c) => c.trackId === track.id && !c.id.startsWith('demo|')), name = had?.name ?? track.name
-  await edit({ id: cardId(by, name), by, name, trackId: track.id }, (was) => joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex, ...(words ? { words: short(words), theirs: true } : {}) }), same(k.left, k.apex)))
+  const by = (await whoReads()).id, { of } = await cardFor(by, track.name, false, null, track.id)
+  await edit(of, (was) => joined(was, newCorner({ n: k.n, left: k.left, spot: k.apex, ...(words ? { words: short(words), theirs: true } : {}) }), same(k.left, k.apex)))
 }
