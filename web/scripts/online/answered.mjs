@@ -54,7 +54,8 @@ try {
     await m.main.getByRole('button', { name: /^rob/ }).click(); await m.main.getByRole('button', { name: 'Keep C1 for next session' }).click()
     const see = m.main.getByRole('link', { name: 'See what is kept' }); await see.waitFor(); if (!(await see.evaluate((e) => e === document.activeElement))) return 'the focus is lost'
     await see.click(); await m.page.waitForURL(/#\/card/); await m.shot('card'); await m.main.getByText('C1', { exact: true }).first().waitFor()
-    return /Go sooner\./.test(await m.page.evaluate(() => document.querySelector('main').innerText + [...document.querySelectorAll('main textarea, main input')].map((e) => e.value).join(' '))) || 'without his words'
+    // The words come a moment after the corner's name: read at once they were not there yet, on web/main too with a quarter of a processor (SRV-100).
+    return await m.page.waitForFunction(() => /Go sooner\./.test(document.querySelector('main').innerText + [...document.querySelectorAll('main textarea, main input')].map((e) => e.value).join(' ')), null, { timeout: 10_000 }).then(() => true, () => 'without his words')
   })
   const r = await person('rob')
   await line('whoever answered reads that it was not said yet, then that it was tried and helped', async () => {
