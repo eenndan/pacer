@@ -179,7 +179,13 @@ async function run(name) {
       if (p.isClosed()) wrong[i] = `${at}, and closed by then]`
       else p.once('close', () => { if (Date.now() - now < 2000) wrong[i] = `${at}, and ${s(Date.now() - now)} before it was closed]` })
     }
-    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || blame(`page error: ${e.message}`))
+    p.on('pageerror', (e) => {
+      if (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) return
+      const said = `page error: ${e.message}`, now = Date.now()
+      if (engine !== 'firefox' || !/dynamically imported module: \S+\.worker-/.test(said)) return void blame(said, now)
+      // What a worker still asks for as its page is closed or left is cut off, and nobody misses it (`review-words-stay`, three times on GitHub). In a page that stays it is a fault as before.
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000 && !p.isClosed()) blame(said, now); ok() }, 1000)))
+    })
     // Firefox says this of every file a reload cut off, and Playwright's own part in it so of a worker (chrome://juggler, SRV-94). Said at any other time, the file
     // did not come: that stays a fault.
     // WebKit says its own of the kept pictures (world/poster.ts) a reload cut off (WEB-341).
