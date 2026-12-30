@@ -77,7 +77,8 @@ jobs:
   # The app with a server behind it, walked by people in browsers of their own (SRV-94): web/scripts/online, by its runner. On a pull request those of a minute and less, and of the
   # longer ones those that look at what is changed; on a push to web/main and main all of them. A walk's own server and state are its runner's.
   # A pull request's on three machines, two at a time (SRV-94): on two this was what 27 of 40 pull requests waited for, 14 minutes of work where no other job has more than 7.
-  # After a merge on four, one at a time: tried two at a time beside the long ones, each took 31 % longer, and 6 were red in 15 jobs where 8 had been in 148.
+  # After a merge on five, one at a time: tried two at a time beside the long ones, each took 31 % longer, and 6 were red in 15 jobs where 8 had been in 148.
+  # Four took 15 to 20 minutes on 29 December and 17 to 25 a day later: twice one of them was ended by the limit with nothing red in it.
   # First in this file: over 40 runs, what stood higher in it was on the average given a machine earlier.
   online:
     needs: what
@@ -87,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3]' || '[1, 2, 3, 4]') }}
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3]' || '[1, 2, 3, 4, 5]') }}
     env:
       WRANGLER_SEND_METRICS: 'false'
       ONLINE_RED: ${{ github.workspace }}/pictures   # of what was open as a walk said FAIL, and of nothing else
