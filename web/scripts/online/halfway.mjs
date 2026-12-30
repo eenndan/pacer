@@ -128,7 +128,8 @@ try {
     let dead = false, cut = false
     await ctx.route('**/api/**', (r) => {
       if (!cut && /circle\/known/.test(r.request().url()) && /"own"/.test(r.request().postData() ?? '')) { cut = dead = true; setTimeout(() => { dead = false }, AWAY) }
-      return dead ? r.abort() : r.continue()
+      // That one, and what is asked beside a page: with any other in vain, the page is made anew by itself.
+      return dead && /circle\/known|account\/state|social\/unread|more\/(kept|requests)\//.test(r.request().url()) ? r.abort() : r.continue()
     })
     await page.goto(`${BASE}/#/compare`)
     const said = await until(() => byHand.isVisible(), 20_000), there = said && await until(async () => !(await byHand.count()) && await page.locator('.cv-hero').isVisible(), 25_000)
