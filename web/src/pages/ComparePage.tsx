@@ -30,7 +30,7 @@ import { postOf } from '../social/kept'
 import { parseRoute, to } from '../social/routes'
 import { lapSeen } from '../compare/lastSeen'
 import { askFilm, near } from '../compare/pick'
-import { Later } from '../social/ui'
+import { Failed, Later, lineOf } from '../social/ui'
 import type { Tab } from '../compare/types'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
@@ -41,7 +41,7 @@ const keyOf = (args: readonly string[], q: string): string => `${args.join(' ')}
 const keyNow = (): string => { const r = parseRoute(location.hash); return r.page === 'more' ? keyOf(r.args, r.q) : '\0' }
 /** The laps the address names, and the state it holds. With none it is the way in (compare.route.ts). */
 export default function ComparePage({ args, q }: PageProps) {
-  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
+  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null), [lost, lose] = useState<string | null>(null)
   useEffect(() => { if (!phone.matches) inSight() }, [])
   // The very address the page was given last, gone to once more after it wrote its own over it: to the app that is no other page, and here it was lost (SRV-104.42).
   const [again, more] = useState(0), given = useRef('')
@@ -50,6 +50,7 @@ export default function ComparePage({ args, q }: PageProps) {
   useEffect(() => {
     const key = keyOf(args, q)
     refuse(null)
+    lose(null)
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
       const p = new URLSearchParams(q), part = p.get('p'), f = Number(p.get('f'))
@@ -89,9 +90,10 @@ export default function ComparePage({ args, q }: PageProps) {
       restore(st, p)
       st.read = key
       say('ready')
-    })()
+    })().catch((e) => { if (live) lose(lineOf(e)) })
     return () => { live = false }
   }, [args.join(' '), q, again])
+  if (lost) return <Failed line={lost} retry={() => more((n) => n + 1)} />
   if (no) return <Empty icon="path" title="These laps can't be compared" line={no} action={{ label: 'Compare other laps', href: to.compare() }} />
   if (state === 'none') return <Empty icon="lock-simple" title="This lap isn't shared with you" line="Or it is gone." action={{ label: 'Compare other laps', href: to.compare() }} />
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />

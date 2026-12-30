@@ -21,6 +21,7 @@ export interface Held {
 
 export async function heldTo(d: Pick<Refs, 'isMine' | 'mine' | 'me' | 'outline'> & { post: Omit<LapPost, 'trace'> }, vs: Ref | null, vsName: string | null): Promise<Held> {
   const { post, isMine } = d, its = api.telemetry(post.id), day = dayOf(post), alike = (p: LapPost) => p.id !== post.id && p.vehicleClass === post.vehicleClass && p.conditions === post.conditions && !p.demo
+  its.catch(() => {})   // waited for below, after others: it may fail before that
   let by: Held['by'] = vs ? { id: vs.id, lapTimeS: vs.lapTimeS, name: vsName!, is: 'chosen' } : null, second: One | null = null, failed = false
   const lost = () => { failed = true; return null }
   if (!vs) {

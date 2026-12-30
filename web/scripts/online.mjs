@@ -38,6 +38,8 @@ const WALKS = {
   better: { s: 30 },
   club: { s: 30 },
   spared: { s: 105, alone: true },
+  stopped: { s: 100, quick: true, bare: true },
+  'stopped-all': { s: 460, bare: true, of: 'stopped', args: ['--all'] },
   watchline: { s: 45 },
   went: { s: 35 },
   beside: { s: 30 },
