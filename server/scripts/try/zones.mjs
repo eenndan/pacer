@@ -56,13 +56,17 @@ for (const [i, now] of [LATE, EARLY].entries()) {
 // ---- what was driven since something was said: by the driver's own clock for them, and for whoever said it, elsewhere, half a day less
 {
   const [drv, coach] = await people(2, 'd'); await monthOld(drv, coach)
-  const said = D0 + DAY + 18e5, old = await drv.ask('social/share', { ...lapAt(`Since ${run}`), visibility: 'public' }), q = await drv.ask('community/reviews/askReview', { postId: old.id, ask: 'What now?', to: { handles: [(await coach.ask('social/me')).handle] } })
-  await coach.ask('community/reviews/sendReview', q.id, { notes: [{ atM: 50, kind: 'try', text: 'Later' }], first: 1, summary: 'Brake later' })
-  await db(`UPDATE reviews SET at = ${said} WHERE ask_id = '${q.id}'`)
-  const since = async (on) => { const l = await drv.ask('social/share', lapAt(`Since ${run}`)); await db(`UPDATE laps SET created_at = ${said + 36e5}, drove_on = '${on}' WHERE id = '${l.id}'`); const got = []; for (const [p, zone] of [[drv, -480], [coach, 60]]) got.push((await from(p, zone, said + 72e5, 'community/reviews/reviewRequest', q.id)).is?.after?.id === l.id); await db(`UPDATE laps SET gone_at = 1 WHERE id = '${l.id}'`); return got }
-  // Said at 16:30 there; at 01:30 the next day in Berlin.
-  same('driven that evening in Los Angeles: the driver and the coach in Berlin are both told of it', await since(day(0)), [true, true])
-  same('driven the day before: the driver is not, by their own clock', (await since(day(-1)))[0], false)
+  /** Told something at `said`; and whether a lap driven on `on`, shared an hour after, came of it: for the driver, and for the coach in Berlin. */
+  const after = async (n, said, zone, on) => {
+    const lap = { ...lapAt(`Since ${n} ${run}`) }, old = await drv.ask('social/share', lap), q = await drv.ask('community/reviews/askReview', { postId: old.id, ask: 'What now?', to: { handles: [(await coach.ask('social/me')).handle] } })
+    await coach.ask('community/reviews/sendReview', q.id, { notes: [{ atM: 50, kind: 'try', text: 'Later' }], first: 1, summary: 'Brake later' }); await db(`UPDATE reviews SET at = ${said} WHERE ask_id = '${q.id}'`)
+    const l = await drv.ask('social/share', lap); await db(`UPDATE laps SET created_at = ${said + 36e5}, drove_on = '${on}' WHERE id = '${l.id}'`)
+    return each([[drv, zone], [coach, 60]], async ([p, z]) => (await from(p, z, said + 72e5, 'community/reviews/reviewRequest', q.id)).is?.after?.id === l.id)
+  }
+  // Said at 16:30 there, which is 01:30 of the next day in Berlin.
+  same('driven that evening in Los Angeles: the driver and the coach in Berlin are both told of it', await after(1, D0 + DAY + 18e5, -480, day(0)), [true, true])
+  // Said at ten in the morning in Berlin: half a day less is the day before.
+  same('driven in Berlin the day before a morning it was said: the driver is not told that it came of that', (await after(2, D0 + DAY + 9 * 36e5, 60, day(0)))[0], false)
 }
 
 // ---- a film that is put away: the day is the reader's, as on the lap's page
