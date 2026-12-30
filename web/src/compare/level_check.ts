@@ -112,7 +112,8 @@ for (const f of files) for (const [tag] of readFileSync(src + f, 'utf8').matchAl
 // And whatever says so in words says close by when they are level: a claim may rest on a figure that came from elsewhere (`byS`, `leader`).
 const CLAIM = /\bleads\b(?! to)|\bs (quicker|slower|ahead|behind)\b|ahead of you|\bis quicker\b|Won by/, OR = /level|\beven\b|less than GPS|too close|UNSURE|whoSaid|besideSaid|lost\(i\)|'A draw|= leadOf|chase\b/i
 /** Said of something else: file, and words of the line. */
-const SAID: [string, string][] = [['social/Goals.tsx', 'Reached on'], ['recap/words.ts', 'than on lap'], ['stories/StoryScene.tsx', 'of the votes'],
+// clubs/race.ts: heats a timekeeper timed, and one driver against themselves; no GPS is in it.
+const SAID: [string, string][] = [['clubs/race.ts', 'quicker in heat'], ['social/Goals.tsx', 'Reached on'], ['recap/words.ts', 'than on lap'], ['stories/StoryScene.tsx', 'of the votes'],
   ['pages/PuzzlePage.tsx', 'a.totalMs'], ['recap/picture.ts', 'quicker there'], ['social/Challenges.tsx', 'won.length > 1'], ['social/Challenges.tsx', '<Board rows'], ['social/Goals.tsx', 'none to look for'], ['social/Goals.tsx', 'than that already'], ['social/Versus.tsx', 'd.won[0]'], ['social/localApi.ts', 'is quicker already']]
 const words = files.filter((f) => !/^(analysis|app|compare|video|export)\//.test(f)).flatMap((f) => { const l = readFileSync(src + f, 'utf8').split('\n'); return l.flatMap((x, i) => (!/^\s*(\/?\*|\/\/)/.test(x) && CLAIM.test(x.replace(/\/\/ .*|\/\*.*?\*\/|(who|which lap) is quicker/gi, '')) && !OR.test(l.slice(Math.max(0, i - 4), i + 1).join('\n')) ? [[f, x.trim()] as const] : [])) })
 for (const [f, x] of words) holds(SAID.some(([g, w]) => g === f && x.includes(w)), `${f} says who is quicker, and nothing close by of when they are level: ${x.slice(0, 160)}`)

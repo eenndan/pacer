@@ -1,5 +1,6 @@
 // Two laps of a duel or a recap held together (WEB-221): their full telemetry and the comparison's own answer (compare/ask.ts), so a duel says the same of a
 // corner as the comparison does.
+import { hundredths } from '../app/format'
 import { askAs, askCompare } from '../compare/ask'
 import type { CompareAnswer } from '../compare/types'
 import { rowsOf } from '../compare/walk'
@@ -20,7 +21,7 @@ export async function faceOff(a: string, b: string, trackId: string, of?: string
  *  there. Null where that is less than half of the lead, or more than it: "most of it" is not true then. */
 export function wayOf(a: CompareAnswer, who: 0 | 1): string | null {
   const r = rowsOf(a, 1), x = (who ? r.gain : r.lose)[0], lead = Math.abs(a.parts.reduce((s, p) => s + p.ms[1]! - p.ms[0]!, 0)), by = Math.abs(x?.ms ?? 0)
-  return x && by > lead / 2 && by <= lead + 5 ? `${(by / 1000).toFixed(2)}\u00a0s ${/ to /.test(x.name) ? 'from' : 'in'} ${x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the ')}` : null
+  return x && by > lead / 2 && by <= lead + 5 ? `${hundredths(by)}\u00a0s ${/ to /.test(x.name) ? 'from' : 'in'} ${x.name.replace(/\bline\b/i, 'the line').replace(/^The /, 'the ')}` : null
 }
 export { cutsOf, deciderOf, endOf, type Cut } from './cuts'
 
