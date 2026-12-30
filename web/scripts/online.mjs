@@ -77,7 +77,7 @@ const WALKS = {
   newcomer: { s: 118 },
   'newcomer-wide': { s: 123, of: 'newcomer', args: ['--wide'] },
   nextdrive: { s: 44 },
-  cameof: { s: 57 },
+  cameof: { s: 57, alone: true },
   coach: { s: 45 },
   notices: { s: 44 },
   organiser: { s: 17 }, weekend: { s: 35 }, keeper: { s: 30 }, advised: { s: 25 },
