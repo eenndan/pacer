@@ -87,6 +87,7 @@ const WALKS = {
   placeback: { s: 33, bare: true },
   pressed: { s: 12, bare: true },
   resent: { s: 7 },
+  halfword: { s: 14 },
   said: { s: 17 },
   season: { s: 22 },
   seen: { s: 36 },

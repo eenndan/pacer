@@ -40,8 +40,8 @@ async function write(f: (s: IDBObjectStore) => void, whole = false): Promise<voi
     const tx = (here ?? await open()).transaction(STORE, 'readwrite')
     await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => no(tx.error); f(tx.objectStore(STORE)); if (whole) tx.commit?.() })
   } catch (e) {
-    // A full disk is told of where it was written, and is no fault of the page.
-    if ((e as Error | null)?.name !== 'QuotaExceededError') console.error(e)
+    // A full disk is told of where it was written, and is no fault of the page; and without an error it was undone by whoever changes it (`change`), who says why.
+    if (e && (e as Error).name !== 'QuotaExceededError') console.error(e)
     throw new SocialError('unavailable', "This browser didn't keep that. Its storage may be off or full.")
   }
 }
