@@ -4,7 +4,7 @@ import type { LapPost } from '../social/contracts'
 import { type Cut, deciderOf } from './faceOff'
 import { BG, chip, type Ctx, FG, FG2, helmet, mark, say, SIDES, time, track, W } from './ink'
 import { FORMATS, headline, leadOf, leftOf, otherOf, scoreText } from './words'
-import { lapTime } from '../app/format'
+import { lapTime, hundredths } from '../app/format'
 
 export function paintDuel(c: Ctx, h: number, d: Duel, laps: readonly [LapPost | null, LapPost | null], cuts: readonly Cut[]): void {
   const left = leftOf(d), sides = [d[left], d[otherOf(left)]] as const, lead = leadOf(d), win = lead?.who ? (lead.who === left ? 0 : 1) : null, tall = h > 1700, top = tall ? 200 : 70, arena = tall ? 900 : 700
@@ -38,7 +38,7 @@ export function paintDuel(c: Ctx, h: number, d: Duel, laps: readonly [LapPost | 
   chip(c, 'VS', W / 2, hy + 130, FG, BG, 46, 'center')
   const at = arena + (tall ? 90 : 56), done = d.state === 'finished', line = done ? headline({ ...d, me: undefined }) : headline({ ...d, me: undefined })
   say(c, line, W / 2, at + 30, { px: 58, weight: 800, align: 'center', most: W - 128, ink: win === null ? FG : SIDES[win]! })
-  const best = win === null ? null : deciderOf(cuts, win), decided = done && best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : FORMATS[d.format].title
+  const best = win === null ? null : deciderOf(cuts, win), decided = done && best ? `Decided in C${best.corner}, by ${hundredths(best.ms)} s` : FORMATS[d.format].title
   say(c, decided, W / 2, at + 86, { px: 38, weight: 600, align: 'center', ink: FG2, track: 0, most: W - 128 })
   const lap = laps[0] ?? laps[1], foot = tall ? 300 : 60
   if (lap) {

@@ -1,5 +1,6 @@
 // Writing a comparison post (WEB-222): the two laps on the left, one's notes on the right. What was measured is filled in and cannot be
 // typed over. The draft stays in this tab until it is posted.
+import { hundredths } from '../app/format'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
 import { mayReach, widest, withTies } from '../community/reader'
@@ -190,7 +191,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`} onClick={() => speakAnswer(answers && { a: a.id, b: b.id, id: answers.id })}><Icon name="microphone" size={20} />Record your voice</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={here}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { const inIt = cmp.corners.filter((c) => c.apex >= l.from && c.apex <= l.to), c = inIt.length === 1 ? inIt[0] : undefined /* several together stay a stretch */, at = c?.apex ?? l.from   /* one place for the films, the pin and the story: it began at the entry, was pinned in the middle and held at the exit */; add({ ...(c ? noteAt(cmp, at) : { atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM }), text: '' }); if (!preview) stand(at) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${hundredths(l.lossMs)} s lost`} onClick={() => { const inIt = cmp.corners.filter((c) => c.apex >= l.from && c.apex <= l.to), c = inIt.length === 1 ? inIt[0] : undefined /* several together stay a stretch */, at = c?.apex ?? l.from   /* one place for the films, the pin and the story: it began at the entry, was pinned in the middle and held at the exit */; add({ ...(c ? noteAt(cmp, at) : { atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM }), text: '' }); if (!preview) stand(at) }}>{l.name} <span class="an-lost">+{hundredths(l.lossMs)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>

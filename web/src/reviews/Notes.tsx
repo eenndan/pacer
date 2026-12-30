@@ -1,4 +1,5 @@
 // The pieces of a review that both sides see (WEB-220): what kind a note is, and what was measured where it stands.
+import { hundredths } from '../app/format'
 import { Icon, type IconName } from '../kit/Icon'
 import type { NoteKind } from '../community/types'
 import type { CornerRow } from '../social/learn'
@@ -27,8 +28,8 @@ export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; 
                 {props.asked.includes(r.n) ? <span class="rl-asked">Asked</span> : props.told?.includes(r.n) ? <span class="rl-asked">Named before</span> : null}
                 <span class="rl-bar" aria-hidden="true">{alone || level ? null /* a bar beside "Too close" was read as a loss (SRV-97.7) */ : <i class={r.dMs > 0 ? 'loss' : 'gain'} style={{ width: `${Math.max(3, (Math.abs(r.dMs) / most) * 100)}%` }} />}</span>
               </span>
-              {alone ? null : <span class={`rl-s ${level ? 'even' : r.dMs > 0 ? 'loss' : 'gain'}`}>{props.quick && props.who ? <small>{props.who}</small> : null}{level ? 'Too close' : `${r.dMs > 0 ? '+' : '−'}${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)}`}</span>}
-              {props.quick === undefined && !alone ? <span class="rl-q" aria-busy="true">…</span> /* "Too close" by itself was read as the answer, and the figure that turned it round came a moment later */ : props.quick && by.has(r.n) ? <span class={`rl-q ${of(r) ? 'loss' : ''}`}><small>{short(props.quick)}</small>{of(r) ? `+${(Math.round(of(r) / 10) / 100).toFixed(2)}` : by.get(r.n)!.dMs <= -by.get(r.n)!.levelMs ? `−${(Math.round(-by.get(r.n)!.dMs / 10) / 100).toFixed(2)}` : 'close'}</span> : null}
+              {alone ? null : <span class={`rl-s ${level ? 'even' : r.dMs > 0 ? 'loss' : 'gain'}`}>{props.quick && props.who ? <small>{props.who}</small> : null}{level ? 'Too close' : `${r.dMs > 0 ? '+' : '−'}${hundredths(r.dMs)}`}</span>}
+              {props.quick === undefined && !alone ? <span class="rl-q" aria-busy="true">…</span> /* "Too close" by itself was read as the answer, and the figure that turned it round came a moment later */ : props.quick && by.has(r.n) ? <span class={`rl-q ${of(r) ? 'loss' : ''}`}><small>{short(props.quick)}</small>{of(r) ? `+${hundredths(of(r))}` : by.get(r.n)!.dMs <= -by.get(r.n)!.levelMs ? `−${hundredths(by.get(r.n)!.dMs)}` : 'close'}</span> : null}
               <Icon name="play" size={16} fill class="rl-play" />
             </button>
           </li>

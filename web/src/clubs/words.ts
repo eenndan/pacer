@@ -1,4 +1,5 @@
 // A club's small words (WEB-256).
+import { hundredths } from '../app/format'
 import { dates } from '../kit/lang'
 import type { User } from '../social/contracts'
 
@@ -12,7 +13,7 @@ export function daysText(from: string, to: string): string {
 }
 export const isEver = (d: { from: string; to: string }): boolean => d.from === '2000-01-01'
 export const EVER = { from: '2000-01-01', to: '2099-12-31' } as const
-export const secs = (ms: number): string => `${(ms / 1000).toFixed(2)} s`
+export const secs = (ms: number): string => `${hundredths(ms)} s`
 export const called = (u: User, me: string): string => (u.id === me ? 'You' : u.name)
 /** "Ada", "Ada and Bo", "Ada and 2 others". */
 export const listed = (names: readonly string[]): string => (names.length < 3 ? names.join(' and ') : `${names[0]} and ${names.length - 1} others`)

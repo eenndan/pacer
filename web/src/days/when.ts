@@ -1,4 +1,5 @@
 // A day's dates and words (SRV-46). A made day is called what its maker's calendar called it; one that is only found goes by the reader's own.
+import { hundredths } from '../app/format.ts'
 import { dates } from '../kit/lang.ts'
 import type { DayCard } from '../community/types'
 import type { User } from '../social/contracts'
@@ -23,7 +24,7 @@ export function dayText(iso: string): string {
 const AFTER_MS = 4 * 36e5
 /** Whether a day somebody was asked to is behind the reader: some hours after its time, or once it is out. */
 export const over = (on: string, at?: string, now = Date.now()): boolean => (at ? new Date(`${on}T${at}`).getTime() + AFTER_MS : endOf(new Date(`${on}T00:00`).getTime())) <= now
-export const secs = (ms: number): string => `${(ms / 1000).toFixed(2)} s`
+export const secs = (ms: number): string => `${hundredths(ms)} s`
 export const called = (u: User, me: string): string => (u.id === me ? 'You' : u.name)
 /** "Ada", "Ada and Bo", "Ada, Bo and 2 others". */
 export function names(all: readonly string[], most = 3): string {

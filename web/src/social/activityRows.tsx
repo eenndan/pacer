@@ -3,7 +3,7 @@
 import { LANG } from '../kit/lang'
 import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
-import { lapTime } from '../app/format'
+import { lapTime, hundredths } from '../app/format'
 import { compareHref } from '../compare/href'
 import { hrefOf } from '../community/attach'
 import type { Reaction } from '../community/types'
@@ -76,7 +76,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   message: { icon: 'paper-plane-tilt', tone: 'say', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
   follow: { icon: 'user-circle', tone: 'who', href: () => null, text: () => <>follows you</> },
   beaten: { icon: 'flag-checkered', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName} and took your {i!.lap!.vehicleClass} record{near(i!)}</> },
-  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>was <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker than you in C{i!.corner!.n} at {i!.lap!.trackName} and took {i!.text}</> },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>was <b class="tnum">{hundredths(i!.corner!.ms)} s</b> quicker than you in C{i!.corner!.n} at {i!.lap!.trackName} and took {i!.text}</> },
   passed: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you in {i!.challenge!.title}{near(i!)}</> },
   rival: { icon: 'lightning', tone: 'race', long: true, href: pair, act: beat, text: ({ items: [i] }) => <>{than(i!)} you at {i!.lap!.trackName}{near(i!)}</> },
   posted: { icon: 'bell-ringing', tone: 'race', href: (i) => (i.of! > 1 ? null : to.lap(i.lap!.id)), text: ({ items: [i] }) => (i!.of! > 1 ? <>shared {i!.of} laps, the last {lap(i!)}</> : <>shared a lap: {lap(i!)}</>) },

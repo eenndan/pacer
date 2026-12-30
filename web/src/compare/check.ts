@@ -622,7 +622,7 @@ eq('slower, behind now', [change(0.21, false), toGo(0.21, 0.1, 'Mika', false)], 
 eq('level, and ahead', [toGo(-0.05, 0.1, 'Mika', true), toGo(0.09, 0.1, 'Mika', true), toGo(-0.35, 0.1, 'Mika', true)], ['Level with Mika', 'Level with Mika', '0.35 s ahead of Mika'])
 // ---- a review's first words are of what GPS measured, and of that corner (WEB-334)
 {
-  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b), is: { brakeM: 0, entry: a - b, min: a - b, exit: a - b } })
+  const pass = (v: number, brakeM = 30) => ({ entry: v + 5, min: v, exit: v + 3, brakeM, offM: null }), row = (a: number, b: number, dMs: number): CornerRow => ({ n: 1, enter: 0.1, apex: 0.15, exit: 0.2, left: true, turnDeg: 90, dMs, levelMs: 100, a: pass(a), b: pass(b), is: { brakeM: 0, entry: a - b, min: a - b, exit: a - b } })
   for (const [r, kind] of [[row(15, 18, 300), 'try'], [row(18, 15, -300), 'keep'], [row(15, 15, 0), 'try'], [row(15, 15, 0), 'keep']] as const) {
     const all = starters(r, kind)
     if (all.some((x) => /throttle|turn in|steer|use all|brake (sooner|earlier)/i.test(x))) fail(`a review begins with what GPS can't tell: ${all.join(' ')}`)
