@@ -155,7 +155,7 @@ function askedOf(f: Facts, { i, kind, long, was, is }: NonNullable<Facts['asked'
   if (was && is) {
     const onset = was.onset - is.onset, coast = was.coast - is.coast, apex = is.apex - was.apex, out = is.out - was.out, m = `~${Math.round(Math.abs(onset) * (mph ? 1 / 0.3048 : 1))} ${mph ? 'ft' : 'm'}`
     const later = onset >= ONSET_M ? `you braked ${m} later` : onset <= -ONSET_M ? `you braked ${m} earlier` : '', less = coast >= COAST_S ? `you were off both pedals ~${coast.toFixed(1)} s less` : ''
-    const more = (v: number, where: string): string => (Math.abs(v) >= KMH ? `you were ${speed(v, mph)} ${v > 0 ? 'faster' : 'slower'} ${where}` : '')
+    const more = (v: number, where: string): string => (Math.abs(v) >= KMH ? `you were ${speed(v, mph)} ${v > 0 ? 'quicker' : 'slower'} ${where}` : '')
     if (kind === 'brake') { did = Number.isFinite(onset) ? onset >= ONSET_M : null; how = later } else if (kind === 'wait') { did = coast >= COAST_S; how = less || later }
     else if (kind === 'roll' || kind === 'apex') { did = apex >= KMH; how = more(apex, 'at the slowest point') } else if (kind === 'exit' || kind === 'throttle') { did = out >= KMH; how = list([onset >= ONSET_M ? `you braked ${m} later` : '', apex >= KMH ? more(apex, 'at the slowest point') : more(out, 'on the way out')].filter(Boolean)).replace(' and you were', ' and were') }
   }
@@ -188,7 +188,7 @@ export function came({ asked: a, differ }: Since): Came {
 }
 export interface Says { /** The first line. */ lap: string; /** The corners, but for that of the advice, which is spoken of below. */ where: string; advice: string; /** Whether it was done, and what came of it. */ came: string; /** Quicker, slower, or neither. */ tone: 'gain' | 'loss' | 'even' }
 /** What was not done, so that it does not sound like praise. */
-const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no faster at the slowest point', apex: 'you are no faster at the slowest point', exit: 'you leave it no faster', throttle: 'you leave it no faster', same: 'your passes there still differ a lot' }
+const STILL: Partial<Record<Kind, string>> = { brake: 'you still brake at the same place', wait: 'you coast as long as before', roll: 'you are no quicker at the slowest point', apex: 'you are no quicker at the slowest point', exit: 'you leave it no quicker', throttle: 'you leave it no quicker', same: 'your passes there still differ a lot' }
 /** To a tenth: two figures of one corner, or a gain that is to the hundredth what was promised, were not believed. */
 export const about = (v: number): string => `about ${Math.max(0.1, Math.abs(v)).toFixed(1)} s`
 /** `at`: when the run before began, "09:00". `told`: its first page was read before this run was driven; of a day's files opened in the evening nobody had been told anything.
