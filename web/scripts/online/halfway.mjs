@@ -53,7 +53,9 @@ try {
         if (!(await until(async () => dead, 8000))) { out.push('nothing more was asked') } else {
           await wait(AWAY - 1000)
           const says = (await page.locator('body').innerText()).match(/offline|doesn't answer|is slow|didn't load|still trying|waiting/i)
-          if (!says) out.push(`says nothing of it: "${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 80)}"`)
+          // Whole by then, it waits for nothing: what hung on a slow machine was fetched ahead, for a page nobody had opened (`compare`, 29 December).
+          const whole = async () => { if (!(await page.locator('main').count()) || await page.locator('main [aria-busy=true]').count()) return false; const has = await words(page); return [...good.words].filter((w) => !has.has(w)).length <= good.words.size * 0.06 }
+          if (!says && !(await whole())) out.push(`says nothing of it: "${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 80)}"`)
           let left = [...good.words]
           if (!(await until(async () => { const is = await words(page); left = [...good.words].filter((w) => !is.has(w)); return is.size > 0 && left.length <= good.words.size * 0.06 }, 22_000))) out.push(`${left.length} of ${good.words.size} words never come: ${left.slice(0, 12).join(' ')}`)
           const byHand = page.getByRole('button', { name: /try again|load it again|reload/i }).filter({ visible: true })
@@ -87,6 +89,36 @@ try {
     console.log(`${well ? 'ok  ' : 'FAIL'} a page that has come up is not loaded again for one file${well ? '' : `: there ${there}, loaded ${loads} times, the file asked ${asks} times`}`)
     await ctx.close()
   }
+  if (!asked || asked === '--all') {
+    // Opened on two laps, Compare waits for its own style sheet, and that hangs: nothing else is asked, and it stood there empty without a word.
+    const { ctx, page } = await open(state), held = []
+    let gone = true
+    await ctx.route(/\/assets\/ComparePage-[^/]*\.css/, (r) => (gone ? void held.push(r) : r.continue()))
+    await page.goto(`${BASE}/#/compare/s1/s2`)
+    const line = page.getByText('The server is slow. Still waiting'), said = await until(() => line.isVisible(), 15_000)
+    gone = false; for (const r of held) await r.continue()
+    const well = held.length > 0 && said && await until(async () => (await words(page)).size > 0 && !(await line.count()), 20_000)
+    if (!well) bad++
+    console.log(`${well ? 'ok  ' : 'FAIL'} a page whose own style sheet hangs says that it waits, and no more once it is there${well ? '' : `: held ${held.length}, said ${said}`}`)
+    await ctx.close()
+  }
+  // Watch and Explore ask for the newest, and then for those nearest a record between them. The line goes just before that last one: they were missing for good.
+  await Promise.all((!asked || asked === '--all' ? ['watch', 'explore'] : []).map(async (name) => {
+    const { ctx, page } = await open(state), late = []
+    let since = 0
+    await ctx.route('**/*', (r) => {
+      const pace = r.request().url().includes('/api/') && /"sort":"pace"/.test(r.request().postData() ?? '')
+      if (pace) since ||= Date.now()
+      const dead = since && Date.now() - since < AWAY
+      if (pace && !dead) late.push(1)
+      return dead ? r.abort() : r.continue()
+    })
+    await page.goto(`${BASE}/${PAGES[name]}`)
+    const well = await until(async () => late.length > 0 && (await words(page)).size > 10 && !(await page.getByRole('button', { name: /try again/i }).filter({ visible: true }).count()), 35_000)
+    if (!well) bad++
+    console.log(`${well ? 'ok  ' : 'FAIL'} ${name}, and the line goes before its last question: it is asked again${well ? '' : `; ${since ? '' : 'it was never asked, '}after the line was back ${late.length} times`}`)
+    await ctx.close()
+  }))
   // The corners of a lap are worked out beside the page, by a file of its own. Where that did not come twice they were left out for good, on a phone without a word (red on main, 29 December: 19 of 83 words).
   for (const [what, lose, ok] of (!asked || asked === '--all' ? [['comes the fifth time', 4, async (page) => until(() => page.getByText('at the slowest point').first().isVisible(), 25_000)],
     ['is there no more', Infinity, async (page, back) => {
