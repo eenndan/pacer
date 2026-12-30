@@ -122,6 +122,20 @@ try {
     console.log(`${there ? 'ok  ' : 'FAIL'} a question of Explore's list that had no answer is asked again once the line is back${cut ? '' : ' (it was not asked at all)'}`)
     await ctx.close()
   }
+  // Who reads, and their own laps, is not answered as Compare asks for it: it said so in a line of its own, with "Try again", and that stood there though the line was back (39 of its 44 words, SRV-96).
+  if (!asked || asked === '--all') {
+    const { ctx, page } = await open(state), byHand = page.locator('main').getByRole('button', { name: 'Try again' })
+    let dead = false, cut = false
+    await ctx.route('**/api/**', (r) => {
+      if (!cut && /circle\/known/.test(r.request().url()) && /"own"/.test(r.request().postData() ?? '')) { cut = dead = true; setTimeout(() => { dead = false }, AWAY) }
+      return dead ? r.abort() : r.continue()
+    })
+    await page.goto(`${BASE}/#/compare`)
+    const said = await until(() => byHand.isVisible(), 20_000), there = said && await until(async () => !(await byHand.count()) && await page.locator('.cv-hero').isVisible(), 25_000)
+    if (!there) bad++
+    console.log(`${there ? 'ok  ' : 'FAIL'} Compare asks again by itself for what did not come${there ? '' : cut ? said ? ': it waits for a press' : ': it did not say that it is not there' : ' (it was not asked)'}`)
+    await ctx.close()
+  }
   // The corners of a lap are worked out beside the page, by a file of its own. Where that did not come twice they were left out for good, on a phone without a word (red on main, 29 December: 19 of 83 words).
   for (const [what, lose, ok] of (!asked || asked === '--all' ? [['comes the fifth time', 4, async (page) => until(() => page.getByText('at the slowest point').first().isVisible(), 25_000)],
     ['is there no more', Infinity, async (page, back) => {
