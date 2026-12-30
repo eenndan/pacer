@@ -10,7 +10,7 @@ const recording = async (p) => {
   await p.locator('input[type=file]').first().setInputFiles(RECORDING)
   // The first page of a recording lies over it the first time.
   await until(p, () => document.querySelector('dialog.debrief[open]') || document.querySelector('.laps tbody tr'), 'no laps', undefined, 40_000)
-  await p.waitForTimeout(600)   // nothing is to come where it is known already
+  await p.waitForTimeout(600)   // nothing is to come: where it is known already there is no first page
   const x = p.locator('dialog.debrief[open]').getByRole('button', { name: 'Close' }); if (await x.count()) await x.first().click()
   await p.getByRole('grid', { name: 'Laps' }).waitFor()
 }

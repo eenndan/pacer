@@ -26,6 +26,7 @@ try {
   await late.close()
   // Taken out again, it does not come back; and a thread that was only looked at has no draft.
   const last = await open(); await come(() => field(last).inputValue(), both); await field(last).fill(''); await come(() => shelf(last), (v) => v === ''); await last.close()
-  const none = await open(); await none.waitForTimeout(1500); ok('what was taken out stays out', await field(none).inputValue() === '', await field(none).inputValue())
+  const none = await open(); await none.waitForTimeout(1500)   // nothing is to come: what was taken out
+  ok('what was taken out stays out', await field(none).inputValue() === '', await field(none).inputValue())
 } catch (e) { ok('it went through', false, e.message.split('\n')[0]) } finally { await browser.close() }
 process.exit(bad ? 1 : 0)
