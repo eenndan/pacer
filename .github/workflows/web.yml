@@ -250,6 +250,9 @@ jobs:
       - run: NODE_NO_WARNINGS=1 npm run films --prefix server
       # A release as it would be sent, and what goes wrong after it is open: a backup read back, no clean-up for three days, a full store, half of the migrations (SRV-102).
       - run: NODE_NO_WARNINGS=1 npm run trouble --prefix server
+      # The day the owner opens, from the commands of docs/DEPLOY.md to a stranger's first lap, with a stand-in for Cloudflare (SRV-102).
+      - run: node --disable-warning=ExperimentalWarning scripts/opening.mjs --no-build
+        working-directory: server
 
   # WEB-227: small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
   # By hand, not here: `npm run lighthouse`.

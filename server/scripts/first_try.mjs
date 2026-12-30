@@ -63,7 +63,7 @@ try {
   // ---- step 6, as an exercise
   did('release -- new exercise', run(typed, 'npm', 'run', '-s', 'release', '--', 'new', 'exercise'))
   const sheet = join(at, 'server/.release/exercise.json'), a = JSON.parse(readFileSync(sheet, 'utf8'))
-  writeFileSync(sheet, JSON.stringify({ ...a, host: 'pacer.exercise.org', databaseId: crypto.randomUUID(), mailFrom: 'pacer@exercise.org', terms: 'https://exercise.org/terms', privacy: 'https://exercise.org/privacy', textsVersion: '2027-01', leastAge: 16, contact: 'hello@exercise.org' }))
+  writeFileSync(sheet, JSON.stringify({ ...a, host: 'pacer.exercise.org', jurisdiction: 'eu', databaseId: crypto.randomUUID(), mailFrom: 'pacer@exercise.org', terms: 'https://exercise.org/terms', privacy: 'https://exercise.org/privacy', textsVersion: '2027-01', leastAge: 16, contact: 'hello@exercise.org' }))
   did('release -- check exercise', run(typed, 'npm', 'run', '-s', 'release', '--', 'check', 'exercise'), /This was the exercise/)
   if (process.argv.includes('--trouble')) did('npm run trouble', run(typed, 'npm', 'run', '-s', 'trouble'))
 

@@ -65,6 +65,7 @@ if (!from) console.log(`     ${files.length} files belong to it, ${(files.reduce
 else {
   const less = files.filter((f) => !existsSync(join(from, f.key))), other = files.filter((f) => !less.includes(f) && statSync(join(from, f.key)).size !== f.size)
   ok(`${files.length - less.length} of ${files.length} files are there, each as long as it was`, !less.length && !other.length, [...less.map((f) => `missing: ${f.key}`), ...other.map((f) => `of another length: ${f.key}`)].slice(0, 6).join('\n       '))
+  process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'   // it tells nobody that it runs (SRV-102.31)
   const p = await getPlatformProxy({ configPath: join(here, 'wrangler.jsonc'), persist: { path: join(state, 'v3') }, remoteBindings: false })
   try {
     for (const f of files) if (!less.includes(f)) await p.env.MEDIA.put(f.key, readFileSync(join(from, f.key)))

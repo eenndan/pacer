@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bullets, came, line, some, told, within } from '../../server/scripts/new.mjs'
+import { bullets, came, dull, line, some, told, within } from '../../server/scripts/new.mjs'
 
 const wrong = [], is = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }
 is('the first sentence alone', line('Web: a lap can be left out. It counts again by one press. (#12)'), 'A lap can be left out')
@@ -21,6 +21,8 @@ is('as it is printed', told(days, { most: 3 }), ['Wednesday 2 December', '  a', 
 is('a day at a time', told(days, { each: 2 }), ['Wednesday 2 December', '  a', '  c', '  and 2 more, 2 things put right', 'Tuesday 1 December', '  e', '  f'])
 is('nothing new', told([], { most: 10 }), [])
 is('no word for who runs the server among the ten', some([{ day: '2026-12-02', news: [x('Staff is told by mail', 's1'), x('b', 's2', false)], mended: 0 }], 1).map((n) => n.line), ['b'])
+is('of a day first what one would tell a friend', some([{ day: '2026-12-02', news: [x('A first Tab leads past the menu', 's1'), x('Letter keys can be turned off in Settings', 's2'), x('A clock beside the film', 's3'), x('A coach sees which of their drivers has a new lap', 's4')], mended: 0 }], 4).map((n) => n.line), ['A coach sees which of their drivers has a new lap', 'A first Tab leads past the menu', 'Letter keys can be turned off in Settings', 'A clock beside the film'])
+if (!(dull('A first Tab leads past the menu') > dull('A clock beside the film'))) wrong.push('a Tab key is no news to a friend')
 { // Out of a history: written late into a file that was there, merged days after it was written, taken back, folded by a release, said otherwise.
   const at = mkdtempSync(join(tmpdir(), 'pacer-new-')); within(at)
   const git = (day, ...a) => { const when = `${day}T12:00:00Z`, r = spawnSync('git', ['-C', at, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } }); if (r.status) throw new Error(r.stderr); return r.stdout.trim() }
