@@ -240,6 +240,8 @@ export const WORDS = [
   // ---- the line was away: what did not load comes by itself once it is back
   ['social/ui.tsx', '  const box = useRef<HTMLParagraphElement>(null)\n  // In place of', '  const box = useRef<HTMLParagraphElement>(null)\n  useBack(props.retry)\n  // In place of'],
   ['social/ui.tsx', "import { fractionOf,", "import { useBack } from '../../online/offline'\nimport { fractionOf,"],
+  // Also where a page says it in a line of its own: the way in to Compare stood there with "Try again" though the line was back (SRV-96).
+  ['social/ui.tsx', '  return { ...s, set: put, retry: () => again(n + 1) }\n', '  useBack(s.error !== null ? () => again(n + 1) : undefined)\n  return { ...s, set: put, retry: () => again(n + 1) }\n'],
   ['kit/controls.tsx', '  const { action: a } = props\n', "  const { action: a } = props\n  useBack(a?.label === 'Try again' && a.onClick ? () => a.onClick!(new MouseEvent('click')) : undefined)\n"],
   ['kit/controls.tsx', "import { Icon", "import { useBack } from '../../online/offline'\nimport { Icon"],
   ['stories/StoryRow.tsx', '{ data } = useLive(rings, [], STORIES)', '{ data, error, retry } = useLive(rings, [], STORIES)'],
