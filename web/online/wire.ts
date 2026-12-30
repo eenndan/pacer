@@ -105,7 +105,7 @@ async function send(path: string, body: string, then = turn()): Promise<Answer |
   if (!is) {
     // A line that is dead without saying so has an end. What is asked again by itself has a nearer one, and more for what is large: 4 KB a second.
     const over = waiting(), stop = new AbortController(), end = setTimeout(() => stop.abort(), read ? 40_000 : again(path) ? 30_000 + body.length / 4 : 120_000)
-    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => { first(r); return r.text() }).catch(() => null).finally(() => { clearTimeout(end); over() })
+    is = fetch(`/api/${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', [ASKS_LINES]: READS_WHOLE, 'X-Zone': String(-new Date().getTimezoneOffset()), ...(AS ? { 'X-As': AS } : {}) }, signal: stop.signal }).then((r) => { first(r); return r.text() }).catch(() => null).finally(() => { clearTimeout(end); over() })
     if (read) {
       const q = is, over = () => { if (going.get(key) === q) going.delete(key) }
       going.set(key, q)
