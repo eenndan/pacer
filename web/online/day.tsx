@@ -1,6 +1,6 @@
 // A day to come and its time, chosen as they are said (SRV-99): the days somebody means are there by name, any other is in a month with its weekdays over it, and the time is read as the club's page writes it. The browser's own
 // fields showed a Saturday as 01/02/2027, which is another day to half of those who read it, and ten o'clock as 10:00 AM.
-import { LANG } from '../src/kit/lang'
+import { dates } from '../src/kit/lang'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isoOf } from '../src/days/when'
 import { Chip } from '../src/kit/controls'
@@ -8,7 +8,7 @@ import { Icon } from '../src/kit/Icon'
 
 /** At noon: a day of 23 hours is one day. */
 const noon = (iso: string): Date => new Date(`${iso}T12:00:00`), after = (iso: string, n: number): string => { const d = noon(iso); d.setDate(d.getDate() + n); return isoOf(d.getTime()) }
-const short = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short' }), full = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long' }), title = new Intl.DateTimeFormat(LANG, { month: 'long', year: 'numeric' }), letter = new Intl.DateTimeFormat(LANG, { weekday: 'short' }), narrow = new Intl.DateTimeFormat(LANG, { weekday: 'narrow' })
+const short = dates({ weekday: 'short', day: 'numeric', month: 'short' }), full = dates({ weekday: 'long', day: 'numeric', month: 'long' }), title = dates({ month: 'long', year: 'numeric' }), letter = dates({ weekday: 'short' }), narrow = dates({ weekday: 'narrow' })
 export const shortDay = (iso: string): string => short.format(noon(iso))
 /** The next two weekends and the day that is offered; where a day is `moved`, those beside it and a week on. */
 const likely = (today: string, near: string, moved: boolean): string[] => {

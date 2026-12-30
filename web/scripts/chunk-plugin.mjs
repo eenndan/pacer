@@ -13,24 +13,25 @@
 // found by going on from there. The build fails where that way does not give Vite's list, its style sheets in their order: a sheet's place among the others counts.
 const ID = '\0vite/preload-helper.js'
 
-const TABLE = '__PACER_PARTS__'
+export const TABLE = '__PACER_PARTS__'
 const HELPER = `
 const held = {}
-let parts, at
+let parts, all
 /** Every file the chunk of this name needs, itself first. */
 const needs = (name) => {
   if (!parts) {
-    parts = '${TABLE}'.split(' ').map((p) => p.split(':'))
-    at = new Map(parts.map(([f], i) => [f, i]))
+    // In the order of the page's map (map-plugin.mjs), which has the names.
+    parts = '${TABLE}'.split(' ')
+    all = Object.keys(pacerFiles)
     for (const l of document.getElementsByTagName('link')) held[l.href] = 1
   }
-  const all = new Set(), take = (i) => {
-    if (all.has(i)) return
-    all.add(i)
-    for (const d of parts[i][1]?.split(',') ?? []) take(parseInt(d, 36))
+  const got = new Set(), take = (i) => {
+    if (got.has(i)) return
+    got.add(i)
+    if (parts[i]) for (const d of parts[i].split(',')) take(parseInt(d, 36))
   }
-  take(at.get(name))
-  return [...all].map((i) => new URL(parts[i][0] + (parts[i][0].endsWith('.css') ? '' : '.js'), import.meta.url).href)
+  take(all.indexOf(name))
+  return [...got].map((i) => new URL(pacerFiles[all[i]], document.baseURI).href)
 }
 const fetched = (href) => held[href] ??= new Promise((ok, no) => {
   const css = href.endsWith('.css'), all = new Set()
@@ -116,10 +117,9 @@ function share(bundle) {
   }
   const all = [...new Set([...asked].flatMap((f) => [...walk(f, few)]))].sort(), at = new Map(all.map((f, i) => [f, i.toString(36)]))
   const table = all.map((f) => [bare(f), (few.get(f) ?? []).map((d) => at.get(d)).join()].filter(Boolean).join(':')).join(' ')
-  // The name of the file it is in was made before it. The entry's covers it: it is made of the names of all chunks, and theirs of what they import.
   const home = files.filter((c) => c.code.includes(TABLE))
   if (home.length !== 1 || !home[0].isEntry) throw new Error(`chunk-plugin: the helper is in ${home.map((c) => c.fileName).join() || 'no chunk'}, and not in the entry alone`)
-  home[0].code = home[0].code.replace(TABLE, table)
+  home[0].code = home[0].code.replace(TABLE, TABLE + table)   // which file is at which place is said once their names are made (map-plugin.mjs)
 }
 
 /** A module's own styles come after those of what it is made of, for of two rules that are as strong the later one holds. Between files `share` sees to that; within `page`, the one file every page opens with, it is

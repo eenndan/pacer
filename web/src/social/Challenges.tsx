@@ -1,7 +1,7 @@
 // A challenge (WEB-126): a track, a class and a time; who is where in it, the podium once it has ended, "beat this lap" into my goals
 // (WEB-119). Its list, and the form that makes one. What counts is groups.ts's to say; a lap goes by when it was shared, and the page says so.
 
-import { LANG } from '../kit/lang'
+import { dates } from '../kit/lang'
 import { type Named, trackNames } from '../boards/names'
 import { isLevel, placeLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -30,9 +30,9 @@ import { shareALap } from './shareALap'
 import { day, Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
 import { secs } from './quicker'
 
-const AT = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const AT = dates({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** By the reader's clock. */
-const ZONED = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+const ZONED = dates({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 
 /** Who stands at the front as far as GPS can tell: the first, and those level with them. */
 const front = (c: ChallengePage) => c.standings.filter((r) => r.rank === 1 || isLevel(r.gapS, placeLevel(r.post, c.standings[0]!.post, r.lined?.[0] ?? 0)))
@@ -162,7 +162,7 @@ function Editing(props: { c: ChallengePage; others: boolean; me: User | null; on
 /** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
 /** When a new one runs: whole days, by the clock of who makes it. "January" wanted two dates with minutes (SRV-101's third week). */
 type When = 'week' | 'month' | 'next' | 'days'
-const midnightOf = (iso: string, more = 0): number => { const [y, m, d] = iso.split('-').map(Number); return new Date(y!, m! - 1, d! + more).getTime() }, monthOf = (more: number): Date => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + more) }, MONTH = new Intl.DateTimeFormat('en', { month: 'long' })
+const midnightOf = (iso: string, more = 0): number => { const [y, m, d] = iso.split('-').map(Number); return new Date(y!, m! - 1, d! + more).getTime() }, monthOf = (more: number): Date => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + more) }, MONTH = dates({ month: 'long' }, 'en')
 /** `start` absent: now. The end is the midnight after its last day. */
 function spanOf(when: When, from: string, until: string): { start?: number; end: number } {
   const today = local(Date.now()).slice(0, 10)

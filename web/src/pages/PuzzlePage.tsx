@@ -1,6 +1,6 @@
 // Where is the time? (WEB-217; community.md §4.9): two laps without names, held to the same place on the track, so that only their speeds and lines
 // tell which is quicker. After the guess they race by the clock, with the difference, the cause in figures and who drove them.
-import { LANG } from '../kit/lang'
+import { dates } from '../kit/lang'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import '../boards/board.css'
 import '../boards/puzzle.css'
@@ -156,7 +156,7 @@ function Told(props: { p: Puzzle }) {
   )
 }
 
-const DAY = new Intl.DateTimeFormat(LANG, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const DAY = dates({ day: 'numeric', month: 'short', timeZone: 'UTC' })
 export default function PuzzlePage(props: PageProps) {
   const [day] = useState(() => today())   // also after midnight: an answer is not taken away by the next day's question (WEB-331)
   const at = props.args[0] === undefined ? day : Number(props.args[0]), d = useLive(() => puzzle(at), [at], ['guesses']), days = useLive(puzzleDays, [], ['guesses'])

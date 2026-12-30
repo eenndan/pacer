@@ -31,8 +31,8 @@ export default {
   'compare-first-things-first': { as: { ...PHONE, serviceWorkers: 'block' }, walk: async ({ page, go, step }) => {
     const late = ['ownLaps', 'letters', 'fromSession'], files = readdirSync(join(dist, 'assets')), held = []
     // Under another name none of them would be missed here.
-    for (const n of late) expect(files.some((f) => f.startsWith(`${n}-`) && f.endsWith('.js')), `the build has no ${n}`)
-    await page.route((u) => new RegExp(`/assets/(${late.join('|')})-[\\w-]+\\.js$`).test(u.pathname), (r) => void held.push(r))
+    for (const n of late) expect(files.some((f) => new RegExp(`^${n}(\\w\\w)?-[\\w-]{5}\\.js$`).test(f)), `the build has no ${n}`)
+    await page.route((u) => new RegExp(`/assets/(${late.join('|')})(\\w\\w)?-[\\w-]+\\.js$`).test(u.pathname), (r) => void held.push(r))
     await go('#/compare/s49/s70')
     step('films, what is lost and where, without them')
     await page.locator('.cmp-stage .cmp-pic').nth(1).waitFor()
