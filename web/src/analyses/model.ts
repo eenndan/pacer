@@ -1,6 +1,6 @@
 // A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
 // every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
-import { U, kmh, lapTime } from '../app/format'
+import { U, apartM, kmh, lapTime, hundredths } from '../app/format'
 import { barAt, differsAt, lapMs, longerM, lossAt, stretchLevel } from '../compare/say'
 import { runName } from '../compare/spread'
 import { type Item, rowsOf } from '../compare/walk'
@@ -46,7 +46,7 @@ const speeds = (what: Fact['what'], lap: number, ref: number, told: number): Fac
   return { what, lap: kmh(lap), ref: kmh(ref), says: told && d ? `${Math.abs(d)} ${U.speed} ${d < 0 ? 'slower' : 'quicker'}` : 'level', tone: tone(-told, !told || !d) }
 }
 /** Rounded as the comparison's sentences are (say.ts): 345 ms is 0.35 in both, which `toFixed` alone makes 0.34 (WEB-306). */
-const seconds = (ms: number) => (Math.round(ms / 10) / 100).toFixed(2)
+const seconds = (ms: number) => hundredths(ms)
 const time = (lapMs: number, refMs: number, under: number): Fact => { const d = lapMs - refMs, level = Math.abs(d) < under; return { what: 'Time', lap: seconds(lapMs), ref: seconds(refMs), says: level ? 'level' : `${d > 0 ? '+' : '−'}${seconds(Math.abs(d))} s`, tone: tone(d, level) } }
 export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!, partLevel(p, LAP, REF))]
@@ -54,7 +54,7 @@ export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
   const at = (i: 0 | 1): string => { const m = c.laps[i]!.brakeM; const bar = barAt(cmp, c, i); return m === null ? (bar === 'after' ? 'after it' : bar === null ? '–' : 'brief') : `~${metres(m)}` }, longer = longerM(cmp, c, LAP, REF)
   // One of the two alone brakes before the apex: its figure stands, and no difference is made of it.
   if ((a.brakeM === null || b.brakeM === null) && !(a.brakeM === null && b.brakeM === null && barAt(cmp, c, LAP) === null && barAt(cmp, c, REF) === null)) out.push({ what: 'Brakes', lap: at(LAP), ref: at(REF), says: '', tone: 'level' })
-  if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : longer ? `~${metres(longer)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` : 'about the same place', tone: 'level' })
+  if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${apartM(a.brakeM, b.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : longer ? `~${metres(longer)} ${U.dist} ${longer > 0 ? 'longer' : 'shorter'}` : 'about the same place', tone: 'level' })
   return [...out, speeds('Exit', a.exit, b.exit, d.exit)]
 }
 /** What was measured where the note is. */

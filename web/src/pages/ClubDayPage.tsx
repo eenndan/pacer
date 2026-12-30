@@ -1,5 +1,6 @@
 // A club's track day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
 // map and the charts are the Compare studio's own, of the up to four that are picked, and lead straight into it.
+import { hundredths } from '../app/format'
 import { NEAR } from '../boards/words'
 import { nearPairs, placesOf } from '../clubs/order'
 import { SendResult } from '../clubs/Result'
@@ -50,7 +51,7 @@ function Day({ d }: { d: DayPage }) {
         {!ever && laps.length > 1 ? <SendResult h={h} day={day} laps={laps} /> : null}
         {!ever && d.ever > 1 ? <a class="k-btn small" href={to.clubDay(h.club.id, whole)}>All time{d.ever > laps.length ? `, ${plural(d.ever, 'driver')}` : ''}</a> : null}
         {import.meta.env.VITE_ONLINE && h.club.member ? <a class="k-btn small" href={asAnybody(h.club.id, to.clubDay(h.club.id, day.key))}><Icon name="eye" size={18} />See it as others do</a> : null}
-        {day.id && !laps.length ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Change the day' }, (close) => <DayForm h={h} was={day} close={close} />)}><Icon name="calendar-blank" size={18} />Move it</button> : null}
+        {day.id && !laps.length ? <button type="button" class="k-btn small" aria-haspopup="dialog" onClick={() => void openSheet({ title: 'Change the day', typed: true }, (close) => <DayForm h={h} was={day} close={close} />)}><Icon name="calendar-blank" size={18} />Move it</button> : null}
         {day.id ? <button type="button" class="k-icon-btn" aria-label="Take this day away" title="Take this day away" onClick={remove}><Icon name="trash" size={20} /></button> : null}
       </header>
       {laps.length > 1 && times?.ms.length ? <Laid key={laps.map((p) => p.id).join(' ')} d={d} me={me} />
@@ -100,10 +101,10 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
             <div class={`kg-row ${open === k.n ? 'on' : ''} ${even ? 'even' : ''}`}>
               <span class="kg-c">C{k.n}</span>{even ? <span class="bd-faces">{k.by.slice(0, 2).map((i) => <Avatar key={i} user={laps[i]!.author} size={22} />)}</span> : <Avatar user={who} size={36} />}
               <span class="bd-who"><b>{even ? 'Level' : called(who, me)}</b><span class="k-meta">{even ? listed(k.by.map((i) => called(laps[i]!.author, me))) : k.ms ? `by ${secs(k.ms)}` : ''}</span></span>
-              <span class="kg-t">{(rows[0]!.ms / 1000).toFixed(2)} <small>s</small></span>
+              <span class="kg-t">{hundredths(rows[0]!.ms)} <small>s</small></span>
               <button type="button" class="bd-go" aria-expanded={open === k.n} aria-label={`C${k.n}: everybody's time`} onClick={() => go(k.n)}><Icon name={open === k.n ? 'caret-up' : 'caret-down'} size={20} /></button>
             </div>
-            {open === k.n ? <div class="cd-in"><ol>{rows.map(({ p, ms }) => <li key={p.id}><b>{called(p.author, me)}</b><span class="tnum">{(ms / 1000).toFixed(2)} s <span class="k-meta">+{((ms - rows[0]!.ms) / 1000).toFixed(2)}</span></span></li>)}</ol><a class="k-btn small" href={`${to.compare(...on)}?p=c${k.n}`}><Icon name="play" size={16} fill />Watch C{k.n} in Compare</a></div> : null}
+            {open === k.n ? <div class="cd-in"><ol>{rows.map(({ p, ms }) => <li key={p.id}><b>{called(p.author, me)}</b><span class="tnum">{hundredths(ms)} s <span class="k-meta">+{hundredths((ms - rows[0]!.ms))}</span></span></li>)}</ol><a class="k-btn small" href={`${to.compare(...on)}?p=c${k.n}`}><Icon name="play" size={16} fill />Watch C{k.n} in Compare</a></div> : null}
           </li>
         )
       })}
