@@ -9,6 +9,7 @@ import { Icon } from '../src/kit/Icon'
 import { toast } from '../src/kit/toast'
 import { failed } from '../src/social/ui'
 import { timeText } from './raceText'
+import { focusBack } from '../src/kit/back'
 import { ask } from './wire'
 import './race.css'
 
@@ -21,7 +22,7 @@ export default function OwnRaces() {
     for (let i = 0; i < parts.current && all.next !== null; i++) { const x = await ask<Some>('more/races/mine', [all.next]); all = { items: [...all.items, ...x.items], next: x.next } }
     return all
   }, [], ['races'])
-  const say = (r: OwnRace, on: boolean) => { wait(true); ask('more/races/me', [r.id, r.guess, on]).then(() => { const { guess: _, ...sure } = r; if (data) set({ ...data, items: data.items.flatMap((x) => (x !== r ? [x] : on ? [sure] : [])) }); head.current?.focus(); retry() }, (e: unknown) => toast(failed(e), { bad: true })).finally(() => wait(false)) }
+  const say = (r: OwnRace, on: boolean, by: Element) => { wait(true); ask('more/races/me', [r.id, r.guess, on]).then(() => { const { guess: _, ...sure } = r; if (data) set({ ...data, items: data.items.flatMap((x) => (x !== r ? [x] : on ? [sure] : [])) }); focusBack(head.current, by.closest('.rd-guess'), {}); retry() }, (e: unknown) => toast(failed(e), { bad: true })).finally(() => wait(false)) }
   return data?.items.length ? (
     <section class="rd-on rd-own-all" aria-labelledby="rd-mine">
       <div class="bd-top"><h2 id="rd-mine" ref={head} tabIndex={-1}>Your races</h2><span class="k-meta">Only you see this here</span></div>
@@ -33,7 +34,7 @@ export default function OwnRaces() {
           <span class="k-meta"><bdi>{r.title}</bdi> · <bdi>{r.club}</bdi> · {daysText(r.on, r.on)}</span>
         </span><Icon name="caret-right" size={18} /></a>
         {/* Of two with one name the one who never came read here that they had won (SRV-98). */}
-        {r.guess ? <div class="rd-guess" role="group" aria-label={`${r.title}: is it you?`}><span class="k-meta">You are known here by your name alone. Is it you?</span><button type="button" class="k-btn small" disabled={busy} onClick={() => say(r, true)}>That is me</button><button type="button" class="k-btn small" disabled={busy} onClick={() => say(r, false)}>It is not me</button></div> : null}</li>) })}</ul>
+        {r.guess ? <div class="rd-guess" role="group" aria-label={`${r.title}: is it you?`}><span class="k-meta">You are known here by your name alone. Is it you?</span><button type="button" class="k-btn small" disabled={busy} onClick={(e) => say(r, true, e.currentTarget)}>That is me</button><button type="button" class="k-btn small" disabled={busy} onClick={(e) => say(r, false, e.currentTarget)}>It is not me</button></div> : null}</li>) })}</ul>
       {data.next === null ? null : <button type="button" class="k-btn small" onClick={() => { parts.current++; retry() }}>Earlier races</button>}
     </section>
   ) : null
