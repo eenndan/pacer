@@ -200,4 +200,30 @@ export default {
     await page.locator('.form-dialog').waitFor()
     await back('the record of a session')
   },
+  /** Chosen in a sheet, and what had the keys is gone, off for a moment or elsewhere in its list: they are on something all the same, and on what one would go on with. Each was on nothing for good (SRV-105);
+   *  scripts/after_choice.mjs asks it of every sheet there is, by hand. */
+  'the-keys-after-a-choice': { as: {}, walk: async ({ page, go, on, step }) => {
+    const press = async (b) => { await b.waitFor(); await b.focus(); await page.keyboard.press('Enter') }, sheet = page.locator('dialog[open]:not(.going)')
+    /** They come to it, and are there still a while later. */
+    const at = async (f, why) => { await until(page, f, why, null, 6000); await page.waitForTimeout(400); expect(await page.evaluate(f), `${why}: they were taken from it again`) }   // nothing is to come
+    const compare = async () => { await page.goto('about:blank'); await go('?social-as=apex_otter#/compare/s156/s1'); await on('button', /Mika Marrow.*0:31\.749/).first().waitFor() }
+    step('a sheet from a sheet, shut')
+    await compare()
+    await press(on('button', /Mika Marrow.*0:31\.749/).first()); await press(sheet.getByRole('button', { name: 'Replace it' }))
+    await page.getByRole('dialog', { name: 'Another lap instead' }).waitFor(); await page.keyboard.press('Escape')
+    await at(() => !document.querySelector('dialog[open]') && document.activeElement?.matches('button') && /0:31\.749/.test(document.activeElement.textContent), 'the second of two sheets shut: the keys are not on what opened the first')
+    step('a row that goes elsewhere in its list')
+    await press(on('button', 'Chart rows')); await press(sheet.getByRole('button', { name: 'Speed', exact: true }))
+    await page.locator('[data-ch=speed] .cs-rows-on[aria-pressed=false]').waitFor()
+    await at(() => document.activeElement?.matches('[data-ch=speed] .cs-rows-on'), 'a row put elsewhere: the keys are not on it')
+    step('a lap taken out of a comparison')
+    await compare()
+    await press(on('button', /Mika Marrow.*0:31\.749/).first()); await press(sheet.getByRole('button', { name: 'Take it out' }))
+    await at(() => !document.querySelector('dialog[open]') && !!document.activeElement?.closest('main'), 'a lap taken out: the keys are on nothing')
+    step('a button that is off for a moment')
+    await page.goto('about:blank'); await go('?social-as=apex_otter#/me')
+    await press(on('button', 'Edit profile').first()); await press(sheet.getByRole('button', { name: 'Save' }))
+    await page.waitForTimeout(1000)   // nothing is to come: it was off and is on again
+    await at(() => document.activeElement && document.activeElement !== document.body, '"Save" was pressed: the keys are on nothing')
+  } },
 }
