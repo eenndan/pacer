@@ -35,11 +35,13 @@ import { MentionInput } from './MentionInput'
 import { remember, sourcesOf, tokenOf, trackOf } from './mine'
 import { audience, captionOf, newest, trackOfLine } from './prefill'
 import { to } from './routes'
+import { toast } from '../kit/toast'
 import { said } from './setup'
 import { SetupFields } from './SetupFields'
 import { ghostOf } from './shareFly'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { lapsOfSession } from './sessionLaps'
+import { onWent, went } from '../kit/tabs'
 import { Counts, Later, WHO, lineOf, plural } from './ui'
 import { SIGN, WhoSees } from './WhoSees'
 import { toldOf } from './win'
@@ -239,6 +241,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // Post was pressed, and only then a name was asked for (SRV-101): it says why, and once there is one the lap goes up by itself.
   const [due, owe] = useState(false), [ready, once] = useState(0)
   useEffect(() => { if (ready) void submit() }, [ready])
+  // The same lap stood ready in another tab too, and was posted there (SRV-101): not a second time from here.
+  const it = `lap ${session.key} ${n} ${whole}`
+  useEffect(() => onWent((what, _, at) => { if (what !== it || busy) return; close(); toast('Posted in another tab', { action: { label: 'See it', run: () => { location.hash = at! } } }) }), [it, busy])
   const submit = async () => {
     if (busy || !trace) return
     const with_ = ownSetup ?? (stood.current === JSON.stringify(offered) ? offered : {})
@@ -259,6 +264,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
+      went(it, null, to.lap(p.id))
       await remember(session, lap.n, p.id, p.track.id)
       // Chosen, and not only left as it stood: the next recording is held against a day of the same weather.
       if (own.conditions && !demo) void import('../store/weather').then((m) => m.weatherWas(session, own.conditions!.toLowerCase() as 'dry')).catch((e) => console.warn('[share] the weather is not in the record:', e))

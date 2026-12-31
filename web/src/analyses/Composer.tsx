@@ -13,6 +13,7 @@ import type { CompareEngine } from '../compare/types'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { onWent, went } from '../kit/tabs'
 import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
@@ -135,6 +136,9 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   useEffect(() => { if (!preview && place.current) stand(place.current) }, [preview])     // back from the preview the player is a new one, at the line
   useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} comparison — Pacer` }, [])
 
+  /** What would go, as the other tabs have it. */
+  const stands = [title.trim() || first, d.text, d.notes, visibility]
+  useEffect(() => onWent((what, said, at) => { if (edit || busy || what !== `analysis ${key}` || said !== JSON.stringify(stands)) return; keepDraft(key, null); toast('Posted in another tab'); location.replace(at!) }))
   const post = async (e: Event) => {
     e.preventDefault()
     if (busy) return
@@ -148,6 +152,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
       again.forget()
+      if (!edit) went(`analysis ${key}`, stands, to.analysis(x.id))
       toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {

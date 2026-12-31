@@ -1,7 +1,7 @@
 // A review not sent yet (WEB-220): it outlives a reload, and is this browser's alone.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { atOnce, collection, onKept } from '../community/store'
-import { type Draft, laid } from './laid'
+import { type Draft, laid, met } from './laid'
 
 export type { Draft, NoteDraft } from './laid'
 /** `early`: what of it was written before the kept one had been read. It is a part, to be laid together with that, and never written over it (SRV-97.38). */
@@ -13,6 +13,11 @@ const timers = new Map<string, { t: number; now: () => void }>()
 const gone = new Map<string, number>(), last = new Map<string, object>()
 const goneOf = (id: string): number => gone.get(id) ?? 0
 export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(id)?.t); timers.delete(id); gone.set(id, goneOf(id) + 1); now_.drop(id); return kept.remove(id) }
+/** It was sent for a page that was closed on the way (online/due.ts), which could take it out no more, and it stood as if it had never gone (SRV-101). What was written since is another draft, and stays. */
+export async function sentAs(id: string, words: readonly string[]): Promise<void> {
+  const k = await kept.get(id)
+  if (k && [...k.notes.map((n) => n.text), k.writing ?? ''].every((t) => !t.trim() || words.includes(t.trim()))) await forget(id)
+}
 // Reloaded or closed right after a word, or while a slow computer still sends it: what waits is written now (WEB-280).
 addEventListener('pagehide', () => { for (const { now } of [...timers.values()]) now() })
 /** `drafted`: which requests have one, for the board. */
@@ -24,14 +29,16 @@ export function useDraft(id: string, from?: () => Draft): [Draft, (change: Parti
   // What the page before this one had not finished keeping is there at once, and is newer than what it had kept.
   const [beside] = useState(() => now_.get(id)), begun = beside?.early, age = useRef(goneOf(id)), asks = useRef(false), here = useRef(true)
   const [d, set] = useState<Draft>(() => ({ ...(from?.() ?? NONE), ...(beside && pick(beside, begun ?? ALL)) })), now = useRef(d), read = useRef(!!beside && !begun), mine = useRef<Partial<Draft>>(begun ? pick(d, begun) : {})
-  const [ready, answered] = useState(read.current), me = useRef({}).current
+  const [ready, answered] = useState(read.current), me = useRef({}).current, start = (): Draft => from?.() ?? NONE, base = useRef<Draft | null>(null)   // `base`: as the store was last known here
+  /** The store has `k` by now: what another tab did there, and what was done here. `puts`: it is written there in this very moment. */
+  const meet = (k: Draft | undefined, puts: boolean): Draft => { const is = now.current, m = base.current ? met(base.current, k ?? start(), is) : is; base.current = puts ? m : k ?? start(); if (JSON.stringify(m) !== JSON.stringify(is)) { now.current = m; if (here.current) set(m) } return now.current }
   const write = (): void => {
     clearTimeout(timers.get(id)?.t); timers.delete(id)
     if (age.current !== goneOf(id)) return
     if (!read.current) return ask()   // closed in that moment, the one new note had been written over all the kept ones (SRV-97.38)
-    const is = now.current, { notes, chosen, summary, writing, talk } = is, some = notes.length || chosen !== undefined || summary || writing || talk
+    let is = now.current
     // Taken from beside it once the store has it, unless there is more by then.
-    void (some ? kept.put(whole(id, is)) : kept.remove(id) /* nothing left of it: nor in the store */).then(() => { if (now.current === is && !timers.has(id)) now_.drop(id) }).catch(() => {})
+    void kept.change(id, (k) => { is = meet(k, true); return is.notes.length || is.chosen !== undefined || is.summary || is.writing || is.talk ? whole(id, is) : undefined /* nothing left of it: nor in the store */ }).then(() => { if (now.current === is && !timers.has(id)) now_.drop(id) }).catch(() => {})
   }
   // Not read, it stays beside for the next time, and is asked for again with the next word.
   const ask = (): void => {
@@ -42,6 +49,7 @@ export function useDraft(id: string, from?: () => Draft): [Draft, (change: Parti
       const m = mine.current, some = Object.keys(m).length > 0
       read.current = true
       // On a slow computer one writes before this has come: it is laid together, and nothing written over (SRV-97.35); also when its page has been left by then.
+      base.current = k ?? start()
       if (k) now.current = some ? laid(k, m, from?.().notes ?? []) : k
       if (some) { now_.put(whole(id, now.current)); write() }
       if (here.current && k) set(now.current)
@@ -53,8 +61,8 @@ export function useDraft(id: string, from?: () => Draft): [Draft, (change: Parti
     if (read.current) write(); else ask()
     return () => { here.current = false }
   }, [id])
-  // Written on another device meanwhile (SRV-18); not under the hand of who writes here.
-  if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && !timers.has(id) && !now_.get(id)) void kept.get(id).then((k) => { if (!timers.has(id) && !now_.get(id) /* the store has not our last word yet */ && JSON.stringify(k ?? from?.() ?? NONE) !== JSON.stringify(now.current)) { now.current = k ?? from?.() ?? NONE; set(now.current) } }) }), [id])
+  // Written on another device or in another tab meanwhile (SRV-18); what is under the hand here stays.
+  if (import.meta.env.VITE_ONLINE) useEffect(() => onKept((names) => { if (names.includes('my-reviews') && read.current) void kept.get(id).then((k) => { if (age.current === goneOf(id)) meet(k, false) }).catch(() => {}) }), [id])
   return [d, (change) => {
     now.current = { ...now.current, ...change }
     if (!read.current) mine.current = { ...mine.current, ...change }

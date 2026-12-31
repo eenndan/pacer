@@ -196,7 +196,7 @@ export interface Puzzle {
 
 export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; /** How many, where `items` are its first alone. */ of?: number; mine?: boolean; sample?: boolean; /** The reader said that they looked at it. From a server alone, as the next. */ looked?: boolean; /** For whose it is: who said so. */ lookers?: { user: User; at: number }[] }
 export interface ShelfPage { items: Collection[]; next: string | null; total: number }
-export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
+export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility; /** With a server: a new one has this lap in it at once. */ lap?: string }
 export const COLLECTION_MAX = 100
 
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------

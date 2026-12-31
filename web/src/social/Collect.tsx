@@ -31,7 +31,7 @@ function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?:
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     try {
-      const d = { title, about, visibility: who }, c = await putCollection(of ? { ...d, id: of.id } : { ...d, key: key.of(d) })
+      const d = { title, about, visibility: who }, c = await putCollection(of ? { ...d, id: of.id } : { ...d, key: key.of(d), ...(import.meta.env.VITE_ONLINE && props.postId ? { lap: props.postId } : {}) }) /* in one question: closed between the two, the collection was there without its lap (SRV-101) */
       if (props.postId) await collect(c.id, props.postId)
       key.forget()
       close()

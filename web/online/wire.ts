@@ -3,7 +3,7 @@
 import { ASKS_LINES, READS_WHOLE, answerIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
-import { again, carry, finish, isDue, isGone, kept, Left } from './due'
+import { again, carry, finish, isDue, isGone, kept, Left, unread } from './due'
 import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
 import { keep, keeps, last, missed as isLeft, noMore, noRaces, raceKeys, says, turn, turnOver, who } from './seen'
@@ -201,7 +201,8 @@ async function finishes(): Promise<void> {
   const stays = await all
   busy = false
   if (sent) void import('../src/kit/toast').then((m) => m.toast('Sent now: it was still on its way when you left'))
+  if (unread().length) void import('./unsent').then((m) => m.tellUnsent()).catch((e: unknown) => console.warn('[unsent]', e))
   if (stays && ++rounds < 7) setTimeout(() => whenBack(() => void finishes()), 1000 * 2 ** rounds)
 }
-if (isDue()) void finishes()
+if (isDue() || unread().length) void finishes()
 addEventListener('pacer:due', () => void finishes())
