@@ -1,4 +1,5 @@
 // 6 Reviews (community.md §4.6). Collections: `review-asks`, `reviews`, `review-marks`.
+import { meanwhile } from '../../social/meanwhile'
 import { isoOf } from '../../days/when'
 import { ASKED_MOST } from '../../reviews/limits'
 import { api } from '../../social/api'
@@ -92,9 +93,10 @@ export async function sendReview(requestId: string, d: ReviewDraft): Promise<Rev
   return { id, by: me, at: v.at, notes: v.notes, first: v.first, summary: v.summary, ...(d.spoken ? { spoken: d.spoken } : {}) }
 }
 /** One's own, put right after it was sent. */
-export async function changeReview(id: string, d: ReviewChange): Promise<ReviewRequest> {
+export async function changeReview(id: string, asked: ReviewChange): Promise<ReviewRequest> {
   const r = await reader(), was = await kept.get(id)
   if (was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
+  const d: ReviewChange = { ...(asked.was ? was : {}), ...meanwhile(asked, was, { notes: 'the notes', first: 'where to begin', summary: 'the words' }) } as ReviewChange
   if (!d.notes.length && !was.talk) throw no('Write a note, or take the review back.')
   await kept.change(id, (now) => now && { ...now, first: d.first, summary: words(d.summary, 500), changed: Date.now(), notes: d.notes.slice(0, 20).map((n, i) => { const text = words(n.text, NOTE_MAX), old = now.notes.find((h) => h.kind === n.kind && h.text === text && h.atM === n.atM && h.toM === n.toM); return { ...n, text, id: old?.id ?? `${id}-${Date.now()}${i}` } }) })
   return reviewRequest(was.of)

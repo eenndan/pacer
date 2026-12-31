@@ -46,6 +46,7 @@ const WALKS = {
   beside: { s: 30 },
   day: { s: 53 },
   dayfound: { s: 86, quick: true },
+  devices: { s: 30 },
   drivers: { s: 45 },
   righted: { s: 46 },
   typed: { s: 95 },

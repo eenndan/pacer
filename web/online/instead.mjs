@@ -36,7 +36,7 @@ export const WORDS = [
   ['social/ShareSheet.tsx', 'key.of([n, whole,', 'key.of([droveOn, n, whole,'],
   ['social/EditPost.tsx', "import { failed } from './ui'", "import { failed } from './ui'\nimport { dayText } from '../../online/Drove'"],
   ['social/EditPost.tsx', '[bad, setBad] = useState(false)', '[bad, setBad] = useState(false), [dated, setDated] = useState(true)'],
-  ['social/EditPost.tsx', 'weightKg: null, ...setup } })', "weightKg: null, ...setup }, ...(post.droveOn && !dated ? { droveOn: null } : {}) })"],
+  ['social/EditPost.tsx', 'weightKg: null, ...setup }, was: began.current })', "weightKg: null, ...setup }, was: began.current, ...(post.droveOn && !dated ? { droveOn: null } : {}) })"],
   ['social/EditPost.tsx', "      {moved ? <p", "      {post.droveOn ? <Chip icon=\"calendar-blank\" on={dated} onClick={() => setDated(!dated)}>Counts on {dayText(post.droveOn)}</Chip> : null}\n      {moved ? <p"],
   ['social/Privacy.tsx', "'When it was recorded'", "'When it was recorded, unless you say the day'"],
   ['social/ShareSheet.tsx', '<div class="mk-body">{body}</div>', "<div class=\"mk-body\">{body}{panel ? null : <Goes video={film && v.video} picture={cover === 'picture'} whole={whole} busy={busy} last={step === 2} day={!!droveOn} />}</div>"],

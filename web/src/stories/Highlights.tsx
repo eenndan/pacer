@@ -33,10 +33,10 @@ export default function Highlights({ handle }: { handle: string }) {
 function Keep({ id, close }: { id: string; close: () => void }) {
   const [all, set] = useState<Highlight[]>([]), [title, name] = useState(''), key = useRef(requestKey()).current
   useEffect(() => { void whoReads().then((r) => (r.me ? highlights(r.me.handle) : [])).then(set, () => {}) }, [])
-  const put = (d: { id?: string; title: string; storyIds: string[] }) => putHighlight(d.id ? d : { ...d, key: key.of(d) }).then((h) => { key.forget(); close(); toast(`Kept in ${h.title}`) }, (e) => toast(failed(e), { bad: true }))
+  const put = (d: { id?: string; title: string; storyIds: string[]; was?: { title: string; storyIds: string[] } }) => putHighlight(d.id ? d : { ...d, key: key.of(d) }).then((h) => { key.forget(); close(); toast(`Kept in ${h.title}`) }, (e) => toast(failed(e), { bad: true }))
   return (
     <>
-      {all.map((h) => { const had = h.stories.some((s) => s.id === id); return <SheetRow key={h.id} icon={<Round h={h} />} title={h.title} line={plural(h.stories.length, 'story', 'stories')} on={had} onClick={() => void put({ id: h.id, title: h.title, storyIds: had ? h.stories.map((s) => s.id) : [...h.stories.map((s) => s.id), id] })} /> })}
+      {all.map((h) => { const had = h.stories.some((s) => s.id === id); return <SheetRow key={h.id} icon={<Round h={h} />} title={h.title} line={plural(h.stories.length, 'story', 'stories')} on={had} onClick={() => void put({ id: h.id, title: h.title, storyIds: had ? h.stories.map((s) => s.id) : [...h.stories.map((s) => s.id), id], was: { title: h.title, storyIds: h.stories.map((s) => s.id) } })} /> })}
       <form class="st-new" onSubmit={(e) => { e.preventDefault(); void put({ title, storyIds: [id] }) }}>
         <input class="st-input" value={title} maxLength={30} onInput={(e) => name(e.currentTarget.value)} placeholder="New highlight" aria-label="Name of a new highlight" />
         <button type="submit" class="k-btn primary" disabled={!title.trim()}>Keep</button>

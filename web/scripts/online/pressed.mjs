@@ -129,17 +129,16 @@ try {
     ok(`${what}: it is asked for again all the same`, await until(() => p.evaluate(() => window.again > 0), 30_000), await p.evaluate(() => window.again))
     await p.close()
   }
-  { // How a thing is to be: right now, or not at all.
-    // Written down, so that a page opened later can look whether it got there (SRV-101), and never sent by that one.
-    const set = '**/api/social/setPrivacy', was = (await ask('social/privacy')).messages, now = was === 'only' ? 'everyone' : 'only', held = [], hold = (r) => { held.push(r) }
-    await ctx.route(set, hold)
-    void page.evaluate((v) => void window.T.ask('social/setPrivacy', [{ messages: v }]), now)
-    // Dropped by hand once its page is gone: let go of with the page, the browser sent it after all.
-    await until(() => held.length === 1); await page.goto('about:blank'); for (const r of held) await r.abort().catch(() => {}); await page.close(); page = await open()
-    const told = page.locator('.off-unsent'); await told.getByText('Who sees what you post').waitFor()
-    ok('a setting is not sent later, and it is said that it is not there', held.length === 1 && (await ask('social/privacy')).messages === was, held.length)
-    await told.getByRole('button', { name: 'Done' }).click(); ok('and that is over once it is read', await until(async () => (await dues(page)) === 0), await dues(page))
-    await ctx.unroute(set, hold)
+  { // How a thing is to be: right now, or not at all. It is written down, so that it can be told of where it did not get there (SRV-101), and never sent by a later page.
+    let n = 0
+    await ctx.route('**/api/social/setPrivacy', () => { n++ })
+    void page.evaluate(() => void window.T.ask('social/setPrivacy', [{}]))
+    await until(async () => n === 1 && (await dues(page)) === 1)
+    await page.close(); page = await open()
+    const looked = await until(async () => (await dues(page)) === 0)
+    await page.waitForTimeout(400)   // nothing is to come: the setting once more
+    ok('a setting is not sent again by the page after, and nothing is left of it', looked && n === 1, [await dues(page), n])
+    await ctx.unroute('**/api/social/setPrivacy')
   }
   { // Deleted once, and the answer lost.
     const c = await ask('community/places/commentAt', 's1', 'Gone', {}, crypto.randomUUID())
@@ -162,11 +161,13 @@ try {
     // The browser still believes that the other reads; by the server it is this one.
     await page.evaluate((id) => localStorage.setItem('pacer.online.who', id), other.id)
     await page.close(); page = await open()
-    await page.locator('.off-unsent').getByText('Yesterday', { exact: true }).waitFor()
+    await page.locator('.off-unsent').waitFor().catch(() => {})
     await page.waitForTimeout(2500)   // nothing is to come: either of the two
     ok('nothing is sent in the name of whoever signed in since, nor after a day', !(await texts()).some((x) => x === 'Not mine' || x === 'Yesterday'), await texts())
-    ok('another person’s waits for them, and is not shown', (await dues(page)) === 2 && !(await page.locator('.off-unsent').innerText()).includes('Not mine'), await dues(page))
-    await page.getByRole('button', { name: 'Done' }).click(); ok('what is a day old is told of, and gone once it is read', await until(async () => (await dues(page)) === 1), await dues(page))
+    const told = await page.locator('.off-unsent').innerText().catch(() => '')
+    ok('what is a day old is told of with its words, and another person’s is not', told.includes('Yesterday') && !told.includes('Not mine'), told)
+    await page.getByRole('button', { name: 'Done' }).click()
+    ok('once that is read it is gone, and another person’s waits for them', await until(async () => (await dues(page)) === 1), await dues(page))
     await leaves(page, 'x3', me.id, 'social/like', ['s1', true])
     await page.evaluate(() => window.T.left())
     ok('who signs out leaves nothing of theirs', await page.evaluate((k) => localStorage.getItem(`${k}x3`) === null, DUE))

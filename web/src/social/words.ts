@@ -1,7 +1,8 @@
 // The writing of words for `localApi.ts` (WEB-117): what a comment or a caption may be, whom it names, and the changes the store is
 // to make when one is edited, deleted or brought back. Its own chunk: Home only reads.
 
-import { CAPTION_MAX, COMMENT_MAX, CONDITIONS, SocialError, UNDO_S, VEHICLE_CLASSES, type Comment, type LapPost, type PostEdit, type User } from './contracts'
+import { lapEdit, meanwhile } from './meanwhile'
+import { CAPTION_MAX, COMMENT_MAX, CONDITIONS, SocialError, UNDO_S, VEHICLE_CLASSES, type Comment, type LapPost, type PostEdit, type User, type ProfileDraft } from './contracts'
 import { has, invented, type KeptComment, type KeptPost, type Named, type Op, type State } from './localApi'
 import { matches } from './maths'
 import { handlesIn } from './mention'
@@ -46,11 +47,15 @@ export function mayComment({ commentsFor, author }: LapPost): void {
   if (commentsFor) throw new SocialError('forbidden', commentsFor === 'nobody' ? `${author.name} takes no comments.` : `Only ${author.name}'s followers can comment.`)
 }
 
-export function editComment(s: SignedIn, c: Comment, p: LapPost, text: string): Op[] {
+/** A profile as its form was sent, over the one there is (server/src/domains/account.ts `keepProfile`). */
+export const profileOf = (d: ProfileDraft, was: User): ProfileDraft => (d.was ? { handle: was.handle, name: was.name, ...meanwhile(d, was as Partial<Record<keyof ProfileDraft, unknown>>, { handle: 'the username', name: 'the name', bio: 'the bio', avatarSeed: 'the helmet', homeTrackId: 'the home track', vehicleClass: 'the class', kart: 'kart and engine' }) } : d)
+
+export function editComment(s: SignedIn, c: Comment, p: LapPost, text: string, began?: string): Op[] {
   const said = checked(text)
   // What an invented driver said is in no record (`as`): there is nothing to change.
   if (c.author.id !== s.me.id || invented(c.id)) throw new SocialError('forbidden', 'Only its writer can change a comment.')
   mayComment(p)
+  if (began !== undefined && said !== c.text) meanwhile({ text: said, was: { text: began } }, { text: c.text }, { text: 'the comment' })
   return said === c.text ? [] : [{ edit: [`comment:${c.id}`, ({ comment: { mentions, ...was }, ...r }: { id: string; comment: KeptComment }) =>
     ({ ...r, comment: { ...was, text: said, editedAt: Date.now(), ...names(s, said, mentions) } })] }]
 }
@@ -72,7 +77,8 @@ export const unweigh = (s: SignedIn): Op[] => weighed(s).map((p) => ({ edit: [`p
   return { ...r, post: { ...post, ...(left ? { setup: left } : {}) } }
 }] }))
 
-export function editPost(s: SignedIn, id: string, { caption, vehicleClass, conditions, setup, ...more }: PostEdit): Op[] {
+export function editPost(s: SignedIn, id: string, asked: PostEdit): Op[] {
+  const p = s.own.find((x) => x.id === id), { caption, vehicleClass, conditions, setup, ...more } = lapEdit(asked, { caption: p?.caption, vehicleClass: p?.vehicleClass, conditions: p?.conditions, setup: { kartType: null, tyres: null, weightKg: null, ...p?.setup } })
   if (Object.keys(more).length || (vehicleClass && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions && !CONDITIONS.includes(conditions))) {
     throw new SocialError('invalid', 'Only the caption, the class, the conditions and the setup of a lap can be changed.')
   }

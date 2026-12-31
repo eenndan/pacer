@@ -142,7 +142,11 @@ const CASES = {
     await button(p, 'Edit profile').click(); await field(p, 'Bio').fill('Twenty years in the rain')
     await closed(p, 'social/updateMe', () => button(p, 'Save').click(), false)
     const q = await b.open('#/me'); await until(() => q.locator('.off-unsent').isVisible(), 6000)
-    return (await ann.ask('social/me')).bio === 'Twenty years in the rain' || (await said(q)).includes('Twenty years in the rain') ? '' : 'it is not there, and nothing says so'
+    if ((await ann.ask('social/me')).bio === 'Twenty years in the rain') return ''
+    if (!(await said(q)).includes('Twenty years in the rain')) return 'it is not there, and nothing says so'
+    // The form says too what it began with (social/meanwhile.ts): those are not the words that did not get there.
+    const words = (await q.locator('.off-words').innerText()).split('\n'), twice = words.filter((w, i) => words.indexOf(w) !== i)
+    return twice.length ? `it shows what stood there before as well: ${words.join(' / ')}` : ''
   },
   'a profile and who sees it, closed once they are taken: nothing is said': async () => {
     const b = await browserOf(), p = await b.open('#/me')

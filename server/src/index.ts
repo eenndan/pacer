@@ -21,7 +21,7 @@ import { argsOf } from './wire'
 
 export { Live } from './live'
 
-const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
+const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, changed: 409, forbidden: 403, unavailable: 503 }
 /** From here on staff see that a question was slow. */
 const SLOW_MS = 1000
 /** After these the reader, or what is theirs, is another: their other pages, which else go by what they heard last (web/online/reader.ts), hear that it is. */
@@ -89,7 +89,7 @@ export default {
       callIfStopped(c)
       try { return file ? await media(c, url.pathname.slice(7)) : await answer(c, url) } finally { charge(c, file ? FILE : 0) }
     } catch (e) {
-      if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message } }, STATUS[e.code])
+      if (e instanceof SocialError) return json({ error: { code: e.code, message: e.message, ...(e.now ? { now: e.now } : {}) } }, STATUS[e.code])
       c.failed(nameOf(url.pathname), e)
       if (isFull(e)) return json({ error: { code: 'forbidden', message: NO_ROOM } }, STATUS.forbidden)
       return json({ error: { code: 'unavailable', message: "That didn't work. Try again in a moment." } }, 500)

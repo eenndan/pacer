@@ -177,7 +177,8 @@ function Anew({ t, close }: { t: Texts; close: () => void }) {
 export function SignIn(props: { done: () => void; prove?: State; /** Was signed in until now, as far as they know. */ out?: boolean; /** Something was pressed and waits for it: nothing more is asked. */ act?: boolean; /** What that is for. */ why?: string }) {
   const { prove } = props
   const [st, know] = useState<State | null>(prove ?? null), [step, go] = useState<'start' | 'code' | 'texts' | 'name' | 'offer'>('start'), [asked, put] = useState<Asked | null>(null), [of, sent] = useState(''), [email, write] = useState(prove?.email ?? ''), [busy, error, run, say] = useDoing()
-  const look = () => void run(async () => { const s = await state(); if (s.fresh) go('name'); know(s) })
+  // Signed in by now, in another tab or since the answer this was opened by: nobody is asked for what they have done.
+  const look = () => void run(async () => { const s = await state(); if (props.act && s.me && !s.fresh) return props.done(); if (s.fresh) go('name'); know(s) })
   useEffect(() => { if (!prove) look() }, [])
   const entered = async (r: Entered, offers = true) => {
     if ('texts' in r) { put(r); go('texts'); return }

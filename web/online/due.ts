@@ -25,7 +25,7 @@ async function isThere(path: string, body: string, ask: (path: string, body: str
 const isHere = (words: string): boolean => { try { return Object.keys(sessionStorage).some((k) => k.startsWith('pacer.words.') && sessionStorage.getItem(k)!.includes(words)) } catch { return false } }
 /** What somebody wrote, out of a question: to be had again where it does not get there (unsent.tsx). */
 const WORDS = /^(title|text|words|caption|name|about|bio|kart|summary|ask)$/, SAID = /\/(comment|editComment|say)\w*$/
-const wordsOf = (v: unknown, k = ''): string[] => (typeof v === 'string' ? (WORDS.test(k) && v.trim() ? [v.trim()] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([n, x]) => wordsOf(x, n)) : [])
+const wordsOf = (v: unknown, k = ''): string[] => (typeof v === 'string' ? (WORDS.test(k) && v.trim() ? [v.trim()] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([n, x]) => (n === 'was' ? [] : wordsOf(x, n)))   /* as it stood before (social/meanwhile.ts) is not what was written */ : [])
 function said(path: string, body: string): string[] { let b: Record<string, unknown>; try { b = JSON.parse(body) as typeof b } catch { return [] } return [...(SAID.test(path) && typeof b[1] === 'string' ? [b[1]] : []), ...wordsOf(b)] }
 /** Asked for the second time it is not there: then the first was heard. */
 export const isGone = (path: string): boolean => /\/(delete|remove|drop|unsay|closeClub)[A-Za-z]*$/.test(path)

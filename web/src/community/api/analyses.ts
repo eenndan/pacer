@@ -1,4 +1,5 @@
 // 2 Analysis posts (community.md §4.2). Collections: `analyses`, `analysis-likes`, `analysis-talk`.
+import { meanwhile } from '../../social/meanwhile'
 import { answersOf } from '../../analyses/compose'
 import { readDrawing } from '../../compare/drawing'
 import { api } from '../../social/api'
@@ -90,14 +91,15 @@ async function mine(id: string): Promise<Reader> {
   if ((await kept.get(id))?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change.")
   return r
 }
-export async function editAnalysis(id: string, c: AnalysisEdit): Promise<Analysis> {
+export async function editAnalysis(id: string, asked: AnalysisEdit): Promise<Analysis> {
   await mine(id)
   await kept.change(id, (was) => {
     if (!was) return was
+    const { talk: said, ...typed } = asked, c: AnalysisEdit = { ...(said === undefined ? {} : { talk: said }), ...meanwhile(typed, was, { title: 'the title', text: 'the text', notes: 'the notes', visibility: 'who sees it' }) }
     const { talk, ...rest } = was, next = c.talk === undefined ? talk : c.talk && talk ? { ...talk, words: words(c.talk.words, 1000) } : undefined
     return { ...rest, ...(next ? { talk: next } : {}), ...(c.title === undefined ? {} : { title: words(c.title, 80, 'Give it a title.') }), ...(c.text === undefined ? {} : { text: words(c.text, 500) }), ...(c.notes ? { notes: noted(c.notes) } : {}), ...(c.visibility ? { visibility: c.visibility } : {}), editedAt: Date.now() }
   })
-  if (c.talk === null) await dropSounds(id)
+  if (asked.talk === null) await dropSounds(id)
   return analysis(id)
 }
 export async function removeAnalysis(id: string): Promise<void> {
