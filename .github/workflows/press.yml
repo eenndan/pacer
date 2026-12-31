@@ -6,16 +6,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
-    env: { WRANGLER_SEND_METRICS: 'false', NODE_NO_WARNINGS: '1', ONLINE_RED: '${{ github.workspace }}/pictures' }
+    env: { WRANGLER_SEND_METRICS: 'false', NODE_NO_WARNINGS: '1', PACER_PYTHON: python, ONLINE_RED: '${{ github.workspace }}/pictures' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: 'web/package-lock.json' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install numpy==2.* imageio-ffmpeg==0.6.0
       - run: (cd web && npm ci) && (cd server && npm ci)
       - run: google-chrome --version; node online/build.mjs
         working-directory: web
       - working-directory: web
         run: |
           end=$((SECONDS + 900)); n=0
-          while [ $SECONDS -lt $end ]; do n=$((n+1)); npm run online -- --jobs 1 person signin sooner nextdrive 2>&1 | grep -aE '^(ok|FAIL)|^ *! (told|FAIL|woken)|Error|waiting for|walks,' || true; done
+          while [ $SECONDS -lt $end ]; do
+            n=$((n+1)); from=$SECONDS; npm run online -- --jobs 1 person signin sooner nextdrive > "$RUNNER_TEMP/round" 2>&1 || true
+            if [ $((SECONDS - from)) -lt 30 ]; then tail -40 "$RUNNER_TEMP/round"; exit 1; fi
+            grep -aE '^(ok|FAIL)|^ *! (told|FAIL|woken)|Error|waiting for|walks,' "$RUNNER_TEMP/round" || true
+          done
           echo "rounds: $n"
