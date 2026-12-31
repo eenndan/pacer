@@ -1,4 +1,5 @@
 // Collections (web/src/community/api/collections.ts): seen as they say, and of the laps in them those the reader may see.
+import { meanwhile } from '../../../../web/src/social/meanwhile'
 import { COLLECTION_MAX, type Collection, type ShelfPage } from '../../../../web/src/community/types'
 import { VISIBILITIES, type Visibility } from '../../../../web/src/social/contracts'
 import { matches } from '../../../../web/src/social/maths'
@@ -59,15 +60,23 @@ export const collections = {
   collectionOf: one,
   putCollection: async (c, v: unknown): Promise<Collection> => {
     need(c)
-    const d = only(v, 'id', 'key', 'title', 'about', 'visibility'), title = text(d.title, 60, 'Give it a name.'), about = text(d.about, 160), visibility = d.visibility as Visibility
+    const asked = only(v, 'id', 'key', 'title', 'about', 'visibility', 'lap', 'was'), of = asked.id === undefined ? null : idIn(asked.id), is = of && (await own(c, of), await c.one<{ title: string; about: string; visibility: Visibility }>(sql`SELECT title, about, visibility FROM collections WHERE id = ${of} AND owner_id = ${c.who}`))
+    if (of && !is) throw lost('That collection')
+    // Of one that is there, what was left alone in the form is as it stands (social/meanwhile.ts).
+    const d = is && asked.was ? { ...is, id: of, ...meanwhile({ title: asked.title, about: asked.about, visibility: asked.visibility, was: asked.was }, is, { title: 'the name', about: 'what it is about', visibility: 'who sees it' }) } as typeof asked : asked, title = text(d.title, 60, 'Give it a name.'), about = text(d.about, 160), visibility = d.visibility as Visibility
     if (!VISIBILITIES.includes(visibility)) throw no("That can't be chosen here.")
     const id = d.id === undefined ? keyed('co', c, d.key) : idIn(d.id)
-    if (d.id !== undefined) { await own(c, id); await c.run(sql`UPDATE collections SET title = ${title}, about = ${about}, visibility = ${visibility} WHERE id = ${id} AND owner_id = ${c.who}`) } else {
+    if (is) {
+      // Another device was quicker by a moment: decided anew, from what stands now.
+      if (!(await c.run(sql`UPDATE collections SET title = ${title}, about = ${about}, visibility = ${visibility} WHERE id = ${id} AND owner_id = ${c.who} AND (title, about, visibility) IS (${is.title}, ${is.about}, ${is.visibility})`))) return collections.putCollection(c, v)
+    } else {
+      if (asked.lap !== undefined && !(await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${idIn(asked.lap)} AND ${seesLap(c)}`))) throw lost('That lap')   // before there is one without it
       await limit(c, 'collection', 30, 36e5)
       await c.run(sql`INSERT INTO collections (id, owner_id, title, about, visibility, at) SELECT ${id}, ${c.who}, ${title}, ${about}, ${visibility}, ${c.now} WHERE (SELECT COUNT(*) FROM collections WHERE owner_id = ${c.who}) < ${OWN_MAX} ON CONFLICT (id) DO NOTHING`)
       if (!(await c.one(sql`SELECT 1 FROM collections WHERE id = ${id} AND owner_id = ${c.who}`))) throw no(`${OWN_MAX} collections at most.`)
     }
     tell(c, [c.who], { names: ['sets'] })
+    if (d.id === undefined && d.lap !== undefined) return collections.collect(c, id, d.lap)   // the lap it was made for (SRV-101)
     return one(c, id)
   },
   removeCollection: async (c, of: unknown): Promise<void> => {

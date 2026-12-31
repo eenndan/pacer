@@ -7,7 +7,8 @@ import { type Ctx, type Me, cursorIn, cursorOf, need, no } from '../ctx'
 import { lapsBy, personAt, trackOf } from '../dress'
 import { lapsWith } from '../finds'
 import { fits } from '../follows'
-import { BATCH, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
+import { alike, joined, once } from '../../../web/src/social/meanwhile'
+import { BATCH, LISTS, PERSON_MOST, RECORDS_MOST, RECORD_MOST, isKept, type KeptRecord } from '../keeps'
 import { limit } from '../limit'
 import { tell } from '../live'
 import { answered } from '../marked'
@@ -141,7 +142,8 @@ async function since(c: Ctx, cursor: unknown, of?: unknown): Promise<{ records: 
 }
 
 /** What was never here is not noted as taken away: such notes take no room, and there would be no end to them. The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
-async function put(c: Ctx, all: unknown, of?: unknown): Promise<void> {
+const put = (c: Ctx, all: unknown, of?: unknown): Promise<void> => laidIn(c, all, of, 0)
+async function laidIn(c: Ctx, all: unknown, of: unknown, turn: number): Promise<void> {
   const { id } = whose(c, of)
   if (!Array.isArray(all) || all.length > BATCH) throw no('That could not be read.')
   if (!all.length) return
@@ -155,14 +157,33 @@ async function put(c: Ctx, all: unknown, of?: unknown): Promise<void> {
     if (v !== null && size(v) > RECORD_MOST) throw no('That is too large to be kept.')
     if (!was || was.at < r.at) rows.set(key, { c: r.c, id: r.id, v, at: Math.min(Math.round(r.at), c.now) })
   }
-  const asked = JSON.stringify([...rows.values()])
+  // Of these two devices may each have changed another part, without a line between them: at the track a corner was picked, and at home another one, and the later card took the other's away.
+  const lists = [...rows.values()].filter((r) => LISTS[r.c] && all.find((x: Partial<KeptRecord> | null) => x?.c === r.c && x.id === r.id && x.was !== undefined))
+  const stood = new Map<object, string | null>()
+  if (lists.length) for (const now of await c.all<{ c: string; id: string; v: string | null; at: number }>(sql`SELECT k.c, k.id, k.v, k.at FROM json_each(${JSON.stringify(lists.map((r) => [r.c, r.id]))}) j JOIN kept k ON k.user_id = ${id} AND k.c = j.value ->> 0 AND k.id = j.value ->> 1`)) {
+    const r = rows.get(`${now.c} ${now.id}`)!, first = (all as Partial<KeptRecord>[]).find((x) => x.c === r.c && x.id === r.id && x.was !== undefined)!.was as Record<string, unknown> | null, part = LISTS[r.c]!
+    const [mine, there] = [r.v, now.v].map((v) => (v === null ? null : JSON.parse(v) as Record<string, unknown>)) as [Record<string, unknown> | null, Record<string, unknown> | null]
+    stood.set(r, now.v)
+    // Made from what stands here, whatever the clock of that device says: it was put aside as the older one.
+    if (alike(there, first) || alike(there, mine)) { r.at = Math.max(r.at, now.at + 1); continue }
+    const of = (o: Record<string, unknown> | null): unknown[] => { const l = o?.[part]; return Array.isArray(l) ? l : [] }, all_ = joined(of(first), of(mine), of(there), (x) => (x && typeof x === 'object' ? String((x as { id?: unknown }).id) : String(x))), list = part === 'corners' ? once(all_ as Parameters<typeof once>[0]) : all_
+    r.v = list.length || part === 'off' ? JSON.stringify({ ...(mine && (!there || r.at > now.at) ? mine : there ?? mine), [part]: list }) : null
+    if (r.v !== null && size(r.v) > RECORD_MOST) throw no('That is too large to be kept.')
+    r.at = Math.max(c.now, now.at + 1)
+  }
+  const asked = JSON.stringify([...rows.values()].map((r) => (stood.has(r) ? { ...r, had: stood.get(r) ?? '' } : r)))
   if (size(asked) > 1_900_000) throw no('That is too much at once.')
-  const bytes = [...rows.values()].reduce((n, r) => n + (r.v === null ? 0 : size(r.v)), 0), them = sql`(SELECT value ->> 'c' AS c, value ->> 'id' AS id, value ->> 'v' AS v, value ->> 'at' AS at FROM json_each(${asked}))`
+  const bytes = [...rows.values()].reduce((n, r) => n + (r.v === null ? 0 : size(r.v)), 0), them = sql`(SELECT value ->> 'c' AS c, value ->> 'id' AS id, value ->> 'v' AS v, value ->> 'at' AS at, value ->> 'had' AS had FROM json_each(${asked}))`
   const room = sql`(SELECT COALESCE(SUM(LENGTH(CAST(k.v AS BLOB))), 0) <= ${PERSON_MOST - bytes} AND COUNT(*) <= ${RECORDS_MOST - rows.size} FROM kept k WHERE k.user_id = ${id} AND NOT EXISTS (SELECT 1 FROM ${them} t WHERE t.c = k.c AND t.id = k.id))`
   const n = await c.run(sql`INSERT INTO kept (user_id, c, id, v, at, got_at) SELECT ${id}, x.c, x.id, x.v, x.at, ${c.now} FROM ${them} x WHERE ${bytes ? room : sql`1`}
-    AND (x.v IS NOT NULL OR EXISTS (SELECT 1 FROM kept k WHERE k.user_id = ${id} AND k.c = x.c AND k.id = x.id)) ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at`)
+    AND (x.v IS NOT NULL OR EXISTS (SELECT 1 FROM kept k WHERE k.user_id = ${id} AND k.c = x.c AND k.id = x.id)) ON CONFLICT (user_id, c, id) DO UPDATE SET v = excluded.v, at = excluded.at, got_at = excluded.got_at WHERE excluded.at > kept.at AND NOT EXISTS (SELECT 1 FROM ${them} t WHERE t.c = excluded.c AND t.id = excluded.id AND t.had IS NOT NULL AND t.had <> COALESCE(kept.v, ''))`)
   if (n) tell(c, [id], { names: ['kept'] })
   else if (bytes && !(await c.one<{ is: number }>(sql`SELECT ${room} AS "is"`))?.is) throw no('There is no more room for your notes here.')
+  // Another device was quicker by a moment: put together anew, with what stands now.
+  if (!stood.size || turn > 3) return
+  const keys = [...rows.values()].filter((r) => stood.has(r)).map((r) => [r.c, r.id]), late = (await c.all<{ c: string; id: string; v: string | null }>(sql`SELECT k.c, k.id, k.v FROM json_each(${JSON.stringify(keys)}) j JOIN kept k ON k.user_id = ${id} AND k.c = j.value ->> 0 AND k.id = j.value ->> 1`))
+    .filter((k) => { const r = rows.get(`${k.c} ${k.id}`)!; return k.v !== r.v && k.v !== stood.get(r) })
+  if (late.length) return laidIn(c, (all as Partial<KeptRecord>[]).filter((x) => late.some((k) => k.c === x.c && k.id === x.id)), of, turn + 1)
 }
 const size = (s: string): number => new TextEncoder().encode(s).length
 

@@ -1,6 +1,7 @@
 // A challenge (WEB-126): a track, a class and a time; who is where in it, the podium once it has ended, "beat this lap" into my goals
 // (WEB-119). Its list, and the form that makes one. What counts is groups.ts's to say; a lap goes by when it was shared, and the page says so.
 
+import { learned } from './meanwhile'
 import { dates } from '../kit/lang'
 import { type Named, trackNames } from '../boards/names'
 import { isLevel, placeLevel } from '../compare/level'
@@ -18,7 +19,7 @@ import { LapTime } from '../kit/marks'
 import { TrackPic } from '../boards/TrackPic'
 import { api } from './api'
 import { ChallengeList, GroupMore, STATE, span, stateAt, useNow } from './ChallengeList'
-import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass, type Visibility } from './contracts'
+import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type ChallengeState, type User, type VehicleClass, type Visibility, type ChallengeEdit } from './contracts'
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { challengesPage, lastLike, missedIn, myClubs } from './lists'
@@ -184,7 +185,7 @@ function Form(props: { tracks: Named[]; clubs: Club[]; me: User | null; club: st
   const [cls, setCls] = useState<VehicleClass>(was?.cls ?? me?.vehicleClass ?? 'Rental'), [cond, setCond] = useState<Conditions | ''>(was?.cond ?? ''), [later, setLater] = useState(!!was?.later), [from, setFrom] = useState(() => was?.from ?? local(Date.now() + 864e5)), [until, setUntil] = useState(() => was?.until ?? inAWeek()), [when, setWhen] = useState<When>(was?.when ?? 'week'), its = edit ? null : spanOf(when, from.slice(0, 10), until.slice(0, 10))
   // Of one that ends as a day does, that day; which of the two is asked stays as it began, whatever is typed.
   const lastWas = edit && dayed(was!.until) ? local(edit.endsAt - 1).slice(0, 10) : '', [lastDay, setLast] = useState(lastWas)
-  const [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
+  const [error, say] = useState<string | null>(null), [busy, wait] = useState(false), /** "Now" is one moment, however often it is pressed. */ atOnce = useRef<number | null>(null), began = useRef<NonNullable<ChallengeEdit['was']>>(edit ? { title: edit.title, trackId: edit.track.id, vehicleClass: edit.vehicleClass, conditions: edit.conditions ?? null, startsAt: edit.startsAt, endsAt: edit.endsAt } : {})
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy) return
@@ -194,8 +195,8 @@ function Form(props: { tracks: Named[]; clubs: Club[]; me: User | null; club: st
     say(null)
     if (edit) {
       // A field shows minutes: one left alone stays as it was, to the millisecond. "Now" for one that runs already is its own start.
-      const start = !later ? (edit.startsAt > Date.now() ? Date.now() : edit.startsAt) : from === was!.from ? edit.startsAt : startsAt!
-      await api.editChallenge(edit.id, locked ? { title } : { title, trackId: track, vehicleClass: cls, conditions: cond || null, startsAt: start, endsAt: until === was!.until && lastDay === lastWas ? edit.endsAt : endsAt }).then(() => onDone!(true), (err) => say(failed(err)))
+      const start = !later ? (edit.startsAt > Date.now() ? (atOnce.current ??= Date.now()) : edit.startsAt) : from === was!.from ? edit.startsAt : startsAt!
+      await api.editChallenge(edit.id, locked ? { title, was: began.current } : { was: began.current, title, trackId: track, vehicleClass: cls, conditions: cond || null, startsAt: start, endsAt: until === was!.until && lastDay === lastWas ? edit.endsAt : endsAt }).then(() => onDone!(true), (err) => { began.current = learned(began.current, err); say(failed(err)) })
       return wait(false)
     }
     unmade = { asked, title, club, track, cls, cond, later, from, until, when }

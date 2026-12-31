@@ -72,7 +72,7 @@ export async function readAgain(o: Older): Promise<string | null> {
   if (!now) return "It couldn't be read again. It stays as it was."
   for (const k of ['lineMode', 'steadier'] as const) if (was[k] !== undefined) (now as unknown as Record<string, unknown>)[k] = was[k]
   if (was.film && was.film.of === filmOf(now)) now.film = was.film
-  const rec = await saveNewer(now, files)
+  const rec = await saveNewer(now, files, await import('./Sectors').then((m) => m.knownAt(was)))
   if (!rec) return "It couldn't be kept. It stays as it was."
   const { name } = was.track
   if (name && name !== now.track.name) await import('../store/pbs').then((m) => m.leavePb(rec, name)).catch((e) => console.warn('[newer] its best stays:', e))

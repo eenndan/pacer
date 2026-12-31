@@ -357,7 +357,8 @@ const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was
  *  the library read off the old ones goes). */
 /** Sector lines that were drawn and are not in the record yet: in the very moment, for what the record asks first is dropped with the page. By record; there for some tenths of a second (SRV-97.39). */
 const DRAWN = 'pacer.lines'
-interface Drawn { at: number; lines: NonNullable<SessionRecord['sectorLines']>; frame: [number, number, number]; /** So many files were open: of some alone they are not the fuller recording's. */ n: number }
+interface Drawn { at: number; lines: NonNullable<SessionRecord['sectorLines']>; frame: [number, number, number]; /** So many files were open: of some alone they are not the fuller recording's. */ n: number
+  /** SRV-103: the laps are to be cut anew by it, which only an open recording can be: its start line, where that was moved, and the laps that are out. */ cut?: { start?: SessionRecord['startLine']; out: number[]; /** What was kept to do in a corner went with the line already. */ went?: 1 } }
 /** The moments at which this very tab drew: what it finds of them is not another's. */
 const mine = new Set<number>()
 /** When the record's lines were read for it: what another tab has drawn since is not in it. */
@@ -368,13 +369,26 @@ export const LINE_TABLES = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quicke
 export const untimed = new WeakSet<Session>()
 const drawn = (): Record<string, Drawn> => { try { return JSON.parse(localStorage.getItem(DRAWN) ?? '{}') as Record<string, Drawn> } catch { return {} } }
 const hold = (id: string, d: Drawn | null): void => { const { [id]: _, ...rest } = drawn(), all = d ? { ...rest, [id]: d } : rest; try { if (Object.keys(all).length) localStorage.setItem(DRAWN, JSON.stringify(all)); else localStorage.removeItem(DRAWN) } catch { /* storage off or full: the record has it in a moment */ } }
-/** Answers with what takes them off again. */
-export function holdLines(session: Session, chapters: ChapterFile[], at: number): () => void {
+/** Answers with what takes them off again. `cut`: the start line or the laps that count, too: they were in the record only once the laps had been cut, seconds later on a phone (SRV-103). */
+export function holdLines(session: Session, chapters: ChapterFile[], at: number, cut = false): () => void {
   const first = wholeOf(chapters)[0]?.file, id = first && sessionId(session.key, first)
   if (!id) return () => {}
   mine.add(at)
-  hold(id, { at, lines: session.sectorLines ?? [], frame: frameOf(session), n: wholeOf(chapters).length })
+  hold(id, { at, lines: session.sectorLines ?? [], frame: frameOf(session), n: wholeOf(chapters).length, ...(cut || drawn()[id]?.cut ? { cut: { ...(session.track.fitted ? { start: startOf(session) } : {}), out: session.out ?? [] } } : {}) })
   return () => { if (drawn()[id]?.at === at) hold(id, null) }
+}
+/** Of the line that is held, if one is. */
+export const wentAlong = (s: Session, chapters: ChapterFile[]): void => { const r = refsOf(chapters)[0], id = r && sessionId(s.key, r), d = id && drawn()[id]; if (d && d.cut) hold(id, { ...d, cut: { ...d.cut, went: 1 } }) }
+export const isHeld = (at: number): boolean => Object.values(drawn()).some((d) => d.at === at)
+/** SRV-103: what was done to this recording and is not in its record: the page had gone first, or there was no room. Newer than the record, or it is another tab's by now. */
+export async function heldLines(session: Session, chapters: ChapterFile[]): Promise<StoredLines & { went: boolean } | null> {
+  const refs = refsOf(chapters), id = refs[0] && sessionId(session.key, refs[0])
+  if (!id || !drawn()[id]) return null
+  await settleLines()
+  const d = drawn()[id], rec = await get<SessionRecord>('sessions', id).catch(() => undefined)
+  if (!d || d.n !== refs.length || `${d.frame}` !== `${frameOf(session)}`) return null
+  if ((rec?.linesAt ?? 0) >= d.at) { hold(id, null); return null }
+  return { start: d.cut?.start, sectors: d.lines, out: d.cut?.out, went: !!d.cut?.went }
 }
 /** What a page that went left there, into the record and the kept Session, which is timed by them when it is opened. */
 async function settleLines(): Promise<void> {
@@ -382,19 +396,25 @@ async function settleLines(): Promise<void> {
   if (!all.length) return
   try { await change(['sessions', 'cache'], [['sessions', null]], (recs: SessionRecord[]) => all.flatMap(([id, d]): Write[] => {
     const was = recs.find((r) => r.id === id)
-    if (!was || was.chapters.length > d.n || (was.linesAt ?? 0) >= d.at || JSON.stringify(was.sectorLines ?? []) === JSON.stringify(d.lines)) return []
+    if (!was || d.cut || was.chapters.length > d.n || (was.linesAt ?? 0) >= d.at || JSON.stringify(was.sectorLines ?? []) === JSON.stringify(d.lines)) return []
     return [{ store: 'sessions', put: { ...was, sectorLines: d.lines, sectorFrame: d.frame, linesAt: d.at, ...(was.earth ? { earth: { ...was.earth, by: d.frame } } : {}) } }, { store: 'cache', edit: [id, (c: CachedSession): CachedSession => {
       const stats = c.session.stats && { ...c.session.stats }, here = `${frameOf(c.session)}` === `${d.frame}`
       for (const k of LINE_TABLES) delete stats?.[k]
       return { ...c, due: here && d.lines.length ? 1 : undefined, session: { ...c.session, ...(stats ? { stats } : {}), sectorLines: here ? d.lines : undefined } }
     }] }]
   })) } catch (e) { return console.warn('[recent] lines not taken over:', e) }
-  for (const [id, d] of all) if (drawn()[id]?.at === d.at) hold(id, null)
+  for (const [id, d] of all) if (!d.cut && drawn()[id]?.at === d.at) hold(id, null)
 }
 /** Whether these are other lines than the record's, or other laps are left out: opened again, a recording is written with the ones it has. */
 const isOther = (s: Session, was: SessionRecord): boolean => JSON.stringify([s.sectorLines ?? [], s.out ?? [], s.track.fitted ? startOf(s) : null]) !== JSON.stringify([was.sectorLines ?? [], was.out ?? [], s.track.fitted ? was.startLine ?? null : null])
 /** Set by this tab, now. */
 const own = (): { linesAt: number } => { const linesAt = Date.now(); mine.add(linesAt); return { linesAt } }
+/** SRV-103: named, or read again, in a tab that has not seen what another drew or left out since: that stays, and is laid on when the recording is opened the next time. */
+function theirs(s: Session, was: SessionRecord, known: number): Partial<SessionRecord> {
+  if (!was.linesAt || was.linesAt <= known || mine.has(was.linesAt) || `${was.sectorFrame}` !== `${frameOf(s)}` || JSON.stringify([was.sectorLines ?? [], was.out ?? []]) === JSON.stringify([s.sectorLines ?? [], s.out ?? []])) return {}
+  hold(was.id, { at: Date.now(), lines: was.sectorLines ?? [], frame: frameOf(s), n: was.chapters.length, cut: { out: was.out ?? [] } })
+  return { sectorLines: was.sectorLines, out: was.out, linesAt: was.linesAt }
+}
 const elsewhere = (): never => { throw new Elsewhere() }
 /** `known`: when this tab last set or read them. Throws `Elsewhere`, and keeps nothing, where another tab set them after that. */
 export class Elsewhere extends Error {}
@@ -406,9 +426,9 @@ export const saveLines = async (session: Session, chapters: ChapterFile[], known
 }
 
 /** SRV-100: it was read again by the rules of today: its laps, and what the driver set on it where that lies now. */
-export async function saveNewer(session: Session, chapters: ChapterFile[]): Promise<SessionRecord | null> {
+export async function saveNewer(session: Session, chapters: ChapterFile[], known = Infinity): Promise<SessionRecord | null> {
   chapters = wholeOf(chapters)
-  const sum = await sumOf(session), is = await saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, ...(session.sectorLines ? { sectorLines: session.sectorLines } : {}), startLine: startOf(session), sectorFrame: frameOf(session), ...own(), ...lapsOf(session), sum, lib: undefined, rules: session.rules!, stale: 1 }))
+  const sum = await sumOf(session), is = await saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, ...(session.sectorLines ? { sectorLines: session.sectorLines } : {}), startLine: startOf(session), sectorFrame: frameOf(session), ...own(), ...lapsOf(session), sum, lib: undefined, rules: session.rules!, stale: 1, ...theirs(session, was, known) }))
   if (!is) return null
   await write([{ store: 'social', del: `~lib:${is.id}` }])   // as in `saveSteadier`
   dispatchEvent(new Event('pacer-kept'))
@@ -418,10 +438,10 @@ export async function saveNewer(session: Session, chapters: ChapterFile[]): Prom
 export const saveAsked = (id: string, set: Pick<SessionRecord, 'asked'> | { stale: undefined }): Promise<void> => change(['sessions'], [['sessions', id]], (was?: SessionRecord) => (was ? [{ store: 'sessions', put: { ...was, ...set } }] : []))
 
 /** WEB-172: the recording is of a track the user has just saved: named, and timed by that track's own line from then on (Session.adopt_track). */
-export const saveTrack = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+export const saveTrack = async (session: Session, chapters: ChapterFile[], known = Infinity): Promise<{ id: string; date: number } | void> => {
   chapters = wholeOf(chapters)
   const sum = await sumOf(session)
-  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...own(), ...lapsOf(session), sum, lib: undefined }))
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...own(), ...lapsOf(session), sum, lib: undefined, ...theirs(session, was, known) }))
 }
 
 const ends = (e: Earth | undefined): number[] => (e ? [...(e.start ?? []), ...e.sectors.flat()].flat() : [])
@@ -461,7 +481,7 @@ export async function storedSectors(session: Session, chapters: ChapterFile[], a
   await settleLines()
   readAt.set(session, Date.now())
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
-  if (!alone && await earthOf(session, chapters)) return null   // Sectors.tsx puts those on
+  if (!alone && (await heldLines(session, chapters) || await earthOf(session, chapters))) return null   // Sectors.tsx puts those on
   const f = rec?.sectorFrame, now = frameOf(session), own = session.track.sectors, out = rec?.out?.length && rec.chapters.length === wholeOf(chapters).length ? rec.out : undefined
   if (own && !rec?.sectorLines && !rec?.startLine) return { start: undefined, sectors: own, out }   // WEB-172: those saved with the track
   if (!(rec?.startLine || rec?.sectorLines?.length) || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return out ? { start: undefined, sectors: own ?? [], out } : null   // by the clock: whatever became of the lines

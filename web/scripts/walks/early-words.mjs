@@ -4,7 +4,7 @@ import { expect } from '../smoke-kit.mjs'
 
 const ADD = "[...document.querySelectorAll('.rw button')].find((x) => /^Add note at/.test(x.textContent.trim())).click()"
 /** The kept ones are read 2.5 s later than they were asked for, as in a slow browser. */
-const slow = () => { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { const r = get.call(this, k); if (!/review/.test(String(k?.[0]))) return r; return { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } } } }
+const slow = () => { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { const r = get.call(this, k); if (!/review/.test(String(k?.[0])) || r.transaction.mode !== 'readonly' /* one inside a write is answered before that ends, or it is no write */) return r; return { get result() { return r.result }, get error() { return r.error }, set onsuccess(f) { r.onsuccess = () => setTimeout(f, 2500) }, set onerror(f) { r.onerror = f } } } }
 
 export default {
   /** The one new note was written alone over all the kept ones, and they were gone with the tab: a person's, in any browser. */

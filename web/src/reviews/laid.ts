@@ -13,3 +13,11 @@ export function laid(k: Draft, m: Partial<Draft>, base: readonly NoteDraft[]): D
   const same = (n: NoteDraft): boolean => base.some((x) => JSON.stringify(x) === JSON.stringify(n)), own = m.notes?.filter((n) => !same(n)) ?? [], out = m.notes ? base.filter((x) => !m.notes!.some((n) => n.key === x.key)) : []
   return { ...k, ...m, notes: [...k.notes.filter((n) => ![...own, ...out].some((x) => x.key === n.key)), ...own].sort((a, b) => a.atM - b.atM), chosen: m.chosen ?? k.chosen, summary: both(k.summary, m.summary), writing: both(k.writing, m.writing), talk: 'talk' in m ? m.talk : k.talk }
 }
+/** One draft open in two tabs (SRV-101): `is` as it stands in this one, `k` as the store has it by now, `base` as this tab last knew the store. What only one of them changed is as that one has it: the whole of one written
+ *  over the other lost the notes that were added there. Changed in both, a field is as it stands under the hand here. */
+export function met(base: Draft, k: Draft, is: Draft): Draft {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b), at = (d: Draft, key: string) => d.notes.find((n) => n.key === key), ours = (key: string): boolean => !same(at(is, key), at(base, key))
+  const notes = [...k.notes.flatMap((n) => (ours(n.key) ? at(is, n.key) ?? [] : [n])), ...is.notes.filter((n) => ours(n.key) && !at(k, n.key))]
+  const f = <K extends keyof Draft>(name: K): Draft[K] => (same(is[name] || null, base[name] || null) ? k[name] : is[name])
+  return { notes: same(notes, is.notes) ? is.notes : notes.sort((a, b) => a.atM - b.atM), chosen: f('chosen'), summary: f('summary'), writing: f('writing'), talk: f('talk') }
+}

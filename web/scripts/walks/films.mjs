@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { dansFiles, demo, expect, PHONE, plays, take, until, web } from '../smoke-kit.mjs'
 import { answers } from '../wait-guard.mjs'
 
+/** Until the film's length is known nobody can drag its slider. Set by hand all the same it was thrown back to the start, and that was marked. */
+const drags = (page) => until(page, () => document.querySelector('dialog input[aria-label="Place in the video"]')?.disabled === false, 'the film cannot be gone through')
 export default {
   // The demo's film as a video that has no telemetry (WEB-286). Its index plays one lap's frames over and over, so which of them is on the screen says where on
   // the lap it is: lined up by the line alone, the two are to show the same place.
@@ -75,6 +77,7 @@ export default {
     await asked.setFiles(path)
     const mark = async (name, s) => {
       await sheet.getByRole('button', { name: `${name} is here` }).waitFor()
+      await drags(page)
       await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s)
       await until(page, () => [...document.querySelectorAll('dialog video')].every((v) => v.readyState >= 2 && !v.seeking), 'the pictures do not come')
       await sheet.getByRole('button', { name: `${name} is here` }).click()
@@ -115,6 +118,7 @@ export default {
     await asked.setFiles(join(web, 'src/demo/demo.mp4'))
     for (const [name, s] of [['Start', 5], ['Finish', 54]]) {
       await sheet.getByRole('button', { name: `${name} is here` }).waitFor()
+      await drags(page)
       await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s)
       await until(page, () => [...document.querySelectorAll('dialog video')].every((v) => v.readyState >= 2 && !v.seeking), 'the picture does not come')
       await sheet.getByRole('button', { name: `${name} is here` }).click()

@@ -1,4 +1,5 @@
 // Who reviews (WEB-220): the corners with what each costs, notes at places, what to work on first; sent as a whole, once.
+import { learned } from '../social/meanwhile'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
 import { Icon } from '../kit/Icon'
@@ -8,7 +9,7 @@ import { went } from '../social/went'
 import { asMe } from '../community/asMe'
 import { whoReads } from '../community/reader'
 import { changeReview, reviewLap, sendReview } from '../community/api/reviews'
-import { NOTE_MAX, type NoteKind, type Review, type ReviewRequest } from '../community/types'
+import { NOTE_MAX, type NoteKind, type Review, type ReviewRequest, type ReviewChange } from '../community/types'
 import type { LapPost } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { Later, lineOf, plural } from '../social/ui'
@@ -63,6 +64,7 @@ export default function Workspace(props: WorkspaceProps) {
     // What they said themselves: a corner pressed, one they name in their line, or the only one they gave a tip for. One that chose itself went out in their name (SRV-97.10).
     first = beginsAt({ chosen: d.chosen, summary: d.summary, tips }, laps.rows), some = [...new Set([...(first !== null ? [first] : []), ...q.corners, ...d.notes.flatMap((n) => n.corner ?? []), ...[...laps.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 3).filter((r) => !laps.vs || r.dMs >= r.levelMs).map((r) => r.n), ...(quick ? [...quick.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 2).filter((r) => r.dMs >= r.levelMs).map((r) => r.n) : [])])].sort((a, b) => a - b), firsts = some.length ? some : laps.rows.map((r) => r.n)
   const [ask, asks] = useState(false), [mending, mend] = useState(''), chips = useRef<HTMLDivElement>(null)
+  const began = useRef<NonNullable<ReviewChange['was']>>(props.was ? { notes: props.was.notes.map((n) => ({ kind: n.kind, atM: n.atM, text: n.text, ...(n.toM === undefined ? {} : { toM: n.toM }) })), first: props.was.first, summary: props.was.summary } : {})   // only what is changed here is written (social/meanwhile.ts)
   const go = async () => {
     if (!count && !spoken && !props.was?.spoken) return
     // Asked for, and not a grey button without a word. The keys are on the corner the tip stands at, which is pressed and not taken: the page may only have begun there (SRV-97.10).
@@ -72,7 +74,7 @@ export default function Workspace(props: WorkspaceProps) {
     noRoom(false)
     const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map((n) => ({ kind: n.kind, atM: n.atM, text: n.text, ...('toM' in n && n.toM !== undefined ? { toM: n.toM } : {}) }))
     if (props.was || q.offered) {
-      try { const d_ = { notes, first, summary: d.summary.trim() }, now = props.was ? await changeReview(props.was.id, d_) : await reviewLap(q.lap.id, { key: key.of([notes, first, d_.summary]), ...d_ }); await forget(props.was ? changing(props.was) : q.id); key.forget(); if (props.was) toast('Changed'); else went([q.lap.author.name]); props.onSent(now) } catch (e) { set(false); toast(lineOf(e), { bad: true }) }
+      try { const d_ = { notes, first, summary: d.summary.trim() }, now = props.was ? await changeReview(props.was.id, { ...d_, was: began.current }) : await reviewLap(q.lap.id, { key: key.of([notes, first, d_.summary]), ...d_ }); await forget(props.was ? changing(props.was) : q.id); key.forget(); if (props.was) toast('Changed'); else went([q.lap.author.name]); props.onSent(now) } catch (e) { began.current = learned(began.current, e); set(false); toast(lineOf(e), { bad: true }) }
       return
     }
     try { await sendReview(q.id, { key: key.of([notes, first, d.summary.trim(), spoken?.id]), notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); key.forget(); went([q.lap.author.name]); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }

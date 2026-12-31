@@ -1,4 +1,5 @@
 // The words, the tags and the setup of a lap, and who may see it. What was driven never changes.
+import { lapEdit } from '../../../../web/src/social/meanwhile'
 import { CAPTION_MAX, CONDITIONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type LapPost, type LapSetup, type PostEdit, type Visibility } from '../../../../web/src/social/contracts'
 import { changed, sameSetup, unweighed } from '../../../../web/src/social/setup'
 import { need, no, type Ctx } from '../../ctx'
@@ -14,12 +15,12 @@ import { hears, told } from './told'
 
 const setupOf = (r: OwnRow): LapSetup | undefined => { const s = { ...(r.setup ? JSON.parse(r.setup) as LapSetup : {}), ...(r.weight_kg === null ? {} : { weightKg: r.weight_kg, weightFor: r.weight_for as Visibility }) }; return Object.keys(s).length ? s : undefined }
 
-export async function editPost(c: Ctx, postId: string, d: PostEdit): Promise<LapPost> {
+export async function editPost(c: Ctx, postId: string, asked: PostEdit): Promise<LapPost> {
   // Decided from what stands; where another page was quicker, it is decided anew.
   for (let n = 0; n < 5; n++) {
     const r = await ownLap(c, postId, 'Only its author can change a lap.')
-    if (!isObject(d)) throw no('Only the caption, the class, the conditions and the setup of a lap can be changed.')
-    const { caption, vehicleClass, conditions, setup, droveOn, ...more } = d as PostEdit
+    if (!isObject(asked) || (asked.setup !== undefined && !isObject(asked.setup))) throw no('Only the caption, the class, the conditions and the setup of a lap can be changed.')
+    const { caption, vehicleClass, conditions, setup, droveOn, ...more } = lapEdit(asked as PostEdit, { caption: r.caption, vehicleClass: r.vehicle_class, conditions: r.conditions, setup: { kartType: null, tyres: null, weightKg: null, ...setupOf(r) } })
     if (Object.keys(more).length || (caption !== undefined && typeof caption !== 'string') || (vehicleClass !== undefined && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions !== undefined && !CONDITIONS.includes(conditions)) || (droveOn !== undefined && droveOn !== null)) {
       throw no('Only the caption, the class, the conditions and the setup of a lap can be changed.')
     }
