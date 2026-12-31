@@ -70,6 +70,30 @@ export default {
     const c = await open(), was = await come(() => field(c).inputValue(), (v) => v === 'In the last moment'), is = await come(() => words(page), (v) => v === 'In the last moment')
     expect(was === is && is === 'In the last moment', `the card shows "${was}", and there is kept: ${is}`)
   },
+  // The second tab keeps its recording again when its g-meter comes: with the lines it had read, over those the first had drawn since.
+  'lines-while-another-reads': async ({ page, ctx, go, step }) => {
+    const row = async () => (await rows(page, 'pacer', 'sessions'))[0], count = async () => (await row()).sectorLines?.length ?? 0, add = (p) => p.getByRole('button', { name: 'Add sector' })
+    await go('#/analyse'); await recording(page); await kept(page)
+    await page.getByRole('button', { name: 'Edit track' }).click(); await add(page).click()
+    expect(await come(count, (n) => n === 1) === 1, 'the first line is not kept')
+    step('opened in another tab, whose g-meter is still to come')
+    const two = await ctx.newPage(), was = (await row()).savedAt
+    await two.addInitScript(() => { window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener('message', (e) => { if (e.data?.type !== 'late' || window.__go) return; e.stopImmediatePropagation(); window.__go = () => this.dispatchEvent(new MessageEvent('message', { data: e.data })) }) } } })
+    await two.goto(page.url().replace(/#.*/, '#/analyse')); await recording(two)
+    await two.waitForFunction(() => window.__go)
+    const before = await come(async () => (await row()).savedAt, (v) => v > was)
+    await page.bringToFront(); await add(page).click()
+    await come(count, (n) => n === 2); await add(page).click()   // two more: the next one alone is placed alike in both tabs
+    expect(await come(count, (n) => n === 3) === 3, 'the other lines are not kept')
+    step('and it comes')
+    await two.bringToFront(); await two.evaluate(() => window.__go())
+    await come(async () => (await row()).savedAt, (v) => v > before)
+    expect(await count() === 3, `${await count()} lines are left of the three`)
+    step('drawn in that one too, it asks')
+    await two.getByRole('button', { name: 'Edit track' }).click(); await add(two).click()
+    await two.getByText('changed in another tab meanwhile').waitFor()
+    expect(await count() === 3, 'written over all the same')
+  },
   'lines-in-the-last-moment': async ({ page, ctx, go, step }) => {
     const lines = async () => (await rows(page, 'pacer', 'sessions'))[0].sectorLines ?? [], edit = async (p) => { await p.bringToFront(); if (!(await p.getByRole('button', { name: 'Add sector' }).count())) await p.getByRole('button', { name: 'Edit track' }).click(); await p.getByRole('button', { name: 'Add sector' }).waitFor() }
     await go('#/analyse'); await recording(page); await kept(page)
