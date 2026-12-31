@@ -1,4 +1,5 @@
 // Stories and highlights (community.md §4.8): a day, unless a highlight of their author holds them. Whether one is over is judged when it is read.
+import { joined, meanwhile } from '../../../../web/src/social/meanwhile'
 import { STORY_MS, type Ring, type Attach, type Attached, type Highlight, type Reacted, type Story, type StoryBody, type StoryRing } from '../../../../web/src/community/types'
 import { lost, mayNot, need, newId, no, type Ctx } from '../../ctx'
 import { factsOf, peopleOf, personAt } from '../../dress'
@@ -196,12 +197,16 @@ export const stories = {
   },
   highlights: async (c, handle: unknown): Promise<Highlight[]> => { const u = await personAt(c, idIn(handle)); return u ? shelves(c, u.id) : [] },
   putHighlight: async (c, draft: unknown): Promise<Highlight> => {
-    const me = need(c), d = obj(draft, 'key', 'id', 'title', 'storyIds'), key = keyIn(d.key), title = text(d.title, 30, 'Give it a name.'), had = d.id === undefined ? null : idIn(d.id), id = had ?? newId('hl', c, key), there = () => c.one(sql`SELECT 1 FROM highlights WHERE id = ${id} AND by_id = ${me.id}`)
+    const me = need(c), form = obj(draft, 'key', 'id', 'title', 'storyIds', 'was'), was = form.was === undefined ? null : obj(form.was, 'title', 'storyIds'), is = was && form.id !== undefined ? await c.one<{ title: string; stories: string }>(sql`SELECT title, stories FROM highlights WHERE id = ${idIn(form.id)} AND by_id = ${me.id}`) : null
+    if (is && (!Array.isArray(form.storyIds) || !Array.isArray(was!.storyIds))) throw no('That could not be read.')
+    // One put in on each of two devices: both are in it.
+    const d = is ? { ...form, title: is.title, ...meanwhile({ title: form.title, was: { title: was!.title } }, { title: is.title }, { title: 'the name' }), storyIds: joined(was!.storyIds as unknown[], form.storyIds as unknown[], JSON.parse(is.stories) as unknown[]) } : form
+    const key = keyIn(d.key), title = text(d.title, 30, 'Give it a name.'), had = d.id === undefined ? null : idIn(d.id), id = had ?? newId('hl', c, key), there = () => c.one(sql`SELECT 1 FROM highlights WHERE id = ${id} AND by_id = ${me.id}`)
     if (!Array.isArray(d.storyIds) || d.storyIds.length > KEPT) throw no(`A highlight holds ${KEPT} stories at most.`)
-    const asked = [...new Set(d.storyIds.map(idIn))], mine = new Set((await c.all<{ id: string }>(sql`SELECT id FROM stories WHERE by_id = ${me.id} AND id IN ${list(asked)}`)).map((s) => s.id)), stories = JSON.stringify(asked.filter((s) => mine.has(s)))
+    const asked = [...new Set(d.storyIds.map(idIn))], mine = new Set((await c.all<{ id: string }>(sql`SELECT id FROM stories WHERE by_id = ${me.id} AND id IN ${list(asked)}`)).map((s) => s.id)), kept = JSON.stringify(asked.filter((s) => mine.has(s)))
     if (had) {
-      if (!(await c.run(sql`UPDATE highlights SET title = ${title}, stories = ${stories} WHERE id = ${id} AND by_id = ${me.id}`))) throw lost('That highlight')
-    } else if (!(key && await there()) && !(await c.run(sql`INSERT INTO highlights (id, by_id, title, stories, at) SELECT ${id}, ${me.id}, ${title}, ${stories}, ${c.now} WHERE (SELECT COUNT(*) FROM highlights WHERE by_id = ${me.id}) < ${SHELVES} ON CONFLICT (id) DO NOTHING`)) && !(await there())) throw no(`You have ${SHELVES} highlights. Remove one first.`)
+      if (!(await c.run(sql`UPDATE highlights SET title = ${title}, stories = ${kept} WHERE id = ${id} AND by_id = ${me.id} ${is ? sql`AND (title, stories) IS (${is.title}, ${is.stories})` : sql``}`))) { if (is && await there()) return stories.putHighlight(c, draft); throw lost('That highlight') }
+    } else if (!(key && await there()) && !(await c.run(sql`INSERT INTO highlights (id, by_id, title, stories, at) SELECT ${id}, ${me.id}, ${title}, ${kept}, ${c.now} WHERE (SELECT COUNT(*) FROM highlights WHERE by_id = ${me.id}) < ${SHELVES} ON CONFLICT (id) DO NOTHING`)) && !(await there())) throw no(`You have ${SHELVES} highlights. Remove one first.`)
     tell(c, [me.id], { names: ['highlights'] })
     return (await shelves(c, me.id)).find((h) => h.id === id)!
   },

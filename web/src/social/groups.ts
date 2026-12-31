@@ -5,6 +5,7 @@
 // A lap says when it was *shared*, never when it was driven: a challenge goes by the share. It is worked out anew each time and nothing of it is
 // kept, so a lap deleted, hidden or edited has left it at once. When it has ended a lap may still leave it, and none may come in.
 
+import { meanwhile } from './meanwhile'
 import { dates } from '../kit/lang'
 import { rowsBy } from '../boards/lined'
 import { linesOf } from '../compare/apart'
@@ -230,8 +231,8 @@ function myClub(s: SignedIn, id: string): KeptClub {
   if (g.by !== s.me.id || !r || !('club' in r)) throw new SocialError('forbidden', 'Only who made a club can change or close it.')
   return r.club
 }
-export async function editClub(a: LocalApi, id: string, { name, about, homeTrackId }: ClubEdit): Promise<Club> {
-  const s = await a.signedIn(), was = myClub(s, id), now = { name: name ?? was.name, about: about ?? was.about, homeTrackId: homeTrackId === undefined ? was.homeTrackId : homeTrackId }
+export async function editClub(a: LocalApi, id: string, d: ClubEdit): Promise<Club> {
+  const s = await a.signedIn(), was = myClub(s, id), { name, about, homeTrackId } = meanwhile(d, was, { name: 'the name', about: 'what it is about', homeTrackId: 'the home track' }), now = { name: name ?? was.name, about: about ?? was.about, homeTrackId: homeTrackId === undefined ? was.homeTrackId : homeTrackId }
   // A home track that is not there any more is no reason to refuse the rest.
   if (homeTrackId === undefined && !s.tracks.some((t) => t.id === now.homeTrackId)) now.homeTrackId = null
   await a.keep([{ put: { id: `club:${id}`, club: { ...was, ...sayClub(s, now, id), by: s.me.id } } }], s)
@@ -294,9 +295,10 @@ function drop(s: SignedIn, id: string): Op[] {
   if (others) throw new SocialError('forbidden', 'Somebody else has a lap in it: it stays until it ends.')
   return [{ del: `challenge:${id}` }]
 }
-export async function editChallenge(a: LocalApi, id: string, d: ChallengeEdit): Promise<ChallengePage> {
+export async function editChallenge(a: LocalApi, id: string, asked: ChallengeEdit): Promise<ChallengePage> {
   const s = await a.signedIn(), { l, was, others } = myChallenge(s, id, 'Only who made a challenge can change it.')
   if (l.now >= was.endsAt) throw new SocialError('forbidden', 'It has ended: its result stays.')
+  const d = meanwhile(asked, was, { title: 'the name', trackId: 'the track', vehicleClass: 'the class', conditions: 'the conditions', startsAt: 'the start', endsAt: 'the end' })
   const { conditions: _, ...rest } = was, conditions = d.conditions === undefined ? was.conditions : d.conditions ?? undefined
   const what = { trackId: d.trackId ?? was.trackId, vehicleClass: d.vehicleClass ?? was.vehicleClass, ...(conditions ? { conditions } : {}) }, startsAt = d.startsAt ?? was.startsAt, endsAt = d.endsAt ?? was.endsAt
   const now: KeptChallenge = { ...rest, ...what, startsAt, endsAt, title: d.title === undefined ? was.title : titleOf(d.title) }

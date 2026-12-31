@@ -25,7 +25,7 @@ import { METHODS, PATH, inPlace, pack, unpack } from './wire'
 const args = process.argv.slice(2), site = args[args.indexOf('--serve') + 1]!, testing = args.includes('--test')
 /** More than a clip of a lap of ten minutes. */
 const BODY_MAX = 400e6
-const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
+const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, changed: 409, forbidden: 403, unavailable: 503 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.bin': 'application/octet-stream' }
 

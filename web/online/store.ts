@@ -4,7 +4,7 @@
 import type { Collection, Dump, Kept } from '../src/community/store'
 import * as own from '../src/community/store'
 import { SocialError } from '../src/social/contracts'
-import { BATCH, BATCH_BYTES, RECORD_MOST, isKept, type KeptRecord } from '../../server/src/keeps'
+import { BATCH, BATCH_BYTES, LISTS, RECORD_MOST, isKept, type KeptRecord } from '../../server/src/keeps'
 import { fits } from '../../server/src/follows'
 import { mine, missed, onWho, who } from './seen'
 import { ask } from './wire'
@@ -32,12 +32,12 @@ export const onKept: typeof own.onKept = (f) => own.onKept((all) => {
 export const touch = own.touch
 
 /** What is still to go up, and how far down was read: under names no page can have. `no`: when the server would not take it. */
-interface Due { id: string; c: string; rid: string; at: number; no?: number }
+interface Due { id: string; c: string; rid: string; at: number; no?: number; /** Of a record with a list (keeps.ts `LISTS`): as it was before it was changed here. */ was?: Kept | null }
 const dueOf = (id: string): Collection<Due> => own.collection<Due>(`~${id}|%due`), readOf = (id: string): Collection<{ id: string; from: string }> => own.collection(`~${id}|%read`)
 /** That a record is due is written with the record itself: a tab that closed between the two left one that never went up (SRV-87). */
-const dueWith = (id: string): own.Beside => (shelf, ids) => {
+const dueWith = (id: string): own.Beside => (shelf, ids, was) => {
   const c = nameOf(shelf, id), at = Date.now()
-  return !id || !c || !isKept(c) ? [] : ids.map((rid) => ({ c: `~${id}|%due`, v: { id: `${c}|${rid}`, c, rid, at } satisfies Due }))
+  return !id || !c || !isKept(c) ? [] : ids.map((rid) => ({ c: `~${id}|%due`, v: { id: `${c}|${rid}`, c, rid, at, ...(LISTS[c] && was !== undefined ? { was } : {}) } satisfies Due }))
 }
 
 export function collection<T extends Kept>(called: string): Collection<T> {
@@ -111,7 +111,7 @@ async function send(id: string, due: Collection<Due>, some: readonly { d: Due; r
     await due.change(d.id, (now) => (now && now.at === d.at ? { ...now, no: Date.now() } : now))
     return
   }
-  await done(due, some.map((x) => x.d))
+  await done(due, some.map((x) => x.d), new Map(some.map((x) => [x.d.id, x.r.v as Kept | null])))
 }
 async function up(id: string): Promise<void> {
   const due = dueOf(id), all = (await due.list()).filter((d) => !d.no || Math.abs(Date.now() - d.no) > REFUSED_MS).sort((a, b) => a.at - b.at)
@@ -123,14 +123,14 @@ async function up(id: string): Promise<void> {
       if (n > RECORD_MOST || (v && fits(d.c, v) === false)) { console.warn(`[store] ${d.c}: a record (${n} bytes) stays in this browser`); await done(due, [d]); continue }
       if (some.length && bytes + n > BATCH_BYTES) break
       bytes += n
-      some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at } })
+      some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at, ...(d.was === undefined ? {} : { was: d.was }) } })
     }
     if (!some.length || who() !== id) continue
     await send(id, due, some)
   }
 }
 /** What was written again meanwhile is still due. */
-const done = async (due: Collection<Due>, all: readonly Due[]): Promise<void> => { for (const d of all) await due.change(d.id, (now) => (now && now.at !== d.at ? now : undefined)) }
+const done = async (due: Collection<Due>, all: readonly Due[], sent?: ReadonlyMap<string, Kept | null>): Promise<void> => { for (const d of all) await due.change(d.id, (now) => (now && now.at !== d.at ? { ...now, ...(now.was === undefined || !sent ? {} : { was: sent.get(d.id) ?? null }) } : undefined)) }
 async function down(id: string): Promise<void> {
   const read = readOf(id)
   let at: string | null = (await read.get('from'))?.from ?? null

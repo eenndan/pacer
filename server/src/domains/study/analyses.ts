@@ -1,4 +1,5 @@
 // Posted comparisons: two laps side by side with notes and a talk over them (web/src/community/api/analyses.ts).
+import { meanwhile } from '../../../../web/src/social/meanwhile'
 import { NOTES_MAX, tableSeen, type Analysis, type AnalysisNote, type AnalysisQuery, type LapPost, type Stood } from '../../../../web/src/community/types'
 import { drawingOf } from '../../../../web/src/compare/drawing'
 import { markOf } from '../../../../web/src/friends/letter'
@@ -101,14 +102,19 @@ export const analyses = {
   },
   editAnalysis: async (c, of: unknown, v: unknown): Promise<Analysis> => {
     const id = idIn(of), { a_id, b_id } = await mine(c, id), { may } = await toldOf(c, id)
-    const d = only(v, 'title', 'text', 'notes', 'visibility', 'talk')
+    const asked = only(v, 'title', 'text', 'notes', 'visibility', 'talk', 'was'), is = (await c.one<{ title: string; text: string; notes: string; visibility: string; words: string | null }>(sql`SELECT title, text, notes, visibility, talk ->> '$.words' AS words FROM analyses WHERE id = ${id}`))!
+    // Who sees it as the page has it: no more than see its laps. Of the voice its words are what is typed.
+    const seen = asked.was ? (await one(c, id).catch(() => null))?.visibility ?? is.visibility : is.visibility, { talk, ...typed } = asked, said = talk === undefined || talk === null ? undefined : (talk as { words?: unknown }).words
+    const { words: spoke, ...more } = meanwhile<Record<string, unknown>>({ ...typed, words: said }, { title: is.title, text: is.text, notes: JSON.parse(is.notes) as unknown, visibility: seen, words: is.words }, { title: 'the title', text: 'the text', notes: 'the notes', visibility: 'who sees it', words: 'what the voice says' }), d = { ...more, ...(talk === null ? { talk } : spoke === undefined ? {} : { talk: { words: spoke } }) } as typeof asked
     // Its author may have lost one of the laps: what they cannot see any more they cannot write on, but close it, or take their voice away, though nothing can be shown for it.
     if ((['title', 'text', 'notes'].some((k) => d[k] !== undefined) || d.talk || (d.visibility !== undefined && d.visibility !== 'private')) && !(await rows(c, sql`x.id = ${id}`)).length) throw lost('That comparison')
     const set = [sql`edited_at = ${c.now}`, ...(d.title === undefined ? [] : [sql`title = ${text(d.title, 80, 'Give it a title.')}`]), ...(d.text === undefined ? [] : [sql`text = ${text(d.text, 500)}`]), ...(d.notes === undefined ? [] : [sql`notes = ${JSON.stringify(notesOf(d.notes, [a_id, b_id]))}`]), ...(d.visibility === undefined ? [] : [sql`visibility = ${seenBy(d.visibility)}`]),
       // Of a talk its words can be typed anew, and no more; or it goes, with its sound.
       ...(d.talk === undefined ? [] : d.talk === null ? [sql`talk = NULL, sound_key = NULL`] : [sql`talk = json_set(talk, '$.words', ${text((d.talk as { words?: unknown }).words, 1000)})`])]
-    await c.batch([...(d.talk === null ? [sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key = (SELECT sound_key FROM analyses WHERE id = ${id} AND author_id = ${c.who})`] : []),
-      sql`UPDATE analyses SET ${set.reduce((p, s) => sql`${p}, ${s}`)} WHERE id = ${id} AND author_id = ${c.who}`])
+    const stood = sql`id = ${id} AND author_id = ${c.who} AND (title, text, notes, visibility, talk ->> '$.words') IS (${is.title}, ${is.text}, ${is.notes}, ${is.visibility}, ${is.words})`, done = await c.batch([...(d.talk === null ? [sql`UPDATE blobs SET used_by = NULL, at = 0 WHERE key = (SELECT sound_key FROM analyses WHERE ${stood})`] : []),
+      sql`UPDATE analyses SET ${set.reduce((p, s) => sql`${p}, ${s}`)} WHERE ${stood}`])
+    // Another device was quicker by a moment: decided anew, from what stands now.
+    if (!done.at(-1)) return analyses.editAnalysis(c, of, v)
     await spread(c, id, may)
     return one(c, id)
   },

@@ -1,7 +1,8 @@
 // One's own profile, made or changed (WEB-98, WEB-109; a sheet since WEB-216). No account: it is kept in this browser.
+import { learned } from './meanwhile'
 import { handleOf } from './handle'
 import { type Named, trackNames } from '../boards/names'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -20,6 +21,8 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
   const { user } = props, own = useState(() => user?.avatarSeed ?? some()[0]!)[0], [faces, deal] = useState(some)
   const [error, say] = useState<string | null>(null), [seed, setSeed] = useState(own), [name, setName] = useState(user?.name ?? ''), [handle, setHandle] = useState(user?.handle ?? ''), [typed, type] = useState(!!user)
   const [bio, setBio] = useState(user?.bio ?? ''), [kart, setKart] = useState(user?.kart ?? ''), [tracks, setTracks] = useState<Named[]>([]), [home, setHome] = useState(user?.homeTrackId ?? null), [cls, setCls] = useState<VehicleClass | null>(user?.vehicleClass ?? null), [busy, wait] = useState(false)
+  // What it began with goes along: only what is changed here is written, though the other device wrote meanwhile.
+  const began = useRef<ProfileDraft['was']>(user ? { handle: user.handle, name: user.name, bio: user.bio, kart: user.kart ?? '', homeTrackId: user.homeTrackId, vehicleClass: user.vehicleClass ?? null, avatarSeed: user.avatarSeed } : undefined)
   useEffect(() => { trackNames().then(setTracks, () => {}) }, [])   // without them the rest can still be edited
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
@@ -27,10 +30,10 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
     wait(true)
     const draft: ProfileDraft = { handle, name, bio, kart, homeTrackId: home, vehicleClass: cls, ...(seed === own && user ? {} : { avatarSeed: seed }) }
     try {
-      await (user ? api.updateMe(draft) : api.signIn(draft))
+      await (user ? api.updateMe({ ...draft, was: began.current }) : api.signIn(draft))
       refreshFeed()
       props.onDone()
-    } catch (err) { say(failed(err)) } finally { wait(false) }
+    } catch (err) { if (began.current) began.current = learned(began.current, err); say(failed(err)) } finally { wait(false) }
   }
   // Until the handle is typed it follows the name.
   const named = (v: string) => { setName(v); if (!typed) setHandle(handleOf(v, seed)) }

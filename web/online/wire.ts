@@ -10,11 +10,11 @@ import { keep, keeps, last, missed as isLeft, noMore, noRaces, raceKeys, says, t
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
-interface Answer { value?: unknown; error?: { code: SocialErrorCode; message: string } }
+interface Answer { value?: unknown; error?: { code: SocialErrorCode; message: string; now?: object } }
 function told(a: Answer | null): unknown {
   reached(!!a)
   if (!a) throw new NoAnswer()
-  if (a.error) throw new SocialError(a.error.code, a.error.message)
+  if (a.error) throw new SocialError(a.error.code, a.error.message, a.error.now)
   return a.value
 }
 /** Bytes go up first, by themselves, and are then named in the question. `XMLHttpRequest`: fetch does not say how far it is. */
