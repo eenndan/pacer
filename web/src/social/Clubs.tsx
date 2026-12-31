@@ -2,6 +2,7 @@
 // its challenges; the list, and the form that makes one, or changes it: who made a club may change what it says and close it (WEB-173), and
 // that is all. Who may let people in or put them out is not decided (BACKEND.md), so whoever wants to is in.
 
+import { learned } from './meanwhile'
 import { type Named, trackNames } from '../boards/names'
 import { useRef, useState } from 'preact/hooks'
 import './groups.css'
@@ -193,7 +194,7 @@ let unmade: ClubDraft | null = null
 /** `club`: the one to change. */
 function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) => void }) {
   const { club, onDone } = props, was: ClubDraft | null = club ? { name: club.name, about: club.about, homeTrackId: club.homeTrack?.id } : unmade
-  const key = useRef(requestKey()).current, [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
+  const key = useRef(requestKey()).current, [error, say] = useState<string | null>(null), [busy, wait] = useState(false), began = useRef({ name: club?.name ?? '', about: club?.about ?? '', homeTrackId: club?.homeTrack?.id ?? null })
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     if (busy) return
@@ -201,7 +202,7 @@ function Form(props: { tracks: Named[]; club?: Club; onDone?: (saved: boolean) =
     say(null)
     const f = new FormData(e.currentTarget as HTMLFormElement), draft = { name: String(f.get('name')), about: String(f.get('about')), homeTrackId: String(f.get('home')) || null }
     // What was not touched is not sent: a home the reader does not know of stands there as none, and was taken away.
-    if (club) await api.editClub(club.id, (draft.homeTrackId ?? '') === (was?.homeTrackId ?? '') ? { name: draft.name, about: draft.about } : draft).then(() => onDone!(true), (err) => say(failed(err)))
+    if (club) await api.editClub(club.id, (draft.homeTrackId ?? '') === (was?.homeTrackId ?? '') ? { name: draft.name, about: draft.about, was: began.current } : { ...draft, was: began.current }).then(() => onDone!(true), (err) => { began.current = learned(began.current, err); say(failed(err)) })
     else unmade = draft, await api.makeClub({ ...draft, key: key.of(draft) }).then((c) => { unmade = null; location.replace(to.club(c.id)) }, (err) => say(failed(err)))
     wait(false)
   }

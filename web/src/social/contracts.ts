@@ -278,7 +278,7 @@ export interface LapPost {
 }
 /** What an author may change of a lap once it is shared (WEB-117), each absent to stay as it is. What was driven, that is its time, its
  *  thirds, its telemetry, its track and its session, is not among them, and never will be. */
-export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions; setup?: SetupEdit; /** Takes it back; it can't be set later. */ droveOn?: null }
+export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions; setup?: SetupEdit; /** Takes it back; it can't be set later. */ droveOn?: null; /** What the form began with, each field by itself: only what was changed in it is written (meanwhile.ts). */ was?: Partial<Pick<PostEdit, 'caption' | 'vehicleClass' | 'conditions'>> & { kartType?: unknown; tyres?: unknown; weight?: { kg: number; for: string } | null } }
 
 /** An `@handle` in a caption or a comment, as whom its writer meant (WEB-117). The text itself stays plain text. */
 export interface Mention {
@@ -617,7 +617,7 @@ export interface ClubDraft {
 }
 
 /** What the maker of a club may change (WEB-173), each absent to stay as it is; `homeTrackId: null`: none. */
-export type ClubEdit = Partial<Pick<ClubDraft, 'name' | 'about' | 'homeTrackId'>>
+export type ClubEdit = Partial<Pick<ClubDraft, 'name' | 'about' | 'homeTrackId'>> & { /** As PostEdit.was. */ was?: Partial<Pick<ClubDraft, 'name' | 'about' | 'homeTrackId'>> }
 
 /** A track, a class, perhaps a condition, and a time. `startsAt` is in it, `endsAt` is not. */
 export interface ChallengeDraft {
@@ -636,7 +636,7 @@ export interface ChallengeDraft {
 }
 /** What the maker of a challenge may change until it ends (WEB-173), each absent to stay as it is; `conditions: null`: any. Once somebody else has a
  *  lap in it, only the title: what they drove for stays. */
-export interface ChallengeEdit { title?: string; trackId?: string; vehicleClass?: VehicleClass; conditions?: Conditions | null; startsAt?: number; endsAt?: number }
+export interface ChallengeEdit { title?: string; trackId?: string; vehicleClass?: VehicleClass; conditions?: Conditions | null; startsAt?: number; endsAt?: number; /** As PostEdit.was. */ was?: Omit<ChallengeEdit, 'was'> }
 export const TITLE_MAX = 60
 export const CHALLENGE_MIN_MS = 3600e3
 export const CHALLENGE_MAX_MS = 366 * 864e5
@@ -760,6 +760,8 @@ export interface ActivityPage { items: ActivityItem[]; next: string | null; seen
 export interface SearchResults { drivers: UserProfile[]; tracks: TrackPage[] }
 
 export interface ProfileDraft {
+  /** As PostEdit.was, of one that is there. */
+  was?: Partial<Omit<ProfileDraft, 'was'>>
   handle: string
   name: string
   /** These are kept as they were when absent (WEB-109: all but `bio`). */
@@ -813,12 +815,15 @@ export interface ShareDraft {
 export const KEY_RE = /^[\w-]{8,64}$/
 
 /** Every method rejects with this and nothing else; `message` is one line fit to be shown. */
-export type SocialErrorCode = 'not-found' | 'signed-out' | 'invalid' | 'taken' | 'forbidden' | 'unavailable'
+export type SocialErrorCode = 'not-found' | 'signed-out' | 'invalid' | 'taken' | 'forbidden' | 'unavailable' | 'changed'
 export class SocialError extends Error {
   readonly code: SocialErrorCode
-  constructor(code: SocialErrorCode, message: string) {
+  /** With 'changed': how it stands now, of the fields that were changed elsewhere since the form was opened (meanwhile.ts). */
+  readonly now?: object
+  constructor(code: SocialErrorCode, message: string, now?: object) {
     super(message)
     this.code = code
+    if (now) this.now = now
   }
 }
 
@@ -876,7 +881,7 @@ export interface SocialApi {
    *  an answer to an answer is one to the comment both are under. */
   comment(postId: string, text: string, atM?: number, key?: string, replyTo?: string): Promise<Comment>
   /** Another text for a comment of one's own (WEB-117), where one may still comment. Its place and what it answers stay. */
-  editComment(id: string, text: string): Promise<Comment>
+  editComment(id: string, text: string, was?: string): Promise<Comment>
   /** Of one's own comments, or of those on one's own lap (WEB-117), with the answers to it. For everyone at once. */
   deleteComment(id: string): Promise<void>
   /** Takes back a delete of one's own, within UNDO_S: the comment, its answers and its likes as they were. Later: 'not-found'.

@@ -52,7 +52,7 @@ const F = num(0, 1), flag = one(true, false), few = int(0, 1e6)
 const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median: S, 'best?': S, iqr: S, n: few, of: few, fp: text(300, 1), date: or((v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : no()), null), startMs: num(0, 1e13), lapTotal: num(1, 1e5), rotation: int(-1, 1), verified: flag, degraded: flag })
 const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(280, 1), 'theirs?': yes, 'tip?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base, 'spot?': F })(v) as Obj; return c.pair || c.base || c.spot !== undefined ? c : no() }
 export const SHAPES: Record<string, Of> = {
-  'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, 'home?': two(num(-180, 180)), corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
+  'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, 'home?': two(num(-180, 180)), corners: list(picked, 12 /* three are picked; of two devices there may be more (social/meanwhile.ts) */) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
   analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any, ...table })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
   'my-drivers': of(liked),

@@ -131,3 +131,8 @@
 - Your own page has your places and times in your club's races, for you alone.
 - A race says how far another driver was from you, and how much quicker you got between heats.
 - "A lap of your own" says what works without a camera or a timing app.
+- What did not get there because Pacer was closed is told when you open it again, words and all.
+- A lap, comparison or comment that stands ready in two tabs is posted once.
+- A review you write in two tabs keeps the notes of both, and is no draft any more once it is sent.
+- A new collection made for a lap has that lap in it, even if Pacer is closed right after.
+- An old "Public" on a collection no longer comes back over a newer "Only me".

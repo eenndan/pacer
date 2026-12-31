@@ -1,4 +1,5 @@
 // Me, privacy, sign-in, sessions, taking everything out, closing the account (SRV-2). A code by mail or a passkey signs in; a password there is none.
+import { meanwhile } from '../../../web/src/social/meanwhile'
 import type { SocialPart, Table } from './table'
 import { REPORT_REASONS, COMMENTERS, DRIVER_NAME_MAX, HANDLE_RE, KART_MAX, MESSAGERS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Commenters, type Messagers, type Privacy, type ProfileDraft, type User, type Visibility } from '../../../web/src/social/contracts'
 import { plainText } from '../../../web/src/social/outside'
@@ -35,24 +36,32 @@ const only = (v: unknown, names: readonly string[]): Record<string, unknown> => 
 }
 const words = (v: unknown, most: number): string => { if (typeof v !== 'string' || v.length > 2000) throw no('That could not be read.'); return plainText(v.trim().slice(0, most)) }
 
+const PROFILE = { handle: 'the username', name: 'the name', bio: 'the bio', avatarSeed: 'the helmet', homeTrackId: 'the home track', vehicleClass: 'the class', kart: 'kart and engine' } as const
 async function keepProfile(c: Ctx, draft: unknown): Promise<User> {
-  const was = need(c).user, d = only(draft, ['handle', 'name', 'bio', 'avatarSeed', 'homeTrackId', 'vehicleClass', 'kart']) as Partial<ProfileDraft>
-  const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, DRIVER_NAME_MAX)
-  if (!HANDLE_RE.test(handle)) throw no('A username is 2 to 20 letters, digits or underscores.')
-  if (!name) throw no('Give yourself a name to show.')
-  const taken = new SocialError('taken', `@${handle} is taken.`)
-  if (handle !== was.handle && RESERVED.test(handle)) throw taken
-  const seed = d.avatarSeed === undefined ? was.avatarSeed : d.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
-  if (!Number.isFinite(seed) || Math.abs(seed) > 2 ** 40 || (cls !== null && !VEHICLE_CLASSES.includes(cls)) || (home !== null && typeof home !== 'string')) throw no("That profile can't be kept.")
-  if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
-  await limit(c, 'profile', 60, 36e5)
-  // Only what the draft names is written: two halves changed at once are both kept.
-  const n = await c.run(sql`UPDATE users SET handle = ${handle}, named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, fresh = 0
-    ${d.bio === undefined ? sql`` : sql`, bio = ${words(d.bio, 160)}`} ${d.kart === undefined ? sql`` : sql`, kart = ${words(d.kart, KART_MAX) || null}`} ${d.avatarSeed === undefined ? sql`` : sql`, avatar_seed = ${Math.trunc(seed)}`}
-    ${d.homeTrackId === undefined ? sql`` : sql`, home_track_id = ${home}`} ${d.vehicleClass === undefined ? sql`` : sql`, vehicle_class = ${cls}`}
-    WHERE id = ${c.who} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.handle = ${handle} AND o.id <> ${c.who})`)
-  if (!n) throw taken
-  return userOf((await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id = ${c.who}`))!)
+  const { id } = need(c), asked = only(draft, [...Object.keys(PROFILE), 'was']) as Partial<ProfileDraft>
+  // Decided from what stands; where another device was quicker, it is decided anew.
+  for (let n = 0; n < 5; n++) {
+    const row = (await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id = ${id}`))!, was = userOf(row), mine = meanwhile(asked, was as Partial<Record<keyof ProfileDraft, unknown>>, PROFILE) as Partial<ProfileDraft>
+    // Of a form that says what it began with, what was left alone is not in it.
+    const d: Partial<ProfileDraft> = asked.was ? { handle: was.handle, name: was.name, ...mine } : mine
+    const handle = typeof d.handle === 'string' ? d.handle.trim().replace(/^@/, '').toLowerCase() : '', name = words(d.name, DRIVER_NAME_MAX)
+    if (!HANDLE_RE.test(handle)) throw no('A username is 2 to 20 letters, digits or underscores.')
+    if (!name) throw no('Give yourself a name to show.')
+    const taken = new SocialError('taken', `@${handle} is taken.`)
+    if (handle !== was.handle && RESERVED.test(handle)) throw taken
+    const seed = d.avatarSeed === undefined ? was.avatarSeed : d.avatarSeed, home = d.homeTrackId === undefined ? was.homeTrackId : d.homeTrackId, cls = d.vehicleClass === undefined ? was.vehicleClass ?? null : d.vehicleClass
+    if (!Number.isFinite(seed) || Math.abs(seed) > 2 ** 40 || (cls !== null && !VEHICLE_CLASSES.includes(cls)) || (home !== null && typeof home !== 'string')) throw no("That profile can't be kept.")
+    if (home !== null && home !== was.homeTrackId && !(await knowsTrack(c, home))) throw new SocialError('not-found', "That track isn't here.")
+    if (!n) await limit(c, 'profile', 60, 36e5)
+    // Only what the draft names is written: two halves changed at once are both kept.
+    if (await c.run(sql`UPDATE users SET handle = ${handle}, named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, fresh = 0
+      ${d.bio === undefined ? sql`` : sql`, bio = ${words(d.bio, 160)}`} ${d.kart === undefined ? sql`` : sql`, kart = ${words(d.kart, KART_MAX) || null}`} ${d.avatarSeed === undefined ? sql`` : sql`, avatar_seed = ${Math.trunc(seed)}`}
+      ${d.homeTrackId === undefined ? sql`` : sql`, home_track_id = ${home}`} ${d.vehicleClass === undefined ? sql`` : sql`, vehicle_class = ${cls}`}
+      WHERE id = ${id} AND NOT EXISTS (SELECT 1 FROM users o WHERE o.handle = ${handle} AND o.id <> ${id})
+        AND (handle, name, bio, kart, avatar_seed, home_track_id, vehicle_class) IS (${row.handle}, ${row.name}, ${row.bio}, ${row.kart}, ${row.avatar_seed}, ${row.home_track_id}, ${row.vehicle_class})`)) return userOf((await c.one<UserRow>(sql`SELECT ${new Sql(USER, [])} FROM users WHERE id = ${id}`))!)
+    if (await c.one(sql`SELECT 1 FROM users WHERE handle = ${handle} AND id <> ${id}`)) throw taken
+  }
+  throw new SocialError('unavailable', 'Another device is changing the same profile. Try again.')
 }
 
 async function privacyOf(c: Ctx): Promise<Privacy> {

@@ -1,5 +1,6 @@
 // What the maker of a club says to everybody in it, and what each of them answers (SRV-99, migrations/0090_told.sql). Who may see a club is another matter (`clubRow`): this is for those who are in it, from the moment
 // they are to the moment they leave, and to anybody else it was never there.
+import { meanwhile } from '../../../../web/src/social/meanwhile'
 import type { User } from '../../../../web/src/social/contracts'
 import type { Attach, ClubAnswer, ClubPost, ClubPosts } from '../../../../web/src/community/types'
 import { CLUB_ANSWER_MAX, CLUB_POST_MAX } from '../../../../web/src/community/types'
@@ -155,7 +156,8 @@ export const posts = {
   change: async (c, id: unknown, what: unknown, over?: unknown): Promise<{ post: ClubPost; told: boolean }> => {
     const p = await postAt(c, id)
     if (p.by_id !== c.who) throw mayNot('Only who said it can change it.')
-    const was = sayingOf(p), now = await saying(c, (await c.one<{ h: string | null }>(sql`SELECT home_track_id AS h FROM clubs WHERE id = ${p.club_id}`))?.h ?? null, what, was)
+    const was = sayingOf(p), { was: began, ...said } = keys<{ text: 1; on: 1; at: 1; trackId: 1; attach: 1; was: 1 }>(what, 'text', 'on', 'at', 'trackId', 'attach', 'was')
+    const mine = meanwhile({ ...said, was: began }, { text: was.text, on: was.on, at: was.at, trackId: was.track, attach: was.attach === null ? null : JSON.parse(was.attach) as unknown }, { text: 'the words', on: 'the day', at: 'the time', trackId: 'the track', attach: 'what goes with it' }), now = await saying(c, (await c.one<{ h: string | null }>(sql`SELECT home_track_id AS h FROM clubs WHERE id = ${p.club_id}`))?.h ?? null, mine, was)
     if (!was.on !== !now.on) throw no(was.on ? 'To call the day off, take it back.' : 'To ask who comes on a day, tell everybody anew.')
     const dated = was.on !== now.on, moved = dated || was.at !== now.at || was.track !== now.track, words_ = was.text !== now.text, laps = was.attach !== now.attach, past = (on: string | null, days: number) => !on || Date.parse(on) < c.now - days * DAY
     // Two days on, as an answer has it: west of here that evening is still to come.
