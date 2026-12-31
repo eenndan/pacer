@@ -52,12 +52,12 @@ export async function answers(page, f, arg, { timeout = 30000, what = String(f).
 
 /** Waits until what `f(arg)` gives has been the same for `ms`, and for five looks of two drawn frames each: on a slow machine that is as much of the page's own work as on a quick one. Resolves to it. */
 export async function stands(page, f, arg, { ms = 250, timeout = 20000, what = String(f).slice(0, 120) } = {}) {
-  let was, from = 0, looks = 0
+  let was, from = 0, looks = 0, all = 0; const seen = []
   for (const end = Date.now() + timeout; ;) {
     // Between two pages there is nobody to ask, and nothing stands.
     const now = await page.evaluate(f, arg).then((v) => [v], (e) => { if (/Execution context was destroyed|navigation|Cannot find context/i.test(e.message)) return null; throw e })
-    if (now && JSON.stringify(now) === was) { if (++looks >= 5 && Date.now() - from >= ms) return now[0] } else { was = now ? JSON.stringify(now) : undefined; from = Date.now(); looks = 0 }
-    if (Date.now() > end) throw new Error(`does not come to rest in ${timeout / 1000} s, last ${was}: ${what}`)
-    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))).catch(() => {})
+    if (now && JSON.stringify(now) === was) { if (++looks >= 5 && Date.now() - from >= ms) return now[0] } else { was = now ? JSON.stringify(now) : undefined; seen.push(String(was).slice(0, 12)); from = Date.now(); looks = 0 }
+    if (Date.now() > end) throw new Error(`does not come to rest in ${timeout / 1000} s, last ${was}, looked at ${all} times and other ${seen.length - 1} times (${seen.slice(-6).join(', ')}): ${what}`)   // looked at seldom: the page hardly draws; other often: it does change
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))).catch(() => {}); all++
   }
 }
