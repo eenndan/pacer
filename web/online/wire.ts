@@ -3,18 +3,18 @@
 import { ASKS_LINES, READS_WHOLE, answerIn } from '../../server/src/lines'
 import { COMMUNITY, MORE, SOCIAL } from '../../server/src/methods'
 import { SocialError, type LapPost, type SocialErrorCode } from '../src/social/contracts'
-import { again, carry, finish, isDue, isGone, kept, Left } from './due'
+import { again, carry, finish, isDue, isGone, kept, Left, unread } from './due'
 import { AS, ONLY } from './look'
 import { fromHere, gaveUp, reached, readMs, tries, waiting, whenBack } from './offline'
 import { keep, keeps, last, missed as isLeft, noMore, noRaces, raceKeys, says, turn, turnOver, who } from './seen'
 
 /** Nobody answered: the same may be asked again later. */
 export class NoAnswer extends SocialError { constructor() { super('unavailable', navigator.onLine ? "The server doesn't answer. Try again in a moment." : "You're offline. Try again when you're back.") } }
-interface Answer { value?: unknown; error?: { code: SocialErrorCode; message: string } }
+interface Answer { value?: unknown; error?: { code: SocialErrorCode; message: string; now?: object } }
 function told(a: Answer | null): unknown {
   reached(!!a)
   if (!a) throw new NoAnswer()
-  if (a.error) throw new SocialError(a.error.code, a.error.message)
+  if (a.error) throw new SocialError(a.error.code, a.error.message, a.error.now)
   return a.value
 }
 /** Bytes go up first, by themselves, and are then named in the question. `XMLHttpRequest`: fetch does not say how far it is. */
@@ -201,7 +201,8 @@ async function finishes(): Promise<void> {
   const stays = await all
   busy = false
   if (sent) void import('../src/kit/toast').then((m) => m.toast('Sent now: it was still on its way when you left'))
+  if (unread().length) void import('./unsent').then((m) => m.tellUnsent()).catch((e: unknown) => console.warn('[unsent]', e))
   if (stays && ++rounds < 7) setTimeout(() => whenBack(() => void finishes()), 1000 * 2 ** rounds)
 }
-if (isDue()) void finishes()
+if (isDue() || unread().length) void finishes()
 addEventListener('pacer:due', () => void finishes())

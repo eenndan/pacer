@@ -76,9 +76,14 @@ export interface Collection<T extends Kept> {
   /** One that is not there is no error. */
   remove(...ids: string[]): Promise<void>
 }
-/** What is written along with these records, in the one transaction: both are kept, or neither (online/store.ts). */
-export type Beside = (c: string, ids: readonly string[]) => Dump
-const along = (s: IDBObjectStore, all: Dump = []): void => { for (const { c, v } of all) s.put({ c, id: v.id, v } satisfies Row) }
+/** What is written along with these records, in the one transaction: both are kept, or neither (online/store.ts). `was`: what the one that is changed was before; undefined: nobody looked. */
+export type Beside = (c: string, ids: readonly string[], was?: Kept | null) => Dump
+/** A note of what is still to go up says what the record was before the first change that did not (`was`): a second one does not say it anew. */
+const along = (s: IDBObjectStore, all: Dump = []): void => { for (const { c, v } of all) {
+  if (!('was' in v)) { s.put({ c, id: v.id, v } satisfies Row); continue }
+  const q = s.get([c, v.id])
+  q.onsuccess = () => { const had = (q.result as Row | undefined)?.v as { was?: unknown } | undefined, { was, ...more } = v as Kept & { was?: unknown }; s.put({ c, id: v.id, v: had ? { ...more, ...(had.was === undefined ? {} : { was: had.was }) } : { ...more, was } } as Row) }
+} }
 export function collection<T extends Kept>(name: string, beside?: Beside): Collection<T> {
   return {
     name,
@@ -93,7 +98,7 @@ export function collection<T extends Kept>(name: string, beside?: Beside): Colle
           try { is = f((q.result as Row | undefined)?.v as T | undefined) } catch (e) { why = e; return s.transaction.abort() }
           if (is) s.put({ c: name, id, v: is } satisfies Row)
           else s.delete([name, id])
-          along(s, beside?.(name, [id]))
+          along(s, beside?.(name, [id], (q.result as Row | undefined)?.v ?? null))
         }
       }).catch((e: unknown) => { throw why ?? e })
       wrote(name)

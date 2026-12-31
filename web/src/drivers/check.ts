@@ -3,7 +3,7 @@ import type { BesideRow, MyBest, MyDriver, MyTold, Thread, Review, ReviewRequest
 import type { Between } from '../messages/between'
 import { asked } from '../messages/asked'
 import { across, againstSaid, becameSaid, dated, daysIn, gapSaid, heldOf, heldTo, saidThere, turned, verdictOf } from '../reviews/since'
-import { type Draft, laid } from '../reviews/laid'
+import { type Draft, laid, met } from '../reviews/laid'
 import type { LapPost } from '../social/contracts'
 import { beginsAt, cornersAt, factsIn, namedAll, topOf } from '../reviews/facts'
 import { nearer } from '../compare/say'
@@ -119,6 +119,10 @@ same(withWhom([b_('ask', false, 'a', 5), b_('review', true, 'b', 1), b_('review'
   same([of({ notes: [n('y5')], summary: 'Kept.', writing: 'half', chosen: 2 }, { notes: [n('x7')], writing: '' }), of({ notes: [], summary: 'Kept.', writing: 'half' }, { summary: 'New.', writing: 'other' }), of({ notes: [], summary: '', writing: 'half a' }, { writing: 'half a word' })],
     [['y5 x7', 'Kept.', 'half', 2], ['', 'Kept. New.', 'half other', undefined], ['', '', 'half a word', undefined]], 'nothing of either is lost')
   same([of({ notes: [n('b1', 'mended'), b2, n('y5')], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2, n('y5')], summary: '' }, { notes: [b2] }, [b1, b2])[0], of({ notes: [b2], summary: '' }, { notes: [b1, b2, n('x7')] }, [b1, b2])[0], of({ notes: [b1, b2], summary: '' }, { notes: [n('b1', 'anew'), b2] }, [b1, b2])[0]],
-    ['mended b2 y5 x7', 'b2 y5', 'b2 x7', 'anew b2'], 'a review that was sent and is put right') }
+    ['mended b2 y5 x7', 'b2 y5', 'b2 x7', 'anew b2'], 'a review that was sent and is put right')
+  // One draft in two tabs: what each added is there, what either took out is not, and nothing that was sent elsewhere comes back.
+  const D = (notes: ReturnType<typeof n>[], more: Partial<Draft> = {}): Draft => ({ notes, summary: '', ...more }), m = (base: Draft, k: Draft, is: Draft) => { const d = met(base, k, is); return [d.notes.map((x) => x.text).join(' '), d.summary, d.writing || ''] }
+  same([m(D([b1]), D([b1, n('x7')]), D([b1, n('y5')])), m(D([b1, b2]), D([b1]), D([b2, n('x7')])), m(D([b1]), D([]), D([b1])), m(D([b1]), D([]), D([b1, n('x7')])), m(D([b1]), D([b1], { writing: 'there', summary: 'S' }), D([n('b1', 'mended')], { writing: '' })), m(D([]), D([], { writing: 'there' }), D([], { writing: 'here' }))],
+    [['b1 y5 x7', '', ''], ['x7', '', ''], ['', '', ''], ['x7', '', ''], ['mended', 'S', 'there'], ['', '', 'here']], 'one draft in two tabs') }
 if (bad) process.exit(1)
 console.log('ok   one\'s own drivers, and where a review begins')

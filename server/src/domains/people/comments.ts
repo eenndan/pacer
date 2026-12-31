@@ -1,4 +1,5 @@
 // The words under a lap. A comment with a place (community/api/places.ts) is the same row: `commentsOf` and `writeComment` answer for both.
+import { meanwhile } from '../../../../web/src/social/meanwhile'
 import { COMMENT_MAX, KEY_RE, UNDO_S, type Comment, type User } from '../../../../web/src/social/contracts'
 import { matches } from '../../../../web/src/social/maths'
 import { handlesIn } from '../../../../web/src/social/mention'
@@ -172,26 +173,32 @@ export async function writeComment(c: Ctx, lapId: unknown, words: unknown, at: A
   return commentAt(c, id)
 }
 
+/** `began`: what stood there as it was begun to be written anew (meanwhile.ts). */
+async function changeComment(c: Ctx, id: unknown, words: unknown, began: unknown): Promise<Comment> {
+  const me = need(c).id, was = await row(c, id), s = said(words)
+  if (was.author_id !== me) throw mayNot('Only its writer can change a comment.')
+  if (was.hidden_at) throw mayNot('This comment was taken out of sight, and stays as it is.')
+  await reach(c, was.lap_by, 'comments')
+  if (s === was.text) return commentAt(c, id)
+  if (began !== undefined && began !== null) meanwhile({ text: s, was: { text: String(began) } }, { text: was.text }, { text: 'the comment' })
+  await limit(c, 'comment', 120, 36e5)
+  const names = await namesIn(c, s, was.mentions ? JSON.parse(was.mentions) as Named[] : []), key = `comment:${was.id}`, now = told(names).filter((u) => u !== me)
+  const [done] = await c.batch([
+    sql`UPDATE comments SET text = ${s}, edited_at = ${c.now}, mentions = ${names.length ? JSON.stringify(names) : null} WHERE id = ${was.id} AND author_id = ${me} AND gone_at IS NULL AND text = ${was.text}`,
+    sql`DELETE FROM news WHERE key = ${key} AND kind = 'mention' AND user_id NOT IN ${list(now)}`,
+    ...tellOf(c, was, now.map((u) => ['mention', u]), c.now), orNot(was.id)])
+  // Another device was quicker by a moment: decided anew, from what stands now.
+  if (!done && (await row(c, id)).text !== was.text) return changeComment(c, id, words, began)
+  tell(c, [me, ...await whoSee(c, was.lap_id, [was.lap_by, ...now])], { names: ['comments', 'activity'] })
+  return commentAt(c, id)
+}
+
 /** How many names are offered while one is typed. */
 const OFFERED = 5
 export const social = {
   comments: (c, lapId) => commentsOf(c, lapId),
   comment: (c, lapId, words, atM, key, replyTo) => writeComment(c, lapId, words, { atM: atM ?? undefined }, key, replyTo),
-  editComment: async (c, id, words) => {
-    const me = need(c).id, was = await row(c, id), s = said(words)
-    if (was.author_id !== me) throw mayNot('Only its writer can change a comment.')
-    if (was.hidden_at) throw mayNot('This comment was taken out of sight, and stays as it is.')
-    await reach(c, was.lap_by, 'comments')
-    if (s === was.text) return commentAt(c, id)
-    await limit(c, 'comment', 120, 36e5)
-    const names = await namesIn(c, s, was.mentions ? JSON.parse(was.mentions) as Named[] : []), key = `comment:${was.id}`, now = told(names).filter((u) => u !== me)
-    await c.batch([
-      sql`UPDATE comments SET text = ${s}, edited_at = ${c.now}, mentions = ${names.length ? JSON.stringify(names) : null} WHERE id = ${was.id} AND author_id = ${me} AND gone_at IS NULL`,
-      sql`DELETE FROM news WHERE key = ${key} AND kind = 'mention' AND user_id NOT IN ${list(now)}`,
-      ...tellOf(c, was, now.map((u) => ['mention', u]), c.now), orNot(was.id)])
-    tell(c, [me, ...await whoSee(c, was.lap_id, [was.lap_by, ...now])], { names: ['comments', 'activity'] })
-    return commentAt(c, id)
-  },
+  editComment: (c, id, words, began) => changeComment(c, id, words, began),
   /** Its answers go with it: they are there while it is. `gone_with`: who may bring it back. */
   deleteComment: async (c, id) => {
     const me = need(c).id, was = await row(c, id)

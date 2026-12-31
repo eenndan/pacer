@@ -70,7 +70,7 @@ export interface Analysis extends Stood {
 }
 export interface AnalysisDraft extends Stood { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string; talk?: Talk; /** The talk's. */ sound?: Blob }
 /** `talk`: its words, or null: it goes, and its sound. */
-export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { talk?: Talk | null }
+export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { talk?: Talk | null; /** What the form began with (social/meanwhile.ts). */ was?: Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { /** Of the voice. */ words?: string } }
 /** One of `lapId`, `handle`, `trackId`, or none for all. */
 export interface AnalysisQuery { lapId?: string; handle?: string; trackId?: string }
 export const NOTES_MAX = 8
@@ -133,7 +133,7 @@ export interface ReviewRequest {
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
 export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
 /** One's own, put right. A note that stays as it was keeps what its reader said of it. */
-export type ReviewChange = Pick<ReviewDraft, 'notes' | 'first' | 'summary'>
+export type ReviewChange = Pick<ReviewDraft, 'notes' | 'first' | 'summary'> & { /** As AnalysisEdit.was. */ was?: Partial<Pick<ReviewDraft, 'notes' | 'first' | 'summary'>> }
 export type ReviewBox = 'open' | 'asked' | 'mine'
 
 // ---- between two people (SRV-101) -------------------------------------------------------------------------
@@ -196,7 +196,7 @@ export interface Puzzle {
 
 export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; /** How many, where `items` are its first alone. */ of?: number; mine?: boolean; sample?: boolean; /** The reader said that they looked at it. From a server alone, as the next. */ looked?: boolean; /** For whose it is: who said so. */ lookers?: { user: User; at: number }[] }
 export interface ShelfPage { items: Collection[]; next: string | null; total: number }
-export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
+export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility; /** With a server: a new one has this lap in it at once. */ lap?: string; /** As AnalysisEdit.was, of one that is there. */ was?: { title?: string; about?: string; visibility?: Visibility } }
 export const COLLECTION_MAX = 100
 
 // ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------

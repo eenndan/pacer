@@ -1,4 +1,5 @@
 // 10 Collections (community.md §4.10). Collections: `sets`, `set-items`. The shelf (`api.saved`) stays as it is.
+import { meanwhile } from '../../social/meanwhile'
 import { cut } from '../../boards/cut'
 import { SocialError, VISIBILITIES, type LapPost, type Visibility } from '../../social/contracts'
 import { matches } from '../../social/maths'
@@ -42,10 +43,10 @@ export async function collectionOf(id: string): Promise<Collection> {
 }
 /** A new one, or with `id` another title, text or audience for one's own. */
 export async function putCollection(d: CollectionDraft): Promise<Collection> {
-  const r = await reader(), id = d.id ?? newId('co', d.key), title = words(d.title, 60, 'Give it a name.')
+  const r = await reader(), id = d.id ?? newId('co', d.key)
   signedIn(r)
   if (!VISIBILITIES.includes(d.visibility)) throw no("That can't be chosen here.")
-  await kept.change(id, (was) => { if (d.id && was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return { id, by: r.id, title, about: words(d.about, 160), visibility: d.visibility, at: was?.at ?? Date.now() } })
+  await kept.change(id, (was) => { if (d.id && was?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); const { title, about, visibility } = { ...(was && d.was ? was : {}), ...meanwhile({ title: d.title, about: d.about, visibility: d.visibility, was: d.was }, was ?? {}, { title: 'the name', about: 'what it is about', visibility: 'who sees it' }) }; return { id, by: r.id, title: words(title, 60, 'Give it a name.'), about: words(about, 160), visibility: visibility!, at: was?.at ?? Date.now() } })
   return collectionOf(id)
 }
 async function own(id: string): Promise<Reader> { const r = await reader(); if ((await kept.get(id))?.by !== r.id) throw new SocialError('forbidden', "That isn't yours to change."); return r }

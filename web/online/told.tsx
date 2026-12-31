@@ -1,5 +1,6 @@
 // What everybody in a club is told, on its page (SRV-99): who made it says it, once, with a day to come to if there is one; whoever is in it reads it here and in their Activity, answers in a tap or a line,
 // or wants none of it in Activity. Nobody else reads any of it (server/src/domains/groups/posts.ts).
+import { learned } from '../src/social/meanwhile'
 import { dates } from '../src/kit/lang'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -63,8 +64,10 @@ function Say({ club, close, words, link: brought, about, asked, of: p }: { asked
   const add = () => void import('../src/messages/AttachPicker').then((m) => m.pickAttach([])).then((ref) => { if (ref) set({ ref }) }, oops)
   const last = useRef(d), set = (more: Partial<Draft>) => { const now = last.current = { ...last.current, ...more }; put(now); if (!words && !p) kept.keep(now); wrong(null) }   // the sheet to pick from is open for a while
   const joined = (x: Draft) => (x.link ? `${x.text.trim()}\n${x.link}` : x.text), start = useRef(joined(d)).current, whole = joined(d), day = p?.day, past = !!day && isOver(day.on, day.at)
+  // As it stood when this was opened: what another device changed since is not written over unsaid (src/social/meanwhile.ts).
+  const began = useRef<{ text?: string; on?: string | null; at?: string | null; trackId?: string | null; attach?: Attach | null }>(p ? { text: p.text, on: day?.on ?? null, at: day?.at ?? null, trackId: day?.track?.id ?? null, attach: p.attach?.ref ?? null } : {})
   // Only what is another: a track that is gone, or a lap that was closed since, is not asked for again.
-  const other = p ? { ...(whole !== start ? { text: whole } : {}), ...(day && !past ? { ...(d.on !== day.on ? { on: d.on } : {}), ...(d.at !== (day.at ?? '') ? { at: d.at || null } : {}), ...(d.trackId !== (day.track?.id ?? '') ? { trackId: d.trackId || null } : {}) } : {}), ...(idsOf(d.ref) !== idsOf(p.attach?.ref) ? { attach: d.ref ?? null } : {}) } : {}
+  const other = p ? { ...(whole !== (began.current.text === p.text ? start : began.current.text) ? { text: whole } : {}), ...(day && !past ? { ...(d.on !== began.current.on ? { on: d.on } : {}), ...(d.at !== (began.current.at ?? '') ? { at: d.at || null } : {}), ...(d.trackId !== (began.current.trackId ?? '') ? { trackId: d.trackId || null } : {}) } : {}), ...(idsOf(d.ref) !== idsOf(p.attach?.ref) ? { attach: d.ref ?? null } : {}) } : {}
   // Of the others: who comes, and who had said yes before it moved and nothing since.
   const come = day ? day.yes - (p!.me?.yes ? 1 : 0) : 0, had = day ? (day.before ?? 0) - (p!.me?.yes === undefined && p!.me?.was?.yes ? 1 : 0) : 0, same = !!p && !Object.keys(other).length, stale = day ? left_(whole, day, d) : [], /** Nobody but who said it has said anything to it. */ quiet = !!day && !past && !!others && p!.of <= (p!.me ? 1 : 0)
   const change = async (e: SubmitEvent) => {
@@ -72,8 +75,8 @@ function Say({ club, close, words, link: brought, about, asked, of: p }: { asked
     if (busy || same) return
     wait(true)
     wrong(null)
-    try { const { told } = await say<{ told: boolean }>('change', p!.id, other, past); close(); if (!told && others && !past && ('on' in other || 'at' in other || 'trackId' in other)) return void toast('Changed. Nobody is told of it', { ms: 10_000, action: { label: 'Tell the club', run: () => openSay(club, [], movedText(day!.on, d, at?.name, other)) } }); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who said yes or no is told what is new to them, unless they muted club news' : 'Changed. Who said yes is told what is new to them, unless they muted club news') }
-    catch (x) { wrong(failed(x)); wait(false) }
+    try { const { told } = await say<{ told: boolean }>('change', p!.id, { ...other, was: began.current }, past); close(); if (!told && others && !past && ('on' in other || 'at' in other || 'trackId' in other)) return void toast('Changed. Nobody is told of it', { ms: 10_000, action: { label: 'Tell the club', run: () => openSay(club, [], movedText(day!.on, d, at?.name, other)) } }); toast(!told ? 'Changed on the club\'s page' : 'on' in other ? 'Changed. Who said yes or no is told what is new to them, unless they muted club news' : 'Changed. Who said yes is told what is new to them, unless they muted club news') }
+    catch (x) { began.current = learned(began.current, x); wrong(failed(x)); wait(false) }
   }
   const send = async (e: SubmitEvent) => {
     e.preventDefault()
