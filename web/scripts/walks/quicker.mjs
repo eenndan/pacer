@@ -2,6 +2,8 @@
 import { engine, expect, PHONE } from '../smoke-kit.mjs'
 import { asked } from './review-read.mjs'
 
+/** The number in the names of the sample's duels: they are others every half week (community/api/duels.ts withMe), and one that was written down here was gone the next. */
+const half = (page) => page.evaluate(() => Math.floor((Date.now() - 9 * 3600e3) / (3.5 * 864e5)))
 export default {
   // "Compare −0.146": four of four asked whose the minus is. On a card it is a sentence; near ones say that it is not sure, and a card of somebody to follow does not cut that off.
   'who-was-quicker': { as: PHONE, walk: async ({ page, go }) => {
@@ -104,7 +106,8 @@ export default {
   } },
   // "You +0.48" on the map of a duel that is led by 0.693: a plus for who leads. On the way it is so far, and at the end the lead itself.
   'duel-says-one-lead': { as: { ...PHONE, reducedMotion: 'reduce' }, walk: async ({ page, go, on }) => {
-    await go('?social-as=apex_otter#/duel/dm-5947-won')
+    await go('?social-as=apex_otter#/duels')
+    await go(`?social-as=apex_otter#/duel/dm-${await half(page)}-won`)
     const gap = page.locator('.du-gap'), top = (await page.locator('.du-lead strong').innerText()).match(/\d\.\d{3}/)[0], at = (share) => on('slider', 'Moment of the lap').evaluate((e, s) => { e.value = String(1000 * s); e.dispatchEvent(new Event('input', { bubbles: true })) }, share)
     await gap.waitFor()
     await at(1)
@@ -127,9 +130,10 @@ export default {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
     await asked(page, go)
     const cdp = await ctx.newCDPSession(page)
+    const now = await half(page)
     for (const standard of [32, 64]) for (const width of [320, 390]) {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard } }); await page.setViewportSize({ width, height: 844 })
-      for (const at of ['#/review/rq-own', '#/review/rq-s9', '#/review/rq-s27', '#/duel/dm-5947-won', '#/duel/dm-5947-ask']) {
+      for (const at of ['#/review/rq-own', '#/review/rq-s9', '#/review/rq-s27', `#/duel/dm-${now}-won`, `#/duel/dm-${now}-ask`]) {
         await page.goto('about:blank'); await go(`?social-as=apex_otter${at}`)
         await page.locator(at.includes('duel') ? '.du-gap' : '.rs-player').waitFor(); await page.waitForTimeout(400)
         // At the end of the lap the map says most.
