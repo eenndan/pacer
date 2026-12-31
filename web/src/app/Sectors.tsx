@@ -34,7 +34,7 @@ import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingSta
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { type Earth, Elsewhere, LINE_TABLES, earthOf, holdLines, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, Elsewhere, LINE_TABLES, earthOf, holdLines, readAt, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
 import { toast } from '../kit/toast'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
@@ -602,7 +602,7 @@ export default function SectorControls(props: { session: Session }) {
     return () => removeEventListener('keydown', onKey)
   }, [s])
   useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
-  useEffect(() => { if (!known.has(s)) known.set(s, Date.now()); if (untimed.delete(s) && s.sectorLines?.length) ask(s, { lines: s.sectorLines }) }, [s])
+  useEffect(() => { if (!known.has(s)) known.set(s, readAt.get(s) ?? Date.now()); if (untimed.delete(s) && s.sectorLines?.length) ask(s, { lines: s.sectorLines }) }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
