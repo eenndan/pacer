@@ -204,12 +204,12 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
         if (friend !== true && !had && d.land(m.session)) await under()
         if (!had && store.get().session === m.session) onSessionReady(m.session)
         if (friend !== true && friend) friend()
-      }).catch((e) => { console.warn('[debrief]', e); if (!had && !mounted && store.get().session === m.session) onSessionReady(m.session) }).finally(settled)
+      }).catch((e) => { console.warn('[debrief]', e); if (!had && !mounted && store.get().session === m.session) onSessionReady(m.session) }).finally(() => { if (m.more && worker === w && !demo && !m.session.videoOnly && store.get().session === m.session) keep(m.session, bootOpts, true); settled() })
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
-      // WEB-36: with a late message coming, kept once that has filled in Session.g.
+      // WEB-36: with a late message coming, kept as soon as its first page stands (above), and once more when that has filled in Session.g: whoever left in the seconds between had nothing kept of it.
       if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
       // SRV-103: the worker ended before that message: it is kept without the g-meter.
       if (!demo && !m.session.videoOnly && m.more) setTimeout(() => { if (worker === w && store.get().session === m.session) keep(m.session, bootOpts) }, 60_000)
@@ -314,6 +314,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   let cached = await cachedFor(opts)
   // SRV-103: one kept while two karts' files were still one recording is read again.
   if (cached && !opts.without && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
+  if (cached?.part && files.length && !opts.without) cached = undefined   // left before its g-meter was there
   if (cached) {
     await loadView()
     if (opts.without && !filmless(cached.session)) setAway(cached.session, true)
