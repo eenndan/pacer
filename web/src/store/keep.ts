@@ -21,19 +21,23 @@ export interface BootOptions {
 export const cachedFor = (opts: BootOptions): Promise<CachedSession | undefined> =>
   opts.without ? Promise.resolve(opts.without.kept) : opts.cachedId ? loadCached(opts.cachedId) : Promise.resolve(undefined)
 
-export function keep(session: Session, opts: BootOptions): void {
+/** One after the other: what was kept first is never written over what came after it. */
+let last: Promise<unknown> = Promise.resolve()
+/** `part`: its g-meter is still to come, and it is kept again with that. */
+export function keep(session: Session, opts: BootOptions, part = false): void {
+  const s = store.get()   // now: another may be open by its turn
   // After the view's first frame: cloning the Session into IndexedDB must not delay it.
-  requestAnimationFrame(() => setTimeout(() => save(session, opts)))
+  requestAnimationFrame(() => setTimeout(() => { last = last.then(() => save(session, s, opts, part)) }))
 }
 
-function save(session: Session, opts: BootOptions): void {
-  const s = store.get()
+function save(session: Session, s: ReturnType<typeof store.get>, opts: BootOptions, part: boolean): Promise<void> {
   let short = false
   // SRV-103: it was said nowhere, and the next day the recording was not there. A store that a newer build holds says so itself.
   const tell = (unkept: 'laps' | 'all' | undefined): void => { if (store.get().session === session && !isOld() && store.get().unkept !== unkept) store.set({ unkept }) }
-  void (opts.without ? opened(opts.without.rec.id) : remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings, driver: opts.cachedId ? '' : driverOf(s.files[0]), short: () => (short = true) }))
+  return (opts.without ? opened(opts.without.rec.id) : remember(session, s.files, { part, dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings, driver: opts.cachedId ? '' : driverOf(s.files[0]), short: () => (short = true) }))
     .then(async (rec) => {
       tell(!rec && (s.files.length || opts.without) ? 'all' : short ? 'laps' : undefined)
+      if (part) return   // its best, and what is newer, once it is whole
       if (rec && !uncut(session, rec) && (rec.stale || Math.max(session.rules ?? 0, rec.asked ?? 0) < RULES)) void import('../app/Newer').then((m) => m.look(session, rec)).catch((e) => console.warn('[newer]', e))
       if (rec && store.get().session === session && store.get().driver !== rec.driver) store.set({ driver: rec.driver })
       if (!rec || uncut(session, rec)) return   // the best comes with the laps of its own line (Sectors.tsx)

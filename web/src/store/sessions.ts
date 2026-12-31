@@ -146,6 +146,8 @@ export interface CachedSession {
   otherRecordings: string[] | undefined
   /** Its sector lines were put into it from a page that had gone, and nothing is timed by them yet. */
   due?: 1 | undefined
+  /** Kept before its g-meter was worked out: with its files there it is read again. */
+  part?: true | undefined
 }
 
 export function sessionId(key: string, first: { size: number; lastModified: number }): string {
@@ -219,7 +221,7 @@ export async function remember(
   session: Session,
   chapters: ChapterFile[],
   /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
-  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean; /** Who drove it, if that was somebody else. */ driver?: string },
+  extra: { /** The g-meter is still to come. */ part?: boolean; dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean; /** Who drove it, if that was somebody else. */ driver?: string },
 ): Promise<SessionRecord | null> {
   chapters = wholeOf(chapters)   // now: what follows waits, and another recording may be open by then
   const first = chapters[0]?.file
@@ -268,7 +270,7 @@ export async function remember(
     return [{ store: 'sessions', put: over(as, prev && { ...prev, title, diary, earth, marks: marks.length ? marks : undefined }) }, ...then, ...parts.flatMap((r): Write[] => [{ store: 'sessions', del: r.id }, { store: 'cache', del: r.id }])]
   }
   let kept = rec
-  const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
+  const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings, ...(extra.part ? { part: true } : {}) }
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
   for (;;) {
     try {
