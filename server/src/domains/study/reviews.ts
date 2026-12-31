@@ -1,4 +1,5 @@
 // Reviews: a question about a lap of one's own, and the answers to it (web/src/community/api/reviews.ts).
+import { meanwhile } from '../../../../web/src/social/meanwhile'
 import { shift } from '../../clock'
 import { NOTE_MAX, type Review, type ReviewNote, type ReviewRequest } from '../../../../web/src/community/types'
 import { CORNERS_MAX, SocialError, type Page } from '../../../../web/src/social/contracts'
@@ -135,13 +136,14 @@ export const reviews = {
   /** One's own, put right: what stays as it was keeps its mark ("tried it"), and what is said anew has none. Whoever has it reads that it was changed, and hears of it once more. */
   changeReview: async (c, of: unknown, v: unknown): Promise<ReviewRequest> => {
     need(c)
-    const id = idIn(of), d = only(v, 'notes', 'first', 'summary'), was = await c.one<Answer & { asker: string; offered: number }>(sql`SELECT v.*, k.by_id AS asker, k.offered FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
+    const id = idIn(of), asked = only(v, 'notes', 'first', 'summary', 'was'), was = await c.one<Answer & { asker: string; offered: number }>(sql`SELECT v.*, k.by_id AS asker, k.offered FROM ${ASKS} JOIN reviews v ON v.ask_id = k.id WHERE v.id = ${id} AND v.gone_at IS NULL AND ${shownOf(c, 'v')} AND ${seesAsk(c)}`)
     if (!was) throw lost('That review')
     if (was.by_id !== c.who) throw mayNot("That isn't yours to change.")
     if (await c.one(sql`SELECT 1 FROM reviews WHERE id = ${id} AND hidden_at IS NOT NULL`)) throw new SocialError('forbidden', "That can't be changed.")
     if (was.offered) await reach(c, was.asker, 'comments').catch((e) => { throw e instanceof SocialError && e.code === 'forbidden' ? new SocialError('forbidden', "This driver doesn't take reviews from everyone any more.") : e })
+    const had = JSON.parse(was.notes) as ReviewNote[], d = (asked.was ? { notes: had.map(({ id: _, ...n }) => n), first: was.first, summary: was.summary, ...meanwhile(asked, { notes: had, first: was.first, summary: was.summary }, { notes: 'the notes', first: 'where to begin', summary: 'the words' }) } : asked) as typeof asked
     if (!corner(d.first)) throw no('Say which corner to work on first.')
-    const had = JSON.parse(was.notes) as ReviewNote[], same = (a: ReviewNote, b: Omit<ReviewNote, 'id'>): boolean => a.kind === b.kind && a.text === b.text && a.atM === b.atM && a.toM === b.toM, notes: ReviewNote[] = []
+    const same = (a: ReviewNote, b: Omit<ReviewNote, 'id'>): boolean => a.kind === b.kind && a.text === b.text && a.atM === b.atM && a.toM === b.toM, notes: ReviewNote[] = []
     // A number no note of it ever had: the marks are by it.
     notesIn(d.notes).forEach((n, i) => { const old = had.find((h) => same(h, n) && !notes.some((x) => x.id === h.id)); notes.push({ ...n, id: old?.id ?? `${id}-${c.now}${String(i).padStart(2, '0')}` }) })
     if (!notes.length && !was.spoken) throw no('Write a note, or take the review back.')

@@ -1,4 +1,5 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
+import { learned } from './meanwhile'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { lapsOf, reader, withLaps } from '../community/reader'
 import { collect, collectionOf, collections, COLLECTIONS, orderLaps, putCollection, removeCollection } from '../community/api/collections'
@@ -27,16 +28,16 @@ export const Cover = (props: { of: Collection }) => {
 }
 
 function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?: string; close: () => void; onDone?: (c: Collection) => void }) {
-  const { of, close } = props, [title, setTitle] = useState(of?.title ?? ''), [about, setAbout] = useState(of?.about ?? ''), [who, setWho] = useState<Visibility>(of?.visibility ?? 'private'), [error, say] = useState<string | null>(null), [sure, ask] = useState(false), key = useRef(requestKey()).current
+  const { of, close } = props, [title, setTitle] = useState(of?.title ?? ''), [about, setAbout] = useState(of?.about ?? ''), [who, setWho] = useState<Visibility>(of?.visibility ?? 'private'), [error, say] = useState<string | null>(null), [sure, ask] = useState(false), key = useRef(requestKey()).current, began = useRef({ title: of?.title ?? '', about: of?.about ?? '', visibility: of?.visibility ?? 'private' as Visibility })
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
     try {
-      const d = { title, about, visibility: who }, c = await putCollection(of ? { ...d, id: of.id } : { ...d, key: key.of(d) })
+      const d = { title, about, visibility: who }, c = await putCollection(of ? { ...d, id: of.id, was: began.current } : { ...d, key: key.of(d) })
       if (props.postId) await collect(c.id, props.postId)
       key.forget()
       close()
       props.onDone?.(c)
-    } catch (err) { say(failed(err)) }
+    } catch (err) { began.current = learned(began.current, err); say(failed(err)) }
   }
   const remove = async () => {
     if (!sure) return ask(true)
@@ -121,7 +122,7 @@ export const openCollectionLaps = (of: Collection): Promise<void> => openSheet({
 /** Before one that only I see is sent: to whom it reaches it would be nothing. `go`: once it may be seen, and this was not put away meanwhile. */
 function LetSee(props: { of: Collection; done: () => void }) {
   const { of } = props, [busy, wait] = useState(false)
-  const pick = (v: Visibility) => { wait(true); putCollection({ id: of.id, title: of.title, about: of.about, visibility: v }).then(props.done, (e) => { wait(false); toast(failed(e), { bad: true }) }) }
+  const pick = (v: Visibility) => { wait(true); putCollection({ id: of.id, title: of.title, about: of.about, visibility: v, was: { title: of.title, about: of.about, visibility: of.visibility } }).then(props.done, (e) => { wait(false); toast(failed(e), { bad: true }) }) }
   return <>
     <p class="k-meta">Only you see this collection. Whoever you send it to has to be among those who may see it. It stays so until you change it.</p>
     {([['followers', 'My followers', 'users', 'All of them can find it on your page, not only whom you send it to'], ['public', 'Everybody', 'eye', import.meta.env.VITE_ONLINE ? 'Anybody can find it; a whole club can be told of it' : 'Anybody can find it']] as const).map(([v, title, icon, line]) => <button key={v} type="button" class="k-row" disabled={busy} onClick={() => pick(v)}><span class="k-row-icon"><Icon name={icon} /></span><span class="k-row-what"><b>{title}</b><span class="k-meta">{line}</span></span></button>)}

@@ -1124,9 +1124,9 @@ export class LocalApi implements SocialApi {
     const id = await this.once(key, c.id, [{ put: { id: `comment:${c.id}`, comment: c, ...(by === ME ? {} : { by }) } }], s)
     return this.said(await this.state(), id)
   }
-  async editComment(id: string, text: string): Promise<Comment> {
+  async editComment(id: string, text: string, was?: string): Promise<Comment> {
     const s = await this.signedIn(), c = this.said(s, id)
-    await this.keep((await words()).editComment(s, c, this.find(s, c.postId), text), s)
+    await this.keep((await words()).editComment(s, c, this.find(s, c.postId), text, was), s)
     return this.said(await this.state(), id)
   }
   async deleteComment(id: string): Promise<void> {
@@ -1246,9 +1246,9 @@ export class LocalApi implements SocialApi {
 
   // ---- the local profile: stubs for a real sign-in -------------------------------------------------
 
-  private async keepProfile(d: ProfileDraft, s: State): Promise<User> {
+  private async keepProfile(asked: ProfileDraft, s: State): Promise<User> {
     if (this.reader !== ME) throw new SocialError('forbidden', "A sample driver's profile stays as it is.")
-    const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, DRIVER_NAME_MAX)
+    const { typed, profileOf } = await words(), d = s.me ? profileOf(asked, s.me) : asked, handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, DRIVER_NAME_MAX)
     if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A username is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if ([...this.world!.users, ...s.friends].some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)

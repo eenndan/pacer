@@ -1,11 +1,12 @@
 // Writing a comparison post (WEB-222): the two laps on the left, one's notes on the right. What was measured is filled in and cannot be
 // typed over. The draft stays in this tab until it is posted.
+import { learned } from '../social/meanwhile'
 import { hundredths } from '../app/format'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
 import { mayReach, widest, withTies } from '../community/reader'
 import { and, friendsIn, mayGo, sendWord } from '../friends/names'
-import { NOTES_MAX, type Analysis, type AnalysisNote, type Stood } from '../community/types'
+import { NOTES_MAX, type Analysis, type AnalysisNote, type Stood, type AnalysisEdit } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
 import { rowsOf } from '../compare/walk'
@@ -39,7 +40,7 @@ const story = () => import('./Story').then((m) => ({ default: m.Story }))
 const TEXT_MAX = 280, TITLE_MAX = 80
 /** Nearer than this, metres, two notes are of one place. */
 const NEAR_M = 1
-interface Draft { title: string | null; notes: AnalysisNote[]; visibility: Visibility | null; text: string; /** Of the talk. */ words?: string }
+interface Draft { title: string | null; notes: AnalysisNote[]; visibility: Visibility | null; text: string; /** Of the talk. */ words?: string; /** What the one that is changed was as this was begun: a draft may be older than what another device saved since. */ was?: NonNullable<AnalysisEdit['was']> }
 /** The tab's one draft, with whose it is: of which laps, and what it changes or answers. */
 const DRAFT = 'pacer.analysis-draft'
 const draftKey = (a: string, b: string, more: string) => `${a} ${b} ${more}`
@@ -72,17 +73,18 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   // once: `placed` stays with this entry of the history, so that one taken away does not come back as the page is loaded again.
   const { standsM } = props.table, from = standsM ?? props.atM, [came] = useState((): AnalysisNote | null => (edit || answers || props.atM === null ? null
     : fresh({ ...(standsM !== undefined ? noteAt(cmp, standsM / b.trace.lengthM) : props.toM ? { atM: props.atM, toM: props.toM } : noteAt(cmp, props.atM / b.trace.lengthM)), text: '' })))
+  const began = useRef<NonNullable<AnalysisEdit['was']>>(edit ? { title: edit.title, text: edit.text, notes: edit.notes, visibility: edit.visibility, words: edit.talk?.words ?? '', ...readDraft(key)?.was } : {})   // only what is changed here is written (social/meanwhile.ts)
   const [d, setD] = useState<Draft>(() => {
     const was = readDraft(key)
     if (was) return came && !(history.state as { placed?: boolean } | null)?.placed && was.notes.length < NOTES_MAX && !was.notes.some((n) => Math.abs(n.atM - came.atM) < NEAR_M) ? { ...was, notes: inOrder([...was.notes, came]) } : was
     return { title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null, notes: edit ? edit.notes : answers ? answers.notes.map(({ drawing: _, text: __, ...n }) => fresh({ ...n, text: '' })) : came ? [came] : [] }
   })
-  const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c }; keepDraft(key, y); return y })
+  const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c, ...(edit ? { was: began.current } : {}) }; keepDraft(key, y); return y })
   const [on, pick] = useState(() => Math.max(0, d.notes.findIndex((n) => came && Math.abs(n.atM - came.atM) < NEAR_M))), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
   const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), [begins] = useState(() => (from ? Math.min(1, from / b.trace.lengthM) : 0))   /* the player is made there: sent there once all was drawn, it stood at the line for a second or three on a slow machine, and then jumped (SRV-104) */, place = useRef(begins), list = useRef<HTMLOListElement>(null)
   const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
   // Recorded in the studio, or posted with this one.
-  const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
+  const [talk, setTalk] = useState<Talk | null>(edit?.talk ? { ...edit.talk, words: d.words ?? edit.talk.words } : null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
   const [packed, noRoom] = useState(false), waits = useRef<Waits | null>(null)
   useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; waits.current = k; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
   const filed = friendsIn([a, b]).length > 0, only = filed || visibility === 'private' /* nobody here sees it: it is kept, and may go in a file (WEB-345) */, title = d.title ?? first, full = d.notes.length >= NOTES_MAX
@@ -144,14 +146,15 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }, bytes = !edit && talk ? await sound.current() : null
       // From here on it is kept as sent (online/due.ts), and comes back below if it does not get there: a page closed meanwhile showed the draft of what was posted (SRV-94). A voice goes up first.
       if (!bytes) keepDraft(key, null)
-      const x = edit ? await editAnalysis(edit.id, { ...body, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
+      const x = edit ? await editAnalysis(edit.id, { ...body, was: began.current, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
       again.forget()
       toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {
-      keepDraft(key, d)
+      began.current = learned(began.current, err)
+      keepDraft(key, edit ? { ...d, was: began.current } : d)
       setBusy(false)
       if (err instanceof NoRoom) noRoom(true)
       if (err instanceof SocialError && err.code === 'signed-out') {

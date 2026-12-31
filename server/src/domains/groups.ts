@@ -1,5 +1,6 @@
 // Clubs and challenges (SRV-7), as web/src/social/groups.ts has them: who is in, which laps count, who stands where. All of it is worked out from the laps
 // when it is asked; nothing of a result is kept. That a club nobody is in is gone, the store sees to itself (migration 0007).
+import { meanwhile } from '../../../web/src/social/meanwhile'
 import { lined, rowsBy } from '../../../web/src/boards/lined'
 import type { Here } from '../../../web/src/boards/rows'
 import { FAR_S } from '../../../web/src/compare/apart'
@@ -8,7 +9,7 @@ import { LEVEL_S } from '../../../web/src/compare/types'
 import {
   type ActivityItem,
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, KEY_RE, SocialError, TITLE_MAX, VEHICLE_CLASSES,
-  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
+  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengesPage, type ChallengeState, type Club, type ClubDraft, type ClubEdit, type ClubPage, type ClubsPage, type ClubTop, type Conditions, type Page, type User, type VehicleClass, type LeaderboardEntry,
 } from '../../../web/src/social/contracts'
 import { daysOf, meetOf, weekOf } from '../../../web/src/clubs/rules'
 import { CLUB_NOTE_MAX, type ClubCame } from '../../../web/src/community/types'
@@ -248,12 +249,14 @@ export const social = {
     if (on && !now) throw lost('That club')
     return now
   },
-  async editClub(c, id, edit) {
-    const r = await mineToRun(c, id), d = fields<ClubDraft>(edit), name = d.name === undefined ? r.name : nameOf(d.name), about = d.about === undefined ? r.about : aboutOf(d.about)
+  async editClub(c, id, edit): Promise<Club> {
+    const r = await mineToRun(c, id), d = meanwhile(fields<ClubEdit>(edit) as ClubEdit, { name: r.name, about: r.about, homeTrackId: r.t_name === null ? null : r.home_track_id }, { name: 'the name', about: 'what it is about', homeTrackId: 'the home track' }), name = d.name === undefined ? r.name : nameOf(d.name), about = d.about === undefined ? r.about : aboutOf(d.about)
     // A home track that is not there any more is no reason to refuse the rest.
     const home = d.homeTrackId === undefined ? (r.t_name === null ? null : r.home_track_id) : d.homeTrackId === null ? null : await trackThere(c, d.homeTrackId)
-    if (!(await c.run(sql`UPDATE clubs SET named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
-      await clubRow(c, r.id)
+    if (!(await c.run(sql`UPDATE clubs SET named_at = CASE WHEN name <> ${name} THEN ${c.now} ELSE named_at END, name = ${name}, name_key = ${keyOf(name)}, about = ${about}, home_track_id = ${home} WHERE id = ${r.id} AND made_by = ${c.who} AND (name, about, home_track_id) IS (${r.name}, ${r.about}, ${r.home_track_id}) AND NOT EXISTS (SELECT 1 FROM clubs o WHERE o.name_key = ${keyOf(name)} AND o.id <> ${r.id})`))) {
+      const now = await clubRow(c, r.id)
+      // Another device was quicker by a moment: decided anew, from what stands now.
+      if (now.name !== r.name || now.about !== r.about || now.home_track_id !== r.home_track_id) return social.editClub(c, id, edit)
       throw taken(name)
     }
     tell(c, await membersOf(c, r.id), { names: ['clubs'] })
@@ -289,12 +292,16 @@ export const social = {
     if (club) tell(c, await membersOf(c, club.id), { names: ['challenges'] })
     return pageOf(c, id)
   },
-  async editChallenge(c, id, edit) {
-    const r = await mineToChange(c, id, 'Only who made a challenge can change it.'), d = fields<ChallengeEdit>(edit)
+  async editChallenge(c, id, edit): Promise<ChallengePage> {
+    const r = await mineToChange(c, id, 'Only who made a challenge can change it.')
     if (c.now >= r.ends_at) throw mayNot(OVER)
+    const d = meanwhile(fields<ChallengeEdit>(edit) as ChallengeEdit, { title: r.title, trackId: r.track_id, vehicleClass: r.vehicle_class, conditions: r.conditions, startsAt: r.starts_at, endsAt: r.ends_at }, { title: 'the name', trackId: 'the track', vehicleClass: 'the class', conditions: 'the conditions', startsAt: 'the start', endsAt: 'the end' })
+    const stood = sql`(title, track_id, vehicle_class, conditions, starts_at, ends_at) IS (${r.title}, ${r.track_id}, ${r.vehicle_class}, ${r.conditions}, ${r.starts_at}, ${r.ends_at})`
+    // Another device was quicker by a moment: decided anew, from what stands now.
+    const again = async (): Promise<boolean> => !(await c.one(sql`SELECT 1 FROM challenges WHERE id = ${r.id} AND ${stood}`))
     const is = { trackId: d.trackId ?? r.track_id, vehicleClass: d.vehicleClass ?? r.vehicle_class, conditions: d.conditions === undefined ? r.conditions : d.conditions }, title = d.title === undefined ? r.title : titleOf(d.title), start = d.startsAt ?? r.starts_at, end = d.endsAt ?? r.ends_at
     if (is.trackId === r.track_id && is.vehicleClass === r.vehicle_class && is.conditions === r.conditions && start === r.starts_at && end === r.ends_at) {
-      if (!(await c.run(sql`UPDATE challenges SET title = ${title} WHERE id = ${r.id} AND ends_at > ${c.now}`))) throw mayNot(OVER)
+      if (!(await c.run(sql`UPDATE challenges SET title = ${title} WHERE id = ${r.id} AND ends_at > ${c.now} AND ${stood}`))) { if (await again()) return social.editChallenge(c, id, edit); throw mayNot(OVER) }
     } else {
       const inIt = () => mayNot('Somebody else has a lap in it: only its name can be changed now.')
       if (await c.one(sql`SELECT 1 FROM challenges x WHERE x.id = ${r.id} AND ${others(c)}`)) throw inIt()
@@ -302,8 +309,9 @@ export const social = {
       if (!r.club_id && w.trackId !== r.track_id) await forAll(c, w.trackId)
       if (t.endsAt <= c.now) throw no('That end has passed. To end it now, close it.')
       // Told of its last day by the end it had: that is told again when it comes.
-      const [n] = await c.batch([sql`UPDATE challenges AS x SET title = ${title}, track_id = ${w.trackId}, vehicle_class = ${w.vehicleClass}, conditions = ${w.conditions}, starts_at = ${t.startsAt}, ends_at = ${t.endsAt}, told = 0 WHERE x.id = ${r.id} AND x.ends_at > ${c.now} AND NOT ${others(c)}`,
+      const [n] = await c.batch([sql`UPDATE challenges AS x SET title = ${title}, track_id = ${w.trackId}, vehicle_class = ${w.vehicleClass}, conditions = ${w.conditions}, starts_at = ${t.startsAt}, ends_at = ${t.endsAt}, told = 0 WHERE x.id = ${r.id} AND x.ends_at > ${c.now} AND ${stood} AND NOT ${others(c)}`,
         sql`DELETE FROM news WHERE user_id = ${c.who} AND key = ${`ending:${r.id}`} AND ${t.endsAt} > ${c.now + ENDING_MS}`])
+      if (!n && await again()) return social.editChallenge(c, id, edit)
       if (!n) throw (await rowOf(c, r.id)).ends_at <= c.now ? mayNot(OVER) : inIt()
     }
     await heard(c, r)
