@@ -5,7 +5,7 @@ jobs:
   press:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } }
     env: { WRANGLER_SEND_METRICS: 'false', NODE_NO_WARNINGS: '1', PACER_PYTHON: python, ONLINE_RED: '${{ github.workspace }}/pictures' }
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +21,8 @@ jobs:
         run: |
           end=$((SECONDS + 900)); n=0
           while [ $SECONDS -lt $end ]; do
-            n=$((n+1)); from=$SECONDS; npm run online -- --jobs 1 person signin sooner nextdrive > "$RUNNER_TEMP/round" 2>&1 || true
-            if [ $((SECONDS - from)) -lt 30 ]; then tail -40 "$RUNNER_TEMP/round"; exit 1; fi
+            n=$((n+1)); from=$SECONDS; npm run online -- --jobs 1 ${{ matrix.n > 7 && 'person' || 'nextdrive' }} > "$RUNNER_TEMP/round" 2>&1 || true
+            if [ $((SECONDS - from)) -lt 20 ]; then tail -40 "$RUNNER_TEMP/round"; exit 1; fi
             grep -aE '^(ok|FAIL)|^ *! (told|FAIL|woken)|Error|waiting for|walks,' "$RUNNER_TEMP/round" || true
           done
           echo "rounds: $n"

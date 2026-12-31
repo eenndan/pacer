@@ -38,10 +38,25 @@ const waits = new WeakMap(), asks = (p) => {
   for (const k of ['requestfinished', 'requestfailed']) p.on(k, (r) => now.delete(r))
 }
 /** A page in words, and the frames in it by their presses. */
+/** Whether what is kept in this browser can be read, and how much there is: Home stood there without the recordings for 20 s, and nobody knew whether they were gone or the store did not answer (`nextdrive`). */
+const store = async () => {
+  const from = performance.now(), in_ = (f) => Promise.race([f, new Promise((ok) => setTimeout(ok, 1500, 'NO ANSWER'))]).catch((e) => String(e)), took = () => `after ${Math.round(performance.now() - from)} ms`
+  const all = await in_(indexedDB.databases())
+  if (!Array.isArray(all)) return `store: ${all}`
+  const said = await Promise.all(all.slice(0, 5).map(async ({ name }) => {
+    const db = await in_(new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => ok('BLOCKED') }))
+    if (!(db instanceof IDBDatabase)) return `${name} ${db}`
+    const n = await in_(Promise.all([...db.objectStoreNames].filter((x) => /^(sessions|cache)$/.test(x)).map((x) => new Promise((ok, no) => { const r = db.transaction(x).objectStore(x).count(); r.onsuccess = () => ok(`${x} ${r.result}`); r.onerror = () => no(r.error) }))))
+    db.close()
+    return `${name} ${n}`
+  }))
+  const l = await in_(navigator.locks.query())
+  return `store: ${said.join('; ') || 'none'} ${took()}, locks ${l.held?.map((x) => x.name).join(' ') || 'none'}`
+}
 const words = async (p) => {
   const late = (f) => Promise.race([f, new Promise((ok) => setTimeout(ok, 3000, 'it does not answer'))]).catch(() => 'it cannot be asked'), open = [...(waits.get(p) ?? [])].slice(0, 6).map(([r, at]) => `${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 60)} for ${((Date.now() - at) / 1000).toFixed(1)} s`)
   const frames = await Promise.all(p.frames().slice(1, 4).map((f) => late(f.evaluate(() => (window.__presses ?? []).slice(-4).map(([k, what, at]) => `${k} ${what} ${((performance.now() - at) / 1000).toFixed(1)} s ago`).join(', ') || 'nothing'))))
-  return `${await late(p.evaluate(inWords))}${frames.map((f) => ` · pressed in a frame: ${f}`).join('')} · not come yet: ${open.join(', ') || 'nothing'}`
+  return `${await late(p.evaluate(inWords))}${frames.map((f) => ` · pressed in a frame: ${f}`).join('')} · ${await late(p.evaluate(store))} · not come yet: ${open.join(', ') || 'nothing'}`
 }
 const inWords = () => {
   const said = (e, n) => (e?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, n), on = document.activeElement
