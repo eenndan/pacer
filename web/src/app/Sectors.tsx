@@ -34,7 +34,7 @@ import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingSta
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { type Earth, Elsewhere, LINE_TABLES, earthOf, holdLines, readAt, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, Elsewhere, LINE_TABLES, earthOf, heldLines, holdLines, isHeld, readAt, wentAlong, untimed, outOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
 import { toast } from '../kit/toast'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
@@ -81,11 +81,12 @@ const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
 function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>, files = store.get().files): void {
-  if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
+  if (store.get().demo || cutting?.s === s) return   // the cut on its way is kept with its laps
+  if (!hasLap(s)) return void holding.get(s)?.()
   const where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
   where.catch(() => {})
   const now = Date.now()
-  const free = cut ? () => {} : holdLines(s, files, now)
+  const free = holdLines(s, files, now, cut)
   requestAnimationFrame(() => setTimeout(() => void saveLines(s, files, known.get(s), now).then(async (rec) => {
     free()
     known.set(s, Math.max(now, known.get(s) ?? 0))
@@ -94,12 +95,32 @@ function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>, files = 
     const pb = await (await import('../store/pbs')).updatePb(s, rec.id, rec.date)
     if (store.get().session === s) store.set({ pb })
   }).catch((e) => {
-    if (!(e instanceof Elsewhere)) return console.warn('[sectors] not saved:', e)
+    if (!(e instanceof Elsewhere)) {
+      console.warn('[sectors] not saved:', e)
+      if (!isHeld(now)) toast('This browser has no room for that change: it is gone when this page is closed.', { bad: true, ms: 15_000 })
+      return
+    }
     free()
     toast('These lines were changed in another tab meanwhile, so yours are not kept yet', { ms: 15_000, action: { label: 'Keep mine', run: () => { known.set(s, Date.now()); persist(s, cut, at, files) } } })
   })))
 }
+/** What takes a line or a lap that is being timed off what is held of it (store/sessions.ts): it is refused, or leaves no lap. */
+const holding = new WeakMap<Session, () => void>()
+/** SRV-103: what the page had no time to keep, or no room, is laid on again. */
+async function fromHeld(s: Session): Promise<void> {
+  const st = store.get(), h = st.demo || s.videoOnly ? null : await heldLines(s, st.files)
+  if (!h || store.get().session !== s || cutting?.s === s || history(s).length) return
+  s.sectorLines = h.sectors
+  bump()
+  if (h.start || `${h.out ?? s.out ?? []}` !== `${s.out ?? []}`) {
+    const was = s.out, line = h.start
+    s.out = h.out ?? s.out
+    return retime(s, line ? [line[0], line[1], line[2], line[3]] : s.track.line, line ? !!line[4] : !!s.track.confirmed, true, undefined, !!line && !h.went, was, !line)
+  }
+  if (h.sectors.length) ask(s, { lines: h.sectors }); else clear(s)
+}
 /** When this tab last set or read a recording's lines. */
+export const knownAt = (s: Session): number | undefined => known.get(s)
 const known = new WeakMap<Session, number>()
 
 type Track = Session['track']
@@ -157,7 +178,7 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
     take(s, m.cut, m.tables, same ? track : undefined)
     persist(s, true, m.circuit)
     // SRV-100: what was kept to do in a corner goes with it. Not where a line of before is only put back: there it lies right already.
-    if (hand && had && !sameLaps(was, s.laps)) void import('./keepNext').then((k) => k.moved(s, had)).catch((e) => console.warn('[sectors] what was kept for the next session has its old place:', e)).finally(() => done?.(true))
+    if (hand && had && !sameLaps(was, s.laps)) void import('./keepNext').then((k) => k.moved(s, had)).then(() => wentAlong(s, store.get().files)).catch((e) => console.warn('[sectors] what was kept for the next session has its old place:', e)).finally(() => done?.(true))
     else done?.(true)
     return
   }
@@ -238,6 +259,7 @@ function refuse(s: Session): void {
   cutting = null
   s.track = was
   s.out = out
+  holding.get(s)?.()
   bump()
   mapSectors.current?.rebuild()
   done?.(false)
@@ -276,6 +298,7 @@ function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done
   same &&= !t.due
   cutting = { s, was, guard, done, hand, same, out: cutting?.s === s ? cutting.out : out }
   s.track = same ? { ...t, due: true } : { ...t, line, fitted: t.fitted ?? t.line, confirmed, due: true }
+  if (!store.get().demo) holding.set(s, holdLines(s, store.get().files, Date.now(), true))
   if (store.get().refLapN != null) store.set({ refLapN: null })   // the pair goes before its laps do
   bump()
   mapSectors.current?.rebuild()
@@ -603,7 +626,7 @@ export default function SectorControls(props: { session: Session }) {
   }, [s])
   useEffect(() => () => { editing = false; holds = null; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
   useEffect(() => { if (!known.has(s)) known.set(s, readAt.get(s) ?? Date.now()); if (untimed.delete(s) && s.sectorLines?.length) ask(s, { lines: s.sectorLines }) }, [s])
-  useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
+  useEffect(() => { void fromHeld(s).catch((e) => console.warn('[sectors] what was not kept yet is not put on:', e)).then(() => fromEarth(s)).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
   useEffect(() => {
