@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>spike b: slice demux</title>
+<p>Drop/choose GoPro chapter(s). Query: ?strategy=per-sample|per-sample-par|coalesced&amp;parallel=8&amp;maxGap=0&amp;keep=1</p>
+<input type="file" id="f" multiple accept="video/mp4">
+<pre id="log"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const cfg = { strategy: q.get('strategy') || 'coalesced', parallel: +(q.get('parallel') || 8),
+              maxGap: +(q.get('maxGap') || 0), keep: q.get('keep') === '1' };
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+window.__result = null;
+document.getElementById('f').addEventListener('change', async (ev) => {
+  performance.mark('drop');
+  const t0 = performance.now();
+  const files = [...ev.target.files].sort((a, b) => a.name.localeCompare(b.name));   // chapter order
+  const per = await Promise.all(files.map((file, ci) => new Promise((resolve, reject) => {
+    const w = new Worker('./worker.js');
+    const r = { name: file.name, size: file.size, chunks: [] };
+    w.onmessage = ({ data: m }) => {
+      const t = performance.now() - t0;
+      if (m.type === 'moov') { r.moov = t; Object.assign(r, { samples: m.samples, moovBytes: m.moovBytes }); performance.mark(`moov-${ci}`); }
+      else if (m.type === 'chunk') { if (r.first == null) { r.first = t; performance.mark(`first-${ci}`); } r.chunks.push([t, m.upTo, m.tLast]); }
+      else if (m.type === 'done') { r.all = t; performance.mark(`all-${ci}`); Object.assign(r, m); w.terminate(); resolve(r); }
+      else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
+    };
+    w.postMessage({ file, ...cfg });
+  })));
+  const res = { cfg, files: per, moov: Math.max(...per.map(r => r.moov)), first: per[0].first,
+                all: Math.max(...per.map(r => r.all)),
+                bytesRead: per.reduce((a, r) => a + r.bytesRead, 0), slices: per.reduce((a, r) => a + r.slices, 0) };
+  log(JSON.stringify({ ...res, files: per.map(({ cols, chunks, ...r }) => r) }, null, 1));
+  window.__result = res;
+});
+</script>

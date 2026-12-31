@@ -1,0 +1,134 @@
+[
+ {
+  "browser": "Google Chrome 159.0.8154.108 (headed)",
+  "clip": "h264_1080p60.mp4",
+  "info": {
+   "name": "h264_1080p60.mp4",
+   "sizeMB": 321.6,
+   "codec": "avc",
+   "codecString": "avc1.640032",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    1920,
+    1080
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640032\"": "probably",
+    "video/mp4; codecs=\"avc1.640032,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": false,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 1800,
+   "encoded": 1800,
+   "wallS": 21.91,
+   "xRealtime": 1.37,
+   "firstChunkMs": 118.9,
+   "outMB": 28.66,
+   "peakHeapMB": 81.1,
+   "error": null
+  },
+  "proxyFirst30_mp4muxer": {
+   "muxer": "mp4-muxer",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 1800,
+   "encoded": 1800,
+   "wallS": 16.91,
+   "xRealtime": 1.77,
+   "firstChunkMs": 86.6,
+   "outMB": 28.66,
+   "peakHeapMB": 89.4,
+   "error": null
+  },
+  "proxyFirst30_encoderScale": {
+   "muxer": "mediabunny",
+   "scale": "encoder",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 1800,
+   "encoded": 1800,
+   "wallS": 12.1,
+   "xRealtime": 2.48,
+   "firstChunkMs": 62.5,
+   "outMB": 28.69,
+   "peakHeapMB": 79.2,
+   "error": null
+  },
+  "proxyFull_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    60
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 3600,
+   "encoded": 3600,
+   "wallS": 26,
+   "xRealtime": 2.31,
+   "firstChunkMs": 55,
+   "outMB": 57.28,
+   "peakHeapMB": 95.1,
+   "error": null
+  },
+  "proxyPlayback": {
+   "name": "proxy-mp4-muxer-0-1797685813985.mp4",
+   "ok": true,
+   "duration": 30,
+   "seekToFirstFrameMs": 33.9
+  },
+  "convertFirst30": {
+   "pipeline": "mediabunny Conversion",
+   "span": [
+    0,
+    30
+   ],
+   "wallS": 12.78,
+   "xRealtime": 2.35,
+   "outMB": 56.29
+  }
+ }
+]

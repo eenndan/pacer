@@ -1,0 +1,1564 @@
+[
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "h264_1080p60.mp4",
+  "info": {
+   "name": "h264_1080p60.mp4",
+   "sizeMB": 321.6,
+   "codec": "avc",
+   "codecString": "avc1.640032",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    1920,
+    1080
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640032\"": "probably",
+    "video/mp4; codecs=\"avc1.640032,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 29,
+   "p95Ms": 52,
+   "maxMs": 53,
+   "rvfcNowMedianMs": 29,
+   "rvfcNowP95Ms": 51.6,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 11,
+   "p95Ms": 27,
+   "maxMs": 103,
+   "rvfcNowMedianMs": 11.3,
+   "rvfcNowP95Ms": 26.5,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 22,
+   "p95Ms": 48,
+   "maxMs": 61,
+   "rvfcNowMedianMs": 21.7,
+   "rvfcNowP95Ms": 48,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -2,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -1,
+    "min": -2,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 200,
+   "frameSpan": 477,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 104,
+    "-1": 96
+   },
+   "errCurrentTimeFrames": {
+    "0": 105,
+    "-1": 95
+   },
+   "callbacksSkippingFrames": 199,
+   "frameNoStepHist": {
+    "0": 1,
+    "2": 118,
+    "3": 80
+   },
+   "quality": {
+    "total": 478,
+    "dropped": 0
+   },
+   "rafHz": 121
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "h264_1080p60_long.mp4",
+  "info": {
+   "name": "h264_1080p60_long.mp4",
+   "sizeMB": 3871.9,
+   "codec": "avc",
+   "codecString": "avc1.640029",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "duration": 720,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    1920,
+    1080
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640029\"": "probably",
+    "video/mp4; codecs=\"avc1.640029,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 27,
+   "p95Ms": 40,
+   "maxMs": 43,
+   "rvfcNowMedianMs": 27.2,
+   "rvfcNowP95Ms": 40.2,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 10,
+   "p95Ms": 19,
+   "maxMs": 22,
+   "rvfcNowMedianMs": 10.5,
+   "rvfcNowP95Ms": 19.4,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 16,
+   "p95Ms": 26,
+   "maxMs": 29,
+   "rvfcNowMedianMs": 16,
+   "rvfcNowP95Ms": 25.1,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 201,
+   "frameSpan": 479,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 106,
+    "-1": 95
+   },
+   "errCurrentTimeFrames": {
+    "0": 107,
+    "-1": 94
+   },
+   "callbacksSkippingFrames": 200,
+   "frameNoStepHist": {
+    "0": 1,
+    "2": 119,
+    "3": 80
+   },
+   "quality": {
+    "total": 479,
+    "dropped": 0
+   },
+   "rafHz": 121
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "h264_4k30.mp4",
+  "info": {
+   "name": "h264_4k30.mp4",
+   "sizeMB": 423,
+   "codec": "avc",
+   "codecString": "avc1.640033",
+   "width": 3840,
+   "height": 2160,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640033\"": "probably",
+    "video/mp4; codecs=\"avc1.640033,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 33,
+   "p95Ms": 45,
+   "maxMs": 51,
+   "rvfcNowMedianMs": 32.8,
+   "rvfcNowP95Ms": 45,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 23,
+   "p95Ms": 25,
+   "maxMs": 26,
+   "rvfcNowMedianMs": 22.8,
+   "rvfcNowP95Ms": 25.4,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 32,
+   "p95Ms": 43,
+   "maxMs": 45,
+   "rvfcNowMedianMs": 32.7,
+   "rvfcNowP95Ms": 42.4,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 201,
+   "frameSpan": 240,
+   "expectedFrames": 240,
+   "errMediaTimeFrames": {
+    "0": 152,
+    "-1": 49
+   },
+   "errCurrentTimeFrames": {
+    "0": 103,
+    "-1": 98
+   },
+   "callbacksSkippingFrames": 41,
+   "frameNoStepHist": {
+    "0": 1,
+    "1": 159,
+    "2": 40
+   },
+   "quality": {
+    "total": 239,
+    "dropped": 0
+   },
+   "rafHz": 121
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 900,
+   "encoded": 900,
+   "wallS": 8.59,
+   "xRealtime": 3.49,
+   "firstChunkMs": 317,
+   "outMB": 28.73,
+   "peakHeapMB": null,
+   "error": null
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "hevc_main10_4k60.mp4",
+  "info": {
+   "name": "hevc_main10_4k60.mp4",
+   "sizeMB": 718,
+   "codec": "hevc",
+   "codecString": "hvc1.2.4.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": false,
+    "prefer-hardware": false,
+    "prefer-software": false
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 50,
+   "p95Ms": 94,
+   "maxMs": 105,
+   "rvfcNowMedianMs": 49.2,
+   "rvfcNowP95Ms": 93.2,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 12,
+   "p95Ms": 14,
+   "maxMs": 14,
+   "rvfcNowMedianMs": 11.9,
+   "rvfcNowP95Ms": 14.2,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 51,
+   "p95Ms": 90,
+   "maxMs": 100,
+   "rvfcNowMedianMs": 51,
+   "rvfcNowP95Ms": 89.9,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 201,
+   "frameSpan": 479,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 108,
+    "-1": 93
+   },
+   "errCurrentTimeFrames": {
+    "0": 109,
+    "-1": 92
+   },
+   "callbacksSkippingFrames": 200,
+   "frameNoStepHist": {
+    "0": 1,
+    "2": 119,
+    "3": 80
+   },
+   "quality": {
+    "total": 479,
+    "dropped": 0
+   },
+   "rafHz": 121
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "hevc_main_4k60.mp4",
+  "info": {
+   "name": "hevc_main_4k60.mp4",
+   "sizeMB": 717.1,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": false,
+    "prefer-hardware": false,
+    "prefer-software": false
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 63,
+   "p95Ms": 117,
+   "maxMs": 123,
+   "rvfcNowMedianMs": 63.3,
+   "rvfcNowP95Ms": 116.9,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 29,
+   "p95Ms": 37,
+   "maxMs": 37,
+   "rvfcNowMedianMs": 28.6,
+   "rvfcNowP95Ms": 36.4,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 102,
+   "p95Ms": 186,
+   "maxMs": 203,
+   "rvfcNowMedianMs": 101.6,
+   "rvfcNowP95Ms": 185,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 201,
+   "frameSpan": 479,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 106,
+    "-1": 95
+   },
+   "errCurrentTimeFrames": {
+    "0": 106,
+    "-1": 95
+   },
+   "callbacksSkippingFrames": 200,
+   "frameNoStepHist": {
+    "0": 1,
+    "2": 119,
+    "3": 80
+   },
+   "quality": {
+    "total": 479,
+    "dropped": 0
+   },
+   "rafHz": 121
+  },
+  "proxyFirst30_mediabunny": {
+   "error": "page.evaluate: An attempt was made to use an object that is not, or is no longer, usable"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: No modification allowed"
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "hevc_main_5k30.mp4",
+  "info": {
+   "name": "hevc_main_5k30.mp4",
+   "sizeMB": 847,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 5312,
+   "height": 2988,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    5312,
+    2988
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": false,
+    "prefer-hardware": false,
+    "prefer-software": false
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 78,
+   "p95Ms": 115,
+   "maxMs": 124,
+   "rvfcNowMedianMs": 78,
+   "rvfcNowP95Ms": 115.1,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 41,
+   "p95Ms": 42,
+   "maxMs": 43,
+   "rvfcNowMedianMs": 40.8,
+   "rvfcNowP95Ms": 42.7,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 75,
+   "p95Ms": 113,
+   "maxMs": 126,
+   "rvfcNowMedianMs": 75.4,
+   "rvfcNowP95Ms": 113,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 201,
+   "frameSpan": 240,
+   "expectedFrames": 240,
+   "errMediaTimeFrames": {
+    "0": 153,
+    "-1": 48
+   },
+   "errCurrentTimeFrames": {
+    "0": 107,
+    "-1": 94
+   },
+   "callbacksSkippingFrames": 41,
+   "frameNoStepHist": {
+    "0": 1,
+    "1": 159,
+    "2": 40
+   },
+   "quality": {
+    "total": 239,
+    "dropped": 0
+   },
+   "rafHz": 121
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "h264_1080p60.mp4",
+  "info": {
+   "name": "h264_1080p60.mp4",
+   "sizeMB": 321.6,
+   "codec": "avc",
+   "codecString": "avc1.640032",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    1920,
+    1080
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640032\"": "probably",
+    "video/mp4; codecs=\"avc1.640032,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 29,
+   "p95Ms": 31,
+   "maxMs": 38,
+   "rvfcNowMedianMs": 29,
+   "rvfcNowP95Ms": 30,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 12,
+   "p95Ms": 13,
+   "maxMs": 46,
+   "rvfcNowMedianMs": 12,
+   "rvfcNowP95Ms": 13,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 13,
+   "p95Ms": 14,
+   "maxMs": 30,
+   "rvfcNowMedianMs": 13,
+   "rvfcNowP95Ms": 14,
+   "firstFramePixelOffset": {
+    "median": -14,
+    "min": -30,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -14,
+    "min": -30,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 247,
+   "frameSpan": 478,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 247
+   },
+   "errCurrentTimeFrames": {
+    "-1": 17,
+    "-2": 230
+   },
+   "callbacksSkippingFrames": 194,
+   "frameNoStepHist": {
+    "1": 46,
+    "2": 169,
+    "3": 31
+   },
+   "quality": {
+    "total": 381,
+    "dropped": 0
+   },
+   "rafHz": 60
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "h264_1080p60_long.mp4",
+  "info": {
+   "name": "h264_1080p60_long.mp4",
+   "sizeMB": 3871.9,
+   "codec": "avc",
+   "codecString": "avc1.640029",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "duration": 720,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    1920,
+    1080
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640029\"": "probably",
+    "video/mp4; codecs=\"avc1.640029,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 29,
+   "p95Ms": 30,
+   "maxMs": 44,
+   "rvfcNowMedianMs": 29,
+   "rvfcNowP95Ms": 30,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 11,
+   "p95Ms": 13,
+   "maxMs": 19,
+   "rvfcNowMedianMs": 11,
+   "rvfcNowP95Ms": 13,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 13,
+   "p95Ms": 15,
+   "maxMs": 28,
+   "rvfcNowMedianMs": 13,
+   "rvfcNowP95Ms": 15,
+   "firstFramePixelOffset": {
+    "median": -18,
+    "min": -30,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -18,
+    "min": -30,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 429,
+   "frameSpan": 478,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 429
+   },
+   "errCurrentTimeFrames": {
+    "0": 50,
+    "-1": 379
+   },
+   "callbacksSkippingFrames": 0,
+   "frameNoStepHist": {
+    "1": 379,
+    "2": 49
+   },
+   "quality": {
+    "total": 376,
+    "dropped": 0
+   },
+   "rafHz": 60
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "h264_4k30.mp4",
+  "info": {
+   "name": "h264_4k30.mp4",
+   "sizeMB": 423,
+   "codec": "avc",
+   "codecString": "avc1.640033",
+   "width": 3840,
+   "height": 2160,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640033\"": "probably",
+    "video/mp4; codecs=\"avc1.640033,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 27,
+   "p95Ms": 43,
+   "maxMs": 44,
+   "rvfcNowMedianMs": 27,
+   "rvfcNowP95Ms": 43,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 24,
+   "p95Ms": 27,
+   "maxMs": 59,
+   "rvfcNowMedianMs": 24,
+   "rvfcNowP95Ms": 27,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 26,
+   "p95Ms": 27,
+   "maxMs": 28,
+   "rvfcNowMedianMs": 26,
+   "rvfcNowP95Ms": 27,
+   "firstFramePixelOffset": {
+    "median": -7,
+    "min": -15,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -7,
+    "min": -15,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 239,
+   "frameSpan": 239,
+   "expectedFrames": 240,
+   "errMediaTimeFrames": {
+    "0": 239
+   },
+   "errCurrentTimeFrames": {
+    "0": 8,
+    "-1": 231
+   },
+   "callbacksSkippingFrames": 0,
+   "frameNoStepHist": {
+    "1": 238
+   },
+   "quality": {
+    "total": 199,
+    "dropped": 0
+   },
+   "rafHz": 60
+  },
+  "proxyFirst30_mediabunny": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "hevc_main10_4k60.mp4",
+  "info": {
+   "name": "hevc_main10_4k60.mp4",
+   "sizeMB": 718,
+   "codec": "hevc",
+   "codecString": "hvc1.2.4.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 58,
+   "p95Ms": 93,
+   "maxMs": 93,
+   "rvfcNowMedianMs": 58,
+   "rvfcNowP95Ms": 93,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 11,
+   "p95Ms": 26,
+   "maxMs": 43,
+   "rvfcNowMedianMs": 11,
+   "rvfcNowP95Ms": 26,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 10,
+   "p95Ms": 26,
+   "maxMs": 77,
+   "rvfcNowMedianMs": 10,
+   "rvfcNowP95Ms": 26,
+   "firstFramePixelOffset": {
+    "median": -22,
+    "min": -58,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -22,
+    "min": -58,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 453,
+   "frameSpan": 478,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 453
+   },
+   "errCurrentTimeFrames": {
+    "0": 13,
+    "-1": 440
+   },
+   "callbacksSkippingFrames": 13,
+   "frameNoStepHist": {
+    "1": 428,
+    "2": 23,
+    "3": 1
+   },
+   "quality": {
+    "total": 502,
+    "dropped": 0
+   },
+   "rafHz": 60
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "hevc_main_4k60.mp4",
+  "info": {
+   "name": "hevc_main_4k60.mp4",
+   "sizeMB": 717.1,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 76,
+   "p95Ms": 142,
+   "maxMs": 159,
+   "rvfcNowMedianMs": 76,
+   "rvfcNowP95Ms": 142,
+   "firstFramePixelOffset": {
+    "median": -1,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 24,
+   "p95Ms": 37,
+   "maxMs": 43,
+   "rvfcNowMedianMs": 24,
+   "rvfcNowP95Ms": 37,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 24,
+   "p95Ms": 44,
+   "maxMs": 126,
+   "rvfcNowMedianMs": 24,
+   "rvfcNowP95Ms": 44,
+   "firstFramePixelOffset": {
+    "median": -22,
+    "min": -58,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -22,
+    "min": -58,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 430,
+   "frameSpan": 478,
+   "expectedFrames": 480,
+   "errMediaTimeFrames": {
+    "0": 430
+   },
+   "errCurrentTimeFrames": {
+    "0": 37,
+    "-1": 393
+   },
+   "callbacksSkippingFrames": 12,
+   "frameNoStepHist": {
+    "1": 382,
+    "2": 46,
+    "3": 1
+   },
+   "quality": {
+    "total": 493,
+    "dropped": 0
+   },
+   "rafHz": 60
+  },
+  "proxyFirst30_mediabunny": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "hevc_main_5k30.mp4",
+  "info": {
+   "name": "hevc_main_5k30.mp4",
+   "sizeMB": 847,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 5312,
+   "height": 2988,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    5312,
+    2988
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "seekPlain": {
+   "mode": "plain",
+   "n": 25,
+   "medianMs": 54,
+   "p95Ms": 87,
+   "maxMs": 88,
+   "rvfcNowMedianMs": 54,
+   "rvfcNowP95Ms": 87,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": -1,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "fails": []
+  },
+  "seekKey": {
+   "mode": "key",
+   "n": 25,
+   "medianMs": 19,
+   "p95Ms": 33,
+   "maxMs": 54,
+   "rvfcNowMedianMs": 19,
+   "rvfcNowP95Ms": 33,
+   "firstFramePixelOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": 0,
+    "min": 0,
+    "max": 1
+   },
+   "fails": []
+  },
+  "seekFast": {
+   "mode": "fast",
+   "n": 25,
+   "medianMs": 20,
+   "p95Ms": 37,
+   "maxMs": 71,
+   "rvfcNowMedianMs": 20,
+   "rvfcNowP95Ms": 37,
+   "firstFramePixelOffset": {
+    "median": -11,
+    "min": -29,
+    "max": 0
+   },
+   "firstFrameMediaTimeOffset": {
+    "median": -11,
+    "min": -29,
+    "max": 0
+   },
+   "fails": []
+  },
+  "sync": {
+   "callbacks": 233,
+   "frameSpan": 239,
+   "expectedFrames": 240,
+   "errMediaTimeFrames": {
+    "0": 233
+   },
+   "errCurrentTimeFrames": {
+    "0": 6,
+    "-1": 227
+   },
+   "callbacksSkippingFrames": 6,
+   "frameNoStepHist": {
+    "1": 226,
+    "2": 6
+   },
+   "quality": {
+    "total": 249,
+    "dropped": 0
+   },
+   "rafHz": 60
+  }
+ }
+]

@@ -1,0 +1,8 @@
+{
+  "name": "spike-b-slice-demux",
+  "private": true,
+  "type": "module",
+  "description": "Spike (b): GPMF telemetry from a GoPro MP4 via File.slice() only",
+  "scripts": { "bench": "node bench.mjs" },
+  "devDependencies": { "playwright": "1.57.0" }
+}
