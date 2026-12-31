@@ -372,6 +372,26 @@ export default {
     expect(/GX0401,GX0402,GX0403/.test(keys) && !/GX020[12]/.test(keys), `kept: ${keys}`)
     rmSync(dir, { recursive: true, force: true })
   } },
+  // Left before its g-meter was worked out, a recording was not kept at all, though its laps had been shown and its page had said "Kept for next time" (four of 81 runs on GitHub's machines).
+  'left-before-the-g-meter': { as: PHONE, walk: async ({ page, ctx, go, on, step }) => {
+    const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const all = {}, t = o.result.transaction(['sessions', 'cache']); for (const s of ['sessions', 'cache']) t.objectStore(s).getAll().onsuccess = (e) => { all[s] = e.target.result }; t.oncomplete = () => { o.result.close(); ok(`${all.sessions.length} kept, ${all.sessions[0]?.lapCount} laps, ${all.cache[0]?.session.g ? 'with' : 'without'} its g-meter`) } } }))
+    const is = async (what) => { let said; for (let i = 0; i < 100 && (said = await kept()) !== what; i++) await page.waitForTimeout(100); expect(said === what, `${said}, not ${what}`) }
+    await page.addInitScript(() => { window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener('message', (e) => { if (e.data?.type === 'late') e.stopImmediatePropagation() }) } } })
+    step('opened, and left with its g-meter still to come')
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING[0])
+    await on('button', 'Post this lap').waitFor({ timeout: 60_000 })
+    await is('1 kept, 1 laps, without its g-meter')
+    await page.goto('about:blank')
+    await go('#/library')
+    await page.getByRole('button', { name: /^More for / }).waitFor()
+    step('chosen again, it has all of it, and is there once')
+    const two = await ctx.newPage()   // in it the g-meter comes
+    await two.goto(page.url().replace(/#.*/, '#/analyse'))
+    await two.locator('input[type=file]').first().setInputFiles(RECORDING[0])
+    await is('1 kept, 1 laps, with its g-meter')
+    await two.close()
+  } },
   // The same day in two tabs (SRV-100): kept in both at once it is there once, and what one tab says of who drove holds in the other, also where that one is about to post.
   'one-day-in-two-tabs': { as: PHONE, walk: async ({ page, ctx, go, on, step }) => {
     const made = (n, lateS) => ({ name: `GX01${n}.MP4`, mimeType: 'video/mp4', buffer: Buffer.from(otherKart(new Uint8Array(readFileSync(RECORDING[0])), lateS, 0)) }), dir = mkdtempSync(join(tmpdir(), 'pacer-tabs-'))

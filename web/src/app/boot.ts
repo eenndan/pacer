@@ -126,6 +126,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   const look = looked = files[0] ? watch(files[0].name, files.length - 1, () => { if (looked === look) startScan(files, demo, want, look) }, () => { if (looked === look) { worker?.terminate(); worker = null; fail(AWAY) } }, before) : null
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
+  const since = Date.now()
   if (!navigator.serviceWorker?.controller) for (const f of [firstBest, debrief]) void f().catch(() => {})   // SRV-100: over the line its files come while the recording is read, not after; and with the worker's, not once that is there (SRV-96)
   if (import.meta.env.VITE_ONLINE && !demo) void import('../reviews/said').then((x) => x.askSaid()).catch(() => {})   // whether its first page needs room for what came of it
   w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
@@ -159,7 +160,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
   // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
   const hadIt = (key: string, of: number[], opens?: { began?: string }): Promise<boolean> => {
     const chapters = of.map((k) => files[k]!)
-    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (opens?.began ? unmix(key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => { const r = homeOf(all, key, refsOf(chapters)); const new_ = !!r && (opens ? unopened.delete(r.id) : unopened.has(r.id)); return !!r && !new_ && !(chosen && files === dropped) })   // SRV-100: kept with others and never looked at is as good as new
+    return demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : (opens?.began ? unmix(key, chapters, files) : Promise.resolve()).then(listSessions).then((all) => { const r = homeOf(all, key, refsOf(chapters)); const new_ = !!r && (opens ? unopened.delete(r.id) : unopened.has(r.id)); return !!r && !new_ && !(r.first! >= since) && !(chosen && files === dropped) })   // kept by another tab while this one read it: its page came in that one alone
+        // SRV-100: kept with others and never looked at is as good as new
       .catch((e) => { console.warn('[sessions]', e); return true })
   }
   const take = (m: Exclude<ScanWorkerMessage, { type: 'progress' | 'best' }>, had: boolean): void => {
@@ -202,12 +204,12 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer, want?: ChapterFile,
         if (friend !== true && !had && d.land(m.session)) await under()
         if (!had && store.get().session === m.session) onSessionReady(m.session)
         if (friend !== true && friend) friend()
-      }).catch((e) => { console.warn('[debrief]', e); if (!had && !mounted && store.get().session === m.session) onSessionReady(m.session) }).finally(settled)
+      }).catch((e) => { console.warn('[debrief]', e); if (!had && !mounted && store.get().session === m.session) onSessionReady(m.session) }).finally(() => { if (m.more && worker === w && !demo && !m.session.videoOnly && store.get().session === m.session) keep(m.session, bootOpts, true); settled() })
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
-      // WEB-36: with a late message coming, kept once that has filled in Session.g.
+      // WEB-36: with a late message coming, kept as soon as its first page stands (above), and once more when that has filled in Session.g: whoever left in the seconds between had nothing kept of it.
       if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
       // SRV-103: the worker ended before that message: it is kept without the g-meter.
       if (!demo && !m.session.videoOnly && m.more) setTimeout(() => { if (worker === w && store.get().session === m.session) keep(m.session, bootOpts) }, 60_000)
@@ -312,6 +314,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
   let cached = await cachedFor(opts)
   // SRV-103: one kept while two karts' files were still one recording is read again.
   if (cached && !opts.without && (cached.session.raw.chapterNames?.length ?? 0) > 1 && (await import('../demux/seams')).wasMixed(cached.session.raw)) cached = undefined
+  if (cached?.part && files.length && !opts.without) cached = undefined   // left before its g-meter was there
   if (cached) {
     await loadView()
     if (opts.without && !filmless(cached.session)) setAway(cached.session, true)

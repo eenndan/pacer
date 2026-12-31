@@ -146,6 +146,8 @@ export interface CachedSession {
   otherRecordings: string[] | undefined
   /** Its sector lines were put into it from a page that had gone, and nothing is timed by them yet. */
   due?: 1 | undefined
+  /** Kept before its g-meter was worked out: with its files there it is read again. */
+  part?: true | undefined
 }
 
 export function sessionId(key: string, first: { size: number; lastModified: number }): string {
@@ -176,7 +178,7 @@ export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due |
  *  cutting the laps, the page closed before they came.
  *  SRV-100: `alone`: there are no files to scan, so km/h have to do. */
 export const loadCached = (id: string, alone = false): Promise<CachedSession | undefined> =>
-  settleLines().then(() => Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c?.session.track.name && r?.track && (c.session.track.name = r.track), (c?.due || (c?.session.sectorLines?.length && c.session.stats && !c.session.stats.lapS)) && untimed.add(c.session), c)), () => undefined))
+  settleLines().then(() => Date.now()).then((now) => Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c && readAt.set(c.session, now), c?.session.track.name && r?.track && (c.session.track.name = r.track), (c?.due || (c?.session.sectorLines?.length && c.session.stats && !c.session.stats.lapS)) && untimed.add(c.session), c)), () => undefined))
 
 export function setCount(n: number): void {
   try {
@@ -219,7 +221,7 @@ export async function remember(
   session: Session,
   chapters: ChapterFile[],
   /** `short`: told where there was no room for its laps, though every older one gave up its own (SRV-103). */
-  extra: { dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean; /** Who drove it, if that was somebody else. */ driver?: string },
+  extra: { /** The g-meter is still to come. */ part?: boolean; dir?: FileSystemDirectoryHandle; video?: ChapterVideo[]; otherRecordings?: string[]; short?: () => void; /** SRV-100: nothing gives way for it: where it has no room whole, it is not kept. */ whole?: boolean; /** Who drove it, if that was somebody else. */ driver?: string },
 ): Promise<SessionRecord | null> {
   chapters = wholeOf(chapters)   // now: what follows waits, and another recording may be open by then
   const first = chapters[0]?.file
@@ -261,6 +263,9 @@ export async function remember(
   const into = (all: SessionRecord[], as: SessionRecord, then: Write[]): Write[] => {
     const full = all.find((r) => partOf(as, r))
     if (full) return [{ store: 'sessions', put: kept = { ...full, savedAt: as.savedAt, ...(full.lib?.at === full.savedAt ? { lib: { ...full.lib, at: as.savedAt } } : {}) } }]
+    // Drawn in another tab since this one was read (it is kept again as its g-meter comes): that one kept it with them, and it stays so.
+    const drew = all.find((r) => r.id === id && r.linesAt! > (readAt.get(session) ?? Infinity) && !mine.has(r.linesAt!) && isOther(session, r))
+    if (drew) return [{ store: 'sessions', put: kept = { ...drew, savedAt: as.savedAt, ...(drew.lib?.at === drew.savedAt ? { lib: { ...drew.lib, at: as.savedAt } } : {}) } }]
     const parts = all.filter((r) => r.id !== id && partOf(r, as)), was = [...all.filter((r) => r.id === id), ...parts], prev = was[0]
     const marks = [...new Map(was.flatMap((r) => r.marks ?? []).reverse().map((m) => [m.id, m])).values()].reverse(), title = was.find((r) => r.title)?.title, diaries = was.flatMap((r) => r.diary ?? []), earth = was.find((r) => r.earth)?.earth
     // WEB-184: a record of each part: the first one's fields, and what the others' notes say after its own.
@@ -268,7 +273,7 @@ export async function remember(
     return [{ store: 'sessions', put: over(as, prev && { ...prev, title, diary, earth, marks: marks.length ? marks : undefined }) }, ...then, ...parts.flatMap((r): Write[] => [{ store: 'sessions', del: r.id }, { store: 'cache', del: r.id }])]
   }
   let kept = rec
-  const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
+  const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings, ...(extra.part ? { part: true } : {}) }
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
   for (;;) {
     try {
@@ -355,6 +360,8 @@ const DRAWN = 'pacer.lines'
 interface Drawn { at: number; lines: NonNullable<SessionRecord['sectorLines']>; frame: [number, number, number]; /** So many files were open: of some alone they are not the fuller recording's. */ n: number }
 /** The moments at which this very tab drew: what it finds of them is not another's. */
 const mine = new Set<number>()
+/** When the record's lines were read for it: what another tab has drawn since is not in it. */
+export const readAt = new WeakMap<Session, number>()
 /** The figures that come of the sector lines (Session.stats). */
 export const LINE_TABLES = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quickestS'] as const
 /** Kept Sessions that were given lines and not timed by them yet (`settleLines`): app/Sectors.tsx does it once they are open. */
@@ -452,6 +459,7 @@ export async function storedSectors(session: Session, chapters: ChapterFile[], a
   const first = wholeOf(chapters)[0]?.file
   if (!first || session.sectorLines) return null
   await settleLines()
+  readAt.set(session, Date.now())
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   if (!alone && await earthOf(session, chapters)) return null   // Sectors.tsx puts those on
   const f = rec?.sectorFrame, now = frameOf(session), own = session.track.sectors, out = rec?.out?.length && rec.chapters.length === wholeOf(chapters).length ? rec.out : undefined

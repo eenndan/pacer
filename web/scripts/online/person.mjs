@@ -26,6 +26,8 @@ try {
     const [small] = await Promise.all([context.waitForEvent('page'), sheet.getByRole('button', { name: 'Continue' }).click()])
     const press = small.frameLocator('iframe').getByRole('button')
     await press.waitFor()
+    // Pressed before it is drawn, a frame of another host does not get the click: Chrome gives it to the page round it (a tenth of the runs on GitHub, and nobody sees the button by then).
+    for (const f of [small.frames()[1], small]) await f.evaluate(() => new Promise((yes) => requestAnimationFrame(() => requestAnimationFrame(yes))))
     await shot(small, 'small')
     // Another site's script in it could ask nothing of us, nor send anything away.
     // (The theme is this walk's: it is laid into every window.)

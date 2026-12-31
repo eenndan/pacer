@@ -143,7 +143,7 @@ const freePort = async () => { for (;;) { const port = 11_000 + Math.floor(Math.
 const tail = (f, n) => (existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').slice(-n).map((l) => `        ${l.slice(0, 400)}`).join('\n') : '')
 
 /** What it said that failed, though much came after it. */
-const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL|^(woken|told): /.test(l)).map((l) => `      ! ${l.trim().slice(0, 900)}\n`).join('')
+const fell = (f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s*FAIL|^(woken|told): /.test(l)).map((l) => `      ! ${l.trim().slice(0, 1800)}\n`).join('')
 /** What a server warned of, before all it was asked since: that its inner part broke and was started again, say. */
 const warned = (f) => [...new Set(readFileSync(f, 'utf8').split('\n').filter((l) => /wrangler:(warn|error)|\[ERROR\]/.test(l)))].slice(0, 8).map((l) => `      ! ${l.trim().slice(0, 400)}\n`).join('')
 
