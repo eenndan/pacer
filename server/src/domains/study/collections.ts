@@ -63,12 +63,13 @@ export const collections = {
     if (!VISIBILITIES.includes(visibility)) throw no("That can't be chosen here.")
     const id = d.id === undefined ? keyed('co', c, d.key) : idIn(d.id)
     if (d.id !== undefined) { await own(c, id); await c.run(sql`UPDATE collections SET title = ${title}, about = ${about}, visibility = ${visibility} WHERE id = ${id} AND owner_id = ${c.who}`) } else {
+      if (d.lap !== undefined && !(await c.one(sql`SELECT 1 FROM laps l WHERE l.id = ${idIn(d.lap)} AND ${seesLap(c)}`))) throw lost('That lap')   // before there is one without it
       await limit(c, 'collection', 30, 36e5)
       await c.run(sql`INSERT INTO collections (id, owner_id, title, about, visibility, at) SELECT ${id}, ${c.who}, ${title}, ${about}, ${visibility}, ${c.now} WHERE (SELECT COUNT(*) FROM collections WHERE owner_id = ${c.who}) < ${OWN_MAX} ON CONFLICT (id) DO NOTHING`)
       if (!(await c.one(sql`SELECT 1 FROM collections WHERE id = ${id} AND owner_id = ${c.who}`))) throw no(`${OWN_MAX} collections at most.`)
-      if (d.lap !== undefined) return collections.collect(c, id, d.lap)   // the lap it was made for (SRV-101)
     }
     tell(c, [c.who], { names: ['sets'] })
+    if (d.id === undefined && d.lap !== undefined) return collections.collect(c, id, d.lap)   // the lap it was made for (SRV-101)
     return one(c, id)
   },
   removeCollection: async (c, of: unknown): Promise<void> => {

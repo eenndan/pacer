@@ -37,8 +37,9 @@ export function useDraft(id: string, from?: () => Draft): [Draft, (change: Parti
     if (age.current !== goneOf(id)) return
     if (!read.current) return ask()   // closed in that moment, the one new note had been written over all the kept ones (SRV-97.38)
     let is = now.current
+    const was = base.current
     // Taken from beside it once the store has it, unless there is more by then.
-    void kept.change(id, (k) => { is = meet(k, true); return is.notes.length || is.chosen !== undefined || is.summary || is.writing || is.talk ? whole(id, is) : undefined /* nothing left of it: nor in the store */ }).then(() => { if (now.current === is && !timers.has(id)) now_.drop(id) }).catch(() => {})
+    void kept.change(id, (k) => { is = meet(k, true); return is.notes.length || is.chosen !== undefined || is.summary || is.writing || is.talk ? whole(id, is) : undefined /* nothing left of it: nor in the store */ }).then(() => { if (now.current === is && !timers.has(id)) now_.drop(id) }).catch(() => { base.current = was /* it is not there: taken for kept, a note was the next time one that another tab had taken out */ })
   }
   // Not read, it stays beside for the next time, and is asked for again with the next word.
   const ask = (): void => {

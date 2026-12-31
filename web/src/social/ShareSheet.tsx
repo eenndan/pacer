@@ -243,7 +243,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   useEffect(() => { if (ready) void submit() }, [ready])
   // The same lap stood ready in another tab too, and was posted there (SRV-101): not a second time from here.
   const it = `lap ${session.key} ${n} ${whole}`
-  useEffect(() => onWent((what, _, at) => { if (what !== it || busy) return; close(); toast('Posted in another tab', { action: { label: 'See it', run: () => { location.hash = at! } } }) }), [it, busy])
+  useEffect(() => onWent((what, said, at) => { if (what !== it || busy) return; if (said === JSON.stringify(caption)) close() /* with other words it is told, and they stay */; toast('Posted in another tab', { action: { label: 'See it', run: () => { location.hash = at! } } }) }), [it, busy, caption])
   const submit = async () => {
     if (busy || !trace) return
     const with_ = ownSetup ?? (stood.current === JSON.stringify(offered) ? offered : {})
@@ -264,7 +264,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
-      went(it, null, to.lap(p.id))
+      went(it, caption, to.lap(p.id))
       await remember(session, lap.n, p.id, p.track.id)
       // Chosen, and not only left as it stood: the next recording is held against a day of the same weather.
       if (own.conditions && !demo) void import('../store/weather').then((m) => m.weatherWas(session, own.conditions!.toLowerCase() as 'dry')).catch((e) => console.warn('[share] the weather is not in the record:', e))

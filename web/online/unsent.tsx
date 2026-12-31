@@ -20,7 +20,7 @@ export async function tellUnsent(): Promise<void> {
   const all = unread()
   if (up || !all.length) return
   up = true
-  await openSheet({ title: 'This did not get there' }, (close) => <Body all={all} close={close} />)
+  // Read once somebody says so: gone with Back, or a tap beside it, it comes again the next time. It is the only copy.
+  await openSheet({ title: 'This did not get there' }, (close) => <Body all={all} close={() => { read(all); close() }} />)
   up = false
-  read(all)
 }

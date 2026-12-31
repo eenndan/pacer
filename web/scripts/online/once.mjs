@@ -43,6 +43,20 @@ const review = async () => (await ruth.ask('community/reviews/askReview', { post
 const sentTo = async (id) => (await ann.ask('community/reviews/reviewRequest', id)).reviews.length
 const note = async (p, words) => { const f = p.getByRole('textbox', { name: /^Note at C/ }); await f.waitFor(); await button(p, 'All corners').click().catch(() => {}); await f.fill(words); await p.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click() }
 
+/** A lap of a recording, ready to be posted with these words. */
+const posting = async (b, words) => {
+  const p = await b.open('#/analyse'); await p.waitForLoadState('networkidle')
+  await p.locator('input[type=file]').first().setInputFiles(RECORDING)
+  // Seen before in this browser it opens at its page, and not with its first sheet.
+  const first = button(p, 'Open analysis'), share = p.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first(); await first.or(share).first().waitFor({ timeout: 60_000 }); if (await first.isVisible()) await first.click()
+  await share.click(); await p.getByRole('menuitem', { name: /^Post lap/ }).click(); await field(p, 'Caption').fill(words); return p
+}
+const post = async (p) => {
+  await p.bringToFront(); await button(p, /^(Next|Post)$/).click()
+  const called = p.getByLabel("Track's name"); if (await called.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await called.fill(`Tabs ${salt}`); await called.press('Enter') }
+  await until(async () => !(await field(p, 'Caption').isVisible())); await wait(1500)   // nothing is to come: the other tab has heard of it
+}
+
 const CASES = {
   'a review, closed once it is taken': async () => {
     const b = await browserOf(), id = await review(), p = await b.open(`#/review/${id}`)
@@ -145,6 +159,24 @@ const CASES = {
     if (!(await until(async () => !!(await its()), 12_000))) return 'it is not there'
     await until(async () => (await its()).items.length > 0, 4000); const c = await its(); return (c.items?.length ?? c.count) ? '' : `it is there without the lap: ${JSON.stringify(c).slice(0, 160)}`
   },
+  'who sees a collection with a lap of one\'s own in it, closed before it leaves': async () => {
+    const own = await ann.ask('social/share', { track: { name: `Once ${salt}` }, lapTimeS: given.lapTimeS, trace: given.trace, vehicleClass: 'Senior', conditions: 'Dry', caption: '', visibility: 'private' }), c = await ann.ask('community/collections/putCollection', { key: `once-own-${salt}`, title: 'Shown', about: '', visibility: 'public', lap: own.id }), b = await browserOf(), p = await b.open(`#/collection/${c.id}`)
+    await button(p, /Edit/).click(); await field(p, 'About').waitFor(); const only = p.getByRole('dialog').getByRole('radio', { name: 'Only me' }).or(p.getByRole('dialog').getByRole('button', { name: 'Only me' })).first(); await only.click()
+    await closed(p, 'community/collections/putCollection', () => button(p, 'Save').click(), false)
+    const q = await b.open('#/me'); return await until(() => q.locator('.off-unsent').getByText('Collection').isVisible(), 8000) ? '' : 'it is still public, and nothing says so'
+  },
+  'the notes alone of a comparison changed, closed before it leaves': async () => {
+    const x = await ann.ask('community/analyses/postAnalysis', { key: `once-an-${salt}`, a: hers.id, b: his.id, title: 'Noted', text: '', notes: [{ atM: 200, text: 'Early here' }], visibility: 'public' }), b = await browserOf(), p = await b.open(`#/analysis/new?edit=${x.id}`)
+    await p.locator('.an-notes textarea').first().fill('Later here, by a kart'); await closed(p, 'community/analyses/editAnalysis', () => p.getByRole('button', { name: 'Save', exact: true }).last().click(), false)
+    const q = await b.open('#/me'); if (!(await until(() => q.locator('.off-unsent').getByText('Later here, by a kart').isVisible(), 8000))) return 'it is not there, and nothing says so'
+    // Gone with the way back it is no less unread: it is the only copy.
+    await q.evaluate(() => { location.hash = '#/clubs' }); await until(async () => !(await q.locator('.off-unsent').count())); await q.reload()
+    return await until(() => q.locator('.off-unsent').getByText('Later here, by a kart').isVisible(), 8000) ? '' : 'one press elsewhere, and its words are gone'
+  },
+  'what stands there and cannot be read holds up nothing': async () => {
+    const b = await browserOf(), id = (await ann.ask('social/me')).id, p = await b.open('#/me', { f: (id) => { if (sessionStorage.getItem('put')) return; sessionStorage.setItem('put', '1'); localStorage.setItem('pacer.online.due.a', 'null'); localStorage.setItem('pacer.online.due.b', JSON.stringify({ who: id, path: 'social/like', at: Date.now() - 1e8 })); localStorage.setItem('pacer.online.due.c', '{'); localStorage.setItem('pacer.online.due.d', JSON.stringify({ who: id, path: 'community/places/commentAt', body: '{', at: Date.now() })) }, x: id })
+    return await until(() => button(p, 'Edit profile').isVisible(), 8000) && await until(() => noDue(p), 8000) ? '' : 'the page does not come, or they stay'
+  },
   'an old Public over a newer Only me': async () => {
     const c = await ann.ask('community/collections/putCollection', { key: `once-col-${salt}`, title: 'Mine', about: '', visibility: 'private' }), b = await browserOf(), p = await b.open(`#/collection/${c.id}`)
     await button(p, /Edit/).click(); await field(p, 'About').waitFor(); await p.getByRole('dialog').getByRole('radio', { name: 'Public' }).or(p.getByRole('dialog').getByRole('button', { name: 'Public' })).first().click()
@@ -163,16 +195,13 @@ const CASES = {
     const k = await has(); return k === 1 ? '' : `it is there ${k} times`
   },
   'a lap posted in two tabs': async () => {
-    const b = await browserOf(), ready = async () => {
-      const p = await b.open('#/analyse'); await p.waitForLoadState('networkidle')
-      await p.locator('input[type=file]').first().setInputFiles(RECORDING)
-      // Seen before in this browser it opens at its page, and not with its first sheet.
-      const first = button(p, 'Open analysis'), share = p.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first(); await first.or(share).first().waitFor({ timeout: 60_000 }); if (await first.isVisible()) await first.click()
-      await share.click(); await p.getByRole('menuitem', { name: /^Post lap/ }).click(); await field(p, 'Caption').fill('Two tabs'); return p
-    }, one = await ready(), two = await ready()
-    for (const p of [one, two]) { await p.bringToFront(); if (p === two && !(await field(p, 'Caption').isVisible())) break; await button(p, /^(Next|Post)$/).click(); const called = p.getByLabel("Track's name"); if (await called.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await called.fill(`Tabs ${salt}`); await called.press('Enter') } await until(async () => !(await field(p, 'Caption').isVisible())); await wait(1500)   // nothing is to come: the other tab has heard of it
-    }
+    const b = await browserOf(), one = await posting(b, 'Two tabs'), two = await posting(b, 'Two tabs')
+    await post(one); if (await field(two, 'Caption').isVisible()) await post(two)
     const n = (await ann.ask('social/userLaps', me)).items.filter((x) => x.caption === 'Two tabs').length; return n === 1 ? '' : `it is there ${n} times`
+  },
+  'a lap posted in one tab, with other words in the second': async () => {
+    const b = await browserOf(), one = await posting(b, 'Short'), two = await posting(b, 'Mind the kerb on the way out'); await post(one)
+    return await field(two, 'Caption').isVisible() && await field(two, 'Caption').inputValue() === 'Mind the kerb on the way out' ? '' : 'the words of the second are gone'
   },
 }
 try {

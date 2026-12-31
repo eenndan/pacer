@@ -11,19 +11,22 @@ const ONCE = /^(social\/(seen|setMedia|signIn|signOut|importPost|removeAll)|comm
 export const again = (path: string): boolean => !ONCE.test(path)
 /** What says how a thing is to be from now on is right now, and may be wrong tomorrow: an old "Public" over a newer "Only me". Closed on the way, the page shows it as it was. */
 const NOW = /\/(set|update|edit|change|rename|close|putHighlight)[A-Za-z]*$/
-const isNow = (path: string, body: string): boolean => NOW.test(path) || (path.endsWith('/putCollection') && 'id' in ((JSON.parse(body) as { 0: object })[0]))
+const isNow = (path: string, body: string): boolean => NOW.test(path) || (path.endsWith('/putCollection') && /^\{"0":\{.*"id":/.test(body))
 /** Where such a change is seen again: it may have got there all the same, and then there is nothing to tell. A comment that is changed (social/Rewrite.tsx) and a review have a draft of their own, which says it. */
 const SEEN: Record<string, string> = { 'social/updateMe': 'social/me', 'social/setPrivacy': 'social/privacy', 'social/editPost': 'social/post', 'social/setVisibility': 'social/post', 'social/editClub': 'more/clubs/top', 'social/editChallenge': 'social/challenge', 'community/analyses/editAnalysis': 'community/analyses/analysis', 'community/collections/putCollection': 'community/collections/collectionOf' }
 async function isThere(path: string, body: string, ask: (path: string, body: string) => Promise<unknown>): Promise<boolean> {
   const at = SEEN[path], { 0: a, 1: b } = JSON.parse(body) as Record<string, unknown>
-  if (!at) return true
-  const is = (typeof a === 'object' ? a : typeof b === 'object' ? b : { visibility: b }) as Record<string, unknown>, id = typeof a === 'string' ? a : is.id, now = JSON.stringify(await ask(at, JSON.stringify(id ? { 0: id } : {})))
-  return Object.entries(is).every(([k, v]) => k === 'id' || !v || typeof v === 'object' || now.includes(`${JSON.stringify(k)}:${JSON.stringify(typeof v === 'string' ? v.trim() : v)}`))
+  if (!at) return !said(path, body).length || path.endsWith('/changeReview') || said(path, body).every(isHere)
+  const is = (typeof a === 'object' ? a : typeof b === 'object' ? b : { visibility: b }) as Record<string, unknown>, id = typeof a === 'string' ? a : is.id, now = await ask(at, JSON.stringify(id ? { 0: id } : {})) as Record<string, unknown> & { homeTrack?: { id: string }; track?: { id: string }; club?: { id: string } | null }
+  const of = (k: string): unknown => (k === 'trackId' ? now.track?.id : k === 'clubId' ? now.club?.id : k === 'homeTrackId' ? now.homeTrackId ?? now.homeTrack?.id : now[k]), same = (v: unknown, w: unknown): boolean => [v, w].map((x) => String(x ?? '').trim().toLowerCase()).every((x, _, all) => x === all[0]), notes = (v: unknown) => (v as { atM: number; text: string }[]).map((n) => `${n.atM} ${n.text.trim()}`).join('\n')
+  return Object.entries(is).every(([k, v]) => (k === 'id' || k === 'key' ? true : k === 'notes' ? notes(v) === notes(now.notes ?? []) : (typeof v === 'object' && v) || same(v, of(k))))
 }
+/** A field of this tab has them still, and shows them (social/draft.ts). */
+const isHere = (words: string): boolean => { try { return Object.keys(sessionStorage).some((k) => k.startsWith('pacer.words.') && sessionStorage.getItem(k)!.includes(words)) } catch { return false } }
 /** What somebody wrote, out of a question: to be had again where it does not get there (unsent.tsx). */
 const WORDS = /^(title|text|words|caption|name|about|bio|kart|summary|ask)$/, SAID = /\/(comment|editComment|say)\w*$/
 const wordsOf = (v: unknown, k = ''): string[] => (typeof v === 'string' ? (WORDS.test(k) && v.trim() ? [v.trim()] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([n, x]) => wordsOf(x, n)) : [])
-function said(path: string, body: string): string[] { const b = JSON.parse(body) as Record<string, unknown>; return [...(SAID.test(path) && typeof b[1] === 'string' ? [b[1]] : []), ...wordsOf(b)] }
+function said(path: string, body: string): string[] { let b: Record<string, unknown>; try { b = JSON.parse(body) as typeof b } catch { return [] } return [...(SAID.test(path) && typeof b[1] === 'string' ? [b[1]] : []), ...wordsOf(b)] }
 /** Asked for the second time it is not there: then the first was heard. */
 export const isGone = (path: string): boolean => /\/(delete|remove|drop|unsay|closeClub)[A-Za-z]*$/.test(path)
 
@@ -33,15 +36,21 @@ export interface Unsent extends Due { id: string }
 // Not under the names that swap.js turns over from one person to the next. In localStorage, for that is written before the page can go.
 const KEY = 'pacer.online.due.', LOCK = 'pacer-due:'
 const write = (id: string, d: Due | null): void => { try { if (d) localStorage.setItem(KEY + id, JSON.stringify(d)); else localStorage.removeItem(KEY + id) } catch { /* storage off or full: for as long as the page is open */ } }
+/** One that cannot be read is taken away: it held up the app as it began, and all that was to be sent. */
 function all(): [string, Due][] {
   try {
-    return Object.keys(localStorage).filter((k) => k.startsWith(KEY)).flatMap((k): [string, Due][] => { try { return [[k.slice(KEY.length), JSON.parse(localStorage.getItem(k)!) as Due]] } catch { return [] } }).sort((a, b) => a[1].at - b[1].at)
+    return Object.keys(localStorage).filter((k) => k.startsWith(KEY)).flatMap((k): [string, Due][] => {
+      const id = k.slice(KEY.length)
+      try { const d = JSON.parse(localStorage.getItem(k)!) as Due; if ([d.who, d.path, d.body].every((x) => typeof x === 'string') && Number.isFinite(d.at)) return [[id, d]] } catch { /* below */ }
+      write(id, null)
+      return []
+    }).sort((a, b) => a[1].at - b[1].at)
   } catch { return [] }
 }
 /** Its words alone are left: a lap that was shared is some hundred KB. */
 const no = (id: string, d: Due, why: string): void => write(id, { ...d, body: '', no: why, words: said(d.path, d.body).join('\n') })
 // Not sent a day after, and told of (SRV-101): it went without a word. One whose person never came back does not lie here for ever.
-for (const [id, d] of all()) { const old = Math.abs(Date.now() - d.at); if (old > OLD_MS * 60) write(id, null); else if (old > OLD_MS && !d.no) no(id, d, 'It was sent without a line, and Pacer was not opened for a day. It was not sent after that.') }
+for (const [id, d] of all()) { const old = Math.abs(Date.now() - d.at); if (old > OLD_MS * 60) write(id, null); else if (old > OLD_MS && !d.no && !isNow(d.path, d.body)) { if (said(d.path, d.body).length) no(id, d, 'Pacer was closed as this was being sent, and not opened for a day. It may be there all the same: look before you send it again.'); else write(id, null) } }
 export const unread = (): Unsent[] => { const me = who(); return all().flatMap(([id, d]) => (d.no && me && d.who === me ? [{ id, ...d }] : [])) }
 export const read = (them: readonly Unsent[]): void => { for (const { id } of them) write(id, null) }
 
@@ -97,7 +106,7 @@ export async function finish(ask: (path: string, body: string) => Promise<unknow
         // Another tab had it meanwhile; and none goes before the one of its kind that was pressed first.
         if (me !== who() || stays.has(d.path) || !localStorage.getItem(KEY + id)) return
         try {
-          if (isNow(d.path, d.body)) return (await isThere(d.path, d.body, ask)) ? write(id, null) : no(id, d, 'Pacer was closed as this was being saved, and it is not there.')
+          if (isNow(d.path, d.body)) return (await isThere(d.path, d.body, ask)) ? write(id, null) : no(id, d, `Pacer was closed as this was being saved, ${SEEN[d.path] ? 'and it is not there as you left it' : 'so it may not be there: have a look'}.`)
           done(d.path, await ask(d.path, d.body)); went(d.path, d.body) } catch (e) { if (missed(e)) return void stays.add(d.path); if (said(d.path, d.body).length) return no(id, d, (e as Error).message); done(d.path, null, e as Error) }
         write(id, null)
       }
