@@ -32,7 +32,7 @@ for (const [kind, phone] of (process.env.ONLY?.split(',').filter((k) => k !== 'b
   }
   const btn = (n) => page.getByRole('button', { name: n, exact: true }), shot = async (n) => { await page.locator('.steadier').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/${name}-${n}.png` }) }
   /** What is kept with the recording. */
-  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').get('~film'); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.byFilm, half: h.result && { stopped: !!h.result.stopped, n: h.result.curves.length } }) } } }))
+  const kept = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('pacer'); q.onsuccess = () => { const t = q.result.transaction(['sessions', 'cache']), a = t.objectStore('sessions').getAll(), h = t.objectStore('cache').getAll(IDBKeyRange.bound('~film', '~film!')); t.oncomplete = () => { q.result.close(); res({ film: a.result[0]?.byFilm, half: h.result[0] && { stopped: !!h.result[0].stopped, n: h.result[0].curves.length } }) } } }))
   /** SRV-56: the video stands at the lap's line, and what is on it, the head, the table and the clock speak of one lap: nobody picked another. */
   const one = async (what, picked = false) => {
     await page.waitForTimeout(picked ? 700 : 1200)
