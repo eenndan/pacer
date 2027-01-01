@@ -65,12 +65,12 @@ async function start(s: Session, half: Begun | null): Promise<void> {
   now = { s, id, way: { share: 0, leftS: NaN, waits: false }, half, stop: () => {} }
   say()
   try {
-    await keepHalf<Begun>({ of: id, refs: half?.refs ?? [], curves: half?.curves ?? [] })     // from now on a reload goes on
+    await keepHalf<Begun>(id, { of: id, refs: half?.refs ?? [], curves: half?.curves ?? [] })     // from now on a reload goes on
     const [{ film }, steady] = await Promise.all([import('../video/film'), unsettled(s) ? settle(s).then((ok) => (ok ? s.steady : undefined)) : s.steady !== undefined ? s.steady : import('./Sectors').then((m) => m.steadied(s))])
     if (!mine() || !now!.stop) return
     if (steady === undefined || gone(now!)) { now = null; return say() }
     const passes = passesOf(s, steady), all = passes.t.map((t) => interpAt(t, s.t, s.mediaT, { j: 0 })), has = filmedOf(s, all), some = <T,>(a: T[]): T[] => has.map((i) => a[i]!)
-    const job = film(s, files, { t: some(passes.t), stint: some(passes.stint), sigma: some(passes.sigma) }, id, half, (way) => { if (mine() && now!.stop) say({ way }) }, async (b) => { if (mine()) { now!.half = b; if (now!.stop) await keepHalf(b) } }, store.get().video?.[0]?.width)
+    const job = film(s, files, { t: some(passes.t), stint: some(passes.stint), sigma: some(passes.sigma) }, id, half, (way) => { if (mine() && now!.stop) say({ way }) }, async (b) => { if (mine()) { now!.half = b; if (now!.stop) await keepHalf(id, b) } }, store.get().video?.[0]?.width)
     say({ stop: job.stop })
     const { at, sure } = await job.done, off = offBy(s, at, sure), beside = off === null ? null : await import('./filmBeside')
     if (!mine() || gone(now!)) return
@@ -82,11 +82,11 @@ async function start(s: Session, half: Begun | null): Promise<void> {
     if (beside) { beside.shifted(s); if (Math.abs(off!) > 0.02) toast(`The video was off the laps by ${Math.abs(off!).toFixed(2)} s, and is lined up now`, { ms: 8000 }) }
     const kept = pick(s, viewOf(s, 'film')?.filmed ? 'film' : s.steadier ? 'steady' : null)
     say()
-    if (await kept) await keepHalf(null)      // in this order: a page closed in between has the one or the other. Not kept, for want of room: the half stays, and goes on from there
+    if (await kept) await keepHalf(id, null)      // in this order: a page closed in between has the one or the other. Not kept, for want of room: the half stays, and goes on from there
   } catch (e) {
     if (!mine() || !now!.stop) return   // stopped
     if (e instanceof Error && e.name === 'TooMuch') {
-      await keepHalf(null)
+      await keepHalf(id, null)
       const { minutes } = e as import('../video/film').TooMuch
       return say({ stop: null, way: null, half: null, failed: minutes ? `This device is too slow for this film: it would take about ${minutes} min. Nothing was started.` : 'This device can’t read a film this large. Nothing was started; a computer can.' })
     }
@@ -99,7 +99,7 @@ function stop(): void {
   if (!n?.stop) return
   const by = n.stop
   now = { ...n, stop: null, way: null, half: { ...(n.half ?? { of: n.id, refs: [], curves: [] }), stopped: true } }
-  by(); void keepHalf(now.half); say()
+  by(); void keepHalf(n.id, now.half); say()
 }
 
 /** By the codec's name alone: no worker for a question. */

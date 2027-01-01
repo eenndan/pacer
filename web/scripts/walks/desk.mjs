@@ -180,6 +180,36 @@ export default {
     await page.locator('.stats-table.corners tbody tr').nth(4).locator('td').nth(3).hover()   // the fourth figure is the spread, whose words are σ's
     await until(page, () => [...document.querySelectorAll('[role=tooltip]')].some((e) => !e.hidden && /σ counts every one/.test(e.textContent)), 'the spread has the words of another column')
   } },
+  /** Stopped, the film's clock is not that of the picture that is drawn: where it stood just at the next one's, the step to that was not made (SRV-103). Seen once in 40 stops; here it is made to stand there. */
+  'one-picture-on-where-the-clock-is': { as: MOUSE, walk: async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    const film = page.locator('.slot-video video'), stood = () => stands(page, () => { const v = document.querySelector('.slot-video video'); return v.paused && !v.seeking && v.readyState > 1 ? window.__drawn : null })
+    await film.waitFor({ state: 'attached' })
+    // What is drawn, what was asked for last, and a clock that can be told to stand elsewhere until the next is asked for.
+    await film.evaluate((v) => {
+      const f = (_, m) => { window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }, own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+      v.requestVideoFrameCallback(f)
+      Object.defineProperty(v, 'currentTime', { get: () => window.__clock ?? own.get.call(v), set: (t) => { window.__clock = undefined; window.__asked = t; own.set.call(v, t) } })
+      document.activeElement?.blur()
+    })
+    await page.keyboard.press('Space')
+    await until(page, () => window.__drawn !== undefined && !document.querySelector('.slot-video video').paused, 'the film does not run')
+    await page.keyboard.press('Space')
+    const by_one = async (key, by) => {
+      const was = await stood()
+      await page.keyboard.press(key)
+      await until(page, ([was, by]) => Math.abs(window.__drawn - was - by / 30) < 0.012, `${key}: the picture stays as it was`, [was, by])
+      await stood()
+      return page.evaluate(() => window.__asked)
+    }
+    const on_ = await by_one('Alt+Shift+ArrowRight', 1), back = await by_one('Alt+Shift+ArrowLeft', -1)
+    step('the clock stands where the next one is asked for')
+    await page.evaluate((t) => { window.__clock = t }, on_)
+    await by_one('Alt+Shift+ArrowRight', 1)
+    step('and where the one before is')
+    await page.evaluate((t) => { window.__clock = t }, back)
+    await by_one('Alt+Shift+ArrowLeft', -1)
+  } },
   /** Left out in the lap's own menu, it is out of the corners' tables, which say so, and is back by one press. */
   'desk-lap-left-out': { as: MOUSE, walk: async ({ page, go, on }) => {
     await go('#/analyse')
