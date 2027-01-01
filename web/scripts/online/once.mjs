@@ -57,6 +57,16 @@ const post = async (p) => {
   await until(async () => !(await field(p, 'Caption').isVisible())); await wait(1500)   // nothing is to come: the other tab has heard of it
 }
 
+/** One comparison, ready to be posted in two tabs: the second was doubled from the first. */
+const compared = async (title) => {
+  const b = await browserOf(), at = `#/analysis/new?a=${hers.id}&b=${his.id}`, one = await b.open(at)
+  await field(one, /title/i).fill(title)
+  const typed = await one.evaluate(() => JSON.stringify(sessionStorage)), two = await b.open(at, { f: (s) => { if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s))) sessionStorage.setItem(k, v) }, x: typed })
+  if (!(await until(async () => (await field(two, /title/i).inputValue()) === title))) throw new Error('the second tab has not its words')
+  return [b, one, two]
+}
+const postIt = async (p) => { await p.bringToFront(); await p.getByRole('button', { name: 'Post', exact: true }).last().click() }, those = async (title) => (await ann.ask('community/analyses/analyses', { handle: me })).items.filter((x) => x.title === title).length
+
 const CASES = {
   'a review, closed once it is taken': async () => {
     const b = await browserOf(), id = await review(), p = await b.open(`#/review/${id}`)
@@ -219,6 +229,22 @@ const CASES = {
     await press(one); await until(async () => held.length === 1); await press(two); await wait(1000)
     await held[0].fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'invalid', message: 'Not now.' } }) })
     const n = async () => (await ann.ask('social/userLaps', me)).items.filter((x) => x.caption === 'Second goes').length; await until(async () => (await n()) === 1); return (await n()) === 1 ? '' : `it is there ${await n()} times`
+  },
+  'a comparison posted in the second tab while the first still sends it': async () => {
+    const [b, one, two] = await compared('Both at once'), held = []
+    await b.c.route('**/api/community/analyses/postAnalysis', async (r) => { held.push(r); if (held.length > 1) await r.continue() })
+    await postIt(one); if (!(await until(async () => held.length === 1))) return 'the first sends nothing'
+    await postIt(two); await wait(3000)   // nothing is to come: the same from the second
+    const n = held.length; await held[0].continue()
+    const at = await Promise.all([one, two].map((p) => p.waitForURL(/#\/analysis\/an-/).then(() => new URL(p.url()).hash, () => 'nowhere'))); await wait(1500)
+    const k = await those('Both at once'); return n === 1 && k === 1 && at[0] === at[1] ? '' : `sent ${n} times, there ${k} times, the tabs at ${at.join(' and ')}`
+  },
+  'a comparison the first tab could not send goes from the second': async () => {
+    const [b, one, two] = await compared('The second goes'), held = []
+    await b.c.route('**/api/community/analyses/postAnalysis', async (r) => { held.push(r); if (held.length > 1) await r.continue() })
+    await postIt(one); await until(async () => held.length === 1); await postIt(two); await wait(1000)
+    await held[0].fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'invalid', message: 'Not now.' } }) })
+    await until(async () => (await those('The second goes')) === 1); const k = await those('The second goes'); return k === 1 ? '' : `it is there ${k} times`
   },
   'a lap posted in one tab, with other words in the second': async () => {
     const b = await browserOf(), one = await posting(b, 'Short'), two = await posting(b, 'Mind the kerb on the way out'); await post(one)
