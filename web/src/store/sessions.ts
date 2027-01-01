@@ -348,7 +348,7 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
     const was = homeOf(all, session.key, refsOf(chapters))
     if (!was) return []
     is = { id: was.id, date: was.date }
-    const now = laid(session, filmSince({ film: session.raw.logger?.film, chapters: refs }, was))
+    const now = laid(session, filmSince({ film: session.raw?.logger?.film, chapters: refs }, was))
     // WEB-172: of some chapters alone, the lines and laps are not the fuller recording's.
     return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ((c.session.rules ?? 0) > (session.rules ?? 0) ? c : only && isOther(session, was) ? { ...c, session: { ...c.session, ...only } } : { ...c, due: undefined, session: now })] }]   // SRV-100: read again in another tab meanwhile
   })
