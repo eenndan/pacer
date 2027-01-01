@@ -60,7 +60,7 @@ export interface RawTelemetry {
      *  laps its own timer had. */
     at?: number; derived?: true; own?: import('./analysis/ownLaps').OwnLaps
     /** A film beside it (analysis/beside.ts): where its first picture lies on the log's clock, s, and who said so. The chapter tables are then the film's. */
-    film?: { at: number; by: 'hand' | 'clocks'; /** SRV-56: the crossing of the line that the hand set it by, s of the log: until the film's own crossings have put it right. */ mark?: number } }
+    film?: { at: number; by: 'hand' | 'clocks'; /** SRV-56: the crossing of the line that the hand set it by, s of the log: until the film's own crossings have put it right. */ mark?: number; /** SRV-103: when it was put there by hand, ms: of two tabs the later one counts. */ on?: number } }
 }
 
 export interface Lap {

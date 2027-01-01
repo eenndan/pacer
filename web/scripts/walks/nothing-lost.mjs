@@ -1,6 +1,10 @@
 // What a driver did to their own recording, and then left, had it open twice, or had no room (SRV-103): each of these was gone without a word. Loaded by ../smoke.mjs.
 
-import { expect, RECORDING, until } from '../smoke-kit.mjs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, RECORDING, until, web } from '../smoke-kit.mjs'
 
 const rows = (p, db, store) => p.evaluate(([db, store]) => new Promise((ok) => { const q = indexedDB.open(db); q.onsuccess = () => { const r = q.result.transaction(store).objectStore(store).getAll(); r.onsuccess = () => { q.result.close(); ok(r.result) } } }), [db, store])
 const come = async (f, ok, ms = 15_000) => { let v; for (const end = Date.now() + ms; !ok(v = await f()) && Date.now() < end;) await new Promise((r) => setTimeout(r, 60)); return v }
@@ -118,5 +122,79 @@ export default {
     await c.getByRole('menuitem', { name: /leave it out/ }).click()
     await c.getByText('no room for that change').waitFor()
     await c.close()
+  },
+  // What is known of a film so far was in one place for all recordings: the second one read took it from the first, and the end of either took it from both. The reading itself is held here, so that it is never at its end by chance.
+  'two-films-read-at-once': async ({ page, ctx, go, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-two-films-')), film = join(dir, 'helmet.mp4'), logs = ['friday.vbo', 'saturday.vbo'].map((n) => join(dir, n))
+    const silent = () => { window.Worker = class extends Worker { constructor(u, o) { super(u, o); if (o?.name === 'film') this.postMessage = () => {} } } }
+    const open = async (p, log) => {
+      await p.goto('about:blank'); await p.goto(url); await p.locator('#file').setInputFiles([log, film])
+      const first = p.getByRole('button', { name: 'Open analysis' }), grid = p.getByRole('grid', { name: 'Laps' })
+      await first.or(grid).first().waitFor({ timeout: 40_000 }); if (await first.count()) await first.click()
+      await grid.waitFor()
+      const more = p.getByRole('button', { name: 'More tools', exact: true }).filter({ visible: true }), go = at(p, 'Start').or(at(p, 'Go on')).or(at(p, 'Stop'))
+      await more.or(go).first().waitFor(); if (await more.count()) await more.click()
+      await go.first().waitFor()
+    }, at = (p, name) => p.locator('.film-go').getByRole('button', { name, exact: true })
+    await go('#/analyse')
+    const url = page.url().replace(/#.*/, '#/analyse')
+    try {
+      for (const f of [film, ...logs]) execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), f], { stdio: 'pipe' })
+      await page.addInitScript(silent)
+      step('the first is read, and stopped')
+      await open(page, logs[0]); await at(page, 'Start').click(); await at(page, 'Stop').click(); await at(page, 'Go on').waitFor()
+      step('another is read in a second tab')
+      const two = await ctx.newPage(); await two.addInitScript(silent)
+      await open(two, logs[1]); await at(two, 'Start').click(); await at(two, 'Stop').click(); await at(two, 'Go on').waitFor()
+      step('the first one goes on from where it was')
+      await open(page, logs[0])
+      expect(await at(page, 'Go on').count(), 'the first film has to be read from the start again')
+      step('and so does the second')
+      await open(two, logs[1])
+      expect(await at(two, 'Go on').count(), 'the second film has to be read from the start again')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
+  // Where a film lies on another logger's laps, found by hand: it was written with the whole recording, some tenths of a second later, and any other tab's next write laid it back.
+  'film-lined-up-and-left': async ({ page, ctx, go, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-lined-')), film = join(dir, 'helmet.mp4'), log = join(dir, 'friday.vbo')
+    const open = async (p) => {
+      await p.goto('about:blank'); await p.goto(url); await p.locator('#file').setInputFiles([log, film])
+      const first = p.getByRole('button', { name: 'Open analysis' }), grid = p.getByRole('grid', { name: 'Laps' })
+      await first.or(grid).first().waitFor({ timeout: 40_000 }); if (await first.count()) await first.click()
+      await p.locator('.slot-video video').waitFor({ state: 'attached' })
+    }
+    const places = async (p) => [(await rec(p)).film?.at, (await cached(p))?.raw.logger?.film?.at].map((v) => Math.round(v)), press = (p) => p.getByRole('button', { name: /^(Check the line-up|Line up)$/ }).first().click()
+    /** By so many seconds. Its place, and the press itself is made in the page: what is closed after it has had no time. */
+    const line = async (p, by) => {
+      await press(p)
+      const sheet = p.getByRole('dialog', { name: 'Line up the video' }), bar = sheet.getByRole('slider', { name: 'Moment in the video' })
+      await until(p, () => Number(document.querySelector('.lu-bar')?.value) > 60, 'the sheet does not go to where the moment should be')
+      await bar.fill(String(Math.round(Number(await bar.inputValue())) - by))
+      return sheet.getByRole('button', { name: 'This is the moment' })
+    }
+    await go('#/analyse')
+    const url = page.url().replace(/#.*/, '#/analyse')
+    try {
+      for (const f of [film, log]) execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), f], { stdio: 'pipe' })
+      await open(page)
+      const [was] = await come(() => places(page), ([a, b]) => Number.isFinite(a) && a === b)
+      step('lined up, and gone')
+      await (await line(page, 50)).evaluate((b) => { b.click(); location.href = 'about:blank' })
+      await page.waitForURL('about:blank')
+      const two = await ctx.newPage(); await open(two)
+      const is = await come(() => places(two), ([a, b]) => a === b && Math.abs(a - was - 50) < 2, 8000)
+      expect(Math.abs(is[0] - was - 50) < 2, `the film lay at ${was} s, was put 50 s on, and lies at ${is}`)
+      step('lined up while another tab has it open, which then keeps something of its own')
+      await open(page)
+      await (await line(page, 50)).click()
+      const now = await come(() => places(page), ([a, b]) => a === b && Math.abs(a - was - 100) < 2)
+      expect(Math.abs(now[0] - was - 100) < 2, `the film does not go to ${was + 100} s: ${now}`)
+      await two.bringToFront()
+      await two.locator('#lap2').getByRole('button', { name: /more$/ }).click()
+      await two.getByRole('menuitem', { name: /leave it out/ }).click()
+      await come(async () => (await rec(two)).out?.length, (n) => n === 1)
+      const then = await places(two)
+      expect(then.every((v) => v === now[0]), `put at ${now[0]} s by hand, it lies at ${then} after another tab left a lap out`)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   },
 }

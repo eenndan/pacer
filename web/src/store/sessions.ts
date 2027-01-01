@@ -7,6 +7,7 @@
 
 import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
+import { laid } from '../analysis/beside'
 import { type FilmTimes, filmOf } from '../analysis/filmLaps'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
@@ -87,7 +88,7 @@ export interface SessionRecord {
   /** WEB-127: the user's own name for it; absent: the files'. */
   title?: string
   /** SRV-41: where the film beside another logger's file lies on its clock; the files after the first are that film's. */
-  film?: { at: number; by: 'hand' | 'clocks'; mark?: number }
+  film?: { at: number; by: 'hand' | 'clocks'; mark?: number; on?: number }
   /** WEB-172: what the driver wrote down of the day (analysis/diary.ts). Private, as the marks are. */
   diary?: import('../analysis/diary').Diary
   /** SRV-100: who drove it, where that was somebody else: it counts for none of one's own bests, days and next steps. Private, as the diary is. */
@@ -178,7 +179,7 @@ export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due |
  *  cutting the laps, the page closed before they came.
  *  SRV-100: `alone`: there are no files to scan, so km/h have to do. */
 export const loadCached = (id: string, alone = false): Promise<CachedSession | undefined> =>
-  settleLines().then(() => Date.now()).then((now) => Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c && readAt.set(c.session, now), c?.session.track.name && r?.track && (c.session.track.name = r.track), (c?.due || (c?.session.sectorLines?.length && c.session.stats && !c.session.stats.lapS)) && untimed.add(c.session), c)), () => undefined))
+  settleFilms().then(settleLines).then(() => Date.now()).then((now) => Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && !alone && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : (c && readAt.set(c.session, now), c?.session.track.name && r?.track && (c.session.track.name = r.track), (c?.due || (c?.session.sectorLines?.length && c.session.stats && !c.session.stats.lapS)) && untimed.add(c.session), c)), () => undefined))
 
 export function setCount(n: number): void {
   try {
@@ -255,7 +256,7 @@ export async function remember(
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
     const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(session.out ?? wholeOut(prev) ? { out: session.out ?? wholeOut(prev) } : {}), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.driver ? { driver: prev.driver } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}), ...(prev?.linesAt ? { linesAt: prev.linesAt } : {}),
+    return kept = { ...r, ...(filmSince(r, prev) ? { film: prev!.film } : {}), ...laps, track: r.track ?? prev?.track ?? null, first: prev ? prev.first : r.first, ...(prev?.at ? { at: prev.at } : {}), ...linesOver(session, prev), ...(session.out ?? wholeOut(prev) ? { out: session.out ?? wholeOut(prev) } : {}), ...(lineMode ? { lineMode } : {}), ...(steadier ? { steadier } : {}), ...(byFilm ? { byFilm } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.driver ? { driver: prev.driver } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}), ...(prev?.linesAt ? { linesAt: prev.linesAt } : {}),
       ...(prev?.asked ? { asked: prev.asked } : {}), ...(prev && (prev.stale || (r.rules ?? 0) > (prev.rules ?? 0)) ? { stale: 1 as const } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
@@ -277,7 +278,7 @@ export async function remember(
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
   for (;;) {
     try {
-      await change(both, [['sessions', null]], (all: SessionRecord[]) => into(all, rec, [{ store: 'cache', put: cache }, ...uncache(all.filter((r) => !partOf(r, rec)), MAX_CACHED - 1, id)]))
+      await change(both, [['sessions', null]], (all: SessionRecord[]) => into(all, rec, [{ store: 'cache', put: { ...cache, session: laid(session, filmSince(rec, all.find((r) => r.id === id))) } }, ...uncache(all.filter((r) => !partOf(r, rec)), MAX_CACHED - 1, id)]))
       break
     } catch (e) {
       // WEB-127: over quota, the oldest kept Session makes room, and the next, until this one fits. In a transaction of its own:
@@ -304,6 +305,7 @@ export async function remember(
       }
     }
   }
+  releaseFilm(id, kept.film?.on ?? 0)
   setCount((await listSessions()).length)
   if (typeof window !== 'undefined') dispatchEvent(new Event('pacer-kept'))   // the library may be open already
   return kept
@@ -331,8 +333,8 @@ export const unmix = (key: string, own: ChapterFile[], all: ChapterFile[]): Prom
 }).catch((e) => console.warn('[recent] not taken apart:', e))
 
 /** SRV-41: the film beside a log was taken off: without this its record, which has more files than the log alone, would stay as it was. */
-export const dropFilm = (key: string, log: ChapterFile): Promise<void> => change(['sessions'], [['sessions', null]], (all: SessionRecord[]) =>
-  all.filter((r) => r.id === sessionId(key, log.file) && r.film).map(({ film: _, ...r }): Write => ({ store: 'sessions', put: { ...r, chapters: r.chapters.slice(0, 1) } })))
+export const dropFilm = (key: string, log: ChapterFile): Promise<void> => (releaseFilm(sessionId(key, log.file)), change(['sessions'], [['sessions', null]], (all: SessionRecord[]) =>
+  all.filter((r) => r.id === sessionId(key, log.file) && r.film).map(({ film: _, ...r }): Write => ({ store: 'sessions', put: { ...r, chapters: r.chapters.slice(0, 1) } }))))
 
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
@@ -341,12 +343,14 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
   const first = chapters[0]?.file
   if (!first) return
   let is: { id: string; date: number } = { id: sessionId(session.key, first), date: first.lastModified }
+  const refs = refsOf(chapters)
   await change(['sessions', 'cache'], [['sessions', null]], (all: SessionRecord[]) => {
     const was = homeOf(all, session.key, refsOf(chapters))
     if (!was) return []
     is = { id: was.id, date: was.date }
+    const now = laid(session, filmSince({ film: session.raw.logger?.film, chapters: refs }, was))
     // WEB-172: of some chapters alone, the lines and laps are not the fuller recording's.
-    return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ((c.session.rules ?? 0) > (session.rules ?? 0) ? c : only && isOther(session, was) ? { ...c, session: { ...c.session, ...only } } : { ...c, due: undefined, session })] }]   // SRV-100: read again in another tab meanwhile
+    return was.chapters.length > wholeOf(chapters).length ? [] : [{ store: 'sessions', put: { ...was, ...set(was) } }, { store: 'cache', edit: [was.id, (c: CachedSession) => ((c.session.rules ?? 0) > (session.rules ?? 0) ? c : only && isOther(session, was) ? { ...c, session: { ...c.session, ...only } } : { ...c, due: undefined, session: now })] }]   // SRV-100: read again in another tab meanwhile
   })
   return is
 }
@@ -389,6 +393,32 @@ export async function heldLines(session: Session, chapters: ChapterFile[]): Prom
   if (!d || d.n !== refs.length || `${d.frame}` !== `${frameOf(session)}`) return null
   if ((rec?.linesAt ?? 0) >= d.at) { hold(id, null); return null }
   return { start: d.cut?.start, sectors: d.lines, out: d.cut?.out, went: !!d.cut?.went }
+}
+/** SRV-103: where a film lies on a logger's laps, put there by hand: here from the press on, for it was written with the whole recording, in a moment. By record, with the files it is of. */
+const LAID = 'pacer.film'
+type Laid = Pick<SessionRecord, 'film'> & { of: string }
+const filesOf = (all: readonly ChapterRef[]): string => JSON.stringify(all.map((c) => [c.name, c.size]))
+const heldFilms = (): Record<string, Laid> => { try { return JSON.parse(localStorage.getItem(LAID) ?? '{}') as Record<string, Laid> } catch { return {} } }
+const setFilms = (all: [string, Laid][]): void => { try { if (all.length) localStorage.setItem(LAID, JSON.stringify(Object.fromEntries(all.slice(-20)))); else localStorage.removeItem(LAID) } catch { /* off or full: the record has it in a moment */ } }
+export function holdFilm(s: Session, chapters: ChapterFile[]): void {
+  const refs = refsOf(wholeOf(chapters)), id = refs[0] && sessionId(s.key, refs[0])
+  if (id) setFilms([...Object.entries(heldFilms()).filter(([k]) => k !== id), [id, { film: s.raw.logger?.film, of: filesOf(refs) }]])
+}
+/** `on`: what is in the record now; a later one stays. */
+const releaseFilm = (id: string, on = Infinity): void => { const all = Object.entries(heldFilms()), rest = all.filter(([k, h]) => k !== id || (h.film?.on ?? 0) > on); if (rest.length < all.length) setFilms(rest) }
+/** That of these files, where the record does not have it. */
+export const heldFilm = (key: string, refs: ChapterRef[]): SessionRecord['film'] => { const h = heldFilms()[sessionId(key, refs[0]!)]; return h?.of === filesOf(refs) ? h.film : undefined }
+/** The place the record has, where it is of the same files and was put there later than this one. */
+const filmSince = (is: Pick<SessionRecord, 'film' | 'chapters'>, was?: SessionRecord): SessionRecord['film'] => (was?.film?.on && is.film && was.film.on > (is.film.on ?? 0) && filesOf(is.chapters) === filesOf(was.chapters) ? was.film : undefined)
+/** What a page that went left there. With other files in the record (it had no film yet) it waits for the film to be brought again. */
+async function settleFilms(): Promise<void> {
+  const all = Object.entries(heldFilms()), there: [string, number][] = []
+  if (all.length) await change(['sessions', 'cache'], [['sessions', null]], (recs: SessionRecord[]) => all.flatMap(([id, h]): Write[] => {
+    const was = recs.find((r) => r.id === id)
+    if (!was?.film || h.of !== filesOf(was.chapters)) return []
+    there.push([id, h.film?.on ?? 0])
+    return (was.film.on ?? 0) >= (h.film?.on ?? 0) ? [] : [{ store: 'sessions', put: { ...was, film: h.film } }, { store: 'cache', edit: [id, (c: CachedSession): CachedSession => ({ ...c, session: laid(c.session, h.film) })] }]
+  })).then(() => there.forEach(([id, on]) => releaseFilm(id, on)), (e) => console.warn('[film] its place was not taken over:', e))
 }
 /** What a page that went left there, into the record and the kept Session, which is timed by them when it is opened. */
 async function settleLines(): Promise<void> {
@@ -519,8 +549,11 @@ export async function storedFilm(session: Session, chapters: ChapterFile[]): Pro
   const first = wholeOf(chapters)[0]?.file, film = first && (await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined))?.byFilm
   return film?.of === filmOf(session) ? film : undefined
 }
-/** The film that is being read, or was stopped: one at a time, in a row of its own that goes when it is done. No picture is in it. */
-const HALF = '~film'
+/** The films that are being read, or were stopped, each in a row of its own that goes when it is done; the last few, for a start line that was moved leaves one behind. No picture is in them.
+ *  SRV-103: it was one row for all (`~film`, still read): two tabs took it from each other, and the end of one took the other's. */
+const HALF = '~film', MOST_HALVES = 4, halves = (): IDBKeyRange => IDBKeyRange.bound(HALF, `${HALF}!`)
 export const filmId = (s: Session, chapters: ChapterFile[]): string => `${wholeOf(chapters)[0] ? sessionId(s.key, wholeOf(chapters)[0]!.file) : s.key} ${filmOf(s)}`
-export const keepHalf = <T extends { of: string }>(half: T | null): Promise<void> => change(['cache'], [], () => [half ? { store: 'cache', put: { ...half, id: HALF } } : { store: 'cache', del: HALF }]).catch(() => {})
-export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => { const h = await get<T>('cache', HALF).catch(() => undefined); return h?.of === of ? h : null }
+export const keepHalf = <T extends { of: string }>(of: string, half: T | null): Promise<void> => change(['cache'], [['cache', halves()]], (was: { id: string; of: string; at?: number }[]) => [
+  ...was.filter((h) => h.of !== of).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(MOST_HALVES - 1).concat(was.filter((h) => h.of === of)).map((h): Write => ({ store: 'cache', del: h.id })),
+  ...(half ? [{ store: 'cache' as const, put: { ...half, id: `${HALF} ${of}`, at: Date.now() } }] : [])]).catch(() => {})
+export const halfOf = async <T extends { of: string }>(of: string): Promise<T | null> => (await getAll<T>('cache', halves()).catch(() => [])).find((h) => h.of === of) ?? null
