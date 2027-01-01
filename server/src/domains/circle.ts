@@ -142,6 +142,8 @@ async function since(c: Ctx, cursor: unknown, of?: unknown): Promise<{ records: 
 }
 
 /** What was never here is not noted as taken away: such notes take no room, and there would be no end to them. The later of two wins, by when it was written; a clock that runs ahead is held to now. All of them, or none when there is no room. */
+/** So many that were not answered are looked at: the last ones. */
+const SENT_MOST = 4
 const put = (c: Ctx, all: unknown, of?: unknown): Promise<void> => laidIn(c, all, of, 0)
 async function laidIn(c: Ctx, all: unknown, of: unknown, turn: number): Promise<void> {
   const { id } = whose(c, of)
@@ -161,12 +163,12 @@ async function laidIn(c: Ctx, all: unknown, of: unknown, turn: number): Promise<
   const lists = [...rows.values()].filter((r) => LISTS[r.c] && all.find((x: Partial<KeptRecord> | null) => x?.c === r.c && x.id === r.id && x.was !== undefined))
   const stood = new Map<object, string | null>()
   if (lists.length) for (const now of await c.all<{ c: string; id: string; v: string | null; at: number }>(sql`SELECT k.c, k.id, k.v, k.at FROM json_each(${JSON.stringify(lists.map((r) => [r.c, r.id]))}) j JOIN kept k ON k.user_id = ${id} AND k.c = j.value ->> 0 AND k.id = j.value ->> 1`)) {
-    const r = rows.get(`${now.c} ${now.id}`)!, first = (all as Partial<KeptRecord>[]).find((x) => x.c === r.c && x.id === r.id && x.was !== undefined)!.was as Record<string, unknown> | null, part = LISTS[r.c]!
+    const r = rows.get(`${now.c} ${now.id}`)!, q = (all as Partial<KeptRecord>[]).find((x) => x.c === r.c && x.id === r.id && x.was !== undefined)!, first = q.was as Record<string, unknown> | null, sent = (Array.isArray(q.sent) ? q.sent.slice(-SENT_MOST) : []) as (Record<string, unknown> | null)[], part = LISTS[r.c]!
     const [mine, there] = [r.v, now.v].map((v) => (v === null ? null : JSON.parse(v) as Record<string, unknown>)) as [Record<string, unknown> | null, Record<string, unknown> | null]
     stood.set(r, now.v)
     // Made from what stands here, whatever the clock of that device says: it was put aside as the older one.
-    if (alike(there, first) || alike(there, mine)) { r.at = Math.max(r.at, now.at + 1); continue }
-    const of = (o: Record<string, unknown> | null): unknown[] => { const l = o?.[part]; return Array.isArray(l) ? l : [] }, all_ = joined(of(first), of(mine), of(there), (x) => (x && typeof x === 'object' ? String((x as { id?: unknown }).id) : String(x))), list = part === 'corners' ? once(all_ as Parameters<typeof once>[0]) : all_
+    if ([first, mine, ...sent].some((x) => alike(there, x))) { r.at = Math.max(r.at, now.at + 1); continue }
+    const of = (o: Record<string, unknown> | null): unknown[] => { const l = o?.[part]; return Array.isArray(l) ? l : [] }, all_ = joined(of(first), of(mine), of(there), (x) => (x && typeof x === 'object' ? String((x as { id?: unknown }).id) : String(x)), sent.map(of)), list = part === 'corners' ? once(all_ as Parameters<typeof once>[0]) : all_
     r.v = list.length || part === 'off' ? JSON.stringify({ ...(mine && (!there || r.at > now.at) ? mine : there ?? mine), [part]: list }) : null
     if (r.v !== null && size(r.v) > RECORD_MOST) throw no('That is too large to be kept.')
     r.at = Math.max(c.now, now.at + 1)

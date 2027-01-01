@@ -82,7 +82,7 @@ export type Beside = (c: string, ids: readonly string[], was?: Kept | null) => D
 const along = (s: IDBObjectStore, all: Dump = []): void => { for (const { c, v } of all) {
   if (!('was' in v)) { s.put({ c, id: v.id, v } satisfies Row); continue }
   const q = s.get([c, v.id])
-  q.onsuccess = () => { const had = (q.result as Row | undefined)?.v as { was?: unknown } | undefined, { was, ...more } = v as Kept & { was?: unknown }; s.put({ c, id: v.id, v: had ? { ...more, ...(had.was === undefined ? {} : { was: had.was }) } : { ...more, was } } as Row) }
+  q.onsuccess = () => { const had = (q.result as Row | undefined)?.v as { was?: unknown; sent?: unknown } | undefined, { was, ...more } = v as Kept & { was?: unknown }; s.put({ c, id: v.id, v: had ? { ...more, ...(had.was === undefined ? {} : { was: had.was }), ...(had.sent === undefined ? {} : { sent: had.sent }) } : { ...more, was } } as Row) }
 } }
 export function collection<T extends Kept>(name: string, beside?: Beside): Collection<T> {
   return {
