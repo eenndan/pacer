@@ -7,10 +7,12 @@ const shots = process.argv[2], run = Math.random().toString(36).slice(2, 8), h =
 let bad = 0, n = 0
 const ok = (what, is, more = '') => { if (!is) bad++; console.log(`${is ? 'ok  ' : 'FAIL'} ${what}${is || !more ? '' : `: ${more}`}`) }
 const at = `${BASE}/cdn-cgi/local/explorer/api/d1/database`, uuid = (await (await fetch(at)).json()).result[0].uuid, db = async (sql) => { const a = await (await fetch(`${at}/${uuid}/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql }) })).json(); if (!a.success) throw new Error(a.errors[0].message) }
-const share = async (w, s, track, ago = 0) => { const f = s / g.trace.t.at(-1), speed = g.trace.speed.map((v) => v / f), l = await w.ask('social/share', { track, lapTimeS: s, trace: { ...g.trace, t: g.trace.t.map((t, i, a) => (i === a.length - 1 ? s : Math.round(t * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }, vehicleClass: 'Rental', conditions: 'Dry', caption: '', visibility: 'public' }); if (ago) await db(`UPDATE laps SET created_at = ${Date.now() - ago * 864e5} WHERE id = '${l.id}'`); return l }
+// On the first days of a year there are no days of this year to be held against each other (red on 1 January 2027): then these laps lie a few days ahead.
+const gone = Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 1)) / 864e5), lead = Math.max(0, 4 - gone)
+const share = async (w, s, track, ago = 0) => { const f = s / g.trace.t.at(-1), speed = g.trace.speed.map((v) => v / f), l = await w.ask('social/share', { track, lapTimeS: s, trace: { ...g.trace, t: g.trace.t.map((t, i, a) => (i === a.length - 1 ? s : Math.round(t * f * 1000) / 1000)), speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }, vehicleClass: 'Rental', conditions: 'Dry', caption: '', visibility: 'public' }); if (ago) await db(`UPDATE laps SET created_at = ${Date.now() + (lead - ago) * 864e5} WHERE id = '${l.id}'`); return l }
 await Promise.all([[ruth, 'ruth', 'Ruth'], [hana, 'hana', 'Hana'], [milo, 'milo', 'Milo'], [jon, 'jon', 'Jon']].map(([w, k, name]) => w.ask('social/updateMe', { handle: h(k), name: `${name} ${run}`, bio: '' })))
 // The year begins on another day for each run: what is held against it lies in the last days that are of this year.
-const span = Math.min(20, Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 1)) / 864e5) - 1)
+const span = Math.min(20, gone + lead - 1)
 const one = await share(hana, 45.9, { name: `Loop ${run}` }, span), track = { id: one.track.id }
 await share(hana, 44.1, track, 1); await share(milo, 43.4, track, span); await share(milo, 43.9, track, 1); await share(jon, 44.8, track, 2)
 const club = await ruth.ask('social/makeClub', { name: `Organised ${run}`, about: '', homeTrackId: track.id }); for (const w of [hana, milo, jon]) await w.ask('social/joinClub', club.id)
