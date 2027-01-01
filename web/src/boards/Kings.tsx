@@ -114,7 +114,7 @@ export function Kings(props: { trackId: string; line: ArtLine; filters: CornerFi
   if (d.error) return <Failed line={d.error} retry={d.retry} />
   if (!d.data) return <div class="kg" aria-busy="true" aria-label="Timing the corners"><Skeleton ratio="4 / 3" radius={18} /><div>{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={48} radius={12} class="bd-skel" />)}</div></div>
   const boards = d.data
-  if (!boards.length) return <Empty icon="crown" title="No corners to hold here yet" line={`No ${f.vehicleClass} lap to time them on.`} />
+  if (!boards.length) return <Empty icon="crown" title="No corners to hold here yet" line={f.since || f.conditions ? `No ${f.vehicleClass} lap among those chosen above.` : `No ${f.vehicleClass} lap to time them on.`} />
   // On a wide page one is always open: where there is most to find, else the first.
   const most = [...boards].sort((a, b) => (b.mine?.gapMs ?? 0) - (a.mine?.gapMs ?? 0))[0]!, i = boards.findIndex((b) => b.corner === (at ?? (small ? null : most.mine?.gapMs ? most.corner : boards[0]!.corner))), one = boards[i]
   const yours = boards.filter((b) => b.mine?.rank === 1), next = i + 1 < boards.length ? boards[i + 1]!.corner : null

@@ -121,7 +121,7 @@ export default {
       }
       return null
     }, [[...seen], `${NOT.source}|^(Block|Leave|Report|Mute|Copy|Share|Send|Hide|Unfollow|Take|Close|Cancel|Post|Reset|Make|Who sees)`, inside, only])
-    const comes = async () => { const is = await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 700, polling: 'raf' }).then(() => true, () => false); if (is) await page.waitForTimeout(400); return is }   // nothing is to come: a sheet that has a field has it by then
+    const comes = async (ms = 700) => { const is = await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: ms, polling: 'raf' }).then(() => true, () => false); if (is) await page.waitForTimeout(400); return is }   // nothing is to come: a sheet that has a field has it by then
     const field = () => page.evaluate(() => { const f = [...[...document.querySelectorAll('dialog[open]')].at(-1)?.querySelectorAll('textarea, input:not([type]), input[type=text]') ?? []].find((e) => e.checkVisibility() && !e.readOnly && !e.disabled && !e.closest('[role=search]') && !/search|find/i.test(`${e.placeholder} ${e.ariaLabel}`)); if (!f) return null; f.focus(); return f.value })
     const there = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(textarea, input)')].some((e) => e.value.includes('Zebra'))).catch(() => null)
     let nth = 0
@@ -138,7 +138,9 @@ export default {
         const is = await there()
         if (is) return void kept.push(name)
         if (is === null || !await here()) await fresh()
-        for (const [i, k] of way.entries()) if (!await press(!!i, k).catch(() => null) || !await comes()) return void wrong.add(`${r}, "${name}": it is gone, and cannot be opened again`)
+        // It was there a moment ago, so it is waited for: a slow machine had neither the button nor the sheet within 0.7 s (batch 75).
+        const again = async (inside, k) => { for (let i = 0; i < 40; i++) { if (await press(inside, k).catch(() => null)) return true; await page.waitForTimeout(100) } return false }
+        for (const [i, k] of way.entries()) if (!await again(!!i, k) || !await comes(5000)) return void wrong.add(`${r}, "${name}": it is gone, and cannot be opened again`)
         if ((await field())?.includes('Zebra')) kept.push(name); else wrong.add(`${r}, "${name}"`)
       }
       await fresh()

@@ -197,7 +197,8 @@ async function run(name) {
       if (engine === 'webkit' && /WebKitBlobResource error 1\./.test(said)) return
       const cut = { firefox: /A ServiceWorker intercepted the request|NS_BINDING_ABORTED.*chrome:\/\/juggler\//, webkit: /Cache API operation failed: Context is stopped/ }[engine]
       if (!cut?.test(said)) return void blame(said)
-      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) blame(said, now); ok() }, 1000)))
+      // Of a worker, as above: where its page is closed by then nobody misses it (`review-words-stay` in Firefox, 1 January 2027).
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000 && !(engine === 'firefox' && /\.worker-/.test(said) && p.isClosed())) blame(said, now); ok() }, 1000)))
     })
   }
   // A second tab is closed by its walk as that fails, before anybody could look: what it showed is asked of it then (a press in one came to nothing, and the log told of the first alone).

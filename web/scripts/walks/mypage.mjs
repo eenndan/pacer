@@ -27,6 +27,13 @@ export default {
     expect(await rows.count() >= 4 && (await rows.allInnerTexts()).every((t) => /\d:\d\d\.\s*\d{3}/.test(t)), 'a track has no time')
     expect((await rows.first().boundingBox()).y < 600, 'the first track is not on the first screen')
     await tracks.getByRole('link', { name: /^\d{4}: \d+ laps? shared at \d+ tracks?$/ }).waitFor()
+    step('that year, and a year that has only begun')
+    await tracks.getByRole('link', { name: /shared at/ }).click(); await page.locator('.rc-time').waitFor()
+    const now = new Date().getFullYear()
+    await go(`?social-as=apex_otter#/recap/${now}`)
+    const before = page.getByRole('link', { name: `See ${now - 1}` }); await before.or(page.locator('.rc-time')).first().waitFor()
+    if (await before.isVisible()) { await before.click(); await page.locator('.rc-time').waitFor() }
+    await go('?social-as=apex_otter#/me'); await rows.first().waitFor()
     step('a best time is that lap, the last as well as the first')
     for (const row of [rows.first(), rows.last()]) {
       const time = (await row.innerText()).match(/\d:\d\d\.\s*\d{3}/)[0].replace(/\s/g, '')

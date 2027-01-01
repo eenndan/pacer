@@ -153,7 +153,8 @@ export default {
     await enter(page, on('button', 'This year'))
     await says(page, 'Rental, this year: ')
     await enter(page, on('tab', 'Corners').or(on('radio', 'Corners')))
-    await until(page, () => !!document.querySelector('.kg-list'), 'the corners are not there')
+    // Early in a year nobody has driven in it yet, and that is said instead (1 January 2027).
+    await until(page, () => !!document.querySelector('.kg-list') || /No corners to hold here/.test(document.querySelector('main').innerText), 'the corners are not there')
     // Of the corners alone: the leaderboard has said "Rental: " before them.
     await page.evaluate(() => { window.__said = [] })
     await enter(page, on('button', 'This year'))

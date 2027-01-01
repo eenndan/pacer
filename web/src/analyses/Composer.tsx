@@ -14,7 +14,7 @@ import type { CompareEngine } from '../compare/types'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
-import { onWent, went } from '../kit/tabs'
+import { alone, onWent } from '../kit/tabs'
 import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
 import { requestKey } from '../social/kept'
 import { to } from '../social/routes'
@@ -140,7 +140,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
 
   /** What would go, as the other tabs have it. */
   const stands = [title.trim() || first, d.text, d.notes, visibility]
-  useEffect(() => onWent((what, said, at) => { if (edit || busy || what !== `analysis ${key}` || said !== JSON.stringify(stands)) return; keepDraft(key, null); toast('Posted in another tab'); location.replace(at!) }))
+  const elsewhere = (at: string) => { keepDraft(key, null); toast('Posted in another tab'); location.replace(at) }
+  useEffect(() => onWent((what, said, at) => { if (edit || busy || what !== `analysis ${key}` || said !== JSON.stringify(stands)) return; elsewhere(at!) }))
   const post = async (e: Event) => {
     e.preventDefault()
     if (busy) return
@@ -150,11 +151,11 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }, bytes = !edit && talk ? await sound.current() : null
       // From here on it is kept as sent (online/due.ts), and comes back below if it does not get there: a page closed meanwhile showed the draft of what was posted (SRV-94). A voice goes up first.
       if (!bytes) keepDraft(key, null)
-      const x = edit ? await editAnalysis(edit.id, { ...body, was: began.current, ...(edit.talk ? { talk } : {}) }) : await postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) })
+      const x = edit ? await editAnalysis(edit.id, { ...body, was: began.current, ...(edit.talk ? { talk } : {}) }) : await alone(`analysis ${key}`, stands, () => postAnalysis({ key: again.of([body, talk]), ...body, ...props.table, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}), ...(talk ? { talk } : {}), ...(bytes ? { sound: bytes } : {}) }), (y) => to.analysis(y.id))
+      if (typeof x === 'string') return elsewhere(x)
       if (props.talkId) await dropDraft(props.talkId).catch(() => {})
       keepDraft(key, null)
       again.forget()
-      if (!edit) went(`analysis ${key}`, stands, to.analysis(x.id))
       toast(edit ? 'Saved' : only ? 'Kept. Only you see it.' : 'Posted', !edit && only && [a, b].some(mayGo) ? { ms: 8000, action: { label: sendWord([a, b]), run: () => void sendIt(x.id) } } : {})
       location.replace(to.analysis(x.id))
     } catch (err) {
