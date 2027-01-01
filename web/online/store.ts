@@ -32,7 +32,7 @@ export const onKept: typeof own.onKept = (f) => own.onKept((all) => {
 export const touch = own.touch
 
 /** What is still to go up, and how far down was read: under names no page can have. `no`: when the server would not take it. */
-interface Due { id: string; c: string; rid: string; at: number; no?: number; /** Of a record with a list (keeps.ts `LISTS`): as it was before it was changed here. */ was?: Kept | null }
+interface Due { id: string; c: string; rid: string; at: number; no?: number; /** Of a record with a list (keeps.ts `LISTS`): as it was before it was changed here. */ was?: Kept | null; /** As it went up since, without an answer: it may be there so. */ sent?: (Kept | null)[] }
 const dueOf = (id: string): Collection<Due> => own.collection<Due>(`~${id}|%due`), readOf = (id: string): Collection<{ id: string; from: string }> => own.collection(`~${id}|%read`)
 /** That a record is due is written with the record itself: a tab that closed between the two left one that never went up (SRV-87). */
 const dueWith = (id: string): own.Beside => (shelf, ids, was) => {
@@ -102,6 +102,8 @@ export const onDown = (f: (id: string) => void): void => void allHere.add(f)
 /** Up with them. One that the server does not take, or has no room for, holds up no other: they go by halves until it stands alone, and it is asked about again when it is written again, or a day later. */
 async function send(id: string, due: Collection<Due>, some: readonly { d: Due; r: KeptRecord }[]): Promise<void> {
   if (who() !== id) return
+  // Written down before it goes: taken off again before the answer, a corner that had got there came back as if another device had put it on.
+  for (const { d, r } of some) if (d.was !== undefined) await due.change(d.id, (now) => (now && !now.sent?.some((x) => JSON.stringify(x) === JSON.stringify(r.v)) ? { ...now, sent: [...now.sent ?? [], r.v as Kept | null].slice(-4) } : now))
   try { await ask('more/kept/put', [some.map((x) => x.r), id]) } catch (e) {
     if (!(e instanceof SocialError) || e.code !== 'invalid') throw e
     const half = some.length >> 1
@@ -123,14 +125,14 @@ async function up(id: string): Promise<void> {
       if (n > RECORD_MOST || (v && fits(d.c, v) === false)) { console.warn(`[store] ${d.c}: a record (${n} bytes) stays in this browser`); await done(due, [d]); continue }
       if (some.length && bytes + n > BATCH_BYTES) break
       bytes += n
-      some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at, ...(d.was === undefined ? {} : { was: d.was }) } })
+      some.push({ d, r: { c: d.c, id: d.rid, v, at: d.at, ...(d.was === undefined ? {} : { was: d.was }), ...(d.sent ? { sent: d.sent } : {}) } })
     }
     if (!some.length || who() !== id) continue
     await send(id, due, some)
   }
 }
 /** What was written again meanwhile is still due. */
-const done = async (due: Collection<Due>, all: readonly Due[], sent?: ReadonlyMap<string, Kept | null>): Promise<void> => { for (const d of all) await due.change(d.id, (now) => (now && now.at !== d.at ? { ...now, ...(now.was === undefined || !sent ? {} : { was: sent.get(d.id) ?? null }) } : undefined)) }
+const done = async (due: Collection<Due>, all: readonly Due[], sent?: ReadonlyMap<string, Kept | null>): Promise<void> => { for (const d of all) await due.change(d.id, (now) => (now && now.at !== d.at ? { ...now, ...(now.was === undefined || !sent ? {} : { was: sent.get(d.id) ?? null, sent: undefined }) } : undefined)) }
 async function down(id: string): Promise<void> {
   const read = readOf(id)
   let at: string | null = (await read.get('from'))?.from ?? null

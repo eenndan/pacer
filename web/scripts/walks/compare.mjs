@@ -568,8 +568,9 @@ export default {
       // The second time the address is the same: nothing is loaded, the page is turned, and on a slow computer it is still drawn anew (WEB-280).
       await go('#/compare/s156/s1/s50?ch=delta.speed')
       const lost = on('button', /^C\d+: .* lost.*Play it$/).first()
-      if (width > 768) await page.keyboard.press('Escape')   // the corner that plays still is no button to play it
       await page.locator(width < 960 ? '.cs-tall' : '.cs-wide').waitFor().catch(() => { throw new Error(`the page is not drawn for ${width} px`) })
+      // The corner that plays still is no button to play it. Once the page is there: pressed while it was drawn anew nobody heard it (red once, #1905).
+      if (width > 768) for (let i = 0; i < 20 && /[?&]p=c\d/.test(page.url()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250) }
       await lost.scrollIntoViewIfNeeded()
       await lost.tap()
       await on('group', /^Stop in C\d/).getByRole('button', { name: 'Apex' }).waitFor()

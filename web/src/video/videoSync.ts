@@ -441,7 +441,10 @@ export class VideoSync {
       // WEB-42: the frame asked for is already the one on screen (a click on the lap whose first
       // frame the selection showed): no seek — a seek re-decodes from the keyframe before it,
       // ~70 ms in WebKit. Within a millisecond, so only the same target ever matches.
-      if (v.paused && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - to) < 1e-3) {
+      // SRV-103: or so it was thought: stopped while it played, the clock stands up to one and a half pictures from the one that is drawn, now and then
+      // where the next is asked for, and the step by one picture was lost. So the picture told of last has to be that one as well.
+      const at = this.sentLocal - this.shownLocal, drawn = this.shownChapter === this.chapter && at > -1e-3 && at < this.frameDt + 1e-3
+      if (drawn && v.paused && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - to) < 1e-3) {
         if (this.firstFrameAim) this.frame(v.currentTime)
       } else {
         this.seekBusy = true

@@ -62,7 +62,7 @@ function acts(path: string): boolean {
 export async function ask<T>(path: string, args: readonly unknown[] = []): Promise<T> {
   if (AS && !isRead(path)) throw new SocialError('forbidden', ONLY)
   const was = who()
-  try { return await once<T>(path, args) } catch (e) {
+  try { return await asOwn<T>(path, args) } catch (e) {
     // Signed out meanwhile: there is nobody whose page this is.
     if (AS && e instanceof SocialError && e.code === 'signed-out') location.replace(`${location.pathname}#/me`)
     if (!(e instanceof SocialError) || e.code !== 'signed-out' || !acts(path) || isLeft()) throw e
@@ -78,6 +78,18 @@ export async function ask<T>(path: string, args: readonly unknown[] = []): Promi
     void import('./account').then((m) => m.reread())
     return done
   }
+}
+/** Changes that say what they began with and were not answered: the server may have them. By whose they are, and of what. */
+const unsure = new Map<string, (readonly unknown[])[]>()
+async function asOwn<T>(path: string, args: readonly unknown[]): Promise<T> {
+  if (isRead(path) || !(path === 'social/editComment' ? args[2] !== undefined : args.some((a) => a && typeof a === 'object' && 'was' in a))) return once<T>(path, args)
+  const key = `${who()} ${path} ${typeof args[0] === 'string' ? args[0] : (args[0] as { id?: string }).id ?? ''}`, before = unsure.get(key) ?? []
+  const go = async (a: readonly unknown[]): Promise<T> => { const v = await once<T>(path, a); unsure.delete(key); return v }
+  const lost = (e: unknown): never => { if (missed(e)) unsure.set(key, [...before, args].slice(-4)); throw e }
+  return go(args).catch(async (e: unknown) => {
+    const anew = before.length && e instanceof SocialError && e.code === 'changed' && e.now ? (await import('./ownWords')).known(path, args, e.now, before) : null
+    return anew ? go(anew).catch(lost) : lost(e)
+  })
 }
 /** What was asked and is not answered yet: a page's parts ask the same at the same moment, and it is one question. Not across a write, nor across a signing in or out. */
 const going = new Map<string, Promise<string | null>>()

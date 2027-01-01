@@ -9,7 +9,7 @@ const flat = (v: unknown): string => JSON.stringify(v === undefined || v === '' 
 export const alike = (a: unknown, b: unknown): boolean => flat(a) === flat(b)
 
 /** As it stands once it was kept: a name with a space after it, a username with a capital. Only to know one's own words again. */
-const kept = (v: unknown): unknown => (typeof v === 'string' ? plainText(v).toLowerCase().replace(/^@/, '') : v)
+export const kept = (v: unknown): unknown => (typeof v === 'string' ? plainText(v).toLowerCase().replace(/^@/, '') : v)
 
 const cut = (s: string): string => (s.length > 80 ? `${s.slice(0, 79).trimEnd()}…` : s)
 /** Of `draft` what is to be written over `now`. Without `was` (a page from before this) all of it. `called`: each field, as it is spoken of. */
@@ -34,10 +34,13 @@ export function meanwhile<T extends object>(draft: T & { was?: unknown }, now: P
 /** What the form goes on from after that: it was told how those stand, and what is saved now is meant. */
 export const learned = <T extends object>(was: T, e: unknown): T => (e instanceof SocialError && e.now ? { ...was, ...e.now } : was)
 
-/** A list both changed: what stands there, without what was taken out here, and with what was put in. */
-export function joined<X>(was: readonly X[], mine: readonly X[], now: readonly X[], id: (x: X) => string = String): X[] {
-  const had = new Map(was.map((x) => [id(x), x])), own = new Map(mine.map((x) => [id(x), x])), there = new Set(now.map(id))
-  return [...now.flatMap((x): X[] => { const k = id(x), m = own.get(k), h = had.get(k); return m === undefined ? (h === undefined ? [x] : []) : h !== undefined && !alike(m, h) ? [m] : [x] }), ...mine.filter((x) => !there.has(id(x)) && !had.has(id(x)))]
+/** A list both changed: what stands there, without what was taken out here, and with what was put in. `sent`: how it went up from here before, and no answer came: it may stand there so, or it never got there. A corner put on so, and taken
+ *  off again, is no other device's; and what was in none of them is. */
+export function joined<X>(was: readonly X[], mine: readonly X[], now: readonly X[], id: (x: X) => string = String, sent: readonly (readonly X[])[] = []): X[] {
+  const by = (l: readonly X[]): Map<string, X> => new Map(l.map((x) => [id(x), x])), had = [was, ...sent].map(by), own = by(mine), there = by(now)
+  return [...now.flatMap((x): X[] => { const k = id(x), m = own.get(k), h = had.filter((l) => l.has(k)); return m === undefined ? (h.length ? [] : [x]) : h.some((l) => !alike(m, l.get(k))) ? [m] : [x] }),
+    // Taken out there, if it stood there for certain.
+    ...mine.filter((x) => !there.has(id(x)) && !had.every((l) => l.has(id(x))))]
 }
 
 /** What a lap was driven with, as the form has it: the weight and who sees it are one, or a weight typed on the phone went to those the laptop had chosen for another. */

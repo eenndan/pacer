@@ -6,6 +6,6 @@ export const isKept = (name: string): boolean => /^[a-z][a-z0-9-]{0,39}$/.test(n
 /** Bytes of one record; of all a person's; how many records; how many go in one question, and their bytes. */
 export const RECORD_MOST = 256 * 1024, PERSON_MOST = 5 * 1024 * 1024, RECORDS_MOST = 5000, BATCH = 50, BATCH_BYTES = 900_000
 /** As it goes over the wire; `v` null: taken away. */
-export interface KeptRecord { c: string; id: string; v: unknown; at: number; /** What it was before it was changed there, null: nothing. Of a list in it (`LISTS`) only what was changed is then changed here (SRV-99.40); of the others the later one stands. */ was?: unknown }
+export interface KeptRecord { c: string; id: string; v: unknown; at: number; /** What it was before it was changed there, null: nothing. Of a list in it (`LISTS`) only what was changed is then changed here (SRV-99.40); of the others the later one stands. */ was?: unknown; /** As it went up before, and was not answered: it may stand here so. */ sent?: unknown[] }
 /** Records with one list in them that is added to on whichever device is at hand, by the name of the list: the corners for the next session, and the badges put away. */
 export const LISTS: Record<string, string> = { 'session-cards': 'corners', 'badge-off': 'off' }
