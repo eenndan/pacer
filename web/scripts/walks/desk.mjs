@@ -151,14 +151,16 @@ export default {
     await until(page, () => /^LAP 5 0:0[01]\./.test(document.querySelector('.fs-read').innerText.replace(/\s+/g, ' ')) && !document.querySelector('.pass-say').textContent, 'lap 5 does not begin at its line')
     step('one picture on and back, with nothing in hand')
     const film_ = (is) => until(page, (is) => { const v = document.querySelector('.slot-video video'); return v.paused === is && !v.seeking && v.readyState > 1 }, is ? 'the film does not stand' : 'the film does not run', is)
+    // Now and then no picture comes after the press, four times by now, and nobody knows why: what the film did is told with it. (Asking for its pictures from here on, it never happened.)
+    await page.evaluate(() => { const v = document.querySelector('.slot-video video'), L = window.__L = [], t0 = performance.now(), n = (x) => L.push(`${Math.round(performance.now() - t0)} ${x} ct=${v.currentTime.toFixed(4)}${v.paused ? ' P' : ''}${v.seeking ? ' S' : ''}`); for (const e of ['play', 'pause', 'seeking', 'seeked', 'playing', 'waiting']) v.addEventListener(e, () => n(e)); addEventListener('keydown', (e) => n(`key ${e.altKey ? 'A+' : ''}${e.code} on ${document.activeElement?.tagName}`), true); window.__n = n })
     await film_(false)
     await page.evaluate(() => document.activeElement?.blur())
     await page.keyboard.press('Space')
     await film_(true)
     // By the pictures that are drawn: on a slow machine the film's own clock is ahead of them by one or two.
-    await page.evaluate(() => { const v = document.querySelector('.slot-video video'), f = (_, m) => { window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }; v.requestVideoFrameCallback(f) })
+    await page.evaluate(() => { const v = document.querySelector('.slot-video video'), f = (_, m) => { window.__n(`frame ${m.mediaTime.toFixed(4)}`); window.__drawn = m.mediaTime; v.requestVideoFrameCallback(f) }; window.__n('listens'); v.requestVideoFrameCallback(f) })
     await page.keyboard.press('Alt+Shift+ArrowRight')   // one, to have a picture to count from
-    await until(page, () => window.__drawn !== undefined, 'no picture is drawn')
+    await page.waitForFunction(() => window.__drawn !== undefined, null, { timeout: 20_000 }).catch(async () => { throw new Error('no picture is drawn: ' + (await page.evaluate(() => window.__L.slice(-22).join(' | ')))) })
     const go_on = async (key, times, by) => {
       const was = await stands(page, () => window.__drawn)   // the one before may be landing still
       for (let i = 0; i < times; i++) await page.keyboard.press(key)
