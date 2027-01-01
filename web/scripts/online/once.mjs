@@ -51,9 +51,9 @@ const posting = async (b, words) => {
   const first = button(p, 'Open analysis'), share = p.getByRole('main').getByRole('button', { name: 'Share', exact: true }).first(); await first.or(share).first().waitFor({ timeout: 60_000 }); if (await first.isVisible()) await first.click()
   await share.click(); await p.getByRole('menuitem', { name: /^Post lap/ }).click(); await field(p, 'Caption').fill(words); return p
 }
+const press = async (p) => { await p.bringToFront(); await button(p, /^(Next|Post)$/).click(); const called = p.getByLabel("Track's name"); if (await called.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await called.fill(`Tabs ${salt}`); await called.press('Enter') } }
 const post = async (p) => {
-  await p.bringToFront(); await button(p, /^(Next|Post)$/).click()
-  const called = p.getByLabel("Track's name"); if (await called.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await called.fill(`Tabs ${salt}`); await called.press('Enter') }
+  await press(p)
   await until(async () => !(await field(p, 'Caption').isVisible())); await wait(1500)   // nothing is to come: the other tab has heard of it
 }
 
@@ -202,6 +202,23 @@ const CASES = {
     const b = await browserOf(), one = await posting(b, 'Two tabs'), two = await posting(b, 'Two tabs')
     await post(one); if (await field(two, 'Caption').isVisible()) await post(two)
     const n = (await ann.ask('social/userLaps', me)).items.filter((x) => x.caption === 'Two tabs').length; return n === 1 ? '' : `it is there ${n} times`
+  },
+  'a lap posted in the second tab while the first still sends it': async () => {
+    const b = await browserOf(), one = await posting(b, 'Slow line'), two = await posting(b, 'Slow line'), held = []
+    await b.c.route('**/api/social/share', async (r) => { held.push(r); if (held.length > 1) await r.continue() })
+    await press(one); if (!(await until(async () => held.length === 1))) return 'the first sends nothing'
+    await press(two); await wait(3000)   // nothing is to come: the same from the second
+    const n = held.length; await held[0].continue()
+    const shut = await until(async () => !(await field(two, 'Caption').isVisible())), told = await two.getByText('Posted in another tab').isVisible(); await wait(1500)
+    const k = (await ann.ask('social/userLaps', me)).items.filter((x) => x.caption === 'Slow line').length
+    return n === 1 && k === 1 && shut && told ? '' : `sent ${n} times, there ${k} times, the second ${shut ? 'shut' : 'still open'}, ${told ? '' : 'not '}told`
+  },
+  'a lap the first tab could not send goes from the second': async () => {
+    const b = await browserOf(), one = await posting(b, 'Second goes'), two = await posting(b, 'Second goes'), held = []
+    await b.c.route('**/api/social/share', async (r) => { held.push(r); if (held.length > 1) await r.continue() })
+    await press(one); await until(async () => held.length === 1); await press(two); await wait(1000)
+    await held[0].fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'invalid', message: 'Not now.' } }) })
+    const n = async () => (await ann.ask('social/userLaps', me)).items.filter((x) => x.caption === 'Second goes').length; await until(async () => (await n()) === 1); return (await n()) === 1 ? '' : `it is there ${await n()} times`
   },
   'a lap posted in one tab, with other words in the second': async () => {
     const b = await browserOf(), one = await posting(b, 'Short'), two = await posting(b, 'Mind the kerb on the way out'); await post(one)

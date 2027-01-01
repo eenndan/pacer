@@ -135,7 +135,7 @@ try {
     for (let i = 0; i < 20 && !all; i++) { all = await say.evaluate((e) => e.scrollHeight <= e.clientHeight + 1); if (!all) await page.waitForTimeout(150) }
     const words = await say.inputValue(), what = await dialog.locator('.snd-what').innerText()
     await page.waitForTimeout(200); await close()
-    return words.includes(`${byS.toFixed(3)} s quicker than on the first day`) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
+    return /* early in a year the first day was in the one before */ ['on the first day', 'the best before'].some((x) => words.includes(`${byS.toFixed(3)} s quicker than ${x}`)) && all && new RegExp(`${byS.toFixed(3)}\\s+s quicker`).test(what) && !/[+−]/.test(what) || `${words} / ${what}`
   })
   await go('#/me?progress')
   await line('and from Progress, which says how much since the first day', async () => {

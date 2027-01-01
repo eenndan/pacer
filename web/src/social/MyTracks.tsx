@@ -40,8 +40,9 @@ export default function MyTracks(props: { handle: string }) {
   const head = <h2 class="k-head" id="myt-h">Your best times</h2>   // from the start: what stood there while they were read was taken for a hole
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <section class="myt" aria-busy="true">{head}<div class="k-skel" style={{ height: '260px' }} aria-hidden="true" /></section>
-  const [progress, goals] = p.data, tracks = newest(progress), year = new Date().getFullYear()
+  const [progress, goals] = p.data, tracks = newest(progress)
   if (!tracks.length) return null
+  const year = new Date(last(tracks[0]!)).getFullYear()   // the last one driven in: on 1 January the year before was gone, as one wanted to see it
   const now = tracks.map((t) => ({ t, n: t.laps.filter((l) => new Date(l.createdAt).getFullYear() === year).length })).filter((x) => x.n), twice = (t: TrackProgress): boolean => tracks.filter((x) => x.track.id === t.track.id).length > 1
   return (
     <section class="myt" aria-labelledby="myt-h">

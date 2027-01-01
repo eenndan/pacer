@@ -114,7 +114,9 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
     return () => removeEventListener('keydown', key, true)
   })
   const x = <button type="button" class="k-icon-btn" aria-label="Close" onClick={leave}><Icon name="x" /></button>
-  if (page.error || (t && !cards.length)) return <div class="rc" data-theme="dark"><div class="rc-top">{x}</div><Empty title={page.error ?? (t!.mine ? `Nothing driven in ${t!.title} yet` : `No laps in ${t!.title}`)} icon="flag-checkered" action={page.error && time && !of ? { label: 'Make a profile', href: '#/me' } : t?.mine ? { label: 'Add a lap', onClick: shareALap } : { label: 'Back', onClick: leave }} /></div>
+  // A year that has only begun has nothing in it, and the one before is what is looked for then.
+  const before = !page.error && id === String(new Date().getFullYear()) ? String(+id - 1) : null
+  if (page.error || (t && !cards.length)) return <div class="rc" data-theme="dark"><div class="rc-top">{x}</div><Empty title={page.error ?? (t!.mine ? `Nothing driven in ${t!.title} yet` : `No laps in ${t!.title}`)} icon="flag-checkered" action={page.error && time && !of ? { label: 'Make a profile', href: '#/me' } : before ? { label: `See ${before}`, href: `${to.recap(before)}${q ? `?${q}` : ''}` } : t?.mine ? { label: 'Add a lap', onClick: shareALap } : { label: 'Back', onClick: leave }} /></div>
   if (!t) return <div class="rc" data-theme="dark" aria-busy="true" aria-label="Loading the recap"><div class="rc-top">{x}</div></div>
   const kind = cards[Math.min(at, cards.length - 1)]!, post = t.best?.post
   const share = () => openPicture({ name: `recap-${kind}`, label: `${t.title}: ${kind}`, paint: (c, h) => paintRecap(c, h, t, kind), ...(post ? { story: { kind: 'lap' as const, postId: post.id }, words: t.time ? `${t.title} in laps` : `${whose(t)} day at ${t.title}` } : {}) })
